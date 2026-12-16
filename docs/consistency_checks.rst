@@ -275,18 +275,25 @@ the finding is reported as, so relaxing it would hide the absence rather than al
 other two report that a project names a plugin that cannot be found, or that is not well
 formed - a project cannot be interpreted without the plugins it names, for the same reason.
 
-The same reasoning explains why the nine other checks reported while the files are read *are*
-relaxable. ``file-extension``, ``include-empty``, ``duplicate-component``, ``duplicate-type``,
-``duplicate-unit``, ``duplicate-section``, ``duplicate-constant``, ``duplicate-raster`` and
-``unknown-extension`` all complain about a file tree DDD read perfectly well, it just does not
-like the shape of what it found: a description named ``foo.json`` instead of ``foo.ddd.json``
-is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
-whose file's path sorts first by code point stands, the earlier of two in one file, whichever
-is read first, and the other is read and dropped, the finding naming what went; and a block for
-a plugin the project does not load is kept as written. (``duplicate-declaration``,
-``duplicate-id`` and ``duplicate-event`` are named alike but belong to the interface checks
-below, which need the assembled project.)
+The same reasoning explains why every other check reported while the files are read *is*
+relaxable. DDD read the file tree perfectly well, it just has something to say about what it
+found there:
+
+* ``file-extension``: a description named ``foo.json`` instead of ``foo.ddd.json`` is fully
+  understood.
+* ``include-empty``: an include pattern that is legitimately empty in one variant of a project is
+  a normal thing to allow.
+* ``duplicate-component``, ``duplicate-type``, ``duplicate-unit``, ``duplicate-section``,
+  ``duplicate-constant`` and ``duplicate-raster``: of two declarations of one name, the one whose
+  file's path sorts first by code point stands, the earlier of two in one file, whichever is read
+  first, and the other is read and dropped, the finding naming what went.
+* ``incomplete-project``: where one of those checks is set to ``ignore``, this one names what went.
+* ``unknown-extension``: a block for a plugin the project does not load is kept as written.
+* ``plugin-skipped``: the run was asked, with ``--no-plugins``, to do without the plugin.
+* ``empty-vocabulary``: a types, units, constants, sections or rasters file may declare nothing.
+
+(``duplicate-declaration``, ``duplicate-id`` and ``duplicate-event`` are named alike but belong to
+the interface checks below, which need the assembled project.)
 
 Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
@@ -307,14 +314,18 @@ lost if a typo in a build script quietly disabled a rule:
 
 .. note::
    As long as anything reported while the files are read stands as an error - one of the eight
-   above, or one of the nine relaxable ones beside them - the interface checks do not run at
-   all: the project has not been assembled, so there is nothing to compare. On a project that
-   is broken in both ways the findings therefore arrive in two waves - repair the file tree,
-   and the interface findings appear on the next run. Relaxing whichever check fired is the
-   other way through: ``-W file-extension=warning`` or ``-W duplicate-unit=warning`` lets the
-   second wave arrive immediately, while a fixed check leaves repairing the tree as the only
-   way. This is why ``consumer-extension``, which speaks about a plugin's block on a
-   declaration, is never seen while ``unknown-extension`` is an error on the same block.
+   above, or one of the relaxable ones beside them - the interface checks do not run at all:
+   the project has not been assembled, so there is nothing to compare. On a project that is
+   broken in both ways the findings therefore arrive in two waves - repair the file tree, and
+   the interface findings appear on the next run. This is why ``consumer-extension``, which
+   speaks about a plugin's block on a declaration, is never seen while ``unknown-extension`` is
+   an error on the same block.
+
+   Relaxing whichever check fired is the other way through: ``-W file-extension=warning`` or
+   ``-W duplicate-unit=warning`` lets the second wave arrive immediately, while a fixed check
+   leaves repairing the tree as the only way. Under ``--strict`` a warning is an error as well,
+   so there it takes ``info`` or ``ignore``: ``ddd check --no-plugins --strict`` reports the
+   plugins it skipped and no interface finding, until ``-W plugin-skipped=info`` lets them by.
 
 The checks
 ----------

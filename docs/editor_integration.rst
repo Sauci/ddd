@@ -105,8 +105,9 @@ are on screen under one spelling at a time: published under its resolved path be
 opened, they are withdrawn there once they go out under the spelling it was opened with.
 
 **Hover.** On any key of a declaration the answer is for the object it declares, and on an ``axis``,
-``x_axis``, ``y_axis`` or ``input`` for the object that key names. It is a summary of the data
-object, resolved against the whole project rather than read off the file: the shape a curve took
+``x_axis``, ``y_axis`` or ``input`` for the object that key names. A dimension that names a constant
+is the exception, and answers for the constant. What the server says of an object is a
+summary, resolved against the whole project rather than read off the file: the shape a curve took
 from its axis, the limits derived from a datatype and a conversion nobody wrote down, who writes it
 and who reads it in every project holding the file, what an enum's numbers are called, the physical
 reading of a scalar ``init`` beside the raw value the file states, and the initial values as a
@@ -614,9 +615,9 @@ A description with nothing drawn on it, where a finding was expected, may be any
 which are in the order to look at them. They are the usual ones, and the list does not claim to hold
 every case.
 
-* **A change is not saved.** The server checks each file as it is on disk, at an open and at a save,
-  and never while the reader types, so a finding about text not yet saved is drawn at the save
-  (:ref:`Diagnostics <editor-diagnostics>`).
+* **A change is not saved.** The server checks each file as it is on disk, at an open, at a save and
+  at a change that came from elsewhere, and never while the reader types, so a finding about text
+  not yet saved is drawn at the save (:ref:`Diagnostics <editor-diagnostics>`).
 * **The server is not running.** VS Code runs it only in a trusted workspace, and declines
   *Restricted Mode* (:ref:`What the server runs <editor-what-the-server-runs>`); in a trusted one it
   starts the server once a description is open or the workspace holds one, so a json file of another
@@ -666,8 +667,8 @@ shows either is its own:
 * **Neovim:** the report of ``:checkhealth vim.lsp`` gives the path of the client's log, which
   ``vim.lsp.get_log_path()`` also returns, and the file is opened as any other.
   ``vim.lsp.log.set_level('trace')`` makes the client record every message it exchanges with the
-  server, the server's log messages among them. Neovim's documentation asks for the level to be put
-  back once the looking is done, as a trace slows the editor down.
+  server, the server's log messages among them. A trace slows the editor down, and the report warns
+  of any level below a warning's: put the level back once the looking is done.
 * **Helix:** ``:log-open`` opens Helix's log file. Helix records the server's log messages there at
   the info level only, which it writes only when started with ``hx -v``: without it the file holds
   the server's standard error and none of its log messages - not the lines about the records, and

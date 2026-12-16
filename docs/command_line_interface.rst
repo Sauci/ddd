@@ -40,9 +40,9 @@ For a job that files findings rather than reads them, nine commands understand
 ``artefacts``, ``checks`` and ``tool``. That leaves out ``schema`` and ``build-info``, whose
 output is json already, ``lsp``, which speaks json-rpc, ``gui``, which serves pages to a
 browser, ``cmake-dir`` and ``templates-dir``, which print one path, and ``id``, which reports
-the files it skipped and one total rather than findings. In json the diagnostics become part
-of the document the command prints, next to whatever else it has to report - but for ``ddd dump``
-and ``ddd tool from-elf``, which the text after the example comes to:
+the files it skipped and one total rather than findings. Of the nine, all but ``ddd dump`` and
+``ddd tool from-elf`` make their diagnostics part of the json document they print, next to
+whatever else they have to report. ``ddd generate`` prints them beside the files it wrote:
 
 .. code-block:: text
 
@@ -182,7 +182,8 @@ system treat DDD like a compiler. The two commands that keep running, ``ddd gui`
    * - code
      - meaning
    * - ``0``
-     - the command did what it was asked and found nothing worth reporting.
+     - the command did what it was asked. The warnings and the information it may have reported
+       do not fail it; ``--strict`` makes an error of every warning.
    * - ``1``
      - findings: at least one diagnostic of severity ``error`` survived the severity policy.
        ``ddd sources`` and ``ddd artefacts`` also exit ``1`` when the root file cannot be read
@@ -362,24 +363,25 @@ The commands
        ``list``, and ``--no-plugins`` runs none of the plugins the project names.
    * - ``ddd id --assign FILE...``
      - write an ``id`` into every producing declaration of the given description files that
-       has none, as one added line each, right after the declaration's ``name``: the file keeps
-       its byte order mark, its line endings, its formatting and its mode, and the new text is
-       staged beside it, under a name of its own, and renamed onto it - onto the file a
-       symbolic link names, which stays a link - so a run that dies leaves a hand-authored
-       description as it was. A declaration that has one is left alone, so a second run changes
-       nothing. A file that is read-only where it has an id to write into it, or that is not
-       json as ``ddd check`` reads it - one that spells a key twice in an object, or holds
-       ``NaN`` - is reported and left as it is, and the others are stamped, each with the reason
-       it was skipped: ``does not exist`` for a file that is missing, the loader's own for a
+       has none, right after the declaration's ``name``: on a line of its own, or inside the
+       line of a declaration written on one. The file keeps its byte order mark, its line
+       endings, its formatting and its mode, and the new text is staged beside it, under a
+       name of its own, and renamed onto it - onto the file a symbolic link names, which
+       stays a link - so a run that dies leaves a hand-authored description as it was. A
+       declaration that has one is left alone, so a second run changes nothing. A file that
+       is read-only where it has an id to write into it, or that is not json as
+       ``ddd check`` reads it - one that spells a key twice in an object, or holds ``NaN`` -
+       is reported and left as it is, and the others are stamped, each with the reason it
+       was skipped: ``does not exist`` for a file that is missing, the loader's own for a
        file that is not read as json, ``changed while it was being stamped`` for one saved
        while the command was at it, and ``cannot be written`` for the others, so that a
-       read-only file is reported where it has an id to write into it,
-       and a read-only file with nothing to stamp is left alone, the run exiting ``0``. An
-       argument naming no file but holding one of ``*``, ``?`` and ``[`` is read as a pattern,
-       against the directory the run started in, as ``cmd`` and PowerShell, which leave it
-       unexpanded, need it to be: its matches are sorted, ``**`` is read as an ``includes``
-       entry reads it, and a pattern matching no file is reported as such, the run exiting
-       ``1``. The identity is what lets ``ddd compare`` report a rename as a rename, and what
+       read-only file is reported where it has an id to write into it, and a read-only file
+       with nothing to stamp is left alone, the run exiting ``0``. An argument naming no
+       file but holding one of ``*``, ``?`` and ``[`` is read as a pattern, against the
+       directory the run started in, as ``cmd`` and PowerShell, which leave it unexpanded,
+       need it to be: its matches are sorted, ``**`` is read as an ``includes`` entry reads
+       it, and a pattern matching no file is reported as such, the run exiting ``1``. The
+       identity is what lets ``ddd compare`` report a rename as a rename, and what
        ``missing-id`` asks for.
    * - ``ddd schema KIND``
      - print the json schema of ``component``, ``constants``, ``dictionary``, ``project``,

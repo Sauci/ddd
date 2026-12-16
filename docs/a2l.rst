@@ -595,7 +595,7 @@ variable and its own offset when ``--image`` placed it, and its path at offset 0
 or with a map, which is a path no linker map can answer. It is what an a2l
 address patcher - a tool that reads the map file or the debug information of the linked image
 and rewrites the ``ECU_ADDRESS`` fields - matches on, so a build that patches its a2l after
-linking needs no configuration on the DDD side at all.
+linking needs no configuration on the DDD side for a variable that is not a member.
 
 The second is ``--image``, which lets DDD read the addresses out of the linked image itself: an
 ELF image with DWARF debug information, in which every object the a2l carries is found by its
@@ -706,6 +706,8 @@ range is checked when the map is read, where the offending symbol can still be n
 than at formatting time where it could not. The exit code is 2, the one that means the tool
 was asked to do something it cannot do, as opposed to 1, which means the project has
 findings.
+
+.. _a2l-conditional-objects:
 
 Conditional objects
 -------------------

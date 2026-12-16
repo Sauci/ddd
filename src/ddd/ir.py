@@ -2,8 +2,8 @@
 
 Everything before this module - loading, resolving, checking - produces a
 :class:`DataDictionary`. Everything after it - the c backend, the a2l backend, whatever
-comes next - consumes one and nothing else. A backend therefore never reaches into the
-loader or the analysis; if it needs to know something, that something is a field here.
+comes next - consumes one. A backend therefore never reaches into the loader or the
+analysis; if it needs to know something about the project, that something is a field here.
 
 The contract is a pydantic model rather than a plain dataclass on purpose:
 

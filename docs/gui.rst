@@ -499,7 +499,10 @@ taking it out of all of them, from either row.
 
 Nothing is offered where the variable has no single producer - several components writing it, or
 none, leaves no owner to take a direction from; the variable's own panel, one click from the
-finding, still settles any value the reader chooses.
+finding, still takes a value the reader chooses. It refuses one that a declaration cannot take, such
+as a value for a key its named type fixes, a second name for its storage, or a value for a key its
+kind does not have. One that would keep a file from loading it plans, saying so first
+(:ref:`gui-guide-unasked`).
 
 A key is offered only where one change settles it for every declaration: never ``kind``, the one key
 no edit may carry between declarations, and not a key some declaration could neither take nor drop -

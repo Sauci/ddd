@@ -1241,9 +1241,10 @@ hands the engine too (``ddd.identity.stamp``). A ``definition-mismatch`` finding
 reconciliation for a key its declaration disagrees on, in the one direction that sides with its
 producer - a reader brought to agree with its producer, or a producer's value given to its
 readers - and none where that direction does not exist, as where the variable has no single
-producer (``reconciliations``, with ``owned=True``), nor one that cannot reach every declaration
-or would change none: the variable's panel settles the key the other way, or to any value.
-``GET /api/fix`` previews every fix of a finding, as ``GET /api/settle`` previews a settlement.
+producer (``reconciliations``, with ``owned=True``), nor one that cannot reach every
+declaration or would change none: the variable's panel settles the key the other way, or to a
+value its reader chooses, where ``settled_at`` has every declaration take it. ``GET /api/fix``
+previews every fix of a finding, as ``GET /api/settle`` previews a settlement.
 ``ddd.lsp.edits.settle`` compares what a value means rather than its text, by the same
 ``ddd.value_identity.same_value`` that groups the panel's values in play, so a declaration that
 already means what is being settled is left as it is. The rule is there alone, for ``ddd gui``

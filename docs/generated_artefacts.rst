@@ -269,10 +269,10 @@ Access rules are a visibility problem
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The point of rendering a header per component, rather than one for the whole project, is that
-a component does not *see* a variable it never declared: it includes its own header, the
-header declares the objects that component declared, and a reference to any other global is an
-undeclared identifier that the compiler rejects. The header of ``UserInterface`` looks like
-this:
+a component does not *see* a variable it never declared: it includes its own header and no
+other, the header declares the objects that component declared, and a reference to any other
+global is an undeclared identifier that the compiler rejects. The header of ``UserInterface``
+looks like this:
 
 .. code-block:: c
 
@@ -360,14 +360,15 @@ whether or not another component may read it.
 Inputs are declared as they are defined
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Visibility stops a component from touching a variable it never declared, but it does not
-stop it from writing to one it declared as an ``input``. The generated headers do not try to:
-every declaration of an object carries the qualifiers its definition carries and no others,
-so a consumer sees ``extern int16_t ValueF;`` where ``ddd_globals.c`` defines
-``int16_t ValueF = -400;``. A header that declared the input ``const`` instead would leave two
-declarations of one object that disagree about their qualifiers, which c leaves undefined, and
-an optimising compiler may then read the variable once where its producer writes it in
-between. A write to a variable owned by somebody else is a matter for review, and
+In a source that includes its own component's header and no other of the generated ones, a
+variable the component never declared is an undeclared identifier, and the compiler says so. A
+write to a measurement it declared as an ``input`` compiles there. The generated headers do
+not try to stop one: every declaration of an object carries the qualifiers its definition
+carries and no others, so a consumer sees ``extern int16_t ValueF;`` where ``ddd_globals.c``
+defines ``int16_t ValueF = -400;``. A header that declared the input ``const`` instead would
+leave two declarations of one object that disagree about their qualifiers, which c leaves
+undefined, and an optimising compiler may then read the variable once where its producer
+writes it in between. A write to a variable owned by somebody else is a matter for review, and
 :ref:`the concept page <who-can-write-a-variable>` says which line to look for.
 
 .. note::

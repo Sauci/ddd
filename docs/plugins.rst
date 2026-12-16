@@ -374,8 +374,8 @@ Naming a plugin runs it. ``--plugin`` names one too, and the commands that take 
 ``ddd artefacts`` run the plugins of the project they are given, and ``ddd compare`` and
 ``ddd check --baseline`` those of each side given as a description. ``ddd gui`` runs the
 plugins of the project it opens and of a description it compares that project with. The
-language server runs those of every project it reads as files are opened and saved, even where
-it reads one only to find out whether a file is part of it; the
+language server runs those of every project it reads as files are opened, saved or changed on
+disk, even where it reads one only to find out whether a file is part of it; the
 :doc:`editor page <editor_integration>` says what that means for a repository you did not
 write, and why the server will not run there until you trust the workspace. In a cmake build a
 project's plugins run when the build generates, and already when it is configured where

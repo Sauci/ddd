@@ -1,10 +1,12 @@
 """Names a c compiler claims for itself, and which DDD therefore cannot allocate.
 
-This is the one place in :mod:`ddd.models` that spells out c. It has to be: generating c is
-not optional - it is the reason DDD exists (SPEC 1.3) - so "this name is usable" is a
-property of the *input contract*, checked before any backend runs, rather than something the
-c backend discovers while rendering. Keeping the spellings in a module of their own means
-the rest of the contract stays free of any output format, and the layering test can say so.
+They belong in :mod:`ddd.models`, because generating c is not optional - it is the reason DDD
+exists (SPEC 1.3) - so "this name is usable" is a property of the *input contract*, checked
+before any backend runs, rather than something the c backend discovers while rendering. They
+are in a module of their own, as the words of the a2l are in :mod:`ddd.models.a2l_keywords`, so
+that the layering test can look for such spellings in the rest of the package. The rest does read
+c where a description states a piece of it: :mod:`ddd.models.component` reads a ``condition`` as
+a preprocessor reads an ``#if``.
 
 What c keeps from a name depends on where the generated c writes it, as C11 7.1.3 reserves by
 scope:

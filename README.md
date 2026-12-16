@@ -88,9 +88,9 @@ The documentation, one page for each question:
 | the c and a2l files DDD writes | [Generated artefacts](https://sauci.github.io/ddd/latest/generated_artefacts.html), [The a2l file](https://sauci.github.io/ddd/latest/a2l.html) and [Templates](https://sauci.github.io/ddd/latest/templates.html) |
 | every command and its options | [Command line interface](https://sauci.github.io/ddd/latest/command_line_interface.html) and [The toolbox](https://sauci.github.io/ddd/latest/toolbox.html) |
 | the CMake functions, and compiling the generated code | [Build integration](https://sauci.github.io/ddd/latest/build_integration.html) |
-| checking while you type: `ddd lsp`, the VS Code extension and `$schema` | [Editor integration](https://sauci.github.io/ddd/latest/editor_integration.html) |
+| having an editor check each file you open or save, with `ddd lsp` or the VS Code extension, and complete what you type, with `$schema` | [Editor integration](https://sauci.github.io/ddd/latest/editor_integration.html) |
 | seeing and editing a project in the browser: `ddd gui`, and who can reach it | [The browser interface](https://sauci.github.io/ddd/latest/gui.html) and [GUI security](https://sauci.github.io/ddd/latest/gui_security.html) |
-| the data contracts between components, and the dictionary every backend reads | [Data contracts](https://sauci.github.io/ddd/latest/data_contracts.html) and [Data dictionary](https://sauci.github.io/ddd/latest/data_dictionary.html) |
+| the exact form of the json files and of the data DDD resolves from them, and the dictionary every backend reads | [Data contracts](https://sauci.github.io/ddd/latest/data_contracts.html) and [Data dictionary](https://sauci.github.io/ddd/latest/data_dictionary.html) |
 | working on DDD itself: setting up, what a change touches, tests, layers, ci | [Developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html) |
 | common questions | [FAQ](https://sauci.github.io/ddd/latest/faq.html) |
 | what an abbreviation or an a2l keyword stands for | [Acronyms](https://sauci.github.io/ddd/latest/acronyms.html) |

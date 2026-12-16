@@ -298,10 +298,10 @@ comment on the ``#endif`` so that a long guarded region stays readable:
    DDD_RETAIN uint16_t ValueG = 1000U;
    #endif /* defined(FEATURE_X) */
 
-a2l has no notion of preprocessor conditions - the file describes one built image, and DDD
-generates it before the build has happened. The object is therefore exported anyway, with the
-condition written above it as a comment, so that a calibration engineer who cannot find the
-symbol in the image knows immediately why:
+a2l has no notion of preprocessor conditions: the file describes one built image. Before the link,
+with neither that image nor an address map with an entry to go by, DDD cannot tell whether the build
+will hold the object. It writes the record all the same, with the condition above it as a comment,
+so that a calibration engineer who cannot find the symbol in the image knows immediately why:
 
 .. code-block:: text
 
@@ -311,6 +311,9 @@ symbol in the image knows immediately why:
      ECU_ADDRESS 0x00000000
      SYMBOL_LINK "ValueG" 0
    /end MEASUREMENT
+
+Given the linked image, or a map with an entry, DDD leaves an object out of the a2l where the build
+holds nothing of it, and says so as ``condition-left-out``: see :ref:`a2l-conditional-objects`.
 
 One expression, and nothing else
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

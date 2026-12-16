@@ -311,9 +311,11 @@ fragment meets them.
        instead. It is ``0x00000000`` until the linked image (``--image``) or an address map supplies the
        real one.
    * - ``SYMBOL_LINK``
-     - The name of the symbol an object corresponds to in the linked software, plus an offset.
-       DDD always writes it, so that an address patcher can fill the addresses in after the
-       link even when neither an image nor an address map was given.
+     - The name of a symbol of the linked software, and the offset from it at which the object
+       lies. DDD always writes it. An object that is not a member of a structure names itself at
+       offset 0, so that an address patcher can fill its address in after the link even when
+       neither an image nor an address map was given; what a member names is on :ref:`the page
+       on the a2l <a2l-addresses>`.
    * - ``FORMAT``
      - The display format of one record, written on a ``MEASUREMENT``, an ``AXIS_PTS`` or a
        ``CHARACTERISTIC`` only where the object's ``a2l.format`` states one, and then in

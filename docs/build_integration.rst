@@ -332,15 +332,16 @@ A hand written project description
 
 A project that already maintains its own project description - because it is also built with
 another build system, because it deliberately lists more than the image links, or because it
-carries project-level ``extensions``, the one key the generated description does not - passes
-it with ``PROJECT <file>``. That mode needs neither cmake 3.30 (3.20, the module's own floor,
-is enough) nor ``ddd_add_component``, and the
-a2l and the dictionary are then named after the project name inside the description, so a
+states ``extensions`` or ``point_counts``, the two keys of a project that the generated
+description lacks - passes it with ``PROJECT <file>``. (``point_counts`` alone is no reason to
+write one: in a collected build each component states its own, for what it defines.) That mode
+needs neither cmake 3.30 (3.20, the module's own floor, is enough) nor ``ddd_add_component``, and
+the a2l and the dictionary are then named after the project name inside the description, so a
 ``NAME`` given as well is ignored with a status message. Without ``ddd_add_component`` nothing
-hands a component ``<stem>_ddd_headers`` either - that is done for the components registered -
-so a component that includes a generated header links it itself, ``target_link_libraries(
-sensor_hub PRIVATE firmware_ddd_headers)`` for the image ``firmware.elf``, or fails to compile
-for want of the header.
+hands a component ``<stem>_ddd_headers`` either - that is done for the components registered - so
+a component that includes a generated header links it itself, ``target_link_libraries(sensor_hub
+PRIVATE firmware_ddd_headers)`` for the image ``firmware.elf``, or fails to compile for want of
+the header.
 
 A hand written project pulls its components in through ``includes``, possibly with wildcards,
 so the project file alone would be a wholly insufficient dependency. The module therefore asks

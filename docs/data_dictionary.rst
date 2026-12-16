@@ -3,12 +3,12 @@ Data dictionary
 
 The data dictionary is the resolved form of a project: every data object with its owner, its
 users, its shape, its limits and its scaling already worked out. It is the contract between
-the checking front end of DDD and its output backends, and it is the only thing they share.
-Everything before it - loading the description files, resolving the declarations, running
-the :doc:`consistency checks <consistency_checks>` - produces a dictionary; everything after
-it - the c backend, the a2l backend, whatever is added next - consumes one and nothing else.
-A backend therefore never reaches into the loader or into the analysis, and if it needs to
-know something, that something is a field of the dictionary rather than a second calculation
+the checking front end of DDD and its output backends: all that a backend is told about a
+project. Everything before it - loading the description files, resolving the declarations,
+running the :doc:`consistency checks <consistency_checks>` - produces a dictionary; everything
+after it - the c backend, the a2l backend, whatever is added next - consumes one. A backend
+therefore never reaches into the loader or into the analysis, and if it needs to know something
+about the project, that something is a field of the dictionary rather than a second calculation
 performed in a template.
 
 That arrangement is worth having for two reasons. The first is that two backends cannot

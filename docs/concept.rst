@@ -585,13 +585,15 @@ reproducible.
 Before the address map is applied every address in the a2l is ``0x00000000``; afterwards the
 objects named in the map carry their real address, and the ones that are not named keep zero
 and are reported once, as the ``address-missing`` warning above - which ``--strict`` turns
-into an error, so that a build whose map names some of the objects cannot ship an a2l with a
-hole in it. A map that names none of them is not reported, ``--strict`` or not, and the a2l
-says so itself.
-``SYMBOL_LINK`` is emitted in both cases, so a project that would rather patch the addresses
-into the a2l with a separate tool after linking can skip the second run entirely and still
-have the symbol names in the file. It names a linker symbol and the offset from it, which for a
-variable that is not a member is its own name at offset 0:
+into an error, so that a build run with it cannot ship an a2l with a hole in it. An object
+that states a condition, and of which the map names nothing, is left out of the file instead,
+as ``ValueG`` is above. A map without a single entry is no source of addresses: nothing is
+reported, ``--strict`` or not, and the a2l says so itself, under its ``ASAP2_VERSION``.
+
+``SYMBOL_LINK`` is emitted with a map and without one, so a project that would rather patch
+the addresses into the a2l with a separate tool after linking can skip the second run
+entirely and still have the symbol names in the file. It names a linker symbol and the
+offset from it, which for a variable that is not a member is its own name at offset 0:
 
 .. code-block:: text
 
@@ -660,7 +662,7 @@ and one build in a CMake project.
    instance in a merge request pipeline, runs ``ddd check`` and generates nothing.
 
 A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks there,
-each time a description is opened or saved, what ``ddd check`` would report
+as descriptions are opened, saved or changed on disk, what ``ddd check`` would report
 (:doc:`editor_integration`). ``ddd gui`` serves a project to a browser until it is stopped
 (:doc:`gui`). ``ddd tool from-elf`` runs once, for a project whose variables are older than its
 descriptions: it reads them out of a linked image and prints their declarations, for the author

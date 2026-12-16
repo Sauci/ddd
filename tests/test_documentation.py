@@ -83,6 +83,7 @@ from ddd.analysis import (
 )
 from ddd.backends import Backend
 from ddd.backends import base as backend_base
+from ddd.backends.a2l import types as a2l_types_module
 from ddd.backends.base import MANIFEST_FORMAT, make_environment
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -139,6 +140,7 @@ from ddd.models import (
     definition_problem,
     type_problem,
 )
+from ddd.models import a2l_keywords as a2l_keywords_module
 from ddd.models import common as common_module
 from ddd.models import component as component_module
 from ddd.models import constants as constants_module
@@ -922,6 +924,104 @@ class TestTheCheckReference:
             )
 
 
+class TestTheChecksReportedWhileTheFilesAreRead:
+    """The check reference lists those a project may relax, each with why it may, and says in a
+    note what they hide. The list is the loader's own: each is run, as an error, on a project whose
+    component reads what nothing writes, and hides that until it is relaxed."""
+
+    @staticmethod
+    def relaxable() -> list[str]:
+        """What the loader files and a project may relax: the checks it names, and the one on a
+        second declaration of each kind of name it keeps one of."""
+        loader = Path(loading_module.__file__ or "").read_text(encoding="utf-8")
+        filed = {name for name in CHECKS if f'"{name}"' in loader}
+        filed |= {f"duplicate-{noun}" for noun in re.findall(r'\bnoun="([a-z]+)"', loader)}
+        return sorted(name for name in filed if CHECKS[name].overridable)
+
+    @staticmethod
+    def spoiled(root: Path, check: str) -> list[str]:
+        """The arguments that have ``ddd check`` file ``check``, over a project written into
+        ``root`` for it."""
+        from conftest import component, declare, project, scalar_type, types
+
+        entry: dict[str, Any] = {
+            "duplicate-component": component("B", declare("local", "Y")),
+            "duplicate-type": types(scalar_type("T_t")),
+            "duplicate-unit": {"units": [{"unit": "V"}]},
+            "duplicate-section": {
+                "sections": [{"section": ".cal", "access": "read-only", "alignment": 4}]
+            },
+            "duplicate-raster": {"rasters": [{"raster": "R", "event": 1, "cycle": "10ms"}]},
+        }.get(check, {"constants": [{"name": "COUNT", "value": 4}]})
+        files: dict[str, Any] = {"a.ddd.json": component("A", declare("input", "X"))}
+        arguments = []
+        plugins = []
+        if check.startswith("duplicate-") or check == "incomplete-project":
+            files |= {"one.ddd.json": entry, "two.ddd.json": entry}
+        if check == "incomplete-project":
+            arguments = ["-W", "duplicate-constant=ignore"]
+        elif check == "empty-vocabulary":
+            files["none.ddd.json"] = {"constants": []}
+        elif check == "file-extension":
+            files["b.json"] = component("B", declare("local", "Y"))
+        elif check == "unknown-extension":
+            files["a.ddd.json"] = component("A", declare("input", "X", extensions={"absent": {}}))
+        elif check == "plugin-skipped":
+            plugins = ["absent.py"]
+            arguments = ["--no-plugins"]
+        listed = [*files, *(["absent/*.ddd.json"] if check == "include-empty" else [])]
+        files["p.ddd.json"] = project("P", *listed, plugins=plugins)
+        write_tree(root, files)
+        return ["check", str(root / "p.ddd.json"), *arguments]
+
+    def test_the_page_lists_the_ones_the_loader_files(self) -> None:
+        listed = CONSISTENCY_CHECKS.split("\nfound there:\n\n")[1].split("\n\n(")[0]
+        bullets = [flattened(bullet) for bullet in re.split(r"^\* ", listed, flags=re.M)[1:]]
+        named = [
+            name for said in bullets for name in re.findall(r"``([a-z-]+)``", said.split(":")[0])
+        ]
+        assert sorted(named) == self.relaxable()
+        assert all(": " in said for said in bullets), "a check is listed without its reason"
+        said = flattened(CONSISTENCY_CHECKS)
+        assert (
+            "The same reasoning explains why every other check reported while the files are read "
+            "*is* relaxable."
+        ) in said
+        assert (
+            "As long as anything reported while the files are read stands as an error - one of the "
+            "eight above, or one of the relaxable ones beside them - the interface checks do not "
+            "run at all:"
+        ) in said
+
+    @pytest.mark.parametrize("check", relaxable())
+    def test_each_hides_the_interface_checks_while_it_stands_as_an_error(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], check: str
+    ) -> None:
+        run = self.spoiled(tmp_path, check)
+
+        def filed(*options: str) -> set[str]:
+            main([*run, *options])
+            return set(re.findall(r"\[([a-z-]+)\]: ", capsys.readouterr().err))
+
+        assert filed("-W", f"{check}=error") == {check}
+        assert filed("-W", f"{check}=warning", "--strict") == {check}
+        assert filed("-W", f"{check}=info", "--strict") >= {check, "missing-producer"}
+
+    def test_the_note_says_what_lets_them_by_under_strict(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        run = self.spoiled(tmp_path, "plugin-skipped")
+        assert main([*run, "--strict"]) == EXIT_FINDINGS
+        assert "missing-producer" not in capsys.readouterr().err
+        assert main([*run, "--strict", "-W", "plugin-skipped=info"]) == EXIT_FINDINGS
+        assert "missing-producer" in capsys.readouterr().err
+        assert (
+            "Under ``--strict`` a warning is an error as well, so there it takes ``info`` or "
+            "``ignore``: ``ddd check --no-plugins --strict`` reports the plugins it skipped and no "
+            "interface finding, until ``-W plugin-skipped=info`` lets them by."
+        ) in flattened(CONSISTENCY_CHECKS)
+
+
 class TestTheFileKinds:
     """A seventh file kind was added, and the lists of them written in prose stayed at six."""
 
@@ -1169,16 +1269,47 @@ class TestTheCommandPage:
     def test_the_exceptions_to_the_diagnostics_in_the_document_are_the_ones_the_parser_names(
         self,
     ) -> None:
-        """Two commands send their json diagnostics to stderr, and the page names exactly them."""
+        """Two commands send their json diagnostics to stderr, and the page names exactly them,
+        where it says which commands take the option and again where it says what each prints."""
         expected = commands_with_findings_on_stderr()
         assert expected == ["ddd dump", "ddd tool from-elf"]
+        said = flattened(self.COMMAND_PAGE)
         named = re.search(
             r"The (\w+) exceptions are ((?:``ddd [a-z -]+``(?:, | and )?)+), whose standard output",
-            flattened(self.COMMAND_PAGE),
+            said,
         )
         assert named is not None, "the command page no longer names the commands it excepts"
         assert NUMBER_WORDS[named.group(1).lower()] == len(expected)
         assert sorted(re.findall(r"``(ddd [a-z -]+)``", named.group(2))) == expected
+        opening = re.search(
+            r"Of the (\w+), all but ((?:``ddd [a-z -]+``(?:, | and )?)+) make their diagnostics",
+            said,
+        )
+        assert opening is not None, "the command page no longer excepts them where it opens"
+        assert NUMBER_WORDS[opening.group(1)] == len(commands_with("--format"))
+        assert sorted(re.findall(r"``(ddd [a-z -]+)``", opening.group(2))) == expected
+
+    def test_a_run_that_reports_a_warning_exits_0_as_the_table_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from conftest import component, declare, project
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "X")),
+            },
+        )
+        arguments = ["check", str(tmp_path / "p.ddd.json")]
+        assert main(arguments) == EXIT_OK
+        assert "warning[unused-output]" in capsys.readouterr().err
+        assert main([*arguments, "--strict"]) == EXIT_FINDINGS
+        rows = {code: meaning for code, meaning in list_table(self.COMMAND_PAGE) if "``" in code}
+        assert rows["``0``"] == (
+            "the command did what it was asked. The warnings and the information it may have "
+            "reported do not fail it; ``--strict`` makes an error of every warning."
+        )
 
     @pytest.mark.parametrize(
         ("page", "text", "sentence"),
@@ -1186,9 +1317,9 @@ class TestTheCommandPage:
             pytest.param(
                 "the command page",
                 COMMAND_PAGE,
-                "In json the diagnostics become part of the document the command prints, next "
-                "to whatever else it has to report - but for ``ddd dump`` and ``ddd tool "
-                "from-elf``, which the text after the example comes to:",
+                "Of the nine, all but ``ddd dump`` and ``ddd tool from-elf`` make their "
+                "diagnostics part of the json document they print, next to whatever else they "
+                "have to report. ``ddd generate`` prints them beside the files it wrote:",
                 id="command-page-opening",
             ),
             pytest.param(
@@ -3370,6 +3501,22 @@ class TestTheBuildPageServesABuildWithoutCMake:
     def test_the_section_says(self, claim: str) -> None:
         assert claim in self.section()
 
+    def test_a_hand_written_description_states_what_the_generated_one_does_not(self) -> None:
+        """The keys of a project, and the ones the cmake module writes into the description."""
+        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+        writing = module.split("function(_ddd_write_project_file ")[1].split("endfunction()")[0]
+        written = set(re.findall(r'\\"([a-z_]+)\\": ', writing))
+        assert "project" in written
+        keys = {field.alias or name for name, field in project_module.Project.model_fields.items()}
+        assert sorted(keys - written) == ["extensions", "point_counts"]
+        assert (
+            "because it states ``extensions`` or ``point_counts``, the two keys of a project that "
+            "the generated description lacks - passes it with ``PROJECT <file>``. "
+            "(``point_counts`` alone is no reason to write one: in a collected build each "
+            "component states its own, for what it defines.)"
+        ) in self.PAGE
+        assert "point_counts" in Component.model_fields
+
     @pytest.mark.parametrize(
         ("page", "link"),
         [
@@ -4490,6 +4637,42 @@ class TestWhatThePagesSayOfSymbolLink:
             "linker map can answer."
         ) in page
 
+    def test_a_patcher_is_promised_every_object_that_is_no_member(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Without the image a member's record names a path, so no page has the a2l patched after
+        the link whole. In the example with structures, what has no dot in it is no member."""
+        a2l, acronyms, tutorial = (
+            flattened(PAGES[page]) for page in (A2L_PAGE, "docs/acronyms.rst", GETTING_STARTED)
+        )
+        assert (
+            "so a build that patches its a2l after linking needs no configuration on the DDD side "
+            "for a variable that is not a member."
+        ) in a2l
+        assert "no configuration on the DDD side at all" not in a2l
+        assert (
+            "DDD always writes it. An object that is not a member of a structure names itself at "
+            "offset 0, so that an address patcher can fill its address in after the link even "
+            "when neither an image nor an address map was given; what a member names is on "
+            ":ref:`the page on the a2l <a2l-addresses>`."
+        ) in acronyms
+        assert (
+            "The ``SYMBOL_LINK`` entry names the variable's own symbol, so that an address patcher "
+            "can fill the address in after linking;"
+        ) in tutorial
+        for said in (acronyms, tutorial):
+            assert "patcher can fill the addresses in" not in said
+        structures = ROOT / "examples" / "structures" / "project.ddd.json"
+        assert main(["generate", "a2l", str(structures), "-o", str(tmp_path)]) == EXIT_OK
+        [file] = tmp_path.glob("*.a2l")
+        linked = re.findall(
+            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?SYMBOL_LINK "([^"]+)" (\d+)',
+            file.read_text(encoding="utf-8"),
+            flags=re.DOTALL,
+        )
+        assert linked == [(name, name, "0") for name, _, _ in linked]
+        assert {"." in name for name, _, _ in linked} == {False, True}
+
 
 class TestWhatThePagesSayTheImageIsHeldTo:
     """``elf-mismatch`` holds the definition on every image and a consumer's declaration where the
@@ -4861,6 +5044,79 @@ class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
             "A curve or a map over an axis so left out goes with it, and since the build holds "
             "the curve or the map, `reference-left-out` names it at `warning`"
         ) in spec
+
+    @pytest.mark.parametrize(
+        ("addresses", "reported", "written"),
+        [
+            pytest.param(None, [], True, id="no-map"),
+            pytest.param({}, [], True, id="a-map-without-an-entry"),
+            pytest.param(
+                {"SomethingElse": "0x20001000"},
+                ["address-missing", "condition-left-out"],
+                False,
+                id="a-map-naming-no-object",
+            ),
+            pytest.param(
+                {"ValueE": "0x20001000"},
+                ["address-missing", "condition-left-out"],
+                False,
+                id="a-map-naming-one",
+            ),
+        ],
+    )
+    def test_a_run_does_with_each_map_what_the_concept_page_says(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        addresses: dict[str, str] | None,
+        reported: list[str],
+        written: bool,
+    ) -> None:
+        """Of the demo's objects ``ValueG`` alone states a condition."""
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path), "--byte-order", "little"]
+        if addresses is not None:
+            listed = tmp_path / "addresses.json"
+            listed.write_text(json.dumps(addresses), encoding="utf-8")
+            arguments += ["--address-map", str(listed)]
+        assert main(arguments) == EXIT_OK
+        assert sorted(re.findall(r"\[([a-z-]+)\]: ", capsys.readouterr().err)) == reported
+        [file] = tmp_path.glob("*.a2l")
+        a2l = file.read_text(encoding="utf-8")
+        condition = "/* only present in the build when: defined(FEATURE_X) */\n"
+        assert (condition in a2l and "/begin MEASUREMENT ValueG " in a2l) is written
+        _, version, *under = a2l.split("\n\n")[0].splitlines()
+        assert version.startswith("ASAP2_VERSION ")
+        sourceless = "/* written with no address source: every address below is 0x00000000 */"
+        assert under == ([sourceless] if written else [])
+        strict = EXIT_FINDINGS if "address-missing" in reported else EXIT_OK
+        assert main([*arguments, "--strict"]) == strict
+
+    def test_the_pages_say_which_objects_a_run_writes(self) -> None:
+        component, concept = (
+            flattened(PAGES[page])
+            for page in ("docs/file_formats/component.rst", "docs/concept.rst")
+        )
+        for claim in (
+            "Before the link, with neither that image nor an address map with an entry to go by, "
+            "DDD cannot tell whether the build will hold the object. It writes the record all the "
+            "same, with the condition above it as a comment,",
+            "Given the linked image, or a map with an entry, DDD leaves an object out of the a2l "
+            "where the build holds nothing of it, and says so as ``condition-left-out``: see "
+            ":ref:`a2l-conditional-objects`.",
+        ):
+            assert claim in component, claim
+        assert "exported anyway" not in component
+        assert "\n.. _a2l-conditional-objects:\n\nConditional objects\n----" in PAGES[A2L_PAGE]
+        for claim in (
+            "which ``--strict`` turns into an error, so that a build run with it cannot ship an "
+            "a2l with a hole in it. An object that states a condition, and of which the map names "
+            "nothing, is left out of the file instead, as ``ValueG`` is above. A map without a "
+            "single entry is no source of addresses: nothing is reported, ``--strict`` or not, "
+            "and the a2l says so itself, under its ``ASAP2_VERSION``.",
+            "``SYMBOL_LINK`` is emitted with a map and without one,",
+        ):
+            assert claim in concept, claim
+        assert "A map that names none of them is not reported" not in concept
 
     def test_the_build_page_and_the_check_reference_say_what_the_run_does(self) -> None:
         page = flattened(PAGES["docs/build_integration.rst"])
@@ -12725,7 +12981,10 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
                 "record names one - since who writes the variable there, and who reads it, is in "
                 "no answer.",
                 "On any key of a declaration the answer is for the object it declares, and on an "
-                "``axis``, ``x_axis``, ``y_axis`` or ``input`` for the object that key names.",
+                "``axis``, ``x_axis``, ``y_axis`` or ``input`` for the object that key names. A "
+                "dimension that names a constant is the exception, and answers for the constant. "
+                "What the server says of an object is a summary, resolved against the whole "
+                "project rather than read off the file:",
             ),
             ("its producer and its consumers",),
         ),
@@ -12742,6 +13001,56 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
         for phrase in stale:
             assert phrase not in said, f"{page} still says: {phrase!r}"
+
+    def test_the_hover_is_for_the_object_the_axis_or_the_constant_under_the_cursor(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, framed, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "c.ddd.json"),
+                "c.ddd.json": {"constants": [{"name": "POINTS", "value": 2}]},
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Cells", dimensions=["POINTS"]),
+                    declare("local", "Steps", kind="axis", size=2, init=[1, 2]),
+                    declare("local", "Curve", kind="curve", axis="Steps"),
+                ),
+            },
+        )
+        document = tmp_path / "a.ddd.json"
+        lines = document.read_text(encoding="utf-8").splitlines()
+
+        def hovered(text: str) -> str:
+            """The name the answer opens with, over the first place the file has ``text``."""
+            [line, *_] = [number for number, written in enumerate(lines) if text in written]
+            request = {
+                "textDocument": {"uri": document.as_uri()},
+                "position": {"line": line, "character": lines[line].index(text) + 1},
+            }
+            written = io.BytesIO()
+            asked = framed(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+                },
+                {"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": request},
+                {"jsonrpc": "2.0", "id": 3, "method": "shutdown"},
+                {"jsonrpc": "2.0", "method": "exit"},
+            )
+            assert Server(asked, written, root=tmp_path).run() == 0
+            [answer] = [message for message in sent(written) if message.get("id") == 2]
+            return answer["result"]["contents"]["value"].split("**")[1]
+
+        assert hovered('"dimensions"') == "Cells"
+        assert hovered('"POINTS"') == "POINTS"
+        assert hovered('"axis": "Steps"') == "Steps"
+        assert hovered('"kind": "curve"') == "Curve"
 
 
 class TestWhichSpellingAFilesFindingsGoOutUnder:
@@ -15300,6 +15609,41 @@ def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() 
     assert ("or a pattern it was given matched no file, and had to be skipped") in flattened(
         COMMAND_LINE_INTERFACE
     )
+
+
+def test_an_id_goes_in_after_the_name_on_a_line_of_its_own_or_inside_the_declaration_s_line(
+    tmp_path: Path,
+) -> None:
+    """As the command page has it, of a declaration with a key to a line and of one on a line."""
+    shared = '"datatype": "uint8", "conversion": {"kind": "identity"}, "kind": "measurement"'
+    several = f"""{{
+  "component": {{"name": "A", "interface": [
+    {{
+      "scope": "local",
+      "definition": {{
+        "name": "X",
+        {shared}
+      }}
+    }},
+    {{"scope": "local", "definition": {{"name": "Y", {shared}}}}}
+  ]}}
+}}
+"""
+    description = tmp_path / "a.ddd.json"
+    description.write_text(several, encoding="utf-8", newline="")
+    assert main(["id", "--assign", str(description)]) == EXIT_OK
+    stamped = description.read_text(encoding="utf-8")
+    first, second = re.findall(r'"id": "([^"]+)"', stamped)
+    assert stamped == several.replace(
+        '        "name": "X",\n', f'        "name": "X",\n        "id": "{first}",\n'
+    ).replace('"name": "Y", ', f'"name": "Y", "id": "{second}", ')
+    said = flattened(COMMAND_LINE_INTERFACE)
+    assert (
+        "write an ``id`` into every producing declaration of the given description files that has "
+        "none, right after the declaration's ``name``: on a line of its own, or inside the line of "
+        "a declaration written on one."
+    ) in said
+    assert "as one added line each" not in said
 
 
 def _between(text: str, start: str, end: str) -> str:
@@ -19895,9 +20239,9 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
     def test_the_check_reference_says_it(self) -> None:
         said = flattened(CONSISTENCY_CHECKS)
         for claim in (
-            "of a component, a type or a unit declared twice, the declaration whose file's path "
-            "sorts first by code point stands, the earlier of two in one file, whichever is read "
-            "first, and the other is read and dropped, the finding naming what went;",
+            "of two declarations of one name, the one whose file's path sorts first by code point "
+            "stands, the earlier of two in one file, whichever is read first, and the other is "
+            "read and dropped, the finding naming what went.",
             "so the declaration whose file's path sorts later by code point is refused rather than "
             "allowed to win, whichever is read first.",
             "A declaration dropped as the duplicate of another, its ``duplicate-*`` relaxed to "
@@ -21429,6 +21773,55 @@ class TestTheGuideToTheBrowserInterface:
         assert not settled & {"kind", "section", "raster", "condition", "a2l", "extensions"}
         editors = variable_keys_module.EDITORS
         assert (editors["conversion"], editors["dimensions"]) == ("none", "none")
+
+    @pytest.mark.parametrize(
+        ("name", "key", "raw", "answer"),
+        [
+            pytest.param("Typed", "unit", '"km/h"', (409, "fixed-by-type"), id="fixed-by-type"),
+            pytest.param("Plain", "typename", '"Speed_t"', (409, "invalid"), id="second-storage"),
+            pytest.param("Plain", "size", "4", (409, "invalid"), id="not-of-the-kind"),
+            pytest.param("Mode", "datatype", '"float32"', (200, None), id="would-not-load"),
+        ],
+    )
+    def test_the_panel_takes_the_values_the_guide_says_it_does(
+        self, tmp_path: Path, name: str, key: str, raw: str, answer: tuple[int, str | None]
+    ) -> None:
+        """Asked as the variable's panel asks. The last is planned, and told that the file would
+        not load with it."""
+        from conftest import MODE_T, component, declare, project, scalar_type, types
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Speed_t", unit="rpm")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Typed", datatype=None, typename="Speed_t"),
+                    declare("local", "Plain"),
+                    declare("local", "Mode", conversion=MODE_T),
+                ),
+            },
+        )
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        query = {"name": [name], "key": [key], "raw": [raw]}
+        reply = gui_api.Api(session).handle("GET", "/api/settle", query, None)
+        assert (reply.status, reply.body.get("error")) == answer
+        if reply.status == 200:
+            [told] = reply.body["unloadable"]
+            assert "would not load with that datatype" in told
+        assert (
+            "the variable's own panel, one click from the finding, still takes a value the reader "
+            "chooses. It refuses one that a declaration cannot take, such as a value for a key its "
+            "named type fixes, a second name for its storage, or a value for a key its kind does "
+            "not have. One that would keep a file from loading it plans, saying so first "
+            "(:ref:`gui-guide-unasked`)."
+        ) in flattened(GUI_GUIDE)
+        assert (
+            "the variable's panel settles the key the other way, or to a value its reader chooses, "
+            "where ``settled_at`` has every declaration take it."
+        ) in flattened(PAGES[DEVELOPER])
 
     def test_every_section_of_the_closing_part_is_pointed_to_from_the_guide_above_it(self) -> None:
         """The closing part's opening sentence says the sections above point to it: each of its
@@ -25044,6 +25437,26 @@ class TestTheSiteTellsAReaderWhereToGo:
         unlinked = sorted(self.listed() - linked)
         assert not unlinked, f"the index lists these, and the README links none of them: {unlinked}"
 
+    def test_the_readme_s_table_says_what_an_editor_does_and_what_the_contracts_are_of(
+        self,
+    ) -> None:
+        """A file is checked as it is opened and saved, never as it is typed, which is when the
+        schema acts. The contracts are those of the files and of the data resolved from them."""
+        questions = {question for question, _ in re.findall(r"^\| (.+?) \| (.+) \|$", README, re.M)}
+        assert (
+            "having an editor check each file you open or save, with `ddd lsp` or the VS Code "
+            "extension, and complete what you type, with `$schema`"
+        ) in questions
+        assert (
+            "the exact form of the json files and of the data DDD resolves from them, and the "
+            "dictionary every backend reads"
+        ) in questions
+        assert (
+            "*data contracts*: the exact descriptions of the json documents that enter and leave "
+            "the tool, and of the resolved data that travels between the front end and the "
+            "backends."
+        ) in flattened(PAGES["docs/data_contracts.rst"])
+
     def test_the_tutorial_leads_every_role_that_starts_with_a_description_or_a_build(self) -> None:
         by_role = {role.split(":**", 1)[0].lstrip("*"): role for role in self.roles()}
         assert ":doc:`getting_started`" in by_role["Describing a component"]
@@ -25471,7 +25884,8 @@ class TestWhenADescriptionShowsNoFinding:
 
     def test_nothing_is_checked_while_the_reader_types(self, tmp_path: Path) -> None:
         """The first case: a change not saved is checked at the save, so a ``didChange`` draws
-        nothing the open did not."""
+        nothing the open did not, and nothing on its own. A change on disk that the editor reports
+        draws what the open does."""
         from conftest import component, declare, framed, project, sent, write_tree
         from ddd.lsp.server import Server
 
@@ -25518,11 +25932,19 @@ class TestWhenADescriptionShowsNoFinding:
                 if message.get("method") == "textDocument/publishDiagnostics"
             ]
 
+        changed = {
+            "jsonrpc": "2.0",
+            "method": "workspace/didChangeWatchedFiles",
+            "params": {"changes": [{"uri": document["uri"], "type": 2}]},
+        }
         assert drawn(opening, typing) == drawn(opening) != []
+        assert drawn(typing) == []
+        assert drawn(changed) == drawn(opening)
         said = self.said()
         assert (
-            "The server checks each file as it is on disk, at an open and at a save, and never "
-            "while the reader types, so a finding about text not yet saved is drawn at the save"
+            "The server checks each file as it is on disk, at an open, at a save and at a change "
+            "that came from elsewhere, and never while the reader types, so a finding about text "
+            "not yet saved is drawn at the save"
         ) in said
         assert "(:ref:`Diagnostics <editor-diagnostics>`)" in said
         assert ".. _editor-diagnostics:\n\n**Diagnostics.**" in self.PAGE
@@ -25740,6 +26162,11 @@ class TestWhenADescriptionShowsNoFinding:
             "``M-x eglot-stderr-buffer``",
         ):
             assert command in said
+        assert (
+            "A trace slows the editor down, and the report warns of any level below a warning's: "
+            "put the level back once the looking is done."
+        ) in said
+        assert "Neovim's documentation asks" not in said
 
     def test_the_sentence_on_the_records_a_search_finds_points_at_the_log(self) -> None:
         assert ".. _editor-server-log:\n\nWhere the server's log is\n" in self.PAGE
@@ -26459,8 +26886,9 @@ class TestWhichCommandsRunThePluginsAProjectNames:
             "compare`` and ``ddd check --baseline`` those of each side given as a description.",
             "``ddd gui`` runs the plugins of the project it opens and of a description it "
             "compares that project with.",
-            "The language server runs those of every project it reads as files are opened and "
-            "saved, even where it reads one only to find out whether a file is part of it;",
+            "The language server runs those of every project it reads as files are opened, saved "
+            "or changed on disk, even where it reads one only to find out whether a file is part "
+            "of it;",
             "``ddd id --assign`` and ``ddd build-info`` load no project, and so run none, and "
             "neither does a run given a component file alone, with ``--standalone`` or without "
             "it: a component names no plugin.",
@@ -26524,10 +26952,11 @@ class TestWhichCommandsRunThePluginsAProjectNames:
     def test_the_specification_names_the_two_commands_that_load_no_project(self) -> None:
         assert (
             "Naming a plugin runs its module: with each command that loads the project, and in "
-            "the language server whenever a file of the project is opened or saved, and whenever "
-            "the server reads the project description to find out whether it includes an opened "
-            "file ([section 7.2](#72-editor-integration)). `ddd id --assign` and `ddd build-info` "
-            "load no project, so neither runs a plugin."
+            "the language server whenever a file of the project is opened or saved, or checked "
+            "again after a change on disk, and whenever the server reads the project description "
+            "to find out whether it includes an opened file ([section 7.2]"
+            "(#72-editor-integration)). `ddd id --assign` and `ddd build-info` load no project, "
+            "so neither runs a plugin."
         ) in flattened(SPEC)
 
     def test_the_pages_say_which_calls_of_the_cmake_module_run_them_at_a_configure(self) -> None:
@@ -27268,6 +27697,33 @@ class TestTheTemplatesPageOpensWithWhatAProjectDoes:
             f"and {last}."
         ) in flattened(opening)
 
+    @pytest.mark.parametrize(
+        ("arguments", "project", "status"),
+        [
+            ("a2l", DEMO, EXIT_OK),
+            ("layout", ROOT / "examples" / "layout" / "project.ddd.json", EXIT_OK),
+            ("all --without c", DEMO, EXIT_OK),
+            ("c", DEMO, EXIT_USAGE),
+            ("all", DEMO, EXIT_USAGE),
+        ],
+    )
+    def test_a_run_takes_templates_where_it_renders_c(
+        self, tmp_path: Path, arguments: str, project: Path, status: int
+    ) -> None:
+        """``layout`` is the artefact of the example plugin. ``ddd generate c`` has the parser
+        refuse the run, whose exit is an exception."""
+        artefact, *options = arguments.split()
+        run = ["generate", artefact, str(project), "-o", str(tmp_path), *options]
+        try:
+            ended: object = main(run)
+        except SystemExit as stopped:
+            ended = stopped.code
+        assert ended == status
+        assert (
+            "A run that renders no c takes no templates: ``ddd generate a2l``, the run of a "
+            ":doc:`plugin's <plugins>` artefact alone, and ``ddd generate all --without c``."
+        ) in flattened(self.PAGE)
+
     def test_the_section_on_a_template_being_code_opens_with_the_rule(self) -> None:
         """What it says of the environment is held to the one the c backend renders in."""
         section = flattened(titled_section(self.PAGE, "A template directory is code")).strip()
@@ -27841,7 +28297,13 @@ class TestWhoCanWriteAVariable:
             ARTEFACTS_PAGE: (
                 "This is the file a component includes, and it is how the scopes reach its code.",
                 "is that a component does not *see* a variable it never declared: it includes its "
-                "own header,",
+                "own header and no other, the header declares the objects that component declared, "
+                "and a reference to any other global is an undeclared identifier that the compiler "
+                "rejects.",
+                "In a source that includes its own component's header and no other of the "
+                "generated ones, a variable the component never declared is an undeclared "
+                "identifier, and the compiler says so. A write to a measurement it declared as an "
+                "``input`` compiles there.",
                 "A write to a variable owned by somebody else is a matter for review, and "
                 ":ref:`the concept page <who-can-write-a-variable>` says which line to look for.",
             ),
@@ -28176,6 +28638,53 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
         assert imports["layer"] == "may import"
         assert "``backend_a2l``" not in imports["``backend_c``"]
         assert "``backend_c``" not in imports["``backend_a2l``"]
+
+    def test_the_dictionary_is_all_a_backend_is_told_and_not_all_it_imports(self) -> None:
+        """Both backends import the models as well, for the types and for how a number is written,
+        so neither home of the contract has the dictionary be the one thing the two sides share."""
+        page = flattened(PAGES["docs/data_dictionary.rst"])
+        module = flattened(ir_module.__doc__ or "")
+        assert (
+            "It is the contract between the checking front end of DDD and its output backends: all "
+            "that a backend is told about a project."
+        ) in page
+        for said in (page, module):
+            assert "consumes one. A backend therefore never reaches into the loader or" in said
+            assert (
+                "if it needs to know something about the project, that something is a field"
+            ) in said
+            assert "the only thing they share" not in said
+            assert "consumes one and nothing else" not in said
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        imports = {row[0]: set(re.findall(r"``(\w+)``", row[2])) for row in list_table(layers)}
+        for backend in ("``backend_c``", "``backend_a2l``"):
+            assert "models" in imports[backend]
+            assert not imports[backend] & {"loading", "analysis"}
+
+    def test_the_docstrings_of_the_lists_of_words_say_what_the_front_end_has(self) -> None:
+        """The front end has the a2l's words for the datatypes among those a name may not be, and
+        not which stands for which. Of c it has the two lists, and more: a ``condition`` is read
+        as a preprocessor reads an ``#if``."""
+        spelled = flattened(a2l_types_module.__doc__ or "")
+        assert (
+            "the core does not know which of these words stands for which datatype. It lists the "
+            "words alone, as ones a name may not be (:mod:`ddd.models.a2l_keywords`)."
+        ) in spelled
+        assert "does not know these names" not in spelled
+        assert all(map(a2l_keywords_module.is_a2l_keyword, a2l_types_module.A2L_TYPE.values()))
+        listed, keywords = (
+            flattened(module.__doc__ or "") for module in (reserved_module, a2l_keywords_module)
+        )
+        assert (
+            "The rest does read c where a description states a piece of it: "
+            ":mod:`ddd.models.component` reads a ``condition`` as a preprocessor reads an ``#if``."
+        ) in listed
+        assert (
+            "it is a module of :mod:`ddd.models` that spells out the words of an output format, "
+            "and the layering test names it:"
+        ) in keywords
+        for said in (listed, keywords):
+            assert "the one place in" not in said
 
     def test_the_layer_table_has_no_part_of_the_front_end_ignorant_of_a_format(self) -> None:
         """Its last column is what a layer does not know about: how either format is written, for
@@ -28534,8 +29043,8 @@ class TestTheProjectIsItsDescriptionFiles:
         said = flattened(titled_section(PAGES["docs/concept.rst"], self.BUILD))
         for claim in (
             "A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks "
-            "there, each time a description is opened or saved, what ``ddd check`` would report "
-            "(:doc:`editor_integration`).",
+            "there, as descriptions are opened, saved or changed on disk, what ``ddd check`` would "
+            "report (:doc:`editor_integration`).",
             "``ddd gui`` serves a project to a browser until it is stopped (:doc:`gui`).",
             "``ddd tool from-elf`` runs once, for a project whose variables are older than its "
             "descriptions: it reads them out of a linked image and prints their declarations, for "

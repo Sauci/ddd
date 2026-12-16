@@ -4,8 +4,9 @@ Templates
 The c code DDD generates is rendered from templates the *project* provides. ``ddd generate
 c`` and ``ddd generate all`` therefore take a required ``-t/--template-dir``: there is no
 built-in default and there is no fallback, so a run that leaves the option out is a usage
-mistake rather than a run that silently produces somebody else's idea of c code. Only ``ddd
-generate a2l`` goes without, because it renders no c at all.
+mistake rather than a run that silently produces somebody else's idea of c code. A run that
+renders no c takes no templates: ``ddd generate a2l``, the run of a :doc:`plugin's
+<plugins>` artefact alone, and ``ddd generate all --without c``.
 
 .. code-block:: text
 

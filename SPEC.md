@@ -1343,9 +1343,10 @@ one on the project, and contributing checks, comparison rules and an artefact of
   component, and the hooks run in the order the project files name the plugins, a module
   named twice keeping its first place. Naming a plugin runs its module: with each command
   that loads the project, and in the language server whenever a file of the project is opened
-  or saved, and whenever the server reads the project description to find out whether it
-  includes an opened file ([section 7.2](#72-editor-integration)). `ddd id --assign` and
-  `ddd build-info` load no project, so neither runs a plugin. A run given `--no-plugins`
+  or saved, or checked again after a change on disk, and whenever the server reads the project
+  description to find out whether it includes an opened file
+  ([section 7.2](#72-editor-integration)). `ddd id --assign` and `ddd build-info` load no
+  project, so neither runs a plugin. A run given `--no-plugins`
   ([section 7](#7-tool-interface)) runs none: no module a description names is imported, and
   each entry of a `plugins` list is reported as `plugin-skipped`, a warning, at the entry
   ([section 4](#4-consistency-checks)), so that plugin's checks do not run and its blocks are

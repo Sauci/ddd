@@ -132,8 +132,8 @@ rather than ignored.
        text; see :doc:`conversions`.
    * - ``a2l``
      - export
-     - Per object settings for the a2l backend, and nothing else reads them. A string takes
-       no ``format``.
+     - Per object settings for the a2l, read by the checks as well as by the a2l backend. No
+       generated c depends on them. A string takes no ``format``.
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
@@ -367,8 +367,9 @@ the software will silently wrap. Limits are also checked for being the right way
 The a2l block
 ~~~~~~~~~~~~~
 
-The ``a2l`` object holds what one object asks of the a2l backend. Nothing else in DDD reads
-it, and a project generating no a2l can ignore it entirely.
+The ``a2l`` object holds what one object asks of the a2l. The checks read it before the a2l
+backend does, and no generated c depends on it, so a project generating no a2l can leave it out
+entirely.
 
 .. list-table::
    :header-rows: 1

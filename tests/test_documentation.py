@@ -50,6 +50,7 @@ from ddd import analysis as analysis_module
 from ddd import compare as compare_module
 from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
+from ddd import file_plans as file_plans_module
 from ddd import identity as identity_module
 from ddd import ir as ir_module
 from ddd import loading as loading_module
@@ -70,6 +71,7 @@ from ddd.analysis import (
     points_not_rising,
 )
 from ddd.backends import Backend
+from ddd.backends import base as backend_base
 from ddd.backends.base import MANIFEST_FORMAT, make_environment
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -143,6 +145,7 @@ from ddd.models.conversion import (
     reads_outside,
 )
 from ddd.models.reserved import external_header_key, names_a_c_library_header
+from ddd.plans import PlanRefusalError
 from ddd.toolbox.findings import FINDINGS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27437,7 +27440,8 @@ class TestOneDefinitionInTheImage:
 class TestWhatTheFrontEndKnowsOfTheFormats:
     """1:M2. The front end writes neither c nor a2l, and knows what each can hold and what a
     description asks of it. The concept page says so once, the data contracts and the developer
-    page lead to it, and no page has the front end know nothing of the two."""
+    page lead to it, and no page has the front end know nothing of the two. Nor does one have a
+    backend know nothing of the other's format, or read alone what a description asks of it."""
 
     TITLE: ClassVar[str] = "How the tool is put together"
     LABEL: ClassVar[str] = "how-the-tool-is-put-together"
@@ -27463,6 +27467,17 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
     """That the front end has no idea of the two formats, in the words the pages had for it and in
     the next ones a writer would reach for."""
 
+    APART: ClassVar[re.Pattern[str]] = re.compile(
+        r"\bhas never heard of\b|\bnever see each other\b"
+        r"|\bdoes not know (?:that (?:the )?(?:a2l|c) exists|what an? ``\w+`` is called)\b"
+        r"|\bwithout either of them knowing\b"
+        r"|\bonly (?:the a2l|the c|that) backend (?:reads|interprets)\b"
+        r"|\bnothing else (?:in DDD )?reads (?:it|them)\b",
+        flags=re.I,
+    )
+    """That one backend has no idea of the other's format, or that it alone reads what a
+    description asks of its own."""
+
     def test_the_concept_page_says_what_it_knows_of_each(self) -> None:
         page = PAGES["docs/concept.rst"]
         assert f"\n.. _{self.LABEL}:\n\n{self.TITLE}\n" in page
@@ -27473,16 +27488,40 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
             "works out ownership, agreement and references - produces it, and writes neither c nor "
             "a2l.",
             "It knows enough of both to find in the descriptions what one of them could not hold: "
-            "the names each reserves, such as ``while`` in c and ``VERSION`` in the a2l, and the "
+            "the names each reserves, such as ``while`` in c and ``VERSION`` in the a2l; the "
             "limits each sets, such as the three dimensions of ASAP2 1.6.1 and the range of a 32 "
-            "bit ``int`` in c.",
+            "bit ``int`` in c; and how each is written where a description states a piece of it, "
+            "so that ``A &&`` is no ``condition`` and ``%8.3x`` no ``format``.",
             "It also works out what a description asks of each: which objects the a2l describes "
             "and in which ``format``, under which preprocessor ``condition`` the c defines one, "
             "and which header declares an external type.",
+            "What a backend learns about a project comes in a single artefact, the **data "
+            "dictionary**.",
             "The backends consume the dictionary, and never touch a description file, an include "
-            "or a check.",
+            "or a check. The c backend spells the ``uint16_t`` and the include guards, the a2l "
+            "backend the ``UWORD`` and the ``COMPU_METHOD``, and neither imports the other.",
         ):
             assert claim in said, claim
+
+    def test_a_piece_of_either_is_held_to_how_the_format_is_written(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The two pieces the concept page names, read off it, are each a finding of the file that
+        states one; the same keys with a piece the format takes are none."""
+
+        def refused(condition: str, shown: str) -> list[str]:
+            document = interface("C", ("local", _measurement(a2l={"format": shown})))
+            document["component"]["interface"][0]["condition"] = condition
+            files = {"c.ddd.json": document}
+            printed = check_printed(tmp_path, files, "c.ddd.json", monkeypatch, capsys)
+            return [key for line in printed for key in re.findall(r"(\w+): error\[schema\]", line)]
+
+        [pieces] = re.findall(
+            r"so that ``([^`]+)`` is no ``condition`` and ``([^`]+)`` no ``format``\.",
+            flattened(PAGES["docs/concept.rst"]),
+        )
+        assert refused(*pieces) == ["condition", "format"]
+        assert refused("A && B", "%8.3") == []
 
     def test_the_limits_the_pages_name_are_the_analysis_s(self) -> None:
         """Read off the two pages that state them: how many dimensions, and how wide an int."""
@@ -27582,23 +27621,76 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
         found = {page: self.IGNORANT.search(flattened(text)) for page, text in texts.items()}
         assert not {page: said.group(0) for page, said in found.items() if said is not None}
 
+    def test_no_page_has_a_backend_know_nothing_of_the_other_s_format(self) -> None:
+        """Nor a published schema, which carries what the models say of themselves, nor the module
+        that says what a backend is."""
+        schemas = {
+            path.name: path.read_text(encoding="utf-8").replace("\\n", " ")
+            for path in (ROOT / "schemas").glob("*.json")
+        }
+        assert "ddd_dictionary.schema.json" in schemas
+        texts = {**PAGES, **schemas, "src/ddd/backends/base.py": backend_base.__doc__ or ""}
+        found = {page: self.APART.findall(flattened(text)) for page, text in texts.items()}
+        assert not {page: said for page, said in found.items() if said}
+
+    def test_the_dictionary_is_what_the_two_backends_have_in_common(self) -> None:
+        """The layer table, which a test holds to the imports, has neither import the other."""
+        assert (
+            "Neither of the two backends imports the other, and both consume the same :doc:`data "
+            "dictionary </data_dictionary>`."
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+        assert (
+            "It may know everything about its own output format, and it imports no other backend: "
+            "the dictionary is what the c and the a2l backend have in common."
+        ) in flattened(backend_base.__doc__ or "")
+        assert (
+            "without either of them working out who owns an object, or how a disagreement between "
+            "two components is settled."
+        ) in flattened(PAGES["docs/data_dictionary.rst"])
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        imports = {row[0]: row[2] for row in list_table(layers)}
+        assert imports["layer"] == "may import"
+        assert "``backend_a2l``" not in imports["``backend_c``"]
+        assert "``backend_c``" not in imports["``backend_a2l``"]
+
     def test_the_layer_table_has_no_part_of_the_front_end_ignorant_of_a_format(self) -> None:
         """Its last column is what a layer does not know about: how either format is written, for
-        the models and the analysis, and not the formats themselves."""
+        the models, the analysis and the two that ask the models about a name, and not the formats
+        themselves. Nor is a backend ignorant of the other's: the c one hands out a conversion's
+        coefficients in the order of the a2l, so its row names the a2l backend."""
         layers = titled_section(PAGES[DEVELOPER], "Layers")
         rows = {row[0]: row[-1] for row in list_table(layers)}
         assert rows["layer"] == "does not know about"
         assert rows["``models``"] == "how anything is rendered, the loader"
         assert rows["``analysis``"] == "how anything is rendered"
-        for layer in ("models", "diagnostics", "ir", "plugins", "loading", "analysis"):
+        assert rows["``lsp``"] == "how anything is rendered, the browser interface"
+        asks = "how an editor or a browser asks for a change; how anything is rendered. "
+        assert rows["``edit``"].startswith(asks)
+        assert rows["``backend_c``"].startswith("the a2l backend, the loader, the checks")
+        assert rows["``backend_a2l``"] == "the c backend, the loader, the checks"
+        knowing = ("models", "diagnostics", "ir", "plugins", "loading", "analysis", "edit", "lsp")
+        for layer in (*knowing, "backend_c", "backend_a2l"):
             said = set(re.split(r", |; |\. ", rows[f"``{layer}``"]))
             assert not said & {"c", "a2l", "the a2l", "any output format"}, layer
+
+    def test_the_edit_layer_and_the_language_server_turn_away_a_name_c_keeps(self) -> None:
+        """A new component's name and a renamed variable's, which is what their rows say."""
+        index, rename_problem = navigation_module.Index(), navigation_module.rename_problem
+        with pytest.raises(PlanRefusalError, match=r"'while' .* reserved by c "):
+            file_plans_module._component_name("while", (), None)
+        assert file_plans_module._component_name("whilst", (), None) == "whilst"
+        assert "'while' is reserved by c " in (rename_problem(index, "while") or "")
+        assert rename_problem(index, "whilst") is None
+        assert (
+            "The edit layer and the language server ask the models about a new name as well, and "
+            "turn one away that c keeps."
+        ) in flattened(PAGES[DEVELOPER])
 
     def test_the_developer_page_counts_and_names_the_checks_that_weigh_a_format(self) -> None:
         said = flattened(PAGES[DEVELOPER])
         note = re.search(
-            r"The rows of ``models`` and ``analysis`` say \"how anything is rendered\" rather than "
-            r".*?which is what the rows are about\.",
+            r"The rows of ``models``, ``analysis``, ``edit`` and ``lsp`` say \"how anything is "
+            r"rendered\" rather than .*?which is what the rows are about\.",
             said,
         )
         assert note is not None
@@ -27616,11 +27708,12 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
             "``a2l-unrepresentable`` and ``init-invalid`` compare with limits, so ``analysis.py`` "
             "states the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c "
             "``int`` on a 32 bit target, and says so in the findings it reports.",
-            "What neither layer knows is how a ``MATRIX_DIM`` or an ``int`` is written,",
+            "What none of the four knows is how a ``MATRIX_DIM`` or an ``int`` is written,",
         ):
             assert claim in note[0], claim
 
-    def test_the_developer_page_names_both_files_the_guard_leaves_out(self) -> None:
+    def test_the_pages_name_both_files_the_guard_leaves_out(self) -> None:
+        """The concept page by what is in them, and each spelling it gives is in one."""
         source = (ROOT / "tests" / "test_backends.py").read_text(encoding="utf-8")
         [left_out] = re.findall(r"if path\.name not in \{([^}]+)\}", source)
         files = re.findall(r'"(\w+\.py)"', left_out)
@@ -27635,6 +27728,96 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
         ) in said
         assert len(files) == NUMBER_WORDS["two"]
         assert sorted(files) == ["a2l_keywords.py", "reserved.py"]
+        [spellings] = re.findall(
+            r"The suite also fails if a spelling that belongs to a single output format - (.*?) - "
+            r"appears in the file formats, outside the two files that list the names c and the a2l "
+            r"keep for themselves\.",
+            flattened(PAGES["docs/concept.rst"]),
+        )
+        models = ROOT / "src" / "ddd" / "models"
+        listed = "".join((models / file).read_text(encoding="utf-8") for file in files)
+        spelled = re.findall(r"``(\w+)``", spellings)
+        assert spelled == ["uint16_t", "UWORD", "AXIS_PTS"]
+        assert [word for word in spelled if word not in listed] == []
+
+    def test_the_checks_read_what_a_description_asks_of_the_a2l(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Two components disagreeing on a ``format``, a reader asking for one its producer does
+        not, and an object the a2l cannot hold, which is said of one that is exported alone. The
+        raster, beside the block, is held to the files that declare one and to who may state it.
+        So the pages and the models have the checks read the block as well as the backend."""
+
+        def filed(producer: dict[str, Any], consumer: dict[str, Any], **keys: Any) -> set[str]:
+            files = {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json", "b.ddd.json"]}},
+                "a.ddd.json": interface("A", ("output", _measurement(a2l=producer, **keys))),
+                "b.ddd.json": interface("B", ("input", _measurement(a2l=consumer, **keys))),
+            }
+            printed = check_printed(tmp_path, files, "p.ddd.json", monkeypatch, capsys)
+            found = {name for line in printed for name in re.findall(r": \w+\[([\w-]+)\]: ", line)}
+            return found - {"missing-id"}
+
+        assert filed({}, {}) == set()
+        assert filed({"format": "%8.3"}, {"format": "%6.2"}) == {"storage-mismatch"}
+        assert filed({}, {"format": "%6.2"}) == {"presentation-ignored"}
+        wide = {"dimensions": [2] * (analysis_module._A2L_MAX_DIMENSIONS + 1)}
+        kept_out = {"export": False}
+        assert filed({}, {}, **wide) == {"a2l-unrepresentable"}
+        assert filed(kept_out, kept_out, **wide) == set()
+        assert filed({}, {}, raster="10ms") == {"unknown-raster", "consumer-raster"}
+        page = flattened(PAGES["docs/file_formats/variable_definition.rst"])
+        both = "read by the checks as well as by the a2l backend."
+        assert f"Per object settings for the a2l, {both}" in page
+        assert "The checks read it before the a2l backend does," in page
+        asked = flattened(objects_module.A2lObjectOptions.__doc__ or "")
+        assert asked.startswith(f"What a declaration asks of the a2l, {both}")
+
+    def test_no_generated_c_depends_on_what_a_description_asks_of_the_a2l(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """One variable asking for all it can and one asking for nothing come out as the same c,
+        and the page and the models say so of the block and of the raster."""
+        from conftest import TEMPLATES
+
+        def generated(name: str, **keys: Any) -> dict[str, str]:
+            files = {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["c.ddd.json", "r.ddd.json"]}},
+                "c.ddd.json": interface("C", ("local", _measurement(**keys))),
+                "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1}]},
+            }
+            tree = write_tree(tmp_path / name, files)
+            output = tree / "gen"
+            run = ["generate", "c", str(tree / "p.ddd.json"), "-o", str(output)]
+            assert main([*run, "-t", str(TEMPLATES)]) == EXIT_OK, capsys.readouterr().err
+            return {
+                path.name: path.read_text(encoding="utf-8")
+                for path in output.iterdir()
+                if path.suffix in (".c", ".h")
+            }
+
+        asked = {"export": False, "format": "%8.3", "display_identifier": "Shown"}
+        assert asked.keys() == objects_module.A2lObjectOptions.model_fields.keys()
+        silent = generated("silent")
+        assert "uint8_t V;" in silent["ddd_globals.c"]
+        assert generated("asking", a2l=asked, raster="10ms") == silent
+        page = PAGES["docs/file_formats/variable_definition.rst"]
+        stated = objects_module.DataObject.model_fields
+        claims = {
+            "No generated c depends on them. A string takes no ``format``.": page,
+            "and no generated c depends on it, so a project generating no a2l can leave it out "
+            "entirely.": page,
+            "No generated c depends on it, so a project that generates no a2l can leave it out "
+            "entirely.": stated["a2l"].description,
+            "At the top level rather than inside ``a2l``, although of the two outputs only the a2l "
+            "states it:": stated["raster"].description,
+            "What the producer's ``a2l`` block asks for, with ``export`` answered by every "
+            "declaration. No generated c depends on it.": (
+                ir_module.ResolvedObject.model_fields["a2l"].description
+            ),
+        }
+        missing = [claim for claim, said in claims.items() if claim not in flattened(said or "")]
+        assert not missing, missing
 
 
 def file_writes(source: str) -> list[str]:

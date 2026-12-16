@@ -298,7 +298,7 @@ class Limits(_Frozen):
 
 
 class A2lObjectOptions(_Frozen):
-    """What a declaration asks of the a2l backend. Only that backend interprets it.
+    """What a declaration asks of the a2l, read by the checks as well as by the a2l backend.
 
     Nothing here changes the generated c or the meaning of the object; a project that
     generates no a2l can leave the whole block out.
@@ -672,9 +672,9 @@ class DataObject(_Frozen):
     default applies; left out there too, the a2l describes the object without saying which
     daq event carries it, and the calibration tool decides.
 
-    At the top level rather than inside ``a2l``, although only that backend reads it today:
-    which task updates a value is an engineering claim about the data, the way ``section``
-    is, and not a presentation choice.
+    At the top level rather than inside ``a2l``, although of the two outputs only the a2l
+    states it: which task updates a value is an engineering claim about the data, the way
+    ``section`` is, and not a presentation choice.
 
     Spelled the way a declaration spells it - printable ASCII, no space, at most eight
     characters - so a name no rasters file could ever declare is refused where it is
@@ -721,7 +721,7 @@ class DataObject(_Frozen):
     a2l: A2lObjectOptions = A2lObjectOptions()
     """What this object asks of the a2l file: whether to export it, how to display it.
 
-    Only the a2l backend reads it, so a project that generates no a2l can leave it out
+    No generated c depends on it, so a project that generates no a2l can leave it out
     entirely.
     """
 

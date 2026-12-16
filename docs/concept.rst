@@ -672,17 +672,18 @@ from the outside. It is the reason the tool can be relied on to say the same thi
 project in c as it says in a2l, and the reason a project can generate an output format DDD
 does not ship.
 
-Everything DDD knows about a project passes through a single artefact, the **data dictionary**.
-The front end - the file formats, the loader that follows the includes and the analysis that
-works out ownership, agreement and references - produces it, and writes neither c nor a2l. It
-knows enough of both to find in the descriptions what one of them could not hold: the names
-each reserves, such as ``while`` in c and ``VERSION`` in the a2l, and the limits each sets, such
-as the three dimensions of ASAP2 1.6.1 and the range of a 32 bit ``int`` in c. It also works out
-what a description asks of each: which objects the a2l describes and in which ``format``, under
-which preprocessor ``condition`` the c defines one, and which header declares an external type.
-The backends consume the dictionary, and never touch a description file, an include or a check.
-The c backend knows what a ``uint16_t`` is and has never heard of a ``COMPU_METHOD``; the a2l
-backend knows what a ``UWORD`` is and has never heard of an include guard.
+What a backend learns about a project comes in a single artefact, the **data dictionary**. The
+front end - the file formats, the loader that follows the includes and the analysis that works
+out ownership, agreement and references - produces it, and writes neither c nor a2l. It knows
+enough of both to find in the descriptions what one of them could not hold: the names each
+reserves, such as ``while`` in c and ``VERSION`` in the a2l; the limits each sets, such as the
+three dimensions of ASAP2 1.6.1 and the range of a 32 bit ``int`` in c; and how each is written
+where a description states a piece of it, so that ``A &&`` is no ``condition`` and ``%8.3x`` no
+``format``. It also works out what a description asks of each: which objects the a2l describes
+and in which ``format``, under which preprocessor ``condition`` the c defines one, and which
+header declares an external type. The backends consume the dictionary, and never touch a
+description file, an include or a check. The c backend spells the ``uint16_t`` and the include
+guards, the a2l backend the ``UWORD`` and the ``COMPU_METHOD``, and neither imports the other.
 
 The two differ in where their templates come from, and that difference is the fourth principle
 in code. The c backend is handed a template directory and renders whatever it finds there, so
@@ -734,8 +735,9 @@ end imports a backend, if a backend reaches into the loader or the analysis, or 
 imports the other. The imports that break the table today are listed in that test, and the
 list only shrinks: a new one fails, and so does one that has been mended and is still on the
 list. The suite also fails if a spelling that belongs to a single output format - ``uint16_t``,
-``UWORD``, ``AXIS_PTS`` - appears anywhere in the file formats. :doc:`developer_documentation`
-describes those guards in detail.
+``UWORD``, ``AXIS_PTS`` - appears in the file formats, outside the two files that list the names
+c and the a2l keep for themselves. :doc:`developer_documentation` describes those guards in
+detail.
 
 Four more parts stand on the front end, beside the backends. It imports none of them, and none
 of them imports a backend. The edit layer adds how a description file is changed: a value at a

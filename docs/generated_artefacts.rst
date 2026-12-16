@@ -8,10 +8,9 @@ that refusal where the checks ran - a file that cannot be read or does not fit i
 leaves no dictionary to hand over - for the case where somebody needs to look at the output
 of a project that is still being assembled. What comes out is c code - the definition of every
 global variable and the declarations each component is allowed to see - and the a2l description
-that measurement and calibration tools read, the subject of a page of its own, :doc:`a2l`. The
-two backends never see each other: the c backend does not know that a2l exists, the a2l backend
-does not know what a ``uint16_t`` is called, and both consume the same
-:doc:`data dictionary </data_dictionary>`.
+that measurement and calibration tools read, the subject of a page of its own, :doc:`a2l`.
+Neither of the two backends imports the other, and both consume the same :doc:`data dictionary
+</data_dictionary>`.
 
 The two artefacts are not produced the same way, and that asymmetry is deliberate. How many c
 files there are, what they are called, which comment marker documents a variable and which

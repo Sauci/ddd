@@ -246,12 +246,12 @@ module under ``ddd.lsp``.
      - ``ddd.backends.c``, ``ddd.backends.c.*``
      - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``
      - ``uint16_t``, literals, include guards, rendering the project's templates
-     - a2l, the loader, the checks, what the generated files are called
+     - the a2l backend, the loader, the checks, what the generated files are called
    * - ``backend_a2l``
      - ``ddd.backends.a2l``, ``ddd.backends.a2l.*``
      - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_a2l``
      - ``UWORD``, compu methods, record layouts, its own templates
-     - c, the loader, the checks
+     - the c backend, the loader, the checks
    * - ``backends``
      - ``ddd.backends``
      - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``,
@@ -274,15 +274,15 @@ module under ``ddd.lsp``.
        ``analysis``, ``edit``
      - changing a description file as a person would, in its own layout, and what is built on
        that: the plans, the read models of a project's tabs and graph, the finders of findings
-     - how an editor or a browser asks for a change; any output format. Today it still imports
-       the language server's shared half: the ratchet below holds those pairs
+     - how an editor or a browser asks for a change; how anything is rendered. Today it still
+       imports the language server's shared half: the ratchet below holds those pairs
    * - ``lsp``
      - ``ddd.lsp``, ``ddd.lsp.*``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
        ``analysis``, ``edit``, ``facade``, ``lsp``
      - the language server protocol, finding the projects a file belongs to, and what an editor
        underlines and offers
-     - any output format, the browser interface
+     - how anything is rendered, the browser interface
    * - ``gui``
      - ``ddd.gui``, ``ddd.gui.*``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
@@ -304,15 +304,16 @@ module under ``ddd.lsp``.
      - ``python -m ddd``
      - everything but the command line
 
-The rows of ``models`` and ``analysis`` say "how anything is rendered" rather than "any output
-format" for a reason: five of the checks of the analysis weigh a name or a number against what
-an output format can carry. ``reserved-identifier`` and ``a2l-keyword`` refuse a name the c or
-the a2l keeps for itself, and the models hold which names those are; ``name-collision`` refuses
-two names that would be one in the generated c. ``a2l-unrepresentable`` and ``init-invalid``
-compare with limits, so ``analysis.py`` states the three dimensions ``MATRIX_DIM`` holds in
-ASAP2 1.6.1 and the range of a c ``int`` on a 32 bit target, and says so in the findings it
-reports. What neither layer knows is how a ``MATRIX_DIM`` or an ``int`` is written, which is
-what the rows are about.
+The rows of ``models``, ``analysis``, ``edit`` and ``lsp`` say "how anything is rendered" rather
+than "any output format" for a reason: five of the checks of the analysis weigh a name or a
+number against what an output format can carry. ``reserved-identifier`` and ``a2l-keyword``
+refuse a name the c or the a2l keeps for itself, and the models hold which names those are;
+``name-collision`` refuses two names that would be one in the generated c.
+``a2l-unrepresentable`` and ``init-invalid`` compare with limits, so ``analysis.py`` states the
+three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``int`` on a 32 bit
+target, and says so in the findings it reports. The edit layer and the language server ask the
+models about a new name as well, and turn one away that c keeps. What none of the four knows is
+how a ``MATRIX_DIM`` or an ``int`` is written, which is what the rows are about.
 
 The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
 templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;

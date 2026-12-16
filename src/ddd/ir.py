@@ -249,7 +249,8 @@ class ResolvedObject(_Frozen):
     """Owned exclusively by ``owner``; no other component may declare it."""
 
     a2l: A2lObjectOptions = A2lObjectOptions()
-    """What the author asked for in the ``a2l`` block. Only the a2l backend interprets it."""
+    """What the producer's ``a2l`` block asks for, with ``export`` answered by every declaration.
+    No generated c depends on it."""
 
     @property
     def is_calibration(self) -> bool:

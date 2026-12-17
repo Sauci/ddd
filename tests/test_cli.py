@@ -34,6 +34,7 @@ from conftest import (
     MARK_SAID,
     TEMPLATES,
     TOO_MANY_DIGITS,
+    child_environment,
     component,
     created_while_resolved,
     declare,
@@ -4371,14 +4372,6 @@ class TestAClosedPipe:
         assert sys.stderr is stderr
 
 
-def _from_these_sources() -> dict[str, str]:
-    """The environment of a ``python -m ddd`` that runs the sources this suite tests, whatever
-    else is installed."""
-    sources = str(EXAMPLES.parent / "src")
-    path = os.pathsep.join(filter(None, [sources, os.environ.get("PYTHONPATH")]))
-    return {**os.environ, "PYTHONPATH": path}
-
-
 class TestAClosedPipeInAProcessOfItsOwn:
     """What only a process of its own shows: the code that reaches the shell.
 
@@ -4400,7 +4393,7 @@ class TestAClosedPipeInAProcessOfItsOwn:
                 stdout=write if stream == "stdout" else subprocess.DEVNULL,
                 stderr=write if stream == "stderr" else subprocess.PIPE,
                 cwd=EXAMPLES.parent,
-                env=_from_these_sources(),
+                env=child_environment(),
                 check=False,
             )
         finally:
@@ -4471,7 +4464,7 @@ class TestAClosedPipeInAProcessOfItsOwn:
             stdout=subprocess.PIPE if stream == "stdout" else subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             cwd=EXAMPLES.parent,
-            env=_from_these_sources(),
+            env=child_environment(),
         ) as process:
             reader = process.stdout if stream == "stdout" else process.stderr
             assert reader is not None
@@ -8148,7 +8141,7 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
             [sys.executable, "-m", "ddd", *arguments],
             capture_output=True,
             cwd=EXAMPLES.parent,
-            env=_from_these_sources(),
+            env=child_environment(),
             check=False,
         )
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +25,7 @@ from conftest import (
     answered,
     build_record,
     checks,
+    child_environment,
     compiled,
     component,
     declare,
@@ -533,13 +533,52 @@ class TestGeneratedC:
             < header.index("typedef struct")
         )
 
+    def six_headers(self) -> dict[str, Any]:
+        """Six external types over six headers of both spellings, the members of one placed
+        structure beside a plain one."""
+        headers = {
+            "Driver_t": "zeta/driver.h",
+            "Handle_t": "<os_types.h>",
+            "Frame_t": "can/frame.h",
+            "Pin_t": "<dio.h>",
+            "Block_t": "nvm/block.h",
+            "Clock_t": "<clock.h>",
+        }
+        return {
+            "project.ddd.json": project("P", "s.ddd.json", "t.ddd.json", "a.ddd.json"),
+            "s.ddd.json": {
+                "sections": [{"section": ".fast", "access": "read-write", "alignment": 8}]
+            },
+            "t.ddd.json": types(
+                *(external(name, header) for name, header in headers.items()),
+                struct_type(
+                    "S_t",
+                    *(value_member(name.lower(), typename=name) for name in headers),
+                    value_member("plain"),
+                ),
+            ),
+            "a.ddd.json": component("A", declare("local", "X", typename="S_t", section=".fast")),
+        }
+
     def test_the_output_is_byte_deterministic(self, tree: Path) -> None:
-        """The same project gives the same bytes in every process. Python orders a set of strings
-        by a hash it seeds afresh in each process, and the headers of the external types are
-        gathered in one, so the project is generated in four processes of different seeds and
-        every file each writes is compared with the first's, byte for byte."""
-        write_tree(tree / "project", self.rich_project())
-        sources = os.pathsep.join(filter(None, [str(ROOT / "src"), os.environ.get("PYTHONPATH")]))
+        """The same project gives the same bytes each time it is generated: twice in one
+        process, as the editor and the language server render a project again and again in
+        theirs, and once in each of four processes of different seeds. Python orders a set of
+        strings by a hash it seeds afresh in each process, and the headers of the external
+        types are gathered in one: six of them, which a set orders differently at each seed.
+        What differs is said by the names of the files it is in."""
+        described = self.six_headers()
+        dictionary, _ = run_analysis(tree, described)
+        assert dictionary is not None
+        first = render_files(dictionary, tree / "one")
+        second = render_files(dictionary, tree / "two")
+        assert [
+            one.path.name
+            for one, two in zip(first, second, strict=True)
+            if one.content.encode("utf-8") != two.content.encode("utf-8")
+        ] == []
+
+        write_tree(tree / "project", described)
         written: dict[str, dict[str, bytes]] = {}
         for seed in ("0", "1", "4", "7"):
             out = tree / f"seed-{seed}"
@@ -560,7 +599,8 @@ class TestGeneratedC:
                 ],
                 capture_output=True,
                 check=False,
-                env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": sources},
+                cwd=ROOT,
+                env=child_environment(PYTHONHASHSEED=seed),
             )
             assert done.returncode == 0, done.stderr.decode(errors="replace")
             read_every_a2l(out)
@@ -570,7 +610,14 @@ class TestGeneratedC:
                 if path.is_file()
             }
         assert "ddd_types.h" in written["0"]
-        assert {seed: files for seed, files in written.items() if files != written["0"]} == {}
+        assert {
+            seed: sorted(
+                name
+                for name in files.keys() | written["0"].keys()
+                if files.get(name) != written["0"].get(name)
+            )
+            for seed, files in written.items()
+        } == {"0": [], "1": [], "4": [], "7": []}
 
     def test_a_project_without_externals_emits_no_include_block(self, tree: Path) -> None:
         dictionary, _ = run_analysis(

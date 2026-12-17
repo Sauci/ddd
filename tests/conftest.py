@@ -752,6 +752,15 @@ def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def child_environment(**extra: str) -> dict[str, str]:
+    """The environment of a ``python -m ddd`` in a process of its own: this one's, with the
+    sources this suite tests first on the path, whatever else is installed, and ``extra``
+    over it. The tests run such a child in the repository's root."""
+    sources = str(EXAMPLES.parent / "src")
+    path = os.pathsep.join(filter(None, [sources, os.environ.get("PYTHONPATH")]))
+    return {**os.environ, "PYTHONPATH": path, **extra}
+
+
 # The language-server side of a fixture. Three test modules besides tests/test_lsp.py ask a
 # server a question - a constant's hover, an external type's, a project's findings - and each
 # imported these from that module, which meant importing its 5 000 lines and its fixtures to

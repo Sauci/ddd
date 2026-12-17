@@ -18,6 +18,7 @@ from pydantic import TypeAdapter, ValidationError
 from conftest import (
     DEMO,
     checks,
+    child_environment,
     component,
     declare,
     messages,
@@ -571,16 +572,7 @@ class TestCommandLineEdges:
             text=True,
             check=False,
             cwd=Path(__file__).resolve().parents[1],
-            env={**_source_env()},
+            env=child_environment(),
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.startswith("ddd ")
-
-
-def _source_env() -> dict[str, str]:
-    import os
-
-    root = Path(__file__).resolve().parents[1]
-    environment = dict(os.environ)
-    environment["PYTHONPATH"] = str(root / "src")
-    return environment

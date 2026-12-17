@@ -757,11 +757,13 @@ class TestPlacementReachesTheOutputs:
         assert "Unplaced" not in {view.name for view in group.objects}
 
     def test_a_placed_structure_joins_its_section_group(self, tree: Path) -> None:
-        """Where a structure stands in its group is its alignment, which is its strictest
-        member's: ``Mixed_t``'s a member holding a value, ``Nest_t``'s a member that is itself a
-        structure. Each holds members of different alignments, the strictest neither first nor
-        last, so that neither the first member's alignment nor the last's is the structure's.
-        The names run against the alignments, so that the order is theirs alone."""
+        """Where an object stands in its group is its alignment, the strictest first, and a
+        structure's is its strictest member's. In ``Mixed_t`` that member holds a value and in
+        ``Nest_t`` it is itself a structure, in each neither the first member nor the last,
+        which tells it from either. The members of ``Quad_t`` add up to more than those of
+        ``Mixed_t``, at a lesser alignment, which tells the alignment from the sum of the
+        members' sizes. The names run against the alignments, but for ``Bravo`` and ``Echo``,
+        of one alignment, which stand by name."""
         from ddd.backends import COptions
         from ddd.backends.c.model import build_code_model
 
@@ -787,6 +789,13 @@ class TestPlacementReachesTheOutputs:
                         value_member("wide", typename="Wide_t"),
                         value_member("last", typename="Byte_t"),
                     ),
+                    struct_type(
+                        "Quad_t",
+                        value_member("a", "uint16"),
+                        value_member("b", "uint16"),
+                        value_member("c", "uint16"),
+                        value_member("d", "uint16"),
+                    ),
                 ),
                 "a.ddd.json": component(
                     "A",
@@ -794,6 +803,7 @@ class TestPlacementReachesTheOutputs:
                     declare("local", "Bravo", datatype="uint16", section=".fast_ram"),
                     declare("local", "Charlie", typename="Mixed_t", section=".fast_ram"),
                     declare("local", "Delta", typename="Nest_t", section=".fast_ram"),
+                    declare("local", "Echo", typename="Quad_t", section=".fast_ram"),
                 ),
             },
         )
@@ -801,7 +811,13 @@ class TestPlacementReachesTheOutputs:
         assert checks(bag) == []
         model = build_code_model(dictionary, COptions(), "test")
         (group,) = model.sections
-        assert [view.name for view in group.objects] == ["Delta", "Charlie", "Bravo", "Alpha"]
+        assert [view.name for view in group.objects] == [
+            "Delta",
+            "Charlie",
+            "Bravo",
+            "Echo",
+            "Alpha",
+        ]
 
     def test_the_sections_follow_their_names(self, tree: Path) -> None:
         """A template walking ``model.sections`` meets them in the order of their names. The

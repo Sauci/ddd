@@ -11,13 +11,18 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import read_every_a2l
 from conftest import (
+    TEMPLATES,
     answered,
     build_record,
     checks,
@@ -529,12 +534,43 @@ class TestGeneratedC:
         )
 
     def test_the_output_is_byte_deterministic(self, tree: Path) -> None:
-        dictionary, _ = run_analysis(tree, self.rich_project())
-        assert dictionary is not None
-        first = render_files(dictionary, tree / "one")
-        second = render_files(dictionary, tree / "two")
-        for a, b in zip(first, second, strict=True):
-            assert a.content.encode("utf-8") == b.content.encode("utf-8")
+        """The same project gives the same bytes in every process. Python orders a set of strings
+        by a hash it seeds afresh in each process, and the headers of the external types are
+        gathered in one, so the project is generated in four processes of different seeds and
+        every file each writes is compared with the first's, byte for byte."""
+        write_tree(tree / "project", self.rich_project())
+        sources = os.pathsep.join(filter(None, [str(ROOT / "src"), os.environ.get("PYTHONPATH")]))
+        written: dict[str, dict[str, bytes]] = {}
+        for seed in ("0", "1", "4", "7"):
+            out = tree / f"seed-{seed}"
+            done = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "ddd",
+                    "generate",
+                    "all",
+                    str(tree / "project" / "project.ddd.json"),
+                    "-o",
+                    str(out),
+                    "-t",
+                    str(TEMPLATES),
+                    "--dictionary",
+                    str(out / "dictionary.json"),
+                ],
+                capture_output=True,
+                check=False,
+                env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": sources},
+            )
+            assert done.returncode == 0, done.stderr.decode(errors="replace")
+            read_every_a2l(out)
+            written[seed] = {
+                path.relative_to(out).as_posix(): path.read_bytes()
+                for path in out.rglob("*")
+                if path.is_file()
+            }
+        assert "ddd_types.h" in written["0"]
+        assert {seed: files for seed, files in written.items() if files != written["0"]} == {}
 
     def test_a_project_without_externals_emits_no_include_block(self, tree: Path) -> None:
         dictionary, _ = run_analysis(

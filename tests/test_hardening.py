@@ -1168,6 +1168,40 @@ class TestInputTheToolMustSurvive:
         )
         assert "schema" in checks(bag)
 
+    @pytest.mark.parametrize(
+        ("condition", "refused"),
+        [
+            (
+                "defined(A)\n|| defined(B)",
+                "a condition is a single expression and cannot contain a line break "
+                '(got: "defined(A)\\n|| defined(B)")',
+            ),
+            (
+                "defined(A)\r|| defined(B)",
+                "a condition is a single expression and cannot contain a line break "
+                '(got: "defined(A)\\r|| defined(B)")',
+            ),
+            ("defined(A) /* B", "a condition cannot contain '/*' (got: \"defined(A) /* B\")"),
+            ("defined(A) */ B", "a condition cannot contain '*/' (got: \"defined(A) */ B\")"),
+            ("defined(A) // B", "a condition cannot contain '//' (got: \"defined(A) // B\")"),
+            ("defined(A) # B", "a condition cannot contain '#' (got: \"defined(A) # B\")"),
+        ],
+    )
+    def test_each_thing_a_condition_cannot_contain_is_refused_in_its_own_words(
+        self, tree: Path, condition: str, refused: str
+    ) -> None:
+        """Each condition holds one of them, and nothing else a condition is refused for, so
+        that the sentence it is refused with is that one's. A preprocessor refuses each of them
+        too, in words of its own, which are not these."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", condition=condition)),
+            },
+        )
+        assert [(found.check, found.message) for found in bag] == [("schema", refused)]
+
     def test_a_blank_condition_is_still_no_condition(self, tree: Path) -> None:
         dictionary, _ = run_analysis(
             tree,

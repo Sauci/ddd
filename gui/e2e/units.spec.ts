@@ -10,7 +10,7 @@ import {
   SENSOR_HUB,
   scrolledIntoView,
 } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { caughtUpAfter, changedAndAnalysed, expect, test } from "./fixtures";
 
 test("a disagreement written from outside is resolved from the component page", async ({
   page,
@@ -695,8 +695,11 @@ test("no page reports a violation of its content security policy", async ({ page
 
   // The undo strip (part 5), whose Show changes prints the same hunks the panels do: settling
   // ValueA's unit here - the journey drifted it at the very top - gives the session something
-  // to offer.
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  // to offer. The page has the revision that follows before the strip is opened: at a new one the
+  // strip asks for its changes again, and its Show changes is gone until they are answered.
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await page.getByRole("button", { name: "Undo the unit of ValueA" }).click();
   const undone = page.getByRole("region", { name: "Undo" });
   await undone.getByRole("button", { name: "Show changes" }).click();

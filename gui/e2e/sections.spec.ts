@@ -73,7 +73,13 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   // pressing it would change. It names the project's own sections file, not a new one - this
   // copy includes one already, and `add` appends to the first of the vocabulary's files.
   await expect(form.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
-  await form.getByRole("button", { name: "Apply to 1 file" }).click();
+  // The tab moves onto the section once the questions it asks after the Apply are answered, and
+  // takes back there a reader who has left it by then. Nothing is drawn of that move, the address
+  // being the section's already: the browser alone tells of it.
+  await Promise.all([
+    page.waitForEvent("framenavigated"),
+    form.getByRole("button", { name: "Apply to 1 file" }).click(),
+  ]);
 
   // Declared: the tab moves onto the new section's own panel, holding what was just declared,
   // and the table beside it gains the row - the reader's second click, from a finding nobody

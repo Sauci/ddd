@@ -759,6 +759,8 @@ test("an arrow's tooltip is not drawn while its arrow is panned out of the canva
       );
     })
     .toBe(true);
+  // Looked for two frames later, so that one drawn a moment after the label is out is seen.
+  await twoFrames(page);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 

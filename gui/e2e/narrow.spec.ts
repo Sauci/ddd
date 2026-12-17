@@ -25,7 +25,8 @@ import { changedAndAnalysed, expect, test } from "./fixtures";
 // is scrolled into it.
 
 /** How far the page reaches past the window's right edge, in px: what a reader would scroll
- * sideways to see. */
+ * sideways to see. Read once: a panel is measured after something in it that only the server's
+ * answer draws, since it draws less than a reader comes to see until then. */
 function sideways(page: Page): Promise<number> {
   return page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -55,7 +56,8 @@ for (const width of [375, 320]) {
 
     await page.getByRole("link", { name: "Units" }).click();
     await page.getByRole("grid", { name: "Units" }).getByRole("row", { name: /Hz/ }).click();
-    await expect(page.getByRole("complementary", { name: "Hz" })).toBeVisible();
+    const unit = page.getByRole("complementary", { name: "Hz" });
+    await expect(unit.getByRole("heading", { name: "Where it is stated" })).toBeVisible();
     expect(await sideways(page)).toBe(0);
 
     // A type's panel and its tables: a structure's members, and where an enumeration is used.
@@ -77,7 +79,10 @@ for (const width of [375, 320]) {
       .getByRole("row", { name: /definition-mismatch/ })
       .first()
       .click();
-    await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
+    const finding = page.getByRole("complementary", { name: "definition-mismatch" });
+    await expect(
+      finding.getByRole("button", { name: "Use the unit declared in sensor_hub" }),
+    ).toBeVisible();
     expect(await sideways(page)).toBe(0);
 
     await page.getByRole("button", { name: "Projects" }).click();
@@ -92,7 +97,8 @@ for (const width of [375, 320]) {
       .getByRole("grid", { name: "Declarations of Controller" })
       .getByRole("row", { name: /ValueA/ })
       .click();
-    await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
+    const variable = page.getByRole("complementary", { name: "ValueA" });
+    await expect(variable.getByRole("grid", { name: "Keys of ValueA" })).toBeVisible();
     expect(await sideways(page)).toBe(0);
 
     // Its values by their address, its Shape cell being past the box's edge too.
@@ -132,7 +138,10 @@ for (const width of [375, 320]) {
       .getByRole("grid", { name: "Files" })
       .getByRole("row", { name: "pump.ddd.json", exact: true })
       .click();
-    await expect(page.getByRole("complementary", { name: "pump.ddd.json" })).toBeVisible();
+    const removing = page
+      .getByRole("complementary", { name: "pump.ddd.json" })
+      .getByRole("region", { name: "Remove from the includes" });
+    await expect(removing.getByText("Changes 1 file: project.ddd.json")).toBeVisible();
     expect(await sideways(page)).toBe(0);
   });
 

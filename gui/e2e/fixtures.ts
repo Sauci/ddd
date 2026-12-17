@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
+import { test as base, errors, expect, type Page, type TestInfo } from "@playwright/test";
 import { twoFrames } from "./demo";
 
 const EXAMPLES = fileURLToPath(new URL("../../examples/", import.meta.url));
@@ -292,6 +292,8 @@ interface Followed {
   version: number;
   revision: number;
   analysing: boolean;
+  /** Why the last analysis to end raised, until one finishes; `null` where it finished. */
+  failed: string | null;
 }
 
 /**
@@ -307,12 +309,31 @@ function landed(state: Followed, past: number): boolean {
 }
 
 /**
- * Resolves with the number of the server's newest revision once that is past `past` and no
- * analysis is under way (`landed`); a server that never gets there fails the journey, saying that
- * `awaited` had not finished. Asked of the state the page itself follows, signed in with the
- * address's own token, and never of anything a journey reads.
+ * The error a wait for an analysis ends in once its time is up: what `ddd gui` at `address` had not
+ * done, and what the last state it answered said, which tells three causes apart. An analysis
+ * still under way is a machine too slow for the wait; none, a change the server never saw; and one
+ * that raised has left why in `failed`.
  */
-async function analysed(address: string, awaited: string, past = 0): Promise<number> {
+function gaveUp(address: string, undone: string, last: Followed | null): Error {
+  const said =
+    last === null
+      ? "it answered no state"
+      : `its last state said revision ${last.revision}, ` +
+        `with ${last.analysing ? "an" : "no"} analysis under way` +
+        (last.failed === null ? "" : `; the last to end had failed: ${last.failed}`);
+  return new Error(
+    `ddd gui at ${new URL(address).origin} had not ${undone} ` +
+      `within ${ANALYSIS_WAIT_MS / 1000} s: ${said}`,
+  );
+}
+
+/**
+ * Resolves with the server's state once its newest revision is past `past` and no analysis is
+ * under way (`landed`); a server that never gets there fails the journey, saying that `awaited`
+ * had not finished. Asked of the state the page itself follows, signed in with the address's own
+ * token, and never of anything a journey reads.
+ */
+async function analysed(address: string, awaited: string, past = 0): Promise<Followed> {
   // The token the printed address carries, sent as the page sends it. Nothing sets a cookie
   // any more (part 18b).
   const token = new URL(address).searchParams.get("token");
@@ -320,11 +341,11 @@ async function analysed(address: string, awaited: string, past = 0): Promise<num
   const headers = { authorization: `Bearer ${token}` };
   // Bounded, as `served` is, so that an analysis that never lands fails the journey saying so.
   const deadline = Date.now() + ANALYSIS_WAIT_MS;
-  let after: number | null = null;
+  let last: Followed | null = null;
   for (;;) {
-    const asked = new URL(after === null ? "/api/state" : `/api/state?after=${after}`, address);
+    const after = last === null ? "" : `?after=${last.version}`;
+    const asked = new URL(`/api/state${after}`, address);
     const signal = AbortSignal.timeout(Math.max(deadline - Date.now(), 0));
-    let state: Followed;
     try {
       const response = await fetch(asked, { headers, signal });
       // Refused - signed out, or no project open - it would be refused again at every ask, and
@@ -334,16 +355,12 @@ async function analysed(address: string, awaited: string, past = 0): Promise<num
           `ddd gui answered ${response.status} to ${asked.pathname}: ${await response.text()}`,
         );
       }
-      state = (await response.json()) as Followed;
+      last = (await response.json()) as Followed;
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "TimeoutError")) throw error;
-      throw new Error(
-        `ddd gui at ${new URL(address).origin} had not finished ${awaited} ` +
-          `within ${ANALYSIS_WAIT_MS / 1000} s`,
-      );
+      throw gaveUp(address, `finished ${awaited}`, last);
     }
-    if (landed(state, past)) return state.revision;
-    after = state.version;
+    if (landed(last, past)) return last;
   }
 }
 
@@ -365,9 +382,9 @@ async function analysed(address: string, awaited: string, past = 0): Promise<num
  */
 export async function changedAndAnalysed<T>(gui: Gui, change: () => T | Promise<T>): Promise<T> {
   // Finished first: a revision still on its way may have read the files before the change.
-  const before = await analysed(gui.address, "the analysis under way");
+  const { revision } = await analysed(gui.address, "the analysis under way");
   const answer = await change();
-  await analysed(gui.address, "the analysis of a change", before);
+  await analysed(gui.address, "the analysis of a change", revision);
   return answer;
 }
 
@@ -380,18 +397,33 @@ export async function changedAndAnalysed<T>(gui: Gui, change: () => T | Promise<
  * the files again. What a tab lists need not say that the page is there. Most lists are asked for
  * again as soon as a write is answered, and the server answers from the newest revision it has: a
  * row can show what an analysis read while the page still holds the revision before it.
+ *
+ * A new revision has the page ask questions of its own, for a plan or a list, and those need not be
+ * answered yet: a journey that goes on to something drawn from such an answer waits for it there.
  */
 export async function caughtUpAfter<T>(
   page: Page,
   gui: Gui,
   act: () => T | Promise<T>,
 ): Promise<T> {
-  const before = await analysed(gui.address, "the analysis under way");
-  const read = page.waitForResponse(
-    async (response) =>
-      new URL(response.url()).pathname === "/api/state" && landed(await response.json(), before),
+  let last = await analysed(gui.address, "the analysis under way");
+  const { revision } = last;
+  const told = page.waitForResponse(
+    async (response) => {
+      if (new URL(response.url()).pathname !== "/api/state" || !response.ok()) return false;
+      last = (await response.json()) as Followed;
+      return landed(last, revision);
+    },
+    { timeout: ANALYSIS_WAIT_MS },
   );
-  const [answer] = await Promise.all([act(), read]);
+  // An `act` that fails ends the journey with its own error alone: the wait it leaves behind ends
+  // in one too, which would stand beside it.
+  told.catch(() => undefined);
+  const answer = await act();
+  await told.catch((error) => {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    throw gaveUp(gui.address, "told the page that it had finished the analysis of a change", last);
+  });
   await twoFrames(page);
   return answer;
 }
@@ -459,14 +491,15 @@ function terminated(child: ChildProcess): Promise<void> {
 }
 
 /** How the machine's sockets stand, by Windows' own programs: the ports the system gives out, the
- * ranges it keeps back, and every socket with its state. Each in the words the program wrote, whose
- * language is the system's, under a line saying how it ended and how many lines it wrote: one that
- * is not there, fails, or takes more than ten seconds says so there. */
+ * ranges it keeps back, and every socket with its state, with `-q` those too that hold a port and
+ * have not connected, which count among the ports given out. Each in the words the program wrote,
+ * whose language is the system's, under a line saying how it ended and how many lines it wrote: one
+ * that is not there, fails, or takes more than ten seconds says so there. */
 export function socketsTold(): [command: string, told: string][] {
   return [
     "netsh interface ipv4 show dynamicport tcp",
     "netsh interface ipv4 show excludedportrange protocol=tcp",
-    "netstat -ano",
+    "netstat -anoq",
   ].map((command) => {
     const [program = "", ...options] = command.split(" ");
     // Unless told, no more than a megabyte is taken: the sockets of a machine out of ports are more.

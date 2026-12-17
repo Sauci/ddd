@@ -1,6 +1,6 @@
 import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   CONTROLLER,
   crowd,
@@ -8,6 +8,7 @@ import {
   failing,
   held,
   restamp,
+  SENSOR_HUB,
   SERVER_FAILED,
   writeUnseen,
 } from "./demo";
@@ -273,13 +274,25 @@ test("a file written unseen keeps its stamp and its directory's, and holds the n
   expect(readFileSync(path, "utf8")).toBe(changed);
 });
 
-/** The state `gui`'s server answers at once, as the page asks for it when it opens. */
+/** The state `gui`'s server answers, as the page asks for it: at once when it opens, then past the
+ * `version` it has, as soon as there is another. */
 async function stateOf(
   gui: Gui,
-): Promise<{ revision: number; analysing: boolean; counts: { error: number } }> {
+  version?: number,
+): Promise<{ version: number; revision: number; analysing: boolean; counts: { error: number } }> {
   const token = new URL(gui.address).searchParams.get("token");
   const headers = { authorization: `Bearer ${token}` };
-  return (await fetch(new URL("/api/state", gui.address), { headers })).json();
+  const after = version === undefined ? "" : `?after=${version}`;
+  return (await fetch(new URL(`/api/state${after}`, gui.address), { headers })).json();
+}
+
+/** Resolves with an analysis of `gui`'s project just begun: a new stamp on a file has the server
+ * begin one at its next look. Over a component of thousands of declarations (`crowd`) it goes on
+ * long enough for a journey's change to come in its midst, its files already read. */
+async function analysisBegun(gui: Gui): Promise<void> {
+  const { version } = await stateOf(gui);
+  restamp(gui.directory, SENSOR_HUB);
+  expect(await stateOf(gui, version)).toMatchObject({ analysing: true });
 }
 
 test("a change made and analysed has been read by the server by the time the journey goes on", async ({
@@ -314,22 +327,53 @@ test("a change that adds a file is waited for through both of the analyses it ta
   expect(await stateOf(gui)).toMatchObject({ revision: before.revision + 2, analysing: false });
 });
 
+test("a change made in the midst of an analysis is waited for past that one, which has not read it", async ({
+  copiedGui,
+}) => {
+  const gui = await copiedGui("demo", (directory) => crowd(directory, 4000));
+  const before = await stateOf(gui);
+  await analysisBegun(gui);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
+  // Asked once, and nothing waited for.
+  expect((await stateOf(gui)).counts.error).toBeGreaterThan(before.counts.error);
+});
+
+/** Controller's file saved half-written, from outside: it does not load, and the page names it
+ * under its masthead, the name leading to why, as soon as the state it follows does
+ * (`unloaded`). */
+function halved(gui: Gui): void {
+  const path = join(gui.directory, CONTROLLER);
+  const bytes = readFileSync(path);
+  writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2)));
+}
+
+/** Controller's file where the page names it as one that did not load. */
+function unloaded(page: Page): Locator {
+  return page.getByRole("status").getByRole("link", { name: "controller.ddd.json" });
+}
+
 test("a page waited for has drawn the revision by the time the journey goes on, and not the server alone", async ({
   page,
   gui,
 }) => {
   await page.goto(gui.address);
   await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
-  // Saved half-written, the file does not load: the page names it under its masthead, the name
-  // leading to why, as soon as the state it follows does.
-  const path = join(gui.directory, CONTROLLER);
-  const bytes = readFileSync(path);
-  await caughtUpAfter(page, gui, () =>
-    writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2))),
-  );
+  await caughtUpAfter(page, gui, () => halved(gui));
   // Looked at once, and nothing waited for.
-  const named = page.getByRole("status").getByRole("link", { name: "controller.ddd.json" });
-  expect(await named.count()).toBe(1);
+  expect(await unloaded(page).count()).toBe(1);
+});
+
+test("a page is waited for past an analysis under way as the journey acts, which has not read what it did", async ({
+  page,
+  copiedGui,
+}) => {
+  const gui = await copiedGui("demo", (directory) => crowd(directory, 4000));
+  await page.goto(gui.address);
+  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await analysisBegun(gui);
+  await caughtUpAfter(page, gui, () => halved(gui));
+  // Looked at once, and nothing waited for.
+  expect(await unloaded(page).count()).toBe(1);
 });
 
 test("how the machine's sockets stand is told by Windows' own programs, or that they are not there", async ({

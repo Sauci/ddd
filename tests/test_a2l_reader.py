@@ -173,7 +173,8 @@ class TestASoundFile:
 
 
 class TestEachFaultIsOneSentence:
-    """The smallest text with the fault, and the one sentence it is answered with."""
+    """The smallest text with the fault, and the one sentence it is answered with; and where a
+    rule draws a line, the text on the other side of it, answered with none."""
 
     @pytest.mark.parametrize(
         ("text", "said"),
@@ -200,8 +201,13 @@ class TestEachFaultIsOneSentence:
                 id="a-word-after-the-end",
             ),
             pytest.param(
+                "/end MODULE\n" + module(),
+                "line 1: /end MODULE closes no block",
+                id="an-end-before-the-project",
+            ),
+            pytest.param(
                 module() + "\n/end PROJECT",
-                "line 4: the file goes on after the end of PROJECT",
+                "line 4: /end PROJECT closes no block",
                 id="an-end-after-the-end",
             ),
             pytest.param(
@@ -365,13 +371,19 @@ class TestEachFaultIsOneSentence:
     @pytest.mark.parametrize(
         ("dimensions", "said"),
         [
-            pytest.param("4 1 1 1", "4 numbers", id="four"),
             pytest.param("4 1", "2 numbers", id="two"),
+            pytest.param("4", "1 number", id="one"),
         ],
     )
     def test_of_the_counts(self, dimensions: str, said: str) -> None:
         text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", dimensions))
-        assert faults(text) == [f"line 3: the MATRIX_DIM of MEASUREMENT X has {said}, not 3"]
+        assert faults(text) == [f"line 3: the MATRIX_DIM of MEASUREMENT X has {said}, fewer than 3"]
+
+    def test_of_the_counts_none_for_more_numbers_than_three(self) -> None:
+        """An object of more dimensions than the three that ASAP2 1.6.1 has room for has every
+        one of them written, for a 1.7 reader, as ``docs/a2l.rst`` shows of ``Cube``."""
+        text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", "5 4 3 2"))
+        assert faults(text) == []
 
 
 class TestAFileAnotherProcessWrote:

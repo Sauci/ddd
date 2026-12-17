@@ -364,6 +364,40 @@ class TestMeasurements:
         assert "UBYTE CM_LIN_NONE 0 0 0 7.65\n" in narrow
 
 
+class TestAnObjectOfMoreDimensionsThanTheFormatHasRoomFor:
+    """``MATRIX_DIM`` in ASAP2 1.6.1 has room for three dimensions. An object of more has every
+    one of them written, the fastest first like any other's, which a 1.7 reader reads, and the
+    run warns of it rather than cut any off. This is ``Cube`` of ``docs/a2l.rst``; its file goes
+    through the reader of the tests like any other."""
+
+    @pytest.mark.parametrize(
+        ("kind", "record"),
+        [("measurement", "MEASUREMENT"), ("value_block", "CHARACTERISTIC")],
+    )
+    def test_has_them_all_written_and_is_warned_of(
+        self, tree: Path, kind: str, record: str
+    ) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Device", "cube.ddd.json"),
+                "cube.ddd.json": component(
+                    "A", declare("local", "Cube", "uint8", kind=kind, dimensions=[2, 3, 4, 5])
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        assert [d.render(tree) for d in bag] == [
+            "cube.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'Cube' has 4 dimensions, but the MATRIX_DIM of ASAP2 1.6.1 carries 3; the extra "
+            "dimensions are written out and only a 1.7 reader understands them"
+        ]
+        content = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
+        lines = a2l_lines(content["Device.a2l"])
+        assert [block.name for block in a2l_blocks(content["Device.a2l"], record)] == ["Cube"]
+        assert [line for line in lines if line.startswith("MATRIX_DIM")] == ["MATRIX_DIM 5 4 3 2"]
+
+
 class TestCompuMethods:
     def test_rat_func_coefficients(self, tree: Path) -> None:
         content = a2l(

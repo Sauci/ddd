@@ -3,15 +3,17 @@
 :func:`faults` knows as much of ASAP2 1.6.1 as the writer's template spells, and answers these
 faults:
 
-* **Balance.** Each ``/end`` names the block it closes, no block is left open, and the file ends
-  with its project.
+* **Balance.** Each ``/end`` names the block it closes, and closes one: before the project or
+  after it there is none. No block is left open, and the file ends with its project.
 * **Names.** Two records that share a space have two names. Measurements, characteristics and axes
   share one space; conversions, conversion tables, record layouts and groups have one each.
 * **References.** What a record names is there, as a record of the right kind: a conversion, a
   record layout, the measurement an axis is indexed by, the axis under a curve or a map, the table
   behind a conversion. A group lists measurements under ``REF_MEASUREMENT``, and parameters, axes
   among them, under ``REF_CHARACTERISTIC``.
-* **Counts.** ``MATRIX_DIM`` has three numbers.
+* **Counts.** ``MATRIX_DIM`` has three numbers at least. ASAP2 1.6.1 has room for three, and an
+  object of more dimensions has every one of them written, which a 1.7 reader reads and which
+  the run warns of as ``a2l-unrepresentable`` (``docs/a2l.rst``).
 
 A string is read with its escapes and a comment is passed over, so a keyword in either is text.
 What an ``IF_DATA`` holds is its vendor's: its blocks have to balance, and nothing more of it is
@@ -132,7 +134,10 @@ _SPACES: Final = (
 """The kinds of record that share a space of names."""
 
 _DIMENSIONS: Final = 3
-"""How many numbers a ``MATRIX_DIM`` has in ASAP2 1.6.1."""
+"""The fewest numbers a ``MATRIX_DIM`` has: the three of ASAP2 1.6.1, where a dimension that an
+object has not is a 1. An object of more dimensions has every one of them written, for a 1.7
+reader, and the run warns ``a2l-unrepresentable`` of it (``docs/a2l.rst``): more numbers than
+three are no fault."""
 
 
 def faults(text: str) -> list[str]:
@@ -201,8 +206,12 @@ def _nested(text: str) -> tuple[Block, list[str]]:
             inner = Block(next(words, word).text, word.line)
             block.items.append(inner)
             unclosed.append(inner)
-        elif word.text == "/end" and block is not file:
+        elif word.text == "/end":
             keyword = next(words, word).text
+            if block is file:
+                # Before the project or after it, no block is open for it to close.
+                found.append(f"line {word.line}: /end {keyword} closes no block")
+                continue
             if keyword != block.keyword:
                 found.append(
                     f"line {word.line}: /end {keyword} closes the {block.keyword} opened at line "
@@ -272,8 +281,9 @@ def _miscounted(module: Block) -> Iterator[str]:
         for place, word in enumerate(words):
             if word.text == "MATRIX_DIM":
                 numbers = list(takewhile(str.isdigit, (after.text for after in words[place + 1 :])))
-                if len(numbers) != _DIMENSIONS:
+                if len(numbers) < _DIMENSIONS:
+                    counted = f"{len(numbers)} number{'' if len(numbers) == 1 else 's'}"
                     yield (
                         f"line {word.line}: the MATRIX_DIM of {record.keyword} {record.name} has "
-                        f"{len(numbers)} numbers, not {_DIMENSIONS}"
+                        f"{counted}, fewer than {_DIMENSIONS}"
                     )

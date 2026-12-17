@@ -57,6 +57,7 @@ from pathlib import Path
 
 import pytest
 
+from a2l_reader import read_a2l
 from ddd.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -495,7 +496,8 @@ def test_every_page_showing_a_command_runs_one_of_them(page: Path) -> None:
 def test_every_documented_run_prints_what_the_page_shows(
     page: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One scratch copy of the examples per page; the page's runs happen in its order."""
+    """One scratch copy of the examples per page; the page's runs happen in its order. Each a2l
+    they leave in the copy is read once they are done, the ones a run through bash wrote too."""
     shutil.copytree(ROOT / "examples", tmp_path / "examples")
     for name, content in FILES[page].items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -519,6 +521,8 @@ def test_every_documented_run_prints_what_the_page_shows(
                 f"the page pins exit status {transcript.status}, the tool exits {status}"
             )
     assert not complaints, "\n\n".join(complaints)
+    for written in sorted(tmp_path.rglob("*.a2l")):
+        read_a2l(written)
 
 
 def test_the_pages_this_module_runs_were_found() -> None:

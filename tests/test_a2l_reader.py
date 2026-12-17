@@ -412,12 +412,15 @@ class TestEveryA2lMadeInTheProcessOfATest:
         self, tmp_path: Path
     ) -> None:
         """Run in a pytest of its own with this suite's ``conftest`` as a plugin: what is held is
-        the order of what pytest does, which no test can see from inside its own run."""
+        the order of what pytest does, which no test can see from inside its own run. Its
+        temporary directories are under this test's own, where no other run numbers or clears
+        them."""
         tests = Path(__file__).resolve().parent
         (tmp_path / "test_inner.py").write_text(INNER, encoding="utf-8")
         source = tests.parent / "src"
+        own = ["-p", "conftest", "-p", "no:cacheprovider", "--basetemp", str(tmp_path / "inner")]
         finished = subprocess.run(
-            [sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider", "-rE"],
+            [sys.executable, "-m", "pytest", *own, "-rE", "test_inner.py"],
             cwd=tmp_path,
             capture_output=True,
             text=True,

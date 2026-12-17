@@ -43,6 +43,7 @@ from typing import Any, Literal
 import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
+from a2l_reader import read_a2l
 from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
 from ddd import __version__
 from ddd.loading import named_as_a_description
@@ -187,7 +188,7 @@ class TestTheShippedExample:
         build(tmp_path / "build")
         generated = tmp_path / "build" / "ddd" / "firmware.elf"
         assert (generated / "ddd_globals.c").is_file()
-        assert (generated / "DemoDevice.a2l").is_file()
+        read_a2l(generated / "DemoDevice.a2l")
         assert (generated / "DemoDevice.ddd.json").is_file(), "the collected project description"
         assert (generated / "DemoDevice.dictionary.json").is_file(), "the dictionary it resolves to"
         # The per-component target runs the standalone check, which a lone component passes.
@@ -871,7 +872,7 @@ add_library(spare STATIC spare.c)
 
     def a2l(self) -> str:
         """The a2l as the last build left it."""
-        return (self.images() / "ddd" / "img" / "StoryDevice.a2l").read_text(encoding="utf-8")
+        return read_a2l(self.images() / "ddd" / "img" / "StoryDevice.a2l")
 
     def placed(self) -> dict[str, int]:
         """Where the image the last build linked has each record of the a2l, as ``nm`` reads it
@@ -1041,13 +1042,19 @@ class TestTheBuildAfterAnEdit:
         with, and after an edit it copied the file the build before had left."""
         story = Story(tmp_path, shape, generator)
         copied = story.images() / "copied"
+
+        def read() -> str:
+            if shape.copied == "DDD_A2L":
+                return read_a2l(copied)
+            return copied.read_text(encoding="utf-8")
+
         first = story.build_target("copy")
         assert first.returncode == 0, first.stdout + first.stderr
-        assert "Sample" in copied.read_text(encoding="utf-8")
+        assert "Sample" in read()
         story.describe("uint8", declare("local", "Fresh"))
         again = story.build_target("copy")
         assert again.returncode == 0, again.stdout + again.stderr
-        assert "Fresh" in copied.read_text(encoding="utf-8")
+        assert "Fresh" in read()
 
     def test_a_component_registered_after_the_directory_is_done_is_refused_as_such(
         self, tmp_path: Path
@@ -2905,8 +2912,8 @@ class TestTheDocumentedAddressMapRecipe:
         assert "Reading the addresses of the a2l out of the address map of firmware.elf" in output
         assert "address-missing" in output, "the member a symbol lister cannot answer for"
         assert "info[condition-left-out]" in output, "ValueG, which the image is built without"
-        assert "ValueG" not in (generated / "DemoDevice.a2l").read_text(encoding="utf-8")
-        a2l = (generated / "DemoDevice.a2l").read_text(encoding="utf-8")
+        a2l = read_a2l(generated / "DemoDevice.a2l")
+        assert "ValueG" not in a2l
         assert f"ECU_ADDRESS 0x{int(extracted['ValueA'], 16):08X}" in a2l
 
         # "nothing is extracted, read, compiled or linked again" - the page's own sentence
@@ -3075,7 +3082,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
             return Built(
                 code=run.returncode,
                 output=run.stdout + run.stderr,
-                a2l=a2l.read_text(encoding="utf-8") if a2l.exists() else "",
+                a2l=read_a2l(a2l) if a2l.exists() else "",
                 oracle=oracle(image) if image.read_bytes()[:4] == b"\x7fELF" else {},
                 written={
                     path.name: path.stat().st_mtime_ns if path.exists() else None for path in paths
@@ -3279,7 +3286,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
             return
         assert run.returncode == 0, output
         found = addresses_of(image)
-        assert a2l_addresses(a2l.read_text(encoding="utf-8")) == {
+        assert a2l_addresses(read_a2l(a2l)) == {
             name: found[name] for name in ("CoolantTemperature", "EngineHours", "ServiceCount")
         }
         assert (generated / "ddd_layout.h").is_file()
@@ -3300,7 +3307,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         redescribed = build(tmp_path / "build")
         assert "Reading the addresses of the a2l out of img" in redescribed
         assert "Linking" not in redescribed
-        assert "COEFFS 0 1 0 0 0 0.2" in a2l.read_text(encoding="utf-8")
+        assert "COEFFS 0 1 0 0 0 0.2" in read_a2l(a2l)
 
 
 class TestAKeywordGivenNoValue:
@@ -3730,7 +3737,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         the hyphen becomes an underscore and the leading digit gains an ``N``. The helper
         targets are named after the stem as written - ``2nd-image_ddd_check`` is what the
         fixture built - because a target name is nobody's identifier."""
-        assert (built.generated / "N2nd_image.a2l").is_file()
+        read_a2l(built.generated / "N2nd_image.a2l")
         assert (built.generated / "N2nd_image.ddd.json").is_file(), "the collected project"
         assert (built.generated / "N2nd_image.dictionary.json").is_file()
 
@@ -3744,7 +3751,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         )
 
     def test_the_byte_order_reaches_the_a2l(self, built: Configured) -> None:
-        a2l = (built.generated / "N2nd_image.a2l").read_text(encoding="utf-8")
+        a2l = read_a2l(built.generated / "N2nd_image.a2l")
         assert "BYTE_ORDER MSB_FIRST" in a2l, "BYTE_ORDER big is MSB_FIRST in ASAP2"
 
     def test_the_a2l_property_names_the_file_that_was_written(self, built: Configured) -> None:
@@ -4212,7 +4219,7 @@ class TestTheA2lModuleFragment:
         configure(source, build_dir)
         first = build(build_dir)
         a2l = build_dir / "ddd" / "firmware.elf" / "DemoDevice.a2l"
-        content = a2l.read_text(encoding="utf-8")
+        content = read_a2l(a2l)
         assert content.count(self.TEXT) == 1
         opening = content.index("  /begin MODULE DemoDevice")
         assert content.index(self.TEXT) == content.index("\n", opening) + 1
@@ -4227,14 +4234,15 @@ class TestTheA2lModuleFragment:
         (source / "module.a2l").write_text(edited, encoding="utf-8")
         rebuilt = build(build_dir)
         assert (step in rebuilt) is address_map
-        assert a2l.read_text(encoding="utf-8").count(edited) == 1
-        assert a2l.read_text(encoding="utf-8").count("/begin A2ML") == 1
+        rewritten = read_a2l(a2l)
+        assert rewritten.count(edited) == 1
+        assert rewritten.count("/begin A2ML") == 1
 
     def test_no_fragment_writes_the_module_as_it_was(self, tmp_path: Path) -> None:
         configure(EXAMPLES / "cmake", tmp_path / "build")
         build(tmp_path / "build")
         a2l = tmp_path / "build" / "ddd" / "firmware.elf" / "DemoDevice.a2l"
-        assert "A2ML" not in a2l.read_text(encoding="utf-8")
+        assert "A2ML" not in read_a2l(a2l)
 
     def test_a_fragment_the_a2l_does_not_take_is_refused_at_configure_time(
         self, tmp_path: Path
@@ -4472,7 +4480,7 @@ class TestTheMakefileOnTheBuildPage:
         if elf:
             assert run.code == 0, run.output
             assert "generate a2l " in run.output, run.output
-            assert self.a2l(source).is_file()
+            read_a2l(self.a2l(source))
             assert (source / self.RECORD).is_file()
             again = self.make(source)
             assert "generate" not in again.output and " -c " not in again.output, again.output
@@ -4491,13 +4499,13 @@ class TestTheMakefileOnTheBuildPage:
             assert NOT_ELF in self.make(source).output
             return
         assert self.make(source).code == 0
-        assert self.PROJECT_TEXT in self.a2l(source).read_text(encoding="utf-8")
+        assert self.PROJECT_TEXT in read_a2l(self.a2l(source))
         self.edit_the_projects_description(source)
         run = self.make(source)
         assert run.code == 0, run.output
         assert "generate a2l " in run.output, run.output
         assert " -c " not in run.output and f"-o {self.IMAGE}" not in run.output, run.output
-        text = self.a2l(source).read_text(encoding="utf-8")
+        text = read_a2l(self.a2l(source))
         assert "Demonstration, every kind" in text
         assert self.PROJECT_TEXT not in text
 

@@ -1339,9 +1339,12 @@ class TestValues:
         ]
 
     def test_three_dimensions_nest_three_deep(self) -> None:
-        assert initial_value(bytes(range(8)), "uint8", (2, 2, 2), "little") == [
-            [[0, 1], [2, 3]],
-            [[4, 5], [6, 7]],
+        """Each level is cut by its own dimension: the image's values into two, each of those
+        into three, each of those into rows of four. Three sizes, so that no level is cut by
+        another's."""
+        assert initial_value(bytes(range(24)), "uint8", (2, 3, 4), "little") == [
+            [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]],
+            [[12, 13, 14, 15], [16, 17, 18, 19], [20, 21, 22, 23]],
         ]
 
     def test_an_array_of_one_value_is_that_value(self) -> None:

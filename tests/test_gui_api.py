@@ -13045,6 +13045,13 @@ class TestTheValuesGrid:
                 id="a-number-where-a-row-belongs-after-a-short-row",
             ),
             pytest.param(
+                [2, 3],
+                [[1, 2, 3], 4],
+                "element [1] must be a list of 3 elements; only the whole init may be a single "
+                "scalar",
+                id="a-number-where-a-row-of-three-belongs",
+            ),
+            pytest.param(
                 [2, 2],
                 [[1], [2, [3]]],
                 "element [1][1] is a list but the shape has no further dimension",
@@ -13059,7 +13066,9 @@ class TestTheValuesGrid:
         number where a row belongs - the two kinds of init a grid was answered ``500`` for. Each
         is refused by the element a grid cannot carry, in the words the analysis's own judge
         gives that element, even where the init is also short or ragged and the finding names
-        that first: how many values an init holds is no reason to refuse its grid."""
+        that first: how many values an init holds is no reason to refuse its grid. A row is as
+        long as the last dimension, which the words count it by: only a shape that is not
+        square tells that from the first."""
         api = opened(
             tmp_path,
             {

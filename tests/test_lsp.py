@@ -2180,6 +2180,28 @@ class TestHover:
         # are drawn against the same scale.
         assert "▁▂\n██" in describe(dictionary, "Surface")
 
+    def test_a_map_of_two_rows_of_three_is_drawn_as_two_rows_of_three(self, tmp_path: Path) -> None:
+        """A row is as wide as the map's last dimension, the size of its x axis. Two rows of
+        three are cut elsewhere by any other width, and the six values, from 0 to 7, stand at
+        six different bars of the eight, so that each row is told whole by its bars."""
+        from ddd.lsp.hover import describe
+
+        dictionary = self.resolved(
+            tmp_path,
+            declare("output", "X", kind="axis", size=3, datatype="uint8", init=[0, 1, 2]),
+            declare("output", "Y", kind="axis", size=2, datatype="uint8", init=[0, 1]),
+            declare(
+                "output",
+                "Surface",
+                kind="map",
+                datatype="uint8",
+                x_axis="X",
+                y_axis="Y",
+                init=[[0, 1, 2], [5, 6, 7]],
+            ),
+        )
+        assert "```text\n▁▂▃\n▆▇█\n0 .. 7\n```" in describe(dictionary, "Surface")
+
     def test_a_flat_init_is_stated_rather_than_drawn(self, tmp_path: Path) -> None:
         """A row of identical bars looks like a reading of the data rather than its absence."""
         from ddd.lsp.hover import describe

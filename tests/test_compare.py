@@ -24,7 +24,7 @@ from conftest import (
 )
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, _build_parser, main
-from ddd.compare import _MOST_CANDIDATES, compare, renames
+from ddd.compare import compare, renames
 from ddd.diagnostics import DiagnosticBag, Severity, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedMember, ResolvedObject, ResolvedStruct
 from ddd.loading import load_workspace
@@ -95,6 +95,14 @@ def without_spellings(dictionary: DataDictionary) -> DataDictionary:
         for entry in stripped[group]:
             del entry["dimensions"]
     return DataDictionary.model_validate(stripped)
+
+
+def dumped_at(dictionary: DataDictionary, recorded: int) -> DataDictionary:
+    """The dictionary as a dump of format ``recorded`` holds it: a format 3 dump has no spelling
+    of a dimension and no constant, and a later one has both."""
+    if recorded < 4:
+        return without_spellings(dictionary).model_copy(update={"constants": ()})
+    return dictionary.model_copy(update={"format": recorded})
 
 
 class TestBreakingChanges:
@@ -1144,7 +1152,7 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
             ),
             constants={"N_CELLS": 4},
         )
-        bag = verdict(old.model_copy(update={"format": recorded}), new)
+        bag = verdict(dumped_at(old, recorded), new)
         spelled = "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])"
         assert (spelled in messages(bag)) is told, messages(bag)
 
@@ -1152,13 +1160,14 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
     def test_a_baseline_records_the_constants_from_format_4(
         self, tree: Path, recorded: int, told: bool
     ) -> None:
-        """Format 3 is the last that held none, so against it no constant has changed."""
+        """Format 3 is the last that held none, so against it no constant has changed or arrived."""
         cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
         old = self.delivery(tree, "old", IN_V, cell, constants={"N": 2})
         new = self.delivery(tree, "new", IN_V, cell, constants={"N": 3})
-        bag = verdict(old.model_copy(update={"format": recorded}), new)
+        bag = verdict(dumped_at(old, recorded), new)
         said = "constant 'N' is not the same any more (value: 3 != 2)"
         assert (said in messages(bag)) is told, messages(bag)
+        assert "added-constant" not in checks(bag), messages(bag)
 
     def test_a_size_changed_behind_one_spelling_is_read_at_its_value(self, tree: Path) -> None:
         cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
@@ -3202,53 +3211,16 @@ class TestTheLostIdentityNoteIsBounded:
         note_text, _ = findings[0].notes[0]
         assert note_text.startswith("'Outlet.a' was added with an identical interface")
 
-    def test_a_crowded_bucket_is_given_up_on(self, tree: Path) -> None:
-        """What the bound buys, on the one input the key cannot separate.
-
-        Every one of these curves agrees on every hashable field the note compares - kind,
-        datatype, unit, conversion, shape, init, locality, storage and the *names* of its
-        reference fields - and they are told apart only by which axis each one resolves to,
-        which no key can hold. Exactly one of them would match, so without the bound the note
-        would be earned at the price of the full comparison against all of them; past the
-        bound the note is simply not offered.
-        """
-        wanted = _MOST_CANDIDATES + 1
-        before = one_component(
-            tree,
-            "before",
-            declare("local", "Ax", "uint16", kind="axis", size=3),
-            declare("local", "Ay", "uint16", kind="axis", size=3),
-            declare("local", "C", "uint8", kind="curve", axis="Ax"),
-        )
-        after = one_component(
-            tree,
-            "after",
-            declare("local", "Ax", "uint16", kind="axis", size=3),
-            declare("local", "Ay", "uint16", kind="axis", size=3),
-            *[
-                declare(
-                    "local",
-                    f"D{number}",
-                    "uint8",
-                    kind="curve",
-                    axis="Ax" if number == 0 else "Ay",
-                )
-                for number in range(wanted)
-            ],
-        )
-        bag = verdict(before, after)
-        findings = [entry for entry in bag if entry.check == "removed-unused-object"]
-        assert len(findings) == 1, messages(bag)
-        assert findings[0].notes == (), messages(bag)
-
     @pytest.mark.parametrize(
         ("additions", "offered"), [(7, True), (8, True), (9, False), (10, False)]
     )
     def test_a_bucket_is_worked_through_up_to_eight_additions(
         self, tree: Path, additions: int, offered: bool
     ) -> None:
-        """Eight curves added over the axis of the one removed, one of them over the same axis,
-        are worked through and the one is named; a ninth is more than the note takes on."""
+        """Curves added that agree on every field a key can hold are told apart only by the axis
+        each resolves to, and one of them, ``D0``, is over the axis of the curve removed. Up to
+        eight are worked through and ``D0`` is named; a ninth is more than the note takes on,
+        and none is named."""
         before = one_component(
             tree,
             "before",

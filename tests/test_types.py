@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from conftest import (
     bits_member,
+    checks,
     component,
     declare,
     project,
@@ -474,28 +475,74 @@ class TestStringMembersAndTypes:
         with pytest.raises(ValidationError, match=expected):
             Member.model_validate(self.string(**{key: stated}))
 
-    def test_a_member_naming_a_string_type_is_refused_at_the_member(self, tree: Path) -> None:
-        """The structure is the place that has the member, so the finding is filed at the member
-        in the types file: not at the type it names, and not at the declaration of a variable."""
-        _, bag = run_analysis(
-            tree,
-            {
-                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
-                "types.ddd.json": types(
-                    scalar_type("Text_t", datatype="uint8", conversion={"kind": "string"}),
-                    struct_type("S_t", value_member("t", typename="Text_t")),
+    NO_LENGTH = (
+        "a string member states exactly one dimension, its length in bytes, got none; an array "
+        "of strings is written as an array of structures with a string member"
+    )
+
+    @staticmethod
+    def naming_a_string(*declarations: dict[str, Any], **extra: Any) -> dict[str, Any]:
+        """A project whose structure has a plain member and, after it, one naming ``Text_t``,
+        a string; ``extra`` is what the second member states beside its type."""
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(
+                scalar_type("Text_t", datatype="uint8", conversion={"kind": "string"}),
+                struct_type(
+                    "S_t", value_member("n", "uint8"), value_member("t", typename="Text_t", **extra)
                 ),
-                "a.ddd.json": component("A", declare("local", "V", typename="S_t")),
-            },
-        )
+            ),
+            "a.ddd.json": component("A", *declarations),
+        }
+
+    def test_a_member_naming_a_string_type_with_no_length_is_refused_at_the_member(
+        self, tree: Path
+    ) -> None:
+        """A member that names a string type and states no dimension has no size. The finding is
+        filed at that member of the types file - the second of the structure, so that a finding
+        at the first would not do - not at the type it names, and not at a declaration."""
+        _, bag = run_analysis(tree, self.naming_a_string(declare("local", "V", typename="S_t")))
         (finding,) = bag
         assert finding.check == "schema"
         assert (finding.location.path.name, finding.location.pointer) == (
             "types.ddd.json",
-            "types[1].members[0]",
+            "types[1].members[1]",
         )
-        assert "member 't' of structure 'S_t' names 'Text_t', which is a string: " in (
-            finding.message
+        assert finding.message == (
+            f"member 't' of structure 'S_t' names 'Text_t', which is a string: {self.NO_LENGTH}"
+        )
+
+    def test_a_string_member_stating_its_length_is_accepted(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree, self.naming_a_string(declare("local", "V", typename="S_t"), dimensions=[8])
+        )
+        assert dictionary is not None
+        assert checks(bag) == []
+
+    def test_a_variable_of_a_string_type_with_no_length_is_refused_at_its_definition(
+        self, tree: Path
+    ) -> None:
+        """The declaration of a variable whose type is a string and which states no dimension is
+        refused where it is written: the definition, not the whole declaration and not the key
+        that names the type."""
+        files = {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(
+                scalar_type("Text_t", datatype="uint8", conversion={"kind": "string"})
+            ),
+            "a.ddd.json": component("A", declare("local", "L", typename="Text_t")),
+        }
+        _, bag = run_analysis(tree, files)
+        (finding,) = bag
+        assert finding.check == "schema"
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "a.ddd.json",
+            "component.interface[0].definition",
+        )
+        assert finding.message == (
+            "'L' is declared as 'Text_t', which is a string: "
+            "a string states exactly one dimension, its length in bytes, got none; an array of "
+            "strings is written as an array of structures with a string member"
         )
 
     def test_a_scalar_type_may_be_a_string(self) -> None:

@@ -4980,7 +4980,13 @@ class TestAMembersChangeIsToldPerPathInNumericOrder:
         new = self.delivery(tree, "new", unit="km/h", cells="Cells")
         listed = [leaf.path for leaf in old.leaves]
         assert listed[:3] == ["Cells[0].raw", "Cells[1].raw", "Cells[2].raw"]
-        assert self.paths(verdict(old, new)) == listed
+        bag = verdict(old, new)
+        assert self.paths(bag) == listed
+        first = next(diagnostic for diagnostic in bag if diagnostic.check == "changed-interface")
+        field, was, now = "unit", "rpm", "km/h"
+        assert first.message == (
+            f"'{listed[0]}' is not the same object any more ({field}: '{now}' != '{was}')"
+        )
 
     def test_what_went_is_told_in_numeric_order(self, tree: Path) -> None:
         old = self.delivery(tree, "old", cells="Cells")

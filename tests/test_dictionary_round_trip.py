@@ -19,29 +19,11 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from conftest import (
-    checks,
-    component,
-    declare,
-    project,
-    run_analysis,
-    struct_type,
-    types,
-    value_member,
-)
+from conftest import checks, component, declare, project, run_analysis, struct_type, types
 from ddd.cli import EXIT_OK, main
 from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag
-from ddd.ir import (
-    DICTIONARY_FORMAT,
-    ComponentDeclaration,
-    DataDictionary,
-    ResolvedComponent,
-    ResolvedInstance,
-    ResolvedLeaf,
-    ResolvedObject,
-    ResolvedRaster,
-)
+from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import A2lObjectOptions, LeafA2lOptions
 
 FINDING = re.compile(r"\b(?:error|warning|info)\[")
@@ -73,134 +55,181 @@ identifier, while its member ``k``, over two, leaves them out of the a2l: the pr
 release note's entry."""
 
 
-EVERY_FIELD_STATED: dict[str, Any] = {
-    "project.ddd.json": project(
-        "P", "types.ddd.json", "rasters.ddd.json", "sections.ddd.json", "a.ddd.json", "b.ddd.json"
-    ),
-    "rasters.ddd.json": {
-        "rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms", "description": "control task"}]
-    },
-    "sections.ddd.json": {
-        "sections": [{"section": ".cal", "access": "read-write", "alignment": 4}]
-    },
-    "a.ddd.json": component(
-        "A",
-        declare(
-            "output",
-            "Rpm",
-            "float32",
-            description="engine speed",
-            unit="rpm",
-            dimensions=[2],
-            init=[1.5, 2.5],
-            raster="10ms",
-            section=".cal",
-            volatile=True,
-            id="abcdefghjkmn",
-        ),
-        declare("local", "Gain", "uint8", kind="parameter", init=3, condition="FEATURE"),
-        declare(
-            "output",
-            "Inlet",
-            typename="Sample_t",
-            description="the inlet",
-            raster="10ms",
-            volatile=True,
-        ),
-        description="the producer",
-    ),
-    "b.ddd.json": component(
-        "B",
-        declare(
-            "input",
-            "Rpm",
-            "float32",
-            description="engine speed",
-            unit="rpm",
-            dimensions=[2],
-            init=[1.5, 2.5],
-            section=".cal",
-            volatile=True,
-            id="abcdefghjkmn",
-        ),
-        declare("input", "Inlet", typename="Sample_t", description="the inlet", volatile=True),
-        description="the consumer",
-    ),
-    "types.ddd.json": types(
-        struct_type("Sample_t", value_member("level", "uint8", description="the level", unit="mm"))
-    ),
-}
-"""A project whose dump holds a component, a raster, a plain object, an instance of a structure
-and a leaf, each stating the keys that a record may leave out."""
+IDENTITY: dict[str, Any] = {"kind": "identity"}
+BYTE: dict[str, Any] = {"min": 0, "max": 255}
 
-NO_BLOCK: dict[str, Any] = {"export": None, "format": None, "display_identifier": None}
-
-DEFAULTS: dict[type, dict[str, Any]] = {
-    ResolvedComponent: {"description": "", "source": "", "declarations": []},
-    ComponentDeclaration: {"condition": None},
-    ResolvedRaster: {"cycle": None, "cycle_ns": None, "description": ""},
-    ResolvedObject: {
-        "id": None,
-        "extensions": {},
-        "description": "",
-        "unit": "",
-        "shape": [],
-        "dimensions": [],
-        "init": None,
-        "section": None,
-        "raster": None,
-        "point_counts": "none",
-        "volatile": False,
-        "condition": None,
-        "references": {},
-        "owner": None,
-        "consumers": [],
-        "local": False,
-        "a2l": NO_BLOCK,
-    },
-    ResolvedInstance: {
-        "id": None,
-        "extensions": {},
-        "description": "",
-        "shape": [],
-        "dimensions": [],
-        "volatile": False,
-        "section": None,
-        "raster": None,
-        "condition": None,
-        "owner": None,
-        "consumers": [],
-        "local": False,
-        "a2l": NO_BLOCK,
-    },
-    ResolvedLeaf: {
-        "instance_id": None,
-        "description": "",
-        "unit": "",
-        "shape": [],
-        "dimensions": [],
-        "bits": None,
-        "volatile": False,
-        "section": None,
-        "raster": None,
-        "condition": None,
-        "owner": None,
-        "consumers": [],
-        "local": False,
-        "a2l": NO_BLOCK,
-    },
+STATING_THE_LEAST: dict[str, Any] = {
+    "format": 7,
+    "name": "P",
+    "components": [
+        {"name": "A", "declarations": [{"name": "Speed", "scope": "output"}]},
+        {"name": "B"},
+    ],
+    "objects": [
+        {
+            "name": "Speed",
+            "kind": "measurement",
+            "datatype": "uint8",
+            "conversion": IDENTITY,
+            "limits": BYTE,
+        }
+    ],
+    "enums": [{"name": "Mode_t", "enumerators": [{"name": "OFF", "value": 0}]}],
+    "constants": [{"name": "N", "value": 4}],
+    "rasters": [{"raster": "10ms", "event": 1}],
+    "types": [
+        {
+            "name": "S_t",
+            "members": [{"name": "v", "datatype": "uint8"}, {"name": "e", "type": "E_t"}],
+        },
+        {"name": "E_t"},
+    ],
+    "instances": [{"name": "V", "type": "S_t", "kind": "measurement"}],
+    "leaves": [
+        {
+            "path": "V.v",
+            "instance": "V",
+            "kind": "measurement",
+            "datatype": "uint8",
+            "conversion": IDENTITY,
+            "limits": BYTE,
+        }
+    ],
+    "plugins": ["tag"],
 }
-"""What a dictionary that leaves a key out of a record reads as, written out by record: the
-model of each record, and the literal of each key that its model lets be absent."""
+"""A dictionary written by hand, each record stating the keys its model asks for and no other.
 
-WHERE: dict[type, str] = {
-    ResolvedComponent: "components",
-    ResolvedRaster: "rasters",
-    ResolvedObject: "objects",
-    ResolvedInstance: "instances",
-    ResolvedLeaf: "leaves",
+Format 7 is the oldest that has every list it states: ``rasters`` came with format 5, and
+``plugins`` with format 7. Component ``A`` states its ``declarations`` and ``B`` leaves them out;
+structure ``S_t`` states its ``members`` and ``E_t`` leaves them out."""
+
+READ_AS: dict[str, Any] = {
+    "format": 7,
+    "name": "P",
+    "description": "",
+    "source": "",
+    "components": [
+        {
+            "name": "A",
+            "description": "",
+            "source": "",
+            "declarations": [{"name": "Speed", "scope": "output", "condition": None}],
+        },
+        {"name": "B", "description": "", "source": "", "declarations": []},
+    ],
+    "objects": [
+        {
+            "name": "Speed",
+            "id": None,
+            "extensions": {},
+            "kind": "measurement",
+            "datatype": "uint8",
+            "description": "",
+            "unit": "",
+            "conversion": {"kind": "identity"},
+            "limits": {"min": 0, "max": 255},
+            "shape": [],
+            "dimensions": [],
+            "init": None,
+            "section": None,
+            "raster": None,
+            "point_counts": "none",
+            "volatile": False,
+            "condition": None,
+            "references": {},
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "enums": [
+        {
+            "kind": "enum",
+            "name": "Mode_t",
+            "enumerators": [{"name": "OFF", "value": 0, "description": ""}],
+        }
+    ],
+    "constants": [{"name": "N", "value": 4, "description": ""}],
+    "rasters": [{"raster": "10ms", "event": 1, "cycle": None, "cycle_ns": None, "description": ""}],
+    "types": [
+        {
+            "name": "S_t",
+            "description": "",
+            "members": [
+                {
+                    "name": "v",
+                    "description": "",
+                    "datatype": "uint8",
+                    "type": None,
+                    "external": None,
+                    "header": None,
+                    "dimensions": [],
+                    "bits": None,
+                },
+                {
+                    "name": "e",
+                    "description": "",
+                    "datatype": None,
+                    "type": "E_t",
+                    "external": None,
+                    "header": None,
+                    "dimensions": [],
+                    "bits": None,
+                },
+            ],
+        },
+        {"name": "E_t", "description": "", "members": []},
+    ],
+    "instances": [
+        {
+            "name": "V",
+            "id": None,
+            "extensions": {},
+            "type": "S_t",
+            "kind": "measurement",
+            "description": "",
+            "shape": [],
+            "dimensions": [],
+            "volatile": False,
+            "section": None,
+            "raster": None,
+            "condition": None,
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "leaves": [
+        {
+            "path": "V.v",
+            "instance": "V",
+            "instance_id": None,
+            "kind": "measurement",
+            "datatype": "uint8",
+            "description": "",
+            "unit": "",
+            "conversion": {"kind": "identity"},
+            "limits": {"min": 0, "max": 255},
+            "shape": [],
+            "dimensions": [],
+            "bits": None,
+            "volatile": False,
+            "section": None,
+            "raster": None,
+            "condition": None,
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "plugins": ["tag"],
+    "extensions": {},
 }
-"""The list of the document each record is in."""
+"""What :data:`STATING_THE_LEAST` reads as, every default spelled out: each record's, and the
+document's own ``description``, ``source`` and ``extensions``."""
 
 
 def dumped(tree: Path, files: dict[str, Any]) -> tuple[DataDictionary, Path]:
@@ -314,56 +343,45 @@ class TestADumpReadsBack:
         assert loaded.leaves == dictionary.leaves
         assert loaded.leaves[0].a2l.display_identifier == "Raw"
 
-    def test_a_dictionary_that_leaves_out_what_a_record_may_leave_out_reads_its_defaults(
+    def test_a_dictionary_stating_the_least_each_record_asks_reads_as_the_literal(
         self, tree: Path
     ) -> None:
-        """An older dictionary lacks keys a later one writes, and the later DDD reads it with the
-        default of each: a field is given its default for that reason, and not to save a line.
+        """What a file does not state reads as the default of its field, so a default is what the
+        dictionaries in the archives say wherever they say nothing: changing one changes what
+        they mean.
 
-        Every key that the model of a record lets be absent is taken out of every record of one
-        dump, which states them all, and each reads back as the literal written above. A field
-        added to a record with a default is not in that table, and fails the comparison with
-        the model's own list until it is."""
-        dictionary, target = dumped(tree, EVERY_FIELD_STATED)
-        document = json.loads(target.read_text(encoding="utf-8"))
-        for model, defaults in DEFAULTS.items():
-            optional = {
-                name for name, field in model.model_fields.items() if not field.is_required()
-            }
-            assert set(defaults) == optional, model.__name__
-        for model, where in WHERE.items():
-            assert document[where], where
-            for record in document[where]:
-                for name in DEFAULTS[model]:
-                    del record[name]
-        target.write_text(json.dumps(document), encoding="utf-8")
+        The whole of what the hand written dictionary reads as is compared with a literal that
+        spells every default out, each record's and the document's text. A key added later with a
+        default is not in the literal; one added without a default is asked of every file, which
+        then no longer loads; and a key that has a default made one that must be stated fails
+        the load as well."""
+        target = tree / "archived.json"
+        target.write_text(json.dumps(STATING_THE_LEAST), encoding="utf-8")
+        assert read_back(target).model_dump(mode="json") == READ_AS
 
-        loaded = json.loads(read_back(target).model_dump_json())
-        original = json.loads(dictionary.model_dump_json())
-        for model, where in WHERE.items():
-            for record in loaded[where]:
-                for name, default in DEFAULTS[model].items():
-                    assert record[name] == default, f"{where}.{name}"
-            # Nothing else of a record changed with the keys: every difference is one of them.
-            for was, now in zip(original[where], loaded[where], strict=True):
-                differing = {name for name in was if was[name] != now[name]}
-                assert differing <= set(DEFAULTS[model]), (where, differing)
-
-    def test_a_declaration_without_a_condition_reads_as_unconditional(self, tree: Path) -> None:
-        """The declarations a component lists are records of their own, and the key a condition
-        is stated in is the only one of them that may be absent."""
-        _, target = dumped(tree, EVERY_FIELD_STATED)
-        document = json.loads(target.read_text(encoding="utf-8"))
-        conditions = [
-            declaration.pop("condition")
-            for component_ in document["components"]
-            for declaration in component_["declarations"]
-        ]
-        assert "FEATURE" in conditions
-        target.write_text(json.dumps(document), encoding="utf-8")
-        for declaration_list in (c.declarations for c in read_back(target).components):
-            for declaration in declaration_list:
-                assert declaration.condition == DEFAULTS[ComponentDeclaration]["condition"]
+    def test_a_dictionary_stating_only_its_name_reads_with_every_list_empty(
+        self, tree: Path
+    ) -> None:
+        """The lists and the text of the document itself, which the dictionary above states, read
+        as the default of each where a file states none."""
+        target = tree / "archived.json"
+        target.write_text(json.dumps({"format": 7, "name": "P"}), encoding="utf-8")
+        assert read_back(target).model_dump(mode="json") == {
+            "format": 7,
+            "name": "P",
+            "description": "",
+            "source": "",
+            "components": [],
+            "objects": [],
+            "enums": [],
+            "constants": [],
+            "rasters": [],
+            "types": [],
+            "instances": [],
+            "leaves": [],
+            "plugins": [],
+            "extensions": {},
+        }
 
 
 class TestTheTwoBlocks:

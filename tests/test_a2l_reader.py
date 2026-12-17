@@ -283,6 +283,34 @@ class TestEachFaultIsOneSentence:
     def test_of_the_words_outside_every_block(self, text: str, said: str) -> None:
         assert faults(text) == [said]
 
+    @pytest.mark.parametrize(
+        ("text", "said"),
+        [
+            pytest.param(
+                module(COMMON, measurement(), "ECU_ADDRESS 0x00000000"),
+                ["line 5: MODULE P holds 'ECU_ADDRESS' outside every block"],
+                id="two-words-in-one-run",
+            ),
+            pytest.param(
+                module(COMMON, group(), "ROOT", measurement(), "ECU_ADDRESS 0x00000000"),
+                [
+                    "line 5: MODULE P holds 'ROOT' outside every block",
+                    "line 7: MODULE P holds 'ECU_ADDRESS' outside every block",
+                ],
+                id="two-runs-with-a-block-between",
+            ),
+            pytest.param(
+                module(COMMON, '/BEGIN GROUP G "" ROOT', "/END GROUP"),
+                ["line 4: MODULE P holds '/BEGIN' outside every block"],
+                id="a-record-opened-in-capitals-over-two-lines",
+            ),
+        ],
+    )
+    def test_of_the_words_once_for_each_run(self, text: str, said: list[str]) -> None:
+        """Words with no block between them, on one line or over several, are answered once, by the
+        first of them."""
+        assert faults(text) == said
+
     def test_of_the_words_none_for_the_fragments(self) -> None:
         """What stands before the ``MOD_COMMON`` is the fragment's, which a project writes."""
         assert faults(module('EPK "1.0"', COMMON)) == []
@@ -504,6 +532,9 @@ class TestAFileAnotherProcessWrote:
 
 
 INNER = """
+import threading
+from unittest import mock
+
 from conftest import DEMO
 from ddd.cli import EXIT_OK, main
 
@@ -515,20 +546,46 @@ def test_one_that_writes_a_conversion_no_file_defines(monkeypatch, tmp_path):
 
 def test_one_after_it_that_writes_a_sound_file(tmp_path):
     assert main(["generate", "a2l", str(DEMO), "-o", str(tmp_path)]) == EXIT_OK
+
+
+LET_GO = threading.Event()
+STARTED = []
+ENDED_WITH = []
+
+
+def render(into):
+    LET_GO.wait()
+    with mock.patch("ddd.backends.a2l.model.NO_COMPU_METHOD", "CM_Nowhere"):
+        ENDED_WITH.append(main(["generate", "a2l", str(DEMO), "-o", str(into)]))
+
+
+def test_one_that_starts_a_thread_that_renders_once_let_go(tmp_path):
+    STARTED.append(threading.Thread(target=render, args=(tmp_path,), daemon=True))
+    STARTED[0].start()
+
+
+def test_one_that_lets_the_thread_go_and_waits_for_it():
+    LET_GO.set()
+    STARTED[0].join()
+    assert ENDED_WITH == [EXIT_OK]
 """
-"""Two tests of a pytest of their own: the first breaks the a2l that a run of ``ddd`` writes, and
-the run is asked to succeed all the same, which it does."""
+"""Tests of a pytest of their own. The first breaks the a2l that a run of ``ddd`` writes, and the
+run is asked to succeed all the same, which it does; the next writes a sound one. Then one starts a
+thread that waits to be let go before it breaks the a2l of a run in the same way, and the test
+after it lets the thread go and waits for it to end; that run is asked to succeed too."""
 
 
 class TestEveryA2lMadeInTheProcessOfATest:
-    def test_is_read_and_its_fault_ends_the_test_that_made_it_in_an_error(
+    def test_is_read_and_its_fault_ends_in_an_error_the_test_running_as_it_is_made(
         self, tmp_path: Path
     ) -> None:
         """Run in a pytest of its own with this suite's ``conftest`` as a plugin: what is held is
         the order of what pytest does, which no test can see from inside its own run. Its
         temporary directories are under this test's own, where no other run numbers or clears
         them. The error names the reader, quotes the line that a fault names as the file holds
-        it, and names the test that made the file."""
+        it, and names the test, and its stage, that was running when the file was made. A thread
+        may make the file while a test other than the one that started it runs, so a file made off
+        the main thread names that thread as well."""
         tests = Path(__file__).resolve().parent
         (tmp_path / "test_inner.py").write_text(INNER, encoding="utf-8")
         source = tests.parent / "src"
@@ -544,8 +601,9 @@ class TestEveryA2lMadeInTheProcessOfATest:
         printed = finished.stdout
         assert finished.returncode == 1, printed + finished.stderr
         *_, summary = printed.splitlines()
-        assert summary.strip("= ").startswith("2 passed, 1 error in "), printed
+        assert summary.strip("= ").startswith("4 passed, 2 errors in "), printed
         assert "ERROR test_inner.py::test_one_that_writes_a_conversion_no_file_defines" in printed
+        assert "ERROR test_inner.py::test_one_that_lets_the_thread_go_and_waits_for_it" in printed
         assert "the reader of tests/a2l_reader.py finds a fault in an a2l:" in printed
         said = re.search(
             r"DemoDevice\.a2l, line (\d+): MEASUREMENT \S+ names 'CM_Nowhere' as its conversion, "
@@ -562,4 +620,13 @@ class TestEveryA2lMadeInTheProcessOfATest:
         assert shown[at + 1 : at + 3] == [
             f"the line: {lines[int(said[1]) - 1].strip()}",
             "made in: test_inner.py::test_one_that_writes_a_conversion_no_file_defines (call)",
+        ], printed
+        # Python numbers the threads it names itself, in the order they are made.
+        stamps = dict.fromkeys(
+            re.sub(r"Thread-\d+", "Thread-N", line) for line in shown if line.startswith("made in:")
+        )
+        assert list(stamps) == [
+            "made in: test_inner.py::test_one_that_writes_a_conversion_no_file_defines (call)",
+            "made in: test_inner.py::test_one_that_lets_the_thread_go_and_waits_for_it (call), "
+            "in the thread Thread-N (render)",
         ], printed

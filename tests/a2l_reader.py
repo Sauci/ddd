@@ -9,9 +9,9 @@ faults:
   faults below is, since which record stands in which block is not known.
 * **Words outside every block.** A ``PROJECT`` opens with two words, its name and the text that
   says what it is, and then holds only blocks; so does a ``MODULE``. A word at the level of either
-  past the words that open it, two at most, and in a module from its ``MOD_COMMON`` on, is a line
-  that slipped past the ``/end`` it belongs before; a record opened ``/BEGIN`` reads as such words
-  too.
+  past the words that open it, two at most, and in a module from its ``MOD_COMMON`` on, slipped
+  past the ``/end`` it belongs before; a record opened ``/BEGIN`` reads as such words too. A run of
+  such words with no block between them is answered once, by its first word.
 * **Names.** Two records that share a space have two names. Measurements, characteristics and axes
   share one space; the tables a conversion may lead to, ``COMPU_VTAB``, ``COMPU_VTAB_RANGE`` and
   ``COMPU_TAB``, share another; conversions, record layouts and groups have one each.
@@ -46,7 +46,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from itertools import takewhile
+from itertools import pairwise, takewhile
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -303,8 +303,9 @@ def _records(module: Block) -> list[Block]:
 
 
 def _outside(block: Block, held: list[Word | Block]) -> Iterator[str]:
-    for item in held:
-        if isinstance(item, Word):
+    """Each run of words that ``block`` holds among ``held``, by its first word."""
+    for before, item in pairwise([None, *held]):
+        if isinstance(item, Word) and not isinstance(before, Word):
             yield (
                 f"line {item.line}: {block.keyword} {block.name} holds {item.text!r} outside "
                 "every block"

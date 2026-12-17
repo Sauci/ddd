@@ -3981,7 +3981,8 @@ class TestRunning:
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
         monkeypatch.setattr(Session, "stop", lambda self: stopped.append(True))
 
-        # Takes no wait: ``run`` tells the loop none, so the loop's own is what a person gets.
+        # Takes no wait: ``run`` tells the loop none, and the loop's own half second is the
+        # longest an interrupt is kept waiting where it does not end the selector's wait.
         def interrupted(self):
             raise KeyboardInterrupt
 
@@ -4268,10 +4269,11 @@ def free_port() -> int:
     """A port that nothing holds on 127.0.0.1 or on ``[::1]``, for a test that must name one
     before anything serves on it: picked by the system on the first, bound on the second as well,
     and let go at once. Neither bind sets ``SO_REUSEADDR``, so that a socket that does not set it
-    can be bound there too: on ``[::1]``, a port left as :func:`just_closed_port` leaves one refuses
-    it everywhere but on Windows, and the system still picks that port for 127.0.0.1. Where
-    ``[::1]`` refuses a port, another is asked for, up to ten in all; on a computer with no IPv6
-    loopback there is no ``[::1]`` to ask, and the first pick is handed out."""
+    can be bound there too: on ``[::1]``, everywhere but on Windows, a socket that does not reuse
+    its address is refused the port :func:`just_closed_port` leaves, and the system still picks
+    that port for 127.0.0.1. Where ``[::1]`` refuses a port, another is asked for, up to ten in
+    all; on a computer with no IPv6 loopback there is no ``[::1]`` to ask, and the first pick is
+    handed out."""
     for _ in range(10):
         with socket.socket() as picked:
             picked.bind(("127.0.0.1", 0))
@@ -4318,10 +4320,11 @@ def holding(port: int, address: str = "::1") -> socket.socket:
 
     On ``[::1]``, the default, where the server would hold the port, it listens, as a program
     serving there does, and sets ``SO_REUSEADDR`` where the server's hold does, everywhere but on
-    Windows: a port left as :func:`just_closed_port` leaves one refuses a bind without it. With the
-    option set on both, Linux refuses the server's hold beside the stranger only because the
-    stranger listens. On any other address it does neither: nothing here listens beyond loopback,
-    and Linux would let the hold in beside a stranger that set the option and did not listen."""
+    Windows: a socket that does not reuse its address is refused the port :func:`just_closed_port`
+    leaves. With the option set on both, Linux refuses the server's hold beside the stranger only
+    because the stranger listens. On any other address it does neither: nothing here listens
+    beyond loopback, and Linux would let the hold in beside a stranger that set the option and did
+    not listen."""
     stranger = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     try:
         stranger.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
@@ -4538,10 +4541,13 @@ class TestIPv6Held:
         looked for.
 
         The loop is told no wait here, as ``run`` tells it none, and asks its selector for half a
-        second: the longest an idle server goes without looking for its stop. That is the half
-        second Python documents for ``socketserver``, ``serve_forever(poll_interval=0.5)``, the
-        model that the method's own docstring names. The loop waits once, the stop being asked for
-        before that wait ends."""
+        second: the longest an idle server goes without looking for its stop. Nothing in
+        ``ddd gui`` asks for that stop: Ctrl+C ends it, and on Linux the signal of Ctrl+C ends the
+        selector's wait at once. On a system where an interrupt does not end the selector's wait,
+        the half second is the longest the interrupt is kept waiting. It is the half second Python
+        documents for ``socketserver``, ``serve_forever(poll_interval=0.5)``, the model that the
+        method's own docstring names. The loop waits once, the stop being asked for before that
+        wait ends."""
         selector = selectors.DefaultSelector
         waits: list[float | None] = []
         waiting = threading.Event()

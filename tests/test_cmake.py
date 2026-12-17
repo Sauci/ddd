@@ -43,7 +43,7 @@ from typing import Any, Literal
 import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
-from a2l_reader import read_a2l
+from a2l_reader import read_a2l, read_every_a2l
 from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
 from ddd import __version__
 from ddd.loading import named_as_a_description
@@ -72,12 +72,16 @@ TEMPLATES = EXAMPLES / "templates"
 
 def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.CompletedProcess[str]:
     """One cmake invocation, its output kept for the failure message. ``site`` is a directory
-    the tool may import modules from, as an installed plugin is."""
+    the tool may import modules from, as an installed plugin is. A build that succeeds has each
+    a2l in its build directory read by the reader of the tests, whether a test opens it or not."""
     path = os.pathsep.join([str(ROOT / "src"), *([str(site)] if site else [])])
     env = {**os.environ, "PYTHONPATH": path, "PYTHONUTF8": "1"}
-    return subprocess.run(
+    run = subprocess.run(
         [CMAKE, *arguments], cwd=cwd, env=env, capture_output=True, text=True, check=False
     )
+    if arguments[:1] == ("--build",) and run.returncode == 0:
+        read_every_a2l(cwd / arguments[1])
+    return run
 
 
 MAKE = "MinGW Makefiles" if os.name == "nt" else "Unix Makefiles"
@@ -2261,6 +2265,8 @@ class TestEveryGeneratedHeaderCompilesAlone:
     """
 
     def generated(self, tmp_path: Path, project: Path) -> Path:
+        """The directory ``ddd generate all`` writes ``project`` into, each a2l in it read by the
+        reader of the tests."""
         output = tmp_path / "gen"
         run = subprocess.run(
             [str(DDD), "generate", "all", str(project), "-o", str(output), "-t", TEMPLATES],
@@ -2271,6 +2277,7 @@ class TestEveryGeneratedHeaderCompilesAlone:
             check=False,
         )
         assert run.returncode == 0, run.stdout + run.stderr
+        read_every_a2l(output)
         return output
 
     def compile_alone(self, tmp_path: Path, output: Path) -> None:
@@ -4359,7 +4366,8 @@ class TestTheMakefileOnTheBuildPage:
     @staticmethod
     def make(source: Path, *goals: str) -> MakeRun:
         """One make in ``source``, then the tree set back, so that what is edited or written next
-        is newer to the second on a host whose make compares no finer."""
+        is newer to the second on a host whose make compares no finer. A make that succeeds has
+        each a2l in ``build``, where the makefile writes, read by the reader of the tests."""
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"}
         run = subprocess.run(
             [make_program(), f"DDD={DDD}", *goals],
@@ -4369,6 +4377,8 @@ class TestTheMakefileOnTheBuildPage:
             text=True,
             check=False,
         )
+        if run.returncode == 0:
+            read_every_a2l(source / "build")
         set_back(source.parent)
         return MakeRun(run.returncode, run.stdout + run.stderr)
 

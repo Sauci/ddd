@@ -625,7 +625,7 @@ def _read_every_a2l() -> None:
     comes out of :meth:`A2lBackend.generate`. What is wrong with it is kept for the end of the test
     rather than raised inside the run: ``main`` answers what a run raises with a message and an
     exit status, which the test may be asking for. A file that another process writes is read
-    where a test opens it, with ``a2l_reader.read_a2l``.
+    with ``a2l_reader.read_a2l``, where the docstring of ``tests/a2l_reader.py`` says.
     """
     generate = A2lBackend.generate
 

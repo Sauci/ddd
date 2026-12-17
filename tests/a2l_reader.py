@@ -25,8 +25,11 @@ and what its records refer to is not read. But what it defines is part of the mo
 record of ddd's: a reference of ddd's may find its record there, and a name that both give in one
 space is given twice.
 
-An a2l made in the process of the tests is read as it is made (``tests/conftest.py``); one that
-another process writes, a build or a shell, is read where a test opens it, with :func:`read_a2l`.
+An a2l made in the process of the tests is read as it is made (``tests/conftest.py``). One that
+another process writes is read with :func:`read_a2l`: where a test opens it; each that a build
+or a ``ddd generate all`` of ``tests/test_cmake.py`` leaves in the directory it writes into, once
+it succeeds (:func:`read_every_a2l`); and each that a page's runs leave
+(``tests/test_transcripts.py``).
 """
 
 from __future__ import annotations
@@ -163,6 +166,12 @@ def read_a2l(path: Path) -> str:
     found = faults(text)
     assert not found, "\n".join([f"{path.name}:", *found])
     return text
+
+
+def read_every_a2l(directory: Path) -> list[str]:
+    """The text of each a2l under ``directory``, in the order of their paths, each read with
+    :func:`read_a2l`."""
+    return [read_a2l(path) for path in sorted(directory.rglob("*.a2l"))]
 
 
 def a2l_blocks(text: str, keyword: str) -> list[Block]:

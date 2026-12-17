@@ -4983,9 +4983,8 @@ class TestAMembersChangeIsToldPerPathInNumericOrder:
         bag = verdict(old, new)
         assert self.paths(bag) == listed
         first = next(diagnostic for diagnostic in bag if diagnostic.check == "changed-interface")
-        field, was, now = "unit", "rpm", "km/h"
         assert first.message == (
-            f"'{listed[0]}' is not the same object any more ({field}: '{now}' != '{was}')"
+            "'Cells[0].raw' is not the same object any more (unit: 'km/h' != 'rpm')"
         )
 
     def test_what_went_is_told_in_numeric_order(self, tree: Path) -> None:

@@ -2345,16 +2345,13 @@ class TestEnums:
             "both become the same c identifier"
         ) in messages(bag)
         collision = next(finding for finding in bag if finding.check == "name-collision")
-        assert [
-            (text, where.path.name, where.pointer) if where else (text, None, None)
-            for text, where in collision.notes
-        ] == [
-            (
-                "enumerator declared here",
-                "b.ddd.json",
-                "component.interface[0].definition.conversion",
-            )
-        ]
+        ((note, place),) = collision.notes
+        assert note == "enumerator declared here"
+        assert place is not None
+        assert (place.path.name, place.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition.conversion",
+        )
 
     def test_an_identical_copy_collides_with_nothing(self, tree: Path) -> None:
         """Screening the second copy must not report its enumerators against its own."""

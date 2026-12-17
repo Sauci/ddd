@@ -78,11 +78,11 @@ STATING_THE_LEAST: dict[str, Any] = {
     "constants": [{"name": "N", "value": 4}],
     "rasters": [{"raster": "10ms", "event": 1}],
     "types": [
+        {"name": "E_t"},
         {
             "name": "S_t",
             "members": [{"name": "v", "datatype": "uint8"}, {"name": "e", "type": "E_t"}],
         },
-        {"name": "E_t"},
     ],
     "instances": [{"name": "V", "type": "S_t", "kind": "measurement"}],
     "leaves": [
@@ -101,7 +101,8 @@ STATING_THE_LEAST: dict[str, Any] = {
 
 Format 7 is the oldest that has every list it states: ``rasters`` came with format 5, and
 ``plugins`` with format 7. Component ``A`` states its ``declarations`` and ``B`` leaves them out;
-structure ``S_t`` states its ``members`` and ``E_t`` leaves them out."""
+structure ``S_t`` states its ``members`` and ``E_t``, which it nests and which therefore comes
+first, leaves them out."""
 
 READ_AS: dict[str, Any] = {
     "format": 7,
@@ -153,6 +154,7 @@ READ_AS: dict[str, Any] = {
     "constants": [{"name": "N", "value": 4, "description": ""}],
     "rasters": [{"raster": "10ms", "event": 1, "cycle": None, "cycle_ns": None, "description": ""}],
     "types": [
+        {"name": "E_t", "description": "", "members": []},
         {
             "name": "S_t",
             "description": "",
@@ -179,7 +181,6 @@ READ_AS: dict[str, Any] = {
                 },
             ],
         },
-        {"name": "E_t", "description": "", "members": []},
     ],
     "instances": [
         {
@@ -350,11 +351,10 @@ class TestADumpReadsBack:
         dictionaries in the archives say wherever they say nothing: changing one changes what
         they mean.
 
-        The whole of what the hand written dictionary reads as is compared with a literal that
-        spells every default out, each record's and the document's text. A key added later with a
-        default is not in the literal; one added without a default is asked of every file, which
-        then no longer loads; and a key that has a default made one that must be stated fails
-        the load as well."""
+        What the hand written dictionary reads as is compared whole with a literal that spells
+        out every default, of each record and of the document. So a key added with a default is
+        missing from the literal; and one added without, like one that loses its default, is
+        asked of every file, and this one no longer loads."""
         target = tree / "archived.json"
         target.write_text(json.dumps(STATING_THE_LEAST), encoding="utf-8")
         assert read_back(target).model_dump(mode="json") == READ_AS

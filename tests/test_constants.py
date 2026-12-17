@@ -725,6 +725,9 @@ class TestNameChecks:
         rendered = messages(bag)
         assert "'MODE_OFF' is a declared constant and also an enumerator of enum" in rendered
         assert "'Mode_t' is a declared constant and also the name of an enum" in rendered
+        assert (
+            "a.ddd.json#component.interface[0].definition.conversion: enumerator declared here"
+        ) in rendered
 
     def test_a_constant_cannot_share_a_name_with_a_declared_type(self, tree: Path) -> None:
         _, bag = run_analysis(

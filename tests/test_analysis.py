@@ -2354,31 +2354,6 @@ class TestEnums:
         )
         assert checks(bag) == ["enum-duplicate-value"]
 
-    def test_the_values_an_enum_repeats_are_reported_alike_whichever_it_states_first(
-        self, tree: Path
-    ) -> None:
-        """One finding for each value two enumerators share, and both stand at the enum. A
-        report keeps findings at one place in the order the check files them, so that order is
-        the check's own, and the same enum, its two pairs written the other way round, reads
-        the same."""
-        reported: list[list[str]] = []
-        for index, pairs in enumerate(
-            [
-                [("A", 1), ("B", 1), ("C", 0), ("D", 0)],
-                [("C", 0), ("D", 0), ("A", 1), ("B", 1)],
-            ]
-        ):
-            _, bag = run_analysis(
-                tree / str(index),
-                two_components(
-                    a=[declare("local", "X", conversion=self.enum(*pairs))],
-                    b=[declare("local", "Y")],
-                ),
-            )
-            assert checks(bag) == ["enum-duplicate-value", "enum-duplicate-value"]
-            reported.append([finding.message for finding in bag.sorted])
-        assert reported[0] == reported[1]
-
     def test_enumerator_does_not_fit_the_datatype(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,

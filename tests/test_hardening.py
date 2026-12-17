@@ -1190,15 +1190,18 @@ class TestInputTheToolMustSurvive:
     def test_each_thing_a_condition_cannot_contain_is_refused_in_its_own_words(
         self, tree: Path, condition: str, refused: str
     ) -> None:
-        """Each of the six is refused by a check of its own, and would be refused without it by
-        DDD's own reading of the expression, under the same check, ``schema``, in a sentence
-        that starts ``a preprocessor refuses this condition:``. With one check taken out, the
-        name stays as it was and only the sentence changes, so the finding is asserted whole.
-        A compiler does not refuse all six, written where the example templates write a
-        condition: gcc, with ``-Wall -Wextra -Wpedantic``, compiles a line break, a carriage
-        return and ``//`` without a word, what follows a break skipped while the condition
-        before it is false, and what follows ``//`` read as a comment. Three of the six would
-        reach a build unnoticed."""
+        """Each of the six is refused by a rule of its own in
+        ``_condition_is_a_single_expression``, and would be refused without that rule by the
+        reading of the expression in ``_condition_problem``: a finding of the same check,
+        ``schema``, in a sentence that starts ``a preprocessor refuses this condition:``. With
+        one rule taken out, the check stays as it was and only the sentence changes, so the
+        finding is asserted whole. A compiler does not refuse all six, written where the
+        example templates write a condition. gcc, with ``-Wall -Wextra -Wpedantic``, compiles
+        ``//`` without a word, reading what follows it as a comment. It compiles either break,
+        a line feed or a carriage return, without a word only while the expression ahead of the
+        break is false, which skips what follows the break: once that expression is true, what
+        follows, here ``|| defined(B)``, is compiled as c and stops the build. Three of the six
+        can reach a build unnoticed."""
         _, bag = run_analysis(
             tree,
             {

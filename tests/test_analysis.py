@@ -2252,6 +2252,59 @@ class TestWhoKeepsANameByWhereItIsWritten:
         assert found == ([] if why is None else [f"{_SAID[place].format(name)} {why}"])
 
 
+C11_KEYWORDS: Final = [
+        "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+        "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+        "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch",
+        "typedef", "union", "unsigned", "void", "volatile", "while", "_Alignas", "_Alignof",
+        "_Atomic", "_Bool", "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert",
+        "_Thread_local",
+]  # fmt: skip
+"""The 44 keywords of C11, clause 6.4.1, written out."""
+
+C23_KEYWORDS: Final = [
+        "alignas", "alignof", "auto", "bool", "break", "case", "char", "const", "constexpr",
+        "continue", "default", "do", "double", "else", "enum", "extern", "false", "float",
+        "for", "goto", "if", "inline", "int", "long", "nullptr", "register", "restrict",
+        "return", "short", "signed", "sizeof", "static", "static_assert", "struct", "switch",
+        "thread_local", "true", "typedef", "typeof", "typeof_unqual", "union", "unsigned",
+        "void", "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_BitInt", "_Bool",
+        "_Complex", "_Decimal128", "_Decimal32", "_Decimal64", "_Generic", "_Imaginary",
+        "_Noreturn", "_Static_assert", "_Thread_local",
+]  # fmt: skip
+"""The keywords of C23, clause 6.4.1 of ISO/IEC 9899:2024, written out: it spells ``alignas``,
+``alignof``, ``bool``, ``static_assert`` and ``thread_local`` as plain words, keeps C11's
+underscore-and-capital spellings of them as alternatives, and adds ``constexpr``, ``false``,
+``nullptr``, ``true``, ``typeof``, ``typeof_unqual``, ``_BitInt`` and the three ``_Decimal``
+ones."""
+
+
+class TestEveryKeywordOfCIsRefusedAsAName:
+    """A variable named for a keyword of C11 or of C23 is refused, and the finding names it.
+
+    The words are those of the two standards, written out here: they are what the table in
+    :mod:`ddd.models.reserved` has to hold, not something read back from it. The 14 that begin
+    with an underscore and a capital are refused by C11 7.1.3 whatever the table holds, so the
+    last test holds the table itself against the two lists, and the table's entry for such a
+    word is held by it.
+    """
+
+    @pytest.mark.parametrize("word", sorted({*C11_KEYWORDS, *C23_KEYWORDS}))
+    def test_a_variable_of_that_name_is_refused(self, tree: Path, word: str) -> None:
+        _, bag = run_analysis(tree, _named("variable", word))
+        found = [(d.check, d.message) for d in bag]
+        assert found == [
+            ("reserved-identifier", f"variable name '{word}' is reserved by the c language")
+        ]
+
+    def test_the_table_holds_the_words_of_both_standards_and_no_other(self) -> None:
+        from ddd.models.reserved import C_KEYWORDS
+
+        assert {*C11_KEYWORDS, *C23_KEYWORDS} == C_KEYWORDS
+        assert len(C11_KEYWORDS) == 44
+        assert len(C_KEYWORDS) == 59
+
+
 class TestEnums:
     def enum(self, *pairs: tuple[str, int]) -> dict[str, object]:
         return {

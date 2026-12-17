@@ -1402,6 +1402,11 @@ class TestObjectIdentity:
             severities=["missing-id=info"],
         )
         assert "missing-id" in checks(bag), messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "a.ddd.json",
+            "component.interface[0].definition.name",
+        )
 
     def test_a_reading_declaration_without_an_identity_is_not_reported(self, tree: Path) -> None:
         """The key is the producer's to state, so its absence is only the producer's silence."""

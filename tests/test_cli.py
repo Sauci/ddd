@@ -2312,6 +2312,29 @@ class TestSchemaAndChecks:
         assert "multiple-producers" in out
         assert "(fixed)" in out
 
+    def test_checks_listing_says_what_three_checks_are_about(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The summary of a check as ``ddd checks`` prints it, beside its severity."""
+        assert main(["checks"]) == EXIT_OK
+        listed = {
+            line.split()[0]: line.split(maxsplit=2)[1:]
+            for line in capsys.readouterr().out.splitlines()
+        }
+        assert listed["consumer-raster"] == [
+            "error",
+            "an input declaration states a measurement raster only the producer decides",
+        ]
+        assert listed["multiple-producers"] == [
+            "error",
+            "a variable is written by more than one component",
+        ]
+        assert listed["condition-mismatch"] == [
+            "warning",
+            "declarations of one variable, or an object and what it refers to, use different "
+            "preprocessor conditions",
+        ]
+
     def test_the_registry_describes_every_way_init_invalid_fires(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:

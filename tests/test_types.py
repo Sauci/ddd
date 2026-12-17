@@ -22,6 +22,7 @@ from conftest import (
     run_analysis,
     scalar_type,
     struct_type,
+    types,
     value_member,
 )
 from ddd.diagnostics import Severity
@@ -472,6 +473,30 @@ class TestStringMembersAndTypes:
     ) -> None:
         with pytest.raises(ValidationError, match=expected):
             Member.model_validate(self.string(**{key: stated}))
+
+    def test_a_member_naming_a_string_type_is_refused_at_the_member(self, tree: Path) -> None:
+        """The structure is the place that has the member, so the finding is filed at the member
+        in the types file: not at the type it names, and not at the declaration of a variable."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type("Text_t", datatype="uint8", conversion={"kind": "string"}),
+                    struct_type("S_t", value_member("t", typename="Text_t")),
+                ),
+                "a.ddd.json": component("A", declare("local", "V", typename="S_t")),
+            },
+        )
+        (finding,) = bag
+        assert finding.check == "schema"
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "types.ddd.json",
+            "types[1].members[0]",
+        )
+        assert "member 't' of structure 'S_t' names 'Text_t', which is a string: " in (
+            finding.message
+        )
 
     def test_a_scalar_type_may_be_a_string(self) -> None:
         parsed = ScalarType.model_validate(

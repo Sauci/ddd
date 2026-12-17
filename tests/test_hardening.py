@@ -1597,6 +1597,11 @@ class TestTheRestOfTheEdges:
         )
         assert "definition-mismatch" in checks(bag)
         assert "limits: [0, 50] != [0, 100]" in messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition",
+        )
 
     def test_a_path_the_system_cannot_represent(self, tree: Path) -> None:
         """Where such a path is refused differs by platform; the finding must not.

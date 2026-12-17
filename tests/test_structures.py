@@ -1840,6 +1840,21 @@ class TestAnUnownedStructure:
         unresolved = next(group for group in model.groups if group.name == UNRESOLVED_GROUP)
         assert {variable.name for variable in unresolved.variables} == {"Inlet", "Speed"}
 
+    def test_the_group_is_titled_by_what_it_holds(self, tree: Path) -> None:
+        """The title of the group is what a reader of the definition file is told of the objects
+        under it: no component declares them as output."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import UNRESOLVED_GROUP, build_code_model
+
+        dictionary = self.resolved(tree)
+        model = build_code_model(dictionary, COptions(), "test")
+        unresolved = next(group for group in model.groups if group.name == UNRESOLVED_GROUP)
+        assert unresolved.description == "objects that no component declares as output"
+        files = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
+        assert " * <unresolved> - objects that no component declares as output" in (
+            files["ddd_globals.c"].splitlines()
+        )
+
     def test_the_project_wide_file_defines_it_like_any_other(self, tree: Path) -> None:
         dictionary = self.resolved(tree)
         files = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}

@@ -758,6 +758,26 @@ class TestTheLayoutOfAStructureIsInterface:
         assert code == EXIT_FINDINGS
         assert "cannot replace" in report
 
+    @pytest.mark.parametrize(
+        ("was", "now", "spelled"),
+        [(None, 3, "bits: 3 != none"), (3, None, "bits: none != 3")],
+    )
+    def test_a_member_that_becomes_a_bitfield_or_stops_being_one_has_no_width_on_one_side(
+        self, tree: Path, was: int | None, now: int | None, spelled: str
+    ) -> None:
+        """A plain member has no width, and the finding says ``none`` where it would say one."""
+
+        def side(name: str, bits: int | None) -> DataDictionary:
+            member = self.member("f") if bits is None else self.member("f", bits=bits)
+            return self.delivery(tree, name, self.member("a"), member)
+
+        bag = verdict(side("old", was), side("new", now))
+        assert checks(bag) == ["changed-interface"]
+        assert messages(bag) == (
+            f"<project>: error[changed-interface]: 'Inst.f' is not the same object any more "
+            f"({spelled})"
+        )
+
     def test_two_members_swapped_are_reported_once_at_the_variable(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -1507,7 +1527,10 @@ class TestAStructureWithNoLeafIsComparedAsAnObjectIs:
         assert sorted(checks(bag)) == ["added-object", "removed-object", "reused-name"], messages(
             bag
         )
-        assert "'I' now names a different object" in messages(bag)
+        assert (
+            "'I' now names a different object; a calibration dataset or a recording keyed by "
+            "that spelling will bind to it"
+        ) in messages(bag)
         assert "'I' is gone, but was read by B" in messages(bag)
         self.refused(tree, capsys)
 

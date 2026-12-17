@@ -387,6 +387,11 @@ class TestTheFindings:
         assert bag.has_errors
         assert checks(bag) == ["point-counts-unrepresentable"]
         assert "'AX' stores its point count 2 as boolean" in messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "a.ddd.json",
+            "component.interface[0].definition",
+        )
 
     def test_the_widest_count_a_type_holds_is_accepted(self, tree: Path) -> None:
         dictionary, bag = run_analysis(tree, files(axis("AX", 255, "uint8"), default="leading"))

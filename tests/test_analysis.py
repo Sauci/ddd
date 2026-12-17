@@ -212,6 +212,11 @@ class TestDefinitionAgreement:
         )
         assert "definition-mismatch" in checks(bag)
         assert "datatype: uint16 != uint8" in messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition",
+        )
 
     def test_unit_mismatch(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -2335,7 +2340,10 @@ class TestEnums:
             },
         )
         assert sorted(checks(bag)) == ["enum-conflict", "name-collision"], messages(bag)
-        assert "'EXTRA' is declared as a variable and is also an enumerator" in messages(bag)
+        assert (
+            "'EXTRA' is declared as a variable and is also an enumerator of enum 'Mode'; "
+            "both become the same c identifier"
+        ) in messages(bag)
 
     def test_an_identical_copy_collides_with_nothing(self, tree: Path) -> None:
         """Screening the second copy must not report its enumerators against its own."""

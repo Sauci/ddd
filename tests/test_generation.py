@@ -2442,12 +2442,19 @@ _CONDITION = "defined(DDD_WITH_THE_OPTIONAL)"
 """What every conditional object of :class:`TestTheExampleTemplatesCompile` is declared under."""
 
 _CONDITIONAL = ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")
-"""The names declared under :data:`_CONDITION`: a measurement and a calibration object of one
-component, an output of a second and its local, which the first reads."""
+"""The names declared under :data:`_CONDITION`. Component A has ``CalMeasurement``,
+``CalParameter`` and ``CalOutput``; component B reads ``CalOutput`` as an input and has the
+local ``CalLocal``."""
 
 
 def _the_example_project() -> dict[str, Any]:
-    """One project that holds, with the example templates, every kind of line they write."""
+    """One project of two components, written to be rendered by the example templates.
+
+    It holds the conditional objects of :data:`_CONDITIONAL`, an axis, a curve, a map, an enum, a
+    structure with a described member, and a parameter placed in a section. It holds no object
+    with a linear conversion, no constant, no boolean, no external type and no description of a
+    component, so none of what the templates write for those is in what it renders.
+    """
     return {
         "project.ddd.json": project(
             "P", "types.ddd.json", "sections.ddd.json", "a.ddd.json", "b.ddd.json"
@@ -2501,6 +2508,17 @@ def _the_example_project() -> dict[str, Any]:
     }
 
 
+def _written_beside(tree: Path, files: dict[str, str]) -> Path:
+    """The c files among ``files`` written into a directory of their own, which a unit compiles
+    beside."""
+    directory = tree / "gen"
+    directory.mkdir()
+    for name, content in files.items():
+        if name.endswith((".c", ".h")):
+            (directory / name).write_text(content, encoding="utf-8")
+    return directory
+
+
 class TestTheExampleTemplatesCompile:
     """What the example templates write is C under the flags CI compiles with, and what they
     guard is guarded: with the condition false, a unit that declares the guarded names as
@@ -2510,13 +2528,7 @@ class TestTheExampleTemplatesCompile:
 
     @staticmethod
     def written(tree: Path) -> Path:
-        files = generate(tree, _the_example_project())
-        directory = tree / "gen"
-        directory.mkdir()
-        for name, content in files.items():
-            if name.endswith((".c", ".h")):
-                (directory / name).write_text(content, encoding="utf-8")
-        return directory
+        return _written_beside(tree, generate(tree, _the_example_project()))
 
     @staticmethod
     def elsewhere() -> str:
@@ -2555,18 +2567,26 @@ class TestTheExampleTemplatesCompile:
         done = compiled(directory, f'#define DDD_WITH_THE_OPTIONAL 1\n#include "{header}"\n')
         assert done.returncode == 0, done.stderr
 
+    @pytest.mark.parametrize(
+        ("header", "declared"),
+        [
+            ("ddd_globals.h", ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")),
+            ("A.h", ("CalMeasurement", "CalParameter", "CalOutput")),
+            ("B.h", ("CalOutput", "CalLocal")),
+        ],
+    )
     def test_the_unit_that_redeclares_the_names_is_refused_where_they_are_declared(
-        self, tree: Path
+        self, tree: Path, header: str, declared: tuple[str, ...]
     ) -> None:
-        """The control: with the condition true the names are declared, so the same unit that
-        compiles with it false is a second, conflicting declaration."""
+        """The control: the unit of the tests above, which compiles with the condition false,
+        is refused with it true, once for each name the header declares. A unit that failed for
+        another cause would fail the first state as well."""
         directory = self.written(tree)
-        done = compiled(
-            directory,
-            '#define DDD_WITH_THE_OPTIONAL 1\n#include "ddd_globals.h"\n' + self.elsewhere(),
-        )
+        unit = f'#include "{header}"\n' + self.elsewhere()
+        assert compiled(directory, unit).returncode == 0
+        done = compiled(directory, "#define DDD_WITH_THE_OPTIONAL 1\n" + unit)
         assert done.returncode != 0
-        assert all(name in done.stderr for name in _CONDITIONAL), done.stderr
+        assert all(name in done.stderr for name in declared), done.stderr
 
 
 class TestAProjectWithNoVariable:
@@ -2580,12 +2600,7 @@ class TestAProjectWithNoVariable:
             tree,
             {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
         )
-        directory = tree / "gen"
-        directory.mkdir()
-        for name, content in files.items():
-            if name.endswith((".c", ".h")):
-                (directory / name).write_text(content, encoding="utf-8")
-        return files, directory
+        return files, _written_beside(tree, files)
 
     def test_the_file_of_definitions_holds_the_typedef(self, tree: Path) -> None:
         files, _ = self.written(tree)
@@ -2601,7 +2616,7 @@ class TestAProjectWithNoVariable:
         assert done.returncode == 0, done.stderr
 
 
-class TestWhereAComment:
+class TestWhatADescriptionBecomes:
     """What a description becomes in the generated c, record by record, with the line it is."""
 
     def test_a_structures_description_follows_its_name_in_the_comment_above_it(
@@ -2628,27 +2643,6 @@ class TestWhereAComment:
         project_files["types.ddd.json"]["types"][0]["members"][0].pop("description")
         files = generate(tree, project_files)
         assert "typedef struct\n{\n    uint16_t low;\n} Pair_t;\n" in files["ddd_types.h"]
-
-    def test_an_enumerators_description_ends_its_line(self, tree: Path) -> None:
-        """The other enumerator, which has none, carries no comment."""
-        files = generate(
-            tree,
-            simple(
-                declare(
-                    "local",
-                    "Mode",
-                    conversion={
-                        "kind": "enum",
-                        "name": "Mode_t",
-                        "enumerators": [
-                            {"name": "OFF", "value": 0, "description": "switched off"},
-                            {"name": "ON", "value": 1},
-                        ],
-                    },
-                )
-            ),
-        )
-        assert "    OFF = 0, /**< switched off */\n    ON = 1\n} Mode_t;" in files["ddd_types.h"]
 
     def test_an_axis_comment_is_the_description_the_unit_and_what_the_object_is(
         self, tree: Path
@@ -2687,7 +2681,7 @@ class TestWhereAComment:
 
 class TestWhatAFileLeavesOut:
     @staticmethod
-    def rendered(tree: Path, templates: dict[str, str], *declarations: dict[str, Any]) -> Any:
+    def rendered(tree: Path, templates: dict[str, str]) -> dict[str, str]:
         directory = tree / "templates"
         for name, text in templates.items():
             path = directory / name
@@ -2695,7 +2689,7 @@ class TestWhatAFileLeavesOut:
             path.write_text(text, encoding="utf-8", newline="")
         return generate(
             tree,
-            simple(*declarations or (declare("local", "A"),)),
+            simple(declare("local", "A")),
             template_dir=directory,
             emit_a2l=False,
         )

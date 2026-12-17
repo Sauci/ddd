@@ -2280,16 +2280,20 @@ ones."""
 
 
 class TestEveryKeywordOfCIsRefusedAsAName:
-    """A variable named for a keyword of C11 or of C23 is refused, and the finding names it.
+    """A name of a keyword of C11 or of C23 is refused, and the finding names it.
 
     The words are those of the two standards, written out here: they are what the table in
-    :mod:`ddd.models.reserved` has to hold, not something read back from it. The 14 that begin
-    with an underscore and a capital are refused by C11 7.1.3 whatever the table holds, so the
-    last test holds the table itself against the two lists, and the table's entry for such a
-    word is held by it.
+    :mod:`ddd.models.reserved` has to hold, not something read back from it. Each is tried
+    twice. A variable meets every rule of C11 7.1.3, so the 14 words that begin with an
+    underscore and a capital are refused there whatever the table holds. The name of an external
+    type meets the table and no other rule, its header declaring it: there each word's entry in
+    the table is the only thing that refuses it. The last test holds what neither can see, a
+    word in the table that neither standard has.
     """
 
-    @pytest.mark.parametrize("word", sorted({*C11_KEYWORDS, *C23_KEYWORDS}))
+    WORDS = sorted({*C11_KEYWORDS, *C23_KEYWORDS})
+
+    @pytest.mark.parametrize("word", WORDS)
     def test_a_variable_of_that_name_is_refused(self, tree: Path, word: str) -> None:
         _, bag = run_analysis(tree, _named("variable", word))
         found = [(d.check, d.message) for d in bag]
@@ -2297,12 +2301,18 @@ class TestEveryKeywordOfCIsRefusedAsAName:
             ("reserved-identifier", f"variable name '{word}' is reserved by the c language")
         ]
 
-    def test_the_table_holds_the_words_of_both_standards_and_no_other(self) -> None:
+    @pytest.mark.parametrize("word", WORDS)
+    def test_an_external_type_of_that_name_is_refused(self, tree: Path, word: str) -> None:
+        _, bag = run_analysis(tree, _named("external type", word))
+        found = [(d.check, d.message) for d in bag]
+        assert found == [
+            ("reserved-identifier", f"type name '{word}' is reserved by the c language")
+        ]
+
+    def test_the_table_holds_no_word_that_neither_standard_has(self) -> None:
         from ddd.models.reserved import C_KEYWORDS
 
         assert {*C11_KEYWORDS, *C23_KEYWORDS} == C_KEYWORDS
-        assert len(C11_KEYWORDS) == 44
-        assert len(C_KEYWORDS) == 59
 
 
 class TestEnums:

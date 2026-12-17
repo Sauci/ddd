@@ -127,6 +127,55 @@ class TestProducersAndConsumers:
         )
         assert checks(bag) == ["local-conflict"]
 
+    @pytest.mark.parametrize(
+        ("scope", "check", "message", "note"),
+        [
+            (
+                "output",
+                "multiple-producers",
+                "'X' is written by component 'A' and by component 'B'; exactly one writer is "
+                "allowed",
+                "also written here",
+            ),
+            (
+                "local",
+                "local-conflict",
+                "'X' is local to component 'B' but is also declared as local by component 'A'",
+                "declared local here",
+            ),
+        ],
+        ids=["output", "local"],
+    )
+    def test_a_clash_stands_at_the_declaration_loaded_second_and_notes_the_first(
+        self, tree: Path, scope: str, check: str, message: str, note: str
+    ) -> None:
+        """The finding stands at the declaration the project loads second, and its note at the
+        one it loads first: the checks page tells it of the two writers of
+        ``examples/inconsistent``, and it holds of two ``local`` declarations alike. The project
+        includes ``b.ddd.json`` before ``a.ddd.json``, so that the order of loading is not the
+        order of the components' names, and the two declarations are alike, so that no
+        difference between them adds a finding. That nobody reads the output is a finding of
+        its own, set aside here."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "b.ddd.json", "a.ddd.json"),
+                "a.ddd.json": component("A", declare(scope, "X")),
+                "b.ddd.json": component("B", declare(scope, "X")),
+            },
+            severities=["unused-output=ignore"],
+        )
+        found = [
+            (
+                finding.check,
+                finding.location and finding.location.path.name,
+                finding.message,
+                [(text, where and where.path.name) for text, where in finding.notes],
+            )
+            for finding in bag
+        ]
+        assert found == [(check, "a.ddd.json", message, [(note, "b.ddd.json")])]
+
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
     def test_a_silenced_clash_leaves_the_local_declaration_owning_the_object(
         self, tree: Path, order: tuple[str, str]

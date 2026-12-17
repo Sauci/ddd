@@ -928,6 +928,32 @@ class TestGenerate:
         assert not (output / "ddd_globals.c").exists()
         assert not list(output.glob("*.a2l"))
 
+    def test_the_templates_are_rendered_in_the_order_of_their_names(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A run renders the templates of its directory, and reports the files they make, in
+        the order of their names, whatever order the directory lists them in. A directory keeps
+        an order of its own, the newest entry first on some disks and by a hash of the name on
+        others, and the six are written here in an order that is neither their names' nor its
+        reverse."""
+        templates = tmp_path / "templates"
+        templates.mkdir()
+        for stem in ["mike.h", "alpha.c", "zulu.h", "bravo.h", "yankee.c", "charlie.c"]:
+            (templates / f"{stem}.jinja2").write_text(
+                "/* {{ model.project }} */\n", encoding="utf-8"
+            )
+        arguments = ["generate", "c", str(DEMO), "-o", str(tmp_path / "gen"), "-t", str(templates)]
+        assert main([*arguments, "--format", "json"]) == EXIT_OK
+        generated = json.loads(capsys.readouterr().out)["generated"]
+        assert [Path(entry["path"]).name for entry in generated] == [
+            "alpha.c",
+            "bravo.h",
+            "charlie.c",
+            "mike.h",
+            "yankee.c",
+            "zulu.h",
+        ]
+
     def test_a_template_directory_with_nothing_to_render(self, tmp_path: Path) -> None:
         templates = tmp_path / "templates"
         templates.mkdir()

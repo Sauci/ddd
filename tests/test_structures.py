@@ -1634,6 +1634,27 @@ class TestDeclaringAStructure:
         assert dictionary is not None
         assert [leaf.path for leaf in dictionary.leaves] == ["X[0].v", "X[1].v"]
 
+    def test_an_array_of_structures_of_two_dimensions_is_spread_out_row_by_row(
+        self, tree: Path
+    ) -> None:
+        """In c ``S_t X[2][3]`` is two rows of three: the first index of an element counts the
+        rows and the last one its place in the row. The shape is not square, so that a walk
+        over the dimensions taken the other way round names elements the array does not
+        have."""
+        dictionary, bag = self.resolve(
+            tree, struct_type("S_t", value_member("v")), dimensions=[2, 3]
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == [
+            "X[0][0].v",
+            "X[0][1].v",
+            "X[0][2].v",
+            "X[1][0].v",
+            "X[1][1].v",
+            "X[1][2].v",
+        ]
+
     def test_the_elements_of_an_array_are_ordered_by_their_index(self, tree: Path) -> None:
         """Sorted as text, an instance of twelve read ``[0], [10], [11], [1], [2]``.
 
@@ -1770,6 +1791,19 @@ class TestDeclaringAStructure:
         assert dictionary is not None
         (structure,) = dictionary.types
         assert [member.name for member in structure.members] == ["zulu", "alpha", "mike"]
+
+    def test_the_leaves_are_listed_by_their_paths_whatever_order_the_members_are_written_in(
+        self, tree: Path
+    ) -> None:
+        """The dictionary's format says its leaves are sorted by path, and the members of
+        ``S_t`` are written in another order, which the structure itself keeps."""
+        dictionary, bag = self.resolve(
+            tree,
+            struct_type("S_t", value_member("zulu"), value_member("alpha"), value_member("mike")),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["X.alpha", "X.mike", "X.zulu"]
 
     @pytest.mark.parametrize(
         ("definition", "because"),
@@ -2105,13 +2139,67 @@ class TestGeneratingAStructure:
         assert checks(bag) == ["unused-output"]
 
     def test_the_stdint_include_counts_the_members(self, tree: Path) -> None:
-        """A project whose only integer sits inside a structure still needs the header.
+        """A project whose only integer is a member of a structure still needs ``<stdint.h>``.
 
-        Counting only the plain objects left a header that spelled ``uint16_t`` and never
-        included ``<stdint.h>`` - a generated file that does not compile.
+        The types header declares every structure the project declares, whether or not a
+        variable is declared of it, and spells a ``uint16`` member ``uint16_t`` there; a
+        ``boolean`` member asks for ``<stdbool.h>`` the same way. The example template includes
+        ``<stdint.h>`` whatever the project holds, so the answers are written out by a types
+        header of the test's own, which includes each standard header only where
+        ``model.needs_stdint`` or ``model.needs_stdbool`` says the project needs it, as the
+        templates page offers them. No variable is declared of the structure here: one would
+        bring the member's datatype in by itself.
         """
-        files = self.render(tree, struct_type("S_t", value_member("v", "uint16")))
-        assert "#include <stdint.h>" in files["ddd_types.h"]
+        own = tree / "own"
+        own.mkdir()
+        (own / "ddd_types.h.jinja2").write_text(
+            "{% if model.needs_stdint %}\n#include <stdint.h>\n{% endif %}\n"
+            "{% if model.needs_stdbool %}\n#include <stdbool.h>\n{% endif %}\n",
+            encoding="utf-8",
+        )
+
+        def included(member: dict[str, Any]) -> tuple[bool, bool]:
+            dictionary, bag = run_analysis(
+                tree,
+                {
+                    "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+                    "types.ddd.json": types(struct_type("S_t", member)),
+                    "a.ddd.json": component("A", declare("local", "Level", "float32")),
+                },
+            )
+            assert dictionary is not None, [d.render() for d in bag]
+            assert not bag.has_errors, [d.render() for d in bag]
+            (header,) = render_files(dictionary, tree / "gen", template_dir=own, emit_a2l=False)
+            return "#include <stdint.h>" in header.content, "#include <stdbool.h>" in header.content
+
+        assert included(value_member("v", "uint16")) == (True, False)
+        assert included(value_member("ready", "boolean")) == (False, True)
+        assert included(value_member("ratio", "float64")) == (False, False)
+
+    def test_a_structured_variable_takes_its_place_among_the_objects_of_its_group_by_name(
+        self, tree: Path
+    ) -> None:
+        """The objects of a component's group are sorted by name, and a variable of a
+        structure is one of them: ``Alpha``, of a structure, comes before the plain ``Zulu``."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Zulu", "uint8"),
+                    declare("local", "Alpha", typename="S_t"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
+        (group,) = build_code_model(dictionary, COptions(), "test").groups
+        assert [view.name for view in group.variables] == ["Alpha", "Zulu"]
 
 
 class TestAMemberNamedAfterAMacroOfTheCLibrary:

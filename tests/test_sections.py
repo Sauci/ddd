@@ -24,6 +24,8 @@ from conftest import (
     render_files,
     run_analysis,
     struct_type,
+    types,
+    value_member,
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag, Severity
@@ -755,6 +757,11 @@ class TestPlacementReachesTheOutputs:
         assert "Unplaced" not in {view.name for view in group.objects}
 
     def test_a_placed_structure_joins_its_section_group(self, tree: Path) -> None:
+        """Where a structure stands in its group is its alignment, which is its strictest
+        member's: ``Mixed_t``'s a member holding a value, ``Nest_t``'s a member that is itself a
+        structure. Each holds members of different alignments, the strictest neither first nor
+        last, so that neither the first member's alignment nor the last's is the structure's.
+        The names run against the alignments, so that the order is theirs alone."""
         from ddd.backends import COptions
         from ddd.backends.c.model import build_code_model
 
@@ -765,46 +772,63 @@ class TestPlacementReachesTheOutputs:
                     "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
                 ),
                 "sections.ddd.json": sections(section(".fast_ram", "read-write", 8)),
-                "types.ddd.json": {
-                    "types": [
-                        {
-                            "type": "struct",
-                            "name": "Inner_t",
-                            "members": [
-                                {
-                                    "name": "wide",
-                                    "member": "value",
-                                    "datatype": "uint64",
-                                    "conversion": {},
-                                }
-                            ],
-                        },
-                        {
-                            "type": "struct",
-                            "name": "Outer_t",
-                            "members": [
-                                {"name": "inner", "member": "value", "typename": "Inner_t"},
-                                {
-                                    "name": "tag",
-                                    "member": "value",
-                                    "datatype": "uint8",
-                                    "conversion": {},
-                                },
-                            ],
-                        },
-                    ]
-                },
+                "types.ddd.json": types(
+                    struct_type("Byte_t", value_member("byte", "uint8")),
+                    struct_type("Wide_t", value_member("wide", "uint64")),
+                    struct_type(
+                        "Mixed_t",
+                        value_member("tag", "uint8"),
+                        value_member("count", "uint32"),
+                        value_member("level", "uint16"),
+                    ),
+                    struct_type(
+                        "Nest_t",
+                        value_member("first", typename="Byte_t"),
+                        value_member("wide", typename="Wide_t"),
+                        value_member("last", typename="Byte_t"),
+                    ),
+                ),
                 "a.ddd.json": component(
                     "A",
-                    declare("local", "Pack", typename="Outer_t", section=".fast_ram"),
-                    declare("local", "Tiny", datatype="uint8", section=".fast_ram"),
+                    declare("local", "Alpha", datatype="uint8", section=".fast_ram"),
+                    declare("local", "Bravo", datatype="uint16", section=".fast_ram"),
+                    declare("local", "Charlie", typename="Mixed_t", section=".fast_ram"),
+                    declare("local", "Delta", typename="Nest_t", section=".fast_ram"),
                 ),
             },
         )
         assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
         model = build_code_model(dictionary, COptions(), "test")
         (group,) = model.sections
-        assert [view.name for view in group.objects] == ["Pack", "Tiny"]
+        assert [view.name for view in group.objects] == ["Delta", "Charlie", "Bravo", "Alpha"]
+
+    def test_the_sections_follow_their_names(self, tree: Path) -> None:
+        """A template walking ``model.sections`` meets them in the order of their names. The
+        sections file declares them in another order, and the objects, taken by their names,
+        reach them in a third."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json"),
+                "sections.ddd.json": sections(
+                    section(".gamma_ram"), section(".alpha_ram"), section(".beta_ram")
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Able", datatype="uint8", section=".beta_ram"),
+                    declare("local", "Baker", datatype="uint8", section=".gamma_ram"),
+                    declare("local", "Charlie", datatype="uint8", section=".alpha_ram"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
+        model = build_code_model(dictionary, COptions(), "test")
+        assert [group.name for group in model.sections] == [".alpha_ram", ".beta_ram", ".gamma_ram"]
 
     def test_a_moved_object_is_a_storage_change_between_deliveries(self, tree: Path) -> None:
         from ddd.compare import compare

@@ -2436,3 +2436,343 @@ class TestADescriptionEndingInATrigraph:
             for name, content in files.items()
             if name.endswith((".c", ".h"))
         )
+
+
+_CONDITION = "defined(DDD_WITH_THE_OPTIONAL)"
+"""What every conditional object of :class:`TestTheExampleTemplatesCompile` is declared under."""
+
+_CONDITIONAL = ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")
+"""The names declared under :data:`_CONDITION`: a measurement and a calibration object of one
+component, an output of a second and its local, which the first reads."""
+
+
+def _the_example_project() -> dict[str, Any]:
+    """One project that holds, with the example templates, every kind of line they write."""
+    return {
+        "project.ddd.json": project(
+            "P", "types.ddd.json", "sections.ddd.json", "a.ddd.json", "b.ddd.json"
+        ),
+        "sections.ddd.json": {
+            "sections": [{"section": ".calib", "access": "read-only", "alignment": 4}]
+        },
+        "types.ddd.json": {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "Pair_t",
+                    "description": "two halves",
+                    "members": [
+                        {
+                            "name": "low",
+                            "member": "value",
+                            "datatype": "uint16",
+                            "conversion": {"kind": "identity"},
+                            "description": "the low half",
+                        }
+                    ],
+                }
+            ]
+        },
+        "a.ddd.json": component(
+            "A",
+            declare("local", "Axis", "uint16", kind="axis", size=3, init=[1, 2, 3]),
+            declare("local", "Curve", "uint8", kind="curve", axis="Axis"),
+            declare("local", "Map", "uint8", kind="map", x_axis="Axis", y_axis="Axis"),
+            declare(
+                "local",
+                "Mode",
+                conversion={
+                    "kind": "enum",
+                    "name": "Mode_t",
+                    "enumerators": [{"name": "OFF", "value": 0}, {"name": "ON", "value": 1}],
+                },
+            ),
+            declare("local", "Pair", typename="Pair_t"),
+            declare("local", "Placed", "uint8", kind="parameter", init=1, section=".calib"),
+            declare("local", "CalMeasurement", condition=_CONDITION),
+            declare("local", "CalParameter", kind="parameter", init=1, condition=_CONDITION),
+            declare("output", "CalOutput", condition=_CONDITION),
+        ),
+        "b.ddd.json": component(
+            "B",
+            declare("input", "CalOutput", condition=_CONDITION),
+            declare("local", "CalLocal", condition=_CONDITION),
+        ),
+    }
+
+
+class TestTheExampleTemplatesCompile:
+    """What the example templates write is C under the flags CI compiles with, and what they
+    guard is guarded: with the condition false, a unit that declares the guarded names as
+    something else compiles beside each file only if nothing of them is left outside its
+    ``#if``. With the condition true every guard lets its line through, which shows no more than
+    that what is guarded is C."""
+
+    @staticmethod
+    def written(tree: Path) -> Path:
+        files = generate(tree, _the_example_project())
+        directory = tree / "gen"
+        directory.mkdir()
+        for name, content in files.items():
+            if name.endswith((".c", ".h")):
+                (directory / name).write_text(content, encoding="utf-8")
+        return directory
+
+    @staticmethod
+    def elsewhere() -> str:
+        """The conditional names, each declared as a type no generated line declares them as."""
+        return "".join(f"double {name};\n" for name in _CONDITIONAL)
+
+    def test_the_c_file_compiles_with_the_conditions_true(self, tree: Path) -> None:
+        directory = self.written(tree)
+        done = compiled(
+            directory,
+            '#define DDD_WITH_THE_OPTIONAL 1\n#include "ddd_globals.c"\n'
+            "unsigned char read_all(void)\n{\n"
+            "    return (unsigned char)(CalMeasurement + CalParameter + CalOutput + CalLocal);\n"
+            "}\n",
+        )
+        assert done.returncode == 0, done.stderr
+
+    def test_the_c_file_compiles_with_the_conditions_false(self, tree: Path) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, '#include "ddd_globals.c"\n' + self.elsewhere())
+        assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize("header", ["ddd_globals.h", "A.h", "B.h", "ddd_types.h"])
+    def test_each_header_compiles_alone_with_the_conditions_false(
+        self, tree: Path, header: str
+    ) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, f'#include "{header}"\n' + self.elsewhere())
+        assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize("header", ["ddd_globals.h", "A.h", "B.h"])
+    def test_each_header_compiles_alone_with_the_conditions_true(
+        self, tree: Path, header: str
+    ) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, f'#define DDD_WITH_THE_OPTIONAL 1\n#include "{header}"\n')
+        assert done.returncode == 0, done.stderr
+
+    def test_the_unit_that_redeclares_the_names_is_refused_where_they_are_declared(
+        self, tree: Path
+    ) -> None:
+        """The control: with the condition true the names are declared, so the same unit that
+        compiles with it false is a second, conflicting declaration."""
+        directory = self.written(tree)
+        done = compiled(
+            directory,
+            '#define DDD_WITH_THE_OPTIONAL 1\n#include "ddd_globals.h"\n' + self.elsewhere(),
+        )
+        assert done.returncode != 0
+        assert all(name in done.stderr for name in _CONDITIONAL), done.stderr
+
+
+class TestAProjectWithNoVariable:
+    """The file of definitions of a project with no object holds one ``typedef``, which keeps it
+    from being an empty translation unit. A compile cannot tell: the header it includes declares
+    things of its own, so the line is held by its text."""
+
+    @staticmethod
+    def written(tree: Path) -> tuple[dict[str, str], Path]:
+        files = generate(
+            tree,
+            {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
+        )
+        directory = tree / "gen"
+        directory.mkdir()
+        for name, content in files.items():
+            if name.endswith((".c", ".h")):
+                (directory / name).write_text(content, encoding="utf-8")
+        return files, directory
+
+    def test_the_file_of_definitions_holds_the_typedef(self, tree: Path) -> None:
+        files, _ = self.written(tree)
+        assert "\ntypedef int ddd_no_global_variables_t;\n" in files["ddd_globals.c"]
+
+    def test_a_project_with_an_object_does_not_hold_it(self, tree: Path) -> None:
+        files = generate(tree, simple(declare("local", "A")))
+        assert "ddd_no_global_variables_t" not in files["ddd_globals.c"]
+
+    def test_the_file_compiles_under_the_ci_flags(self, tree: Path) -> None:
+        _, directory = self.written(tree)
+        done = compiled(directory, '#include "ddd_globals.c"\n')
+        assert done.returncode == 0, done.stderr
+
+
+class TestWhereAComment:
+    """What a description becomes in the generated c, record by record, with the line it is."""
+
+    def test_a_structures_description_follows_its_name_in_the_comment_above_it(
+        self, tree: Path
+    ) -> None:
+        files = generate(tree, _the_example_project())
+        assert "\n/* Pair_t - two halves */\ntypedef struct\n" in files["ddd_types.h"]
+
+    def test_a_structure_with_no_description_is_headed_by_its_name_alone(self, tree: Path) -> None:
+        project_files = _the_example_project()
+        project_files["types.ddd.json"]["types"][0].pop("description")
+        files = generate(tree, project_files)
+        assert "\n/* Pair_t */\ntypedef struct\n" in files["ddd_types.h"]
+
+    def test_a_members_description_ends_its_line(self, tree: Path) -> None:
+        files = generate(tree, _the_example_project())
+        assert (
+            "typedef struct\n{\n    uint16_t low; /**< the low half */\n} Pair_t;\n"
+            in files["ddd_types.h"]
+        )
+
+    def test_a_member_with_no_description_has_no_comment(self, tree: Path) -> None:
+        project_files = _the_example_project()
+        project_files["types.ddd.json"]["types"][0]["members"][0].pop("description")
+        files = generate(tree, project_files)
+        assert "typedef struct\n{\n    uint16_t low;\n} Pair_t;\n" in files["ddd_types.h"]
+
+    def test_an_enumerators_description_ends_its_line(self, tree: Path) -> None:
+        """The other enumerator, which has none, carries no comment."""
+        files = generate(
+            tree,
+            simple(
+                declare(
+                    "local",
+                    "Mode",
+                    conversion={
+                        "kind": "enum",
+                        "name": "Mode_t",
+                        "enumerators": [
+                            {"name": "OFF", "value": 0, "description": "switched off"},
+                            {"name": "ON", "value": 1},
+                        ],
+                    },
+                )
+            ),
+        )
+        assert "    OFF = 0, /**< switched off */\n    ON = 1\n} Mode_t;" in files["ddd_types.h"]
+
+    def test_an_axis_comment_is_the_description_the_unit_and_what_the_object_is(
+        self, tree: Path
+    ) -> None:
+        """The line stands directly above the axis's own, in each file that holds it."""
+        files = generate(
+            tree,
+            simple(
+                declare(
+                    "local",
+                    "Rpm",
+                    "uint16",
+                    kind="axis",
+                    size=3,
+                    init=[1, 2, 3],
+                    description="Engine speed",
+                    unit="rpm",
+                )
+            ),
+        )
+        comment = "/** Engine speed [rpm] (calibration axis, 3 points) */\n"
+        assert (
+            f"{comment}DDD_RETAIN const uint16_t Rpm[3] = {{ 1U, 2U, 3U }};"
+            in (files["ddd_globals.c"])
+        )
+        assert f"{comment}extern const uint16_t Rpm[3];" in files["ddd_globals.h"]
+        assert f"{comment}extern const uint16_t Rpm[3];" in files["A.h"]
+
+    def test_an_axis_with_nothing_to_say_still_says_what_it_is(self, tree: Path) -> None:
+        files = generate(
+            tree,
+            simple(declare("local", "Rpm", "uint16", kind="axis", size=3, init=[1, 2, 3])),
+        )
+        assert "/** (calibration axis, 3 points) */\nextern const uint16_t Rpm[3];" in files["A.h"]
+
+
+class TestWhatAFileLeavesOut:
+    @staticmethod
+    def rendered(tree: Path, templates: dict[str, str], *declarations: dict[str, Any]) -> Any:
+        directory = tree / "templates"
+        for name, text in templates.items():
+            path = directory / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        return generate(
+            tree,
+            simple(*declarations or (declare("local", "A"),)),
+            template_dir=directory,
+            emit_a2l=False,
+        )
+
+    def test_a_template_in_a_subdirectory_renders_no_file(self, tree: Path) -> None:
+        files = self.rendered(tree, {"top.c.jinja2": "top\n", "sub/inner.c.jinja2": "inner\n"})
+        assert files == {"top.c": "top\n"}
+
+    def test_a_template_in_a_subdirectory_can_still_be_imported(self, tree: Path) -> None:
+        files = self.rendered(
+            tree,
+            {
+                "top.c.jinja2": '{% import "sub/words.jinja2" as words %}{{ words.say() }}\n',
+                "sub/words.jinja2": "{% macro say() %}from the subdirectory{% endmacro %}\n",
+            },
+        )
+        assert files == {"top.c": "from the subdirectory\n"}
+
+    def test_the_spaces_before_a_block_tag_are_not_written(self, tree: Path) -> None:
+        """A template whose ``{% if %}`` is indented leaves no spaces where the tag stood; the
+        text between the tags keeps its own."""
+        files = self.rendered(
+            tree,
+            {
+                "t.c.jinja2": (
+                    "first\n    {% if true %}\n    kept\n    {% endif %}\n"
+                    "  {% for _ in [1] %}\n  looped\n  {% endfor %}\nlast\n"
+                )
+            },
+        )
+        assert files == {"t.c": "first\n    kept\n  looped\nlast\n"}
+
+    def test_the_final_newline_of_a_template_is_written_once(self, tree: Path) -> None:
+        """A template that ends its last line keeps that newline and gets no second, and keeps a
+        blank line it ends with; one that does not end its last line is given one."""
+        files = self.rendered(
+            tree,
+            {"t.c.jinja2": "one line\n", "u.c.jinja2": "no newline", "v.c.jinja2": "kept\n\n"},
+        )
+        assert files == {"t.c": "one line\n", "u.c": "no newline\n", "v.c": "kept\n\n"}
+
+    def test_a_block_tag_on_a_line_of_its_own_leaves_no_blank_line(self, tree: Path) -> None:
+        files = self.rendered(
+            tree, {"t.c.jinja2": "{% for n in [1, 2] %}\nrow {{ n }}\n{% endfor %}\nend\n"}
+        )
+        assert files == {"t.c": "row 1\nrow 2\nend\n"}
+
+    def test_every_file_of_the_example_templates_ends_in_one_newline(self, tree: Path) -> None:
+        for name, files in (
+            ("full", generate(tree / "full", _the_example_project())),
+            (
+                "empty",
+                generate(
+                    tree / "empty",
+                    {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
+                ),
+            ),
+        ):
+            for filename, content in files.items():
+                if filename.endswith((".c", ".h")):
+                    assert content.endswith("\n"), (name, filename)
+                    assert not content.endswith("\n\n"), (name, filename)
+
+    def test_a_component_that_declares_nothing_says_so_and_no_other_does(self, tree: Path) -> None:
+        files = generate(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "outputs.ddd.json", "inputs.ddd.json", "locals.ddd.json", "none.ddd.json"
+                ),
+                "outputs.ddd.json": component("Outputs", declare("output", "Out")),
+                "inputs.ddd.json": component("Inputs", declare("input", "Out")),
+                "locals.ddd.json": component("Locals", declare("local", "Mine")),
+                "none.ddd.json": component("None_"),
+            },
+        )
+        said = "This component declares no global variable."
+        assert {
+            name for name in ("Outputs", "Inputs", "Locals", "None_") if said in files[f"{name}.h"]
+        } == {"None_"}

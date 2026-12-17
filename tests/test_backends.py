@@ -5,12 +5,13 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
-from conftest import DEMO, TEMPLATES, component, declare, project, run_analysis
+from conftest import DEMO, TEMPLATES, component, declare, project, render_files, run_analysis
 from ddd.backends import (
     MANIFEST_NAME,
     A2lBackend,
@@ -22,11 +23,139 @@ from ddd.backends import (
     render,
 )
 from ddd.backends.a2l.types import A2L_TYPE
-from ddd.backends.c.types import C_TYPE
+from ddd.backends.c.types import C_TYPE, LITERAL_SUFFIX
 from ddd.ir import DataDictionary
 from ddd.models import Datatype, ObjectKind
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "ddd"
+
+
+class Spelling(NamedTuple):
+    """What the formats and the model say of one datatype, written out from their rules.
+
+    Nothing here is read from the tables under test. ``init`` is the raw value a parameter is
+    given and ``literal`` the c an initialiser spells it as; ``limits`` are the two numbers an
+    a2l states for an object that has no limits of its own, a float's in the shortest text that
+    reads back as it. Every datatype can be written as a measurement and as a parameter alike."""
+
+    datatype: str
+    c_type: str
+    init: Any
+    literal: str
+    a2l_type: str
+    limits: str
+    size: int
+    is_float: bool
+    is_signed: bool
+    raw_min: float
+    raw_max: float
+
+
+_FLOAT32_MAX = float.fromhex("0x1.fffffep127")
+"""The largest finite IEEE 754 single, from its bit pattern: all ones in the significand, the
+largest exponent below infinity."""
+
+SPELLINGS = (
+    Spelling("boolean", "bool", True, "1", "UBYTE", "0 1", 1, False, False, 0, 1),
+    Spelling("uint8", "uint8_t", 200, "200U", "UBYTE", "0 255", 1, False, False, 0, 2**8 - 1),
+    Spelling(
+        "sint8", "int8_t", -100, "-100", "SBYTE", "-128 127", 1, False, True, -(2**7), 2**7 - 1
+    ),
+    Spelling(
+        "uint16", "uint16_t", 60000, "60000U", "UWORD", "0 65535", 2, False, False, 0, 2**16 - 1
+    ),
+    Spelling(
+        "sint16",
+        "int16_t",
+        -30000,
+        "-30000",
+        "SWORD",
+        "-32768 32767",
+        2,
+        False,
+        True,
+        -(2**15),
+        2**15 - 1,
+    ),
+    Spelling(
+        "uint32",
+        "uint32_t",
+        4000000000,
+        "4000000000U",
+        "ULONG",
+        "0 4294967295",
+        4,
+        False,
+        False,
+        0,
+        2**32 - 1,
+    ),
+    Spelling(
+        "sint32",
+        "int32_t",
+        -2000000000,
+        "-2000000000",
+        "SLONG",
+        "-2147483648 2147483647",
+        4,
+        False,
+        True,
+        -(2**31),
+        2**31 - 1,
+    ),
+    Spelling(
+        "uint64",
+        "uint64_t",
+        2**64 - 1,
+        "18446744073709551615ULL",
+        "A_UINT64",
+        "0 18446744073709551615",
+        8,
+        False,
+        False,
+        0,
+        2**64 - 1,
+    ),
+    Spelling(
+        "sint64",
+        "int64_t",
+        -9000000000,
+        "-9000000000LL",
+        "A_INT64",
+        "-9223372036854775808 9223372036854775807",
+        8,
+        False,
+        True,
+        -(2**63),
+        2**63 - 1,
+    ),
+    Spelling(
+        "float32",
+        "float",
+        -1.5,
+        "-1.5F",
+        "FLOAT32_IEEE",
+        "-3.4028234663852886e+38 3.4028234663852886e+38",
+        4,
+        True,
+        True,
+        -_FLOAT32_MAX,
+        _FLOAT32_MAX,
+    ),
+    Spelling(
+        "float64",
+        "double",
+        2.5,
+        "2.5",
+        "FLOAT64_IEEE",
+        "-1.7976931348623157e+308 1.7976931348623157e+308",
+        8,
+        True,
+        True,
+        -sys.float_info.max,
+        sys.float_info.max,
+    ),
+)
 
 
 def imported_modules(path: Path) -> set[str]:
@@ -121,6 +250,64 @@ class TestLayering:
     def test_every_datatype_is_spelled_by_every_backend(self) -> None:
         assert set(C_TYPE) == set(Datatype)
         assert set(A2L_TYPE) == set(Datatype)
+        # A datatype added to the model has to be given its row in SPELLINGS, which is what the
+        # test below checks the two writers against.
+        assert {spelling.datatype for spelling in SPELLINGS} == {kind.value for kind in Datatype}
+
+    @pytest.mark.parametrize("spelling", SPELLINGS, ids=lambda spelling: spelling.datatype)
+    def test_each_datatype_is_written_as_its_formats_and_the_model_say(
+        self, spelling: Spelling, tree: Path
+    ) -> None:
+        """One object of the datatype, a measurement and a parameter, goes through both writers.
+
+        The c declaration and the initialiser carry the type word and the literal suffix of the
+        datatype, the a2l its type word, its record layout and the limits a calibration tool
+        is told when the object states none, and the model its size, its kind and its range.
+        Each expectation is written in the row, so that a spelling exchanged with a neighbour's
+        fails here, where a table compared with itself would not."""
+        datatype = Datatype(spelling.datatype)
+        files = {
+            "project.ddd.json": project("Device", "a.ddd.json"),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "M", spelling.datatype),
+                declare("local", "P", spelling.datatype, kind="parameter", init=spelling.init),
+                description="the component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [diagnostic.render() for diagnostic in bag]
+        rendered = {
+            file.path.name: [line.strip() for line in file.content.splitlines()]
+            for file in render_files(dictionary, tree / "gen")
+        }
+
+        assert f"DDD_RETAIN {spelling.c_type} M;" in rendered["ddd_globals.c"]
+        assert (
+            f"DDD_RETAIN const {spelling.c_type} P = {spelling.literal};"
+            in rendered["ddd_globals.c"]
+        )
+        # The suffix is the letters a literal ends in; a boolean's literal is a numeral with none,
+        # so its entry is read from the table itself: the writer never asks it.
+        suffix = re.search(r"[A-Z]*$", spelling.literal)
+        assert suffix is not None
+        assert LITERAL_SUFFIX[datatype] == suffix.group()
+        assert f"extern {spelling.c_type} M;" in rendered["ddd_globals.h"]
+        assert f"extern const {spelling.c_type} P;" in rendered["ddd_globals.h"]
+
+        a2l = rendered["Device.a2l"]
+        layout = f"RL_VALUES_{spelling.a2l_type}"
+        assert f"/begin RECORD_LAYOUT {layout}" in a2l
+        assert f"FNC_VALUES 1 {spelling.a2l_type} ROW_DIR DIRECT" in a2l
+        assert f"{spelling.a2l_type} NO_COMPU_METHOD 0 0 {spelling.limits}" in a2l
+        assert f"VALUE 0x00000000 {layout} 0 NO_COMPU_METHOD {spelling.limits}" in a2l
+
+        info = datatype.info
+        assert info.size == spelling.size
+        assert info.is_float is spelling.is_float
+        assert info.is_signed is spelling.is_signed
+        assert info.raw_min == spelling.raw_min
+        assert info.raw_max == spelling.raw_max
 
     def test_the_discriminator_tags_are_derived_from_the_unions(self) -> None:
         """The loader hides these from diagnostics; a new variant must not be forgotten."""

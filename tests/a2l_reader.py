@@ -284,8 +284,9 @@ def _past_its_name_and_text(block: Block) -> list[Word | Block]:
 
 
 def _of_ddd(module: Block) -> list[Word | Block]:
-    """What ``module`` holds that ddd writes, from its ``MOD_COMMON`` on: a project's fragment
-    stands before it. A module with no ``MOD_COMMON`` is ddd's past its name and its text."""
+    """What ``module`` holds that ddd writes, from its last ``MOD_COMMON`` on, ddd's own: a
+    project's fragment stands before it, with any ``MOD_COMMON`` the fragment holds. A module with
+    no ``MOD_COMMON`` is ddd's past its name and its text."""
     common = [
         place
         for place, item in enumerate(module.items)

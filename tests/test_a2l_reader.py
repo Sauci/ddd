@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from a2l_reader import a2l_blocks, a2l_lines, faults, read_a2l
+from a2l_reader import a2l_blocks, a2l_lines, faults, line_of, read_a2l
 
 SOUND = r"""/* Device.a2l: a comment may say /begin GROUP, and hold one " */
 ASAP2_VERSION 1 61 // and so may this one: /end PROJECT "
@@ -315,6 +315,12 @@ class TestEachFaultIsOneSentence:
         """What stands before the ``MOD_COMMON`` is the fragment's, which a project writes."""
         assert faults(module('EPK "1.0"', COMMON)) == []
 
+    def test_of_the_words_none_for_a_fragment_that_holds_a_mod_common(self) -> None:
+        """The part that ddd writes starts at the last ``MOD_COMMON``, its own, which follows the
+        fragment: what stands after a ``MOD_COMMON`` that the fragment holds is still the
+        fragment's."""
+        assert faults(module(COMMON, 'EPK "1.0"', COMMON)) == []
+
     @pytest.mark.parametrize(
         ("lines", "said"),
         [
@@ -512,6 +518,32 @@ class TestEachFaultIsOneSentence:
         """The format writes a number in decimal or in hexadecimal."""
         text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", "0x4 1 1"))
         assert faults(text) == []
+
+
+class TestTheLineAFaultNames:
+    @pytest.mark.parametrize(
+        ("text", "said"),
+        [
+            pytest.param(
+                "\N{BYTE ORDER MARK}" + '/begin PROJECT P "" ROOT\n'
+                '/begin MODULE P "" /end MODULE /end PROJECT',
+                '/begin PROJECT P "" ROOT',
+                id="the-first-behind-the-mark-that-says-how-the-text-is-encoded",
+            ),
+            pytest.param(
+                module(COMMON, "ROOT").replace("\n", "\r\n"),
+                "ROOT",
+                id="one-that-ends-in-a-carriage-return",
+            ),
+            pytest.param("", "", id="the-first-of-a-text-that-holds-nothing"),
+        ],
+    )
+    def test_is_quoted_as_a_person_reads_it(self, text: str, said: str) -> None:
+        """The words of the line that a fault names, as a person reads them in the file: the mark
+        that says how a text is encoded and a carriage return are no words of it, and a text that
+        holds nothing has a first line that holds nothing."""
+        (fault,) = faults(text)
+        assert line_of(text, fault) == said
 
 
 class TestAFileAnotherProcessWrote:

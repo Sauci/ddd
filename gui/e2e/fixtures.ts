@@ -312,13 +312,14 @@ function landed(state: Followed, past: number): boolean {
  * The error a wait for an analysis ends in once its time is up: what `ddd gui` at `address` had not
  * done, and what the last state it answered said, which tells three causes apart. An analysis
  * still under way is a machine too slow for the wait; none, a change the server never saw; and one
- * that raised has left why in `failed`.
+ * that raised has left why in `failed`. Where the wait is on the page, that state is the last the
+ * page was answered: the server may be past it, and the page not told.
  */
 function gaveUp(address: string, undone: string, last: Followed | null): Error {
   const said =
     last === null
       ? "it answered no state"
-      : `its last state said revision ${last.revision}, ` +
+      : `the last state it answered said revision ${last.revision}, ` +
         `with ${last.analysing ? "an" : "no"} analysis under way` +
         (last.failed === null ? "" : `; the last to end had failed: ${last.failed}`);
   return new Error(

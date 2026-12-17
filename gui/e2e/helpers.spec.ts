@@ -288,7 +288,10 @@ async function stateOf(
 
 /** Resolves with an analysis of `gui`'s project just begun: a new stamp on a file has the server
  * begin one at its next look. Over a component of thousands of declarations (`crowd`) it goes on
- * long enough for a journey's change to come in its midst, its files already read. */
+ * long enough for a journey's change to come in its midst, its files already read. A machine that
+ * takes more than a second over it has the server look again before it ends, see the change, and
+ * say that it is analysing until that is read too: a helper that did not wait for the first
+ * analysis would not be caught there. */
 async function analysisBegun(gui: Gui): Promise<void> {
   const { version } = await stateOf(gui);
   restamp(gui.directory, SENSOR_HUB);

@@ -75,7 +75,8 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   await expect(form.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
   // The tab moves onto the section once the questions it asks after the Apply are answered, and
   // takes back there a reader who has left it by then. Nothing is drawn of that move, the address
-  // being the section's already: the browser alone tells of it.
+  // being the section's already: the browser alone tells of it. In a page that made no such move,
+  // this wait would never end.
   await Promise.all([
     page.waitForEvent("framenavigated"),
     form.getByRole("button", { name: "Apply to 1 file" }).click(),

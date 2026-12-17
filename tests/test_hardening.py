@@ -1190,9 +1190,15 @@ class TestInputTheToolMustSurvive:
     def test_each_thing_a_condition_cannot_contain_is_refused_in_its_own_words(
         self, tree: Path, condition: str, refused: str
     ) -> None:
-        """Each condition holds one of them, and nothing else a condition is refused for, so
-        that the sentence it is refused with is that one's. A preprocessor refuses each of them
-        too, in words of its own, which are not these."""
+        """Each of the six is refused by a check of its own, and would be refused without it by
+        DDD's own reading of the expression, under the same check, ``schema``, in a sentence
+        that starts ``a preprocessor refuses this condition:``. With one check taken out, the
+        name stays as it was and only the sentence changes, so the finding is asserted whole.
+        A compiler does not refuse all six, written where the example templates write a
+        condition: gcc, with ``-Wall -Wextra -Wpedantic``, compiles a line break, a carriage
+        return and ``//`` without a word, what follows a break skipped while the condition
+        before it is false, and what follows ``//`` read as a comment. Three of the six would
+        reach a build unnoticed."""
         _, bag = run_analysis(
             tree,
             {

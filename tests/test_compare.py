@@ -25,7 +25,7 @@ from conftest import (
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, _build_parser, main
 from ddd.compare import _MOST_CANDIDATES, compare, renames
-from ddd.diagnostics import DiagnosticBag, SeverityPolicy
+from ddd.diagnostics import DiagnosticBag, Severity, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedMember, ResolvedObject, ResolvedStruct
 from ddd.loading import load_workspace
 from ddd.models import Datatype, IdentityConversion, Limits, ObjectKind
@@ -213,8 +213,9 @@ class TestBreakingChanges:
             },
         )
         report = verdict(resolve(tree, "old.ddd.json"), resolve(tree, "new.ddd.json"))
-        assert "removed-object" in checks(report)
-        assert "was read by B" in messages(report)
+        (removed,) = (finding for finding in report if finding.check == "removed-object")
+        assert removed.severity is Severity.ERROR
+        assert "was read by B" in removed.message
 
     def test_an_object_turning_local_is_breaking(self, tree: Path) -> None:
         old = one_component(tree, "old", declare("output", "X"))

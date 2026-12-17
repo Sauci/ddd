@@ -133,22 +133,24 @@ class TestProducersAndConsumers:
     ) -> None:
         """With the finding relaxed, whose definition is generated is still a decision.
 
-        Two producing declarations of one name, one of them ``local``: the owner used to be
-        whichever of them the project included first, so the same two files generated a
-        different header depending on the order a third file lists them in.
+        Two producing declarations of one name, one of them ``local``: the ``local`` one owns
+        the object, whichever of the two files the project includes first, so the same two
+        files generate the same header whatever order a third file lists them in. It is
+        declared by the component last by name, so that it owns by its scope and not by its
+        name.
         """
         dictionary, _ = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", *order),
-                "a.ddd.json": component("A", declare("local", "X", unit="rpm")),
-                "b.ddd.json": component("B", declare("output", "X", unit="Hz")),
+                "a.ddd.json": component("A", declare("output", "X", unit="Hz")),
+                "b.ddd.json": component("B", declare("local", "X", unit="rpm")),
             },
             severities=["local-conflict=ignore", "definition-mismatch=ignore"],
         )
         assert dictionary is not None
         entry = dictionary.by_name["X"]
-        assert (entry.owner, entry.local, entry.unit) == ("A", True, "rpm")
+        assert (entry.owner, entry.local, entry.unit) == ("B", True, "rpm")
 
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
     def test_two_locals_of_one_name_are_owned_by_the_first_component_in_name_order(
@@ -889,6 +891,38 @@ class TestValueChecks:
         )
         assert checks(bag) == ["init-invalid"]
         assert "element [1] has 3 elements, expected 2" in messages(bag)
+
+    @pytest.mark.parametrize(
+        ("dimensions", "init", "said"),
+        [
+            ([2, 3], [[1, 2], [3, 4], [5, 6]], "init has 3 elements, expected 2"),
+            ([3, 2], [[1, 2, 3], [4, 5, 6]], "init has 2 elements, expected 3"),
+            (
+                [2, 3, 4],
+                [1, 2],
+                "element [0] must be a list of 3 elements; only the whole init may be a single "
+                "scalar",
+            ),
+        ],
+    )
+    def test_an_init_is_counted_against_the_first_dimension_left_at_each_level(
+        self, tree: Path, dimensions: list[int], init: list[Any], said: str
+    ) -> None:
+        """An init is a list of the first dimension's count, each element of it a list of the
+        next one's, and so on. The first two inits hold their rows the other way round from
+        their shapes, and neither shape is square, so the count the top is held to is the first
+        dimension and not the last. In the third, a number stands where a list of three rows
+        of four belongs, and it is asked to be a list of the three, the dimension next in line,
+        and not of the last one's four."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", dimensions=dimensions, init=init)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert said in messages(bag)
 
     def test_a_conversion_whose_derived_limits_overflow_is_refused(self, tree: Path) -> None:
         """float64 under a factor of 1.8 runs past the largest float there is.
@@ -2264,6 +2298,31 @@ class TestEnums:
         )
         assert checks(bag) == ["enum-duplicate-value"]
 
+    def test_the_values_an_enum_repeats_are_reported_alike_whichever_it_states_first(
+        self, tree: Path
+    ) -> None:
+        """One finding for each value two enumerators share, and both stand at the enum. A
+        report keeps findings at one place in the order the check files them, so that order is
+        the check's own, and the same enum, its two pairs written the other way round, reads
+        the same."""
+        reported: list[list[str]] = []
+        for index, pairs in enumerate(
+            [
+                [("A", 1), ("B", 1), ("C", 0), ("D", 0)],
+                [("C", 0), ("D", 0), ("A", 1), ("B", 1)],
+            ]
+        ):
+            _, bag = run_analysis(
+                tree / str(index),
+                two_components(
+                    a=[declare("local", "X", conversion=self.enum(*pairs))],
+                    b=[declare("local", "Y")],
+                ),
+            )
+            assert checks(bag) == ["enum-duplicate-value", "enum-duplicate-value"]
+            reported.append([finding.message for finding in bag.sorted])
+        assert reported[0] == reported[1]
+
     def test_enumerator_does_not_fit_the_datatype(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -3509,6 +3568,27 @@ class TestConsumerOrder:
         )
         assert dictionary is not None, messages(bag)
         assert dictionary.by_name["S"].consumers == ("Alpha", "Zeta")
+
+    def test_the_consumers_of_a_structured_variable_are_sorted_whatever_the_include_order(
+        self, tree: Path
+    ) -> None:
+        """The dictionary's format lists the readers of a variable of a structure sorted too,
+        and ``Zeta`` is included before ``Alpha``."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "types.ddd.json", "p.ddd.json", "z.ddd.json", "a.ddd.json"
+                ),
+                "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "p.ddd.json": component("Prod", declare("output", "S", typename="S_t")),
+                "z.ddd.json": component("Zeta", declare("input", "S", typename="S_t")),
+                "a.ddd.json": component("Alpha", declare("input", "S", typename="S_t")),
+            },
+        )
+        assert dictionary is not None, messages(bag)
+        (instance,) = dictionary.instances
+        assert instance.consumers == ("Alpha", "Zeta")
 
 
 class TestLocalReferences:

@@ -205,6 +205,22 @@ def exchange(
 REFUSED: Final = {"error": "forbidden", "message": _SIGN_IN}
 """What ``POST /open`` answers a secret that signs nothing in."""
 
+NOT_THE_SECRET: Final[dict[str, Callable[[str], str]]] = {
+    "the-empty-text": lambda secret: "",
+    "its-beginning": lambda secret: secret[:-1],
+    "its-end": lambda secret: secret[1:],
+    "a-part-from-its-middle": lambda secret: secret[1:-1],
+    "a-character-replaced": lambda secret: secret[:-1] + ("B" if secret.endswith("A") else "A"),
+    "one-more-at-its-start": lambda secret: f"A{secret}",
+    "one-more-at-its-end": lambda secret: f"{secret}A",
+    "in-another-case": str.swapcase,
+    "a-text-as-long": lambda secret: "A" * len(secret),
+}
+"""Each form of a secret - the token, or a launch code - that is not the whole of it: the empty
+text; its beginning and its end, each a character short of it, and a part from its middle; the
+secret with its last character replaced, or with one more at either end; the secret in another case;
+and a text as long as it."""
+
 
 def raw_answer(server: GuiServer, sent: bytes, *, address: str = "127.0.0.1") -> tuple[int, bytes]:
     """The status and body ``server`` answers ``sent`` with, over a connection of its own to
@@ -406,6 +422,17 @@ class TestTheSignInExchange:
         assert capsys.readouterr().err == ""
         assert exchange(server, {"code": code})[0].status == 200
 
+    @pytest.mark.parametrize("form", list(NOT_THE_SECRET.values()), ids=list(NOT_THE_SECRET))
+    def test_nothing_but_the_whole_code_signs_in(self, server, form, capsys) -> None:
+        """The whole launch code and nothing else signs in: each form of it that is not the whole
+        is refused as a wrong code is, in the same words and with nothing printed, and the code
+        itself signs in after it."""
+        code = server.issue_code()
+        response, data = exchange(server, {"code": form(code)})
+        assert (response.status, json.loads(data)) == (403, REFUSED)
+        assert capsys.readouterr().err == ""
+        assert exchange(server, {"code": code})[0].status == 200
+
     def test_the_tokens_own_value_is_no_code(self, server) -> None:
         server.issue_code()
         response, data = exchange(server, {"code": server.token})
@@ -438,6 +465,13 @@ class TestTheSignInExchange:
 
     def test_a_wrong_token_is_refused(self, server) -> None:
         response, data = exchange(server, {"token": "wrong"})
+        assert (response.status, json.loads(data)) == (403, REFUSED)
+
+    @pytest.mark.parametrize("form", list(NOT_THE_SECRET.values()), ids=list(NOT_THE_SECRET))
+    def test_nothing_but_the_whole_token_signs_in(self, server, form) -> None:
+        """The whole token and nothing else signs in: each form of it that is not the whole is
+        refused as a wrong token is, in the same words, and the answer carries no token."""
+        response, data = exchange(server, {"token": form(server.token)})
         assert (response.status, json.loads(data)) == (403, REFUSED)
 
     @pytest.mark.parametrize(
@@ -681,6 +715,27 @@ class TestTheBearerHeader:
             {"error": "unauthorised", "message": _SIGN_IN},
         )
 
+    @pytest.mark.parametrize(
+        "form",
+        [form for name, form in NOT_THE_SECRET.items() if name != "the-empty-text"],
+        ids=[name for name in NOT_THE_SECRET if name != "the-empty-text"],
+    )
+    def test_nothing_but_the_whole_token_is_a_bearer(self, server, form) -> None:
+        """The whole token and nothing else, after the scheme and its one space, signs a request
+        in: each form of it that is not the whole is unauthorised as a wrong token is, in the
+        same words. The scheme with nothing after it is ``test_anything_else_is_unauthorised``'s."""
+        response, data = ask(
+            server,
+            "GET",
+            "/api/session",
+            signed_in=False,
+            headers={"Authorization": f"Bearer {form(server.token)}"},
+        )
+        assert (response.status, json.loads(data)) == (
+            401,
+            {"error": "unauthorised", "message": _SIGN_IN},
+        )
+
     def test_no_cross_origin_preflight_is_answered(self, server) -> None:
         """A page on another origin can send ``Authorization`` only past a CORS preflight,
         which this server answers with nothing a browser accepts."""
@@ -860,6 +915,35 @@ class TestWhoMayAsk:
     def test_localhost_is_this_server_too(self, server) -> None:
         response, _ = ask(server, "GET", "/api/session", host=f"localhost:{server.port}")
         assert response.status == 200
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "127.0.0.1:{other}",
+            "localhost:{other}",
+            "127.0.0.1:{elsewhere}",
+            "localhost:{elsewhere}",
+            "localhost",
+            "127.0.0.1.example.com:{port}",
+            "localhost.example.com:{port}",
+            "127.0.0.1:{port}x",
+            "localhost:{port}x",
+        ],
+    )
+    def test_a_host_is_this_servers_own_name_and_port_and_nothing_else(self, server, host) -> None:
+        """The ``Host`` of a request is this server's own name, 127.0.0.1 or localhost, with its
+        own port, and nothing else: the name with another port, with the port another server on
+        this computer listens on, or with no port, a longer name that begins with it, and the name
+        and port with a text after them are each answered as a request for another host is. Each
+        is sent signed in, so that its ``Host`` is all that is refused. 127.0.0.1 with no port is
+        ``test_on_any_other_port_the_host_without_it_is_misdirected``'s."""
+        with socket.socket() as another:
+            another.bind(("127.0.0.1", 0))
+            another.listen()
+            elsewhere = another.getsockname()[1]
+            named = host.format(port=server.port, other=server.port + 1, elsewhere=elsewhere)
+            response, data = ask(server, "GET", "/api/session", host=named)
+        assert (response.status, data) == (421, b"misdirected request")
 
     @pytest.mark.parametrize("site", ["same-site", "cross-site"])
     @pytest.mark.parametrize("path", ["/api/session", "/api/compare?baseline=x"])

@@ -1337,6 +1337,13 @@ INLINE_PAGE: Final = (
 holds the boot script that asks for the page's own module once more."""
 
 
+def policy_of(response: http.client.HTTPResponse) -> list[str]:
+    """The directives of the ``Content-Security-Policy`` that ``response`` carries, sorted:
+    which ones it holds is compared, not the order they come in."""
+    policy = response.getheader("Content-Security-Policy", "")
+    return sorted(directive.strip() for directive in policy.split(";"))
+
+
 class TestWhatIsServed:
     def test_every_response_carries_the_security_headers(self, server) -> None:
         for method, path in (("GET", "/"), ("GET", "/api/session"), ("GET", "/api/nothing")):
@@ -1361,6 +1368,30 @@ class TestWhatIsServed:
         assert response.status == 200
         assert response.getheader("Content-Security-Policy") == page_policy(INLINE_PAGE)
 
+    POLICY: Final = (
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    )
+    """The ``Content-Security-Policy`` of every answer of a server whose page holds no script
+    inline, directive by directive."""
+
+    @pytest.mark.parametrize("path", ["/", "/api/session"], ids=["the-page", "the-api"])
+    def test_the_policy_is_whole_directive_by_directive(self, server, path) -> None:
+        """The page and an answer that is no page carry the whole policy and nothing more: a
+        directive taken out, or one more, is another policy."""
+        assert policy_of(ask(server, "GET", path)[0]) == sorted(self.POLICY)
+
+    @pytest.mark.parametrize("path", ["/", "/api/session"], ids=["the-page", "the-api"])
+    def test_a_script_inline_in_the_page_adds_its_hash_and_nothing_else(self, inline, path) -> None:
+        """A page that holds a script inline adds one directive to the policy and leaves the
+        others as they are: ``script-src``, allowing this server's own scripts and that one by
+        its hash."""
+        expected = [*self.POLICY, f"script-src 'self' {_hashed('again();')}"]
+        assert policy_of(ask(inline, "GET", path)[0]) == sorted(expected)
+
     def test_the_api_is_never_cached_and_the_pages_are_not_told_so(self, server) -> None:
         assert ask(server, "GET", "/api/session")[0].getheader("Cache-Control") == "no-store"
         assert ask(server, "GET", "/")[0].getheader("Cache-Control") is None
@@ -1381,6 +1412,27 @@ class TestWhatIsServed:
     ) -> None:
         response, data = ask(server, "GET", path)
         assert (response.status, response.getheader("Content-Type"), data) == (200, kind, text)
+
+    SERVED_AS: Final = {
+        ".css": "text/css; charset=utf-8",
+        ".ico": "image/x-icon",
+        ".json": "application/json; charset=utf-8",
+        ".map": "application/json; charset=utf-8",
+        ".png": "image/png",
+        ".svg": "image/svg+xml",
+        ".txt": "text/plain; charset=utf-8",
+        ".woff2": "font/woff2",
+    }
+    """The type a file of the pages is served as, by its extension. The page's own ``.html``, a
+    script's ``.js``, and an extension no type is named for are asked for in
+    ``test_a_page_is_served_with_its_own_content_type_or_the_index``."""
+
+    @pytest.mark.parametrize(("extension", "kind"), list(SERVED_AS.items()), ids=list(SERVED_AS))
+    def test_each_kind_of_file_is_served_as_its_own_type(
+        self, server, pages, extension, kind
+    ) -> None:
+        (pages / f"file{extension}").write_bytes(b"the file's own bytes")
+        assert served(server, f"/file{extension}") == (200, kind, b"the file's own bytes")
 
     def test_a_page_is_not_posted_to(self, server) -> None:
         response, _ = ask(
@@ -2483,6 +2535,12 @@ class TestOneConnectionCarriesManyAsks:
                 pytest.fail("the connection was held open")
         finally:
             connection.close()
+
+    def test_a_connection_nobody_is_using_is_given_up_after_thirty_seconds(self) -> None:
+        """The deadline the handler gives the socket of every connection it answers, pinned by its
+        literal: the tests that close an idle connection put a shorter one of their own in its
+        place, and wait for that."""
+        assert module._Handler.timeout == 30
 
 
 class Held:

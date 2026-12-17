@@ -98,11 +98,21 @@ def without_spellings(dictionary: DataDictionary) -> DataDictionary:
 
 
 def dumped_at(dictionary: DataDictionary, recorded: int) -> DataDictionary:
-    """The dictionary as a dump of format ``recorded`` holds it: a format 3 dump has no spelling
-    of a dimension and no constant, and a later one has both."""
-    if recorded < 4:
-        return without_spellings(dictionary).model_copy(update={"constants": ()})
-    return dictionary.model_copy(update={"format": recorded})
+    """The dictionary as a dump of format ``recorded`` holds it.
+
+    A dump of format 3 spelled every dimension as its number, those of the members of a
+    structure's type among them, and held no constant: each member's dimension is the number
+    its constant names, and the constants and the spellings are gone. A later format keeps the
+    dictionary as it is, with its number."""
+    if recorded >= 4:
+        return dictionary.model_copy(update={"format": recorded})
+    values = {constant.name: constant.value for constant in dictionary.constants}
+    older = json.loads(without_spellings(dictionary).model_dump_json())
+    older["constants"] = []
+    for structure in older["types"]:
+        for member in structure["members"]:
+            member["dimensions"] = [values.get(size, size) for size in member["dimensions"]]
+    return DataDictionary.model_validate(older)
 
 
 class TestBreakingChanges:
@@ -3219,8 +3229,9 @@ class TestTheLostIdentityNoteIsBounded:
     ) -> None:
         """Curves added that agree on every field a key can hold are told apart only by the axis
         each resolves to, and one of them, ``D0``, is over the axis of the curve removed. Up to
-        eight are worked through and ``D0`` is named; a ninth is more than the note takes on,
-        and none is named."""
+        eight are worked through and ``D0`` is named; naming it means comparing the removed
+        curve in full with each curve added, which is why a ninth is more than the note takes
+        on, and none is named."""
         before = one_component(
             tree,
             "before",

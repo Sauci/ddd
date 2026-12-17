@@ -1084,8 +1084,9 @@ PLUGIN = Plugin(name="lengthened", object_model=Lengthened)
 
 class TestARefusalPastWhatTheFileWrote:
     """A plugin's model sees the block as the file wrote it and may refuse an entry that is not
-    there - one it added itself. The finding is placed at the last place the file has: the list
-    the entry would have been in, or the mapping the list was read from."""
+    there - one it added itself. What a person gets is a finding, not a traceback, placed at
+    the index the entry would have had: one past the last the file wrote, whether the file
+    wrote a list or a mapping."""
 
     @pytest.mark.parametrize(
         "block",

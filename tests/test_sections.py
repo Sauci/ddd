@@ -155,6 +155,21 @@ class TestTheChecks:
         assert "a.ddd.json#component.interface[0].definition.section" in rendered
         assert "did you mean '.fast_ram'" in rendered
 
+    def test_the_nearest_names_are_three_at_most(self, tree: Path) -> None:
+        """Four sections are close to the one misspelt, and a reader is given three."""
+        vocabulary = [
+            section(name) for name in (".fast_ram", ".fast_ram1", ".fast_ram2", ".fast_ram3")
+        ]
+        _, bag = run_analysis(
+            tree, self.files(declare("local", "X", section=".fast_rams"), vocabulary=vocabulary)
+        )
+        assert messages(bag) == (
+            f"{tree / 'a.ddd.json'}#component.interface[0].definition.section: "
+            "error[unknown-section]: 'X' is placed in '.fast_rams', which is not a section any "
+            "file of this project declares - did you mean '.fast_ram' or '.fast_ram3' or "
+            "'.fast_ram2'?"
+        )
+
     def test_a_section_is_a_reference_even_without_a_sections_file(self, tree: Path) -> None:
         """Unlike a unit: a section without declared properties tells the checks nothing."""
         _, bag = run_analysis(
@@ -792,6 +807,49 @@ class TestPlacementReachesTheOutputs:
         assert {view.name for view in group.objects} <= set(defined)
         assert "Unplaced" in defined
         assert "Unplaced" not in {view.name for view in group.objects}
+
+    @pytest.mark.parametrize(
+        ("members", "datatype", "order"),
+        [
+            pytest.param("bytes", "uint16", ["Beta", "Alpha"], id="bytes-and-two"),
+            pytest.param("external", "uint8", ["Alpha", "Beta"], id="external-and-a-byte"),
+            pytest.param("external", "uint16", ["Beta", "Alpha"], id="external-and-two"),
+        ],
+    )
+    def test_a_structure_with_nothing_to_align_is_placed_as_a_byte_would_be(
+        self, tree: Path, members: str, datatype: str, order: list[str]
+    ) -> None:
+        """A structure of single bytes, and one whose members are all external, are placed by
+        an alignment of one: after an object of two bytes, and by name beside one of one."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        member = (
+            value_member("byte", "uint8")
+            if members == "bytes"
+            else value_member("handle", typename="Handle_t")
+        )
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "sections.ddd.json": sections(section(".fast_ram", "read-write", 8)),
+                "types.ddd.json": types(
+                    {"type": "external", "name": "Handle_t", "header": "drv.h"},
+                    struct_type("Packed_t", member),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Alpha", typename="Packed_t", section=".fast_ram"),
+                    declare("local", "Beta", datatype=datatype, section=".fast_ram"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        (group,) = build_code_model(dictionary, COptions(), "test").sections
+        assert [view.name for view in group.objects] == order
 
     def test_a_placed_structure_joins_its_section_group(self, tree: Path) -> None:
         """Where an object stands in its group is its alignment, the strictest first, and a

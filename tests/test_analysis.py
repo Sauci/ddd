@@ -2509,16 +2509,11 @@ class TestEnums:
         assert datatype not in messages(bag)
 
     @pytest.mark.parametrize(
-        ("datatype", "value", "fits"),
-        [
-            ("uint32", 2**32, "uint32"),
-            ("sint32", -(2**31) - 1, "sint32"),
-            ("sint32", 2**31, "sint32"),
-            ("uint8", 256, "uint8"),
-        ],
+        ("datatype", "value"),
+        [("uint32", 2**32), ("sint32", -(2**31) - 1), ("sint32", 2**31), ("uint8", 256)],
     )
     def test_an_enumerator_one_past_its_datatype_is_held_to_the_datatype_alone(
-        self, tree: Path, datatype: str, value: int, fits: str
+        self, tree: Path, datatype: str, value: int
     ) -> None:
         _, bag = run_analysis(
             tree,
@@ -2527,9 +2522,36 @@ class TestEnums:
                 b=[declare("local", "Y")],
             ),
         )
-        assert checks(bag) == ["init-invalid"]
-        assert f"do not fit into {fits}" in messages(bag)
-        assert "c 'int'" not in messages(bag)
+        assert messages(bag) == (
+            f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+            f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
+            f"do not fit into {datatype}"
+        )
+
+    @pytest.mark.parametrize(
+        ("value", "taken"),
+        [(-(2**31), True), (2**31 - 1, True), (-(2**31) - 1, False), (2**31, False)],
+    )
+    def test_an_enumerator_is_taken_from_the_lowest_to_the_highest_c_int_holds(
+        self, tree: Path, value: int, taken: bool
+    ) -> None:
+        """A 64 bit datatype holds all four, so only the c ``int`` every enumerator has to be
+        one of decides."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype="sint64", conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        if taken:
+            assert checks(bag) == []
+        else:
+            assert messages(bag) == (
+                f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+                f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
+                "do not fit into a c 'int', which every enumerator has to"
+            )
 
 
 class TestATypesNameBesideAVariablesOrAConstants:
@@ -4611,6 +4633,28 @@ class TestEachSuggestionIsMadeOncePerSpelling:
     def test_a_memoised_answer_is_the_answer_every_use_is_given(self, tree: Path) -> None:
         _, bag = run_analysis(tree, self.project_of("type", ["Sped_t"]))
         assert all(diagnostic.message.endswith(" - did you mean 'Speed_t'?") for diagnostic in bag)
+
+    def test_the_nearest_types_are_three_at_most(self, tree: Path) -> None:
+        """Four types are close to the one misspelt, and a reader is given three."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    *(
+                        scalar_type(name, "uint16")
+                        for name in ("Speed_t", "Speed_u", "Speed_v", "Speed_w")
+                    )
+                ),
+                "a.ddd.json": component("A", declare("local", "X", typename="Sped_t")),
+            },
+        )
+        assert messages(bag) == (
+            f"{tree / 'a.ddd.json'}#component.interface[0].definition.typename: "
+            "error[unknown-type]: 'X' is declared as 'Sped_t', which is neither a base datatype "
+            "nor a type any file of this project declares - did you mean 'Speed_t' or 'Speed_w' "
+            "or 'Speed_v'?"
+        )
 
     def test_a_vocabulary_nobody_is_asked_about_is_not_sorted(self) -> None:
         sorted_how_often = 0

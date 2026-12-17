@@ -473,7 +473,8 @@ class TestTheSignInExchange:
     @pytest.mark.parametrize("form", list(NOT_THE_SECRET.values()), ids=list(NOT_THE_SECRET))
     def test_nothing_but_the_whole_token_signs_in(self, server, form) -> None:
         """The whole token and nothing else signs in: each form of it that is not the whole is
-        refused as a wrong token is, in the same words, and the answer carries no token."""
+        refused as a wrong token is, in the same words, and no token is in the body of the
+        answer."""
         response, data = exchange(server, {"token": form(server.token)})
         assert (response.status, json.loads(data)) == (403, REFUSED)
 
@@ -4005,7 +4006,10 @@ class TestRunning:
         :data:`INTERRUPTED_RUN`, asked for its page once, so that its loop is known to be
         waiting, then sent ``SIGINT``, the signal of Ctrl+C, by another thread of its own
         process, as every system can send it. Python runs the handler of a signal on the main
-        thread, whichever thread the signal reached, and the loop waits on the main thread."""
+        thread, whichever thread the signal reached, and the loop waits on the main thread.
+        Raised by another thread, the interrupt is taken in when the loop's wait next ends,
+        within half a second; on Linux, the Ctrl+C of a terminal reaches the main thread and
+        cuts that wait short, a path this run does not take."""
         errors = tmp_path / "errors.txt"
         with errors.open("wb") as stream:
             process = subprocess.Popen(
@@ -4059,7 +4063,9 @@ class TestRunning:
                 process.wait(timeout=10)
             process.stdin.close()
             reader.join(timeout=10)
-            process.stdout.close()
+            # A read still under way holds the pipe's lock, which closing it would wait for.
+            if not reader.is_alive():
+                process.stdout.close()
         assert (process.returncode, errors.read_bytes()) == (0, b"")
         GuiServer(Api(Session(tmp_path)), pages, port).server_close()
 

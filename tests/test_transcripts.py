@@ -497,7 +497,9 @@ def test_every_documented_run_prints_what_the_page_shows(
     page: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """One scratch copy of the examples per page; the page's runs happen in its order. Each a2l
-    they leave in the copy is read once they are done, the ones a run through bash wrote too."""
+    they leave in the copy is read once they are done, the ones a run through bash wrote too.
+    Every ``*.a2l`` there is taken for a whole file: a page that puts a module fragment there
+    names it otherwise."""
     shutil.copytree(ROOT / "examples", tmp_path / "examples")
     for name, content in FILES[page].items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)

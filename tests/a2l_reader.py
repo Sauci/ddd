@@ -7,10 +7,11 @@ faults:
   after it there is none. No block is left open, and the file ends with its project. Only the
   first fault of balance is answered, since the rest follow from it; and with one, none of the
   faults below is, since which record stands in which block is not known.
-* **Words outside every block.** A ``PROJECT`` holds two words, its name and the text that says
-  what it is, and then only blocks; so does a ``MODULE``. A word at the level of either past those
-  two, in a module from its ``MOD_COMMON`` on, is a line that slipped past the ``/end`` it belongs
-  before; a record opened ``/BEGIN`` reads as such words too.
+* **Words outside every block.** A ``PROJECT`` opens with two words, its name and the text that
+  says what it is, and then holds only blocks; so does a ``MODULE``. A word at the level of either
+  past the words that open it, two at most, and in a module from its ``MOD_COMMON`` on, is a line
+  that slipped past the ``/end`` it belongs before; a record opened ``/BEGIN`` reads as such words
+  too.
 * **Names.** Two records that share a space have two names. Measurements, characteristics and axes
   share one space; the tables a conversion may lead to, ``COMPU_VTAB``, ``COMPU_VTAB_RANGE`` and
   ``COMPU_TAB``, share another; conversions, record layouts and groups have one each.
@@ -187,8 +188,16 @@ def read_a2l(path: Path) -> str:
 
 def read_every_a2l(directory: Path) -> list[str]:
     """The text of each a2l under ``directory``, in the order of their paths, each read with
-    :func:`read_a2l`."""
+    :func:`read_a2l`. Every ``*.a2l`` there is taken for a whole file: a test that puts a module
+    fragment there names it otherwise."""
     return [read_a2l(path) for path in sorted(directory.rglob("*.a2l"))]
+
+
+def line_of(text: str, fault: str) -> str:
+    """The words of the line of the a2l ``text`` that ``fault``, a sentence of :func:`faults`,
+    names, as they stand there."""
+    number = int(fault.removeprefix("line ").split(":", 1)[0])
+    return text.removeprefix("\N{BYTE ORDER MARK}").split("\n")[number - 1].strip()
 
 
 def a2l_blocks(text: str, keyword: str) -> list[Block]:
@@ -268,9 +277,10 @@ def _given_twice(module: Block) -> Iterator[str]:
 
 
 def _past_its_name_and_text(block: Block) -> list[Word | Block]:
-    """What ``block`` holds past its first two words, its name and the text that says what it is."""
-    two = [place for place, item in enumerate(block.items) if isinstance(item, Word)][:2]
-    return block.items[two[-1] + 1 :] if two else block.items
+    """What ``block`` holds past the words that lead it, two at most: its name and the text that
+    says what it is, which the format puts before any block."""
+    leading = takewhile(lambda item: isinstance(item, Word), block.items[:2])
+    return block.items[len(list(leading)) :]
 
 
 def _of_ddd(module: Block) -> list[Word | Block]:

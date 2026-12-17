@@ -517,9 +517,9 @@ class TestHelpers:
 
 
 class TestTheLinesThatTellARecordsSymbolShapeAndDisplay:
-    """``SYMBOL_LINK``, ``MATRIX_DIM``, ``FORMAT`` and ``DISPLAY_IDENTIFIER`` each read their
-    words to the end of the line, so each is compared whole: a piece of one is found in a longer
-    line as well."""
+    """``SYMBOL_LINK``, ``MATRIX_DIM``, ``FORMAT`` and ``DISPLAY_IDENTIFIER`` each have a line to
+    themselves in the template, so each is compared as the whole line: a piece of one is found in
+    a longer line as well."""
 
     STATED = ("SYMBOL_LINK", "MATRIX_DIM", "FORMAT", "DISPLAY_IDENTIFIER")
 

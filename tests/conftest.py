@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 
-from a2l_reader import faults
+from a2l_reader import faults, line_of
 from ddd.analysis import analyze
 from ddd.backends import (
     A2lBackend,
@@ -610,11 +610,13 @@ def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
 
 _UNSOUND: Final[list[str]] = []
 """What the reader of ``tests/a2l_reader.py`` found wrong in the a2l files made in this process
-since a test last ended."""
+since a test last ended: each fault with the words of the line it names and the test that was
+running when the file was made."""
 
 
 def pytest_configure() -> None:
-    """Set up what holds for the whole session, before a test is collected: a job a function."""
+    """Before any test is collected, have every a2l that this process makes read as it is made,
+    which holds for the whole session."""
     _read_every_a2l()
 
 
@@ -634,8 +636,15 @@ def _read_every_a2l() -> None:
         backend: A2lBackend, dictionary: DataDictionary, output_dir: Path
     ) -> list[GeneratedFile]:
         made = generate(backend, dictionary, output_dir)
+        # The test running now, which a thread that renders the file may outlive.
+        maker = os.environ.get("PYTEST_CURRENT_TEST", "no test")
         for file in made:
-            _UNSOUND.extend(f"{file.path.name}, {fault}" for fault in faults(file.content))
+            for fault in faults(file.content):
+                _UNSOUND.append(
+                    f"{file.path.name}, {fault}\n"
+                    f"    the line: {line_of(file.content, fault)}\n"
+                    f"    made in: {maker}"
+                )
         return made
 
     A2lBackend.generate = reading
@@ -643,18 +652,26 @@ def _read_every_a2l() -> None:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_teardown() -> Iterator[None]:
-    """A test that made an a2l with a fault in it ends in an error naming the file and the fault.
+    """A test that made an a2l with a fault in it ends in an error that names the reader, the file
+    and the fault, quotes the words of the line the fault names, and names the test that was
+    running when the file was made. The words are quoted because a file that the tests render
+    without writing it has no path a person can open.
 
     The faults are weighed once the test's fixtures are torn down, so that a file that a fixture
-    of any scope makes is weighed with the first test that ends after it. The error stands beside
-    the test's own outcome and hides nothing of it.
+    of any scope makes is weighed with the first test that ends after it, and one that a thread
+    renders after its test has ended, with the next: the test it names tells which made it. They
+    are taken out one at a time, so that one added in the meantime is weighed with the next test
+    rather than lost. The error stands beside the test's own outcome and hides nothing of it.
     """
     try:
         return (yield)
     finally:
-        unsound = list(_UNSOUND)
-        _UNSOUND.clear()
-        assert not unsound, "\n".join(["an a2l of this test has a fault:", *unsound])
+        unsound: list[str] = []
+        while _UNSOUND:
+            unsound.append(_UNSOUND.pop(0))
+        assert not unsound, "\n".join(
+            ["the reader of tests/a2l_reader.py finds a fault in an a2l:", *unsound]
+        )
 
 
 TEMPLATES = EXAMPLES / "templates"

@@ -9,6 +9,7 @@ sentence and the others with none, and one text that holds what a file may hold 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -271,6 +272,12 @@ class TestEachFaultIsOneSentence:
                 "line 3: PROJECT P holds 'ROOT' outside every block",
                 id="a-word-in-the-project",
             ),
+            pytest.param(
+                '/begin PROJECT P\n/begin HEADER "" /end HEADER\nROOT\n'
+                '/begin MODULE P "" /end MODULE\n/end PROJECT',
+                "line 3: PROJECT P holds 'ROOT' outside every block",
+                id="a-word-after-a-block-in-a-project-that-lacks-its-text",
+            ),
         ],
     )
     def test_of_the_words_outside_every_block(self, text: str, said: str) -> None:
@@ -520,7 +527,8 @@ class TestEveryA2lMadeInTheProcessOfATest:
         """Run in a pytest of its own with this suite's ``conftest`` as a plugin: what is held is
         the order of what pytest does, which no test can see from inside its own run. Its
         temporary directories are under this test's own, where no other run numbers or clears
-        them."""
+        them. The error names the reader, quotes the line that a fault names as the file holds
+        it, and names the test that made the file."""
         tests = Path(__file__).resolve().parent
         (tmp_path / "test_inner.py").write_text(INNER, encoding="utf-8")
         source = tests.parent / "src"
@@ -538,7 +546,20 @@ class TestEveryA2lMadeInTheProcessOfATest:
         *_, summary = printed.splitlines()
         assert summary.strip("= ").startswith("2 passed, 1 error in "), printed
         assert "ERROR test_inner.py::test_one_that_writes_a_conversion_no_file_defines" in printed
-        assert (
-            "DemoDevice.a2l, line " in printed
-            and "names 'CM_Nowhere' as its conversion, and no COMPU_METHOD has that name" in printed
-        ), printed
+        assert "the reader of tests/a2l_reader.py finds a fault in an a2l:" in printed
+        said = re.search(
+            r"DemoDevice\.a2l, line (\d+): MEASUREMENT \S+ names 'CM_Nowhere' as its conversion, "
+            r"and no COMPU_METHOD has that name",
+            printed,
+        )
+        assert said, printed
+        # pytest gives each test's directory a second name, a link that ends in "current".
+        made = (tmp_path / "inner").glob("test_one_that_writes_a_conv*/DemoDevice.a2l")
+        (written,) = {path.resolve() for path in made}
+        lines = written.read_text(encoding="utf-8").removeprefix("\N{BYTE ORDER MARK}").split("\n")
+        shown = [line.removeprefix("E").strip() for line in printed.splitlines()]
+        at = next(place for place, line in enumerate(shown) if said[0] in line)
+        assert shown[at + 1 : at + 3] == [
+            f"the line: {lines[int(said[1]) - 1].strip()}",
+            "made in: test_inner.py::test_one_that_writes_a_conversion_no_file_defines (call)",
+        ], printed

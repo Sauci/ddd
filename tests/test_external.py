@@ -534,11 +534,13 @@ class TestGeneratedC:
         )
 
     def six_headers(self) -> dict[str, Any]:
-        """Six external types over six headers of both spellings, the members of one placed
-        structure beside a plain one."""
+        """Seven external types over six headers of both spellings, the members of one placed
+        structure beside a plain one: two of the types share a header, and one member is an
+        array of an external type, so that a header is named more than once."""
         headers = {
             "Driver_t": "zeta/driver.h",
             "Handle_t": "<os_types.h>",
+            "Mutex_t": "<os_types.h>",
             "Frame_t": "can/frame.h",
             "Pin_t": "<dio.h>",
             "Block_t": "nvm/block.h",
@@ -554,6 +556,7 @@ class TestGeneratedC:
                 struct_type(
                     "S_t",
                     *(value_member(name.lower(), typename=name) for name in headers),
+                    value_member("log", typename="Driver_t", dimensions=[4]),
                     value_member("plain"),
                 ),
             ),
@@ -562,11 +565,12 @@ class TestGeneratedC:
 
     def test_the_output_is_byte_deterministic(self, tree: Path) -> None:
         """The same project gives the same bytes each time it is generated: twice in one
-        process, as the editor and the language server render a project again and again in
-        theirs, and once in each of four processes of different seeds. Python orders a set of
-        strings by a hash it seeds afresh in each process, and the headers of the external
-        types are gathered in one: six of them, which a set orders differently at each seed.
-        What differs is said by the names of the files it is in."""
+        process, where the second render must give the bytes of the first whatever state the
+        first left in the process, a cache, a template environment or a set filled once, and
+        once in each of four processes of different seeds. Python orders a set of strings by a
+        hash it seeds afresh in each process, and the headers of the external types are
+        gathered in one: six of them, which a set orders differently at each seed. What differs
+        is said by the names of the files it is in."""
         described = self.six_headers()
         dictionary, _ = run_analysis(tree, described)
         assert dictionary is not None

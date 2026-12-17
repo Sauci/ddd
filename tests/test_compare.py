@@ -1122,6 +1122,44 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
         assert checks(bag) == ["changed-interface", "added-constant"], messages(bag)
         assert "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])" in messages(bag)
 
+    @pytest.mark.parametrize(("recorded", "told"), [(3, False), (4, True), (10, True)])
+    def test_a_baseline_records_how_a_nested_dimension_is_spelled_from_format_4(
+        self, tree: Path, recorded: int, told: bool
+    ) -> None:
+        """Format 3 is the last that held none: against it the same size under another
+        spelling is no change, and against format 4 it is."""
+        old = self.delivery(
+            tree,
+            "old",
+            IN_V,
+            rec_t(value_member("cell", typename="In_t", dimensions=[4]), value_member("tail")),
+        )
+        new = self.delivery(
+            tree,
+            "new",
+            IN_V,
+            rec_t(
+                value_member("cell", typename="In_t", dimensions=["N_CELLS"]),
+                value_member("tail"),
+            ),
+            constants={"N_CELLS": 4},
+        )
+        bag = verdict(old.model_copy(update={"format": recorded}), new)
+        spelled = "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])"
+        assert (spelled in messages(bag)) is told, messages(bag)
+
+    @pytest.mark.parametrize(("recorded", "told"), [(3, False), (4, True), (10, True)])
+    def test_a_baseline_records_the_constants_from_format_4(
+        self, tree: Path, recorded: int, told: bool
+    ) -> None:
+        """Format 3 is the last that held none, so against it no constant has changed."""
+        cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
+        old = self.delivery(tree, "old", IN_V, cell, constants={"N": 2})
+        new = self.delivery(tree, "new", IN_V, cell, constants={"N": 3})
+        bag = verdict(old.model_copy(update={"format": recorded}), new)
+        said = "constant 'N' is not the same any more (value: 3 != 2)"
+        assert (said in messages(bag)) is told, messages(bag)
+
     def test_a_size_changed_behind_one_spelling_is_read_at_its_value(self, tree: Path) -> None:
         cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
         old = self.delivery(tree, "old", IN_V, cell, constants={"N": 2})
@@ -2243,6 +2281,40 @@ class TestAnInitIsSpelledForAReader:
         assert len(spelled) < 200, f"{len(spelled)} characters"
         assert "150 characters" in spelled
 
+    @pytest.mark.parametrize(
+        ("length", "spelled"),
+        [(32, '"{}"'), (33, '"{}..." (33 characters)')],
+    )
+    def test_a_text_init_is_printed_whole_to_thirty_two_characters(
+        self, tree: Path, length: int, spelled: str
+    ) -> None:
+        """Thirty-two characters are shown as they are; a thirty-third cuts the text to its
+        first thirty-two and says how long it is."""
+        text = {"kind": "value_block", "dimensions": [64], "conversion": {"kind": "string"}}
+        old = one_component(tree, "old", declare("local", "S", "uint8", init="a" * length, **text))
+        new = one_component(tree, "new", declare("local", "S", "uint8", init="b" * length, **text))
+        bag = verdict(old, new)
+        new_spelled = spelled.format("b" * 32)
+        old_spelled = spelled.format("a" * 32)
+        assert f"'S': init: {new_spelled} != {old_spelled}" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("init", "spelled"),
+        [
+            ([7, 7, 7, 8], "[7, 7, 7, 8]"),
+            ([7, 7, 7, 7, 8], "[7, 7, 7, 7, ... 5 values]"),
+        ],
+    )
+    def test_a_list_init_is_printed_whole_to_four_elements(
+        self, tree: Path, init: list[int], spelled: str
+    ) -> None:
+        """Four elements are shown as they are; a fifth cuts the list to its first four and
+        says how many there are."""
+        block: dict[str, Any] = {"kind": "value_block", "dimensions": [len(init)]}
+        old = one_component(tree, "old", declare("local", "V", "uint8", init=7, **block))
+        new = one_component(tree, "new", declare("local", "V", "uint8", init=init, **block))
+        assert f"'V': init: {spelled} != 7" in messages(verdict(old, new))
+
     def test_the_index_is_read_off_the_bytes_whichever_side_was_abbreviated(
         self, tree: Path
     ) -> None:
@@ -3168,6 +3240,47 @@ class TestTheLostIdentityNoteIsBounded:
         findings = [entry for entry in bag if entry.check == "removed-unused-object"]
         assert len(findings) == 1, messages(bag)
         assert findings[0].notes == (), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("additions", "offered"), [(7, True), (8, True), (9, False), (10, False)]
+    )
+    def test_a_bucket_is_worked_through_up_to_eight_additions(
+        self, tree: Path, additions: int, offered: bool
+    ) -> None:
+        """Eight curves added over the axis of the one removed, one of them over the same axis,
+        are worked through and the one is named; a ninth is more than the note takes on."""
+        before = one_component(
+            tree,
+            "before",
+            declare("local", "Ax", "uint16", kind="axis", size=3),
+            declare("local", "Ay", "uint16", kind="axis", size=3),
+            declare("local", "C", "uint8", kind="curve", axis="Ax"),
+        )
+        after = one_component(
+            tree,
+            "after",
+            declare("local", "Ax", "uint16", kind="axis", size=3),
+            declare("local", "Ay", "uint16", kind="axis", size=3),
+            *[
+                declare(
+                    "local",
+                    f"D{number}",
+                    "uint8",
+                    kind="curve",
+                    axis="Ax" if number == 0 else "Ay",
+                )
+                for number in range(additions)
+            ],
+        )
+        bag = verdict(before, after)
+        findings = [entry for entry in bag if entry.check == "removed-unused-object"]
+        assert len(findings) == 1, messages(bag)
+        if offered:
+            (note_text, _), *rest = findings[0].notes
+            assert note_text.startswith("'D0' was added with an identical interface")
+            assert rest == []
+        else:
+            assert findings[0].notes == (), messages(bag)
 
 
 def test_the_renames_file_lists_the_pairs_a_dataset_needs(tree, tmp_path):

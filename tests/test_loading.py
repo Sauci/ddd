@@ -910,10 +910,32 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         assert parse_json_text('{"a": "' + run + '", "b": 12}') == {"a": run, "b": 12}
         assert asked == ["12"]
 
+    @pytest.mark.parametrize("sign", ["", "-"], ids=["positive", "negative"])
+    def test_a_counted_number_is_read_to_the_bound_and_refused_one_digit_past_it(
+        self, sign: str
+    ) -> None:
+        """Beside a longer run every whole number of the text is counted: one of as many digits
+        as python converts is read, its sign apart, and one more digit is refused."""
+        bound = sys.get_int_max_str_digits()
+        run = "1" * (bound + 1)
+        last = sign + "7" * bound
+        assert parse_json_text('{"a": "' + run + '", "b": ' + last + "}") == {
+            "a": run,
+            "b": int(last),
+        }
+        with pytest.raises(ValueError) as refused:
+            parse_json_text('{"a": "' + run + '", "b": ' + sign + "7" * (bound + 1) + "}")
+        assert str(refused.value) == TOO_MANY_DIGITS
+
     @pytest.mark.parametrize(
         ("text", "held"),
         [
             (lambda bound: "1" * (bound + 1), True),
+            (lambda bound: "0" * (bound + 1), True),
+            (lambda bound: "9" * (bound + 1), True),
+            (lambda bound: "0123456789" * (bound // 10 + 1), True),
+            (lambda bound: "1" * bound + "/" + "1", False),
+            (lambda bound: "1" * bound + ":" + "1", False),
             (lambda bound: "[" + "1" * bound + ", " + "2" * bound + "]", False),
             (lambda bound: "-" + "1" * bound, False),
             (lambda bound: "1" * bound + chr(0x0661) + "1", False),
@@ -922,6 +944,11 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         ],
         ids=[
             "a-run-one-past",
+            "a-run-of-zeros",
+            "a-run-of-nines",
+            "a-run-of-every-digit",
+            "a-slash-between",
+            "a-colon-between",
             "two-runs-at-the-bound",
             "a-sign-and-the-bound",
             "a-digit-that-is-no-ascii-digit",
@@ -3089,6 +3116,32 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
         assert main(["dump", root, *relaxed]) == EXIT_FINDINGS
         assert capsys.readouterr().out == ""
 
+    @pytest.mark.parametrize(
+        ("array", "asked"),
+        [
+            (["a", True, None, "b"], 0),
+            ([1, 2.5, True, 3, -4], 2),
+            ([1, "a"], 2),
+        ],
+        ids=["text-truth-values-and-null", "numbers", "numbers-beside-text"],
+    )
+    def test_an_array_of_a_kind_every_writer_carries_is_not_looked_at_element_by_element(
+        self, monkeypatch: pytest.MonkeyPatch, array: list[Any], asked: int
+    ) -> None:
+        """What an array of a million elements costs is a pass over their kinds, and a look at
+        the least and the greatest where they are numbers: none for text, truth values and
+        ``null``, two for numbers alone, and one for each element where text is among numbers."""
+        looked: list[Any] = []
+        real = loading_module._not_carried
+
+        def counting(value: Any) -> str | None:
+            looked.append(value)
+            return real(value)
+
+        monkeypatch.setattr(loading_module, "_not_carried", counting)
+        assert list(loading_module._uncarried({"n": array})) == []
+        assert len(looked) == asked
+
 
 class TestPathsAsWritten:
     """A path is read as the author wrote it; expansion is the shell's business."""
@@ -3589,3 +3642,193 @@ class TestAReadThatRunsNoPlugin:
         load_workspace(tree / "p.ddd.json", bag, run_plugins=False)
         assert checks(bag) == ["unknown-extension", "unknown-extension"]
         assert bag.skipped == ()
+
+
+def enumerated(enumerators: list[dict[str, Any]] | dict[str, int]) -> dict[str, Any]:
+    """An enum conversion with these enumerators, in either form the file may write them."""
+    return {"kind": "enum", "name": "E", "enumerators": enumerators}
+
+
+ENUMERATORS = f"{DEFINITION}.conversion.enumerators"
+AT_LEAST_ONE = "Input should have at least 1 item, not 0 (got: [])"
+LOWEST_ENUMERATOR = -(2**63)
+HIGHEST_ENUMERATOR = 2**64 - 1
+BELOW_THE_LOWEST = (
+    "Input should be greater than or equal to -9223372036854775808 (got: -9223372036854775809)"
+)
+ABOVE_THE_HIGHEST = (
+    "Input should be less than or equal to 18446744073709551615 (got: 18446744073709551616)"
+)
+
+
+class TestTheEdgesOfTheRangesAFileIsHeldTo:
+    """Each range the models hold a description to is tried on both of its edges: the last value
+    it takes loads with nothing said, and the first it refuses is refused at the key that wrote
+    it, in the words a reader gets."""
+
+    @pytest.mark.parametrize(
+        ("name", "said"),
+        [
+            ("a", []),
+            ("a" * 128, []),
+            (
+                "a" * 129,
+                [
+                    f"{DEFINITION}.name: String should have at most 128 characters "
+                    f'(got: "{"a" * 56}...)'
+                ],
+            ),
+            ("", [f'{DEFINITION}.name: String should have at least 1 character (got: "")']),
+        ],
+        ids=["one-character", "128-characters", "129-characters", "none"],
+    )
+    def test_a_name_is_one_to_128_characters(self, tree: Path, name: str, said: list[str]) -> None:
+        assert declared(tree, written_out(name=name)) == said
+
+    @pytest.mark.parametrize(
+        ("enumerators", "said"),
+        [
+            ([{"name": "A", "value": 0}], []),
+            ({"A": 0}, []),
+            ([], [f"{ENUMERATORS}: {AT_LEAST_ONE}"]),
+            ({}, [f"{ENUMERATORS}: {AT_LEAST_ONE}"]),
+        ],
+        ids=["listed", "mapped", "none-listed", "none-mapped"],
+    )
+    def test_an_enum_names_at_least_one_enumerator(
+        self, tree: Path, enumerators: list[dict[str, Any]] | dict[str, int], said: list[str]
+    ) -> None:
+        assert declared(tree, written_out(conversion=enumerated(enumerators))) == said
+
+    @pytest.mark.parametrize(
+        ("section", "said"),
+        [
+            (".", None),
+            ("", 'String should have at least 1 character (got: "")'),
+        ],
+        ids=["one-character", "none"],
+    )
+    def test_a_section_is_named_by_at_least_one_character(
+        self, tree: Path, section: str, said: str | None
+    ) -> None:
+        sections = {"sections": [{"section": section, "access": "read-write", "alignment": 1}]}
+        files = {"project.ddd.json": project("P", "s.ddd.json"), "s.ddd.json": sections}
+        assert refused(tree, files) == ([] if said is None else [f"sections[0].section: {said}"])
+
+    @pytest.mark.parametrize(
+        ("alignment", "pointer", "said"),
+        [
+            (1, "", None),
+            (2**63, "", None),
+            (0, ".alignment", "Input should be greater than or equal to 1 (got: 0)"),
+            (
+                2**64 - 1,
+                "",
+                "alignment 18446744073709551615 is not a power of two (got: "
+                '{"section": ".a", "access": "read-write", "alignment": 18...)',
+            ),
+            (
+                2**64,
+                ".alignment",
+                "Input should be less than or equal to 18446744073709551615 "
+                "(got: 18446744073709551616)",
+            ),
+        ],
+        ids=["one", "highest-power-of-two", "zero", "highest-number", "one-past-it"],
+    )
+    def test_an_alignment_is_a_power_of_two_inside_the_64_bits(
+        self, tree: Path, alignment: int, pointer: str, said: str | None
+    ) -> None:
+        """The highest number 64 bits hold is no power of two, and the model says that of it,
+        where the bound would have been its answer one lower."""
+        sections = {"sections": [{"section": ".a", "access": "read-write", "alignment": alignment}]}
+        files = {"project.ddd.json": project("P", "s.ddd.json"), "s.ddd.json": sections}
+        assert refused(tree, files) == ([] if said is None else [f"sections[0]{pointer}: {said}"])
+
+    @pytest.mark.parametrize(
+        ("header", "said"),
+        [("a", None), ("", 'String should have at least 1 character (got: "")')],
+        ids=["one-character", "none"],
+    )
+    def test_a_header_is_spelled_with_at_least_one_character(
+        self, tree: Path, header: str, said: str | None
+    ) -> None:
+        external = {"types": [{"type": "external", "name": "Handle_t", "header": header}]}
+        files = {"project.ddd.json": project("P", "t.ddd.json"), "t.ddd.json": external}
+        assert refused(tree, files) == ([] if said is None else [f"types[0].header: {said}"])
+
+    @pytest.mark.parametrize(
+        ("unit", "said"),
+        [("V", None), ("", 'String should have at least 1 character (got: "")')],
+        ids=["one-character", "none"],
+    )
+    def test_a_unit_is_spelled_with_at_least_one_character(
+        self, tree: Path, unit: str, said: str | None
+    ) -> None:
+        files = {
+            "project.ddd.json": project("P", "u.ddd.json"),
+            "u.ddd.json": {"units": [{"unit": unit}]},
+        }
+        assert refused(tree, files) == ([] if said is None else [f"units[0].unit: {said}"])
+
+    @pytest.mark.parametrize(
+        ("plugin", "said"),
+        [
+            ("p", "plugin 'p' is not an importable module"),
+            ("", 'String should have at least 1 character (got: "")'),
+        ],
+        ids=["one-character", "none"],
+    )
+    def test_a_plugin_is_named_by_at_least_one_character(
+        self, tree: Path, plugin: str, said: str
+    ) -> None:
+        """One character is a name, and is looked for as a module; none is no name at all."""
+        files = {"project.ddd.json": project("P", plugins=[plugin])}
+        assert refused(tree, files) == [f"project.plugins[0]: {said}"]
+
+    @pytest.mark.parametrize(
+        ("size", "said"),
+        [
+            (1, None),
+            (2**64 - 1, None),
+            (0, "Input should be greater than or equal to 1 (got: 0)"),
+            (-1, "Input should be greater than or equal to 1 (got: -1)"),
+            (
+                2**64,
+                "Input should be less than or equal to 18446744073709551615 "
+                "(got: 18446744073709551616)",
+            ),
+        ],
+        ids=["one", "highest", "zero", "negative", "one-past-the-highest"],
+    )
+    def test_a_dimension_is_a_number_from_one_to_the_highest_64_bits_hold(
+        self, tree: Path, size: int, said: str | None
+    ) -> None:
+        """The same range for the dimension of an array, of a member and of an axis, which the
+        analysis weighs against what DDD carries only once it has loaded."""
+        wanted = [] if said is None else [f"{DEFINITION}.dimensions[0]: {said}"]
+        assert declared(tree, written_out(kind="value_block", dimensions=[size])) == wanted
+        wanted = [] if said is None else [f"{DEFINITION}.size: {said}"]
+        assert declared(tree, written_out(kind="axis", size=size)) == wanted
+
+    @pytest.mark.parametrize(
+        ("value", "said"),
+        [
+            (LOWEST_ENUMERATOR, None),
+            (HIGHEST_ENUMERATOR, None),
+            (LOWEST_ENUMERATOR - 1, BELOW_THE_LOWEST),
+            (HIGHEST_ENUMERATOR + 1, ABOVE_THE_HIGHEST),
+        ],
+        ids=["lowest", "highest", "one-below", "one-above"],
+    )
+    def test_an_enumerator_is_a_value_of_64_bits_either_way_round(
+        self, tree: Path, value: int, said: str | None
+    ) -> None:
+        """From the lowest ``sint64`` to the highest ``uint64``, whichever form lists it."""
+        listed = declared(tree, written_out(conversion=enumerated([{"name": "A", "value": value}])))
+        mapped = declared(tree, written_out(conversion=enumerated({"A": value})))
+        if said is None:
+            assert (listed, mapped) == ([], [])
+        else:
+            assert listed == [f"{ENUMERATORS}[0].value: {said}"]
+            assert mapped == [f"{ENUMERATORS}.A: {said}"]

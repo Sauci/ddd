@@ -40,6 +40,7 @@ from ddd.models import (
     LinearConversion,
     Measurement,
     ProjectFile,
+    SectionsFile,
     StringConversion,
     broadcast,
     definition_problem,
@@ -60,7 +61,7 @@ from ddd.models.common import (
 )
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
-from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
+from ddd.models.refusals import TOO_LARGE, _child, _mapping_key, _meaningful, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
@@ -252,7 +253,7 @@ class TestWhoKeepsANameFromAProject:
         assert reserved_by_c("errno", file_scope=True)
         assert reserved_by_c("errno", file_scope=False)
 
-    @pytest.mark.parametrize("name", ["__speed", "_Speed", "__", "_X1"])
+    @pytest.mark.parametrize("name", ["__speed", "_Speed", "__", "_X", "_X1"])
     def test_two_leading_underscores_or_one_and_a_capital_are_reserved_everywhere(
         self, name: str
     ) -> None:
@@ -565,6 +566,20 @@ class TestLimits:
         """1000000000000003 is 24 units in the last place from 1e15: digits, not a tail."""
         low, high = physical_range(LinearConversion(factor=1.0), 0, 1000000000000003)
         assert (low, high) == (0, 1000000000000003.0)
+
+    @pytest.mark.parametrize(
+        ("units", "kept"), [(0, False), (1, False), (4, False), (5, True), (6, True)]
+    )
+    def test_an_end_is_a_tail_up_to_four_units_in_the_last_place_from_its_short_decimal(
+        self, units: int, kept: bool
+    ) -> None:
+        """Four units are the tail of the arithmetic and the short decimal is stated; a fifth
+        is digits, and the float is kept."""
+        stated = 3276.7
+        end = stated + units * ulp(stated)
+        assert physical_range(LinearConversion(factor=1.0, offset=end), 0, 0) == (
+            (end, end) if kept else (stated, stated)
+        )
 
     def test_the_outward_end_stays_within_the_tolerance_of_the_old_one(self) -> None:
         """Baselines archived at twelve digits still compare clean (decision 8.3)."""
@@ -2578,6 +2593,155 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         assert written == before
 
 
+class TestTheBoundsTheSchemasPublish:
+    """What a model bounds, an editor bound to the schema is told: the ends of every number, the
+    shortest and longest text and the fewest entries, as the model holds them."""
+
+    HIGHEST = 18446744073709551615
+    LOWEST = -9223372036854775808
+
+    @staticmethod
+    def published(model: Any, definition: str, key: str, branch: int | None = None) -> Any:
+        node = model.model_json_schema()["$defs"][definition]["properties"][key]
+        return node["anyOf"][branch] if branch is not None else node
+
+    @pytest.mark.parametrize(
+        ("definition", "key", "branch"),
+        [
+            ("ConstantDeclaration", "value", 0),
+            ("Enumerator", "value", None),
+            ("Limits", "min", 0),
+            ("Limits", "max", 0),
+        ],
+    )
+    def test_a_number_is_published_from_the_lowest_to_the_highest_64_bits_hold(
+        self, definition: str, key: str, branch: int | None
+    ) -> None:
+        node = self.published(ComponentFile, definition, key, branch)
+        assert node["type"] == "integer"
+        assert (node["minimum"], node["maximum"]) == (self.LOWEST, self.HIGHEST)
+
+    @pytest.mark.parametrize(
+        ("definition", "key"), [("Member", "dimensions"), ("ValueBlock", "dimensions")]
+    )
+    def test_a_dimension_is_published_from_one_to_the_highest_64_bits_hold(
+        self, definition: str, key: str
+    ) -> None:
+        node = self.published(ComponentFile, definition, key)["items"]["anyOf"][0]
+        assert (node["minimum"], node["maximum"]) == (1, self.HIGHEST)
+
+    def test_an_init_integer_is_published_from_the_lowest_to_the_highest_64_bits_hold(
+        self,
+    ) -> None:
+        node = ComponentFile.model_json_schema()["$defs"]["InitScalar"]["anyOf"][0]
+        assert (node["minimum"], node["maximum"]) == (self.LOWEST, self.HIGHEST)
+
+    @pytest.mark.parametrize(
+        ("definition", "key", "branch"),
+        [
+            ("Measurement", "name", None),
+            ("Measurement", "typename", 0),
+            ("Component", "raster", 0),
+            ("ScalarType", "name", None),
+            ("Enumerator", "name", None),
+            ("ExternalType", "header", None),
+        ],
+    )
+    def test_a_text_is_published_as_at_least_one_character(
+        self, definition: str, key: str, branch: int | None
+    ) -> None:
+        assert self.published(ComponentFile, definition, key, branch)["minLength"] == 1
+
+    @pytest.mark.parametrize(
+        ("definition", "key", "branch", "longest"),
+        [
+            ("Measurement", "name", None, 128),
+            ("Measurement", "typename", 0, 128),
+            ("ScalarType", "name", None, 128),
+            ("Component", "raster", 0, 8),
+        ],
+    )
+    def test_a_name_is_published_with_its_longest(
+        self, definition: str, key: str, branch: int | None, longest: int
+    ) -> None:
+        assert self.published(ComponentFile, definition, key, branch)["maxLength"] == longest
+
+    @pytest.mark.parametrize(
+        ("definition", "key"),
+        [
+            ("EnumConversion", "enumerators"),
+            ("StructType", "members"),
+            ("ValueBlock", "dimensions"),
+        ],
+    )
+    def test_a_list_that_may_not_be_empty_is_published_as_one_entry_at_least(
+        self, definition: str, key: str
+    ) -> None:
+        node = self.published(ComponentFile, definition, key)
+        node = node["anyOf"][0] if "anyOf" in node else node
+        assert node["minItems"] == 1
+
+    def test_a_component_lists_its_types_and_constants_as_one_entry_at_least(self) -> None:
+        for key in ("types", "constants"):
+            assert self.published(ComponentFile, "Component", key, 0)["minItems"] == 1
+
+    def test_a_section_is_published_by_a_name_of_a_character_and_an_alignment_of_64_bits(
+        self,
+    ) -> None:
+        properties = SectionsFile.model_json_schema()["$defs"]["SectionDeclaration"]["properties"]
+        assert properties["section"]["minLength"] == 1
+        assert (properties["alignment"]["minimum"], properties["alignment"]["maximum"]) == (
+            1,
+            self.HIGHEST,
+        )
+
+    def test_a_plugin_is_published_as_a_text_of_a_character_at_least(self) -> None:
+        plugins = ProjectFile.model_json_schema()["$defs"]["Project"]["properties"]["plugins"]
+        assert plugins["items"]["minLength"] == 1
+
+
+class TestWhereAPathSegmentPointsInTheDocument:
+    """A refusal is located by the path pydantic reports, a segment at a time: a key names a child
+    of an object and an index one of a list, and an index into a mapping names its key by its
+    place, the file holding a mapping where the model holds a list."""
+
+    @pytest.mark.parametrize(
+        ("node", "item", "found"),
+        [
+            ([7, 8], 0, (True, 7)),
+            ([7, 8], 1, (True, 8)),
+            ([7, 8], 2, (False, None)),
+            ([7, 8], -1, (False, None)),
+            ([], 0, (False, None)),
+            ({"a": 1}, "a", (True, 1)),
+            ({"a": 1}, "b", (False, None)),
+            ({"a": 1}, 0, (False, None)),
+            ([7], "a", (False, None)),
+            (7, 0, (False, None)),
+        ],
+    )
+    def test_a_child_is_a_key_of_an_object_or_an_index_inside_a_list(
+        self, node: Any, item: int | str, found: tuple[bool, Any]
+    ) -> None:
+        assert _child(node, item) == found
+
+    @pytest.mark.parametrize(
+        ("node", "item", "key"),
+        [
+            ({"A": 0, "B": 1}, 0, "A"),
+            ({"A": 0, "B": 1}, 1, "B"),
+            ({"A": 0, "B": 1}, 2, None),
+            ({}, 0, None),
+            ({"A": 0}, "A", None),
+            ([0, 1], 0, None),
+        ],
+    )
+    def test_an_index_into_a_mapping_names_the_key_in_that_place(
+        self, node: Any, item: int | str, key: str | None
+    ) -> None:
+        assert _mapping_key(node, item) == key
+
+
 class TestTheValueARefusalQuotes:
     """A finding quotes what the value was as the file spells it, json's ``null``, ``true`` and
     double quotes where python's spelling was ``None``, ``True`` and single quotes."""
@@ -2619,6 +2783,21 @@ class TestTheValueARefusalQuotes:
         assert written(["a\nb", "\x1b[7m", "\u202e", "\x7f"]) == (
             '["a\\nb", "\\u001b[7m", "\\u202e", "\\u007f"]'
         )
+
+    @pytest.mark.parametrize("shown", [59, 60])
+    def test_a_value_of_sixty_characters_or_fewer_is_spelled_whole(self, shown: int) -> None:
+        """Its json text, quotes and brackets counted: the sixtieth character is still shown."""
+        text = "x" * (shown - 2)
+        assert written(text) == f'"{text}"'
+        assert written([text[:-2]]) == f'["{text[:-2]}"]'
+
+    @pytest.mark.parametrize("shown", [61, 62])
+    def test_a_value_of_sixty_one_characters_is_cut_to_fifty_seven_and_dots(
+        self, shown: int
+    ) -> None:
+        text = "x" * (shown - 2)
+        assert written(text) == '"' + "x" * 56 + "..."
+        assert written([text[:-2]]) == '["' + "x" * 55 + "..."
 
     def test_a_value_longer_than_is_shown_is_cut(self) -> None:
         assert written("x" * 100) == '"' + "x" * 56 + "..."

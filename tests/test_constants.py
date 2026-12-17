@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import a2l_lines
 from conftest import (
     checks,
     component,
@@ -995,7 +996,7 @@ class TestA2l:
         )
         # The MOD_PAR follows the MOD_COMMON, and every record keeps resolved numbers.
         assert a2l.index("/end MOD_COMMON") < a2l.index("/begin MOD_PAR")
-        assert "MATRIX_DIM 8 1 1" in a2l
+        assert "MATRIX_DIM 8 1 1" in a2l_lines(a2l)
 
     def test_a_constant_of_any_value_becomes_a_system_constant(self, tree: Path) -> None:
         """The a2l writes the value as a quoted string, so it carries whatever was written."""

@@ -38,7 +38,7 @@ def links(text: str) -> dict[str, tuple[str, int]]:
         opened = RECORD.search(line)
         if opened:
             record = opened.group(1)
-        stated = LINK.search(line)
+        stated = LINK.fullmatch(line.strip())
         if stated and record is not None:
             found[record] = (stated.group(1), int(stated.group(2)))
             record = None

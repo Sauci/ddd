@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from a2l_reader import a2l_blocks, a2l_lines
 from conftest import (
     checks,
     compiled,
@@ -77,7 +78,7 @@ class TestGeneratedArtefactsAreCorrect:
         files = {file.path.name: file.content for file in render_files(dictionary, tree / "gen")}
         assert "const uint8_t Blk[2][3]" in files["ddd_globals.h"]
         # a2l counts the fastest running index first, c declares it last.
-        assert "MATRIX_DIM 3 2 1" in files["P.a2l"]
+        assert "MATRIX_DIM 3 2 1" in a2l_lines(files["P.a2l"])
 
     def test_int64_min_is_written_as_a_valid_literal(self) -> None:
         """'-9223372036854775808LL' negates a literal too large for any signed type."""
@@ -1249,6 +1250,74 @@ class TestInputTheToolMustSurvive:
         content = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}["P.a2l"]
         assert "\r" not in content
         assert '"a b c"' in content
+
+    def test_every_text_a_person_writes_reads_back_with_its_quotes_and_backslashes(
+        self, tree: Path
+    ) -> None:
+        """A quote ends an a2l string and a backslash escapes what follows it, so both are
+        escaped wherever the file quotes a description or a unit: read back, each text is the
+        one written, the backslash it ends with included."""
+        said = {
+            "project": 'the "P" project \\',
+            "component": 'the "A" component \\',
+            "measurement": 'the "Speed" signal \\',
+            "member": 'the "value" member \\',
+            "axis": 'the "Ax" axis \\',
+            "curve": 'the "C" curve \\',
+            "unit": 'm"s\\',
+        }
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "t.ddd.json", "a.ddd.json", description=said["project"]
+                ),
+                "t.ddd.json": types(
+                    struct_type("Sample_t", value_member("value", description=said["member"]))
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local",
+                        "Speed",
+                        "uint16",
+                        description=said["measurement"],
+                        unit=said["unit"],
+                    ),
+                    declare(
+                        "local",
+                        "Ax",
+                        "uint16",
+                        kind="axis",
+                        size=3,
+                        input="Speed",
+                        description=said["axis"],
+                    ),
+                    declare(
+                        "local", "C", "uint8", kind="curve", axis="Ax", description=said["curve"]
+                    ),
+                    declare("local", "S", typename="Sample_t"),
+                    description=said["component"],
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        content = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}["P.a2l"]
+
+        def described(keyword: str) -> dict[str, str]:
+            """Each block of ``keyword`` by its name, with its first string, the description."""
+            return {block.name: block.strings[0] for block in a2l_blocks(content, keyword)}
+
+        for keyword in ("PROJECT", "HEADER", "MODULE"):
+            assert [block.strings[0] for block in a2l_blocks(content, keyword)] == [said["project"]]
+        assert described("GROUP") == {"A": said["component"]}
+        assert described("MEASUREMENT") == {"Speed": said["measurement"], "S.value": said["member"]}
+        assert described("AXIS_PTS") == {"Ax": said["axis"]}
+        assert described("CHARACTERISTIC") == {"C": said["curve"]}
+        # A conversion states its long identifier, its format and its unit, in that order.
+        (conversion,) = a2l_blocks(content, "COMPU_METHOD")
+        description, _, unit = conversion.strings
+        assert (description, unit) == (f"physical value in {said['unit']}", said["unit"])
 
     def test_more_dimensions_than_the_a2l_version_can_carry(self, tree: Path) -> None:
         _, bag = run_analysis(

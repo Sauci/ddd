@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from a2l_reader import a2l_lines
 from conftest import (
     TEXT_TYPE,
     checks,
@@ -79,7 +80,7 @@ class TestAnArray:
         assert dictionary is not None
         rendered = render_files(dictionary, tree / "gen")
         text = next(file.content for file in rendered if file.path.name == "P.a2l")
-        assert "MATRIX_DIM 65536 1 1" in text
+        assert "MATRIX_DIM 65536 1 1" in a2l_lines(text)
 
     def test_one_finding_for_one_object_whatever_its_dimensions(self, tree: Path) -> None:
         bag = one(tree, declare("local", "V", dimensions=[OVER, 2]))
@@ -183,7 +184,7 @@ class TestAnArray:
         assert dictionary is not None
         rendered = render_files(dictionary, tree / "gen")
         text = next(file.content for file in rendered if file.path.name == "P.a2l")
-        assert "MATRIX_DIM 65536 1 1" in text
+        assert "MATRIX_DIM 65536 1 1" in a2l_lines(text)
 
     def test_a_member_at_the_limit_is_clean(self, tree: Path) -> None:
         files = {

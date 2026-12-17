@@ -100,7 +100,8 @@ EPK "1.0"
 """An a2l holding what the reader passes over or lets pass: comments of both kinds and a string's
 escapes, each with a keyword in it; a fragment before the ``MOD_COMMON``, whose measurement names a
 conversion of no file and whose own conversion a measurement of ddd's takes; an ``IF_DATA`` that two
-rules would refuse; the two words that stand for no name; one name in three spaces."""
+rules would refuse; the two words that stand for no name; and one name for a measurement and a
+group, another for a conversion and its table, each pair in two spaces."""
 
 
 def module(*lines: str) -> str:
@@ -252,9 +253,9 @@ class TestEachFaultIsOneSentence:
                 id="two-groups",
             ),
             pytest.param(
-                [measurement(), LAYOUT, measurement(), '/begin MOD_COMMON "" /end MOD_COMMON'],
+                [measurement(), '/begin MOD_COMMON "" /end MOD_COMMON', measurement()],
                 "line 5: MEASUREMENT X has the name of the MEASUREMENT at line 3",
-                id="a-fragment-and-ddd",
+                id="one-of-the-fragment-and-one-of-ddd",
             ),
         ],
     )

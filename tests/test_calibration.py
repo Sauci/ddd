@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from a2l_reader import a2l_blocks, a2l_lines
 from conftest import checks, component, declare, messages, project, render_files, run_analysis
 from ddd.models import (
     AnyDataObject,
@@ -580,7 +581,7 @@ class TestA2l:
         layout = "/begin RECORD_LAYOUT RL_VALUES_UWORD\n      FNC_VALUES 1 UWORD ROW_DIR DIRECT"
         assert layout in content
         assert "VALUE 0x00000000 RL_VALUES_UWORD 0 NO_COMPU_METHOD 0 65535" in content
-        assert 'SYMBOL_LINK "P" 0' in content
+        assert 'SYMBOL_LINK "P" 0' in a2l_lines(content)
 
     def test_value_block_carries_a_matrix_dim(self, tree: Path) -> None:
         content = self.a2l(
@@ -588,7 +589,7 @@ class TestA2l:
         )
         assert "VAL_BLK 0x00000000 RL_VALUES_UBYTE" in content
         # The c declaration is [2][3]; a2l lists the fastest running index first.
-        assert "MATRIX_DIM 3 2 1" in content
+        assert "MATRIX_DIM 3 2 1" in a2l_lines(content)
 
     def test_axis_becomes_axis_pts(self, tree: Path) -> None:
         content = self.a2l(tree, declare("local", "Speed", "uint16"), axis("Ax", 5, input="Speed"))
@@ -636,6 +637,21 @@ class TestA2l:
         )
         assert "/begin AXIS_PTS Ax" in content
         assert "AXIS_PTS_REF Ax" in content
+
+    def test_a_curve_pulls_in_its_axis_and_the_axis_the_measurement_it_is_indexed_by(
+        self, tree: Path
+    ) -> None:
+        """Neither the axis nor its input asks to be in the file, and the curve that does brings
+        both: what a record names is there, at two removes as at one."""
+        content = self.a2l(
+            tree,
+            declare("local", "Speed", "uint16", a2l={"export": False}),
+            axis("Ax", 3, input="Speed", a2l={"export": False}),
+            declare("local", "C", "uint8", kind="curve", axis="Ax"),
+        )
+        assert [record.name for record in a2l_blocks(content, "MEASUREMENT")] == ["Speed"]
+        assert "0x00000000 Speed RL_AXIS_UWORD 0 NO_COMPU_METHOD 3 0 65535" in a2l_lines(content)
+        assert "COM_AXIS Speed NO_COMPU_METHOD 3 0 65535" in a2l_lines(content)
 
     def test_record_layouts_are_shared(self, tree: Path) -> None:
         content = self.a2l(

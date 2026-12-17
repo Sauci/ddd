@@ -4917,7 +4917,7 @@ class TestWhatThePagesSayOfSymbolLink:
         assert main(["generate", "a2l", str(structures), "-o", str(tmp_path)]) == EXIT_OK
         [file] = tmp_path.glob("*.a2l")
         linked = re.findall(
-            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?SYMBOL_LINK "([^"]+)" (\d+)',
+            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?\n *SYMBOL_LINK "([^"]+)" (\d+)\n',
             file.read_text(encoding="utf-8"),
             flags=re.DOTALL,
         )

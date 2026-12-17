@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import a2l_lines
 from conftest import (
     checks,
     compiled,
@@ -1863,7 +1864,7 @@ class TestAnUnownedStructure:
         # The consumer header still declares both, which is what made a missing definition a
         # link error; and the a2l member paths now name storage that exists.
         assert "extern S_t Inlet;" in files["Reader.h"]
-        assert 'SYMBOL_LINK "Inlet.raw" 0' in files["Device.a2l"]
+        assert 'SYMBOL_LINK "Inlet.raw" 0' in a2l_lines(files["Device.a2l"])
 
 
 class TestTheDescriptionsOwnSpelling:
@@ -1995,9 +1996,9 @@ class TestGeneratingAStructure:
         )
         content = files["Device.a2l"]
         assert "/begin MEASUREMENT X.inner.v" in content
-        assert 'SYMBOL_LINK "X.inner.v" 0' in content
+        assert 'SYMBOL_LINK "X.inner.v" 0' in a2l_lines(content)
         assert "/begin MEASUREMENT X.table" in content
-        assert "MATRIX_DIM 4 1 1" in content
+        assert "MATRIX_DIM 4 1 1" in a2l_lines(content)
         # The group has to name the members, since there is no record called 'X' to name.
         assert "X.inner.v" in content.split("/begin GROUP")[1]
 

@@ -110,8 +110,8 @@ class TestStructure:
 
     def test_component_group(self, tree: Path) -> None:
         content = a2l(tree, declare("local", "X"))
-        assert '/begin GROUP A "a component"' in content
-        assert "ROOT" in content
+        (group,) = a2l_blocks(content, "GROUP")
+        assert [word.text for word in group.words] == ["A", '"a component"', "ROOT"]
         assert "/begin REF_MEASUREMENT\n        X\n      /end REF_MEASUREMENT" in content
 
 

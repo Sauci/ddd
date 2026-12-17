@@ -4,26 +4,34 @@
 faults:
 
 * **Balance.** Each ``/end`` names the block it closes, and closes one: before the project or
-  after it there is none. No block is left open, and the file ends with its project.
+  after it there is none. No block is left open, and the file ends with its project. Only the
+  first fault of balance is answered, since the rest follow from it; and with one, none of the
+  faults below is, since which record stands in which block is not known.
+* **Words outside every block.** A ``PROJECT`` holds two words, its name and the text that says
+  what it is, and then only blocks; so does a ``MODULE``. A word at the level of either past those
+  two, in a module from its ``MOD_COMMON`` on, is a line that slipped past the ``/end`` it belongs
+  before; a record opened ``/BEGIN`` reads as such words too.
 * **Names.** Two records that share a space have two names. Measurements, characteristics and axes
-  share one space; conversions, conversion tables, record layouts and groups have one each.
+  share one space; the tables a conversion may lead to, ``COMPU_VTAB``, ``COMPU_VTAB_RANGE`` and
+  ``COMPU_TAB``, share another; conversions, record layouts and groups have one each.
 * **References.** What a record names is there, as a record of the right kind: a conversion, a
   record layout, the measurement an axis is indexed by, the axis under a curve or a map, the table
-  behind a conversion. A group lists measurements under ``REF_MEASUREMENT``, and parameters, axes
-  among them, under ``REF_CHARACTERISTIC``.
-* **Counts.** ``MATRIX_DIM`` has three numbers at least. ASAP2 1.6.1 has room for three, and an
-  object of more dimensions has every one of them written, which a 1.7 reader reads and which
-  the run warns of as ``a2l-unrepresentable`` (``docs/a2l.rst``).
+  behind a conversion, of any of its three kinds. A keyword that ends its block names nothing,
+  which no record defines. A group lists measurements under ``REF_MEASUREMENT``, and parameters,
+  axes among them, under ``REF_CHARACTERISTIC``.
+* **Counts.** ``MATRIX_DIM`` has three numbers at least, each in decimal or in hexadecimal. ASAP2
+  1.6.1 has room for three, and an object of more dimensions has every one of them written, which
+  a 1.7 reader reads and which the run warns of as ``a2l-unrepresentable`` (``docs/a2l.rst``).
 
 A string is read with its escapes and a comment is passed over, so a keyword in either is text.
-What an ``IF_DATA`` holds is its vendor's: its blocks have to balance, and nothing more of it is
-read.
+What an ``IF_DATA`` holds is its vendor's, wherever it stands, in a record or among the records:
+its blocks have to balance, and nothing more of it is read.
 
 A project's module fragment (``--a2l-module-fragment``) stands at the head of the module, before
 the ``MOD_COMMON`` that ddd writes, and is the project's to answer for: its blocks have to balance,
-and what its records refer to is not read. But what it defines is part of the module like any
-record of ddd's: a reference of ddd's may find its record there, and a name that both give in one
-space is given twice.
+and what its records refer to, and what stands between them, is not read. But what it defines is
+part of the module like any record of ddd's: a reference of ddd's may find its record there, and a
+name that both give in one space is given twice.
 
 An a2l made in the process of the tests is read as it is made (``tests/conftest.py``). One that
 another process writes is read with :func:`read_a2l`: where a test opens it; each that a build
@@ -37,7 +45,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from itertools import pairwise, takewhile
+from itertools import takewhile
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -115,9 +123,12 @@ _BY_PLACE: Final[dict[str, dict[int, _Role]]] = {
 }
 """The names a block states without a keyword, by their place among its words counted from 0."""
 
+_TABLES: Final = ("COMPU_VTAB", "COMPU_VTAB_RANGE", "COMPU_TAB")
+"""The kinds of table a ``COMPU_TAB_REF`` may lead to, whose names share one space."""
+
 _BY_KEYWORD: Final = {
     ("AXIS_DESCR", "AXIS_PTS_REF"): _Role("its axis", ("AXIS_PTS",)),
-    ("COMPU_METHOD", "COMPU_TAB_REF"): _Role("its table", ("COMPU_VTAB",)),
+    ("COMPU_METHOD", "COMPU_TAB_REF"): _Role("its table", _TABLES),
 }
 """The names a block states after a keyword."""
 
@@ -130,11 +141,14 @@ _LISTED: Final = {
 _SPACES: Final = (
     ("MEASUREMENT", "CHARACTERISTIC", "AXIS_PTS"),
     ("COMPU_METHOD",),
-    ("COMPU_VTAB",),
+    _TABLES,
     ("RECORD_LAYOUT",),
     ("GROUP",),
 )
 """The kinds of record that share a space of names."""
+
+_NUMBER: Final = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]+")
+"""A number as the format writes one, in decimal or in hexadecimal."""
 
 _DIMENSIONS: Final = 3
 """The fewest numbers a ``MATRIX_DIM`` has: the three of ASAP2 1.6.1, where a dimension that an
@@ -153,8 +167,11 @@ def faults(text: str) -> list[str]:
     modules = [inner for block in projects for inner in block.blocks if inner.keyword == "MODULE"]
     if not modules:
         return ["line 1: the file holds no PROJECT with a MODULE in it"]
+    for project in projects:
+        found += _outside(project, _past_its_name_and_text(project))
     for module in modules:
-        found += [*_given_twice(module), *_not_there(module), *_miscounted(module)]
+        found += [*_outside(module, _of_ddd(module)), *_given_twice(module)]
+        found += [*_not_there(module), *_miscounted(module)]
     for item in file.items[file.items.index(projects[0]) + 1 :][:1]:
         found.append(f"line {item.line}: the file goes on after the end of PROJECT")
     return found
@@ -201,10 +218,10 @@ def _words(text: str) -> Iterator[Word]:
 
 
 def _nested(text: str) -> tuple[Block, list[str]]:
-    """The file as a block that holds the others, and what is wrong with their balance."""
+    """The file as a block that holds the others, and the first fault of their balance: one
+    ``/end`` missing or misnamed puts every later one out of step, so the rest follow from it."""
     file = Block("the file", 1)
     unclosed = [file]
-    found: list[str] = []
     words = _words(text)
     for word in words:
         block = unclosed[-1]
@@ -216,21 +233,25 @@ def _nested(text: str) -> tuple[Block, list[str]]:
             block.items.append(inner)
             unclosed.append(inner)
         elif word.text == "/end":
-            keyword = next(words, word).text
+            named = next(words, None)
+            if named is None:
+                return file, [f"line {word.line}: /end names no block"]
             if block is file:
                 # Before the project or after it, no block is open for it to close.
-                found.append(f"line {word.line}: /end {keyword} closes no block")
-                continue
-            if keyword != block.keyword:
-                found.append(
-                    f"line {word.line}: /end {keyword} closes the {block.keyword} opened at line "
-                    f"{block.line}"
-                )
+                return file, [f"line {word.line}: /end {named.text} closes no block"]
+            if named.text != block.keyword:
+                return file, [
+                    f"line {word.line}: /end {named.text} closes the {block.keyword} opened at "
+                    f"line {block.line}"
+                ]
             unclosed.pop()
         else:
             block.items.append(word)
-    found += [f"line {block.line}: {block.keyword} is never closed" for block in unclosed[1:]]
-    return file, found
+    # Blocks close from the innermost out, so the first /end missing is the innermost block's.
+    innermost = unclosed[-1]
+    if innermost is file:
+        return file, []
+    return file, [f"line {innermost.line}: {innermost.keyword} is never closed"]
 
 
 def _given_twice(module: Block) -> Iterator[str]:
@@ -246,24 +267,50 @@ def _given_twice(module: Block) -> Iterator[str]:
                     )
 
 
-def _of_ddd(module: Block) -> list[Block]:
-    """The blocks of ``module`` that ddd writes: a fragment's stand before its ``MOD_COMMON``."""
-    written: list[Block] = []
-    for block in module.blocks:
-        if block.keyword == "MOD_COMMON":
-            written.clear()
-        written.append(block)
-    return written
+def _past_its_name_and_text(block: Block) -> list[Word | Block]:
+    """What ``block`` holds past its first two words, its name and the text that says what it is."""
+    two = [place for place, item in enumerate(block.items) if isinstance(item, Word)][:2]
+    return block.items[two[-1] + 1 :] if two else block.items
+
+
+def _of_ddd(module: Block) -> list[Word | Block]:
+    """What ``module`` holds that ddd writes, from its ``MOD_COMMON`` on: a project's fragment
+    stands before it. A module with no ``MOD_COMMON`` is ddd's past its name and its text."""
+    common = [
+        place
+        for place, item in enumerate(module.items)
+        if isinstance(item, Block) and item.keyword == "MOD_COMMON"
+    ]
+    return module.items[common[-1] :] if common else _past_its_name_and_text(module)
+
+
+def _records(module: Block) -> list[Block]:
+    """The blocks of ``module`` that ddd writes and the reader reads: an ``IF_DATA`` is its
+    vendor's."""
+    return [
+        item for item in _of_ddd(module) if isinstance(item, Block) and item.keyword != "IF_DATA"
+    ]
+
+
+def _outside(block: Block, held: list[Word | Block]) -> Iterator[str]:
+    for item in held:
+        if isinstance(item, Word):
+            yield (
+                f"line {item.line}: {block.keyword} {block.name} holds {item.text!r} outside "
+                "every block"
+            )
 
 
 def _not_there(module: Block) -> Iterator[str]:
     defined = {(block.keyword, block.name) for block in module.blocks}
-    for record in _of_ddd(module):
+    for record in _records(module):
         for role, word in _referred(record):
             if word.text != role.none and defined.isdisjoint((k, word.text) for k in role.kinds):
+                *others, last = role.kinds
+                kinds = f"{', '.join(others)} or {last}" if others else last
                 yield (
                     f"line {word.line}: {record.keyword} {record.name} names {word.text!r} as "
-                    f"{role.said}, and no {' or '.join(role.kinds)} has that name"
+                    f"{role.said}, and no {kinds} has that name"
                 )
 
 
@@ -273,8 +320,10 @@ def _referred(block: Block) -> Iterator[tuple[_Role, Word]]:
     for place, role in _BY_PLACE.get(block.keyword, {}).items():
         # A record cut short has an empty name there, which nothing defines.
         yield role, words[place] if place < len(words) else Word("", block.line)
-    for word, name in pairwise(words):
+    for place, word in enumerate(words):
         if (block.keyword, word.text) in _BY_KEYWORD:
+            # A keyword that ends its block is followed by no name, an empty one.
+            name = words[place + 1] if place + 1 < len(words) else Word("", word.line)
             yield _BY_KEYWORD[block.keyword, word.text], name
     if block.keyword in _LISTED:
         for word in words:
@@ -285,11 +334,12 @@ def _referred(block: Block) -> Iterator[tuple[_Role, Word]]:
 
 
 def _miscounted(module: Block) -> Iterator[str]:
-    for record in _of_ddd(module):
+    for record in _records(module):
         words = record.words[1:]
         for place, word in enumerate(words):
             if word.text == "MATRIX_DIM":
-                numbers = list(takewhile(str.isdigit, (after.text for after in words[place + 1 :])))
+                after = (later.text for later in words[place + 1 :])
+                numbers = list(takewhile(_NUMBER.fullmatch, after))
                 if len(numbers) < _DIMENSIONS:
                     counted = f"{len(numbers)} number{'' if len(numbers) == 1 else 's'}"
                     yield (

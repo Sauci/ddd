@@ -37,6 +37,12 @@ EPK "1.0"
       BYTE_ORDER MSB_LAST
     /end MOD_COMMON
 
+    /begin IF_DATA XCP
+      MATRIX_DIM 1
+      /begin AXIS_DESCR COM_AXIS Nowhere NoMethod
+      /end AXIS_DESCR
+    /end IF_DATA
+
     /begin RECORD_LAYOUT RL
       FNC_VALUES 1 UWORD ROW_DIR DIRECT
     /end RECORD_LAYOUT
@@ -98,10 +104,11 @@ EPK "1.0"
 /end PROJECT
 """
 """An a2l holding what the reader passes over or lets pass: comments of both kinds and a string's
-escapes, each with a keyword in it; a fragment before the ``MOD_COMMON``, whose measurement names a
-conversion of no file and whose own conversion a measurement of ddd's takes; an ``IF_DATA`` that two
-rules would refuse; the two words that stand for no name; and one name for a measurement and a
-group, another for a conversion and its table, each pair in two spaces."""
+escapes, each with a keyword in it; a fragment before the ``MOD_COMMON``, with a word outside its
+blocks, a measurement that names a conversion that the file does not define, and a conversion that
+a measurement of ddd's takes; an ``IF_DATA`` that two rules would refuse, among the records and in
+one; the two words that stand for no name; and one name for a measurement and a group, another for
+a conversion and its table, each pair in two spaces."""
 
 
 def module(*lines: str) -> str:
@@ -112,6 +119,12 @@ def module(*lines: str) -> str:
 
 
 LAYOUT = "/begin RECORD_LAYOUT RL /end RECORD_LAYOUT"
+
+COMMON = '/begin MOD_COMMON "" /end MOD_COMMON'
+
+RANGES = '/begin COMPU_VTAB_RANGE V "" 1 0 1 "LOW" /end COMPU_VTAB_RANGE'
+
+NUMBERS = '/begin COMPU_TAB V "" TAB_INTP 1 0 0 /end COMPU_TAB'
 
 
 def measurement(name: str = "X", conversion: str = "NO_COMPU_METHOD", *more: str) -> str:
@@ -142,6 +155,11 @@ def curve(
     return (
         f'/begin CHARACTERISTIC C "" CURVE 0x0 RL 0 NO_COMPU_METHOD 0 1 {descr} /end CHARACTERISTIC'
     )
+
+
+def conversion(table: str) -> str:
+    """The conversion ``CM`` through the table that ``table`` names, which may name none."""
+    return f'/begin COMPU_METHOD CM "" TAB_VERB "%8.0" "" COMPU_TAB_REF {table} /end COMPU_METHOD'
 
 
 def group(measured: str = "", adjusted: str = "") -> str:
@@ -211,6 +229,21 @@ class TestEachFaultIsOneSentence:
                 id="an-end-after-the-end",
             ),
             pytest.param(
+                module('/begin GROUP A ""'),
+                "line 4: /end MODULE closes the GROUP opened at line 3",
+                id="an-end-missing",
+            ),
+            pytest.param(
+                '/begin PROJECT P ""\n/begin MODULE P ""',
+                "line 2: MODULE is never closed",
+                id="two-left-open",
+            ),
+            pytest.param(
+                '/begin PROJECT P ""\n/end',
+                "line 2: /end names no block",
+                id="an-end-as-the-last-word",
+            ),
+            pytest.param(
                 "ASAP2_VERSION 1 61",
                 "line 1: the file holds no PROJECT with a MODULE in it",
                 id="no-project",
@@ -219,6 +252,33 @@ class TestEachFaultIsOneSentence:
     )
     def test_of_the_blocks(self, text: str, said: str) -> None:
         assert faults(text) == [said]
+
+    @pytest.mark.parametrize(
+        ("text", "said"),
+        [
+            pytest.param(
+                module(COMMON, group(), "ROOT"),
+                "line 5: MODULE P holds 'ROOT' outside every block",
+                id="a-word-after-a-record",
+            ),
+            pytest.param(
+                module("ROOT"),
+                "line 3: MODULE P holds 'ROOT' outside every block",
+                id="a-word-in-a-module-with-no-mod-common",
+            ),
+            pytest.param(
+                '/begin PROJECT P ""\n/begin MODULE P "" /end MODULE\nROOT\n/end PROJECT',
+                "line 3: PROJECT P holds 'ROOT' outside every block",
+                id="a-word-in-the-project",
+            ),
+        ],
+    )
+    def test_of_the_words_outside_every_block(self, text: str, said: str) -> None:
+        assert faults(text) == [said]
+
+    def test_of_the_words_none_for_the_fragments(self) -> None:
+        """What stands before the ``MOD_COMMON`` is the fragment's, which a project writes."""
+        assert faults(module('EPK "1.0"', COMMON)) == []
 
     @pytest.mark.parametrize(
         ("lines", "said"),
@@ -247,6 +307,16 @@ class TestEachFaultIsOneSentence:
                 ['/begin COMPU_VTAB V "" TAB_VERB 1 0 "OFF" /end COMPU_VTAB'] * 2,
                 "line 4: COMPU_VTAB V has the name of the COMPU_VTAB at line 3",
                 id="two-tables",
+            ),
+            pytest.param(
+                [RANGES, '/begin COMPU_VTAB V "" TAB_VERB 1 0 "OFF" /end COMPU_VTAB'],
+                "line 4: COMPU_VTAB V has the name of the COMPU_VTAB_RANGE at line 3",
+                id="a-table-of-ranges-and-a-table-of-words",
+            ),
+            pytest.param(
+                [RANGES, NUMBERS],
+                "line 4: COMPU_TAB V has the name of the COMPU_VTAB_RANGE at line 3",
+                id="a-table-of-ranges-and-a-table-of-numbers",
             ),
             pytest.param(
                 [LAYOUT, LAYOUT],
@@ -341,9 +411,21 @@ class TestEachFaultIsOneSentence:
                 id="an-axis",
             ),
             pytest.param(
-                ['/begin COMPU_METHOD CM "" TAB_VERB "%8.0" "" COMPU_TAB_REF V /end COMPU_METHOD'],
-                "line 3: COMPU_METHOD CM names 'V' as its table, and no COMPU_VTAB has that name",
+                [conversion("V")],
+                "line 3: COMPU_METHOD CM names 'V' as its table, and no COMPU_VTAB, "
+                "COMPU_VTAB_RANGE or COMPU_TAB has that name",
                 id="a-table",
+            ),
+            pytest.param(
+                [conversion("")],
+                "line 3: COMPU_METHOD CM names '' as its table, and no COMPU_VTAB, "
+                "COMPU_VTAB_RANGE or COMPU_TAB has that name",
+                id="a-table-reference-that-ends-its-block",
+            ),
+            pytest.param(
+                [LAYOUT, curve(over="")],
+                "line 4: CHARACTERISTIC C names '' as its axis, and no AXIS_PTS has that name",
+                id="an-axis-reference-that-ends-its-block",
             ),
             pytest.param(
                 [LAYOUT, parameter(), group(measured="P")],
@@ -368,11 +450,17 @@ class TestEachFaultIsOneSentence:
     def test_of_the_references(self, lines: list[str], said: str) -> None:
         assert faults(module(*lines)) == [said]
 
+    @pytest.mark.parametrize("table", [RANGES, NUMBERS], ids=["of-ranges", "of-numbers"])
+    def test_of_the_references_none_for_a_table_of_another_kind(self, table: str) -> None:
+        """A conversion's table may be any of three kinds."""
+        assert faults(module(table, conversion("V"))) == []
+
     @pytest.mark.parametrize(
         ("dimensions", "said"),
         [
             pytest.param("4 1", "2 numbers", id="two"),
             pytest.param("4", "1 number", id="one"),
+            pytest.param("0x4 1", "2 numbers", id="two-one-of-them-in-hex"),
         ],
     )
     def test_of_the_counts(self, dimensions: str, said: str) -> None:
@@ -383,6 +471,11 @@ class TestEachFaultIsOneSentence:
         """An object of more dimensions than the three that ASAP2 1.6.1 has room for has every
         one of them written, for a 1.7 reader, as ``docs/a2l.rst`` shows of ``Cube``."""
         text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", "5 4 3 2"))
+        assert faults(text) == []
+
+    def test_of_the_counts_none_for_a_number_in_hex(self) -> None:
+        """The format writes a number in decimal or in hexadecimal."""
+        text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", "0x4 1 1"))
         assert faults(text) == []
 
 

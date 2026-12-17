@@ -177,29 +177,36 @@ class TestProducersAndConsumers:
         assert found == [(check, "a.ddd.json", message, [(note, "b.ddd.json")])]
 
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
+    @pytest.mark.parametrize("local", ["A", "B"])
     def test_a_silenced_clash_leaves_the_local_declaration_owning_the_object(
-        self, tree: Path, order: tuple[str, str]
+        self, tree: Path, local: str, order: tuple[str, str]
     ) -> None:
         """With the finding relaxed, whose definition is generated is still a decision.
 
         Two producing declarations of one name, one of them ``local``: the ``local`` one owns
         the object, whichever of the two files the project includes first, so the same two
         files generate the same header whatever order a third file lists them in. It is
-        declared by the component last by name, so that it owns by its scope and not by its
-        name.
+        declared by the component first by name, and by the one last by name, so that it owns
+        by its scope and not by its name.
         """
+
+        def declaring(name: str) -> dict[str, Any]:
+            if name == local:
+                return component(name, declare("local", "X", unit="rpm"))
+            return component(name, declare("output", "X", unit="Hz"))
+
         dictionary, _ = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", *order),
-                "a.ddd.json": component("A", declare("output", "X", unit="Hz")),
-                "b.ddd.json": component("B", declare("local", "X", unit="rpm")),
+                "a.ddd.json": declaring("A"),
+                "b.ddd.json": declaring("B"),
             },
             severities=["local-conflict=ignore", "definition-mismatch=ignore"],
         )
         assert dictionary is not None
         entry = dictionary.by_name["X"]
-        assert (entry.owner, entry.local, entry.unit) == ("B", True, "rpm")
+        assert (entry.owner, entry.local, entry.unit) == (local, True, "rpm")
 
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
     def test_two_locals_of_one_name_are_owned_by_the_first_component_in_name_order(

@@ -114,6 +114,17 @@ class TestStructure:
         assert [word.text for word in group.words] == ["A", '"a component"', "ROOT"]
         assert "/begin REF_MEASUREMENT\n        X\n      /end REF_MEASUREMENT" in content
 
+    def test_the_record_layouts_come_in_the_order_of_their_names(self, tree: Path) -> None:
+        """By their generated names, whichever record asks for one first: ``Alpha``, first by
+        name, asks for the layout of an unsigned word, whose name comes after the byte's."""
+        content = a2l(
+            tree,
+            declare("local", "Alpha", "uint16", kind="parameter"),
+            declare("local", "Bravo", "uint8", kind="parameter"),
+        )
+        layouts = [block.words[0].text for block in a2l_blocks(content, "RECORD_LAYOUT")]
+        assert layouts == ["RL_VALUES_UBYTE", "RL_VALUES_UWORD"]
+
 
 class TestMeasurements:
     def test_plain_measurement(self, tree: Path) -> None:
@@ -280,6 +291,48 @@ class TestMeasurements:
         assert dictionary is not None, [d.render() for d in bag]
         assert dragged_with(dictionary, frozenset({"Ax"})) == {}
 
+    def test_what_goes_with_a_left_out_axis_is_named_in_the_order_of_the_names(
+        self, tree: Path
+    ) -> None:
+        """``dragged_with`` answers by name and sorted, which is the order the finding naming
+        what goes with the axis lists them in: six curves over one axis, so that no other order
+        of them is likely to be that one by chance."""
+        curves = ["Cf", "Ca", "Ce", "Cb", "Cd", "Cc"]
+        files = {
+            "project.ddd.json": project("Device", "a.ddd.json"),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "Speed"),
+                declare("local", "Ax", "uint16", kind="axis", size=2, input="Speed", condition="F"),
+                *(declare("local", name, "uint8", kind="curve", axis="Ax") for name in curves),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        assert list(dragged_with(dictionary, frozenset({"Ax"}))) == sorted(curves)
+
+    def test_the_conditional_objects_come_in_the_order_of_their_names(self, tree: Path) -> None:
+        """``conditional_objects`` answers in order of name, a structured object among them
+        taking its place by its own name as a plain one does: ``Alpha`` is a variable of a
+        structure, and ``Zulu`` a plain object."""
+        files = {
+            "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "Zulu", condition="F"),
+                declare("local", "Alpha", typename="S_t", condition="G"),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        assert [(o.name, o.condition, o.symbols) for o in conditional_objects(dictionary)] == [
+            ("Alpha", "G", ("Alpha.v",)),
+            ("Zulu", "F", ("Zulu",)),
+        ]
+
     def test_a_map_over_an_axis_the_build_left_out_goes_with_it(self, tree: Path) -> None:
         content = a2l(
             tree,
@@ -437,6 +490,17 @@ class TestCompuMethods:
         assert "CM_LIN_HZ" in content
         assert "CM_LIN_M_PER_S" in content
 
+    def test_the_methods_come_in_the_order_of_their_names(self, tree: Path) -> None:
+        """By their generated names, whichever record asks for one first: ``Alpha``, first by
+        name, asks for the method of ``rpm``, whose name comes after the one of ``Hz``."""
+        content = a2l(
+            tree,
+            declare("local", "Alpha", "uint16", unit="rpm", conversion={"factor": 0.25}),
+            declare("local", "Bravo", "uint16", unit="Hz", conversion={"factor": 0.25}),
+        )
+        methods = [block.words[0].text for block in a2l_blocks(content, "COMPU_METHOD")]
+        assert methods == ["CM_LIN_HZ", "CM_LIN_RPM"]
+
     def test_unit_symbols_are_transliterated(self, tree: Path) -> None:
         content = a2l(tree, declare("local", "X", "uint8", unit="%", conversion={"factor": 0.5}))
         assert "CM_LIN_PCT" in content
@@ -471,6 +535,25 @@ class TestCompuMethods:
         assert '      0 "OFF"\n      1 "ON"' in content
         assert "COMPU_TAB_REF VTAB_Mode_t" in content
         assert "UBYTE CM_Mode_t 0 0 0 1" in content
+
+    def test_the_verbal_tables_come_in_the_order_of_their_names(self, tree: Path) -> None:
+        """By their generated names, whichever record asks for one first: ``Alpha``, first by
+        name, is converted by the enum whose table's name comes last."""
+        content = a2l(
+            tree,
+            declare(
+                "local",
+                "Alpha",
+                conversion={"kind": "enum", "name": "Zulu_t", "enumerators": {"Z_OFF": 0}},
+            ),
+            declare(
+                "local",
+                "Bravo",
+                conversion={"kind": "enum", "name": "Alpha_t", "enumerators": {"A_OFF": 0}},
+            ),
+        )
+        tables = [block.words[0].text for block in a2l_blocks(content, "COMPU_VTAB")]
+        assert tables == ["VTAB_Alpha_t", "VTAB_Zulu_t"]
 
 
 class TestHelpers:
@@ -1655,3 +1738,28 @@ class TestOneOrderForRecordsAndGroups:
         group = content[content.index("/begin GROUP") :]
         listed = re.findall(r"(SA\[\d+\]\.v)", group)
         assert listed == [f"SA[{i}].v" for i in range(12)]
+
+    def test_a_group_names_the_members_of_its_structured_variables_by_their_paths(
+        self, tree: Path
+    ) -> None:
+        """A component's group names them by path, as the records come: six variables of one
+        structure in one component, so that no other order of their members is likely to be
+        that one by chance."""
+        names = ["Sf", "Sa", "Se", "Sb", "Sd", "Sc"]
+        files = {
+            "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+            "a.ddd.json": component(
+                "A",
+                *(declare("local", name, typename="S_t") for name in names),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        rendered = render_files(dictionary, tree / "gen")
+        content = next(file.content for file in rendered if file.path.name == "Device.a2l")
+        (group,) = a2l_blocks(content, "GROUP")
+        (listed,) = group.blocks
+        assert listed.keyword == "REF_MEASUREMENT"
+        assert [word.text for word in listed.words] == [f"{name}.v" for name in sorted(names)]

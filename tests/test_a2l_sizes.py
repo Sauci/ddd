@@ -294,3 +294,21 @@ class TestAMemberWithTooManyDimensions:
         assert checks(bag) == ["a2l-unrepresentable"]
         assert "w.ddd.json#component.interface[0].definition" in messages(bag)
         assert "'V' has 4 dimensions" in messages(bag)
+
+    def test_three_dimensions_are_the_most_a_member_or_a_declaration_carries_clean(
+        self, tree: Path
+    ) -> None:
+        """``MATRIX_DIM`` has three places: a member of three dimensions and a declaration of
+        three say nothing, the fourth is what is named."""
+        files = self.files()
+        files["t.ddd.json"] = types(
+            struct_type(
+                "Slot_t", value_member("tensor", "uint8", dimensions=[2, 2, 2]), value_member("raw")
+            )
+        )
+        files["w.ddd.json"] = component(
+            "W",
+            declare("local", "A", typename="Slot_t"),
+            declare("local", "V", dimensions=[2, 2, 2]),
+        )
+        assert checks(run_analysis(tree, files)[1]) == []

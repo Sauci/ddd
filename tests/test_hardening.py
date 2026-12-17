@@ -1211,6 +1211,39 @@ class TestInputTheToolMustSurvive:
         )
         assert [(found.check, found.message) for found in bag] == [("schema", refused)]
 
+    @pytest.mark.parametrize(
+        ("condition", "refused"),
+        [
+            (
+                "(<1)",
+                "a preprocessor refuses this condition: '(' has no operand after it "
+                '(got: "(<1)")',
+            ),
+            (
+                '("a")',
+                "a preprocessor refuses this condition: '\"a\"' is not valid in an '#if' "
+                'expression (got: "(\\"a\\")")',
+            ),
+            ("(1)", None),
+        ],
+    )
+    def test_a_condition_with_one_token_before_a_quote_or_an_angle_is_read_as_an_expression(
+        self, tree: Path, condition: str, refused: str | None
+    ) -> None:
+        """A header name is read only after ``(`` and a word that takes one, so the lone ``(``
+        of a condition that opens with it is no such word: what follows is read as a token,
+        and refused as one."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", condition=condition)),
+            },
+        )
+        assert [(found.check, found.message) for found in bag] == (
+            [] if refused is None else [("schema", refused)]
+        )
+
     def test_a_blank_condition_is_still_no_condition(self, tree: Path) -> None:
         dictionary, _ = run_analysis(
             tree,

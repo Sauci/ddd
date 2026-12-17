@@ -259,6 +259,43 @@ class TestTheChecks:
         assert checks(bag) == ["section-alignment"]
         assert "needs an alignment of 8" in messages(bag)
 
+    @pytest.mark.parametrize(
+        ("datatypes", "needed"),
+        [
+            (("uint8", "sint8"), None),
+            (("boolean",), None),
+            (("uint8", "uint16"), 2),
+            (("sint8", "uint32", "uint8"), 4),
+        ],
+    )
+    def test_a_structure_of_bytes_needs_no_more_than_a_section_of_one_guarantees(
+        self, tree: Path, datatypes: tuple[str, ...], needed: int | None
+    ) -> None:
+        """A structure needs the strictest of its members and never less than a byte, so one
+        made of single bytes fits where nothing is guaranteed beyond one, and one with a wider
+        member is told what it needs of the section."""
+        members = [
+            value_member(f"m{number}", datatype) for number, datatype in enumerate(datatypes)
+        ]
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "sections.ddd.json": sections(section(".packed", "read-write", 1)),
+                "types.ddd.json": types(struct_type("Bytes_t", *members)),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", typename="Bytes_t", section=".packed")
+                ),
+            },
+        )
+        if needed is None:
+            assert checks(bag) == [], messages(bag)
+        else:
+            assert checks(bag) == ["section-alignment"], messages(bag)
+            assert f"needs an alignment of {needed}, but '.packed' guarantees 1" in messages(bag)
+
     def test_a_malformed_sections_file_is_reported_against_its_keys(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,

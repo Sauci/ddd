@@ -853,6 +853,50 @@ class TestTooManyLeaves:
         assert dictionary is not None
         assert len(dictionary.leaves) == 81920
 
+    @pytest.mark.parametrize("elements", [100000, 100001])
+    def test_an_array_of_one_leaf_structures_is_refused_past_a_hundred_thousand_elements(
+        self, tree: Path, elements: int
+    ) -> None:
+        """The last array that is taken whole and the first that is refused, in the sentence
+        a reader gets at the array's dimensions."""
+        _, bag = run_analysis(
+            tree, self.files(struct_type("One_t"), typename="One_t", dimensions=[elements])
+        )
+        if elements <= 100000:
+            assert checks(bag) == [], messages(bag)
+        else:
+            assert checks(bag) == ["schema"], messages(bag)
+            assert (
+                f"'V' would contribute {elements} leaves; DDD carries at most 100000"
+                in first(bag).render()
+            )
+
+    @pytest.mark.parametrize("further", [0, 1])
+    def test_a_structure_of_a_hundred_thousand_leaves_is_taken_and_one_more_is_refused(
+        self, tree: Path, further: int
+    ) -> None:
+        """A hundred rows of a thousand values, and then as many further values as asked."""
+        row = struct_type("Row_t", *(value_member(f"m{index}") for index in range(1000)))
+        wide = struct_type(
+            "Wide_t",
+            nest("rows", "Row_t") | {"dimensions": [100]},
+            *(value_member(f"x{index}") for index in range(further)),
+        )
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json"),
+                "types.ddd.json": types(row, wide),
+            },
+        )
+        if further:
+            assert checks(bag) == ["schema"], messages(bag)
+            assert "structure 'Wide_t' has 100001 leaves; DDD carries at most 100000" in (
+                messages(bag)
+            )
+        else:
+            assert checks(bag) == [], messages(bag)
+
     def test_a_structure_with_no_leaves_of_its_own_is_still_capped_by_its_elements(
         self, tree: Path
     ) -> None:

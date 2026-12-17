@@ -210,6 +210,25 @@ class TestModelEdges:
         assert format_number(True) == "1"
         assert format_number(False) == "0"
 
+    @pytest.mark.parametrize(
+        ("value", "spelled"),
+        [
+            (9999999999999998.0, "9999999999999998"),
+            (-9999999999999998.0, "-9999999999999998"),
+            (1e16, "1e+16"),
+            (-1e16, "-1e+16"),
+            (2.0, "2"),
+            (2.5, "2.5"),
+            (-0.0, "0"),
+        ],
+    )
+    def test_a_whole_float_is_spelled_as_a_whole_number_below_1e16(
+        self, value: float, spelled: str
+    ) -> None:
+        """A whole float is spelled without its ``.0`` up to the last one below ten to the
+        sixteenth; from there on it is spelled as python spells it."""
+        assert format_number(value) == spelled
+
     def test_a_scalar_inside_a_nested_init_is_rejected(self, tree: Path) -> None:
         """A scalar only fills the whole init from the top; nested, it describes no shape."""
         assert check_shape((1, (2, 3)), (2, 2)) is not None

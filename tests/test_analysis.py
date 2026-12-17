@@ -832,6 +832,15 @@ class TestValueChecks:
             "wrong this way, the others: 301, 302, 303" in messages(bag)
         ), messages(bag)
 
+    def test_the_folded_finding_names_three_of_the_others_and_no_more(self, tree: Path) -> None:
+        bag = self._table(tree, "uint8", [300, 301, 302, 303, 304])
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value 300 does not fit into uint8 (0 .. 255); 5 of the 5 init values are "
+            "wrong this way, the others: 301, 302, 303" in messages(bag)
+        ), messages(bag)
+        assert "304" not in messages(bag), messages(bag)
+
     def test_one_offending_value_still_reads_as_one(self, tree: Path) -> None:
         bag = self._table(tree, "uint8", [1, 300, 3])
         assert checks(bag) == ["init-invalid"]
@@ -1602,6 +1611,14 @@ class TestTheInitOfAnAxisRises:
         assert "the points of axis 'Ax' do not rise strictly: the init 0 fills all 4 of them" in (
             messages(bag)
         )
+
+    def test_a_scalar_filling_two_points_is_refused_and_one_point_is_kept(self, tree: Path) -> None:
+        """Two points are the least that can fail to rise, so the same init is refused over two
+        and kept over one."""
+        refused = self.axis(tree, 5, size=2)
+        assert checks(refused) == ["init-invalid"]
+        assert "do not rise strictly: the init 5 fills all 2 of them" in messages(refused)
+        assert checks(self.axis(tree, 5, size=1)) == []
 
     def test_the_size_a_constant_names_is_counted(self, tree: Path) -> None:
         bag = self.axis(tree, 7, size="POINTS")
@@ -2465,6 +2482,53 @@ class TestEnums:
         )
         assert checks(bag) == ["init-invalid"]
         assert "do not fit into sint32" in messages(bag)
+        assert "c 'int'" not in messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "value"),
+        [
+            ("sint64", -(2**63)),
+            ("sint64", 2**63 - 1),
+            ("uint32", 2**32 - 1),
+            ("uint64", 2**64 - 1),
+        ],
+    )
+    def test_an_enumerator_at_an_end_of_its_datatype_is_held_to_the_c_int_alone(
+        self, tree: Path, datatype: str, value: int
+    ) -> None:
+        """The datatype holds it, so the one finding is that a c ``int`` does not."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype=datatype, conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert "do not fit into a c 'int'" in messages(bag)
+        assert datatype not in messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "value", "fits"),
+        [
+            ("uint32", 2**32, "uint32"),
+            ("sint32", -(2**31) - 1, "sint32"),
+            ("sint32", 2**31, "sint32"),
+            ("uint8", 256, "uint8"),
+        ],
+    )
+    def test_an_enumerator_one_past_its_datatype_is_held_to_the_datatype_alone(
+        self, tree: Path, datatype: str, value: int, fits: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype=datatype, conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert f"do not fit into {fits}" in messages(bag)
         assert "c 'int'" not in messages(bag)
 
 
@@ -3936,6 +4000,20 @@ class TestStringInit:
         _, found, text = self.one(tree, self.string_object(init="V1\t2é"))
         assert found == ["init-invalid"]
         assert "U+0009, U+00E9" in text
+
+    def test_the_space_and_the_tilde_are_the_ends_of_the_printable_range(self, tree: Path) -> None:
+        dictionary, found, _ = self.one(tree, self.string_object(init=" ~"))
+        assert found == []
+        assert dictionary is not None
+        assert dictionary.by_name["Label"].init == " ~"
+
+    @pytest.mark.parametrize(("character", "spelled"), [("\x1f", "U+001F"), ("\x7f", "U+007F")])
+    def test_the_characters_beside_the_printable_range_are_refused(
+        self, tree: Path, character: str, spelled: str
+    ) -> None:
+        _, found, text = self.one(tree, self.string_object(init=f"a{character}"))
+        assert found == ["init-invalid"]
+        assert f"the init of 'Label' contains {spelled}, which is not printable ASCII" in text
 
     def test_a_string_init_on_a_number_is_refused(self, tree: Path) -> None:
         _, found, text = self.one(

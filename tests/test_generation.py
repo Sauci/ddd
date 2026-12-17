@@ -128,9 +128,7 @@ class TestGlobalDefinitionFile:
         self, tree: Path
     ) -> None:
         """In c the first dimension of ``T[2][3]`` counts its rows and the last the elements of
-        each row. Neither array here is square, so that the one dimension read for the other
-        writes too many rows into one array, and too few into the other, where c starts the
-        row left out at zero."""
+        each row. Neither array here is square."""
         files = generate(
             tree,
             simple(

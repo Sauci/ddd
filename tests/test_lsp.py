@@ -39,6 +39,7 @@ from conftest import (
     build_record,
     built_of,
     checks,
+    child_environment,
     component,
     declare,
     directory_link,
@@ -13554,15 +13555,13 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
         import subprocess
 
         frames = framed(self.hello(tmp_path), *END).getvalue()
-        sources = Path(server_module.__file__).parents[2]
-        path = os.pathsep.join(filter(None, [str(sources), os.environ.get("PYTHONPATH")]))
         with subprocess.Popen(
             [sys.executable, "-m", "ddd", "lsp"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=tmp_path,
-            env={**os.environ, "PYTHONPATH": path},
+            env=child_environment(),
         ) as process:
             assert process.stdin is not None
             assert process.stdout is not None

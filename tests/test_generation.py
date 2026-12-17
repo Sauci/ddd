@@ -2442,18 +2442,21 @@ _CONDITION = "defined(DDD_WITH_THE_OPTIONAL)"
 """What every conditional object of :class:`TestTheExampleTemplatesCompile` is declared under."""
 
 _CONDITIONAL = ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")
-"""The names declared under :data:`_CONDITION`. Component A has ``CalMeasurement``,
-``CalParameter`` and ``CalOutput``; component B reads ``CalOutput`` as an input and has the
-local ``CalLocal``."""
+"""The names declared under :data:`_CONDITION`. Component A has ``CalMeasurement``, a
+measurement, ``CalParameter``, a calibration object, and ``CalOutput``, an output. The c file
+loops over measurements and over calibration objects apart, each loop with a guard of its own,
+which is why A holds both. Component B reads ``CalOutput`` as an input and has the local
+``CalLocal``."""
 
 
 def _the_example_project() -> dict[str, Any]:
     """One project of two components, written to be rendered by the example templates.
 
     It holds the conditional objects of :data:`_CONDITIONAL`, an axis, a curve, a map, an enum, a
-    structure with a described member, and a parameter placed in a section. It holds no object
-    with a linear conversion, no constant, no boolean, no external type and no description of a
-    component, so none of what the templates write for those is in what it renders.
+    structure with a description of its own and a described member, and a parameter placed in a
+    section. It holds no object with a linear conversion, no constant, no boolean, no external
+    type and no description of a component, so none of what the templates write for those is in
+    what it renders.
     """
     return {
         "project.ddd.json": project(
@@ -2579,11 +2582,14 @@ class TestTheExampleTemplatesCompile:
         self, tree: Path, header: str, declared: tuple[str, ...]
     ) -> None:
         """The control: the unit of the tests above, which compiles with the condition false,
-        is refused with it true, once for each name the header declares. A unit that failed for
-        another cause would fail the first state as well."""
+        is refused with it true, once for each name the header declares. A unit that fails for a
+        reason that has nothing to do with the guards fails the first state too; a fault inside a
+        guard can leave the first state compiling, and then the tests that compile with the
+        condition set are what catch it."""
         directory = self.written(tree)
         unit = f'#include "{header}"\n' + self.elsewhere()
-        assert compiled(directory, unit).returncode == 0
+        false = compiled(directory, unit)
+        assert false.returncode == 0, false.stderr
         done = compiled(directory, "#define DDD_WITH_THE_OPTIONAL 1\n" + unit)
         assert done.returncode != 0
         assert all(name in done.stderr for name in declared), done.stderr

@@ -2280,15 +2280,15 @@ ones."""
 
 
 class TestEveryKeywordOfCIsRefusedAsAName:
-    """A name of a keyword of C11 or of C23 is refused, and the finding names it.
+    """A keyword of C11 or of C23 may not be used as a name: the finding says which word.
 
     The words are those of the two standards, written out here: they are what the table in
     :mod:`ddd.models.reserved` has to hold, not something read back from it. Each is tried
-    twice. A variable meets every rule of C11 7.1.3, so the 14 words that begin with an
-    underscore and a capital are refused there whatever the table holds. The name of an external
-    type meets the table and no other rule, its header declaring it: there each word's entry in
-    the table is the only thing that refuses it. The last test holds what neither can see, a
-    word in the table that neither standard has.
+    twice. A name that starts with an underscore and an upper-case letter is reserved for any
+    use, which is why a variable is refused the 14 words spelled so whatever the table holds.
+    The name of an external type meets the table and no such rule, its header declaring it: there
+    each word's entry in the table is the only thing that refuses it. The last test holds what
+    neither can see, a word in the table that neither standard has.
     """
 
     WORDS = sorted({*C11_KEYWORDS, *C23_KEYWORDS})

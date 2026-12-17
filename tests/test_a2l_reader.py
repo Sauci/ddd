@@ -1,0 +1,435 @@
+"""The reader that every a2l of the suite goes through, ``tests/a2l_reader.py``, held to the texts
+it has to answer.
+
+A rule that finds a fault in a sound file stops the whole suite, and one that finds none anywhere
+holds nothing. So each rule has the smallest text that breaks it, which it answers with one
+sentence and the others with none, and one text that holds what a file may hold breaks none.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from a2l_reader import a2l_blocks, a2l_lines, faults, read_a2l
+
+SOUND = r"""/* Device.a2l: a comment may say /begin GROUP, and hold one " */
+ASAP2_VERSION 1 61 // and so may this one: /end PROJECT "
+
+/begin PROJECT Device "a \"quoted\" word, a \\ and /end PROJECT"
+  /begin HEADER "of // and /*"
+    PROJECT_NO Device
+  /end HEADER
+
+  /begin MODULE Device ""
+/begin A2ML
+  block "IF_DATA" taggedunion if_data { "XCP" struct { uint; }; };
+/end A2ML
+/begin COMPU_METHOD CM_Theirs "" RAT_FUNC "%8.3" "V" COEFFS 0 1 0 0 0 1 /end COMPU_METHOD
+/begin MEASUREMENT Theirs "" UWORD CM_Elsewhere 0 0 0 1 MATRIX_DIM 2 /end MEASUREMENT
+EPK "1.0"
+
+    /begin MOD_COMMON ""
+      BYTE_ORDER MSB_LAST
+    /end MOD_COMMON
+
+    /begin RECORD_LAYOUT RL
+      FNC_VALUES 1 UWORD ROW_DIR DIRECT
+    /end RECORD_LAYOUT
+
+    /begin COMPU_VTAB Mode "" TAB_VERB 1
+      0 "OFF"
+    /end COMPU_VTAB
+
+    /begin COMPU_METHOD Mode ""
+      TAB_VERB "%8.0" ""
+      COMPU_TAB_REF Mode
+    /end COMPU_METHOD
+
+    /begin MEASUREMENT Speed "" UWORD CM_Theirs 0 0 0 1
+      ECU_ADDRESS 0x00000000
+      MATRIX_DIM 4 1 1
+      /begin IF_DATA XCP
+        MATRIX_DIM 1
+        /begin AXIS_DESCR COM_AXIS Nowhere NoMethod
+        /end AXIS_DESCR
+      /end IF_DATA
+    /end MEASUREMENT
+
+    /begin MEASUREMENT Cells[1].raw "" UWORD NO_COMPU_METHOD 0 0 0 1
+    /end MEASUREMENT
+
+    /begin AXIS_PTS Ax ""
+      0x00000000 Speed RL 0 Mode 2 0 1
+    /end AXIS_PTS
+
+    /begin AXIS_PTS Ay ""
+      0x00000000 NO_INPUT_QUANTITY RL 0 NO_COMPU_METHOD 2 0 1
+    /end AXIS_PTS
+
+    /begin CHARACTERISTIC Table ""
+      MAP 0x00000000 RL 0 NO_COMPU_METHOD 0 1
+      /begin AXIS_DESCR
+        COM_AXIS Speed Mode 2 0 1
+        AXIS_PTS_REF Ax
+      /end AXIS_DESCR
+      /begin AXIS_DESCR
+        COM_AXIS NO_INPUT_QUANTITY NO_COMPU_METHOD 2 0 1
+        AXIS_PTS_REF Ay
+      /end AXIS_DESCR
+    /end CHARACTERISTIC
+
+    /begin GROUP Speed ""
+      ROOT
+      /begin REF_MEASUREMENT
+        Speed Cells[1].raw
+      /end REF_MEASUREMENT
+      /begin REF_CHARACTERISTIC
+        Ax Ay Table
+      /end REF_CHARACTERISTIC
+    /end GROUP
+
+  /end MODULE
+
+/end PROJECT
+"""
+"""An a2l holding what the reader passes over or lets pass: comments of both kinds and a string's
+escapes, each with a keyword in it; a fragment before the ``MOD_COMMON``, whose measurement names a
+conversion of no file and whose own conversion a measurement of ddd's takes; an ``IF_DATA`` that two
+rules would refuse; the two words that stand for no name; one name in three spaces."""
+
+
+def module(*lines: str) -> str:
+    """The smallest a2l with ``lines`` in its module, the first of them on line 3."""
+    return "\n".join(
+        ['/begin PROJECT P ""', '/begin MODULE P ""', *lines, "/end MODULE /end PROJECT"]
+    )
+
+
+LAYOUT = "/begin RECORD_LAYOUT RL /end RECORD_LAYOUT"
+
+
+def measurement(name: str = "X", conversion: str = "NO_COMPU_METHOD", *more: str) -> str:
+    return (
+        f'/begin MEASUREMENT {name} "" UWORD {conversion} 0 0 0 1 {" ".join(more)} /end MEASUREMENT'
+    )
+
+
+def parameter(name: str = "P", *, layout: str = "RL", conversion: str = "NO_COMPU_METHOD") -> str:
+    return (
+        f'/begin CHARACTERISTIC {name} "" VALUE 0x0 {layout} 0 {conversion} 0 1 /end CHARACTERISTIC'
+    )
+
+
+def axis(
+    name: str = "Ax", given: str = "NO_INPUT_QUANTITY", layout: str = "RL", conversion: str = ""
+) -> str:
+    conversion = conversion or "NO_COMPU_METHOD"
+    return f'/begin AXIS_PTS {name} "" 0x0 {given} {layout} 0 {conversion} 2 0 1 /end AXIS_PTS'
+
+
+def curve(
+    given: str = "NO_INPUT_QUANTITY", conversion: str = "NO_COMPU_METHOD", over: str = "Ax"
+) -> str:
+    descr = (
+        f"/begin AXIS_DESCR COM_AXIS {given} {conversion} 2 0 1 AXIS_PTS_REF {over} /end AXIS_DESCR"
+    )
+    return (
+        f'/begin CHARACTERISTIC C "" CURVE 0x0 RL 0 NO_COMPU_METHOD 0 1 {descr} /end CHARACTERISTIC'
+    )
+
+
+def group(measured: str = "", adjusted: str = "") -> str:
+    lists = f"/begin REF_MEASUREMENT {measured} /end REF_MEASUREMENT" if measured else ""
+    if adjusted:
+        lists += f" /begin REF_CHARACTERISTIC {adjusted} /end REF_CHARACTERISTIC"
+    return f'/begin GROUP G "" ROOT {lists} /end GROUP'
+
+
+class TestASoundFile:
+    def test_has_no_fault(self) -> None:
+        assert faults(SOUND) == []
+
+    def test_has_none_behind_the_mark_that_says_how_it_is_encoded(self) -> None:
+        assert faults("\N{BYTE ORDER MARK}" + SOUND) == []
+
+    def test_reads_its_strings_back_as_they_were_before_they_were_escaped(self) -> None:
+        (project,) = a2l_blocks(SOUND, "PROJECT")
+        assert project.strings == ['a "quoted" word, a \\ and /end PROJECT']
+        assert [block.name for block in a2l_blocks(SOUND, "MEASUREMENT")] == [
+            "Theirs",
+            "Speed",
+            "Cells[1].raw",
+        ]
+
+    def test_has_its_lines_compared_whole(self) -> None:
+        assert "PROJECT_NO Device" in a2l_lines(SOUND)
+        assert "PROJECT_NO Dev" not in a2l_lines(SOUND)
+
+
+class TestEachFaultIsOneSentence:
+    """The smallest text with the fault, and the one sentence it is answered with."""
+
+    @pytest.mark.parametrize(
+        ("text", "said"),
+        [
+            pytest.param(
+                module('/begin GROUP A ""', "/end MEASUREMENT"),
+                "line 4: /end MEASUREMENT closes the GROUP opened at line 3",
+                id="closed-by-another-keyword",
+            ),
+            pytest.param('/begin PROJECT P ""', "line 1: PROJECT is never closed", id="left-open"),
+            pytest.param(
+                '/begin PROJECT P "',
+                "line 1: a string opened in PROJECT is never closed",
+                id="a-string-left-open",
+            ),
+            pytest.param(
+                "/* P.a2l",
+                "line 1: a comment opened in the file is never closed",
+                id="a-comment-left-open",
+            ),
+            pytest.param(
+                module() + "\nEPK",
+                "line 4: the file goes on after the end of PROJECT",
+                id="a-word-after-the-end",
+            ),
+            pytest.param(
+                module() + "\n/end PROJECT",
+                "line 4: the file goes on after the end of PROJECT",
+                id="an-end-after-the-end",
+            ),
+            pytest.param(
+                "ASAP2_VERSION 1 61",
+                "line 1: the file holds no PROJECT with a MODULE in it",
+                id="no-project",
+            ),
+        ],
+    )
+    def test_of_the_blocks(self, text: str, said: str) -> None:
+        assert faults(text) == [said]
+
+    @pytest.mark.parametrize(
+        ("lines", "said"),
+        [
+            pytest.param(
+                [LAYOUT, measurement(), parameter("X")],
+                "line 5: CHARACTERISTIC X has the name of the MEASUREMENT at line 4",
+                id="a-measurement-and-a-characteristic",
+            ),
+            pytest.param(
+                [LAYOUT, axis("X"), measurement()],
+                "line 5: MEASUREMENT X has the name of the AXIS_PTS at line 4",
+                id="an-axis-and-a-measurement",
+            ),
+            pytest.param(
+                [measurement(), measurement()],
+                "line 4: MEASUREMENT X has the name of the MEASUREMENT at line 3",
+                id="two-measurements",
+            ),
+            pytest.param(
+                ['/begin COMPU_METHOD CM "" IDENTICAL "%8.0" "" /end COMPU_METHOD'] * 2,
+                "line 4: COMPU_METHOD CM has the name of the COMPU_METHOD at line 3",
+                id="two-conversions",
+            ),
+            pytest.param(
+                ['/begin COMPU_VTAB V "" TAB_VERB 1 0 "OFF" /end COMPU_VTAB'] * 2,
+                "line 4: COMPU_VTAB V has the name of the COMPU_VTAB at line 3",
+                id="two-tables",
+            ),
+            pytest.param(
+                [LAYOUT, LAYOUT],
+                "line 4: RECORD_LAYOUT RL has the name of the RECORD_LAYOUT at line 3",
+                id="two-layouts",
+            ),
+            pytest.param(
+                [group(), group()],
+                "line 4: GROUP G has the name of the GROUP at line 3",
+                id="two-groups",
+            ),
+            pytest.param(
+                [measurement(), LAYOUT, measurement(), '/begin MOD_COMMON "" /end MOD_COMMON'],
+                "line 5: MEASUREMENT X has the name of the MEASUREMENT at line 3",
+                id="a-fragment-and-ddd",
+            ),
+        ],
+    )
+    def test_of_the_names(self, lines: list[str], said: str) -> None:
+        assert faults(module(*lines)) == [said]
+
+    @pytest.mark.parametrize(
+        ("lines", "said"),
+        [
+            pytest.param(
+                [measurement(conversion="CM")],
+                "line 3: MEASUREMENT X names 'CM' as its conversion, and no COMPU_METHOD has "
+                "that name",
+                id="a-conversion",
+            ),
+            pytest.param(
+                [measurement(conversion="NO_INPUT_QUANTITY")],
+                "line 3: MEASUREMENT X names 'NO_INPUT_QUANTITY' as its conversion, and no "
+                "COMPU_METHOD has that name",
+                id="no-input-for-a-conversion",
+            ),
+            pytest.param(
+                [LAYOUT, parameter(conversion="CM")],
+                "line 4: CHARACTERISTIC P names 'CM' as its conversion, and no COMPU_METHOD has "
+                "that name",
+                id="the-conversion-of-a-characteristic",
+            ),
+            pytest.param(
+                [LAYOUT, axis(conversion="CM")],
+                "line 4: AXIS_PTS Ax names 'CM' as its conversion, and no COMPU_METHOD has that "
+                "name",
+                id="the-conversion-of-an-axis",
+            ),
+            pytest.param(
+                [parameter(layout="Nowhere")],
+                "line 3: CHARACTERISTIC P names 'Nowhere' as its record layout, and no "
+                "RECORD_LAYOUT has that name",
+                id="a-record-layout",
+            ),
+            pytest.param(
+                [axis(layout="Nowhere")],
+                "line 3: AXIS_PTS Ax names 'Nowhere' as its record layout, and no RECORD_LAYOUT "
+                "has that name",
+                id="the-record-layout-of-an-axis",
+            ),
+            pytest.param(
+                [LAYOUT, axis(given="Speed")],
+                "line 4: AXIS_PTS Ax names 'Speed' as its input, and no MEASUREMENT has that name",
+                id="an-input",
+            ),
+            pytest.param(
+                [LAYOUT, parameter("Speed"), axis(given="Speed")],
+                "line 5: AXIS_PTS Ax names 'Speed' as its input, and no MEASUREMENT has that name",
+                id="a-characteristic-for-an-input",
+            ),
+            pytest.param(
+                [LAYOUT, axis(given="NO_COMPU_METHOD")],
+                "line 4: AXIS_PTS Ax names 'NO_COMPU_METHOD' as its input, and no MEASUREMENT has "
+                "that name",
+                id="no-conversion-for-an-input",
+            ),
+            pytest.param(
+                [LAYOUT, axis(), curve(given="Speed")],
+                "line 5: CHARACTERISTIC C names 'Speed' as its input, and no MEASUREMENT has that "
+                "name",
+                id="the-input-of-an-axis-description",
+            ),
+            pytest.param(
+                [LAYOUT, axis(), curve(conversion="CM")],
+                "line 5: CHARACTERISTIC C names 'CM' as its conversion, and no COMPU_METHOD has "
+                "that name",
+                id="the-conversion-of-an-axis-description",
+            ),
+            pytest.param(
+                [LAYOUT, measurement("Ax"), curve()],
+                "line 5: CHARACTERISTIC C names 'Ax' as its axis, and no AXIS_PTS has that name",
+                id="an-axis",
+            ),
+            pytest.param(
+                ['/begin COMPU_METHOD CM "" TAB_VERB "%8.0" "" COMPU_TAB_REF V /end COMPU_METHOD'],
+                "line 3: COMPU_METHOD CM names 'V' as its table, and no COMPU_VTAB has that name",
+                id="a-table",
+            ),
+            pytest.param(
+                [LAYOUT, parameter(), group(measured="P")],
+                "line 5: GROUP G names 'P' as one of its measurements, and no MEASUREMENT has "
+                "that name",
+                id="a-parameter-among-the-measurements",
+            ),
+            pytest.param(
+                [measurement(), group(adjusted="X")],
+                "line 4: GROUP G names 'X' as one of its parameters, and no CHARACTERISTIC or "
+                "AXIS_PTS has that name",
+                id="a-measurement-among-the-parameters",
+            ),
+            pytest.param(
+                ['/begin MEASUREMENT X "" UWORD /end MEASUREMENT'],
+                "line 3: MEASUREMENT X names '' as its conversion, and no COMPU_METHOD has that "
+                "name",
+                id="a-record-cut-short",
+            ),
+        ],
+    )
+    def test_of_the_references(self, lines: list[str], said: str) -> None:
+        assert faults(module(*lines)) == [said]
+
+    @pytest.mark.parametrize(
+        ("dimensions", "said"),
+        [
+            pytest.param("4 1 1 1", "4 numbers", id="four"),
+            pytest.param("4 1", "2 numbers", id="two"),
+        ],
+    )
+    def test_of_the_counts(self, dimensions: str, said: str) -> None:
+        text = module(measurement("X", "NO_COMPU_METHOD", "MATRIX_DIM", dimensions))
+        assert faults(text) == [f"line 3: the MATRIX_DIM of MEASUREMENT X has {said}, not 3"]
+
+
+class TestAFileAnotherProcessWrote:
+    def test_is_read_as_its_text(self, tmp_path: Path) -> None:
+        path = tmp_path / "Device.a2l"
+        path.write_text("\N{BYTE ORDER MARK}" + SOUND, encoding="utf-8")
+        assert read_a2l(path) == "\N{BYTE ORDER MARK}" + SOUND
+
+    def test_with_a_fault_fails_the_test_naming_the_file(self, tmp_path: Path) -> None:
+        path = tmp_path / "Device.a2l"
+        path.write_text(module(measurement(conversion="CM")), encoding="utf-8")
+        with pytest.raises(AssertionError) as failed:
+            read_a2l(path)
+        assert str(failed.value).splitlines()[:2] == [
+            "Device.a2l:",
+            "line 3: MEASUREMENT X names 'CM' as its conversion, and no COMPU_METHOD has that name",
+        ]
+
+
+INNER = """
+from conftest import DEMO
+from ddd.cli import EXIT_OK, main
+
+
+def test_one_that_writes_a_conversion_no_file_defines(monkeypatch, tmp_path):
+    monkeypatch.setattr("ddd.backends.a2l.model.NO_COMPU_METHOD", "CM_Nowhere")
+    assert main(["generate", "a2l", str(DEMO), "-o", str(tmp_path)]) == EXIT_OK
+
+
+def test_one_after_it_that_writes_a_sound_file(tmp_path):
+    assert main(["generate", "a2l", str(DEMO), "-o", str(tmp_path)]) == EXIT_OK
+"""
+"""Two tests of a pytest of their own: the first breaks the a2l that a run of ``ddd`` writes, and
+the run is asked to succeed all the same, which it does."""
+
+
+class TestEveryA2lMadeInTheProcessOfATest:
+    def test_is_read_and_its_fault_ends_the_test_that_made_it_in_an_error(
+        self, tmp_path: Path
+    ) -> None:
+        """Run in a pytest of its own with this suite's ``conftest`` as a plugin: what is held is
+        the order of what pytest does, which no test can see from inside its own run."""
+        tests = Path(__file__).resolve().parent
+        (tmp_path / "test_inner.py").write_text(INNER, encoding="utf-8")
+        source = tests.parent / "src"
+        finished = subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider", "-rE"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(source), str(tests)])},
+        )
+        printed = finished.stdout
+        assert finished.returncode == 1, printed + finished.stderr
+        *_, summary = printed.splitlines()
+        assert summary.strip("= ").startswith("2 passed, 1 error in "), printed
+        assert "ERROR test_inner.py::test_one_that_writes_a_conversion_no_file_defines" in printed
+        assert (
+            "DemoDevice.a2l, line " in printed
+            and "names 'CM_Nowhere' as its conversion, and no COMPU_METHOD has that name" in printed
+        ), printed

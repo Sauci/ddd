@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 
+from a2l_reader import faults
 from ddd.analysis import analyze
 from ddd.backends import (
     A2lBackend,
@@ -605,6 +606,55 @@ def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     has set: under it a run prints the traceback of a plugin's failure, which a test that reads
     stderr asks for itself."""
     monkeypatch.delenv("DDD_TRACEBACK", raising=False)
+
+
+_UNSOUND: Final[list[str]] = []
+"""What the reader of ``tests/a2l_reader.py`` found wrong in the a2l files made in this process
+since a test last ended."""
+
+
+def pytest_configure() -> None:
+    """Set up what holds for the whole session, before a test is collected: a job a function."""
+    _read_every_a2l()
+
+
+def _read_every_a2l() -> None:
+    """Have every a2l that this process makes read as it is made.
+
+    Whether a test renders one itself or runs ``ddd generate`` through ``ddd.cli.main``, the file
+    comes out of :meth:`A2lBackend.generate`. What is wrong with it is kept for the end of the test
+    rather than raised inside the run: ``main`` answers what a run raises with a message and an
+    exit status, which the test may be asking for. A file that another process writes is read
+    where a test opens it, with ``a2l_reader.read_a2l``.
+    """
+    generate = A2lBackend.generate
+
+    @functools.wraps(generate)
+    def reading(
+        backend: A2lBackend, dictionary: DataDictionary, output_dir: Path
+    ) -> list[GeneratedFile]:
+        made = generate(backend, dictionary, output_dir)
+        for file in made:
+            _UNSOUND.extend(f"{file.path.name}, {fault}" for fault in faults(file.content))
+        return made
+
+    A2lBackend.generate = reading
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown() -> Iterator[None]:
+    """A test that made an a2l with a fault in it ends in an error naming the file and the fault.
+
+    The faults are weighed once the test's fixtures are torn down, so that a file that a fixture
+    of any scope makes is weighed with the first test that ends after it. The error stands beside
+    the test's own outcome and hides nothing of it.
+    """
+    try:
+        return (yield)
+    finally:
+        unsound = list(_UNSOUND)
+        _UNSOUND.clear()
+        assert not unsound, "\n".join(["an a2l of this test has a fault:", *unsound])
 
 
 TEMPLATES = EXAMPLES / "templates"

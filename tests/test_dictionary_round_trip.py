@@ -55,7 +55,6 @@ identifier, while its member ``k``, over two, leaves them out of the a2l: the pr
 release note's entry."""
 
 
-IDENTITY: dict[str, Any] = {"kind": "identity"}
 BYTE: dict[str, Any] = {"min": 0, "max": 255}
 
 STATING_THE_LEAST: dict[str, Any] = {
@@ -70,7 +69,7 @@ STATING_THE_LEAST: dict[str, Any] = {
             "name": "Speed",
             "kind": "measurement",
             "datatype": "uint8",
-            "conversion": IDENTITY,
+            "conversion": {"kind": "linear"},
             "limits": BYTE,
         }
     ],
@@ -91,7 +90,7 @@ STATING_THE_LEAST: dict[str, Any] = {
             "instance": "V",
             "kind": "measurement",
             "datatype": "uint8",
-            "conversion": IDENTITY,
+            "conversion": {"kind": "identity"},
             "limits": BYTE,
         }
     ],
@@ -101,8 +100,9 @@ STATING_THE_LEAST: dict[str, Any] = {
 
 Format 7 is the oldest that has every list it states: ``rasters`` came with format 5, and
 ``plugins`` with format 7. Component ``A`` states its ``declarations`` and ``B`` leaves them out;
-structure ``S_t`` states its ``members`` and ``E_t``, which it nests and which therefore comes
-first, leaves them out."""
+structure ``S_t`` states its ``members`` and ``E_t``, which comes first because ``S_t`` nests it,
+leaves them out. No project has such a structure, since each states a member at least: it is here
+for the key alone."""
 
 READ_AS: dict[str, Any] = {
     "format": 7,
@@ -127,7 +127,7 @@ READ_AS: dict[str, Any] = {
             "datatype": "uint8",
             "description": "",
             "unit": "",
-            "conversion": {"kind": "identity"},
+            "conversion": {"kind": "linear", "factor": 1.0, "offset": 0.0},
             "limits": {"min": 0, "max": 255},
             "shape": [],
             "dimensions": [],

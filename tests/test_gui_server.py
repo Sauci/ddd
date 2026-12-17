@@ -11,11 +11,13 @@ import http.client
 import json
 import math
 import os
+import queue
 import re
 import select
 import selectors
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -33,6 +35,7 @@ from conftest import (
     SERVER_POLL,
     Gated,
     begun,
+    child_environment,
     component,
     declare,
     directory_link,
@@ -3700,6 +3703,34 @@ class TestLoopback:
         assert is_loopback("300.300.300.300") is False
 
 
+INTERRUPTED_RUN: Final = """\
+import signal
+import sys
+import threading
+from pathlib import Path
+
+import ddd
+from ddd.cli import main
+from ddd.gui import server
+
+print(ddd.__file__, flush=True)
+server.static_directory = lambda: Path(sys.argv[1])
+
+
+def interrupt() -> None:
+    sys.stdin.readline()
+    signal.raise_signal(signal.SIGINT)
+
+
+threading.Thread(target=interrupt, daemon=True).start()
+sys.exit(main(["gui", sys.argv[2], "--no-browser"]))
+"""
+"""``ddd gui`` on the main thread of a process of its own, over the project ``sys.argv[2]``
+with no browser, and over the pages ``sys.argv[1]`` in place of the compiled ones, which the
+suite runs without. It prints the file of the ``ddd`` it imported, and once its standard input
+ends, another of its threads raises ``SIGINT`` in it."""
+
+
 class TestRunning:
     def test_an_installation_without_compiled_pages_is_a_usage_error(
         self, tmp_path, capsys
@@ -3964,6 +3995,72 @@ class TestRunning:
         else:
             assert opener.addresses == []
         assert stopped == [True]
+
+    def test_ctrl_c_ends_ddd_gui_serving_in_a_process_of_its_own(
+        self, tmp_path, project_file, pages
+    ) -> None:
+        """``ddd gui`` serves until Ctrl+C, then ends by itself: with status 0, nothing on its
+        error stream, and its port free to be served on again. The run is
+        :data:`INTERRUPTED_RUN`, asked for its page once, so that its loop is known to be
+        waiting, then sent ``SIGINT``, the signal of Ctrl+C, by another thread of its own
+        process, as every system can send it. Python runs the handler of a signal on the main
+        thread, whichever thread the signal reached, and the loop waits on the main thread."""
+        errors = tmp_path / "errors.txt"
+        with errors.open("wb") as stream:
+            process = subprocess.Popen(
+                [sys.executable, "-c", INTERRUPTED_RUN, str(pages), str(project_file)],
+                cwd=project_file.parent,
+                env=child_environment(PYTHONIOENCODING="utf-8"),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stream,
+            )
+        assert process.stdin is not None and process.stdout is not None
+        lines: queue.Queue[bytes] = queue.Queue()
+
+        def read(stdout: Iterator[bytes]) -> None:
+            for line in stdout:
+                lines.put(line)
+            lines.put(b"")
+
+        def printed() -> str:
+            try:
+                line = lines.get(timeout=60)
+            except queue.Empty:
+                pytest.fail("ddd gui printed nothing for a minute")
+            if not line:
+                pytest.fail(f"ddd gui ended before it served: {errors.read_bytes()!r}")
+            return line.decode("utf-8").rstrip("\r\n")
+
+        reader = threading.Thread(target=read, args=(process.stdout,), daemon=True)
+        reader.start()
+        try:
+            assert Path(printed()).resolve() == Path(ddd.__file__).resolve()
+            address = printed()
+            assert address.startswith("ddd gui (preview) serving http://127.0.0.1:")
+            port = urlsplit(address.split()[-1]).port
+            assert port is not None
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                connection.request("GET", "/")
+                response = connection.getresponse()
+                assert (response.status, response.read()) == (200, b"stand-in")
+            finally:
+                connection.close()
+            process.stdin.close()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pytest.fail("ddd gui still served 30 seconds after it was interrupted")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+            process.stdin.close()
+            reader.join(timeout=10)
+            process.stdout.close()
+        assert (process.returncode, errors.read_bytes()) == (0, b"")
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
 
     def test_its_address_goes_to_stdout_while_a_plugin_hook_holds_stdout(
         self, project_file, pages, monkeypatch, capsys

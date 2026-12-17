@@ -124,6 +124,26 @@ class TestGlobalDefinitionFile:
         )
         assert "int8_t A[2][2] = {\n    { 1, 2 },\n    { 3, 4 }\n};" in files["ddd_globals.c"]
 
+    def test_a_value_written_once_fills_every_element_of_an_array_of_two_dimensions(
+        self, tree: Path
+    ) -> None:
+        """In c the first dimension of ``T[2][3]`` counts its rows and the last the elements of
+        each row. Neither array here is square, so that the one dimension read for the other
+        writes too many rows into one array, and too few into the other, where c starts the
+        row left out at zero."""
+        files = generate(
+            tree,
+            simple(
+                declare("local", "Wide", "uint8", dimensions=[2, 3], init=7),
+                declare("local", "Tall", "uint8", dimensions=[3, 2], init=7),
+            ),
+        )
+        source = files["ddd_globals.c"]
+        assert "uint8_t Wide[2][3] = {\n    { 7U, 7U, 7U },\n    { 7U, 7U, 7U }\n};" in source
+        assert (
+            "uint8_t Tall[3][2] = {\n    { 7U, 7U },\n    { 7U, 7U },\n    { 7U, 7U }\n};" in source
+        )
+
     def test_condition_wraps_the_definition(self, tree: Path) -> None:
         files = generate(
             tree, simple(declare("local", "A", condition="defined(FEATURE_X) && VERSION > 2"))
@@ -203,7 +223,10 @@ class TestTypesHeader:
         the header; the example template includes it either way. Every other generated header
         includes the type header and nothing else, so a type header holding nothing leaves
         those headers holding nothing too, and ``-Wpedantic`` refuses an empty translation
-        unit - which is what a project whose objects are all floating point used to get."""
+        unit - which a project whose objects are all floating point gets from a type header
+        that includes ``<stdint.h>`` only when asked. The answers are written out by a types
+        header of the test's own, which includes each standard header only where
+        ``model.needs_stdint`` or ``model.needs_stdbool`` says the project needs it."""
         assert "#include <stdint.h>" in generate(tree, simple(declare("local", "A")))["ddd_types.h"]
         only_bool = generate(tree, simple(declare("local", "A", "boolean")))["ddd_types.h"]
         assert "#include <stdint.h>" in only_bool
@@ -211,6 +234,27 @@ class TestTypesHeader:
         only_floats = generate(tree, simple(declare("local", "A", "float32")))["ddd_types.h"]
         assert "#include <stdint.h>" in only_floats
         assert "#include <stdbool.h>" not in only_floats
+
+        own = tree / "own"
+        own.mkdir()
+        (own / "ddd_types.h.jinja2").write_text(
+            "{% if model.needs_stdint %}\n#include <stdint.h>\n{% endif %}\n"
+            "{% if model.needs_stdbool %}\n#include <stdbool.h>\n{% endif %}\n",
+            encoding="utf-8",
+        )
+
+        def included(*declarations: dict[str, Any]) -> tuple[bool, bool]:
+            files = generate(tree, simple(*declarations), template_dir=own, emit_a2l=False)
+            header = files["ddd_types.h"]
+            return "#include <stdint.h>" in header, "#include <stdbool.h>" in header
+
+        assert included(declare("local", "A")) == (True, False)
+        assert included(declare("local", "A", "boolean")) == (False, True)
+        assert included(declare("local", "A", "float32")) == (False, False)
+        assert included(declare("local", "A", "float32"), declare("local", "B", "sint64")) == (
+            True,
+            False,
+        )
 
     def test_include_guard(self, tree: Path) -> None:
         """The template writes its own guard; the model only normalises the spelling."""
@@ -2003,6 +2047,43 @@ class TestTheManifest:
         results = write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         assert {result.status for result in results} == {WriteStatus.UNCHANGED}
         assert record.stat().st_mtime_ns == stamp
+
+    @pytest.mark.parametrize("artefact", ["c", "a2l"])
+    def test_a_run_of_one_artefact_that_changes_nothing_writes_nothing(
+        self, tree: Path, artefact: str
+    ) -> None:
+        """A run that produces one artefact into the directory a run of both filled, and finds
+        each of its files unchanged, leaves the record untouched as well: the record it makes,
+        of the files it wrote and of the other artefact's it carries over, names the same files
+        with the same digests as the one the run of both wrote."""
+        files = self.rendered(tree, "A", "B")
+        write(files, manifest=self.owning(tree))
+        record = tree / "gen" / MANIFEST_NAME
+        stamp = record.stat().st_mtime_ns - 10**10
+        os.utime(record, ns=(stamp, stamp))
+        produced = [file for file in files if file.artefact == artefact]
+        results = write(produced, manifest=self.owning(tree, artefact))
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+        assert record.stat().st_mtime_ns == stamp
+
+    def test_what_a_run_takes_back_is_reported_alike_whatever_order_the_record_lists_it_in(
+        self, tree: Path
+    ) -> None:
+        """B and C leave the project, once with the record a run wrote and once with the same
+        record listing its files the other way round, as one edited by hand may: the run takes
+        back the same two headers, and reports them in the same order."""
+        reported: list[list[WriteResult]] = []
+        for edited in (False, True):
+            write(self.rendered(tree, "A", "B", "C"), manifest=self.owning(tree))
+            if edited:
+                record = tree / "gen" / MANIFEST_NAME
+                document = json.loads(record.read_text(encoding="utf-8"))
+                document["files"] = dict(reversed(document["files"].items()))
+                record.write_text(json.dumps(document), encoding="utf-8")
+            results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+            reported.append([result for result in results if result.status is WriteStatus.REMOVED])
+        assert {result.path.name for result in reported[0]} == {"B.h", "C.h"}
+        assert reported[1] == reported[0]
 
     def test_a_write_that_fails_removes_nothing_and_keeps_the_record(self, tree: Path) -> None:
         """The record is renamed last of all, so a run that could not write its artefacts

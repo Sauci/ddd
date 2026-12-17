@@ -762,8 +762,10 @@ class TestPlacementReachesTheOutputs:
         ``Nest_t`` it is itself a structure, in each neither the first member nor the last,
         which tells it from either. The members of ``Quad_t`` add up to more than those of
         ``Mixed_t``, at a lesser alignment, which tells the alignment from the sum of the
-        members' sizes. The names run against the alignments, but for ``Bravo`` and ``Echo``,
-        of one alignment, which stand by name."""
+        members' sizes. The names run against the alignments, but for ``Atlas`` and ``Bravo``,
+        of one alignment, which stand by name: ``Atlas`` is declared after ``Bravo`` and, an
+        instance of a structure, reaches the sort after every object that is not one, so that
+        only the name puts it first."""
         from ddd.backends import COptions
         from ddd.backends.c.model import build_code_model
 
@@ -803,7 +805,7 @@ class TestPlacementReachesTheOutputs:
                     declare("local", "Bravo", datatype="uint16", section=".fast_ram"),
                     declare("local", "Charlie", typename="Mixed_t", section=".fast_ram"),
                     declare("local", "Delta", typename="Nest_t", section=".fast_ram"),
-                    declare("local", "Echo", typename="Quad_t", section=".fast_ram"),
+                    declare("local", "Atlas", typename="Quad_t", section=".fast_ram"),
                 ),
             },
         )
@@ -814,8 +816,8 @@ class TestPlacementReachesTheOutputs:
         assert [view.name for view in group.objects] == [
             "Delta",
             "Charlie",
+            "Atlas",
             "Bravo",
-            "Echo",
             "Alpha",
         ]
 

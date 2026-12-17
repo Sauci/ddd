@@ -1054,6 +1054,69 @@ class TestLoadingAProject:
         assert checks(bag) == ["schema"]
 
 
+LENGTHENING_PLUGIN = '''
+"""A plugin whose model makes a list longer before it validates it, so that it refuses an
+entry the file never wrote."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from ddd.plugins import Plugin
+
+
+class Lengthened(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[int]
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _one_more(cls, value: Any) -> Any:
+        entries = list(value.values()) if isinstance(value, dict) else list(value)
+        return [*entries, "past the end"]
+
+
+PLUGIN = Plugin(name="lengthened", object_model=Lengthened)
+'''
+
+
+class TestARefusalPastWhatTheFileWrote:
+    """A plugin's model sees the block as the file wrote it and may refuse an entry that is not
+    there - one it added itself. The finding is placed at the last place the file has: the list
+    the entry would have been in, or the mapping the list was read from."""
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            pytest.param({"items": [1, 2]}, id="a-list"),
+            pytest.param({"items": {"A": 1, "B": 2}}, id="a-mapping"),
+        ],
+    )
+    def test_an_entry_the_file_does_not_have_is_refused_at_the_list_or_mapping_it_would_join(
+        self, tree: Path, block: dict
+    ) -> None:
+        write_plugin(tree, "lengthened.py", LENGTHENING_PLUGIN)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["lengthened.py"]),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", extensions={"lengthened": block})
+                ),
+            },
+        )
+        bag = DiagnosticBag()
+        load_workspace(tree / "project.ddd.json", bag)
+        assert checks(bag) == ["schema"]
+        assert messages(bag) == (
+            f"{tree / 'a.ddd.json'}#component.interface[0].definition.extensions.lengthened."
+            "items[2]: error[schema]: Input should be a valid integer, unable to parse string "
+            'as an integer (got: "past the end")'
+        )
+
+
 class TestLocating:
     def test_the_producing_declaration_is_where_a_finding_belongs(self, tree: Path) -> None:
         workspace, _ = tagged(tree, declare("input", "X"), declare("local", "Y"))

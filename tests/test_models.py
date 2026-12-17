@@ -61,7 +61,7 @@ from ddd.models.common import (
 )
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
-from ddd.models.refusals import TOO_LARGE, _child, _mapping_key, _meaningful, refusals, written
+from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
@@ -2698,48 +2698,6 @@ class TestTheBoundsTheSchemasPublish:
     def test_a_plugin_is_published_as_a_text_of_a_character_at_least(self) -> None:
         plugins = ProjectFile.model_json_schema()["$defs"]["Project"]["properties"]["plugins"]
         assert plugins["items"]["minLength"] == 1
-
-
-class TestWhereAPathSegmentPointsInTheDocument:
-    """A refusal is located by the path pydantic reports, a segment at a time: a key names a child
-    of an object and an index one of a list, and an index into a mapping names its key by its
-    place, the file holding a mapping where the model holds a list."""
-
-    @pytest.mark.parametrize(
-        ("node", "item", "found"),
-        [
-            ([7, 8], 0, (True, 7)),
-            ([7, 8], 1, (True, 8)),
-            ([7, 8], 2, (False, None)),
-            ([7, 8], -1, (False, None)),
-            ([], 0, (False, None)),
-            ({"a": 1}, "a", (True, 1)),
-            ({"a": 1}, "b", (False, None)),
-            ({"a": 1}, 0, (False, None)),
-            ([7], "a", (False, None)),
-            (7, 0, (False, None)),
-        ],
-    )
-    def test_a_child_is_a_key_of_an_object_or_an_index_inside_a_list(
-        self, node: Any, item: int | str, found: tuple[bool, Any]
-    ) -> None:
-        assert _child(node, item) == found
-
-    @pytest.mark.parametrize(
-        ("node", "item", "key"),
-        [
-            ({"A": 0, "B": 1}, 0, "A"),
-            ({"A": 0, "B": 1}, 1, "B"),
-            ({"A": 0, "B": 1}, 2, None),
-            ({}, 0, None),
-            ({"A": 0}, "A", None),
-            ([0, 1], 0, None),
-        ],
-    )
-    def test_an_index_into_a_mapping_names_the_key_in_that_place(
-        self, node: Any, item: int | str, key: str | None
-    ) -> None:
-        assert _mapping_key(node, item) == key
 
 
 class TestTheValueARefusalQuotes:

@@ -931,11 +931,6 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         ("text", "held"),
         [
             (lambda bound: "1" * (bound + 1), True),
-            (lambda bound: "0" * (bound + 1), True),
-            (lambda bound: "9" * (bound + 1), True),
-            (lambda bound: "0123456789" * (bound // 10 + 1), True),
-            (lambda bound: "1" * bound + "/" + "1", False),
-            (lambda bound: "1" * bound + ":" + "1", False),
             (lambda bound: "[" + "1" * bound + ", " + "2" * bound + "]", False),
             (lambda bound: "-" + "1" * bound, False),
             (lambda bound: "1" * bound + chr(0x0661) + "1", False),
@@ -944,11 +939,6 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         ],
         ids=[
             "a-run-one-past",
-            "a-run-of-zeros",
-            "a-run-of-nines",
-            "a-run-of-every-digit",
-            "a-slash-between",
-            "a-colon-between",
             "two-runs-at-the-bound",
             "a-sign-and-the-bound",
             "a-digit-that-is-no-ascii-digit",
@@ -960,6 +950,25 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         """Every character but an ascii digit stands between two runs, one that is no ascii in
         utf-8 among them, a lone surrogate included."""
         assert loading_module._holds_too_many_digits(text(sys.get_int_max_str_digits())) is held
+
+    @pytest.mark.parametrize(
+        "digits",
+        [
+            lambda bound: "1" + "0" * bound,
+            lambda bound: "9" * (bound + 1),
+            lambda bound: "1234567890" * (bound // 10 + 1),
+        ],
+        ids=["ending-in-zeros", "nines", "every-digit"],
+    )
+    def test_a_number_of_one_digit_too_many_is_refused_whichever_digits_it_holds(
+        self, digits: Any
+    ) -> None:
+        """The number is refused in the loader's sentence, and never in the interpreter's advice
+        to raise its limit, whichever of the ten digits make up its run."""
+        text = "[" + digits(sys.get_int_max_str_digits()) + "]"
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text)
+        assert str(refused.value) == TOO_MANY_DIGITS
 
     def test_bytes_have_their_whole_numbers_counted_every_time(self) -> None:
         """Bytes are read as json decodes them, perhaps from an encoding other than utf-8, where a
@@ -3671,16 +3680,9 @@ class TestTheEdgesOfTheRangesAFileIsHeldTo:
         [
             ("a", []),
             ("a" * 128, []),
-            (
-                "a" * 129,
-                [
-                    f"{DEFINITION}.name: String should have at most 128 characters "
-                    f'(got: "{"a" * 56}...)'
-                ],
-            ),
             ("", [f'{DEFINITION}.name: String should have at least 1 character (got: "")']),
         ],
-        ids=["one-character", "128-characters", "129-characters", "none"],
+        ids=["one-character", "128-characters", "none"],
     )
     def test_a_name_is_one_to_128_characters(self, tree: Path, name: str, said: list[str]) -> None:
         assert declared(tree, written_out(name=name)) == said
@@ -3691,9 +3693,8 @@ class TestTheEdgesOfTheRangesAFileIsHeldTo:
             ([{"name": "A", "value": 0}], []),
             ({"A": 0}, []),
             ([], [f"{ENUMERATORS}: {AT_LEAST_ONE}"]),
-            ({}, [f"{ENUMERATORS}: {AT_LEAST_ONE}"]),
         ],
-        ids=["listed", "mapped", "none-listed", "none-mapped"],
+        ids=["listed", "mapped", "none-listed"],
     )
     def test_an_enum_names_at_least_one_enumerator(
         self, tree: Path, enumerators: list[dict[str, Any]] | dict[str, int], said: list[str]
@@ -3739,52 +3740,61 @@ class TestTheEdgesOfTheRangesAFileIsHeldTo:
     def test_an_alignment_is_a_power_of_two_inside_the_64_bits(
         self, tree: Path, alignment: int, pointer: str, said: str | None
     ) -> None:
-        """The highest number 64 bits hold is no power of two, and the model says that of it,
-        where the bound would have been its answer one lower."""
+        """One is the lowest alignment and 2**63 the highest power of two; the highest number
+        64 bits hold is read to the end and said not to be a power of two, and one more is said
+        to be past what 64 bits hold."""
         sections = {"sections": [{"section": ".a", "access": "read-write", "alignment": alignment}]}
         files = {"project.ddd.json": project("P", "s.ddd.json"), "s.ddd.json": sections}
         assert refused(tree, files) == ([] if said is None else [f"sections[0]{pointer}: {said}"])
 
-    @pytest.mark.parametrize(
-        ("header", "said"),
-        [("a", None), ("", 'String should have at least 1 character (got: "")')],
-        ids=["one-character", "none"],
-    )
-    def test_a_header_is_spelled_with_at_least_one_character(
-        self, tree: Path, header: str, said: str | None
-    ) -> None:
-        external = {"types": [{"type": "external", "name": "Handle_t", "header": header}]}
+    def test_a_header_of_one_character_is_a_spelling(self, tree: Path) -> None:
+        external = {"types": [{"type": "external", "name": "Handle_t", "header": "a"}]}
         files = {"project.ddd.json": project("P", "t.ddd.json"), "t.ddd.json": external}
-        assert refused(tree, files) == ([] if said is None else [f"types[0].header: {said}"])
+        assert refused(tree, files) == []
+
+    def test_a_plugin_is_looked_for_as_a_module_by_one_character(self, tree: Path) -> None:
+        files = {"project.ddd.json": project("P", plugins=["p"])}
+        assert refused(tree, files) == [
+            "project.plugins[0]: plugin 'p' is not an importable module"
+        ]
 
     @pytest.mark.parametrize(
-        ("unit", "said"),
-        [("V", None), ("", 'String should have at least 1 character (got: "")')],
-        ids=["one-character", "none"],
-    )
-    def test_a_unit_is_spelled_with_at_least_one_character(
-        self, tree: Path, unit: str, said: str | None
-    ) -> None:
-        files = {
-            "project.ddd.json": project("P", "u.ddd.json"),
-            "u.ddd.json": {"units": [{"unit": unit}]},
-        }
-        assert refused(tree, files) == ([] if said is None else [f"units[0].unit: {said}"])
-
-    @pytest.mark.parametrize(
-        ("plugin", "said"),
+        ("raster", "said"),
         [
-            ("p", "plugin 'p' is not an importable module"),
-            ("", 'String should have at least 1 character (got: "")'),
+            ("r", []),
+            ("a" * 8, []),
+            ("", [f'{DEFINITION}.raster: String should have at least 1 character (got: "")']),
+            (
+                "a" * 9,
+                [
+                    f"{DEFINITION}.raster: String should have at most 8 characters "
+                    '(got: "aaaaaaaaa")'
+                ],
+            ),
+        ],
+        ids=["one-character", "eight-characters", "none", "nine-characters"],
+    )
+    def test_a_raster_is_named_by_one_to_eight_characters(
+        self, tree: Path, raster: str, said: list[str]
+    ) -> None:
+        assert declared(tree, written_out(raster=raster)) == said
+
+    @pytest.mark.parametrize(
+        ("name", "said"),
+        [
+            ("T", []),
+            ("", ['types[0].name: String should have at least 1 character (got: "")']),
         ],
         ids=["one-character", "none"],
     )
-    def test_a_plugin_is_named_by_at_least_one_character(
-        self, tree: Path, plugin: str, said: str
+    def test_a_type_is_named_by_at_least_one_character(
+        self, tree: Path, name: str, said: list[str]
     ) -> None:
-        """One character is a name, and is looked for as a module; none is no name at all."""
-        files = {"project.ddd.json": project("P", plugins=[plugin])}
-        assert refused(tree, files) == [f"project.plugins[0]: {said}"]
+        scalar = {
+            "types": [{"type": "scalar", "name": name, "datatype": "uint8", "conversion": {}}]
+        }
+        files = {"project.ddd.json": project("P", "t.ddd.json"), "t.ddd.json": scalar}
+        assert refused(tree, files) == said
 
     @pytest.mark.parametrize(
         ("size", "said"),

@@ -163,8 +163,9 @@ class TestTheChecks:
         _, bag = run_analysis(
             tree, self.files(declare("local", "X", section=".fast_rams"), vocabulary=vocabulary)
         )
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag) == (
-            f"{tree / 'a.ddd.json'}#component.interface[0].definition.section: "
+            f"{where}#component.interface[0].definition.section: "
             "error[unknown-section]: 'X' is placed in '.fast_rams', which is not a section any "
             "file of this project declares - did you mean '.fast_ram' or '.fast_ram3' or "
             "'.fast_ram2'?"

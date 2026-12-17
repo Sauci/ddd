@@ -1111,8 +1111,9 @@ class TestARefusalPastWhatTheFileWrote:
         bag = DiagnosticBag()
         load_workspace(tree / "project.ddd.json", bag)
         assert checks(bag) == ["schema"]
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag) == (
-            f"{tree / 'a.ddd.json'}#component.interface[0].definition.extensions.lengthened."
+            f"{where}#component.interface[0].definition.extensions.lengthened."
             "items[2]: error[schema]: Input should be a valid integer, unable to parse string "
             'as an integer (got: "past the end")'
         )

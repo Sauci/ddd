@@ -2575,8 +2575,9 @@ class TestEnums:
                 b=[declare("local", "Y")],
             ),
         )
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag) == (
-            f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+            f"{where}#component.interface[0].definition.conversion: "
             f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
             f"do not fit into {datatype}"
         )
@@ -2600,8 +2601,9 @@ class TestEnums:
         if taken:
             assert checks(bag) == []
         else:
+            where = (tree / "a.ddd.json").resolve().as_posix()
             assert messages(bag) == (
-                f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+                f"{where}#component.interface[0].definition.conversion: "
                 f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
                 "do not fit into a c 'int', which every enumerator has to"
             )
@@ -4702,8 +4704,9 @@ class TestEachSuggestionIsMadeOncePerSpelling:
                 "a.ddd.json": component("A", declare("local", "X", typename="Sped_t")),
             },
         )
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag) == (
-            f"{tree / 'a.ddd.json'}#component.interface[0].definition.typename: "
+            f"{where}#component.interface[0].definition.typename: "
             "error[unknown-type]: 'X' is declared as 'Sped_t', which is neither a base datatype "
             "nor a type any file of this project declares - did you mean 'Speed_t' or 'Speed_w' "
             "or 'Speed_v'?"

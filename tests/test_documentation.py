@@ -30008,41 +30008,128 @@ class TestEveryA2lTheSuiteMakesIsRead:
         assert len(named) == 1, f"tests/{module} defines {name} {len(named)} times"
         return named[0]
 
-    def test_one_another_process_writes_is_read_with_read_a2l(self) -> None:
-        for suite in ("test_cmake.py", "test_transcripts.py"):
-            source = (ROOT / "tests" / suite).read_text(encoding="utf-8")
-            assert re.search(r"^from a2l_reader import .*\bread_a2l\b", source, re.M), suite
-        # Every a2l of a directory, each read with read_a2l.
-        every = self.defined("a2l_reader.py", "read_every_a2l")
-        assert [ast.unparse(node) for node in every.body[1:]] == [
-            "return [read_a2l(path) for path in sorted(directory.rglob('*.a2l'))]"
-        ]
-        # A build of test_cmake.py that succeeds has every a2l of its build directory read.
-        cmake = self.defined("test_cmake.py", "cmake")
-        built = [
-            node
-            for node in ast.walk(cmake)
-            if isinstance(node, ast.If) and "read_every_a2l" in ast.unparse(node)
-        ]
-        assert [(ast.unparse(node.test), ast.unparse(node.body[0])) for node in built] == [
-            (
-                "arguments[:1] == ('--build',) and run.returncode == 0",
-                "read_every_a2l(cwd / arguments[1])",
-            )
-        ]
-        assert len(built[0].body) == 1
-        assert not built[0].orelse
-        # A page's commands run in a copy of the examples, each a2l they leave there read once
-        # they are done.
+    @staticmethod
+    def reading(name: str) -> set[tuple[str, str]]:
+        """Each function of ``tests/`` that calls ``name``, by its module and by its name there, a
+        method's after its class's."""
+        found: set[tuple[str, str]] = set()
+
+        def walk(node: ast.AST, module: str, within: str) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.ClassDef):
+                    walk(child, module, f"{within}{child.name}.")
+                elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                    held = f"{within}{child.name}"
+                    calls = [
+                        call
+                        for call in ast.walk(child)
+                        if isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Name)
+                        and call.func.id == name
+                    ]
+                    if calls:
+                        found.add((module, held))
+                    walk(child, module, f"{held}.")
+
+        for path in sorted((ROOT / "tests").glob("*.py")):
+            walk(ast.parse(path.read_text(encoding="utf-8")), path.name, "")
+        return found
+
+    @staticmethod
+    def imported(module: str) -> set[str]:
+        """The names ``tests/<module>`` imports from ``tests/a2l_reader.py`` under their own."""
+        tree = ast.parse((ROOT / "tests" / module).read_text(encoding="utf-8"))
+        return {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module == "a2l_reader"
+            for alias in node.names
+            if alias.asname is None
+        }
+
+    @staticmethod
+    def ran(status: int, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        """A process that ran ``command`` and ended with ``status``, having printed nothing."""
+        return subprocess.CompletedProcess(command, status, "", "")
+
+    def test_every_a2l_of_a_directory_is_read_with_read_a2l(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # tests/ is on the path the suite runs with, as test_cmake.py's own imports ask.
+        import a2l_reader
+
+        write_tree(tmp_path, {"b.a2l": "B", "a/c.a2l": "C", "a/d.txt": "D", "e.a2l.txt": "E"})
+        read: list[Path] = []
+
+        def reader(path: Path) -> str:
+            read.append(path)
+            return path.name
+
+        monkeypatch.setattr(a2l_reader, "read_a2l", reader)
+        assert a2l_reader.read_every_a2l(tmp_path) == ["c.a2l", "b.a2l"]
+        assert read == [tmp_path / "a" / "c.a2l", tmp_path / "b.a2l"]
+
+    def test_a_build_of_test_cmake_that_succeeds_has_its_build_directory_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # cmake() run, its process stood in for: a build that succeeds has the directory it built
+        # read, one that fails and a configure have nothing read, however the condition is put.
+        import test_cmake
+
+        read: list[Path] = []
+        monkeypatch.setattr(test_cmake, "read_every_a2l", read.append)
+        for arguments, status, reads in (
+            (("--build", "made"), 0, [Path("tree", "made")]),
+            (("--build", "made"), 2, []),
+            (("-S", "source", "-B", "made"), 0, []),
+        ):
+            monkeypatch.setattr(test_cmake.subprocess, "run", functools.partial(self.ran, status))
+            read.clear()
+            assert test_cmake.cmake(*arguments, cwd=Path("tree")).returncode == status
+            assert read == reads, (arguments, status)
+        assert "read_every_a2l" in self.imported("test_cmake.py")
+
+    def test_a_run_of_a_page_s_commands_has_each_a2l_left_under_its_copy_read(
+        self, tmp_path: Path
+    ) -> None:
+        # The loop of test_transcripts.py that reads with read_a2l, run over a tree of its own,
+        # whatever it calls what it reads: each a2l under the copy is read, and nothing else.
         runs = self.defined(
             "test_transcripts.py", "test_every_documented_run_prints_what_the_page_shows"
         )
-        read = [
-            (ast.unparse(node.target), ast.unparse(node.iter), [ast.unparse(s) for s in node.body])
+        loops = [
+            node
             for node in ast.walk(runs)
-            if isinstance(node, ast.For) and "read_a2l" in ast.unparse(node)
+            if isinstance(node, ast.For)
+            and any(isinstance(name, ast.Name) and name.id == "read_a2l" for name in ast.walk(node))
         ]
-        assert read == [("written", "sorted(tmp_path.rglob('*.a2l'))", ["read_a2l(written)"])]
+        assert len(loops) == 1
+        copy = write_tree(
+            tmp_path / "copy",
+            {
+                "demo.a2l": "",
+                "out/sub/second.a2l": "",
+                "out/notes.txt": "",
+                "out/third.a2l.txt": "",
+            },
+        )
+        read: list[Path] = []
+        loop = compile(ast.Module(body=loops, type_ignores=[]), "test_transcripts.py", "exec")
+        exec(loop, {"read_a2l": read.append}, {"tmp_path": copy})
+        assert sorted(read) == [copy / "demo.a2l", copy / "out" / "sub" / "second.a2l"]
+        assert "read_a2l" in self.imported("test_transcripts.py")
+
+    def test_each_place_known_to_read_what_another_process_wrote_still_does(self) -> None:
+        # Found by the function that holds it: a build of cmake(), the build make runs, a run of
+        # ddd generate all, and the runs whose output is compared byte for byte. A place added
+        # needs nothing here; one that stops reading fails.
+        assert {
+            ("test_cmake.py", "cmake"),
+            ("test_cmake.py", "TestTheMakefileOnTheBuildPage.make"),
+            ("test_cmake.py", "TestEveryGeneratedHeaderCompilesAlone.generated"),
+            ("test_external.py", "TestGeneratedC.test_the_output_is_byte_deterministic"),
+        } <= self.reading("read_every_a2l")
+        assert "read_every_a2l" in self.imported("test_external.py")
         assert (
             "One that another process writes - a build of ``tests/test_cmake.py``, a run of a "
             "page's commands in ``tests/test_transcripts.py`` - is read with ``read_a2l``."

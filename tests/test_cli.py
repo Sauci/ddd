@@ -5222,6 +5222,62 @@ def test_assigning_ids_writes_one_per_producing_declaration(tree, capsys):
     assert "id" not in interface[2]["definition"], "a consumer owns no identity"
 
 
+class TestIdWithoutAssign:
+    def test_it_is_a_usage_error_and_no_file_is_edited(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Y")),
+            },
+        )
+        before = (tree / "a.ddd.json").read_bytes()
+        with pytest.raises(SystemExit) as exited:
+            main(["id", str(tree / "a.ddd.json")])
+        assert exited.value.code == EXIT_USAGE
+        assert "--assign" in capsys.readouterr().err
+        assert (tree / "a.ddd.json").read_bytes() == before
+
+
+def commands_with(dest: str) -> dict[tuple[str, ...], Any]:
+    """The commands of the parser, by their words, that take an option stored as ``dest``:
+    found by walking the parser, so that a command added later is held to what is asked of the
+    others."""
+    found: dict[tuple[str, ...], Any] = {}
+
+    def walk(parser: Any, words: tuple[str, ...]) -> None:
+        if any(action.dest == dest for action in parser._actions):
+            found[words] = parser
+        if any(a.__class__.__name__ == "_SubParsersAction" for a in parser._actions):
+            for name, sub in subcommands(parser).items():
+                walk(sub, (*words, name))
+
+    walk(_build_parser(), ())
+    return found
+
+
+class TestTheFormatOfAReport:
+    def test_every_command_that_has_the_option_is_found(self) -> None:
+        assert len(commands_with("format")) > 1
+
+    def test_each_takes_text_and_json_and_no_other(self) -> None:
+        for words, parser in commands_with("format").items():
+            (option,) = [action for action in parser._actions if action.dest == "format"]
+            assert list(option.choices) == ["text", "json"], words
+            assert option.default == "text", words
+
+    def test_each_refuses_anything_else_with_a_usage_error(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        for words in commands_with("format"):
+            with pytest.raises(SystemExit) as exited:
+                main([*words, "--format", "xml"])
+            assert exited.value.code == EXIT_USAGE, words
+            assert "invalid choice: 'xml'" in capsys.readouterr().err, words
+
+
 class TestIdExpandsAPatternTheShellLeftAlone:
     """4:I4. ``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
     bash expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
@@ -6247,6 +6303,11 @@ class TestGui:
             "host": "127.0.0.1",
             "open_browser": True,
         }
+
+    def test_the_highest_port_there_is_is_taken(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        seen = self.recorder(monkeypatch)
+        assert main(["gui", "--port", "65535"]) == EXIT_OK
+        assert seen["port"] == 65535
 
     @pytest.mark.parametrize("port", ["-1", "65536", "http", "٣"])
     def test_a_port_that_is_not_one_is_a_usage_error(
@@ -8151,6 +8212,39 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
         assert ran.returncode == EXIT_OK, ran.stderr
         assert ran.stdout.endswith(b"\n")
         assert b"\r" not in ran.stdout
+
+    def test_a_dump_to_a_pipe_is_the_bytes_the_same_dump_writes_to_a_file(self, tree: Path) -> None:
+        """The environment sets the pipe's encoding to one that has no omega, and sets nothing
+        that makes python write utf-8: the dump is utf-8 all the same."""
+        omega = "\N{GREEK CAPITAL LETTER OMEGA}"
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "u.ddd.json", "a.ddd.json"),
+                "u.ddd.json": {"units": [omega]},
+                "a.ddd.json": component("A", declare("output", "R", unit=omega, id="aaaaaaaaaaa1")),
+            },
+        )
+        environment = child_environment(PYTHONIOENCODING="latin-1")
+        environment.pop("PYTHONUTF8", None)
+        written = tree / "dumped.json"
+        run = [sys.executable, "-m", "ddd", "dump", str(tree / "p.ddd.json")]
+        to_a_file = subprocess.run(
+            [*run, "-o", str(written)],
+            capture_output=True,
+            cwd=EXAMPLES.parent,
+            env=environment,
+            check=False,
+        )
+        to_a_pipe = subprocess.run(
+            run, capture_output=True, cwd=EXAMPLES.parent, env=environment, check=False
+        )
+        assert to_a_file.returncode == to_a_pipe.returncode == EXIT_OK, (
+            to_a_file.stderr,
+            to_a_pipe.stderr,
+        )
+        assert omega.encode("utf-8") in written.read_bytes()
+        assert to_a_pipe.stdout == written.read_bytes()
 
     def test_a_lone_surrogate_on_the_command_line_is_said_with_its_escape(self) -> None:
         """It ended at 1, the codec error lost with the stderr it was printed to."""

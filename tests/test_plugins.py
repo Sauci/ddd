@@ -249,6 +249,31 @@ class TestLoading:
         with pytest.raises(PluginNotFoundError, match="not an importable module"):
             load_plugin("ddd_no_such_plugin_module", tmp_path)
 
+    def test_a_dotted_module_whose_package_is_absent_is_not_found_like_one_without_a_dot(
+        self, tmp_path: Path
+    ) -> None:
+        with pytest.raises(PluginNotFoundError) as raised:
+            load_plugin("ddd_no_such_package.rules", tmp_path)
+        assert str(raised.value) == (
+            "plugin 'ddd_no_such_package.rules' is not an importable module"
+        )
+
+    def test_a_dotted_module_missing_from_a_package_that_is_there_is_not_found(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        package = tmp_path / "ddd_present_package"
+        package.mkdir()
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        monkeypatch.syspath_prepend(str(tmp_path))
+        try:
+            with pytest.raises(PluginNotFoundError) as raised:
+                load_plugin("ddd_present_package.rules", tmp_path)
+        finally:
+            sys.modules.pop("ddd_present_package", None)
+        assert str(raised.value) == (
+            "plugin 'ddd_present_package.rules' is not an importable module"
+        )
+
     def test_a_file_that_raises_on_import_is_invalid(self, tmp_path: Path) -> None:
         write_plugin(tmp_path, "broken.py", "raise RuntimeError('boom')\n")
         with pytest.raises(PluginInvalidError, match=BROKEN_AT_IMPORT):

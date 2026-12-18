@@ -140,6 +140,32 @@ ERRING: Final = component("E", declare("local", "Kept", extensions={"layout": {"
 project does not load, as a project's is while that plugin does not import."""
 
 
+class TestTheCodesOfTheProtocol:
+    def test_each_is_the_number_the_two_protocols_give_it(self) -> None:
+        """The numbers are the json-rpc 2.0 specification's, and the Language Server
+        Protocol's for the two it adds (``ServerNotInitialized`` and ``RequestFailed``): a
+        client acts on the number and never on the name."""
+        from ddd.lsp import protocol
+
+        assert {
+            "PARSE_ERROR": protocol.PARSE_ERROR,
+            "INVALID_REQUEST": protocol.INVALID_REQUEST,
+            "METHOD_NOT_FOUND": protocol.METHOD_NOT_FOUND,
+            "INVALID_PARAMS": protocol.INVALID_PARAMS,
+            "INTERNAL_ERROR": protocol.INTERNAL_ERROR,
+            "SERVER_NOT_INITIALIZED": protocol.SERVER_NOT_INITIALIZED,
+            "REQUEST_FAILED": protocol.REQUEST_FAILED,
+        } == {
+            "PARSE_ERROR": -32700,
+            "INVALID_REQUEST": -32600,
+            "METHOD_NOT_FOUND": -32601,
+            "INVALID_PARAMS": -32602,
+            "INTERNAL_ERROR": -32603,
+            "SERVER_NOT_INITIALIZED": -32002,
+            "REQUEST_FAILED": -32803,
+        }
+
+
 class TestFraming:
     """Bytes on a pipe, which is the one place a mistake corrupts everything after it."""
 
@@ -952,6 +978,21 @@ class TestDiagnostics:
         (related,) = published["relatedInformation"]
         assert related["message"] == "try harder"
         assert related["location"]["uri"] == (tmp_path / "a.ddd.json").as_uri()
+
+    def test_a_finding_that_names_no_place_is_drawn_at_the_start_of_the_first_line(
+        self, tmp_path: Path
+    ) -> None:
+        """A client reads a range by its two positions, each with a line and a character, both
+        counted from zero: a range without one of the four is no range to it."""
+        at_the_top = {
+            "start": {"line": 0, "character": 0},
+            "end": {"line": 0, "character": 0},
+        }
+        finding = Diagnostic("no-components", Severity.ERROR, "none", None, (("note", None),))
+        published = service._as_lsp(finding, {}, tmp_path / "a.ddd.json")
+        assert published["range"] == at_the_top
+        (related,) = published["relatedInformation"]
+        assert related["location"]["range"] == at_the_top
 
     def test_a_file_that_cannot_be_read_still_gets_a_range(self, tmp_path: Path) -> None:
         gone = tmp_path / "gone.json"
@@ -2180,6 +2221,31 @@ class TestHover:
         # One row per row of the map, and the second sits higher than the first because both
         # are drawn against the same scale.
         assert "▁▂\n██" in describe(dictionary, "Surface")
+
+    def test_a_map_names_both_its_axes_with_the_span_of_each(self, tmp_path: Path) -> None:
+        """The two axes are two rows of the table, each with its own span: the one the map's
+        columns follow and the one its rows follow."""
+        from ddd.lsp.hover import describe
+
+        dictionary = self.resolved(
+            tmp_path,
+            declare("output", "X", kind="axis", size=3, datatype="uint8", init=[0, 1, 2], unit="s"),
+            declare(
+                "output", "Y", kind="axis", size=2, datatype="uint8", init=[10, 30], unit="rpm"
+            ),
+            declare(
+                "output",
+                "Surface",
+                kind="map",
+                datatype="uint8",
+                x_axis="X",
+                y_axis="Y",
+                init=[[0, 1, 2], [5, 6, 7]],
+            ),
+        )
+        described = describe(dictionary, "Surface")
+        assert "| x_axis | `X` — 0 .. 2 s |" in described
+        assert "| y_axis | `Y` — 10 .. 30 rpm |" in described
 
     def test_a_map_of_two_rows_of_three_is_drawn_as_two_rows_of_three(self, tmp_path: Path) -> None:
         """A row is as wide as the map's last dimension, the size of its x axis. Two rows of
@@ -6005,6 +6071,34 @@ class TestServer:
         )
         build_record(tmp_path, tmp_path / "p.ddd.json")
         return tmp_path / "b.ddd.json"
+
+    def test_a_question_after_a_rename_is_answered_from_the_files_the_rename_left(
+        self, tmp_path: Path
+    ) -> None:
+        """The client writes the edits and says nothing of it: no save, no watched change. The
+        next question reads the files as they stand, and names the variable by its new name."""
+        consumer = self.shared_workspace(tmp_path)
+        position = Document(consumer.read_text(encoding="utf-8")).range_of(
+            "component.interface[0].definition.name"
+        )["start"]
+        writer = io.BytesIO()
+        server = Server(io.BytesIO(), writer, root=tmp_path)
+        assert server._handle(self.handshake(tmp_path))
+        hover = self.navigation_request("textDocument/hover", consumer, position)
+        assert server._handle(hover)
+        assert "**Shared**" in sent(writer)[-1]["result"]["contents"]["value"]
+        renaming = self.navigation_request("textDocument/rename", consumer, position)
+        renaming["params"]["newName"] = "Velocity"
+        assert server._handle(renaming)
+        changes = sent(writer)[-1]["result"]["changes"]
+        assert len(changes) == 2
+        for uri, edits in changes.items():
+            path = uri_to_path(uri)
+            path.write_text(apply_edits(path, edits), encoding="utf-8", newline="")
+        assert server._handle(hover)
+        again = sent(writer)[-1]["result"]["contents"]["value"]
+        assert "**Velocity**" in again
+        assert "Shared" not in again
 
     def test_it_offers_to_navigate(self, tmp_path: Path) -> None:
         writer = io.BytesIO()

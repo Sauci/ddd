@@ -851,6 +851,13 @@ class TestUntrustedText:
         (found,) = read(variable("A\x7fB\x9bC\x1fD\x80E"))
         assert found.name == "A\\x7fB\\x9bC\\x1fD\\x80E"
 
+    def test_a_name_that_is_no_utf_8_is_read_with_the_replacement_character(self) -> None:
+        """Each byte no character starts is one replacement, and the variables after it are
+        read as they would be, the image being read to its end."""
+        sign = "\N{REPLACEMENT CHARACTER}"
+        found = read(variable(b"Bad\xff\xfeName"), variable(b"Next"), variable(b"Caf\xc3"))
+        assert [one.name for one in found] == [f"Bad{sign}{sign}Name", "Next", f"Caf{sign}"]
+
     def test_printable_text_is_left_as_it_is(self) -> None:
         (found,) = read(variable("Température_°C ü ~ \xa0 \x20".encode()))
         assert found.name == "Température_°C ü ~ \xa0  "

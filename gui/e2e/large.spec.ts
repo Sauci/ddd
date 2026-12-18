@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { crowd, dump, held, restamp } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
  * Whether `target` sits inside `.findings-window`'s own visible rect - the Findings tab's own
@@ -287,9 +287,11 @@ test("Back after a revision landed finds the Findings tab's box where it was lef
   await panel.getByRole("link", { name: /^Open / }).click();
   await expect(page).toHaveURL(/\/component\?file=.*&variable=/);
   await expect(page.getByRole("grid", { name: /^Declarations of / })).toBeVisible();
-  // The component's page reads its file again for the revision the save lands.
+  // The component's page reads its file again for the revision the save lands: once the whole
+  // project is analysed again, which may take a slow machine past an action's 15 s.
   const landed = page.waitForRequest(
     (request) => new URL(request.url()).pathname === "/api/component",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   restamp(generatedGui.directory, "units.ddd.json");
   await landed;

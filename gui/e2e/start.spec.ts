@@ -513,7 +513,9 @@ test("the heading promises no update once ddd gui has stopped while an analysis 
         await route.abort("failed");
         return;
       }
-      const response = await route.fetch();
+      // The server may hold an ask of the long poll 25 s (`WAIT_SECONDS`, api.py), past the 15 s
+      // a fetch is otherwise given (`actionTimeout`).
+      const response = await route.fetch({ timeout: 0 });
       await route.fulfill({ response, json: { ...(await response.json()), analysing: true } });
     },
   );
@@ -1043,7 +1045,9 @@ async function analysesFail(page: Page, reason: string, first: boolean): Promise
       // A page that goes elsewhere while its ask waits on the server leaves the ask nowhere to be
       // answered: its fetch or its fulfilment fails then, and nothing is waiting for either.
       try {
-        const response = await route.fetch();
+        // The server may hold an ask of the long poll 25 s (`WAIT_SECONDS`, api.py), past the 15 s
+        // a fetch is otherwise given (`actionTimeout`).
+        const response = await route.fetch({ timeout: 0 });
         if (!failing) {
           await route.fulfill({ response });
           return;

@@ -226,7 +226,7 @@ const ANALYSIS_WAIT_MS = 120_000;
 
 /** How long the analysis a change asks for may take to land (`changedAndAnalysed`,
  * `caughtUpAfter`): waits within the journey's own minute, of which each takes half at most. */
-const CHANGE_ANALYSIS_WAIT_MS = 30_000;
+export const CHANGE_ANALYSIS_WAIT_MS = 30_000;
 
 /** How long a fixture may take to start `ddd gui` and to stop it (`start`, `stop`): its address
  * and its first analysis, with room for the copy made before it and for the stop. A fixture that

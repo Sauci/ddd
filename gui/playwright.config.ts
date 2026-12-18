@@ -18,5 +18,11 @@ export default defineConfig({
     browserName: "chromium",
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
     trace: "retain-on-failure",
+    // An action - a press, a fill, a hover - whose control is not there, and a wait for a request,
+    // a response or an event that does not come, fail within 15 s rather than at the journey's
+    // minute. A fetch a route makes is given as long; one of the long poll, which the server may
+    // hold 25 s, is given no limit of its own where it is made. An assertion keeps its 10 s
+    // (`expect`), and a navigation has no limit but the journey's.
+    actionTimeout: 15_000,
   },
 });

@@ -8903,9 +8903,11 @@ class TestTheCiRun:
         """GitHub's own default is 360 minutes: a gui job once hung 24 of them installing a
         browser, and would have held the run, and any re-run of its failed jobs, for the rest.
         Each job's own limit, as ci.yml states it; ``None`` would be a job that has none. The
-        gui legs take 30 minutes on an ordinary run, and 150 on a hunt (``inputs.repeat`` above
-        1); the test legs 40, the windows ones taking 15.9 to 20.9 minutes in CI runs 43664431438
-        and 43667157867."""
+        gui legs are given 40 minutes on an ordinary run, the windows chromium leg having taken
+        19.8 to 28.7 of them where it ran to its end in runs 49994618236 to 50221513688, and run
+        50072281559 having been stopped at thirty; and 150 on a hunt (``inputs.repeat`` above 1).
+        The test legs 40, the windows ones taking 15.9 to 20.9 minutes in CI runs 43664431438 and
+        43667157867."""
         limits = {}
         for name in job_names(CI_WORKFLOW):
             limit = re.search(r"^    timeout-minutes: (.+)$", job(CI_WORKFLOW, name), re.M)
@@ -8915,7 +8917,7 @@ class TestTheCiRun:
             "lint": "10",
             "container": "20",
             "extension": "15",
-            "gui": "${{ inputs.repeat > 1 && 150 || 30 }}",
+            "gui": "${{ inputs.repeat > 1 && 150 || 40 }}",
             "gui-screenshots": "20",
             "dev-build": "25",
             "dev-publish": "10",

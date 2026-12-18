@@ -203,9 +203,13 @@ jobs:
           - os: windows-latest
             browser: msedge
     runs-on: ${{ matrix.os }}
-    # A hunt runs every journey five times or more: an ordinary run's half hour is too short
-    # for it.
-    timeout-minutes: ${{ inputs.repeat > 1 && 150 || 30 }}
+    # The windows chromium leg took 19.8 to 28.7 minutes where it ran to its end in runs
+    # 49994618236 to 50221513688, the journeys alone 16.2 to 23.5 of them; run 50072281559 spent
+    # 11.2 minutes setting up and was stopped at thirty with 88 journeys still to run, and its
+    # rerun passed in 27.5. The limit is there to stop a hang, not to time the suite, so it leaves
+    # a slow runner room. A hunt runs every journey inputs.repeat times, twice or more, and is
+    # given 150.
+    timeout-minutes: ${{ inputs.repeat > 1 && 150 || 40 }}
     defaults:
       run:
         working-directory: gui

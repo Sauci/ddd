@@ -826,6 +826,9 @@ class TestDiamondShapedNesting:
         the type whose walk found it. The first walk to meet the cycle notes it for every name
         on its chain, the one tuple for all of them, and every later start that reaches the
         cycle answers with that tuple, so its first name is the same for every one of them.
+        Here that name is ``A0_t``, though ``L0_t`` is declared first: the workspace holds its
+        types in the order of their names, so the first walk starts at ``A0_t``, and its chain
+        closes there.
         """
         entries = ladder(24)
         entries[-3] = struct_type(

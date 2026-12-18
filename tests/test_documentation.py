@@ -6448,7 +6448,8 @@ class TestTheSuiteRunsEverythingEverywhere:
         ]
         assert runs == [("ci.yml", "- run: pytest")], (
             f"the workflows name pytest on {runs}: ci runs the whole suite, as pytest given no "
-            f"argument does"
+            f"argument does; a line that names pytest but runs no test, as an install or a "
+            f"comment does, is added to this list"
         )
         adding = [name for name, text in workflows.items() if "PYTEST_ADDOPTS" in text]
         assert not adding, f"{adding} name PYTEST_ADDOPTS: ci runs the whole suite"
@@ -6597,7 +6598,7 @@ class TestARunIsMeasuredWhenItRunsSomething:
         assert metadata["tool"]["pytest"]["ini_options"]["addopts"] == ADDOPTS
         assert f'\n   addopts = "{ADDOPTS}"\n' in PAGES[DEVELOPER]
 
-    def test_a_run_that_only_collects_measures_nothing(self, tmp_path: Path) -> None:
+    def test_a_run_that_only_collects_reports_no_coverage(self, tmp_path: Path) -> None:
         """It names each test it would run, and then how many, and exits 0: no table of
         coverage, no gate failing a run of no test, and no data written. The data file a run
         before it left is gone: the coverage plugin cleared it as it started."""

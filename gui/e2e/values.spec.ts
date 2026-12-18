@@ -24,7 +24,7 @@ import {
   writeBlockAInit,
   writeUnseen,
 } from "./demo";
-import { caughtUpAfter, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 /** A declaration's own definition, read back from a file of the copy - the same untyped shape
  * findings.spec.ts's own `valueH` reads a declaration's definition as. */
@@ -426,7 +426,11 @@ test("a value applied in the grid shows at once, and stays while its findings up
 
   await watchFrames(page, "element 3", "element 3 of CurveA");
   await page.getByRole("button", { name: "Apply to 1 file" }).click();
-  await expect.poll(async () => settledAfterTheEdit(await framesWatched(page))).toBe(true);
+  await expect
+    .poll(async () => settledAfterTheEdit(await framesWatched(page)), {
+      timeout: CHANGE_ANALYSIS_WAIT_MS,
+    })
+    .toBe(true);
   const read = new Set((await framesWatched(page)).map(([value]) => value));
   expect(read).toEqual(new Set(["7.5"]));
 });
@@ -1799,7 +1803,7 @@ test("a finding on an object's init leads to its grid, not its panel", async ({ 
   const finding = page.getByRole("link", {
     name: "init value 9999 does not fit into uint8 (0 .. 255)",
   });
-  await expect(finding).toBeVisible();
+  await expect(finding).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await finding.click();
 
   await expect(page).toHaveURL(/\/component\?file=[^&]+&variable=BlockA&view=values$/);
@@ -1826,7 +1830,9 @@ test("a shape deeper than a grid is shown, not offered, and says so with a way b
   await page.getByRole("button", { name: "UserInterface", exact: true }).click();
 
   // Plain text in the Shape column, not a button onto a grid that refuses the moment it opens.
-  await expect(page.getByRole("button", { name: "Show the values of BlockA" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show the values of BlockA" })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("gridcell", { name: "2 × 2 × 2" })).toBeVisible();
 
   await page
@@ -1974,7 +1980,9 @@ test("an object renamed under its open grid is said to be declared no longer, wi
   // `Api._values`): the one alert on the page, under the heading the reader opened, with the grid
   // gone - a refusal is never kept (`refusedRead`), so the grid of the revision before does not
   // stay beside it: it would offer cells of an object the project no longer has.
-  await expect(page.getByRole("alert")).toHaveText("the project declares no 'CurveA'");
+  await expect(page.getByRole("alert")).toHaveText("the project declares no 'CurveA'", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("heading", { name: "CurveA", level: 1, exact: true })).toBeVisible();
   await expect(grid).toHaveCount(0);
 

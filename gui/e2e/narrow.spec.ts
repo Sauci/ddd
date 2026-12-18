@@ -16,7 +16,7 @@ import {
   wheeled,
   wheelFromFocus,
 } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 // The page in a narrow window (16:M9), whether the window shares its screen, is a phone's, or is
 // magnified. Nothing reaches past the window's edge to scroll the page sideways - the masthead
@@ -495,7 +495,7 @@ test("a Files address whose row comes past a short wait after the tab loaded ane
   await page.waitForTimeout(PAST_THE_WAITS);
   writeFileSync(join(gui.directory, late), emptyComponent("Late"));
   const panel = page.getByRole("complementary", { name: late });
-  await expect(panel).toBeAttached();
+  await expect(panel).toBeAttached({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await twoFrames(page);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(panel.getByRole("heading", { name: late, level: 2 })).not.toBeInViewport();
@@ -601,7 +601,7 @@ test("a panel's top border stands clear of the masthead's rule, on the Graph and
     ];
     return (panel?.y ?? 0) - ((rule?.y ?? 0) + (rule?.height ?? 0));
   };
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
   expect(await clearance()).toBeGreaterThanOrEqual(16);
   await page.getByRole("button", { name: "Controller", exact: true }).click();

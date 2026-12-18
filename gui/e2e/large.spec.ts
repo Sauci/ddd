@@ -136,12 +136,15 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
   // somewhere in the run - followed, once settled, by the cell holding XYZ with nothing left
   // updating. Fails outright, rather than racing, if either never happens.
   await expect
-    .poll(async () => {
-      const frames = await unitFramesWatched(page);
-      const shownWhileUpdating = frames.some(([unit, updating]) => unit === "XYZ" && updating);
-      const last = frames.at(-1);
-      return shownWhileUpdating && last?.[0] === "XYZ" && last[1] === false;
-    })
+    .poll(
+      async () => {
+        const frames = await unitFramesWatched(page);
+        const shownWhileUpdating = frames.some(([unit, updating]) => unit === "XYZ" && updating);
+        const last = frames.at(-1);
+        return shownWhileUpdating && last?.[0] === "XYZ" && last[1] === false;
+      },
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
+    )
     .toBe(true);
 
   // The component's own page carries no tabs of its own (spec 5.4): back to the project through

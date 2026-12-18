@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driftIn, failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
-import { caughtUpAfter, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 const MONITORING = "monitoring.ddd.json";
 const SENSING = "sensing.ddd.json";
@@ -38,7 +38,7 @@ test("a finding inside a type leads to it", async ({ page, structuresGui }) => {
   // exist is what waits for the once-a-second watcher to have noticed the drift above; a plan's
   // fingerprint is never in play here, so nothing more is needed before the click.
   const row = page.getByRole("row", { name: "type-kind" }).filter({ hasText: "types.ddd.json" });
-  await expect(row).toBeVisible();
+  await expect(row).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await row.click();
 
   const panel = page.getByRole("complementary", { name: "type-kind" });
@@ -165,7 +165,9 @@ test("a type is renamed everywhere, and a rename onto another type's name is ref
   // Onto a name already in use elsewhere in c's own namespace: refused before anything is
   // written, and nothing left to press to write it anyway.
   const moved = page.getByRole("complementary", { name: "Probe_t" });
-  await moved.getByRole("textbox", { name: "Rename Probe_t to" }).fill("Sample_t");
+  await moved
+    .getByRole("textbox", { name: "Rename Probe_t to" })
+    .fill("Sample_t", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(
     moved.getByText(
       "'Sample_t' is the name of the type 'Sample_t', which shares c's namespace with the variables",
@@ -541,7 +543,9 @@ test("a type nothing declares any longer closes its panel, and the tab says so",
   writeFileSync(path, `${JSON.stringify(declared, null, 2)}\n`);
 
   const gone = page.getByRole("status").filter({ hasText: "no longer declared" });
-  await expect(gone).toHaveText("Sample_t is no longer declared in the open project.");
+  await expect(gone).toHaveText("Sample_t is no longer declared in the open project.", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=types$/);
   await expect(page.getByRole("row", { name: "Sample_t", exact: true })).toHaveCount(0);
@@ -571,6 +575,7 @@ test("a type whose file does not load keeps its panel, naming the file, until th
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
   await expect(panel.getByRole("alert")).toHaveText(
     "'Temperature_t' is not declared in any file that loaded, and types.ddd.json did not load",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(panel.getByRole("heading", { name: "Temperature_t" })).toBeVisible();
   await expect(page).toHaveURL(/\/project\?view=types&type=Temperature_t$/);
@@ -578,7 +583,7 @@ test("a type whose file does not load keeps its panel, naming the file, until th
 
   // Written back whole, the file loads again and the panel shows the type again.
   writeFileSync(path, whole);
-  await expect(renaming).toBeVisible();
+  await expect(renaming).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(gone).toHaveCount(0);
 });
@@ -891,6 +896,7 @@ test("a types file saved half-written is named above the table, whatever it decl
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so whatever is declared there is not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("This project declares no types", { exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
@@ -923,6 +929,7 @@ test("a types file that parses but breaks its model is named above the table, it
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so the types declared there are not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("This project declares no types", { exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);

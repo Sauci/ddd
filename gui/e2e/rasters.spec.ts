@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUMP } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** Pump's own `raster` - the component's default, stated once in `component` itself
  * (examples/vocabulary/pump.ddd.json:6) - moved from `"10ms"`, a raster the project declares, to
@@ -84,7 +84,7 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
   // journey exists to exercise (`rasterUseWhat`).
   const panel = page.getByRole("complementary", { name: "20ms" });
   const used = panel.getByRole("row", { name: "Pump" });
-  await expect(used).toContainText("everything it produces");
+  await expect(used).toContainText("everything it produces", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   const row = page.getByRole("row", { name: "20ms" });
   await expect(row).toContainText("rasters");
   await expect(row).toContainText("event 3");

@@ -17,7 +17,14 @@ import {
   SENSOR_HUB,
   USER_INTERFACE,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  type Gui,
+  test,
+} from "./fixtures";
 
 /** What the panel says while a chooser's text is not the value settled on. */
 const UNSETTLED = "Press Enter to take what you typed, or pick it from the list.";
@@ -282,16 +289,16 @@ for (const late of [false, true]) {
           return;
         }
         const response = await route.fetch();
-        await expect(disagreement).toHaveCount(0);
+        await expect(disagreement).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
         await route.fulfill({ response });
       },
       { times: 1 },
     );
     await apply.click();
     const refused = settle.getByRole("status");
-    await expect(refused).toHaveText(STALE);
+    await expect(refused).toHaveText(STALE, { timeout: CHANGE_ANALYSIS_WAIT_MS });
     // That analysis landed once the panel lists the disagreement no longer.
-    await expect(disagreement).toHaveCount(0);
+    await expect(disagreement).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
     // The unit's row, which the panel had opened by itself, stays open, and the sentence held of
     // it with it: the panel did not move to the first row that disagrees, which is none.
     await expect(refused).toHaveText(STALE);
@@ -533,7 +540,9 @@ test("a datatype settled, then widened from outside, comes back on the producer'
   driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint32");
   // The panel reopens by itself on the datatype, on the producer's uint32, not on the uint16
   // that was settled before the chooser closed.
-  await expect(panel.getByRole("combobox", { name: "Datatype of ValueA" })).toHaveValue("uint32");
+  await expect(panel.getByRole("combobox", { name: "Datatype of ValueA" })).toHaveValue("uint32", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("text typed on one row is not carried to the row the panel moves to", async ({
@@ -547,7 +556,9 @@ test("text typed on one row is not carried to the row the panel moves to", async
   await expect(datatype).toHaveValue("uint");
   // The datatype is settled from outside: the panel moves by itself to the unit.
   driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint8");
-  await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%");
+  await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 /** What Controller's file states for ValueA's unit. */

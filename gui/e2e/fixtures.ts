@@ -221,11 +221,14 @@ const ADDRESS_WAIT_MS = 60_000;
 
 /** How long the first analysis may take to land once the address is printed (`analysed`), on the
  * same slow machine: the generated project's 20,000 declarations are written, served and analysed
- * in about a second and a quarter on the Linux development PC (measured). */
-const ANALYSIS_WAIT_MS = 120_000;
+ * in about a second and a quarter on the Linux development PC (measured). Whatever of a journey
+ * lasts until the first analysis of a project it opens is over is given as long, within the
+ * journey's own minute. */
+export const ANALYSIS_WAIT_MS = 120_000;
 
 /** How long the analysis a change asks for may take to land (`changedAndAnalysed`,
- * `caughtUpAfter`): waits within the journey's own minute, of which each takes half at most. */
+ * `caughtUpAfter`, and whatever else of a journey lasts until a change has been analysed): waits
+ * within the journey's own minute, of which each takes half at most. */
 export const CHANGE_ANALYSIS_WAIT_MS = 30_000;
 
 /** How long a fixture may take to start `ddd gui` and to stop it (`start`, `stop`): its address

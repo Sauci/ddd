@@ -29845,7 +29845,9 @@ class TestTheJourneysAreRunAsThePageSays:
     def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
         minutes = {
             name: int(value.replace("_", "")) / 60_000
-            for name, value in re.findall(r"\nconst (\w+_WAIT_MS) = ([\d_]+);", self.FIXTURES)
+            for name, value in re.findall(
+                r"\n(?:export )?const (\w+_WAIT_MS) = ([\d_]+);", self.FIXTURES
+            )
         }
         spoken = {1: "its minute", 2: "the two minutes"}
         assert (
@@ -29868,43 +29870,172 @@ class TestTheJourneysAreRunAsThePageSays:
 
     def test_what_fails_within_15_s_and_what_waits_out_the_journey(self) -> None:
         # The default of an action, of a wait for a request, a response or an event and of a fetch
-        # in a route; none for a navigation, which Playwright Test leaves at 0, no limit.
+        # in a route; none for a navigation, which Playwright Test leaves at 0, no limit. Which
+        # sites are given the time of an analysis is held below.
         assert "actionTimeout: 15_000," in self.CONFIG
         assert "navigationTimeout" not in self.CONFIG
         assert (
             "An action - a press, a fill - whose control is not there fails within 15 s "
             "(``actionTimeout``, in ``gui/playwright.config.ts``), and so do a wait for a request, "
-            "a response or an event, and a fetch in a route, unless given a time of their own: one "
-            "that ends only once the server has analysed a change, which a slow machine may take "
-            "long over, is given ``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives "
-            "one. A navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: "
-            "where ``navigationTimeout`` is not set, Playwright Test sets the default time of a "
-            "navigation to 0, which is no limit. An assertion fails within 10 s, unless given a "
-            "time of its own: a poll of the state the server answers that ends only once the "
-            "server has analysed a change is given ``CHANGE_ANALYSIS_WAIT_MS`` too."
+            "a response or an event, and a fetch in a route. A navigation, a ``goto`` or a "
+            "``waitForURL``, has no time but the journey's own: where ``navigationTimeout`` is not "
+            "set, Playwright Test sets the default time of a navigation to 0, which is no limit. "
+            "An assertion fails within 10 s, and so does a poll. Whatever of these lasts until the "
+            "server has analysed a change, which a slow machine may take long over, is given "
+            "``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever its kind: an assertion or a poll of "
+            "what the page draws, a poll of what the server answers, a wait for a request, a "
+            "response or an event, a fetch in a route, an action whose control comes only with the "
+            "analysis. A fetch of the long poll, which the server may hold 25 s, is given no limit "
+            "(``timeout: 0``). Whatever lasts until the first analysis of a project the journey "
+            "opens from the start page is over, which no fixture waits for, is given "
+            "``ANALYSIS_WAIT_MS``. Each is given its time within the journey's own minute."
         ) in self.SAID
-
-    def test_each_wait_that_ends_once_a_change_is_analysed_is_given_the_time_of_an_analysis(
-        self,
-    ) -> None:
-        # File by file, the waits and polls given the time of an analysis, each named by what it
-        # is: the waits for a request asked, or a response answered, once a change is analysed, and
-        # the polls of the state the server answers until it has analysed one. One given back the
-        # default fails here, as one more given it does.
-        given: dict[str, list[str]] = {}
+        # The server's hold of the long poll, and the fetches given no limit: each made by a route
+        # of the long poll's own path.
+        api = (ROOT / "src" / "ddd" / "gui" / "api.py").read_text(encoding="utf-8")
+        assert "\nWAIT_SECONDS: Final = 25.0\n" in api
+        unlimited: dict[str, list[str]] = {}
         for path in sorted((self.GUI / "e2e").glob("*.ts")):
             text = path.read_text(encoding="utf-8")
-            for time in re.finditer(r"\{ timeout: CHANGE_ANALYSIS_WAIT_MS \}", text):
-                waits = re.findall(
-                    r"\b(waitForRequest|waitForResponse|waitForEvent|poll)\(", text[: time.start()]
-                )
-                given.setdefault(path.name, []).append(waits[-1])
-        assert given == {
-            "files.spec.ts": ["waitForRequest"],
-            "fixtures.ts": ["waitForResponse"],
-            "kept.spec.ts": ["waitForRequest"],
-            "large.spec.ts": ["waitForRequest"],
-            "undo.spec.ts": ["poll", "poll", "waitForRequest"],
+            for fetch in re.finditer(r"\broute\.fetch\(\{ timeout: 0 \}\)", text):
+                routed = re.findall(r"url\.pathname === (\"[^\"]+\")", text[: fetch.start()])
+                unlimited.setdefault(path.name, []).append(routed[-1])
+        assert unlimited == {"start.spec.ts": ['"/api/state"', '"/api/state"']}
+
+    @staticmethod
+    def called(text: str, at: int) -> str:
+        """The name of the call between whose parentheses ``at`` of ``text`` stands: the method of
+        a wait or of an action, ``poll`` for a poll, the matcher of an assertion."""
+        depth = 0
+        for index in range(at - 1, -1, -1):
+            if text[index] == ")":
+                depth += 1
+            elif text[index] == "(" and depth > 0:
+                depth -= 1
+            elif text[index] == "(":
+                name = re.search(r"(\w+)\s*$", text[:index])
+                assert name is not None, text[index - 40 : at]
+                return name.group(1)
+        raise AssertionError(f"nothing is called around {text[at - 40 : at]!r}")
+
+    def test_whatever_waits_on_an_analysis_is_given_the_time_of_one(self) -> None:
+        # File by file, the sites given the time of a change's analysis and those given the time
+        # of a first analysis, each named by what it is: a wait or an action by its method, a poll
+        # as a poll, an assertion by its matcher. Found by a run of every journey with each
+        # analysis begun seconds late, as what took that long, but a wait of a fixed time. One
+        # given back its default fails here, as one more given either time does.
+        change, first = "CHANGE_ANALYSIS_WAIT_MS", "ANALYSIS_WAIT_MS"
+        given: dict[str, dict[str, list[str]]] = {}
+        for path in sorted((self.GUI / "e2e").glob("*.ts")):
+            text = path.read_text(encoding="utf-8")
+            for time in re.finditer(rf"\btimeout: ({change}|{first})\b", text):
+                times = given.setdefault(path.name, {})
+                times.setdefault(time.group(1), []).append(self.called(text, time.start()))
+        assert {
+            name: {time: " ".join(sites) for time, sites in times.items()}
+            for name, times in given.items()
+        } == {
+            "canvas.spec.ts": {
+                change: (
+                    "toHaveText toHaveText click toHaveText toHaveText toHaveText toHaveText "
+                    "toHaveText toHaveText toBeVisible toBeVisible toBeVisible toBeVisible click "
+                    "toBeVisible click"
+                ),
+            },
+            "compare.spec.ts": {
+                change: "toHaveText toHaveText toHaveText toHaveText",
+                first: "fill toHaveValue",
+            },
+            "constants.spec.ts": {
+                change: "toBeVisible",
+            },
+            "declarations.spec.ts": {
+                change: "toBeVisible toBeVisible toBeVisible toHaveText toBeVisible",
+            },
+            "files.spec.ts": {
+                change: (
+                    "toContainText toHaveText toContainText toContainText toHaveText toHaveText "
+                    "waitForRequest toHaveText toHaveText toHaveText toHaveText toHaveText"
+                ),
+            },
+            "findings.spec.ts": {
+                change: (
+                    "click toHaveText focus toHaveCount toHaveAccessibleDescription toContainText "
+                    "toHaveCount toBeVisible click toBeVisible click toBeVisible click click "
+                    "toHaveText toHaveText click toBeVisible"
+                ),
+            },
+            "fixtures.ts": {
+                change: "waitForResponse",
+            },
+            "kept.spec.ts": {
+                change: (
+                    "toHaveText toHaveText toHaveText toHaveText toHaveText toHaveText toHaveText "
+                    "toHaveText toContainText waitForRequest toHaveText toHaveText"
+                ),
+            },
+            "keys.spec.ts": {
+                change: "toHaveCount toHaveText toHaveCount toHaveValue toHaveValue",
+            },
+            "large.spec.ts": {
+                change: "poll waitForRequest",
+            },
+            "legible.spec.ts": {
+                change: "click click toHaveClass poll toHaveAccessibleName",
+            },
+            "narrow.spec.ts": {
+                change: "toBeAttached click",
+            },
+            "project-units.spec.ts": {
+                change: (
+                    "toBeVisible toBeVisible toHaveCount click toContainText toBeVisible "
+                    "toBeVisible toBeVisible toHaveText toBeVisible"
+                ),
+            },
+            "rasters.spec.ts": {
+                change: "toContainText",
+            },
+            "sections.spec.ts": {
+                change: "toHaveValue",
+            },
+            "shared.spec.ts": {
+                change: (
+                    "toHaveCount toBeVisible toHaveCount toContainText toBeVisible toHaveCount "
+                    "toHaveText toBeVisible toHaveCount toHaveText toHaveText"
+                ),
+            },
+            "skeleton.spec.ts": {
+                change: "toHaveText toBeVisible toBeVisible toBeVisible toBeVisible toHaveText",
+                first: "toBeVisible",
+            },
+            "start.spec.ts": {
+                change: (
+                    "toBeVisible toHaveCount toBeVisible toHaveText toHaveText click toHaveText "
+                    "toBeVisible toHaveCount toBeVisible toBeEnabled toBeVisible toBeVisible "
+                    "toHaveCount toBeVisible"
+                ),
+                first: (
+                    "toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible toBeVisible"
+                ),
+            },
+            "types.spec.ts": {
+                change: "toBeVisible fill toHaveText toHaveText toBeVisible toHaveText toHaveText",
+            },
+            "undo.spec.ts": {
+                change: (
+                    "toBeVisible toHaveText toBeVisible poll toHaveText poll toHaveText "
+                    "waitForRequest"
+                ),
+            },
+            "units.spec.ts": {
+                change: (
+                    "toBeVisible toHaveText toHaveText toHaveText toHaveCount toBeVisible "
+                    "toBeVisible toBeVisible focus toBeVisible"
+                ),
+            },
+            "values.spec.ts": {
+                change: "poll toBeVisible toHaveCount toHaveText",
+            },
         }
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:

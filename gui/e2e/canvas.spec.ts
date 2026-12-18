@@ -13,7 +13,7 @@ import {
   restamp,
   twoFrames,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 // The canvas's own actions and states - no dictionary, Fit, the module search and its Enter,
 // hovering a module, the undeclared-variable banner reached from an arrow, the drawing and layout
@@ -113,6 +113,7 @@ test("a project with a file that does not load is drawn without arrows, and says
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
     "controller.ddd.json did not load, so this project has no dictionary, and its modules are " +
       "drawn without arrows.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(
     page
@@ -135,6 +136,7 @@ test("a project whose own description does not load says no module is drawn, not
   await page.goto(gui.address);
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
     "demo.ddd.json did not load, so this project has no dictionary and no module is drawn.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
 });
@@ -287,7 +289,7 @@ test("a variable opened from an arrow and then no longer declared closes, and th
   await page.goto(gui.address);
   // Opened as units.spec.ts's "the same disagreement is resolved from its arrow on the canvas"
   // opens it: the error label of the one arrow in disagreement, SensorHub to Controller.
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "ValueA" });
   await expect(panel).toBeVisible();
   await expect(page).toHaveURL(/\/project\?variable=ValueA$/);
@@ -295,6 +297,7 @@ test("a variable opened from an arrow and then no longer declared closes, and th
   renameValueA(gui.directory, "ValueZ");
   await expect(page.getByRole("status").filter({ hasText: "no longer declared" })).toHaveText(
     "ValueA is no longer declared in the open project.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project$/);
@@ -439,7 +442,7 @@ test("the components table's summary says the findings are updating while they a
   writeFileSync(path, after, "utf8");
 
   await expect.poll(() => summariesSeen(page)).toContain(`${line} · updating`);
-  await expect(summary).toHaveText(line);
+  await expect(summary).toHaveText(line, { timeout: CHANGE_ANALYSIS_WAIT_MS });
 });
 
 /**
@@ -507,7 +510,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // a number alone would not say whether it counts errors or warnings. Its count is read off the
   // running page.
   const warned = controller.getByRole("img", { name: "1 warning", exact: true });
-  await expect(warned).toHaveText("1");
+  await expect(warned).toHaveText("1", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(warned).toHaveClass("badge warning");
   // The other three modules have no finding, so no badge.
   for (const name of ["SensorHub", "UserInterface", "EventLogger"]) {
@@ -519,7 +522,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // badge counting the larger, or the warnings first, reads otherwise than one counting the errors.
   driftMax(gui.directory, CONTROLLER, "ValueH", 5000);
   const warnedTwice = controller.getByRole("img", { name: "2 warnings", exact: true });
-  await expect(warnedTwice).toHaveText("2");
+  await expect(warnedTwice).toHaveText("2", { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // ValueA read by Controller in another unit than SensorHub produces it: `definition-mismatch`,
   // an error, filed on Controller's reading (analysis.py) and mirrored on SensorHub's declaration,
@@ -528,7 +531,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // Errors take the badge while there are any: one error beside two warnings, which the badge
   // counts alone, and it stays one badge.
   const errored = controller.getByRole("img", { name: "1 error", exact: true });
-  await expect(errored).toHaveText("1");
+  await expect(errored).toHaveText("1", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(errored).toHaveClass("badge error");
   await expect(controller.getByRole("img")).toHaveCount(1);
 
@@ -536,7 +539,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // is one.
   drift(gui.directory, "ValueB", "mV");
   const errors = controller.getByRole("img", { name: "2 errors", exact: true });
-  await expect(errors).toHaveText("2");
+  await expect(errors).toHaveText("2", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(controller.getByRole("img")).toHaveCount(1);
 });
 
@@ -549,7 +552,7 @@ test("an arrow reached by the keyboard says what is wrong, until the keyboard le
   drift(gui.directory);
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   // Reached the way a keyboard reaches it, one Tab at a time, as units.spec.ts's "an arrow in
   // disagreement about two variables asks which, from the keyboard too" reaches it.
   for (let stop = 0; stop < 50; stop += 1) {
@@ -591,7 +594,7 @@ test("an arrow's tooltip keeps its size at every zoom and is drawn outside the c
   drift(gui.directory);
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const zoomIn = page.getByRole("button", { name: "Zoom In", exact: true });
   // The canvas's greatest zoom, 2: the tooltip was twice its size there, and its first line out of
   // the canvas.
@@ -635,7 +638,7 @@ test("an arrow's tooltip sits above its label's middle, while the pointer is on 
   drift(gui.directory);
   await page.goto(gui.address);
   const label = page.locator(".flow-label.error");
-  await expect(label).toBeVisible();
+  await expect(label).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await label.hover();
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip.locator(".objects")).toHaveText("ValueA, ValueB");
@@ -652,7 +655,7 @@ test("an arrow's tooltip sits above its label's middle, while the pointer is on 
  * is up while the canvas is moved under it. */
 async function reachArrow(page: Page): Promise<Locator> {
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   for (let stop = 0; stop < 50; stop += 1) {
     if (await arrow.evaluate((element) => element === document.activeElement)) break;
     await page.keyboard.press("Tab");
@@ -924,7 +927,7 @@ test("a panel opened beside the canvas leaves no module cut, without Fit", async
   };
   await expect(nodes).toHaveCount(4);
   expect(await cut()).toBe(0);
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
   // The box narrowed under the panel: the view follows it, as Fit would have it.
   await expect.poll(cut).toBe(0);
@@ -938,7 +941,7 @@ test("a view the reader zoomed by hand is kept as a panel opens beside the canva
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(gui.address);
   const label = page.locator(".flow-label.error");
-  await expect(label).toBeVisible();
+  await expect(label).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const opened = await viewportOf(page);
   await page.getByRole("button", { name: "Zoom In", exact: true }).click();
   await expect.poll(async () => (await viewportOf(page)).zoom).toBeGreaterThan(opened.zoom);
@@ -990,7 +993,7 @@ test("a canvas fitted again after the window narrowed is fitted again as a panel
   // The window narrowed: the view fitted to it, as Fit would have it, so the fitted view moved.
   await page.setViewportSize({ width: 1000, height: 900 });
   await expect.poll(cut).toBe(0);
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
   await expect.poll(cut).toBe(0);
 });

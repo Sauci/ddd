@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUMP, replaced } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PumpSpeed's own `section` in a copy of examples/vocabulary's pump.ddd.json, moved to a
  * section no file of the project declares - `.fast_buffer` rather than the `.fast_ram` the file
@@ -83,7 +83,9 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   // could act on. The row arrives already used once: the definition that complained places its
   // data in something the project declares now, which is the whole point of the route.
   const panel = page.getByRole("complementary", { name: ".fast_buffer" });
-  await expect(panel.getByRole("combobox", { name: "Access" })).toHaveValue("read-write");
+  await expect(panel.getByRole("combobox", { name: "Access" })).toHaveValue("read-write", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel.getByRole("textbox", { name: "Alignment" })).toHaveValue("4");
   const row = page.getByRole("row", { name: ".fast_buffer" });
   await expect(row).toContainText("sections");

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { CONTROLLER, drift, driftDatatypeIn, dump, openPanel, SENSOR_HUB, unstamp } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 // What the page draws for keyboard use and a readable canvas (16:I11, 16:I12, 16:M14, 16:M19,
 // decision 16.3): the arrows' and the focus ring's contrast, measured from computed styles, the
@@ -281,7 +281,7 @@ for (const forced of [false, true]) {
     await page.goto(gui.address);
     await page.getByRole("link", { name: "Findings" }).click();
     const rows = page.getByRole("row", { name: "definition-mismatch" });
-    await rows.first().click();
+    await rows.first().click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
     const ring = await ringOf(page, ".react-aria-Row[data-selected]");
     expect(ring.outlineStyle).not.toBe("none");
@@ -373,7 +373,7 @@ for (const forced of [false, true]) {
     await page
       .getByRole("row", { name: /definition-mismatch/ })
       .first()
-      .click();
+      .click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     const open = page.getByRole("complementary").getByRole("link", { name: /^Open / });
     await page.keyboard.press("Shift");
     await open.focus();
@@ -392,7 +392,7 @@ test("an info is toned as the Findings tab tones it, and said in a word, whereve
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
   const row = page.getByRole("row", { name: /missing-id/ });
-  await expect(row.locator(".chip")).toHaveClass(/neutral/);
+  await expect(row.locator(".chip")).toHaveClass(/neutral/, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(row).toHaveAccessibleName(/missing-id info/);
 
   const panel = await openPanel(page, gui.address, "ValueH");
@@ -419,7 +419,9 @@ test("a cell of several findings reads as words, each severity apart from the ne
     .getByRole("row", { name: /ValueE/ })
     .getByRole("gridcell")
     .filter({ hasText: "missing-id" });
-  await expect.poll(() => cell.locator(".chip").count()).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(() => cell.locator(".chip").count(), { timeout: CHANGE_ANALYSIS_WAIT_MS })
+    .toBeGreaterThanOrEqual(2);
   // Each chip's check, a space, its severity word, then a space and the next: words, however many.
   const words = /^\S+ (?:info|warning|error)(?: \S+ (?:info|warning|error))+$/;
   await expect(cell).toHaveAccessibleName(words);
@@ -433,6 +435,7 @@ test("an error and a warning are said in their words beside their chips", async 
   await page.getByRole("link", { name: "Findings" }).click();
   await expect(page.getByRole("row", { name: /definition-mismatch/ }).first()).toHaveAccessibleName(
     /definition-mismatch error/,
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 });
 

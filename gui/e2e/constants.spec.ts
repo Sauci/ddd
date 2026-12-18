@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPanel, PUMP, replaced } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PressureTrend's own `dimensions` in a copy of examples/vocabulary's pump.ddd.json, broken so
  * it names a constant the project does not declare - `TREND_SLOTS` rather than the
@@ -47,7 +47,9 @@ test("a finding nobody could act on becomes a constant declared in two clicks", 
   // Declared: the tab moves onto the new constant's own panel, and the table beside it gains
   // the row - the reader's second click, from a finding nobody could act on.
   await expect(page.getByRole("complementary", { name: "TREND_SLOTS" })).toBeVisible();
-  await expect(page.getByRole("row", { name: "TREND_SLOTS" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "TREND_SLOTS" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 
   // And the finding itself is gone: examples/vocabulary checks clean, and declaring the one
   // name this journey broke is the only thing standing between it and clean again.

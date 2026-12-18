@@ -13,7 +13,13 @@ import {
   SENSOR_HUB,
   SERVER_FAILED,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 /** One variable's definition in a file of the copy, read back from disk - the same shape
  * keys.spec.ts's own `valueA()` reads, generalised to whichever name a journey just wrote. */
@@ -381,7 +387,7 @@ test("a declaration made from a file that changed on disk is refused, and made f
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 999] != [0, 100])",
       exact: true,
     }),
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(refused).toHaveText(stale);
 
   // Under the sentence, the plan of the files as they are now, and its Apply (`offerShown`):
@@ -428,7 +434,7 @@ test("a removal made from a file that changed on disk is refused, and made once 
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 999] != [0, 100])",
       exact: true,
     }),
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(refused).toHaveText(stale);
   await expect(remove).toHaveCount(0);
 
@@ -459,7 +465,7 @@ test("a finding's link to a variable of the same file opens its panel in place, 
     name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (unit: 'rpm' != '%')",
     exact: true,
   });
-  await expect(link).toBeVisible();
+  await expect(link).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // A marker on this document: a link the page follows by loading its address again starts a
   // new document, where it is gone.
@@ -494,7 +500,7 @@ test("a component file that stops parsing is shown by its path and the parser's 
   // they give, the same on python 3.12 and 3.14. The file is checked out with LF endings on every
   // system (.gitattributes), so its bytes, and the cut, are the same on all of them.
   const sentence = `${file} is not json: Unterminated string starting at: line 110 column 27 (char 3427)`;
-  await expect(page.getByRole("alert")).toHaveText(sentence);
+  await expect(page.getByRole("alert")).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("main")).toHaveText(sentence);
   await expect(page.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("grid")).toHaveCount(0);
@@ -708,7 +714,7 @@ test("a component with no finding says None., until one comes", async ({ page, g
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (unit: 'rpm' != '%')",
       exact: true,
     }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(none).toHaveCount(0);
 });
 

@@ -60,7 +60,7 @@ test("a component is created, an existing file is added, and one removal is refu
   // the next analysis has read it.
   const valveRow = page.getByRole("row", { name: "valve.ddd.json" });
   await expect(valveRow).toBeVisible();
-  await expect(valveRow).toContainText("component");
+  await expect(valveRow).toContainText("component", { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // Add a file: extra.ddd.json, written outside the page above, appended to the includes as
   // typed - previewed with nothing it would bring, since it reads and writes nothing, and
@@ -87,6 +87,7 @@ test("a component is created, an existing file is added, and one removal is refu
     "removing constants.ddd.json would leave one error more than the project has now at its " +
       "place, in pump.ddd.json: 'PressureTrend' is dimensioned by 'TREND_SAMPLES', which is not " +
       "a constant any file of this project declares",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(constantsRemoving.getByRole("button")).toHaveCount(0);
 
@@ -143,7 +144,9 @@ test("the row a New file makes shows before the tab's next list of entries answe
   } finally {
     release();
   }
-  await expect(page.getByRole("row", { name: "valve.ddd.json" })).toContainText("component");
+  await expect(page.getByRole("row", { name: "valve.ddd.json" })).toContainText("component", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 /**
@@ -183,7 +186,7 @@ test("the row an Add makes through a directory link reads what the analysis says
 
     const row = page.getByRole("row", { name: through });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("component");
+    await expect(row).toContainText("component", { timeout: CHANGE_ANALYSIS_WAIT_MS });
     await expect(row).not.toContainText("not read by the last analysis");
   } finally {
     release();
@@ -240,6 +243,7 @@ test("the row a Remove takes out goes before the tab's next list of entries answ
   // withdraws its Put back meanwhile.
   await expect(page.locator(".updating-status")).toHaveText(
     `Wrote 1 file for '${UNITS}' removed from the includes: project.ddd.json.`,
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await page.getByRole("button", { name: `Undo '${UNITS}' removed from the includes` }).click();
   await page
@@ -505,7 +509,7 @@ test("a Remove applied while the description changed on disk is refused, and goe
   // then: it is held until the reader's next choice, not until a revision.
   await expect(
     page.getByRole("row", { name: RASTERZ, exact: true }).getByRole("gridcell"),
-  ).toHaveText(["rasters", "", ""]);
+  ).toHaveText(["rasters", "", ""], { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(takenOut.filter({ hasText: /"units\.ddd\.json"$/ })).toBeVisible();
   await expect(refused).toHaveText(STALE);
 
@@ -775,7 +779,7 @@ test("a New file applied while the description changed on disk is refused in its
   // choice, not until a revision.
   await expect(
     page.getByRole("row", { name: RASTERZ, exact: true }).getByRole("gridcell"),
-  ).toHaveText(["rasters", "", ""]);
+  ).toHaveText(["rasters", "", ""], { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(refused).toHaveText(STALE);
 
   // Apply pressed again is that choice: the sentence goes, and the file is created and added, the
@@ -849,7 +853,7 @@ test("an Add applied while the description changed on disk is refused in its own
   // revision.
   await expect(
     page.getByRole("row", { name: RASTERZ, exact: true }).getByRole("gridcell"),
-  ).toHaveText(["rasters", "", ""]);
+  ).toHaveText(["rasters", "", ""], { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(takenOut).toHaveText([/"units\.ddd\.json"$/]);
   await expect(refused).toHaveText(STALE);
 
@@ -933,7 +937,9 @@ test("a New file of each kind of vocabulary is created empty and added to the in
     // Created: the panel goes, and the row's Kind is the file's own, read once the analysis
     // behind the edit has read it (`State.files`) - which this waits out before the next kind.
     const row = page.getByRole("row", { name: file, exact: true });
-    await expect(row.getByRole("gridcell").nth(0)).toHaveText(kind);
+    await expect(row.getByRole("gridcell").nth(0)).toHaveText(kind, {
+      timeout: CHANGE_ANALYSIS_WAIT_MS,
+    });
     await expect(creating).toHaveCount(0);
     expect(JSON.parse(readFileSync(join(vocabularyGui.directory, file), "utf8"))).toEqual({
       [kind]: [],
@@ -1177,7 +1183,9 @@ test("a file a pattern comes to match is read by the next analysis, no other fil
   await page.getByRole("link", { name: "Files", exact: true }).click();
 
   const extra = page.getByRole("row", { name: "components/extra.ddd.json", exact: true });
-  await expect(extra.getByRole("gridcell")).toHaveText(["component", "", "1"]);
+  await expect(extra.getByRole("gridcell")).toHaveText(["component", "", "1"], {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   const read = page.getByRole("row", { name: "components/controller.ddd.json", exact: true });
   await expect(read.getByRole("gridcell")).toHaveText(["component", "", ""]);
 });
@@ -1227,7 +1235,9 @@ test("a row's panel leads to its component's page and to its findings, beside it
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
   const row = page.getByRole("row", { name: "components/controller.ddd.json", exact: true });
-  await expect(row.getByRole("gridcell").last()).toHaveText("1");
+  await expect(row.getByRole("gridcell").last()).toHaveText("1", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await row.click();
   const panel = page.getByRole("complementary", {
     name: "components/controller.ddd.json",

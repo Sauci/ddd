@@ -10,7 +10,13 @@ import {
   SENSOR_HUB,
   scrolledIntoView,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 test("a disagreement written from outside is resolved from the component page", async ({
   page,
@@ -41,7 +47,9 @@ test("a disagreement written from outside is resolved from the component page", 
   await expect(panel.getByText("Nothing to change")).toBeVisible();
 
   await page.getByRole("button", { name: "DemoDevice" }).click();
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("a unit typed and confirmed with Enter is the unit chosen, listed or not", async ({
@@ -404,6 +412,7 @@ test("the heading says what an Apply wrote, until another page is drawn", async 
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(said).toHaveText(
     "Wrote 2 files for the unit of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   // Another page has news of its own to say, and none of this one's; nor does this page, drawn
   // again, say it twice.
@@ -428,7 +437,7 @@ test("a second write saying what the first said is told again", async ({ page, g
     "Wrote 2 files for the unit of ValueA: controller.ddd.json, sensor_hub.ddd.json.";
   await chooseUnit(page, "rpm");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
-  await expect(said).toHaveText(sentence);
+  await expect(said).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // What the region is given from here on, each node it gains by its words.
   await said.evaluate((region) => {
@@ -445,7 +454,7 @@ test("a second write saying what the first said is told again", async ({ page, g
   await expect
     .poll(() => readFileSync(join(gui.directory, CONTROLLER), "utf8"))
     .toContain('"unit": "mV"');
-  await expect(said).toHaveText(sentence);
+  await expect(said).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { given: string[] }).given))
     .toContain(sentence);
@@ -468,7 +477,7 @@ test("a panel the page closes while the focus is in it gives the focus back to w
   await expect(unit).toBeFocused();
   // Renamed from outside, ValueA is no longer declared, and its panel closes, the focus in it.
   renameValueA(gui.directory, "ValueZ");
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(table.getByRole("row", { name: /ValueZ/ })).toBeFocused();
 });
 
@@ -516,7 +525,7 @@ test("a variable no longer declared closes its panel, and the page says so", asy
   const gone = page
     .getByRole("status")
     .filter({ hasText: "ValueA is no longer declared in the open project." });
-  await expect(gone).toBeVisible();
+  await expect(gone).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/variable=/);
 
@@ -546,7 +555,9 @@ test("the same disagreement is resolved from its arrow on the canvas", async ({ 
   await expect(page).toHaveURL(/\/project\?variable=ValueA$/);
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("an arrow in disagreement about two variables asks which, from the keyboard too", async ({
@@ -558,7 +569,7 @@ test("an arrow in disagreement about two variables asks which, from the keyboard
   drift(gui.directory, "ValueB", "mV");
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   // Reached the way a keyboard reaches it, one Tab at a time.
   for (let stop = 0; stop < 50; stop += 1) {
     if (await arrow.evaluate((element) => element === document.activeElement)) break;
@@ -582,7 +593,7 @@ test("Close puts the focus back on the arrow a panel was opened from, through th
   drift(gui.directory, "ValueB", "mV");
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await arrow.focus();
+  await arrow.focus({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await page.keyboard.press("Enter");
   // The chooser's own Close, then the variable's panel the chooser opened in its place.
   const chooser = page.getByRole("complementary", { name: "SensorHub to Controller" });
@@ -742,7 +753,9 @@ test("a file saved half-edited leaves open the panel of a variable only it decla
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
   writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
-  await expect(panel.getByText("controller.ddd.json did not load")).toBeVisible();
+  await expect(panel.getByText("controller.ddd.json did not load")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?variable=ValueH$/);
   await expect(page.getByText("ValueH is no longer declared")).toHaveCount(0);
 

@@ -11,7 +11,13 @@ import {
   SERVER_FAILED,
   scrolledIntoView,
 } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import {
+  ANALYSIS_WAIT_MS,
+  CHANGE_ANALYSIS_WAIT_MS,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 // The start page's own states - no project found, a build record this DDD cannot read, the
 // list loading, failing or naming images, a project that does not load, a project opening - and
@@ -414,7 +420,7 @@ for (const [what, answer] of Object.entries(FAILED_ANSWERS)) {
     // Asked again, the page goes on following the project: a change saved from outside reaches
     // the canvas. Once the follow ended there, nothing asked the server again but a reload.
     drift(gui.directory);
-    await expect(drifted).toBeVisible();
+    await expect(drifted).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     // One answer asked again at once, and answered, is said nowhere: neither banner shows.
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
@@ -447,10 +453,12 @@ test("an http failure of the long poll raises its own banner, asks again, and th
   // The server answering again: the next ask is answered at once, the stamp's own analysis having
   // published a version newer than the one the page holds, and the banner lifts.
   await page.unrouteAll({ behavior: "wait" });
-  await expect(banner).toHaveCount(0);
+  await expect(banner).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   // And the page follows the project again: a change saved from outside reaches the canvas.
   drift(gui.directory);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("a project whose first analysis has not landed promises none once ddd gui has stopped", async ({
@@ -607,7 +615,9 @@ test("a project opening holds every button of the list, until the start page goe
   // The session answered: the start page goes, and the project is drawn.
   await expect(page.getByRole("heading", { name: "DemoDevice", level: 1 })).toBeVisible();
   await expect(list).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+    timeout: ANALYSIS_WAIT_MS,
+  });
 });
 
 test("the list held while a project opens is given back once the session names it, Projects pressed before that", async ({
@@ -841,7 +851,9 @@ test("a project opened is analysed before its tabs show anything, and the page s
   } finally {
     release();
   }
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+    timeout: ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByText("Analysing the project…", { exact: true })).toHaveCount(0);
 });
 
@@ -871,7 +883,7 @@ test("a file that does not load is named under the masthead of every page, a com
   const bytes = readFileSync(path);
   writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2)));
   const banner = page.getByRole("status").filter({ hasText: "project's checks" });
-  await expect(banner).toHaveText(UNLOADED);
+  await expect(banner).toHaveText(UNLOADED, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   for (const name of ["Table", "Units", "Types", "Shared files", "Files", "Findings", "Compare"]) {
     await tab(page, name).click();
     await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
@@ -928,6 +940,7 @@ test("a project's own description that does not load is named under the masthead
   await expect(banner).toHaveText(
     "demo.ddd.json did not load, so the project's checks wait until it does, and no file it " +
       "includes is read.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   // Nothing it includes is drawn: no module is left on the canvas.
   await expect(page.getByRole("button", { name: "Controller", exact: true })).toHaveCount(0);
@@ -946,7 +959,7 @@ async function followedToControllerFindings(page: Page, directory: string): Prom
   const link = page
     .getByRole("status")
     .getByRole("link", { name: "controller.ddd.json", exact: true });
-  await link.click();
+  await link.click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page).toHaveURL(/\/project\?view=findings&text=controller\.ddd\.json$/);
   await expect(page.getByRole("row", { name: "json-syntax" })).toBeVisible();
   return link;
@@ -1124,6 +1137,7 @@ test("an analysis that failed after one landed is said under the masthead, over 
     await expect(page.getByRole("alert")).toHaveText(
       "Analysing the project failed: boom. The pages show the last analysis that finished, and " +
         "ddd gui tries again about every second, until one succeeds.",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
     await expect(canvas).toBeVisible();
     mended();
@@ -1147,7 +1161,7 @@ test("an analysis that failed promises no other once the server has stopped", as
     // The ask already on its way is past the route: a change on disk answers it, and the next.
     restamp(gui.directory, CONTROLLER);
     const failure = page.getByRole("alert").filter({ hasText: "Analysing the project failed" });
-    await expect(failure).toBeVisible();
+    await expect(failure).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     // Then every ask of the long poll dropped on the network, as a stopped server drops it, over
     // the route above: the last registered answers first. A stamp moved answers the ask in flight,
     // so that the ask after it is the first one dropped.
@@ -1174,7 +1188,9 @@ test("a project a second page opens is the one the first names over what it draw
   const heading = page.getByRole("heading", { level: 1 });
   const masthead = page.getByRole("banner");
   const canvas = page.getByRole("region", { name: "Modules" });
-  await expect(canvas.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await expect(canvas.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+    timeout: ANALYSIS_WAIT_MS,
+  });
   await expect(heading).toHaveText("DemoDevice");
 
   // The next ask of the session this page makes is held: it is the one made once the state this
@@ -1196,7 +1212,7 @@ test("a project a second page opens is the one the first names over what it draw
     const pump = canvas
       .locator(".react-flow__node")
       .filter({ has: page.getByRole("button", { name: "Pump", exact: true }) });
-    await expect(pump).toBeVisible();
+    await expect(pump).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
     await expect(canvas.getByRole("button", { name: "Controller", exact: true })).toHaveCount(0);
     await expect(heading).toHaveText(SECOND_DESCRIPTION);
     await expect(
@@ -1249,7 +1265,9 @@ test("a project a second page opens is the one the first names, on a component's
   );
   await page.goto(started.address);
   await page.getByRole("button", { name: /^DemoDevice/ }).click();
-  await page.getByRole("button", { name: "Controller", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Controller", exact: true })
+    .click({ timeout: ANALYSIS_WAIT_MS });
   await expect(page.getByRole("heading", { name: "Controller", level: 1 })).toBeVisible();
 
   // The session asked again held, as in the journey above: until it answers, the first page has
@@ -1298,7 +1316,7 @@ test("a project a second page opens is the one the first names, on a component's
     page
       .getByRole("region", { name: "Modules" })
       .getByRole("button", { name: "Pump", exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
 });
 
 test("a project a second page opens while the first page's ask of the session is on its way is asked for again, and the late answer changes nothing", async ({
@@ -1320,7 +1338,7 @@ test("a project a second page opens while the first page's ask of the session is
     page
       .getByRole("region", { name: "Modules" })
       .getByRole("button", { name: "Controller", exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
 
   // The first page's next ask of the session is answered by the server at once, and the answer
   // kept from the page until released: an answer on its way while the server moves on. `held`
@@ -1406,10 +1424,12 @@ test("a server that answers again after it stopped lifts the banner, and the pag
   // first answer lifts the banner. That answer comes at once: the stamp's own analysis has
   // published a version newer than the one the page holds, so no long poll waits it out.
   await page.unrouteAll({ behavior: "wait" });
-  await expect(stopped).toHaveCount(0);
+  await expect(stopped).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   // And the page follows the project again: a change saved from outside reaches the canvas.
   drift(gui.directory);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("a stopped server disables every control that writes, the component table's cells among them", async ({
@@ -1446,7 +1466,8 @@ test("a stopped server disables every control that writes, the component table's
   const showValues = page.getByRole("button", { name: "Show the values of CurveA" });
   await scrolledIntoView(page, "Declarations of Controller", showValues);
   const controls = [apply, remove, add, setUnit, undo, showValues];
-  for (const control of controls) await expect(control).toBeEnabled();
+  for (const control of controls)
+    await expect(control).toBeEnabled({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const written = readFileSync(join(gui.directory, CONTROLLER));
 
   // The page's state poll fails as a stopped server fails it. A file's stamp moved, no byte
@@ -1467,7 +1488,9 @@ test("a page that cannot be drawn says why in its own place, under the masthead,
   drift(gui.directory);
   await routesLeftOut(page, "controller.ddd.json");
   await page.goto(gui.address);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   const undrawn = page.getByRole("alert").filter({ hasText: "could not be drawn" });
   await expect(undrawn).toHaveText(UNDRAWN);
@@ -1495,7 +1518,9 @@ test("a page that cannot be drawn offers a reload while the server answers, none
   drift(gui.directory);
   await routesLeftOut(page, "controller.ddd.json");
   await page.goto(gui.address);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   const undrawn = page.getByRole("alert").filter({ hasText: "could not be drawn" });
   await expect(undrawn).toHaveText(UNDRAWN);
@@ -1514,7 +1539,7 @@ test("a page that cannot be drawn offers a reload while the server answers, none
   // The server answering again, and the findings with their routes: the banner lifts, the reload
   // is offered again, and the page it loads again is drawn.
   await page.unrouteAll({ behavior: "wait" });
-  await expect(stopped).toHaveCount(0);
+  await expect(stopped).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(reload).toBeVisible();
   await reload.click();
   await expect(page.getByRole("heading", { name: "Controller", level: 1 })).toBeVisible();
@@ -1561,7 +1586,7 @@ test("a variable just declared shows its panel saying the findings are updating,
   const panel = page.getByRole("complementary", { name: "Pressure" });
   await expect(panel).toHaveText("PressureCloseUpdating the findings…");
   // Once the analysis has landed, the panel draws Pressure's keys, and the note is empty.
-  await expect(panel.getByRole("grid")).toBeVisible();
+  await expect(panel.getByRole("grid")).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel.locator(".updating-note")).toHaveText("");
 });
 

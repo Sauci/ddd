@@ -56,7 +56,9 @@ test("a unit settled from a panel is put back exactly as the file was", async ({
     .toContain('"unit": "rpm"');
   await expect(undo).toBeHidden();
   await page.getByRole("button", { name: "DemoDevice" }).click();
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("Put back pressed from the keyboard leaves the focus on the page's heading", async ({
@@ -79,6 +81,7 @@ test("Put back pressed from the keyboard leaves the focus on the page's heading"
   // And the heading says what was put back, as it said what Apply wrote.
   await expect(page.locator(".heading").getByRole("status")).toHaveText(
     "Undid the unit of ValueA, putting back 2 files: controller.ddd.json, sensor_hub.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 });
 
@@ -108,7 +111,9 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
 
   await expect.poll(() => existsSync(adopted)).toBe(false);
   expect(readFileSync(join(gui.directory, "demo.ddd.json")).equals(described)).toBe(true);
-  await expect(page.getByText("5 units · no units file")).toBeVisible();
+  await expect(page.getByText("5 units · no units file")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   // The heading says what the undo did to each file, in the strip's own word for the one it took
   // away (16:I13).
   await expect(page.locator(".heading").getByRole("status")).toHaveText(
@@ -415,6 +420,7 @@ test("an edit a newer one covered, back on top once another window undoes the ne
     // brings, and asked after the undo, it is refused as no longer on top.
     await expect(page.locator(".updating-status")).toHaveText(
       "Wrote 2 files for the limits of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
     await expect
       .poll(analysedThere, { timeout: CHANGE_ANALYSIS_WAIT_MS })
@@ -614,6 +620,7 @@ async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
   // updating (16:I13).
   await expect(page.locator(".updating-status")).toHaveText(
     "Wrote 1 file for the unit of ValueA: controller.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 }
 

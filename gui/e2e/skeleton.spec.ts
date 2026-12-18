@@ -18,7 +18,7 @@ import {
   withUnitOfValueA,
   writeUnseen,
 } from "./demo";
-import { caughtUpAfter, expect, test } from "./fixtures";
+import { ANALYSIS_WAIT_MS, CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
@@ -142,7 +142,7 @@ test("a change saved by another editor reaches the page, and a unit being typed 
   // all the same.
   await expect(
     page.getByRole("button", { name: "Set the unit of ValueB", includeHidden: true }),
-  ).toHaveText("mV", { timeout: 5_000 });
+  ).toHaveText("mV", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   // The table and the panel stay while the file is read again for the new revision, so the
   // picker does too: swapped for a loading line, it lost what the reader was typing.
   await expect(picker).toHaveValue("rp");
@@ -195,7 +195,9 @@ test("without a project the start page lists the ones found and opens the one ch
   await expect(page.getByRole("heading", { name: "Open a project" })).toBeVisible();
   await page.getByRole("button", { name: /DemoDevice/ }).click();
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+    timeout: ANALYSIS_WAIT_MS,
+  });
 });
 
 /** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC, at
@@ -231,16 +233,22 @@ test("a disagreement colours its arrow", async ({ page, gui }) => {
   await page.goto(gui.address);
   // SensorHub owns both ValueA and ValueB that Controller reads, so the arrow's count is the
   // pair's, not the disagreement's: it stays "2 variables" whether one of them disagrees or not.
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   writeFileSync(file, before);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("an arrow says what is wrong", async ({ page, gui }) => {
   const file = join(gui.directory, CONTROLLER);
   writeFileSync(file, withUnitOfValueA(file, readFileSync(file), "rpm"));
   await page.goto(gui.address);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   // The label sits on the middle of the curve and is a tooltip trigger in its own right, so a
   // reader can aim at it without hitting the stroke underneath.
   await page.locator(".flow-label.error").hover();
@@ -651,7 +659,9 @@ test("a dragged module stays where it was put after a revision, and Tidy puts it
   // waited for by what it changes on the canvas, the arrow it colours, rather than by a
   // response the page may or may not have asked for yet.
   drift(gui.directory);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect
     .poll(() => controller.evaluate((node) => (node as HTMLElement).style.transform))
     .toBe(dragged);
@@ -730,6 +740,7 @@ test("the masthead's go-to says no variable of a file that loaded matches while 
   await expect(page.getByRole("status").filter({ hasText: "project's checks" })).toHaveText(
     "controller.ddd.json did not load, so the project's checks wait until it does, and the pages " +
       "show what the files that loaded declare.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   const goTo = page.getByRole("combobox", { name: "Go to a variable" });
   await goTo.pressSequentially("ParameterA");

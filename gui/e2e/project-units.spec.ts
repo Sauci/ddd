@@ -12,7 +12,13 @@ import {
   UNITS,
   writeUnseen,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 /** The entries of a units file as it stands on disk: objects, in both examples' units files. */
 function entriesOf(file: string): { unit: string; description: string }[] {
@@ -55,7 +61,9 @@ test("adopting writes the units in use into a units file the project includes, a
   expect(entriesOf(adopted)).toEqual(DEMO_UNITS.map((unit) => ({ unit, description: "" })));
   const project = JSON.parse(readFileSync(join(gui.directory, "demo.ddd.json"), "utf8"));
   expect(project.project.includes).toContain(UNITS);
-  await expect(page.getByText("5 units · all in the vocabulary")).toBeVisible();
+  await expect(page.getByText("5 units · all in the vocabulary")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(banner).toHaveCount(0);
   await expect(preview).toHaveCount(0);
 
@@ -127,7 +135,7 @@ test("a unit renamed from its panel is renamed everywhere, merging into the voca
   const merged = page.getByRole("complementary", { name: "rpm" });
   await expect(
     merged.getByText("in the vocabulary, units.ddd.json · stated in 1 place, 1 file"),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page).toHaveURL(/\?view=units&unit=rpm$/);
   await expect(page.getByRole("row", { name: "RPM", exact: true })).toHaveCount(0);
   await expect(page.getByText("4 units · all in the vocabulary")).toBeVisible();
@@ -230,7 +238,9 @@ test("the vocabulary is described, added to and pruned from the units' panels", 
     .poll(() => entriesOf(units).map((entry) => entry.unit))
     .toEqual(["rpm", "Nm", "kPa", "mbar"]);
   await expect(degC).toHaveCount(0);
-  await expect(page.getByRole("row", { name: "degC", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: "degC", exact: true })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\?view=units$/);
   await expect(page.getByText("no longer stated or listed")).toHaveCount(0);
 });
@@ -289,7 +299,9 @@ test("a unit nothing states any longer closes its panel and the tab says so, but
   const drifted = readFileSync(pump);
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Units" }).click();
-  await page.getByRole("row", { name: "RPM", exact: true }).click();
+  await page
+    .getByRole("row", { name: "RPM", exact: true })
+    .click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "RPM" });
   const picker = panel.getByRole("combobox", { name: "Rename RPM to" });
   await expect(picker).toBeVisible();
@@ -299,17 +311,19 @@ test("a unit nothing states any longer closes its panel and the tab says so, but
   // Saved half-edited, as an editor saves a file being typed into: nothing that loads states RPM,
   // but the file that does not load may, and the panel stays, naming it.
   writeFileSync(pump, drifted.subarray(0, Math.floor(drifted.length / 2)));
-  await expect(panel.getByRole("alert")).toContainText("pump.ddd.json");
+  await expect(panel.getByRole("alert")).toContainText("pump.ddd.json", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\?view=units&unit=RPM$/);
   writeFileSync(pump, drifted);
-  await expect(picker).toBeVisible();
+  await expect(picker).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // Renamed back from outside: nothing states RPM any longer, and its panel closes, saying so.
   writeFileSync(pump, before);
   const gone = page
     .getByRole("status")
     .filter({ hasText: "RPM is no longer stated or listed in the open project." });
-  await expect(gone).toBeVisible();
+  await expect(gone).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\?view=units$/);
   // Its row goes too, in an answer of its own, and the rows under it move up.
@@ -427,7 +441,9 @@ test("an adopt refused leaves no sentence behind it, and an adoption offered aga
   // the refusal of the one before.
   rmSync(adopted);
   restamp(gui.directory, CONTROLLER);
-  await expect(banner.getByRole("button", { name: "Adopt 5 units" })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Adopt 5 units" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(banner.getByText(STALE, { exact: true })).toHaveCount(0);
 });
 
@@ -541,7 +557,9 @@ test("a unit's panel whose read of the units fails on a new revision says why, b
   // tab keeps its table under its alert (kept.spec.ts), and the unit's own read goes through.
   const failed = await failing(page, "/api/units", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(panel.getByRole("alert")).toHaveText(SERVER_FAILED);
+  await expect(panel.getByRole("alert")).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel.getByText("Reading ms…")).toHaveCount(0);
   await expect(row).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
@@ -585,7 +603,9 @@ test("a units file listing no unit has the units in use adopted into it, and not
     .poll(() => entriesOf(units))
     .toEqual(["Nm", "kPa", "rpm"].map((unit) => ({ unit, description: "" })));
   expect(readFileSync(project).equals(projectBefore)).toBe(true);
-  await expect(page.getByText("3 units · all in the vocabulary", { exact: true })).toBeVisible();
+  await expect(page.getByText("3 units · all in the vocabulary", { exact: true })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(banner).toHaveCount(0);
   await expect(preview).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
-import { caughtUpAfter, expect, type Gui, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, type Gui, test } from "./fixtures";
 
 /** Each vocabulary's file in a copy of examples/vocabulary: its name, which is also the key its
  * list of entries sits under, and the key each entry is named by. */
@@ -167,7 +167,7 @@ test("a raster nothing measures in is removed, row and panel", async ({ page, vo
   const removing = panel.getByRole("region", { name: "Remove from the rasters" });
   await expect(removing.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the rasters" }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   // Gone as the reader asked, so the tab says nothing of its going.
@@ -303,7 +303,9 @@ test("a raster is renamed everywhere, its panel moving straight to the new name,
   // new spelling with nothing drawn between the two - not the form declaring "2ms", which the
   // table, not listing it yet, would have had the tab open instead.
   const moved = page.getByRole("complementary", { name: "2ms" });
-  await expect(moved.getByRole("textbox", { name: "Rename 2ms to" })).toBeVisible();
+  await expect(moved.getByRole("textbox", { name: "Rename 2ms to" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=2ms$/);
   expect(entryOf(directory, "rasters", "2ms")).toEqual({ ...before, raster: "2ms" });
   expect(definitionOf(directory, "PumpSpeed").raster).toBe("2ms");
@@ -356,7 +358,9 @@ test("a raster nothing declares any longer closes the panel an address opened, a
     const declared = JSON.parse(readFileSync(path, "utf8")) as { rasters: { raster: string }[] };
     declared.rasters = declared.rasters.filter((raster) => raster.raster !== "100ms");
     writeFileSync(path, `${JSON.stringify(declared, null, 2)}\n`);
-    await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0, {
+      timeout: CHANGE_ANALYSIS_WAIT_MS,
+    });
     // The table no longer lists it, and the panel is still the raster's own, waiting for its
     // own answer to say why.
     await expect(panel.getByRole("textbox", { name: "Rename 100ms to" })).toBeVisible();
@@ -425,7 +429,9 @@ test("a project declaring nothing offers a blank form, whose vocabulary brings i
   await expect(form.getByText("Changes 2 files: constants.ddd.json, demo.ddd.json")).toBeVisible();
   await form.getByRole("button", { name: "Apply to 2 files" }).click();
 
-  await expect(page.getByRole("row", { name: "SPARE_SLOTS", exact: true })).toContainText("4");
+  await expect(page.getByRole("row", { name: "SPARE_SLOTS", exact: true })).toContainText("4", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("complementary", { name: "SPARE_SLOTS" })).toBeVisible();
   await expect
     .poll(() => entriesOf(gui.directory, "constants"))
@@ -566,7 +572,9 @@ test("a constant is renamed everywhere, and a rename onto a name c already holds
 
   // The constant and the one shape naming it, PressureTrend's dimension, both renamed.
   const moved = page.getByRole("complementary", { name: "TREND_SLOTS" });
-  await expect(moved.getByRole("textbox", { name: "Rename TREND_SLOTS to" })).toBeVisible();
+  await expect(moved.getByRole("textbox", { name: "Rename TREND_SLOTS to" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?view=shared&kind=constant&name=TREND_SLOTS$/);
   expect(entryOf(directory, "constants", "TREND_SLOTS")).toEqual({
     ...before,
@@ -617,7 +625,9 @@ test("a constant nothing names is removed, row and panel, where one in use says 
   await expect(removing.getByText("Changes 1 file: constants.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the constants" }).click();
 
-  await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   await expect.poll(() => entriesOf(gui.directory, "constants")).toEqual([]);
@@ -699,6 +709,7 @@ test("a constant whose file does not load keeps its panel, naming the file, unti
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
   await expect(panel.getByRole("alert")).toHaveText(
     "'TREND_SAMPLES' is not declared in any file that loaded, and constants.ddd.json did not load",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Declare a constant" })).toHaveCount(0);
@@ -707,7 +718,7 @@ test("a constant whose file does not load keeps its panel, naming the file, unti
 
   // Written back whole, the file loads again and the panel shows the constant again.
   writeFileSync(path, whole);
-  await expect(renaming).toBeVisible();
+  await expect(renaming).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(gone).toHaveCount(0);
 });
@@ -800,7 +811,9 @@ test("a section renamed onto another section's name is refused, and a section no
   const removing = fresh.getByRole("region", { name: "Remove from the sections" });
   await expect(removing.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the sections" }).click();
-  await expect(page.getByRole("row", { name: ".spare", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: ".spare", exact: true })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(fresh).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   await expect.poll(() => entriesOf(vocabularyGui.directory, "sections")).toEqual(declared);
@@ -862,6 +875,7 @@ test("a shared file saved half-written is named above the table, whatever it dec
   // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "rasters.ddd.json did not load, so whatever is declared there is not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("2 constants · 2 sections", { exact: true })).toBeVisible();
   await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0);
@@ -890,6 +904,7 @@ test("a shared file that parses but breaks its model is named above the table, t
   // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "sections.ddd.json did not load, so the entries declared there are not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("2 constants · 3 rasters", { exact: true })).toBeVisible();
   await expect(page.getByRole("row", { name: ".calib", exact: true })).toHaveCount(0);

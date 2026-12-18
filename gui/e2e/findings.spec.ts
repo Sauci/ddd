@@ -15,7 +15,7 @@ import {
   unstamp,
   writeUnseen,
 } from "./demo";
-import { changedAndAnalysed, expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** ValueE's own `"unit"` in a file, read back from disk - its own declaration's and no other, so
  * a stray `"unit": "Hz"` elsewhere in the same file (AxisA's, in user_interface.ddd.json) cannot
@@ -51,7 +51,7 @@ test("a disagreement leads to its variable", async ({ page, gui }) => {
   const row = page
     .getByRole("row", { name: "definition-mismatch" })
     .filter({ hasText: "controller.ddd.json" });
-  await row.click();
+  await row.click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   const panel = page.getByRole("complementary", { name: "definition-mismatch" });
   await expect(panel.locator(".chip")).toHaveText("error");
@@ -81,7 +81,9 @@ test("a disagreement is counted once above both tables, as ddd check counts it, 
 
   // The Table tab's line counts it once, and the row of each of its two files the one filed there.
   await page.getByRole("link", { name: "Table", exact: true }).click();
-  await expect(page.locator("p.summary")).toHaveText("1 error, 0 warnings");
+  await expect(page.locator("p.summary")).toHaveText("1 error, 0 warnings", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   for (const name of ["Controller", "SensorHub"]) {
     const row = page
       .getByRole("row")
@@ -102,7 +104,7 @@ test("Close puts the focus back on the finding's row", async ({ page, gui }) => 
   const row = page
     .getByRole("row", { name: "definition-mismatch" })
     .filter({ hasText: "controller.ddd.json" });
-  await row.focus();
+  await row.focus({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await page.keyboard.press("Enter");
   const panel = page.getByRole("complementary", { name: "definition-mismatch" });
   await panel.getByRole("button", { name: "Close definition-mismatch" }).focus();
@@ -121,7 +123,7 @@ test("a row the Findings tab's filter leaves stays selected once the filter is e
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
   const mismatches = page.getByRole("row", { name: "definition-mismatch" });
-  await expect(mismatches).toHaveCount(2);
+  await expect(mismatches).toHaveCount(2, { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   const filter = page.getByRole("textbox", { name: "Filter findings" });
   await filter.fill("sensor_hub");
@@ -151,7 +153,9 @@ test("a component's page reached from a finding leads back to the Findings tab, 
   await page.getByRole("link", { name: "Findings" }).click();
   const filter = page.getByRole("textbox", { name: "Filter findings" });
   await filter.fill("sensor_hub");
-  await expect(filter).toHaveAccessibleDescription("1 of 2 findings");
+  await expect(filter).toHaveAccessibleDescription("1 of 2 findings", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   const row = page.getByRole("row", { name: "definition-mismatch" });
   await row.click();
   const panel = page.getByRole("complementary", { name: "definition-mismatch" });
@@ -187,7 +191,9 @@ test("a finding's words dragged over are selected, and open no panel, where a cl
     .getByRole("row", { name: "definition-mismatch" })
     .filter({ hasText: "controller.ddd.json" });
   const words = row.getByRole("gridcell").first();
-  await expect(words).toContainText("is declared differently");
+  await expect(words).toContainText("is declared differently", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(await draggedAcross(page, words)).toContain("is declared differently");
   await expect(page.getByRole("complementary")).toHaveCount(0);
   await expect(row).toHaveAttribute("aria-selected", "false");
@@ -199,7 +205,9 @@ test("a filter the server fails on says so above the table", async ({ page, gui 
   drift(gui.directory);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
-  await expect(page.getByRole("row", { name: "definition-mismatch" })).toHaveCount(2);
+  await expect(page.getByRole("row", { name: "definition-mismatch" })).toHaveCount(2, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await failing(
     page,
     (url) => url.pathname === "/api/findings" && url.searchParams.has("text"),
@@ -228,7 +236,9 @@ test("a disagreement is settled from the finding that reports it", async ({ page
   await expect(panel.getByRole("button", { name: "Apply to 1 file" })).toBeVisible();
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
 
-  await expect(page.getByText("Nothing to report")).toBeVisible();
+  await expect(page.getByText("Nothing to report")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(unitOfValueE(readFileSync(join(gui.directory, USER_INTERFACE)))).toBe("Hz");
 
   // Both readers disagree now. The button offered on EventLogger's own finding must still
@@ -240,12 +250,14 @@ test("a disagreement is settled from the finding that reports it", async ({ page
   const eventRow = page
     .getByRole("row", { name: "definition-mismatch" })
     .filter({ hasText: "event_logger.ddd.json" });
-  await eventRow.click();
+  await eventRow.click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await panel.getByRole("button", { name: "Use the unit declared in controller" }).click();
   await expect(panel.getByRole("button", { name: "Apply to 2 files" })).toBeVisible();
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
 
-  await expect(page.getByText("Nothing to report")).toBeVisible();
+  await expect(page.getByText("Nothing to report")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(unitOfValueE(readFileSync(join(gui.directory, USER_INTERFACE)))).toBe("Hz");
   expect(unitOfValueE(readFileSync(join(gui.directory, EVENT_LOGGER)))).toBe("Hz");
 });
@@ -257,7 +269,7 @@ test("an unknown unit leads to its unit", async ({ page, vocabularyGui }) => {
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Findings" }).click();
 
-  await page.getByRole("row", { name: "unknown-unit" }).click();
+  await page.getByRole("row", { name: "unknown-unit" }).click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "unknown-unit" });
   await expect(panel.locator(".chip")).toHaveText("error");
   await expect(panel.getByText("did you mean 'rpm'")).toBeVisible();
@@ -289,7 +301,9 @@ test("a missing id is fixed", async ({ page, gui }) => {
   await expect(added).toHaveText(/^\+\s*"id": "[abcdefghjkmnpqrstvwxyz0-9]{12}",$/);
 
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
-  await expect(page.getByText("Nothing to report")).toBeVisible();
+  await expect(page.getByText("Nothing to report")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("row", { name: "missing-id" })).toHaveCount(0);
 
   expect(valueH(gui.directory).id).toMatch(/^[abcdefghjkmnpqrstvwxyz0-9]{12}$/);
@@ -307,7 +321,7 @@ test("a finding that leads nowhere says why", async ({ page, gui }) => {
   const before = readFileSync(file);
   writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
 
-  await page.getByRole("row", { name: "json-syntax" }).click();
+  await page.getByRole("row", { name: "json-syntax" }).click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "json-syntax" });
   await expect(panel.locator(".chip")).toHaveText("error");
   await expect(panel.getByText("controller.ddd.json did not load")).toBeVisible();
@@ -362,7 +376,7 @@ test("a finding fixed from outside while its panel is open is no longer reported
   await page
     .getByRole("row", { name: /definition-mismatch/ })
     .first()
-    .click();
+    .click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "definition-mismatch" });
   await expect(panel).toBeVisible();
 
@@ -371,6 +385,7 @@ test("a finding fixed from outside while its panel is open is no longer reported
   writeFileSync(join(gui.directory, CONTROLLER), before);
   await expect(page.getByRole("status").filter({ hasText: "no longer reported" })).toHaveText(
     "This finding is no longer reported.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(panel).toHaveCount(0);
 });
@@ -402,7 +417,9 @@ test("a finding whose declaration moved up in its file keeps its panel, on the f
   const data = JSON.parse(readFileSync(file, "utf8"));
   data.component.interface.splice(1, 1);
   writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
-  await expect(where).toHaveText(`user_interface.ddd.json, line ${unitOfValueCAt(file)}`);
+  await expect(where).toHaveText(`user_interface.ddd.json, line ${unitOfValueCAt(file)}`, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel.getByText("is declared differently by component")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "no longer reported" })).toHaveCount(0);
 });
@@ -472,7 +489,7 @@ test("the fixes of a finding failing leave its panel without them, and an alert 
   await failing(page, "/api/fix", "http");
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings", exact: true }).click();
-  await page.getByRole("row", { name: "missing-id" }).click();
+  await page.getByRole("row", { name: "missing-id" }).click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // Said over the panel (`:above()` is Playwright's layout selector: the alert's box lies over the
   // panel's): it is the fixes that failed, and the finding itself is drawn all the same, with the
@@ -587,7 +604,9 @@ test("a fix the server fails on shows its refusal in the panel over the fix aske
   await expect(fixing.getByRole("button", { name: "Apply to 1 file" })).toBeVisible();
   await expect(fixing.getByRole("status")).toHaveCount(0);
   await fixing.getByRole("button", { name: "Apply to 1 file" }).click();
-  await expect(page.getByText("Nothing to report")).toBeVisible();
+  await expect(page.getByText("Nothing to report")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(valueH(gui.directory).id).toMatch(/^[abcdefghjkmnpqrstvwxyz0-9]{12}$/);
 });
 

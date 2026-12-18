@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
+import { failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
 import { caughtUpAfter, expect, type Gui, test } from "./fixtures";
 
 /** Each vocabulary's file in a copy of examples/vocabulary: its name, which is also the key its
@@ -586,17 +586,13 @@ test("a constant is renamed everywhere, and a rename onto a name c already holds
 
 /** PressureTrend's own `dimensions` in a copy of examples/vocabulary's pump.ddd.json, sized `16`
  * rather than by `TREND_SAMPLES`, from outside the page: the one shape naming the constant, gone,
- * so that nothing in the project names it. Scoped by the declaration's name first, as
+ * so that nothing in the project names it. Within the declaration of that name (`replaced`), as
  * constants.spec.ts's own `breakPressureTrend` writes the same key; throws where nothing matched,
  * since a copy left naming it would offer no Remove at all. */
 function sizePressureTrend(directory: string): void {
   const path = join(directory, PUMP);
-  const before = readFileSync(path, "utf8");
-  const text = before.replace(
-    /("name": "PressureTrend"[\s\S]*?"dimensions": )\["TREND_SAMPLES"\]/,
-    "$1[16]",
-  );
-  if (text === before) throw new Error(`PressureTrend names no TREND_SAMPLES in ${path}`);
+  const dimensions = /("dimensions": )\["TREND_SAMPLES"\]/;
+  const text = replaced(path, readFileSync(path, "utf8"), dimensions, "$1[16]", "PressureTrend");
   writeFileSync(path, text, "utf8");
 }
 

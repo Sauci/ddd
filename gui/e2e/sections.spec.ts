@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PUMP } from "./demo";
+import { PUMP, replaced } from "./demo";
 import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PumpSpeed's own `section` in a copy of examples/vocabulary's pump.ddd.json, moved to a
  * section no file of the project declares - `.fast_buffer` rather than the `.fast_ram` the file
  * ships with - from outside the page, the way `constants.spec.ts`'s own `breakPressureTrend`
- * writes a file: scoped by the declaration's name first, so that ManifoldPressure's own
+ * writes a file: within the declaration of that name (`replaced`), so that ManifoldPressure's own
  * `.fast_ram` two declarations below stays where it is and the copy keeps exactly one thing
  * wrong with it.
  *
@@ -17,12 +17,8 @@ import { changedAndAnalysed, expect, test } from "./fixtures";
 function misplacePumpSpeed(directory: string): void {
   const path = join(directory, PUMP);
   const before = readFileSync(path, "utf8");
-  const text = before.replace(
-    /("name": "PumpSpeed"[\s\S]*?"section": )"\.fast_ram"/,
-    '$1".fast_buffer"',
-  );
-  if (text === before) throw new Error(`PumpSpeed states no '.fast_ram' section in ${path}`);
-  writeFileSync(path, text, "utf8");
+  const section = /("section": )"\.fast_ram"/;
+  writeFileSync(path, replaced(path, before, section, '$1".fast_buffer"', "PumpSpeed"), "utf8");
 }
 
 test("a finding nobody could act on becomes a section declared in two clicks", async ({

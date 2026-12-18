@@ -60,7 +60,7 @@ function objectNaming(file: string, text: string, within: string): [number, numb
  * reads already as the replacement writes it: either way the file would be written back as it
  * was, and the journey would fail later, on whatever it asserts next, in words about something
  * else. The helpers here that edit a file by what they find in it go through it, and so do the
- * journeys' own edits that had no check of their own.
+ * journeys' own edits of a key within one declaration, and those that had no check of their own.
  */
 export function replaced(
   file: string,

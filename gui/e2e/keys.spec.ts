@@ -13,6 +13,7 @@ import {
   openPanel,
   PUMP,
   readAsText,
+  replaced,
   SENSOR_HUB,
   USER_INTERFACE,
 } from "./demo";
@@ -30,12 +31,13 @@ const STALE =
  * number here the maximum would already be the double nearest it. */
 function wideBlockA(directory: string): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "BlockA",[\s\S]*?"datatype": )"uint8"/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint8"/,
     '$1"uint64",\n          "limits": { "min": 0, "max": 18446744073709551615 }',
+    "BlockA",
   );
-  if (changed === text) throw new Error(`${USER_INTERFACE} declares no BlockA of uint8`);
   writeFileSync(path, changed, "utf8");
 }
 

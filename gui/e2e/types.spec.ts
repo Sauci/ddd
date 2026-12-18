@@ -339,12 +339,13 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
  * written as text: as a number here the maximum would already be the double nearest it. */
 function wideTemperature(directory: string): void {
   const path = join(directory, TYPES);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "Temperature_t",[\s\S]*?"datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}([\s\S]*?"limits": )\{[^}]*\}/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}([\s\S]*?"limits": )\{[^}]*\}/,
     '$1"uint64"$2{ "kind": "identity" }$3{ "min": 0, "max": 18446744073709551615 }',
+    "Temperature_t",
   );
-  if (changed === text) throw new Error(`${TYPES} declares no Temperature_t of uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -388,12 +389,13 @@ test("a type's limit past 2^53 is shown as its file writes it, and no range hold
 /** Temperature_t made a float64 read as it is stored, its limits -40 to 150. */
 function floatTemperature(directory: string): void {
   const path = join(directory, TYPES);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "Temperature_t",[\s\S]*?"datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}/,
     '$1"float64"$2{ "kind": "identity" }',
+    "Temperature_t",
   );
-  if (changed === text) throw new Error(`${TYPES} declares no Temperature_t of uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -915,11 +917,7 @@ test("a types file that parses but breaks its model is named above the table, it
   // `(st_mtime_ns, st_size)` alone (`stamped`, session.py), sees the write by its modification
   // time: the copy was written seconds before.
   const before = readFileSync(path, "utf8");
-  const after = before.replace(
-    /("name": "Temperature_t"[\s\S]*?"datatype": )"uint16"/,
-    '$1"uint17"',
-  );
-  if (after === before) throw new Error(`${path} no longer gives Temperature_t a uint16 datatype`);
+  const after = replaced(path, before, /("datatype": )"uint16"/, '$1"uint17"', "Temperature_t");
   writeFileSync(path, after, "utf8");
   // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
   const banner = page.getByRole("status").filter({ hasText: "not listed" });

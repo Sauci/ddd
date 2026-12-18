@@ -12,6 +12,7 @@ import {
   paste,
   pasteWhereFocused,
   placed,
+  replaced,
   SENSOR_HUB,
   SERVER_FAILED,
   scrolledIntoView,
@@ -47,9 +48,7 @@ async function expectRow(grid: Locator, values: readonly string[]): Promise<void
  * object stating nothing, which the startup code zeroes. */
 function stateNothingOfValueB(directory: string): void {
   const path = join(directory, SENSOR_HUB);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(/("name": "ValueB"[\s\S]*?)\n\s*"init": 0,/, "$1");
-  if (changed === text) throw new Error(`${SENSOR_HUB} states no init of ValueB`);
+  const changed = replaced(path, readFileSync(path, "utf8"), /\n\s*"init": 0,/, "", "ValueB");
   writeFileSync(path, changed, "utf8");
 }
 
@@ -74,12 +73,13 @@ function producedByNobody(directory: string): void {
 function bigBlockA(init: string): (directory: string) => void {
   return (directory) => {
     const path = join(directory, USER_INTERFACE);
-    const text = readFileSync(path, "utf8");
-    const changed = text.replace(
-      /("name": "BlockA",[\s\S]*?"datatype": )"uint8"([\s\S]*?"dimensions": )\[\s*8\s*\]([\s\S]*?"init": )\[[^\]]*\]/,
+    const changed = replaced(
+      path,
+      readFileSync(path, "utf8"),
+      /("datatype": )"uint8"([\s\S]*?"dimensions": )\[\s*8\s*\]([\s\S]*?"init": )\[[^\]]*\]/,
       `$1"uint64"$2[2]$3${init}`,
+      "BlockA",
     );
-    if (changed === text) throw new Error(`${USER_INTERFACE} declares no BlockA of eight uint8`);
     writeFileSync(path, changed, "utf8");
   };
 }
@@ -192,12 +192,13 @@ function curveOfThree(directory: string): void {
  * file keeps those spellings. */
 function spelledValueD(directory: string): void {
   const path = join(directory, SENSOR_HUB);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "ValueD",[\s\S]*?"datatype": )"uint16"([\s\S]*?"dimensions": )\[\s*8\s*\]/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"dimensions": )\[\s*8\s*\]/,
     '$1"float64"$2[3],\n          "init": [1.0, 2.5, 3.0]',
+    "ValueD",
   );
-  if (changed === text) throw new Error(`${SENSOR_HUB} declares no ValueD of eight uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -223,20 +224,32 @@ function valueDOf(
 }
 
 /** Controller's AxisA stating three of its six breakpoints, CurveA, laid against it, two of its
- * six values, and MapA two of its four rows: each changed where it stands, so the file keeps its
- * layout. */
+ * six values, and MapA two of its four rows: each changed where it stands, within its own
+ * declaration, so the file keeps its layout. */
 function shortCurveA(directory: string): void {
   const path = join(directory, CONTROLLER);
-  const text = readFileSync(path, "utf8");
-  const changed = text
-    .replace('"init": [0, 3200, 6400, 12800, 19200, 32000],', '"init": [0, 3200, 6400],')
-    .replace('"init": [1200, 900, 800, 750, 700, 650],', '"init": [1200, 900],')
-    .replace(
-      /(\[18, 22, 26, 28, 30, 28\]),\s*\[12, 16, 20, 22, 24, 22\],\s*\[6, 10, 14, 16, 18, 16\]/,
-      "$1",
-    );
-  if (changed === text) throw new Error(`${CONTROLLER} states no AxisA and CurveA of six`);
-  writeFileSync(path, changed, "utf8");
+  const axis = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    '"init": [0, 3200, 6400, 12800, 19200, 32000],',
+    '"init": [0, 3200, 6400],',
+    "AxisA",
+  );
+  const curve = replaced(
+    path,
+    axis,
+    '"init": [1200, 900, 800, 750, 700, 650],',
+    '"init": [1200, 900],',
+    "CurveA",
+  );
+  const map = replaced(
+    path,
+    curve,
+    /(\[18, 22, 26, 28, 30, 28\]),\s*\[12, 16, 20, 22, 24, 22\],\s*\[6, 10, 14, 16, 18, 16\]/,
+    "$1",
+    "MapA",
+  );
+  writeFileSync(path, map, "utf8");
 }
 
 /** Each field of `grid` whose number runs past its edge, by its label and what it holds: a field

@@ -668,8 +668,8 @@ reference to a record that is not there or not of its kind, and a ``MATRIX_DIM``
 three numbers. One made in the process of the tests is read as it is made, through the hook
 ``tests/conftest.py`` sets on ``A2lBackend.generate``, and a test that made one with a fault in
 it ends in an error beside its own outcome, naming the reader, the file and the fault. One that
-another process writes - a build of ``tests/test_cmake.py``, a run of a page's commands in
-``tests/test_transcripts.py`` - is read with ``read_a2l``. ``tests/test_a2l_reader.py`` holds
+another process writes, such as a build of ``tests/test_cmake.py`` or a run of a page's commands
+in ``tests/test_transcripts.py``, is read with ``read_a2l``. ``tests/test_a2l_reader.py`` holds
 the reader to the smallest text that breaks each of its rules.
 
 The ELF fixtures

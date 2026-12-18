@@ -30134,6 +30134,6 @@ class TestEveryA2lTheSuiteMakesIsRead:
         } <= self.reading("read_every_a2l")
         assert "read_every_a2l" in self.imported("test_external.py")
         assert (
-            "One that another process writes - a build of ``tests/test_cmake.py``, a run of a "
-            "page's commands in ``tests/test_transcripts.py`` - is read with ``read_a2l``."
+            "One that another process writes, such as a build of ``tests/test_cmake.py`` or a run "
+            "of a page's commands in ``tests/test_transcripts.py``, is read with ``read_a2l``."
         ) in self.SAID

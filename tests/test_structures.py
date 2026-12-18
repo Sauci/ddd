@@ -747,30 +747,59 @@ class TestDiamondShapedNesting:
     at every rung. A walk with no memory of where it has already been re-explores a shared
     name from the second route exactly as it did from the first, and everything shared
     beneath *that* besides - doubling the work at every rung of diamond stacked on the last,
-    so a ladder of them only a couple of dozen rungs deep used to take minutes rather than
-    the fraction of a second it costs once a name already cleared is remembered instead of
-    walked again.
+    where a walk that remembers a name it has already cleared reads a ladder of twice the
+    rungs about twice as often.
     """
 
-    def test_a_deep_ladder_of_diamonds_is_answered_in_a_fraction_of_a_second(
-        self, tree: Path
+    @staticmethod
+    def closed(depth: int) -> list[dict[str, Any]]:
+        """:func:`ladder`, whose last rung nests ``L0_t`` as well: every name of it is on a cycle
+        back to ``L0_t`` but the last rung's ``A`` and ``B``."""
+        entries = ladder(depth)
+        last = depth - 1
+        entries[-3] = struct_type(
+            f"L{last}_t", nest("a", f"A{last}_t"), nest("b", f"B{last}_t"), nest("closes", "L0_t")
+        )
+        return entries
+
+    def test_a_ladder_of_twice_the_rungs_is_read_about_twice_as_often(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """No instance of any of it - ``_check_types`` walks every declared type regardless.
+        """Counted in the names whose members the walks read, on a ladder of six rungs and on one
+        of twelve: the second is read at most twice as often as the first, and a little. That is
+        what walks that remember a name they have cleared do; one that forgets them doubles its
+        reads at every rung. The same holds of the ladder closed into a cycle, where no name on
+        the cycle is ever cleared and a walk that meets one answers with the cycle it is known to
+        reach: one that forgets that walks to the cycle again from every name that reaches it.
 
-        Depth 24 is the seventy-two types the performance report measures; before a walk
-        remembered a name it had already cleared, this did not return inside two minutes.
-        Nothing about the time is asserted here - a timing assertion is a flaky test waiting
-        to happen - report the duration with ``--durations=5`` instead.
-
-        The one finding is the leaf count of :class:`TestTooManyLeaves`: a rung doubles the
-        leaves of the rung below it, so twenty-four of them are 16 777 216 leaves and the
-        ladder is refused whether or not anything declares a variable of it - at ``L7_t``,
-        the innermost rung that is already over the limit. It says nothing about what this
-        test is about: every one of the seventy-two types is still walked, by the depth walk
-        and the cycle walk before the count and by the count itself.
+        Beside the count, the ladder of twenty-four rungs, and no instance of any of it:
+        ``_check_types`` walks every declared type regardless. The one finding is the leaf count
+        of :class:`TestTooManyLeaves`: a rung doubles the leaves of the rung below it, so
+        twenty-four of them are 16 777 216 leaves and the ladder is refused whether or not
+        anything declares a variable of it - at ``L7_t``, the innermost rung that is already
+        over the limit. It says nothing about what this test is about: every one of the
+        seventy-two types is still walked, by the depth walk and the cycle walk before the leaf
+        count, and by the leaf count itself.
         """
+        read = TestACycleIsWalkedOnce.counting(monkeypatch)
+        for shape in (ladder, self.closed):
+            counted = []
+            for rungs in (6, 12):
+                read.clear()
+                run_analysis(
+                    tree / f"{shape.__name__}-{rungs}",
+                    {
+                        "project.ddd.json": project("P", "types.ddd.json"),
+                        "types.ddd.json": types(*shape(rungs)),
+                    },
+                )
+                counted.append(len(read))
+            first, second = counted
+            # A little, for the reads that do not grow with the ladder.
+            assert second <= 2 * first + 10, f"{shape.__name__}: {counted}"
+
         _, bag = run_analysis(
-            tree,
+            tree / "ladder-24",
             {
                 "project.ddd.json": project("P", "types.ddd.json"),
                 "types.ddd.json": types(*ladder(24)),

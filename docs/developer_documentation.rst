@@ -723,7 +723,7 @@ Running the checks
 
    python -m pytest              # the suite, the coverage gate and the documentation checks
    python -m pytest --no-cov     # quicker, while working on a single test
-   python -m pytest --co --no-cov  # what would run, without the gate weighing a run of none
+   python -m pytest --co         # what would run, measuring nothing
    python -m ruff check .
    python -m ruff format .
    python -m mypy
@@ -736,9 +736,10 @@ last timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth run
 the whole of it is what a commit is worth running under. Not ``-q``: the ``addopts`` in
 ``pyproject.toml`` carry one already, pytest counts them, and a second drops the summary - the
 "N passed" line and the coverage total both - leaving the exit code as the only statement of
-what happened. And ``--no-cov`` beside ``--co``: coverage is in the ``addopts`` too, so a
-collection-only run measures a run of nothing and prints ``Required test coverage of 100% not
-reached`` before exiting 0, which reads as a failure and is not one.
+what happened. And ``--co`` needs no ``--no-cov`` beside it: coverage is in the ``addopts`` too,
+and ``tests/conftest.py`` turns it off for a run that only collects, as ``--no-cov`` would, such
+a run executing no line. A run of one file that does run its tests is measured as any other, and
+fails the gate.
 
 Nothing in the suite skips, and a test in ``tests/test_documentation.py`` holds it to that:
 no ``pytest.skip``, ``skipif``, ``importorskip`` or ``xfail`` anywhere under ``tests/``. A

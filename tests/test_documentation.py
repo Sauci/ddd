@@ -6475,6 +6475,97 @@ class TestTheSuiteRunsEverythingEverywhere:
         )
 
 
+ADDOPTS = "-q --cov --cov-report=term-missing --cov-fail-under=100"
+"""What every run of the suite is given before its own options, as the developer page shows it
+under "The coverage gate": quiet, measured, the lines left unrun listed, and failed below 100 %."""
+
+SMALL_FILE = "tests/test_difflib_lock.py"
+"""A small file of the suite whose tests are functions at its top, none of them parametrized: each
+test is one node, of its own name."""
+
+
+def top_level_tests(file: str) -> list[str]:
+    """The node ids pytest gives the functions at the top of a file of the suite whose names
+    begin with ``test``, in their order, read from the file's syntax."""
+    tree = ast.parse((ROOT / file).read_text(encoding="utf-8"))
+    return [
+        f"{file}::{node.name}"
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+    ]
+
+
+class TestARunIsMeasuredWhenItRunsSomething:
+    """Coverage is asked of every run by the ``addopts`` and weighed against the whole of the
+    code, so that a run of part of the suite fails the gate, which is why the page runs a single
+    test under ``--no-cov``. A run that only collects runs no line, and measures nothing."""
+
+    @staticmethod
+    def pytest(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        """``python -m pytest`` with ``arguments``, run as a developer runs it: in a process of
+        its own, from the root of the checkout, with the ``addopts`` of ``pyproject.toml`` and
+        none from ``PYTEST_ADDOPTS``, and in no colour. What it would leave in the checkout goes
+        under ``tmp_path`` instead, its coverage data and its temporary directories, or nowhere,
+        its cache."""
+        environment = dict(os.environ)
+        environment.pop("PYTEST_ADDOPTS", None)
+        environment["COVERAGE_FILE"] = str(tmp_path / ".coverage")
+        own = ["-p", "no:cacheprovider", "--color=no", "--basetemp", str(tmp_path / "inner")]
+        return subprocess.run(
+            [sys.executable, "-m", "pytest", *own, *arguments],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+
+    def test_every_run_is_measured_and_held_to_the_whole_of_the_code(self) -> None:
+        """As the page shows it: a run's own options come after these."""
+        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        assert metadata["tool"]["pytest"]["ini_options"]["addopts"] == ADDOPTS
+        assert f'\n   addopts = "{ADDOPTS}"\n' in PAGES[DEVELOPER]
+
+    def test_a_run_that_only_collects_measures_nothing(self, tmp_path: Path) -> None:
+        """It names each test it would run, and then how many, and exits 0: no table of
+        coverage, no gate failing a run of no line, and no data written."""
+        tests = top_level_tests(SMALL_FILE)
+        finished = self.pytest(tmp_path, "--co", SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.OK, printed
+        *listed, blank, counted = finished.stdout.splitlines()
+        assert (listed, blank) == (tests, ""), printed
+        assert re.fullmatch(rf"{len(tests)} tests collected in \d+\.\d+s", counted), printed
+        assert "FAIL" not in printed
+        assert "coverage" not in printed
+        assert not list(tmp_path.glob(".coverage*"))
+
+    def test_a_run_of_one_file_is_measured_and_fails_the_gate(self, tmp_path: Path) -> None:
+        """The same file, run: its tests pass, and the run is measured, its table printed, and
+        failed for falling short of the whole of the code, which one file always does."""
+        tests = top_level_tests(SMALL_FILE)
+        finished = self.pytest(tmp_path, SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.TESTS_FAILED, printed
+        lines = finished.stdout.splitlines()
+        assert any(re.fullmatch(r"=+ tests coverage =+", line) for line in lines), printed
+        failed = "FAIL Required test coverage of 100% not reached. Total coverage: "
+        assert any(line.startswith(failed) for line in lines), printed
+        assert lines[-1].startswith(f"{len(tests)} passed in "), printed
+        assert (tmp_path / ".coverage").is_file()
+
+    def test_the_page_runs_a_collection_without_turning_coverage_off(self) -> None:
+        page = PAGES[DEVELOPER]
+        assert "\n   python -m pytest --co         # what would run, measuring nothing\n" in page
+        assert "--co --no-cov" not in page
+        assert (
+            "And ``--co`` needs no ``--no-cov`` beside it: coverage is in the ``addopts`` too, "
+            "and ``tests/conftest.py`` turns it off for a run that only collects, as "
+            "``--no-cov`` would, such a run executing no line. A run of one file that does run "
+            "its tests is measured as any other, and fails the gate."
+        ) in flattened(page)
+
+
 MASTER_HEAD = "1" * 40
 """master's newest commit, which a run Publish's completion starts is given as its own."""
 

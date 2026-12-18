@@ -17,6 +17,8 @@ from pydantic import ValidationError
 
 from a2l_reader import a2l_lines
 from conftest import (
+    answered,
+    build_record,
     checks,
     component,
     declare,
@@ -24,6 +26,7 @@ from conftest import (
     project,
     render_files,
     run_analysis,
+    session,
     struct_type,
     types,
     value_member,
@@ -1353,7 +1356,6 @@ class TestTheEditor:
 
         from ddd.lsp.server import Server
         from ddd.ranges import Document
-        from test_lsp import answered, build_record, session
 
         build_record(tmp_path, tmp_path / "p.ddd.json")
         position = Document(path.read_text(encoding="utf-8")).range_of(pointer)["start"]
@@ -1398,7 +1400,6 @@ class TestTheEditor:
 
         from ddd.lsp.server import Server
         from ddd.ranges import Document
-        from test_lsp import answered, session
 
         write_tree(tmp_path, {"constants.ddd.json": constants(constant("PRESSURE_CELLS", 8))})
         path = tmp_path / "constants.ddd.json"

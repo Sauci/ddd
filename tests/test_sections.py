@@ -29,7 +29,7 @@ from conftest import (
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag, Severity
-from ddd.loading import load_workspace
+from ddd.loading import LoadedType, load_workspace
 from ddd.models import SectionsFile
 
 
@@ -409,18 +409,81 @@ class TestTheChecks:
         assert checks(bag) == ["section-alignment"]
         assert "needs an alignment of 8" in messages(bag)
 
-    def test_a_placed_object_settles_its_type_graph_once(self, tree: Path) -> None:
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+        """The types the estimate is asked about, the types asked whether an external member lies
+        under them, and the structures whose nested names the walks over the nesting read, each
+        by name and in the order asked, from now on."""
+        from ddd import analysis
+        from ddd.analysis import _Analysis
+
+        asked: dict[str, list[str]] = {"estimate": [], "external": [], "nesting": []}
+        estimate = _Analysis._type_alignment
+        external = _Analysis._reaches_external
+        names = analysis._nested_names
+
+        def estimated(self: Any, name: str, seen: set[str]) -> int | None:
+            asked["estimate"].append(name)
+            return estimate(self, name, seen)
+
+        def reached(self: Any, name: str, seen: set[str]) -> bool:
+            asked["external"].append(name)
+            return external(self, name, seen)
+
+        def read(entry: LoadedType) -> list[str]:
+            asked["nesting"].append(entry.name)
+            return names(entry)
+
+        monkeypatch.setattr(_Analysis, "_type_alignment", estimated)
+        monkeypatch.setattr(_Analysis, "_reaches_external", reached)
+        monkeypatch.setattr(analysis, "_nested_names", read)
+        return asked
+
+    def test_a_placed_object_settles_its_type_graph_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A shared type is asked once whether it reaches an external member, not once a route.
 
-        The estimate refuses to guess for a structure that reaches an external type, and the
-        walk that answers that was restarted at every type the estimate visited - a walk of
-        the whole graph under each of them, which on this ladder of 600 types was a second of
-        it for one declaration and grew with the square of the types. The findings pinned
-        below are the leaf cap refusing a ladder that wide; what this test watches is the
-        clock, so it belongs with the placement checks that ask for the estimate.
+        The estimate refuses to guess for a structure that reaches an external type, and asks that
+        at every type it visits; the walk that answers keeps the answer of each type it walks.
+        Counted on ladders of two structures a rung, of six rungs and of twelve: the second is asked
+        about at most twice as often as the first, and a little, and the estimate, which goes down a
+        type two routes share once, is asked about the second at most twice as often too. A walk
+        that answers afresh each time is asked about the ladder of twelve more than four times as
+        often as about the one of six, and an estimate that forgets where it has been doubles its
+        visits at every rung. The walks over the nesting that every analysis makes are counted
+        alike, so that the ladder below is met only by walks that remember.
+
+        The findings pinned below are the leaf cap refusing a ladder of thirty rungs of twenty,
+        which the estimate still walks for the declaration the cap drops, so the test belongs
+        with the placement checks that ask for the estimate.
         """
+        asked = self.counting(monkeypatch)
+        counted: dict[str, list[int]] = {walk: [] for walk in asked}
+        for rungs in (6, 12):
+            for names in asked.values():
+                names.clear()
+            run_analysis(
+                tree / f"ladder-{rungs}",
+                {
+                    "project.ddd.json": project(
+                        "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                    ),
+                    "sections.ddd.json": sections(section(".small", "read-write", 4)),
+                    "types.ddd.json": {"types": wide_ladder(rungs, 2)},
+                    "a.ddd.json": component(
+                        "A", declare("local", "X", typename="T0_0_t", section=".small")
+                    ),
+                },
+            )
+            for walk, names in asked.items():
+                counted[walk].append(len(names))
+        for walk, (first, second) in counted.items():
+            # A little, for the questions that do not grow with the ladder.
+            assert second <= 2 * first + 10, f"{walk}: {counted[walk]}"
+
         _, bag = run_analysis(
-            tree,
+            tree / "wide",
             {
                 "project.ddd.json": project(
                     "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"

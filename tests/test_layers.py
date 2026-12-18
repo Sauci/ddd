@@ -733,7 +733,55 @@ class TestTheTreeKeepsToTheTable:
         assert not elsewhere, elsewhere
 
 
+FRONT_ENDS_TESTS_BORROWED: Final[Mapping[str, str]] = {
+    "test_compare_deliveries.py": "it holds the Compare tab to the verdict that ddd compare and "
+    "ddd check --baseline give one pair, and asks the tab through the api as the api's own tests "
+    "do",
+    "test_fix_matrix.py": "it holds what a fix offers the editor over a matrix of declarations, "
+    "and applies the language server's answer to the files as the server's own tests do",
+    "test_gui_compare.py": "it is the Compare tab's own suite, and opens each project through the "
+    "helpers the api's tests open theirs with",
+}
+"""The test modules that import the tests of the editor or of the page, each with why: each tests
+the editor or the page itself, and borrows what that front end's own tests ask it with."""
+
+
+def front_ends_tests_imported(source: str) -> set[str]:
+    """The tests of a front end that a test module imports, wherever the import stands: the
+    language server's, ``test_lsp``, and the page's, each module whose name begins with
+    ``test_gui_``."""
+    named: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            named.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            named.add(node.module)
+    return {name for name in named if name == "test_lsp" or name.startswith("test_gui_")}
+
+
 class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
+    def test_only_the_tests_of_a_front_end_import_its_tests(self) -> None:
+        """Importing a front end's tests runs the whole module, which loads that front end at its
+        top, so a test of the core that took a helper from them could not run without the editor
+        or the page. What the suites share is in ``conftest``. A module that tests the editor or
+        the page itself may borrow what that front end's tests ask it with, and is written down in
+        :data:`FRONT_ENDS_TESTS_BORROWED` with why; one that no longer imports any of them is
+        taken off it."""
+        tests = Path(__file__).resolve().parent
+        found = {
+            path.name: sorted(imported)
+            for path in sorted(tests.glob("*.py"))
+            if (imported := front_ends_tests_imported(path.read_text(encoding="utf-8")))
+        }
+        unlisted = {name: found[name] for name in found if name not in FRONT_ENDS_TESTS_BORROWED}
+        assert not unlisted, (
+            f"these import the tests of a front end: {unlisted}. Take the helper from conftest, "
+            f"or, for a module that tests the editor or the page itself, write it down in "
+            f"FRONT_ENDS_TESTS_BORROWED with why"
+        )
+        unneeded = sorted(name for name in FRONT_ENDS_TESTS_BORROWED if name not in found)
+        assert not unneeded, f"these import no front end's tests any more: {unneeded}"
+
     def test_importing_conftest_loads_no_language_server_and_no_gui(self) -> None:
         """``tests/conftest.py`` is imported by every test of the core: what it imports at its top
         is loaded for each of them, and the two front ends are not the core's to have loaded.

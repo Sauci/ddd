@@ -616,10 +616,16 @@ thread is stamped with that thread as well, since the test that was running need
 that started it."""
 
 
-def pytest_configure() -> None:
+def pytest_configure(config: pytest.Config) -> None:
     """Before any test is collected, have every a2l that this process makes read as it is made,
-    which holds for the whole session."""
+    which holds for the whole session; and have a run that only collects measure nothing, as
+    ``--no-cov`` has it: it runs no line, so the coverage that the ``addopts`` of
+    ``pyproject.toml`` ask of every run, and the gate on it, have nothing to weigh."""
     _read_every_a2l()
+    if config.getoption("collectonly"):
+        # The coverage plugin asks this again as the session starts, of the options it was
+        # built with: those pytest read from the command line before any conftest was loaded.
+        config.known_args_namespace.no_cov = True
 
 
 def _read_every_a2l() -> None:

@@ -155,8 +155,9 @@ whoever has to act, that begins with the entry's lead in quotes and says what to
    * - a datatype
      - its member of ``Datatype`` (``src/ddd/models/common.py``) and its entry in
        ``_DATATYPE_INFO`` (``src/ddd/models/common.py``), which ``Datatype.info`` looks up and a
-       member without one fails on; its spelling in the ``types.py`` of every backend;
-       ``SPEC.md``; ``schemas/``
+       member without one fails on; its spelling in the ``types.py`` of every backend, and its
+       row in ``SPELLINGS`` (``tests/test_backends.py``), which holds both spellings to what each
+       format says; ``SPEC.md``; ``schemas/``
      - ``test_every_datatype_is_documented``, ``test_every_datatype_is_spelled_by_every_backend``
        and ``test_every_committed_schema_is_current``; and the two that list the datatypes,
        ``test_the_eleven_datatypes_are_what_a_datatype_may_be`` and
@@ -660,6 +661,16 @@ there first. What it does *not* run is counted rather than left to be discovered
 runs one of its commands has the rest read as illustrations, and ``SILENTLY_SHOWN`` in that file
 records how many such commands each page has, and ``PINNED_EXIT_STATUSES`` how many of the runs
 pin an exit status. A page that gains one fails until somebody writes the new number down.
+
+Every a2l the suite makes is read by ``tests/a2l_reader.py``, which refuses five kinds of fault:
+blocks that do not balance, words outside every block, a name given twice in one space, a
+reference to a record that is not there or not of its kind, and a ``MATRIX_DIM`` of fewer than
+three numbers. One made in the process of the tests is read as it is made, through the hook
+``tests/conftest.py`` sets on ``A2lBackend.generate``, and a test that made one with a fault in
+it ends in an error beside its own outcome, naming the reader, the file and the fault. One that
+another process writes - a build of ``tests/test_cmake.py``, a run of a page's commands in
+``tests/test_transcripts.py`` - is read with ``read_a2l``. ``tests/test_a2l_reader.py`` holds
+the reader to the smallest text that breaks each of its rules.
 
 The ELF fixtures
 ----------------
@@ -1487,7 +1498,33 @@ runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``
 generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
 ``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
 ``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine
-without Playwright's own Chromium. With ``CI`` set, which GitHub Actions does, both Playwright
+without Playwright's own Chromium.
+
+The journeys drive the pages ``npm run build`` last compiled, not their sources: build before a
+run. ``gui/playwright.setup.ts`` stops a run before its first journey where there are no compiled
+pages, or where a file they are built from was written after them - a file of ``src`` or of
+``public``, ``index.html``, ``package.json``, ``package-lock.json``, ``tsconfig.json``,
+``vite.config.ts`` or ``scripts/licenses.mjs`` - saying which, and to run ``npm run build``; it
+builds nothing. A test of Vitest's, a story, the sample answers the stories draw from and the
+declarations only the type checker reads are files of ``src`` no build reads, and stop nothing.
+The journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24 minutes on
+ci's windows chromium leg. One spec file, or one journey by the line it starts on or by words of
+its title, is run so:
+
+.. code-block:: text
+
+   npm run e2e -- values.spec.ts
+   npm run e2e -- values.spec.ts:<line>
+   npm run e2e -- -g "<words of its title>"
+
+A stock Windows, its virus scanner reading each file python opens, is a supported place to run
+them, and the journeys give it time: ``ddd gui`` has a minute to print its address and two more
+for its first analysis (``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``),
+each start in a time of its own beside the journey's minute. An action - a press, a fill - whose
+control is not there fails within 15 s (``actionTimeout``, in ``gui/playwright.config.ts``), and
+an assertion within 10 s.
+
+With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html
 report to the list reporter, without opening it. ``mapped.spec.ts`` is left out of that run unless
 ``DDD_MAPPED_DRIVE`` is set, rather than skipped: its own fixture, ``mappedGui``, copies the demo
@@ -1556,6 +1593,17 @@ poll the page has open, which would otherwise wait out its ``WAIT_SECONDS``, ans
 journey needs it to make the page's next read of the state the one ``failing`` fails, or to read
 a revision whose answers ``failing`` fails. A file new to a pattern needs none: the watcher stamps
 the directory the pattern expands in as well, whose time the file moves.
+
+A journey that changes the project's files, and then presses what the revision reading the change
+takes away, waits for that revision first. ``changedAndAnalysed`` makes a change before the page
+is opened and waits until the server has analysed it; ``caughtUpAfter`` acts while the page is
+open - a save from outside, or an Apply of the page's own - and waits until the page has drawn the
+revision that follows. Neither is for a change no revision follows, which would have it wait until
+it gave up: bytes written under a file's old stamp (``writeUnseen``), or a file no description
+names, such as a baseline. Each gives the analysis 30 s (``CHANGE_ANALYSIS_WAIT_MS``), within the
+journey's minute. A journey that fails because the system had no buffer space for a connection of
+the browser's (``net::ERR_NO_BUFFER_SPACE``) has how the machine's sockets stand, as Windows' own
+``netsh`` and ``netstat`` tell it, attached to its result (``socketsAttached``).
 
 ``openedGui``, a fixture beside ``copiedGui``, serves a copy of the demo as a reader's own ``ddd
 gui`` serves it: started without ``--no-browser``, so that it opens a browser, with the

@@ -24282,7 +24282,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         "test_every_enumerated_value_says_what_it_means": "published_kinds",
         "test_every_kind_of_data_object_documents_its_own_tag": "ObjectKind",
         "test_every_datatype_is_documented": "Datatype",
-        "test_every_datatype_is_spelled_by_every_backend": "Datatype",
+        "test_every_datatype_is_spelled_by_every_backend": "SPELLINGS",
         "test_the_eleven_datatypes_are_what_a_datatype_may_be": "datatype",
         "test_a_datatype_that_is_none_is_said_as_pydantic_says_it": "datatype",
         "test_it_holds_every_word_a_record_layout_spells": "a2l_layout_words",
@@ -29657,3 +29657,199 @@ class TestTheProjectIsItsDescriptionFiles:
         for layer in parts:
             assert {"loading", "analysis"} <= allowed[layer], layer
             assert not [name for name in allowed[layer] if name.startswith("backend")], layer
+
+
+class TestTheJourneysAreRunAsThePageSays:
+    """The developer page says how the journeys of ``gui/e2e`` are run: over the pages the last
+    build compiled, a run over pages older than their sources refused; one spec file or one
+    journey at a time; with the time a slow machine is given; and with the waits a journey takes
+    for a revision. What it says is what ``gui/playwright.config.ts``, ``gui/playwright.setup.ts``,
+    ``gui/package.json`` and ``gui/e2e/fixtures.ts`` hold."""
+
+    SAID = (
+        flattened(titled_section(PAGES[DEVELOPER], "Checking the pages", "~"))
+        if "\nChecking the pages\n~~~~~~~~~~~~~~~~~~\n" in PAGES[DEVELOPER]
+        else ""
+    )
+    GUI = ROOT / "gui"
+    CONFIG = (GUI / "playwright.config.ts").read_text(encoding="utf-8")
+    SETUP = (GUI / "playwright.setup.ts").read_text(encoding="utf-8")
+    FIXTURES = (GUI / "e2e" / "fixtures.ts").read_text(encoding="utf-8")
+
+    def listed(self, name: str) -> list[str]:
+        """The strings of the array ``name`` of ``gui/playwright.setup.ts``, in its order."""
+        found = re.search(rf"const {name} = \[(.*?)\] as const;", self.SETUP, re.S)
+        assert found is not None, f"gui/playwright.setup.ts no longer lists {name}"
+        return re.findall(r'"([^"]+)"', found.group(1))
+
+    def test_a_run_over_pages_older_than_their_sources_is_refused_naming_the_newer_file(
+        self,
+    ) -> None:
+        assert 'globalSetup: "./playwright.setup.ts",' in self.CONFIG
+        assert self.listed("READ_WHOLE") == ["src", "public"]
+        *read, last = (f"``{path}``" for path in self.listed("READ"))
+        assert (
+            "``gui/playwright.setup.ts`` stops a run before its first journey where there are no "
+            "compiled pages, or where a file they are built from was written after them - a file "
+            f"of ``src`` or of ``public``, {', '.join(read)} or {last} - saying which, and to run "
+            "``npm run build``; it builds nothing."
+        ) in self.SAID
+        # Both refusals end on the command, and one of them names the newer file.
+        assert self.SETUP.count(": run npm run build.`") == 2
+        assert "are older than ${newest.path}, which they are built from" in self.SETUP
+        for spawning in ("child_process", "spawn", "exec"):
+            assert spawning not in self.SETUP
+
+    def test_the_files_of_src_no_build_reads_stop_nothing(self) -> None:
+        unread = re.search(
+            r"function unread\(path: string\): boolean \{(.*?)\n\}", self.SETUP, re.S
+        )
+        assert unread is not None
+        for kind in (r"/\.test\.tsx?$/", r"/\.stories\.tsx$/", '"src/stories/"', '".d.ts"'):
+            assert kind in unread.group(1), kind
+        assert (
+            "A test of Vitest's, a story, the sample answers the stories draw from and the "
+            "declarations only the type checker reads are files of ``src`` no build reads, and "
+            "stop nothing."
+        ) in self.SAID
+
+    def test_one_spec_file_or_one_journey_is_run_as_the_page_shows(self) -> None:
+        package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))
+        assert package["scripts"]["e2e"] == "playwright test"
+        assert (self.GUI / "e2e" / "values.spec.ts").is_file()
+        section = titled_section(PAGES[DEVELOPER], "Checking the pages", "~")
+        for command in (
+            "npm run e2e -- values.spec.ts\n",
+            "npm run e2e -- values.spec.ts:<line>\n",
+            'npm run e2e -- -g "<words of its title>"\n',
+        ):
+            assert f"   {command}" in section, command
+
+    def test_a_slow_machine_is_given_the_times_the_page_gives(self) -> None:
+        for held in (
+            "const ADDRESS_WAIT_MS = 60_000;",
+            "const ANALYSIS_WAIT_MS = 120_000;",
+            "const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;",
+            "testInfo.setTimeout(testInfo.timeout + START_MS);",
+        ):
+            assert held in self.FIXTURES, held
+        # Every fixture that starts a server has a time of its own, and copiedGui, which starts
+        # its servers in the midst of the journey, gives each start one beside the journey's.
+        starting = dict(re.findall(r"\n  (gui|\w+Gui): \[\n(.*?)\n  \],", self.FIXTURES, re.S))
+        assert set(starting) == {
+            "gui",
+            "bareGui",
+            "vocabularyGui",
+            "structuresGui",
+            "generatedGui",
+            "chainedGui",
+            "mappedGui",
+            "openedGui",
+        }
+        for name, body in starting.items():
+            assert "START_MS }" in body, name
+        copied = re.search(r"\n  copiedGui: async (.*?)\n  \},\n", self.FIXTURES, re.S)
+        assert copied is not None
+        assert "besideTheJourney(testInfo, " in copied.group(1)
+        for held in ("timeout: 60_000,", "expect: { timeout: 10_000 },", "actionTimeout: 15_000,"):
+            assert held in self.CONFIG, held
+        assert (
+            "``ddd gui`` has a minute to print its address and two more for its first analysis "
+            "(``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each "
+            "start in a time of its own beside the journey's minute. An action - a press, a fill - "
+            "whose control is not there fails within 15 s (``actionTimeout``, in "
+            "``gui/playwright.config.ts``), and an assertion within 10 s."
+        ) in self.SAID
+
+    def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:
+        # One waits on the server alone, the other on what the page is told.
+        assert "export async function changedAndAnalysed<T>(gui: Gui, change:" in self.FIXTURES
+        assert "export async function caughtUpAfter<T>(\n  page: Page,\n  gui: Gui," in (
+            self.FIXTURES
+        )
+        assert "export const CHANGE_ANALYSIS_WAIT_MS = 30_000;" in self.FIXTURES
+        assert (
+            "Not for a change the server does not look at, which no revision follows and which "
+            "would have this\n * wait until it gave up: bytes written under a file's old stamp "
+            "(`writeUnseen`), or a file that no\n * description names, such as a baseline."
+        ) in self.FIXTURES
+        assert (
+            "``changedAndAnalysed`` makes a change before the page is opened and waits until the "
+            "server has analysed it; ``caughtUpAfter`` acts while the page is open - a save from "
+            "outside, or an Apply of the page's own - and waits until the page has drawn the "
+            "revision that follows. Neither is for a change no revision follows, which would have "
+            "it wait until it gave up: bytes written under a file's old stamp (``writeUnseen``), "
+            "or a file no description names, such as a baseline. Each gives the analysis 30 s "
+            "(``CHANGE_ANALYSIS_WAIT_MS``), within the journey's minute."
+        ) in self.SAID
+
+    def test_a_journey_out_of_buffer_space_has_the_sockets_attached(self) -> None:
+        attached = re.search(r"\n  socketsAttached: \[\n(.*?)\n  \],", self.FIXTURES, re.S)
+        assert attached is not None
+        assert 'message?.includes("ERR_NO_BUFFER_SPACE")' in attached.group(1)
+        assert "socketsTold()" in attached.group(1)
+        assert "{ auto: true }" in attached.group(1)
+        for program in ("netsh interface ipv4 show dynamicport tcp", "netstat -anoq"):
+            assert f'"{program}"' in self.FIXTURES, program
+        assert (
+            "A journey that fails because the system had no buffer space for a connection of the "
+            "browser's (``net::ERR_NO_BUFFER_SPACE``) has how the machine's sockets stand, as "
+            "Windows' own ``netsh`` and ``netstat`` tell it, attached to its result "
+            "(``socketsAttached``)."
+        ) in self.SAID
+
+
+class TestEveryA2lTheSuiteMakesIsRead:
+    """The developer page says that every a2l the suite makes is read by ``tests/a2l_reader.py``,
+    what the reader refuses, and how a file made in the process of the tests and one another
+    process writes come to it. The kinds it names are the rules ``tests/test_a2l_reader.py``
+    breaks one at a time, and the ways in are what ``tests/conftest.py`` and the suites that read
+    another process's files do."""
+
+    SAID = flattened(PAGES[DEVELOPER])
+
+    KINDS: ClassVar[dict[str, str]] = {
+        "blocks": "blocks that do not balance",
+        "words": "words outside every block",
+        "names": "a name given twice in one space",
+        "references": "a reference to a record that is not there or not of its kind",
+        "counts": "a ``MATRIX_DIM`` of fewer than three numbers",
+    }
+    """Each rule, by the word its tests in ``tests/test_a2l_reader.py`` are named after, with how
+    the page says it."""
+
+    def test_the_kinds_it_names_are_the_rules_its_tests_break(self) -> None:
+        source = (ROOT / "tests" / "test_a2l_reader.py").read_text(encoding="utf-8")
+        broken = set(re.findall(r"    def test_of_the_([a-z]+)", source))
+        assert broken == set(self.KINDS)
+        assert (
+            "Every a2l the suite makes is read by ``tests/a2l_reader.py``, which refuses five "
+            f"kinds of fault: {', '.join(list(self.KINDS.values())[:-1])}, and "
+            f"{list(self.KINDS.values())[-1]}."
+        ) in self.SAID
+        assert (
+            "``tests/test_a2l_reader.py`` holds the reader to the smallest text that breaks each "
+            "of its rules."
+        ) in self.SAID
+
+    def test_one_made_in_the_process_is_read_as_it_is_made(self) -> None:
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "from a2l_reader import faults, line_of" in conftest
+        assert "    A2lBackend.generate = reading\n" in conftest
+        assert "def pytest_configure(config: pytest.Config) -> None:" in conftest
+        assert '"the reader of tests/a2l_reader.py finds a fault in an a2l:"' in conftest
+        assert (
+            "One made in the process of the tests is read as it is made, through the hook "
+            "``tests/conftest.py`` sets on ``A2lBackend.generate``, and a test that made one with "
+            "a fault in it ends in an error beside its own outcome, naming the reader, the file "
+            "and the fault."
+        ) in self.SAID
+
+    def test_one_another_process_writes_is_read_with_read_a2l(self) -> None:
+        for suite in ("test_cmake.py", "test_transcripts.py"):
+            source = (ROOT / "tests" / suite).read_text(encoding="utf-8")
+            assert re.search(r"^from a2l_reader import .*\bread_a2l\b", source, re.M), suite
+        assert (
+            "One that another process writes - a build of ``tests/test_cmake.py``, a run of a "
+            "page's commands in ``tests/test_transcripts.py`` - is read with ``read_a2l``."
+        ) in self.SAID

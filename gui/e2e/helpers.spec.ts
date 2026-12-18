@@ -480,6 +480,46 @@ test("a helper that would write a file as it stands throws, naming the file and 
   }
 });
 
+/** The entry of the demo's controller, in the copy at `path`, whose definition is named `name`. */
+function entryOf(path: string, name: string): { scope: string; definition: { init?: unknown } } {
+  const data = JSON.parse(readFileSync(path, "utf8"));
+  return data.component.interface.find(
+    (entry: { definition: { name: string } }) => entry.definition.name === name,
+  );
+}
+
+test("an edit within a declaration reaches no key beside the object naming it, nor the next one's", () => {
+  const directory = demoCopy("beside");
+  const path = join(directory, CONTROLLER);
+  const text = readFileSync(path, "utf8");
+  // ValueA's scope is stated by the entry around its definition, beside it, and the next entry,
+  // ValueB's, states one too: neither is in reach, and the file is written as it was.
+  const said = thrownBy(() =>
+    writeFileSync(path, replaced(path, text, /"scope": "input"/, '"scope": "output"', "ValueA")),
+  );
+  expect(said).toBe(
+    `Error: nothing between the braces of the object naming ValueA in ${path} matches ` +
+      '/"scope": "input"/',
+  );
+  expect(entryOf(path, "ValueB").scope).toBe("input");
+  expect(readFileSync(path, "utf8")).toBe(text);
+});
+
+test("an edit within a declaration reaches a key it states after a name nested in it", () => {
+  const directory = demoCopy("nested");
+  const path = join(directory, CONTROLLER);
+  const text = readFileSync(path, "utf8");
+  // StateA states its init after its conversion, whose enumeration is named in an object of its
+  // own within StateA's: in reach, and StateA's init alone is written.
+  writeFileSync(path, replaced(path, text, '"init": 0,', '"init": 2,', "StateA"));
+  expect(entryOf(path, "StateA").definition.init).toBe(2);
+  const kept = JSON.parse(text);
+  for (const entry of kept.component.interface) {
+    if (entry.definition.name === "StateA") entry.definition.init = 2;
+  }
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(kept);
+});
+
 /** The state `gui`'s server answers, as the page asks for it: at once when it opens, then past the
  * `version` it has, as soon as there is another. */
 async function stateOf(

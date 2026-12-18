@@ -16,11 +16,45 @@ export const PUMP = "pump.ddd.json";
 export const UNITS = "units.ddd.json";
 
 /**
+ * Where the object of `text`, which `file` holds, that states `"name": <within>` opens and closes:
+ * the index of its `{` and the index past its `}`, a brace inside a string not counted. Throws,
+ * naming both, where the file states no such name, or where no object holds it and closes.
+ */
+function objectNaming(file: string, text: string, within: string): [number, number] {
+  const named = text.indexOf(`"name": ${JSON.stringify(within)}`);
+  if (named < 0) throw new Error(`${file} declares nothing named ${within}`);
+  const opened: number[] = [];
+  let start: number | undefined;
+  let quoted = false;
+  let at = 0;
+  while (at < text.length) {
+    if (at === named) start = opened.at(-1);
+    const char = text[at];
+    if (quoted && char === "\\") {
+      at += 1;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (!quoted && char === "{") {
+      opened.push(at);
+    } else if (!quoted && char === "}") {
+      const closed = opened.pop();
+      if (start !== undefined && closed === start) return [start, at + 1];
+    }
+    at += 1;
+  }
+  throw new Error(`${file} has no object that states the name ${within} and closes`);
+}
+
+/**
  * `text`, which `file` holds, with what `pattern` finds replaced by `replacement`, as
  * `String.prototype.replace` replaces it: the first match of a string or of a pattern, every match
  * of a pattern with the `g` flag, and `$1` and its kin read in `replacement`. With `within`, it is
- * looked for in the declaration of that name alone, from its `"name": ` to the next one in the
- * file, which is another's: a key the declaration does not state is then never found in the next.
+ * looked for between the braces of the object that states `"name": <within>` alone, from the `{`
+ * that opens it to the `}` that closes it (`objectNaming`): a key of the entry around that object,
+ * such as a variable's `"scope"` beside its `definition`, lies outside it, and a key the object
+ * states after a name nested in it, such as StateA's `"init"` after the `"StateA_t"` of its
+ * conversion, lies inside. A component's object holds its declarations, so `within` keeps no edit
+ * off them.
  *
  * Throws, naming `file` and what was looked for, where it is not there, and where what is there
  * reads already as the replacement writes it: either way the file would be written back as it
@@ -36,25 +70,20 @@ export function replaced(
   within?: string,
 ): string {
   const sought = typeof pattern === "string" ? JSON.stringify(pattern) : String(pattern);
-  let start = 0;
-  let end = text.length;
-  let place = file;
-  if (within !== undefined) {
-    start = text.indexOf(`"name": ${JSON.stringify(within)}`);
-    if (start < 0) throw new Error(`${file} declares nothing named ${within}`);
-    const next = text.indexOf('"name": ', start + 1);
-    if (next >= 0) end = next;
-    place = `the declaration of ${within} in ${file}`;
-  }
+  const [start, end] = within === undefined ? [0, text.length] : objectNaming(file, text, within);
+  const place =
+    within === undefined
+      ? `in ${file}`
+      : `between the braces of the object naming ${within} in ${file}`;
   const part = text.slice(start, end);
   const found =
     typeof pattern === "string"
       ? part.includes(pattern)
       : new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, "")).test(part);
-  if (!found) throw new Error(`nothing in ${place} matches ${sought}`);
+  if (!found) throw new Error(`nothing ${place} matches ${sought}`);
   const changed = part.replace(pattern, replacement);
   if (changed === part) {
-    throw new Error(`${sought} in ${place} reads already as it would be replaced`);
+    throw new Error(`${sought} ${place} reads already as it would be replaced`);
   }
   return `${text.slice(0, start)}${changed}${text.slice(end)}`;
 }

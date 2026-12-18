@@ -29684,6 +29684,19 @@ class TestTheJourneysAreRunAsThePageSays:
         assert found is not None, f"gui/playwright.setup.ts no longer lists {name}"
         return re.findall(r'"([^"]+)"', found.group(1))
 
+    def body(self, head: str) -> str:
+        """The function of ``gui/e2e/fixtures.ts`` that ``head`` opens, to the brace closing it."""
+        found = re.search(rf"\n{re.escape(head)}(.*?)\n\}}\n", self.FIXTURES, re.S)
+        assert found is not None, f"gui/e2e/fixtures.ts no longer has {head}"
+        return found.group(1)
+
+    @staticmethod
+    def waited(body: str) -> list[str]:
+        """How long each wait for an analysis in ``body`` is given: the third of what each call
+        of ``analysed`` is handed, in their order."""
+        calls = re.findall(r"\banalysed\(([^()]*)\)", body)
+        return [re.split(r",\s*", call.strip())[2] for call in calls]
+
     def test_a_run_over_pages_older_than_their_sources_is_refused_naming_the_newer_file(
         self,
     ) -> None:
@@ -29735,6 +29748,15 @@ class TestTheJourneysAreRunAsThePageSays:
             "testInfo.setTimeout(testInfo.timeout + START_MS);",
         ):
             assert held in self.FIXTURES, held
+        # Where each is waited out: the one timer of the wait for the address, and the wait for
+        # the first analysis once the address has come.
+        served = self.body("function served(child: ChildProcess): Promise<string> {")
+        assert re.findall(r"\bsetTimeout\(", served) == ["setTimeout("]
+        assert "\n    }, ADDRESS_WAIT_MS);\n" in served
+        assert "printed no address within ${ADDRESS_WAIT_MS / 1000} s" in served
+        start = self.body("async function start(")
+        assert self.waited(start) == ["ANALYSIS_WAIT_MS"]
+        assert 'await analysed(address, "its first analysis", ANALYSIS_WAIT_MS);' in start
         # Every fixture that starts a server has a time of its own, and copiedGui, which starts
         # its servers in the midst of the journey, gives each start one beside the journey's.
         starting = dict(re.findall(r"\n  (gui|\w+Gui): \[\n(.*?)\n  \],", self.FIXTURES, re.S))
@@ -29770,6 +29792,15 @@ class TestTheJourneysAreRunAsThePageSays:
             self.FIXTURES
         )
         assert "export const CHANGE_ANALYSIS_WAIT_MS = 30_000;" in self.FIXTURES
+        # Every wait of each is given that time: the server's analyses, and what the page is told.
+        changed = self.body("export async function changedAndAnalysed<T>(")
+        assert self.waited(changed) == ["CHANGE_ANALYSIS_WAIT_MS"] * 2
+        assert not re.findall(r"\bwaitFor\w*\(|\.poll\(", changed)
+        caught = self.body("export async function caughtUpAfter<T>(")
+        assert self.waited(caught) == ["CHANGE_ANALYSIS_WAIT_MS"]
+        assert re.findall(r"\bwaitFor\w*\(|\.poll\(", caught) == ["waitForResponse("]
+        assert "\n    { timeout: CHANGE_ANALYSIS_WAIT_MS },\n  );\n" in caught
+        assert "throw gaveUp(gui.address, undone, last, CHANGE_ANALYSIS_WAIT_MS);" in caught
         assert (
             "Not for a change the server does not look at, which no revision follows and which "
             "would have this\n * wait until it gave up: bytes written under a file's old stamp "
@@ -29847,10 +29878,50 @@ class TestEveryA2lTheSuiteMakesIsRead:
             "and the fault."
         ) in self.SAID
 
+    @staticmethod
+    def defined(module: str, name: str) -> ast.FunctionDef:
+        """The function ``name`` that ``tests/<module>`` defines at its top."""
+        tree = ast.parse((ROOT / "tests" / module).read_text(encoding="utf-8"))
+        found = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        named = [node for node in found if node.name == name]
+        assert len(named) == 1, f"tests/{module} defines {name} {len(named)} times"
+        return named[0]
+
     def test_one_another_process_writes_is_read_with_read_a2l(self) -> None:
         for suite in ("test_cmake.py", "test_transcripts.py"):
             source = (ROOT / "tests" / suite).read_text(encoding="utf-8")
             assert re.search(r"^from a2l_reader import .*\bread_a2l\b", source, re.M), suite
+        # Every a2l of a directory, each read with read_a2l.
+        every = self.defined("a2l_reader.py", "read_every_a2l")
+        assert [ast.unparse(node) for node in every.body[1:]] == [
+            "return [read_a2l(path) for path in sorted(directory.rglob('*.a2l'))]"
+        ]
+        # A build of test_cmake.py that succeeds has every a2l of its build directory read.
+        cmake = self.defined("test_cmake.py", "cmake")
+        built = [
+            node
+            for node in ast.walk(cmake)
+            if isinstance(node, ast.If) and "read_every_a2l" in ast.unparse(node)
+        ]
+        assert [(ast.unparse(node.test), ast.unparse(node.body[0])) for node in built] == [
+            (
+                "arguments[:1] == ('--build',) and run.returncode == 0",
+                "read_every_a2l(cwd / arguments[1])",
+            )
+        ]
+        assert len(built[0].body) == 1
+        assert not built[0].orelse
+        # A page's commands run in a copy of the examples, each a2l they leave there read once
+        # they are done.
+        runs = self.defined(
+            "test_transcripts.py", "test_every_documented_run_prints_what_the_page_shows"
+        )
+        read = [
+            (ast.unparse(node.target), ast.unparse(node.iter), [ast.unparse(s) for s in node.body])
+            for node in ast.walk(runs)
+            if isinstance(node, ast.For) and "read_a2l" in ast.unparse(node)
+        ]
+        assert read == [("written", "sorted(tmp_path.rglob('*.a2l'))", ["read_a2l(written)"])]
         assert (
             "One that another process writes - a build of ``tests/test_cmake.py``, a run of a "
             "page's commands in ``tests/test_transcripts.py`` - is read with ``read_a2l``."

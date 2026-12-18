@@ -1525,17 +1525,20 @@ its title, is run so:
    npm run e2e -- values.spec.ts:<line>
    npm run e2e -- -g "<words of its title>"
 
-A stock Windows, its virus scanner reading each file python opens, is a supported place to run
-them, and the journeys give it time: ``ddd gui`` has a minute to print its address and two more
-for its first analysis (``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``),
-each start in a time of its own beside the journey's minute. An action - a press, a fill - whose
-control is not there fails within 15 s (``actionTimeout``, in ``gui/playwright.config.ts``), and
-so do a wait for a request, a response or an event, and a fetch in a route, unless given a time
-of their own: a wait for a revision, which a slow machine may take long to analyse, is given
-``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives one. A navigation, a ``goto`` or a
-``waitForURL``, has no time but the journey's own: where ``navigationTimeout`` is not set,
-Playwright Test sets the default time of a navigation to 0, which is no limit. An assertion fails
-within 10 s.
+A stock Windows, its virus scanner reading each file python opens, is a supported place to run them,
+and the journeys give it time: ``ddd gui`` has a minute to print its address and two more for its
+first analysis (``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each
+start in a time of its own beside the journey's minute. A ``ddd gui`` that hangs as it starts costs
+each journey that starts one its minute for the address, or, where the address came, the two minutes
+of its first analysis, and fails it in words that give what the server printed or last answered: a
+run is best stopped at the first such failure, which ``npm run e2e -- -x`` does. An action - a
+press, a fill - whose control is not there fails within 15 s (``actionTimeout``, in
+``gui/playwright.config.ts``), and so do a wait for a request, a response or an event, and a fetch
+in a route, unless given a time of their own: a wait for a revision, which a slow machine may take
+long to analyse, is given ``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives one. A
+navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: where
+``navigationTimeout`` is not set, Playwright Test sets the default time of a navigation to 0, which
+is no limit. An assertion fails within 10 s.
 
 With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html

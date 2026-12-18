@@ -29822,6 +29822,30 @@ class TestTheJourneysAreRunAsThePageSays:
             "start in a time of its own beside the journey's minute."
         ) in self.SAID
 
+    def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
+        minutes = {
+            name: int(value.replace("_", "")) / 60_000
+            for name, value in re.findall(r"\nconst (\w+_WAIT_MS) = ([\d_]+);", self.FIXTURES)
+        }
+        spoken = {1: "its minute", 2: "the two minutes"}
+        assert (
+            "A ``ddd gui`` that hangs as it starts costs each journey that starts one "
+            f"{spoken[minutes['ADDRESS_WAIT_MS']]} for the address, or, where the address came, "
+            f"{spoken[minutes['ANALYSIS_WAIT_MS']]} of its first analysis, and fails it in words "
+            "that give what the server printed or last answered: a run is best stopped at the "
+            "first such failure, which ``npm run e2e -- -x`` does."
+        ) in self.SAID
+        # The words each of the two waits ends in: what each stream gave, and the last state the
+        # server answered, or that it answered none.
+        served = self.body("function served(child: ChildProcess): Promise<string> {")
+        assert "`its stdout gave ${JSON.stringify(seen.stdout)}, ` +" in served
+        assert "`its stderr ${JSON.stringify(seen.stderr)}`," in served
+        analysed = self.body("async function analysed(")
+        assert "throw gaveUp(address, `finished ${awaited}`, last, within);" in analysed
+        gave = self.body("function gaveUp(")
+        assert '? "it answered no state"' in gave
+        assert ": `the last state it answered said revision ${last.revision}, ` +" in gave
+
     def test_what_fails_within_15_s_and_what_waits_out_the_journey(self) -> None:
         # The default of an action, of a wait for a request, a response or an event and of a fetch
         # in a route; none for a navigation, which Playwright Test leaves at 0, no limit.

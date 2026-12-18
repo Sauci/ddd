@@ -19,7 +19,7 @@ import {
   UNITS,
   writeUnseen,
 } from "./demo";
-import { expect, type Gui, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, type Gui, test } from "./fixtures";
 
 /** A component the project does not include yet, declaring nothing - written into the copy
  * `vocabularyGui` hands this journey before the page opens, the way `sections.spec.ts`'s own
@@ -544,6 +544,7 @@ test("a Remove pressed while a revision reaches the page is taken, the plan on s
   try {
     const asked = page.waitForRequest(
       (request) => new URL(request.url()).pathname === "/api/files-plan",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
     restamp(vocabularyGui.directory, PUMP);
     await asked;

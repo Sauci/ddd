@@ -14,7 +14,14 @@ import {
   SERVER_FAILED,
   UNITS,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  type Gui,
+  test,
+} from "./fixtures";
 
 /** The strip the Undo button opens. */
 function strip(page: Page) {
@@ -242,7 +249,7 @@ test("a revision landing while an edit's preview is on its way asks it no second
     const before = newest;
     const description = join(gui.directory, "demo.ddd.json");
     writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
-    await expect.poll(() => newest, { timeout: 15_000 }).toBeGreaterThan(before);
+    await expect.poll(() => newest, { timeout: CHANGE_ANALYSIS_WAIT_MS }).toBeGreaterThan(before);
   } finally {
     release();
   }
@@ -409,7 +416,9 @@ test("an edit a newer one covered, back on top once another window undoes the ne
     await expect(page.locator(".updating-status")).toHaveText(
       "Wrote 2 files for the limits of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
     );
-    await expect.poll(analysedThere).toBeGreaterThanOrEqual(2);
+    await expect
+      .poll(analysedThere, { timeout: CHANGE_ANALYSIS_WAIT_MS })
+      .toBeGreaterThanOrEqual(2);
 
     // This window undoes the newer edit: the first is back on top, and the second window offers it
     // whole - its preview and its Put back, nothing said of a refusal no longer true.
@@ -630,6 +639,7 @@ function analysedEdits(page: Page): () => number {
 async function revisionLanded(page: Page, gui: Gui): Promise<void> {
   const asked = page.waitForRequest(
     (request) => new URL(request.url()).pathname === "/api/component",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   const description = join(gui.directory, "demo.ddd.json");
   writeFileSync(description, `${readFileSync(description, "utf8")}\n`);

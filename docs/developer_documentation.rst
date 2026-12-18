@@ -1538,11 +1538,13 @@ of its first analysis, and fails it in words that give what the server printed o
 run is best stopped at the first such failure, which ``npm run e2e -- -x`` does. An action - a
 press, a fill - whose control is not there fails within 15 s (``actionTimeout``, in
 ``gui/playwright.config.ts``), and so do a wait for a request, a response or an event, and a fetch
-in a route, unless given a time of their own: a wait for a revision, which a slow machine may take
-long to analyse, is given ``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives one. A
-navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: where
-``navigationTimeout`` is not set, Playwright Test sets the default time of a navigation to 0, which
-is no limit. An assertion fails within 10 s.
+in a route, unless given a time of their own: one that ends only once the server has analysed a
+change, which a slow machine may take long over, is given ``CHANGE_ANALYSIS_WAIT_MS``, the time
+``large.spec.ts`` gives one. A navigation, a ``goto`` or a ``waitForURL``, has no time but the
+journey's own: where ``navigationTimeout`` is not set, Playwright Test sets the default time of a
+navigation to 0, which is no limit. An assertion fails within 10 s, unless given a time of its own:
+a poll of the state the server answers that ends only once the server has analysed a change is given
+``CHANGE_ANALYSIS_WAIT_MS`` too.
 
 With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html

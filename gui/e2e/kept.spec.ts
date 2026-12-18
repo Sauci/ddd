@@ -13,7 +13,7 @@ import {
   SERVER_FAILED,
   UNITS,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 // A screen whose read of a new revision fails keeps its last good answer, with the error above it
 // (spec 2026-10-21 §5). Each journey fails every read of the screen's own answer once the screen
@@ -171,6 +171,7 @@ test("the values refused on one revision show nothing from before the refusal on
   try {
     const asked = page.waitForRequest(
       (request) => new URL(request.url()).pathname === "/api/values",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
     restamp(gui.directory, CONTROLLER);
     await asked;

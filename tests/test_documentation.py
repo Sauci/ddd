@@ -29870,19 +29870,41 @@ class TestTheJourneysAreRunAsThePageSays:
         # in a route; none for a navigation, which Playwright Test leaves at 0, no limit.
         assert "actionTimeout: 15_000," in self.CONFIG
         assert "navigationTimeout" not in self.CONFIG
-        large = (self.GUI / "e2e" / "large.spec.ts").read_text(encoding="utf-8")
-        given = r"page\.waitForRequest\(\n[^;]*?\{ timeout: CHANGE_ANALYSIS_WAIT_MS \},\n  \);"
-        assert len(re.findall(given, large)) == 1
         assert (
             "An action - a press, a fill - whose control is not there fails within 15 s "
             "(``actionTimeout``, in ``gui/playwright.config.ts``), and so do a wait for a request, "
-            "a response or an event, and a fetch in a route, unless given a time of their own: a "
-            "wait for a revision, which a slow machine may take long to analyse, is given "
-            "``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives one. A navigation, a "
-            "``goto`` or a ``waitForURL``, has no time but the journey's own: where "
-            "``navigationTimeout`` is not set, Playwright Test sets the default time of a "
-            "navigation to 0, which is no limit. An assertion fails within 10 s."
+            "a response or an event, and a fetch in a route, unless given a time of their own: one "
+            "that ends only once the server has analysed a change, which a slow machine may take "
+            "long over, is given ``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives "
+            "one. A navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: "
+            "where ``navigationTimeout`` is not set, Playwright Test sets the default time of a "
+            "navigation to 0, which is no limit. An assertion fails within 10 s, unless given a "
+            "time of its own: a poll of the state the server answers that ends only once the "
+            "server has analysed a change is given ``CHANGE_ANALYSIS_WAIT_MS`` too."
         ) in self.SAID
+
+    def test_each_wait_that_ends_once_a_change_is_analysed_is_given_the_time_of_an_analysis(
+        self,
+    ) -> None:
+        # File by file, the waits and polls given the time of an analysis, each named by what it
+        # is: the waits for a request asked, or a response answered, once a change is analysed, and
+        # the polls of the state the server answers until it has analysed one. One given back the
+        # default fails here, as one more given it does.
+        given: dict[str, list[str]] = {}
+        for path in sorted((self.GUI / "e2e").glob("*.ts")):
+            text = path.read_text(encoding="utf-8")
+            for time in re.finditer(r"\{ timeout: CHANGE_ANALYSIS_WAIT_MS \}", text):
+                waits = re.findall(
+                    r"\b(waitForRequest|waitForResponse|waitForEvent|poll)\(", text[: time.start()]
+                )
+                given.setdefault(path.name, []).append(waits[-1])
+        assert given == {
+            "files.spec.ts": ["waitForRequest"],
+            "fixtures.ts": ["waitForResponse"],
+            "kept.spec.ts": ["waitForRequest"],
+            "large.spec.ts": ["waitForRequest"],
+            "undo.spec.ts": ["poll", "poll", "waitForRequest"],
+        }
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:
         # One waits on the server alone, the other on what the page is told.

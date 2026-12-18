@@ -64,9 +64,11 @@ function objectNaming(file: string, text: string, within: string): [number, numb
  * Throws, naming `file` and what was looked for, where it is not there, and where what is there
  * reads already as the replacement writes it: either way the file would be written back as it
  * was, and the journey would fail later, on whatever it asserts next, in words about something
- * else. The helpers here that edit a file by what they find in it go through it, and so do the
- * journeys' own edits that had no check of their own, and those that reach a key from the name of
- * a declaration whose object holds no others.
+ * else. The helpers here that change the text of a file by what they find in it go through it, and
+ * so do the journeys' own edits that had no check of their own, and those that reach a key from
+ * the name of a declaration whose object holds no others. `readAsText` and `typeCurveA` parse the
+ * file instead, and look the declaration they change up through `declarationIn`, which throws
+ * where the file declares none of that name.
  */
 export function replaced(
   file: string,

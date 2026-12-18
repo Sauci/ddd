@@ -56,7 +56,7 @@ const EXAMPLES_BY_NAME = {
  * that names files beside its own directory (`layout`) is made in a directory of its own name
  * inside the numbered one, with those files copied beside it, so that they are no more shared
  * than the copy is. Every server it starts is stopped when the test ends, one still starting
- * then included. */
+ * then included. Each start has a time of its own beside the journey's (`besideTheJourney`). */
 export type CopiedGui = (
   example: keyof typeof EXAMPLES_BY_NAME,
   change: (directory: string) => void | Promise<void>,
@@ -93,6 +93,12 @@ const MANY: readonly string[] = [
  */
 const CHAIN: readonly string[] = ["--declarations", "4000", "--shape", "chain"];
 
+/** How long `tools/generate_project.py` may take to write a project (`generated`). A minute is far
+ * more than the ~0.15 s either project takes (measured): long enough that a real run never trips
+ * it, short enough that an interpreter stuck for some other reason does not hang the whole suite
+ * behind one fixture. */
+const GENERATE_WAIT_MS = 60_000;
+
 /**
  * `tools/generate_project.py DIRECTORY` with `options` through `DDD_PYTHON`, into `directory`,
  * which must not exist yet - the way `demo.ts`'s own `dump` runs `ddd dump` (part 17's task 1):
@@ -102,16 +108,15 @@ function generated(directory: string, options: readonly string[] = MANY): void {
   const result = spawnSync(
     process.env.DDD_PYTHON ?? "python",
     [GENERATE_PROJECT, directory, ...options],
-    // A minute is far more than the ~0.15 s either project takes (measured): long enough that a
-    // real run never trips it, short enough that an interpreter stuck for some other reason does
-    // not hang the whole suite behind one fixture.
-    { timeout: 60_000 },
+    { timeout: GENERATE_WAIT_MS },
   );
   // The timeout above kills the process on expiry and sets *both* `result.error` (`code:
   // "ETIMEDOUT"`) and `result.signal` - checked first, ahead of the plainer spawn failure below,
   // or a run merely slow would be misread as the interpreter never starting at all.
   if (result.error && (result.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
-    throw new Error(`generate_project.py ${directory} did not finish within 60 s`);
+    throw new Error(
+      `generate_project.py ${directory} did not finish within ${GENERATE_WAIT_MS / 1000} s`,
+    );
   }
   // Spawning itself can otherwise fail - the interpreter named is not there at all - before
   // there is any status, signal or stderr to read; `result.error` is the only field set then
@@ -207,14 +212,28 @@ interface StartOptions {
   browser?: string;
 }
 
-/** How long `ddd gui` may take to print its address (`served`): it prints it within a second or
- * two of starting on every leg, and a journey that waited longer would only wait out its own
- * timeout, its teardown then waiting on the start another (P19c-16). */
-const ADDRESS_WAIT_MS = 20_000;
+/** How long `ddd gui` may take to print its address (`served`). A stock Windows, its virus
+ * scanner reading each file python opens as it starts, is a supported place to run the journeys:
+ * a minute, where a fixture's whole start, its first analysis included, takes under a third of a
+ * second on the Linux development PC (measured), so that only a server that will not start waits
+ * it out. */
+const ADDRESS_WAIT_MS = 60_000;
 
-/** How long an analysis may take to land (`analysed`): the first once the address is printed, and
- * the one a change asks for. Well past the generated projects' few seconds, for the same reason. */
-const ANALYSIS_WAIT_MS = 30_000;
+/** How long the first analysis may take to land once the address is printed (`analysed`), on the
+ * same slow machine: the generated project's 20,000 declarations are written, served and analysed
+ * in about a second and a quarter on the Linux development PC (measured). */
+const ANALYSIS_WAIT_MS = 120_000;
+
+/** How long the analysis a change asks for may take to land (`changedAndAnalysed`,
+ * `caughtUpAfter`): waits within the journey's own minute, of which each takes half at most. */
+const CHANGE_ANALYSIS_WAIT_MS = 30_000;
+
+/** How long a fixture may take to start `ddd gui` and to stop it (`start`, `stop`): its address
+ * and its first analysis, with room for the copy made before it and for the stop. A fixture that
+ * starts a server is given this time of its own (`test`), and `copiedGui` gives each start it
+ * makes as much beside the journey's, so that a start too slow ends in the words of the wait it
+ * outran rather than in the journey's timeout. */
+const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;
 
 /** `ddd gui` over `directory`, already prepared, naming `project` on the command line or opening
  * on the start page where it is empty; stopped by the `Gui`'s own `stop`. The shared head of
@@ -251,11 +270,27 @@ async function start(
     // printed before the first analysis lands, and a file written in that moment is read by that
     // analysis or by the one after, as it happens: two drifts of one journey can be split between
     // them, its arrow then naming one disagreement where the journey made two.
-    if (project.length > 0) await analysed(address, "its first analysis");
+    if (project.length > 0) await analysed(address, "its first analysis", ANALYSIS_WAIT_MS);
     return { address, directory, stop };
   } catch (error) {
     await stop();
     throw error;
+  }
+}
+
+/** What `starting` answers, its time not taken from the journey's: the test is given `START_MS`
+ * more while it runs, and once it is over keeps only what it took of them. So a start `copiedGui`
+ * makes in the midst of a journey, too slow, ends in the words of the wait it outran, as a start a
+ * fixture makes does, and leaves the journey the time it had before. Several at once each add
+ * their own. Nothing is changed for a test with no timeout. */
+async function besideTheJourney<T>(testInfo: TestInfo, starting: () => Promise<T>): Promise<T> {
+  if (testInfo.timeout === 0) return starting();
+  const begun = Date.now();
+  testInfo.setTimeout(testInfo.timeout + START_MS);
+  try {
+    return await starting();
+  } finally {
+    testInfo.setTimeout(testInfo.timeout - START_MS + (Date.now() - begun));
   }
 }
 
@@ -315,7 +350,7 @@ function landed(state: Followed, past: number): boolean {
  * that raised has left why in `failed`. Where the wait is on the page, that state is the last the
  * page was answered: the server may be past it, and the page not told.
  */
-function gaveUp(address: string, undone: string, last: Followed | null): Error {
+function gaveUp(address: string, undone: string, last: Followed | null, within: number): Error {
   const said =
     last === null
       ? "it answered no state"
@@ -324,24 +359,29 @@ function gaveUp(address: string, undone: string, last: Followed | null): Error {
         (last.failed === null ? "" : `; the last to end had failed: ${last.failed}`);
   return new Error(
     `ddd gui at ${new URL(address).origin} had not ${undone} ` +
-      `within ${ANALYSIS_WAIT_MS / 1000} s: ${said}`,
+      `within ${within / 1000} s: ${said}`,
   );
 }
 
 /**
  * Resolves with the server's state once its newest revision is past `past` and no analysis is
- * under way (`landed`); a server that never gets there fails the journey, saying that `awaited`
- * had not finished. Asked of the state the page itself follows, signed in with the address's own
- * token, and never of anything a journey reads.
+ * under way (`landed`); a server that has not got there within `within` milliseconds fails the
+ * journey, saying that `awaited` had not finished. Asked of the state the page itself follows,
+ * signed in with the address's own token, and never of anything a journey reads.
  */
-async function analysed(address: string, awaited: string, past = 0): Promise<Followed> {
+async function analysed(
+  address: string,
+  awaited: string,
+  within: number,
+  past = 0,
+): Promise<Followed> {
   // The token the printed address carries, sent as the page sends it. Nothing sets a cookie
   // any more (part 18b).
   const token = new URL(address).searchParams.get("token");
   if (token === null) throw new Error(`ddd gui printed an address with no token: ${address}`);
   const headers = { authorization: `Bearer ${token}` };
   // Bounded, as `served` is, so that an analysis that never lands fails the journey saying so.
-  const deadline = Date.now() + ANALYSIS_WAIT_MS;
+  const deadline = Date.now() + within;
   let last: Followed | null = null;
   for (;;) {
     const after = last === null ? "" : `?after=${last.version}`;
@@ -359,7 +399,7 @@ async function analysed(address: string, awaited: string, past = 0): Promise<Fol
       last = (await response.json()) as Followed;
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "TimeoutError")) throw error;
-      throw gaveUp(address, `finished ${awaited}`, last);
+      throw gaveUp(address, `finished ${awaited}`, last, within);
     }
     if (landed(last, past)) return last;
   }
@@ -383,9 +423,10 @@ async function analysed(address: string, awaited: string, past = 0): Promise<Fol
  */
 export async function changedAndAnalysed<T>(gui: Gui, change: () => T | Promise<T>): Promise<T> {
   // Finished first: a revision still on its way may have read the files before the change.
-  const { revision } = await analysed(gui.address, "the analysis under way");
+  const under = "the analysis under way";
+  const { revision } = await analysed(gui.address, under, CHANGE_ANALYSIS_WAIT_MS);
   const answer = await change();
-  await analysed(gui.address, "the analysis of a change", revision);
+  await analysed(gui.address, "the analysis of a change", CHANGE_ANALYSIS_WAIT_MS, revision);
   return answer;
 }
 
@@ -407,7 +448,7 @@ export async function caughtUpAfter<T>(
   gui: Gui,
   act: () => T | Promise<T>,
 ): Promise<T> {
-  let last = await analysed(gui.address, "the analysis under way");
+  let last = await analysed(gui.address, "the analysis under way", CHANGE_ANALYSIS_WAIT_MS);
   const { revision } = last;
   const told = page.waitForResponse(
     async (response) => {
@@ -415,7 +456,7 @@ export async function caughtUpAfter<T>(
       last = (await response.json()) as Followed;
       return landed(last, revision);
     },
-    { timeout: ANALYSIS_WAIT_MS },
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   // An `act` that fails ends the journey with its own error alone: the wait it leaves behind ends
   // in one too, which would stand beside it.
@@ -423,7 +464,8 @@ export async function caughtUpAfter<T>(
   const answer = await act();
   await told.catch((error) => {
     if (!(error instanceof errors.TimeoutError)) throw error;
-    throw gaveUp(gui.address, "told the page that it had finished the analysis of a change", last);
+    const undone = "told the page that it had finished the analysis of a change";
+    throw gaveUp(gui.address, undone, last, CHANGE_ANALYSIS_WAIT_MS);
   });
   await twoFrames(page);
   return answer;
@@ -535,57 +577,81 @@ export const test = base.extend<{
     },
     { auto: true },
   ],
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  gui: async ({}, use, testInfo) => started(DEMO, true, use, testInfo),
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  bareGui: async ({}, use, testInfo) => started(DEMO, false, use, testInfo),
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  vocabularyGui: async ({}, use, testInfo) => started(VOCABULARY, true, use, testInfo),
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  structuresGui: async ({}, use, testInfo) => started(STRUCTURES, true, use, testInfo),
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  generatedGui: async ({}, use, testInfo) => {
-    const directory = testInfo.outputPath("generated");
-    generated(directory);
-    await serving(directory, [join(directory, "project.ddd.json")], use);
-  },
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  chainedGui: async ({}, use, testInfo) => {
-    const directory = testInfo.outputPath("chained");
-    generated(directory, CHAIN);
-    await serving(directory, [join(directory, "project.ddd.json")], use);
-  },
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  mappedGui: async ({}, use, testInfo) => {
-    const drive = process.env.DDD_MAPPED_DRIVE;
-    if (drive === undefined) {
-      throw new Error("mappedGui serves a mapped drive, which DDD_MAPPED_DRIVE must name");
-    }
-    // A directory of the test's own on the drive, as `started` makes one under test-results -
-    // but a fresh one each run: nothing empties the drive as Playwright empties test-results, and
-    // the test's id is the same from one run to the next, so a run by hand on a drive kept
-    // would otherwise find the file an earlier run created there.
-    const directory = join(
-      mkdtempSync(join(`${drive}\\`, `ddd-${testInfo.testId}-`)),
-      DEMO.directory,
-    );
-    cpSync(join(EXAMPLES, DEMO.directory), directory, { recursive: true });
-    await serving(directory, [join(directory, DEMO.project)], use);
-  },
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
-  openedGui: async ({}, use, testInfo) => {
-    const directory = testInfo.outputPath(DEMO.directory);
-    cpSync(join(EXAMPLES, DEMO.directory), directory, { recursive: true });
-    const browser = recorder(testInfo.outputPath("browser"));
-    const gui = await start(directory, [join(directory, DEMO.project)], {
-      browser: browser.program,
-    });
-    try {
-      await use({ ...gui, opened: browser.opened });
-    } finally {
-      await gui.stop();
-    }
-  },
+  gui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => started(DEMO, true, use, testInfo),
+    { timeout: START_MS },
+  ],
+  bareGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => started(DEMO, false, use, testInfo),
+    { timeout: START_MS },
+  ],
+  vocabularyGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => started(VOCABULARY, true, use, testInfo),
+    { timeout: START_MS },
+  ],
+  structuresGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => started(STRUCTURES, true, use, testInfo),
+    { timeout: START_MS },
+  ],
+  generatedGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => {
+      const directory = testInfo.outputPath("generated");
+      generated(directory);
+      await serving(directory, [join(directory, "project.ddd.json")], use);
+    },
+    { timeout: GENERATE_WAIT_MS + START_MS },
+  ],
+  chainedGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => {
+      const directory = testInfo.outputPath("chained");
+      generated(directory, CHAIN);
+      await serving(directory, [join(directory, "project.ddd.json")], use);
+    },
+    { timeout: GENERATE_WAIT_MS + START_MS },
+  ],
+  mappedGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => {
+      const drive = process.env.DDD_MAPPED_DRIVE;
+      if (drive === undefined) {
+        throw new Error("mappedGui serves a mapped drive, which DDD_MAPPED_DRIVE must name");
+      }
+      // A directory of the test's own on the drive, as `started` makes one under test-results -
+      // but a fresh one each run: nothing empties the drive as Playwright empties test-results, and
+      // the test's id is the same from one run to the next, so a run by hand on a drive kept
+      // would otherwise find the file an earlier run created there.
+      const directory = join(
+        mkdtempSync(join(`${drive}\\`, `ddd-${testInfo.testId}-`)),
+        DEMO.directory,
+      );
+      cpSync(join(EXAMPLES, DEMO.directory), directory, { recursive: true });
+      await serving(directory, [join(directory, DEMO.project)], use);
+    },
+    { timeout: START_MS },
+  ],
+  openedGui: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => {
+      const directory = testInfo.outputPath(DEMO.directory);
+      cpSync(join(EXAMPLES, DEMO.directory), directory, { recursive: true });
+      const browser = recorder(testInfo.outputPath("browser"));
+      const gui = await start(directory, [join(directory, DEMO.project)], {
+        browser: browser.program,
+      });
+      try {
+        await use({ ...gui, opened: browser.opened });
+      } finally {
+        await gui.stop();
+      }
+    },
+    { timeout: START_MS },
+  ],
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
   copiedGui: async ({}, use, testInfo) => {
     // Every start, kept as it begins: one still starting when the test ends is stopped too.
@@ -603,7 +669,9 @@ export const test = base.extend<{
         // A change still running when the test ended starts nothing: nothing would stop it.
         if (ended) throw new Error(`the test ended before ${directory} was served`);
         const named = options?.named ?? true;
-        const begun = start(directory, named ? [join(directory, example.project)] : []);
+        const begun = besideTheJourney(testInfo, () =>
+          start(directory, named ? [join(directory, example.project)] : []),
+        );
         starts.push(begun);
         return begun;
       });

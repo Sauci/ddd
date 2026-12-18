@@ -115,6 +115,18 @@ test("two copies asked for at once are served from two directories, each with it
   await expect(page.getByRole("button", { name: "SecondDevice", exact: true })).toBeVisible();
 });
 
+test("a server a journey starts takes nothing of the journey's own time", async ({ copiedGui }) => {
+  // Given time of its own while it starts, the journey keeps after it only what the start took of
+  // that: what is left of the journey's own time is what was left before it.
+  const own = test.info().timeout;
+  const begun = Date.now();
+  await copiedGui("demo", () => undefined);
+  const took = Date.now() - begun;
+  const given = test.info().timeout - own;
+  expect(given).toBeGreaterThan(0);
+  expect(given).toBeLessThanOrEqual(took);
+});
+
 test("a copy of the layout example is served with the plugin its project names beside it", async ({
   page,
   copiedGui,

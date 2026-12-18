@@ -132,23 +132,42 @@ test("two copies asked for at once are served from two directories, each with it
   await expect(page.getByRole("button", { name: "SecondDevice", exact: true })).toBeVisible();
 });
 
+/** How far what a start is given back may fall short of the time the journey saw it take. The
+ * journey reads the clock as the copy's change returns and as the start returns, and
+ * `besideTheJourney` as the start begins and as it ends; between the journey's reading and the
+ * fixture's next to it, only microtasks run, no I/O and no timer, so the two are a millisecond or
+ * two apart on a quiet machine. A garbage collection, or a busy runner pausing the worker, can
+ * stretch that. A start of the demo takes more than 200 ms even on a fast machine, so a fixture
+ * that gave back a tenth of its time would fall short by more than this. */
+const MARGIN_MS = 100;
+
 test("a server a journey starts takes nothing of the journey's own time", async ({ copiedGui }) => {
-  // Given time of its own while it starts, the journey keeps after it only what the start took of
-  // that: what is left of the journey's own time is what was left before it.
+  // Given time of its own while it starts, the journey is given back the time the start took, at
+  // most that and at least that less MARGIN_MS: what is left of the journey's own time is what was
+  // left before it. The start is timed from the moment the copy's change has returned, `copiedGui`
+  // starting the server right after it, to the moment the start returns.
   const own = test.info().timeout;
-  const begun = Date.now();
-  await copiedGui("demo", () => undefined);
-  const took = Date.now() - begun;
+  let changed = 0;
+  await copiedGui("demo", () => {
+    changed = Date.now();
+  });
+  const took = Date.now() - changed;
   const given = test.info().timeout - own;
-  expect(given).toBeGreaterThan(0);
+  expect(given).toBeGreaterThanOrEqual(took - MARGIN_MS);
   expect(given).toBeLessThanOrEqual(took);
-  // Two at once, which run side by side: what they took together is given back once.
+  // Two at once, which run side by side: what they took together is given back once. Both copies
+  // are made and changed before either server starts, so what they took is timed from the second
+  // change.
   const before = test.info().timeout;
-  const both = Date.now();
-  await Promise.all([copiedGui("demo", () => undefined), copiedGui("demo", () => undefined)]);
-  const together = Date.now() - both;
+  const changes: number[] = [];
+  const change = () => {
+    changes.push(Date.now());
+  };
+  await Promise.all([copiedGui("demo", change), copiedGui("demo", change)]);
+  const together = Date.now() - Math.max(...changes);
   const back = test.info().timeout - before;
-  expect(back).toBeGreaterThan(0);
+  expect(changes).toHaveLength(2);
+  expect(back).toBeGreaterThanOrEqual(together - MARGIN_MS);
   expect(back).toBeLessThanOrEqual(together);
 });
 

@@ -18,11 +18,16 @@ export const UNITS = "units.ddd.json";
 /**
  * Where the object of `text`, which `file` holds, that states `"name": <within>` opens and closes:
  * the index of its `{` and the index past its `}`, a brace inside a string not counted. Throws,
- * naming both, where the file states no such name, or where no object holds it and closes.
+ * naming both, where the file states no such name, or where no object holds it and closes; and
+ * where the file states it more than once, saying how often, so that an edit meant for one of
+ * them never lands in the first by chance.
  */
 function objectNaming(file: string, text: string, within: string): [number, number] {
-  const named = text.indexOf(`"name": ${JSON.stringify(within)}`);
+  const stated = `"name": ${JSON.stringify(within)}`;
+  const named = text.indexOf(stated);
   if (named < 0) throw new Error(`${file} declares nothing named ${within}`);
+  const times = text.split(stated).length - 1;
+  if (times > 1) throw new Error(`${file} states the name ${within} ${times} times`);
   const opened: number[] = [];
   let start: number | undefined;
   let quoted = false;

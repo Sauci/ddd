@@ -547,6 +547,23 @@ test("an edit within a declaration reaches a key it states after a name nested i
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(kept);
 });
 
+test("an edit within a name the file states twice is refused, saying how often", () => {
+  const directory = demoCopy("twice");
+  const path = join(directory, CONTROLLER);
+  // ValueA's conversion named StateA too, ahead of StateA's own declaration: the first object
+  // stating the name is that conversion, which has a kind of its own.
+  const conversion = '"conversion": { "kind": "linear", "factor": 0.5 },';
+  const named = '"conversion": { "name": "StateA", "kind": "linear", "factor": 0.5 },';
+  writeFileSync(path, replaced(path, readFileSync(path, "utf8"), conversion, named));
+  const text = readFileSync(path, "utf8");
+  // StateA's kind asked for: neither object is chosen, and nothing is written.
+  const said = thrownBy(() =>
+    writeFileSync(path, replaced(path, text, /"kind": "[a-z]+"/, '"kind": "parameter"', "StateA")),
+  );
+  expect(said).toBe(`Error: ${path} states the name StateA 2 times`);
+  expect(readFileSync(path, "utf8")).toBe(text);
+});
+
 /** The state `gui`'s server answers, as the page asks for it: at once when it opens, then past the
  * `version` it has, as soon as there is another. */
 async function stateOf(

@@ -341,9 +341,9 @@ function demoCopy(name: string): string {
   return directory;
 }
 
-/** The first `from` after the name of `variable`'s declaration in `file` of `directory`, or with
- * `variable` null every `from` of the file, made `to`: what a helper looks for there taken away
- * before it looks. */
+/** The first `from` within the object of `variable`'s declaration in `file` of `directory`, or with
+ * `variable` null every `from` of the file, made `to` through `replaced`: what a helper looks for
+ * there taken away before it looks, and a throw where there is none to take. */
 function takenFrom(
   directory: string,
   file: string,
@@ -353,12 +353,11 @@ function takenFrom(
 ): void {
   const path = join(directory, file);
   const text = readFileSync(path, "utf8");
-  if (variable === null) {
-    writeFileSync(path, text.replaceAll(from, to));
-    return;
-  }
-  const at = text.indexOf(from, text.indexOf(`"name": "${variable}"`));
-  writeFileSync(path, `${text.slice(0, at)}${to}${text.slice(at + from.length)}`);
+  const every = new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+  writeFileSync(
+    path,
+    variable === null ? replaced(path, text, every, to) : replaced(path, text, from, to, variable),
+  );
 }
 
 /** What `act` threw, as its message says it; that it threw nothing, where it did not. */
@@ -520,7 +519,8 @@ test("an edit within a declaration reaches no key beside the object naming it, n
   const path = join(directory, CONTROLLER);
   const text = readFileSync(path, "utf8");
   // ValueA's scope is stated by the entry around its definition, beside it, and the next entry,
-  // ValueB's, states one too: neither is in reach, and the file is written as it was.
+  // ValueB's, states one too: neither is in reach, and the file stays as it was, since nothing is
+  // written.
   const said = thrownBy(() =>
     writeFileSync(path, replaced(path, text, /"scope": "input"/, '"scope": "output"', "ValueA")),
   );

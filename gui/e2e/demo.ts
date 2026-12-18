@@ -66,8 +66,7 @@ function objectNaming(file: string, text: string, within: string): [number, numb
  * was, and the journey would fail later, on whatever it asserts next, in words about something
  * else. The helpers here that edit a file by what they find in it go through it, and so do the
  * journeys' own edits that had no check of their own, and those that reach a key from the name of
- * the declaration stating it, but where that declaration's object holds others, as a component's
- * does.
+ * a declaration whose object holds no others.
  */
 export function replaced(
   file: string,

@@ -14,7 +14,8 @@ const READ = [
   "scripts/licenses.mjs",
 ] as const;
 
-/** The directories the build reads whole: `src`, bundled from `main.tsx`, and `public`, copied
+/** The directories `unbuilt` weighs whole, every file under them but those of `src` no build opens
+ * (`unread`): `src`, whose modules the build bundles from `main.tsx`, and `public`, which it copies
  * beside the pages as it is. */
 const READ_WHOLE = ["src", "public"] as const;
 

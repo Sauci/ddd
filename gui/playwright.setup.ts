@@ -57,7 +57,9 @@ function written(path: string): bigint | null {
  * that gives the same pages, where a pass would have the journeys drive older ones. The pages are
  * as old as their `index.html`, which every build writes, as `npm run watch` does at each change it
  * rebuilds on, and a source as old as when it was last written: a checkout writes its files before
- * a build reads them, and a build reads them before it writes the pages. A file of `src` that no
+ * a build reads them, and a build reads them before it writes the pages. So a source dated at the
+ * very instant of the pages stops nothing: the clock that dates a file can give two writes one
+ * time, as it gives a build's own `index.html` and the last of its assets. A file of `src` that no
  * build opens stops nothing (`unread`), and neither does a source deleted with nothing else
  * changed, which leaves no time to compare.
  */

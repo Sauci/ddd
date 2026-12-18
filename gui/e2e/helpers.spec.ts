@@ -635,6 +635,12 @@ test("a run over compiled pages missing, or older than a file of their sources, 
   expect(unbuilt(gui, pages)).toBeUndefined();
   for (const path of unread) dated(gui, path, 20);
   expect(unbuilt(gui, pages)).toBeUndefined();
+  // Dated at the very instant of the pages: the clock that dates a file can give two writes one
+  // time, as it gives a build's own index.html and the last of its assets, and a build reads its
+  // sources before it writes the pages.
+  for (const path of weighed) dated(gui, path, 10);
+  expect(unbuilt(gui, pages)).toBeUndefined();
+  for (const path of weighed) dated(gui, path, 0);
   for (const path of weighed) {
     dated(gui, path, 20);
     expect(unbuilt(gui, pages), path).toBe(

@@ -142,6 +142,14 @@ test("a server a journey starts takes nothing of the journey's own time", async 
   const given = test.info().timeout - own;
   expect(given).toBeGreaterThan(0);
   expect(given).toBeLessThanOrEqual(took);
+  // Two at once, which run side by side: what they took together is given back once.
+  const before = test.info().timeout;
+  const both = Date.now();
+  await Promise.all([copiedGui("demo", () => undefined), copiedGui("demo", () => undefined)]);
+  const together = Date.now() - both;
+  const back = test.info().timeout - before;
+  expect(back).toBeGreaterThan(0);
+  expect(back).toBeLessThanOrEqual(together);
 });
 
 test("a copy of the layout example is served with the plugin its project names beside it", async ({

@@ -6252,7 +6252,7 @@ class TestContinuousIntegration:
 class TestWhatThePageSaysOfCi:
     """20:M11. The developer page's account of ``ci.yml`` counted two jobs and five more where
     the workflow has eight, never described ``gui-screenshots``, and left it out of the jobs
-    ``dev-build`` waits for; and it gave the suite a couple of minutes where it takes about
+    ``dev-build`` waits for; and it gave the suite a couple of minutes where it took about
     seven. Each count and list is held here to the workflow it describes."""
 
     @staticmethod
@@ -6318,16 +6318,43 @@ class TestWhatThePageSaysOfCi:
         ) in said
 
     def test_it_gives_the_suite_the_minutes_it_was_timed_at(self) -> None:
-        """Timed on a fresh checkout of the branch that wrote it, at c5adc2e0: 9670 tests in
-        6 m 55 s, and 6 m 35 s for the gates of the two commits after it, in the warm checkout. A
-        couple of minutes was neither."""
+        """Timed in a fresh copy of ce9c0229 with the tests of the commit after it, nothing else
+        running, on the Linux PC the suite is developed on - an i9-14900HX, python 3.14.4: 14615
+        tests in 6 m 5 s. Seven minutes was its time at c5adc2e0, and a couple of minutes was
+        never so."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         assert (
             "The whole suite takes minutes rather than seconds, how many varying with the "
-            "machine - about seven, in a fresh checkout, on the Linux machine it was last timed "
+            "machine - about six, in a fresh checkout, on the Linux machine it was last timed "
             "on -"
         ) in said
         assert "a couple of minutes" not in said
+
+    def test_it_gives_the_short_loop_the_minutes_it_was_timed_at(self) -> None:
+        """Timed in the same copy after the whole suite, as the page runs it: 14390 tests in
+        2 m 14 s, the 225 of ``tests/test_cmake.py`` left out."""
+        page = PAGES["docs/developer_documentation.rst"]
+        assert (
+            '\n   python -m pytest --no-cov -m "not slow"  # the short loop: everything but '
+            "tests/test_cmake.py\n"
+        ) in page
+        assert (
+            'In between, ``-m "not slow"`` leaves out ``tests/test_cmake.py``, the one file '
+            "marked ``slow``, and runs the rest without coverage in a little over two minutes on "
+            "that machine: the short loop. ci runs the whole suite, and nothing deselects the "
+            "marker in the ``addopts`` or in a workflow."
+        ) in flattened(page)
+
+    def test_it_gives_the_cmake_tests_the_share_of_the_suite_they_were_timed_at(self) -> None:
+        """``-m slow`` timed in the same copy after the short loop: the 225 tests of
+        ``tests/test_cmake.py`` in 3 m 50 s without coverage, of the whole suite's 6 m 5 s with
+        it, which the two runs without it add up to - coverage lengthens the run by little."""
+        said = flattened(PAGES["docs/developer_documentation.rst"])
+        assert (
+            "A configure and a build cost seconds each, which makes that file nearly two thirds "
+            "of the suite's runtime and the one marked ``slow``"
+        ) in said
+        assert "a third of the suite's runtime" not in said
 
 
 SKIPPING = {"skip", "skipif", "importorskip", "xfail"}
@@ -6383,6 +6410,43 @@ class TestTheSuiteRunsEverythingEverywhere:
             f"the last one was - or, if it truly cannot, amend the convention on the developer "
             f"page first"
         )
+
+    def test_the_cmake_tests_alone_are_slow_and_every_whole_run_keeps_them(self) -> None:
+        """``-m "not slow"`` is the short loop of the developer page: it leaves out
+        ``tests/test_cmake.py``, whose configures and builds cost seconds a test, and nothing
+        else. The marker is registered, which keeps pytest from warning of it as unknown, and
+        nothing that runs the suite as a whole deselects it - not the ``addopts``, and not a
+        workflow, which is where ci runs it."""
+        options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+            "pytest"
+        ]["ini_options"]
+        assert options["markers"] == ["slow: configures and builds with cmake, seconds a test"]
+        marking = sorted(
+            path.name
+            for path in (ROOT / "tests").glob("*.py")
+            if "pytest.mark.slow" in pytest_attributes(path.read_text(encoding="utf-8"))
+        )
+        assert marking == ["test_cmake.py"]
+        head = ast.parse((ROOT / "tests" / "test_cmake.py").read_text(encoding="utf-8")).body
+        assert any(
+            isinstance(node, ast.Assign)
+            and [ast.unparse(target) for target in node.targets] == ["pytestmark"]
+            and ast.unparse(node.value) == "pytest.mark.slow"
+            for node in head
+        ), "tests/test_cmake.py is not marked slow at its head"
+        assert not {"-m", "-k", "--deselect"} & set(shlex.split(options["addopts"]))
+        runs = [
+            (workflow.name, line.split("#", 1)[0].split("pytest", 1)[1])
+            for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+            for line in workflow.read_text(encoding="utf-8").splitlines()
+            if re.search(r"(?:^|\s)pytest\b", line.split("#", 1)[0])
+        ]
+        assert runs, "no workflow is recognised as running pytest, so this weighs nothing"
+        for name, arguments in runs:
+            assert not re.search(r"(?:^|\s)(?:-m|-k|--deselect)\b|slow", arguments), (
+                f"{name} runs pytest with {arguments.strip()!r}, which leaves tests out: ci runs "
+                f"the whole suite"
+            )
 
     def test_no_line_is_exempted_from_the_coverage_gate(self) -> None:
         """The gate is 100 % of lines and branches, and an exemption is how that stops meaning
@@ -24375,6 +24439,21 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             "the links"
         ) in said
         assert "any account does once Developer Mode is on" not in said
+
+    def test_long_paths_need_not_be_switched_on(self) -> None:
+        """The tests that create a file under the longest name a file may have ask the system how
+        long a name it takes where they create it, which the page names."""
+        said = flattened(self.SETTING_UP)
+        assert (
+            "Long paths need not be switched on. Windows as it is installed refuses a path longer "
+            "than 259 characters, and under pytest's own directory a file created under the "
+            "longest name ``ddd gui`` takes is staged under a path longer than that, so the tests "
+            "that create one ask the system first how long a name it lets them create there - "
+            "``longest_name`` in ``tests/conftest.py`` - and take a shorter name where it takes "
+            "less."
+        ) in said
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "\ndef longest_name(directory: Path) -> int:\n" in conftest
 
     def test_the_bash_is_the_first_one_on_the_path(self) -> None:
         said = flattened(self.SETTING_UP)

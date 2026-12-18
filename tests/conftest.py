@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import errno
 import functools
 import io
 import json
@@ -561,6 +562,51 @@ def read_refused(path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             yield
         finally:
             path.chmod(mode)
+
+
+WINDOWS_LONGEST_PATH: Final = 259
+"""The most characters Windows lets a path have as it is installed, unless long paths are switched
+on: ``MAX_PATH``, 260, counts the null that ends the path."""
+
+
+def longest_name(directory: Path) -> int:
+    """The length of the longest name this host lets a file be created under in ``directory``, up
+    to 255, asked of it: a file named ``n`` that many times is created where none is, by
+    ``os.open`` as an edit creates its stage, and taken away again. 255 wherever a name is held
+    to the most ext4 takes, 255 bytes, or NTFS, 255 UTF-16 units; less, the deeper the directory,
+    on a Windows that holds a whole path to :data:`WINDOWS_LONGEST_PATH` characters."""
+    shortest, longest = 0, 255
+    while shortest < longest:
+        length = (shortest + longest + 1) // 2
+        path = directory / ("n" * length)
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        except OSError:
+            longest = length - 1
+        else:
+            os.close(descriptor)
+            path.unlink()
+            shortest = length
+    return shortest
+
+
+def long_paths_refused(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """``os.open`` as Windows answers it unless long paths are switched on, from now on: a path
+    of more characters than :data:`WINDOWS_LONGEST_PATH` is refused as python raises it there,
+    ``FileNotFoundError``, errno 2, and any other is opened. The paths refused are handed back,
+    in the order refused."""
+    real = os.open
+    refused: list[str] = []
+
+    def opened(path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+        spelled = os.fsdecode(path)
+        if len(spelled) > WINDOWS_LONGEST_PATH:
+            refused.append(spelled)
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", spelled)
+        return real(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", opened)
+    return refused
 
 
 def run_analysis(

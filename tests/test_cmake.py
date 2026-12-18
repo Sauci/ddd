@@ -11,9 +11,9 @@ the project description the module assembles, the schemas it closes over the plu
 rebuild that notices an edited plugin, and what the build after an edit compiles and what the
 image it links then reads.
 
-A configure and a build cost seconds each, and this file is a third of the suite's runtime,
-so a class whose tests ask several questions of one tree configures and builds it once in a
-class-scoped fixture and hands each test what that left behind. A class whose tests need
+A configure and a build cost seconds each, and this file is nearly two thirds of the suite's
+runtime, so a class whose tests ask several questions of one tree configures and builds it once
+in a class-scoped fixture and hands each test what that left behind. A class whose tests need
 different calls, or that edit the tree and build again, keeps a tree per test - which is what
 the ``tmp_path`` ones below are.
 
@@ -48,6 +48,9 @@ from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
 from ddd import __version__
 from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
+
+pytestmark = pytest.mark.slow
+"""Every test here, which ``-m "not slow"`` leaves out: the short loop of the developer page."""
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = Path(sysconfig.get_path("scripts"))
@@ -3641,8 +3644,8 @@ class Configured:
 class TestTheKeywordsOfOneCall:
     """Five keywords, a property and a target, asked of one project configured once.
 
-    A configure and a build cost seconds each, and this file is a third of the suite's
-    runtime, so every keyword answered by its own tree is a keyword that goes on being
+    A configure and a build cost seconds each, and this file is nearly two thirds of the
+    suite's runtime, so every keyword answered by its own tree is a keyword that goes on being
     untested instead. These are the ones that can share a project: they are the arguments of
     one call, they do not contradict each other, and what each does is visible in the tree the
     build leaves behind. The class is configured and built once, by the fixture below, and

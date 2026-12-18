@@ -46,6 +46,8 @@ from conftest import (
     declare,
     directory_link,
     landed,
+    long_paths_refused,
+    longest_name,
     looped,
     lying_under,
     membership,
@@ -566,6 +568,19 @@ LONGEST_NAME: Final = 234
 """The longest name a file can be created under, in bytes: staged under it, a dot, eight
 hexadecimal digits and ``.ddd-staging`` first, 255 bytes, the most ext4 takes - and never more than
 the 255 UTF-16 units NTFS takes."""
+
+
+def longest_name_in(directory: Path) -> int:
+    """The longest name a file can be created under in ``directory`` on this host: the shorter of
+    :data:`LONGEST_NAME` and 21 less than the longest name the host takes there, a stage's name
+    being the file's, a dot, eight hexadecimal digits and ``.ddd-staging``. On Linux the host
+    takes a name of 255 in pytest's own directory, and the answer is :data:`LONGEST_NAME`; a
+    Windows that holds a whole path to 259 characters, as it does unless long paths are switched
+    on, takes less there."""
+    taken = longest_name(directory)
+    if sys.platform == "linux":
+        assert taken == 255
+    return min(LONGEST_NAME, taken - 21)
 
 
 def too_long(name: str, length: int) -> str:
@@ -4162,10 +4177,40 @@ class TestEdit:
     def test_the_longest_name_a_file_can_be_created_under_is_written(
         self, api: Api, root: Path
     ) -> None:
-        name = "n" * (LONGEST_NAME - len(".ddd.json")) + ".ddd.json"
-        assert len(name.encode("utf-8")) == LONGEST_NAME
+        longest = longest_name_in(root)
+        name = "n" * (longest - len(".ddd.json")) + ".ddd.json"
+        assert len(name.encode("utf-8")) == longest
         assert post(api, "/api/edit", creating(root, name)).status == 200
         assert (root / name).read_bytes() == b'{"units": ["rpm"]}'
+
+    def test_a_path_longer_than_the_system_takes_is_a_file_that_could_not_be_written(
+        self, api: Api, root: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """On a Windows that holds a whole path to 259 characters, as it does unless long paths
+        are switched on, a name ``ddd gui`` takes - here the longest - is staged under a path the
+        system refuses, python's ``os.open`` raising ``FileNotFoundError`` there, errno 2, as for
+        a directory that is not there. The edit is refused as a file that could not be written,
+        naming the file, and leaves nothing behind: no file, no stage - the project description's
+        is made first here, before the new file's is refused - and nothing to undo. The system's
+        refusal is stood in for, so that every system answers it."""
+        name = "n" * (LONGEST_NAME - len(".ddd.json")) + ".ddd.json"
+        edit = creating(root, name)
+        edit["changes"].reverse()
+        before = contents(root)
+        refused = long_paths_refused(monkeypatch)
+        reply = post(api, "/api/edit", edit)
+        (stage,) = refused
+        assert re.fullmatch(re.escape(str(root / name)) + r"\.[0-9a-f]{8}\.ddd-staging", stage)
+        assert reply == Reply(
+            409,
+            {
+                "error": "unwritable",
+                "message": f"{root / name} could not be written ([Errno 2] No such file or "
+                f"directory: {stage!r}); the files already written were put back",
+            },
+        )
+        assert contents(root) == before
+        assert api.session.undoable is None
 
     @pytest.mark.parametrize(
         ("name", "length"),
@@ -14631,7 +14676,7 @@ class TestCreatingAFile:
         self, tmp_path: Path
     ) -> None:
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
-        name = "n" * (LONGEST_NAME - len(".ddd.json"))
+        name = "n" * (longest_name_in(root) - len(".ddd.json"))
         preview = files_plan(api, "create", kind="constants", name=name).body
         assert applied(api, preview, "a constants file created").status == 200
         assert (root / f"{name}.ddd.json").is_file()

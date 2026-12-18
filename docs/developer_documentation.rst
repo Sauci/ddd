@@ -73,6 +73,12 @@ two of them are worth a word:
   Developer Mode switched on Python needs none to create the links. A test that cannot make its
   link fails, and that failure is the machine's too.
 
+Long paths need not be switched on. Windows as it is installed refuses a path longer than 259
+characters, and under pytest's own directory a file created under the longest name ``ddd gui``
+takes is staged under a path longer than that, so the tests that create one ask the system first
+how long a name it lets them create there - ``longest_name`` in ``tests/conftest.py`` - and take a
+shorter name where it takes less.
+
 .. _what-a-change-touches:
 
 What a change has to touch
@@ -631,9 +637,10 @@ the suite compiles with, found beside that ``gcc``. On Windows, for a ``make`` t
 files' times to the whole second, the story sets every file of its tree two seconds back after
 each build under ``make``, all of them alike so that their order holds, rather than wait for
 the clock: what it writes next, and what the build after writes, is newer than all of it. A
-configure and a build cost seconds each, which makes that file a third of the suite's runtime,
-so the classes whose tests ask several questions of one tree configure and build it once, in a
-class-scoped fixture, and each test reads one answer out of what it left behind.
+configure and a build cost seconds each, which makes that file nearly two thirds of the suite's
+runtime and the one marked ``slow``, so the classes whose tests ask several questions of one tree
+configure and build it once, in a class-scoped fixture, and each test reads one answer out of
+what it left behind.
 ``tests/test_hardening.py`` holds one test per defect that once reached a customer-facing
 artefact or verdict - a transposed a2l array, a header that does not compile, a legal name
 rejected, a description file that ended the run with a python traceback - grouped by what was at
@@ -723,6 +730,7 @@ Running the checks
 
    python -m pytest              # the suite, the coverage gate and the documentation checks
    python -m pytest --no-cov     # quicker, while working on a single test
+   python -m pytest --no-cov -m "not slow"  # the short loop: everything but tests/test_cmake.py
    python -m pytest --co         # what would run, measuring nothing
    python -m ruff check .
    python -m ruff format .
@@ -731,9 +739,12 @@ Running the checks
 ``mypy`` runs in strict mode over ``src/ddd`` and ``tools/`` with the pydantic plugin;
 ``ruff`` lints the sources, the tests, the release machinery and the documentation
 configuration with a line length of 100. The whole suite takes minutes rather than seconds, how
-many varying with the machine - about seven, in a fresh checkout, on the Linux machine it was
-last timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running under, and
-the whole of it is what a commit is worth running under. Not ``-q``: the ``addopts`` in
+many varying with the machine - about six, in a fresh checkout, on the Linux machine it was last
+timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running under, and the
+whole of it is what a commit is worth running under. In between, ``-m "not slow"`` leaves out
+``tests/test_cmake.py``, the one file marked ``slow``, and runs the rest without coverage in a
+little over two minutes on that machine: the short loop. ci runs the whole suite, and nothing
+deselects the marker in the ``addopts`` or in a workflow. Not ``-q``: the ``addopts`` in
 ``pyproject.toml`` carry one already, pytest counts them, and a second drops the summary - the
 "N passed" line and the coverage total both - leaving the exit code as the only statement of
 what happened. And ``--co`` needs no ``--no-cov`` beside it: coverage is in the ``addopts`` too,

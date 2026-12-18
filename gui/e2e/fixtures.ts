@@ -282,13 +282,12 @@ async function start(
  * them began. */
 const inFlight = new WeakMap<TestInfo, { starts: number; begun: number }>();
 
-/** What `starting` answers, its time not taken from the journey's: the test is given `START_MS`
- * more for each start while it runs, and keeps count of the starts in flight. As the last of them
- * ends, it gives back each start's `START_MS` and keeps what passed since the first of them began:
- * the time they took together, once, however many overlapped. So a start `copiedGui` makes in the
- * midst of a journey, too slow, ends in the words of the wait it outran, as a start a fixture makes
- * does, and leaves the journey the time it had before. Nothing is changed for a test with no
- * timeout. */
+/** What `starting` answers, its time not taken from the journey's. The test is given `START_MS`
+ * more for each start while that start runs; the starts in flight for it are counted, and as the
+ * last of them ends the test is given what passed since the first of them began: the time they
+ * took together, once, however many overlapped. So a start `copiedGui` makes in the midst of a
+ * journey, too slow, ends in the words of the wait it outran, as a start a fixture makes does, and
+ * leaves the journey the time it had before. Nothing is changed for a test with no timeout. */
 async function besideTheJourney<T>(testInfo: TestInfo, starting: () => Promise<T>): Promise<T> {
   if (testInfo.timeout === 0) return starting();
   let flight = inFlight.get(testInfo);

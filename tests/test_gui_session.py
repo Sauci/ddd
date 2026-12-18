@@ -577,6 +577,35 @@ class TestOpening:
         counts = {f.path.name: f.errors for f in revision.files}
         assert counts["a.ddd.json"] == counts["b.ddd.json"] == 1
 
+    def test_a_file_is_described_with_its_own_count_of_each_severity(self, tmp_path: Path) -> None:
+        # One error (an input nobody produces), two warnings (outputs nobody reads) and three
+        # infos (outputs with no id): a count read for another would show.
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "Orphan"),
+                    declare("output", "Idle1", id="aaaaaaaaaaa1"),
+                    declare("output", "Idle2", id="aaaaaaaaaaa2"),
+                    declare("output", "Used1"),
+                    declare("output", "Used2"),
+                    declare("output", "Used3"),
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare("input", "Used1"),
+                    declare("input", "Used2"),
+                    declare("input", "Used3"),
+                ),
+            },
+        )
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        counts = {f.path.name: (f.errors, f.warnings, f.infos) for f in revision.files}
+        assert counts["a.ddd.json"] == (1, 2, 3)
+        assert counts["b.ddd.json"] == (0, 0, 0)
+
     def test_opening_again_makes_a_newer_revision(self, shared: Path) -> None:
         session = Session(shared.parent)
         session.open(shared)

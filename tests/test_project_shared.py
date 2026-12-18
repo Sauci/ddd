@@ -416,6 +416,28 @@ class TestTheRows:
         rows = {row.name: row.findings for row in shared_rows(built, findings, cache)}
         assert rows == {"CELLS": 0, "TREND_SAMPLES": 1}
 
+    def test_a_finding_under_an_element_belongs_to_the_entry_that_holds_it_and_to_no_other(
+        self, tmp_path: Path
+    ) -> None:
+        """Entries one and ten of a file share a prefix, and a finding filed under an element of
+        what one of them holds is that entry's alone."""
+        names = [f"K{number}" for number in range(11)]
+        built, _ = built_of(
+            tmp_path,
+            **{"c.ddd.json": {"constants": [{"name": name, "value": 1} for name in names]}},
+        )
+        file = tmp_path / "c.ddd.json"
+
+        def owners(pointer: str) -> list[str]:
+            found = Diagnostic("duplicate-constant", Severity.ERROR, "x", Location(file, pointer))
+            return [name for name in names if located_on(CONSTANTS, built, name, file, found)]
+
+        assert owners("constants[10].extras[2].name") == ["K10"]
+        assert owners("constants[1].extras[2].name") == ["K1"]
+        assert owners("constants[10]") == ["K10"]
+        assert owners("constants[10][3]") == ["K10"]
+        assert owners("constants[1].name") == ["K1"]
+
     def test_a_finding_with_no_place_belongs_to_no_constant(self, tmp_path: Path) -> None:
         built, _ = built_of(tmp_path, **TWO_HOMES)
         about_the_project = Diagnostic(

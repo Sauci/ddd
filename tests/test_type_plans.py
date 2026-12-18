@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from conftest import (
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag
+from ddd.editing import edit_text
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
 from ddd.plans import Plan, PlanRefusalError
@@ -48,6 +50,34 @@ class TestSettingAKey:
         assert [(o.op, o.pointer, o.raw) for o in edit.operations] == [
             ("set", "types[0].unit", '"K"')
         ]
+
+    @pytest.mark.parametrize(
+        ("name", "key", "raw", "value"),
+        [
+            ("DriverStatus_t", "header", '"other_driver.h"', "other_driver.h"),
+            ("DriverStatus_t", "description", '"Another say"', "Another say"),
+            ("Sample_t", "description", '"Another say"', "Another say"),
+        ],
+    )
+    def test_a_key_each_kind_lets_the_interface_set_is_written_and_reads_back(
+        self, built, cache, name, key, raw, value
+    ) -> None:
+        plan = set_key(built, name, key, raw, cache)
+        (edit,) = plan.edits
+        text = edit_text(edit.path.read_text(encoding="utf-8"), edit.operations)
+        entries = {entry["name"]: entry for entry in json.loads(text)["types"]}
+        assert entries[name][key] == value
+        # Nothing else of the entry, nor of its neighbours, is touched.
+        before = {
+            entry["name"]: entry
+            for entry in json.loads(edit.path.read_text(encoding="utf-8"))["types"]
+        }
+        assert {n: e for n, e in entries.items() if n != name} == {
+            n: e for n, e in before.items() if n != name
+        }
+        assert {k: v for k, v in entries[name].items() if k != key} == {
+            k: v for k, v in before[name].items() if k != key
+        }
 
     def test_a_key_left_out_is_removed(self, built, cache) -> None:
         plan = set_key(built, "Temperature_t", "limits", None, cache)

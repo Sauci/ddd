@@ -342,6 +342,27 @@ class TestDisagreements:
         assert len(graph.flows[0].disagreements) == 2
         assert graph.flows[0].severity is Severity.ERROR
 
+    def test_the_worst_is_read_by_rank_and_not_by_name(self) -> None:
+        # "info" sorts before "warning" as a word and after it as a severity.
+        a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
+        dictionary = a_dictionary(
+            components=(a_component("B", declared("Speed", "input")),),
+            objects=(an_object("Speed", "A", "B"),),
+        )
+        findings = [
+            a_finding(
+                "b.ddd.json",
+                "component.interface[0].definition",
+                severity=severity,
+                notes=(a_note_at("a.ddd.json"),),
+                message=message,
+            )
+            for severity, message in ((Severity.INFO, "note"), (Severity.WARNING, "storage"))
+        ]
+        (flow,) = graph_of(dictionary, [a, b], findings).flows
+        assert len(flow.disagreements) == 2
+        assert flow.severity is Severity.WARNING
+
     def test_a_finding_with_no_note_is_not_a_disagreement(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(

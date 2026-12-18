@@ -20,7 +20,7 @@ from conftest import (
 from ddd.diagnostics import CHECKS, Diagnostic, DiagnosticBag, Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.loading import load_workspace
-from ddd.lsp.navigation import Index, index
+from ddd.lsp.navigation import Index, Site, index
 from ddd.project_types import (
     REPEATED,
     dimension_texts,
@@ -152,6 +152,30 @@ class TestRows:
         finding = _finding("unknown-unit", f"{temperature.pointer}.unit")
         assert not located_in_type(built, "Temperature_t", elsewhere, finding)
         assert not located_in_type(built, "Nothing_t", temperature.path, finding)
+
+    def test_a_finding_under_an_element_belongs_to_the_type_that_holds_it_and_to_no_other(
+        self, tmp_path
+    ) -> None:
+        # Types one and ten of a file share a prefix, and a finding filed under an element of
+        # what one of them holds - a member, an enumerator - is that type's alone.
+        file = tmp_path / "types.ddd.json"
+        built = Index()
+        built.types["First_t"] = Site(file, "types[1]")
+        built.types["Tenth_t"] = Site(file, "types[10]")
+
+        def owners(pointer: str) -> list[str]:
+            return [
+                name
+                for name in built.types
+                if located_in_type(built, name, file, _finding("type-kind", pointer))
+            ]
+
+        assert owners("types[10].members[2].name") == ["Tenth_t"]
+        assert owners("types[1].members[2].name") == ["First_t"]
+        assert owners("types[10].members[2]") == ["Tenth_t"]
+        assert owners("types[10][3]") == ["Tenth_t"]
+        assert owners("types[1]") == ["First_t"]
+        assert owners("types[10]") == ["Tenth_t"]
 
     def test_a_finding_with_no_location_locates_nothing(self, built) -> None:
         # A check about the project rather than a place in a file files no location at all - a

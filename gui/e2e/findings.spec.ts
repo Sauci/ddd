@@ -9,6 +9,7 @@ import {
   failing,
   held,
   PUMP,
+  replaced,
   SERVER_FAILED,
   USER_INTERFACE,
   unstamp,
@@ -330,7 +331,7 @@ test("a finding that leads nowhere says its pointer where the file has no line t
   await changedAndAnalysed(gui, () =>
     writeFileSync(
       file,
-      readFileSync(file, "utf8").replace('"volatile": true', '"volatile": "maybe"'),
+      replaced(file, readFileSync(file, "utf8"), '"volatile": true', '"volatile": "maybe"'),
     ),
   );
   await page.goto(gui.address);

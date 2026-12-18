@@ -1,16 +1,30 @@
-import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { unbuilt } from "../playwright.setup";
 import {
   CONTROLLER,
   crowd,
   drift,
+  driftDatatypeIn,
+  driftFactor,
+  driftIn,
+  driftMax,
+  driftMaxUnseen,
   failing,
   held,
+  readAsText,
+  renameValueA,
+  replaced,
   restamp,
   SENSOR_HUB,
   SERVER_FAILED,
+  typeCurveA,
+  USER_INTERFACE,
+  unstamp,
+  widenBlockA,
+  writeBlockAInit,
   writeUnseen,
 } from "./demo";
 import { caughtUpAfter, changedAndAnalysed, expect, type Gui, socketsTold, test } from "./fixtures";
@@ -85,7 +99,10 @@ test("the copy served is the one its journey changed, as the server reads it", a
   const gui = await copiedGui("demo", (directory) => {
     const project = join(directory, "demo.ddd.json");
     const text = readFileSync(project, "utf8");
-    writeFileSync(project, text.replace('"name": "DemoDevice"', '"name": "ChangedDevice"'));
+    writeFileSync(
+      project,
+      replaced(project, text, '"name": "DemoDevice"', '"name": "ChangedDevice"'),
+    );
   });
   await page.goto(gui.address);
   await expect(page.getByRole("button", { name: "ChangedDevice", exact: true })).toBeVisible();
@@ -96,7 +113,7 @@ function renamedTo(name: string): (directory: string) => void {
   return (directory) => {
     const project = join(directory, "demo.ddd.json");
     const text = readFileSync(project, "utf8");
-    writeFileSync(project, text.replace('"name": "DemoDevice"', `"name": "${name}"`));
+    writeFileSync(project, replaced(project, text, '"name": "DemoDevice"', `"name": "${name}"`));
   };
 }
 
@@ -285,6 +302,182 @@ test("a file written unseen keeps its stamp and its directory's, and holds the n
     directoryBefore.size,
   ]);
   expect(readFileSync(path, "utf8")).toBe(changed);
+});
+
+const EXAMPLES = fileURLToPath(new URL("../../examples/", import.meta.url));
+
+/** A fresh copy of examples/demo under the test's own output directory, numbered by `name`, which
+ * no server serves. */
+function demoCopy(name: string): string {
+  const directory = test.info().outputPath(name);
+  cpSync(join(EXAMPLES, "demo"), directory, { recursive: true });
+  return directory;
+}
+
+/** The first `from` after the name of `variable`'s declaration in `file` of `directory`, or with
+ * `variable` null every `from` of the file, made `to`: what a helper looks for there taken away
+ * before it looks. */
+function takenFrom(
+  directory: string,
+  file: string,
+  variable: string | null,
+  from: string,
+  to: string,
+): void {
+  const path = join(directory, file);
+  const text = readFileSync(path, "utf8");
+  if (variable === null) {
+    writeFileSync(path, text.replaceAll(from, to));
+    return;
+  }
+  const at = text.indexOf(from, text.indexOf(`"name": "${variable}"`));
+  writeFileSync(path, `${text.slice(0, at)}${to}${text.slice(at + from.length)}`);
+}
+
+/** What `act` threw, as its message says it; that it threw nothing, where it did not. */
+function thrownBy(act: () => unknown): string {
+  try {
+    act();
+  } catch (error) {
+    return String(error);
+  }
+  return "nothing thrown";
+}
+
+/** A helper that edits a file of the demo by what it finds there; what it is to find, by the file,
+ * the declaration (none for the whole file) and the text it is taken out of; and what the helper
+ * says it looked for. */
+interface Edit {
+  helper: string;
+  file: string;
+  variable: string | null;
+  from: string;
+  act: (directory: string) => unknown;
+  sought: string;
+}
+
+const EDITS: Edit[] = [
+  {
+    helper: "drift",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"unit"',
+    act: drift,
+    sought: '"unit"',
+  },
+  {
+    helper: "driftDatatypeIn",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"datatype"',
+    act: (directory) => driftDatatypeIn(directory, CONTROLLER, "ValueA", "uint16"),
+    sought: '"datatype"',
+  },
+  {
+    helper: "driftFactor",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"factor"',
+    act: (directory) => driftFactor(directory, CONTROLLER, "ValueA", 0.25),
+    sought: '"factor"',
+  },
+  {
+    helper: "driftMax",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"max"',
+    act: (directory) => driftMax(directory, CONTROLLER, "ValueA", 50),
+    sought: '"max"',
+  },
+  {
+    helper: "driftMaxUnseen",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"max"',
+    act: (directory) => driftMaxUnseen(directory, CONTROLLER, "ValueA", 90),
+    sought: '"max"',
+  },
+  {
+    helper: "unstamp",
+    file: SENSOR_HUB,
+    variable: "ValueA",
+    from: '"id"',
+    act: (directory) => unstamp(directory, SENSOR_HUB, "ValueA"),
+    sought: '"id"',
+  },
+  {
+    helper: "writeBlockAInit",
+    file: USER_INTERFACE,
+    variable: "BlockA",
+    from: '"init"',
+    act: (directory) => writeBlockAInit(directory, [1, 2, 3, 4, 5, 6, 7, 8]),
+    sought: '"init"',
+  },
+  {
+    helper: "widenBlockA",
+    file: USER_INTERFACE,
+    variable: "BlockA",
+    from: '"dimensions"',
+    act: widenBlockA,
+    sought: '"dimensions"',
+  },
+  {
+    helper: "renameValueA",
+    file: CONTROLLER,
+    variable: null,
+    from: '"ValueA"',
+    act: (directory) => renameValueA(directory, "ValueZ"),
+    sought: '"ValueA"',
+  },
+  {
+    helper: "readAsText",
+    file: CONTROLLER,
+    variable: "ValueA",
+    from: '"ValueA"',
+    act: (directory) => readAsText(directory, CONTROLLER, "ValueA"),
+    sought: "ValueA",
+  },
+  {
+    helper: "typeCurveA",
+    file: CONTROLLER,
+    variable: "CurveA",
+    from: '"unit"',
+    act: typeCurveA,
+    sought: "unit",
+  },
+];
+
+test("a helper that edits a file throws where what it looks for is not there, naming the file and it", () => {
+  // Taken out of the one declaration the helper edits: a key it does not state is not looked for
+  // in the next declaration of the file, which states it.
+  for (const { helper, file, variable, from, act, sought } of EDITS) {
+    const directory = demoCopy(helper);
+    takenFrom(directory, file, variable, from, from.replace(/^"(.*)"$/, '"$1Gone"'));
+    const path = join(directory, file);
+    const before = readFileSync(path);
+    const said = thrownBy(() => act(directory));
+    expect(said, helper).toContain(path);
+    expect(said, helper).toContain(sought);
+    expect(readFileSync(path).equals(before), `${helper} wrote ${path}`).toBe(true);
+  }
+});
+
+test("a helper that would write a file as it stands throws, naming the file and what it found", () => {
+  // Controller's ValueA states the unit % and the greatest limit 100: either written again, the
+  // file would be written back as it was.
+  const directory = demoCopy("unchanged");
+  const cases: [string, () => unknown, string][] = [
+    ["driftIn", () => driftIn(directory, CONTROLLER, "ValueA", "%"), '"unit"'],
+    ["driftMax", () => driftMax(directory, CONTROLLER, "ValueA", 100), '"max"'],
+  ];
+  for (const [helper, act, sought] of cases) {
+    const path = join(directory, CONTROLLER);
+    const before = readFileSync(path);
+    const said = thrownBy(act);
+    expect(said, helper).toContain(path);
+    expect(said, helper).toContain(sought);
+    expect(readFileSync(path).equals(before), `${helper} wrote ${path}`).toBe(true);
+  }
 });
 
 /** The state `gui`'s server answers, as the page asks for it: at once when it opens, then past the

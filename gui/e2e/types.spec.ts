@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { driftIn, failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
+import { driftIn, failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
 import { caughtUpAfter, expect, test } from "./fixtures";
 
 const MONITORING = "monitoring.ddd.json";
@@ -24,7 +24,8 @@ const TYPES = "types.ddd.json";
 function driftToExternalType(directory: string): void {
   const path = join(directory, SENSING);
   const before = readFileSync(path, "utf8");
-  writeFileSync(path, before.replace('"typename": "Sensor_t"', '"typename": "DriverStatus_t"'));
+  const external = '"typename": "DriverStatus_t"';
+  writeFileSync(path, replaced(path, before, '"typename": "Sensor_t"', external));
 }
 
 test("a finding inside a type leads to it", async ({ page, structuresGui }) => {

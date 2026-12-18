@@ -12,6 +12,7 @@ import {
   namingAScalarType,
   openValues,
   PAST_THE_WAITS,
+  replaced,
   SENSOR_HUB,
   twoFrames,
   withUnitOfValueA,
@@ -60,7 +61,7 @@ test("a unit set from the panel is written as one value in every file declaring 
     page.getByRole("button", { name: "Apply to 2 files" }).click(),
   );
   for (const [index, file] of files.entries()) {
-    const expected = withUnitOfValueA(before[index] as Buffer, "rpm");
+    const expected = withUnitOfValueA(file, before[index] as Buffer, "rpm");
     await expect.poll(() => readFileSync(file).equals(expected)).toBe(true);
   }
   // Written is not finished. An edit is answered as soon as its files are written, and the panel
@@ -134,7 +135,8 @@ test("a change saved by another editor reaches the page, and a unit being typed 
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const picker = page.getByRole("combobox", { name: "Unit of ValueA" });
   await picker.fill("rp");
-  writeFileSync(file, readFileSync(file, "utf8").replace('"unit": "V"', '"unit": "mV"'));
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, replaced(file, text, '"unit": "V"', '"unit": "mV"', "ValueB"));
   // The reader is still typing, so the picker's list is still open, and while it is React Aria
   // hides the rest of the page from assistive technology: ValueB's button is looked for there
   // all the same.
@@ -162,7 +164,8 @@ test("an edit made from a page that is out of date is refused, and the file relo
   // held until the reader's next choice, whatever revision comes meanwhile (`Refused`,
   // lib/refusals.ts). `"unit":"mV"` is as many bytes as `"unit": "V"`, and reads the same.
   await page.route("**/api/edit", async (route) => {
-    const changed = readFileSync(file, "utf8").replace('"unit": "V"', '"unit":"mV"');
+    const text = readFileSync(file, "utf8");
+    const changed = replaced(file, text, '"unit": "V"', '"unit":"mV"', "ValueB");
     writeUnseen(gui.directory, CONTROLLER, changed);
     await route.continue();
   });
@@ -224,7 +227,7 @@ test("the demo opens on a canvas of its four modules", async ({ page, gui }) => 
 test("a disagreement colours its arrow", async ({ page, gui }) => {
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
-  writeFileSync(file, withUnitOfValueA(before, "rpm"));
+  writeFileSync(file, withUnitOfValueA(file, before, "rpm"));
   await page.goto(gui.address);
   // SensorHub owns both ValueA and ValueB that Controller reads, so the arrow's count is the
   // pair's, not the disagreement's: it stays "2 variables" whether one of them disagrees or not.
@@ -235,7 +238,7 @@ test("a disagreement colours its arrow", async ({ page, gui }) => {
 
 test("an arrow says what is wrong", async ({ page, gui }) => {
   const file = join(gui.directory, CONTROLLER);
-  writeFileSync(file, withUnitOfValueA(readFileSync(file), "rpm"));
+  writeFileSync(file, withUnitOfValueA(file, readFileSync(file), "rpm"));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   // The label sits on the middle of the curve and is a tooltip trigger in its own right, so a

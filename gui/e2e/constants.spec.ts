@@ -1,18 +1,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openPanel, PUMP } from "./demo";
+import { openPanel, PUMP, replaced } from "./demo";
 import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PressureTrend's own `dimensions` in a copy of examples/vocabulary's pump.ddd.json, broken so
  * it names a constant the project does not declare - `TREND_SLOTS` rather than the
  * `TREND_SAMPLES` the file ships with - from outside the page, the way e2e/demo.ts's own helpers
- * write a file (`datatypeOf`'s own regex, scoped by the declaration's name first). */
+ * write a file (`replaced`, within the declaration of that name). */
 function breakPressureTrend(directory: string): void {
   const path = join(directory, PUMP);
-  const text = readFileSync(path, "utf8").replace(
-    /("name": "PressureTrend"[\s\S]*?"dimensions": )\["TREND_SAMPLES"\]/,
-    '$1["TREND_SLOTS"]',
-  );
+  const dimensions = /("dimensions": )\["TREND_SAMPLES"\]/;
+  const before = readFileSync(path, "utf8");
+  const text = replaced(path, before, dimensions, '$1["TREND_SLOTS"]', "PressureTrend");
   writeFileSync(path, text, "utf8");
 }
 

@@ -6,6 +6,7 @@ import {
   failing,
   held,
   PUMP,
+  replaced,
   restamp,
   SERVER_FAILED,
   UNITS,
@@ -249,9 +250,9 @@ test("an apply made from a panel that is out of date is refused, and the panel s
   // Described otherwise from outside between the preview and Apply, and kPa's entry made mbar's:
   // in as many bytes, written where the session's own watcher does not see them (`writeUnseen`),
   // so that the server reads them for the refusal alone.
-  const changed = readFileSync(units, "utf8")
-    .replace('"temperature"', '"degrees (C)"')
-    .replace('"kPa", "description": "pressure" }', '"mbar", "description": "pressure"}');
+  const described = replaced(units, readFileSync(units, "utf8"), '"temperature"', '"degrees (C)"');
+  const kPa = '"kPa", "description": "pressure" }';
+  const changed = replaced(units, described, kPa, '"mbar", "description": "pressure"}');
   writeUnseen(vocabularyGui.directory, UNITS, changed);
   await caughtUpAfter(page, vocabularyGui, () =>
     removing.getByRole("button", { name: "Remove from the vocabulary" }).click(),

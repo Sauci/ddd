@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { crowd, dump, held, restamp } from "./demo";
+import { crowd, dump, held, replaced, restamp } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
@@ -457,7 +457,7 @@ test("Compare's table draws the rows in view, of a verdict filing two thousand f
   dump(chainedGui.directory, "project.ddd.json", "baseline.json");
   const baseline = join(chainedGui.directory, "baseline.json");
   const text = readFileSync(baseline, "utf8");
-  writeFileSync(baseline, text.replaceAll('"unit": "', '"unit": "x'), "utf8");
+  writeFileSync(baseline, replaced(baseline, text, /"unit": "/g, '"unit": "x'), "utf8");
 
   await page.goto(chainedGui.address);
   await page.getByRole("link", { name: "Compare" }).click();

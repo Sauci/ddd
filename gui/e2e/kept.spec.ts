@@ -8,6 +8,7 @@ import {
   held,
   openPanel,
   openValues,
+  replaced,
   restamp,
   SERVER_FAILED,
   UNITS,
@@ -158,7 +159,7 @@ test("the values refused on one revision show nothing from before the refusal on
   // CurveA renamed from outside, as an editor saving its file would: the next revision's read of
   // its values is refused, and the page says so in the grid's place.
   const path = join(gui.directory, CONTROLLER);
-  writeFileSync(path, readFileSync(path, "utf8").replaceAll('"CurveA"', '"CurveZ"'));
+  writeFileSync(path, replaced(path, readFileSync(path, "utf8"), /"CurveA"/g, '"CurveZ"'));
   const refusal = page.getByRole("alert");
   await expect(refusal).toContainText("CurveA");
   await expect(grid).toHaveCount(0);

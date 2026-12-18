@@ -15,20 +15,81 @@ export const EVENT_LOGGER = join("subsystems", "logging", "event_logger.ddd.json
 export const PUMP = "pump.ddd.json";
 export const UNITS = "units.ddd.json";
 
-/** A variable's own `"unit": ...` in a file: the first one after its name, whichever file it is. */
-function unitOf(variable: string): RegExp {
-  return new RegExp(`("name": "${variable}"[\\s\\S]*?"unit": )"[^"]*"`);
+/**
+ * `text`, which `file` holds, with what `pattern` finds replaced by `replacement`, as
+ * `String.prototype.replace` replaces it: the first match of a string or of a pattern, every match
+ * of a pattern with the `g` flag, and `$1` and its kin read in `replacement`. With `within`, it is
+ * looked for in the declaration of that name alone, from its `"name": ` to the next one in the
+ * file, which is another's: a key the declaration does not state is then never found in the next.
+ *
+ * Throws, naming `file` and what was looked for, where it is not there, and where what is there
+ * reads already as the replacement writes it: either way the file would be written back as it
+ * was, and the journey would fail later, on whatever it asserts next, in words about something
+ * else. The helpers here that edit a file by what they find in it go through it, and so do the
+ * journeys' own edits that had no check of their own.
+ */
+export function replaced(
+  file: string,
+  text: string,
+  pattern: string | RegExp,
+  replacement: string,
+  within?: string,
+): string {
+  const sought = typeof pattern === "string" ? JSON.stringify(pattern) : String(pattern);
+  let start = 0;
+  let end = text.length;
+  let place = file;
+  if (within !== undefined) {
+    start = text.indexOf(`"name": ${JSON.stringify(within)}`);
+    if (start < 0) throw new Error(`${file} declares nothing named ${within}`);
+    const next = text.indexOf('"name": ', start + 1);
+    if (next >= 0) end = next;
+    place = `the declaration of ${within} in ${file}`;
+  }
+  const part = text.slice(start, end);
+  const found =
+    typeof pattern === "string"
+      ? part.includes(pattern)
+      : new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, "")).test(part);
+  if (!found) throw new Error(`nothing in ${place} matches ${sought}`);
+  const changed = part.replace(pattern, replacement);
+  if (changed === part) {
+    throw new Error(`${sought} in ${place} reads already as it would be replaced`);
+  }
+  return `${text.slice(0, start)}${changed}${text.slice(end)}`;
 }
 
-/** The bytes of a file with one variable's unit replaced, and nothing else. */
-export function withUnitOf(bytes: Buffer, variable: string, unit: string): Buffer {
-  const text = bytes.toString("utf8").replace(unitOf(variable), `$1${JSON.stringify(unit)}`);
+/** A declaration of a component's interface, as its file holds it. */
+type Declared = { definition: Record<string, unknown> };
+
+/** The declaration named `name` in `data`, a component which `file` holds; throws, naming both,
+ * where it declares none, as `replaced` does. */
+function declarationIn(
+  file: string,
+  data: { component: { interface: Declared[] } },
+  name: string,
+): Declared {
+  const found = data.component.interface.find(({ definition }) => definition.name === name);
+  if (found === undefined) throw new Error(`${file} declares nothing named ${name}`);
+  return found;
+}
+
+/** The bytes of `file`, `bytes`, with one variable's own unit replaced, and nothing else. */
+export function withUnitOf(file: string, bytes: Buffer, variable: string, unit: string): Buffer {
+  const unitOf = /("unit": )"[^"]*"/;
+  const text = replaced(
+    file,
+    bytes.toString("utf8"),
+    unitOf,
+    `$1${JSON.stringify(unit)}`,
+    variable,
+  );
   return Buffer.from(text, "utf8");
 }
 
-/** The bytes of a file with ValueA's unit replaced, and nothing else. */
-export function withUnitOfValueA(bytes: Buffer, unit: string): Buffer {
-  return withUnitOf(bytes, "ValueA", unit);
+/** The bytes of `file`, `bytes`, with ValueA's unit replaced, and nothing else. */
+export function withUnitOfValueA(file: string, bytes: Buffer, unit: string): Buffer {
+  return withUnitOf(file, bytes, "ValueA", unit);
 }
 
 /** Controller's reading of a variable drifted to another unit, saved from outside - ValueA's to
@@ -42,13 +103,8 @@ export function drift(directory: string, variable = "ValueA", unit = "rpm"): Buf
 export function driftIn(directory: string, file: string, variable: string, unit: string): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  writeFileSync(path, withUnitOf(before, variable, unit));
+  writeFileSync(path, withUnitOf(path, before, variable, unit));
   return before;
-}
-
-/** A variable's own `"datatype": ...` in a file: the first one after its name. */
-function datatypeOf(variable: string): RegExp {
-  return new RegExp(`("name": "${variable}"[\\s\\S]*?"datatype": )"[^"]*"`);
 }
 
 /** A variable's datatype in one file of a copy drifted to another, saved from outside - what a
@@ -66,9 +122,14 @@ export function driftDatatypeIn(
 ): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  const text = before
-    .toString("utf8")
-    .replace(datatypeOf(variable), `$1${JSON.stringify(datatype)}`);
+  const datatypeOf = /("datatype": )"[^"]*"/;
+  const text = replaced(
+    path,
+    before.toString("utf8"),
+    datatypeOf,
+    `$1${JSON.stringify(datatype)}`,
+    variable,
+  );
   writeFileSync(path, text, "utf8");
   return before;
 }
@@ -81,9 +142,7 @@ export function driftDatatypeIn(
 export function readAsText(directory: string, file: string, variable: string): void {
   const path = join(directory, file);
   const data = JSON.parse(readFileSync(path, "utf8"));
-  const entry = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === variable,
-  );
+  const entry = declarationIn(path, data, variable);
   entry.definition = {
     ...Object.fromEntries(
       Object.entries(entry.definition).filter(([key]) => key !== "unit" && key !== "limits"),
@@ -99,7 +158,10 @@ export function readAsText(directory: string, file: string, variable: string): v
 export function renameValueA(directory: string, name: string): void {
   for (const file of [CONTROLLER, SENSOR_HUB]) {
     const path = join(directory, file);
-    writeFileSync(path, readFileSync(path, "utf8").replaceAll('"ValueA"', JSON.stringify(name)));
+    writeFileSync(
+      path,
+      replaced(path, readFileSync(path, "utf8"), /"ValueA"/g, JSON.stringify(name)),
+    );
   }
 }
 
@@ -316,15 +378,21 @@ function driftNumber(
 ): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  writeFileSync(path, drifted(before, variable, key, value), "utf8");
+  writeFileSync(path, drifted(path, before, variable, key, value), "utf8");
   return before;
 }
 
-/** `text` with the first number one variable's key holds replaced by `value`. */
-function drifted(text: Buffer, variable: string, key: string, value: number): string {
-  return text
-    .toString("utf8")
-    .replace(new RegExp(`("name": "${variable}"[\\s\\S]*?"${key}": )[0-9.]+`), `$1${value}`);
+/** `bytes`, which `file` holds, with the first number one variable's key holds replaced by
+ * `value`. */
+function drifted(
+  file: string,
+  bytes: Buffer,
+  variable: string,
+  key: string,
+  value: number,
+): string {
+  const numberOf = new RegExp(`("${key}": )[0-9.]+`);
+  return replaced(file, bytes.toString("utf8"), numberOf, `$1${value}`, variable);
 }
 
 /** One variable's greatest limit drifted as `driftMax` drifts it, but written unseen by the
@@ -337,8 +405,9 @@ export function driftMaxUnseen(
   variable: string,
   max: number,
 ): Buffer {
-  const before = readFileSync(join(directory, file));
-  writeUnseen(directory, file, drifted(before, variable, "max", max));
+  const path = join(directory, file);
+  const before = readFileSync(path);
+  writeUnseen(directory, file, drifted(path, before, variable, "max", max));
   return before;
 }
 
@@ -360,7 +429,18 @@ export function driftMaxUnseen(
  * in place and its stamp put back after, by a python started for it, the write stood visible for
  * that start-up, and a poll landing then re-analysed the project and left nothing stale to refuse
  * (CI, PR #77, on ubuntu and windows). The rename is tried again while windows refuses it access,
- * as `ddd.editing` does. */
+ * as `ddd.editing` does.
+ *
+ * So no pattern of the served project may expand in the directory above the file's: the bytes are
+ * staged there, and that directory's time, which the staging and the rename move, is not put back,
+ * so a watcher stamping it sees the write. The demo's `components/*.ddd.json` expands in
+ * `components` alone, and the vocabulary, structures and layout examples name each file they
+ * include; a copy of the demo whose pattern held a wildcard in place of `components`, and so
+ * expanded at its root as well, had a write here to `components/controller.ddd.json` bring a
+ * revision (measured). Nothing here refuses it, since nothing here can tell: what the server
+ * watches comes of the description it was started on and of every description that one reaches,
+ * as the server expands them (`_expanded_in`, session.py), none of which this helper is handed,
+ * and no answer of the server says what it watches. */
 export function writeUnseen(directory: string, file: string, text: string): void {
   const path = join(directory, file);
   const bytes = Buffer.from(text, "utf8");
@@ -557,9 +637,7 @@ export function tabledByTheServer(directory: string): void {
 export function unstamp(directory: string, file: string, variable: string): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  const text = before
-    .toString("utf8")
-    .replace(new RegExp(`("name": "${variable}"[\\s\\S]*?)\\n\\s*"id": "[^"]*",`), "$1");
+  const text = replaced(path, before.toString("utf8"), /\n\s*"id": "[^"]*",/, "", variable);
   writeFileSync(path, text, "utf8");
   return before;
 }
@@ -570,9 +648,13 @@ export function unstamp(directory: string, file: string, variable: string): Buff
  * grid rather than its variable panel. */
 export function writeBlockAInit(directory: string, values: readonly number[]): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8").replace(
-    /("name": "BlockA"[\s\S]*?"init": )\[[\s\S]*?\]/,
+  const initOf = /("init": )\[[\s\S]*?\]/;
+  const text = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    initOf,
     `$1${JSON.stringify(values)}`,
+    "BlockA",
   );
   writeFileSync(path, text, "utf8");
 }
@@ -600,10 +682,11 @@ export function typeCurveA(directory: string): void {
       limits: { min: 0, max: 655.35 },
     },
   ];
-  const curve = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === "CurveA",
-  ).definition;
-  for (const key of ["datatype", "unit", "conversion"]) delete curve[key];
+  const curve = declarationIn(path, data, "CurveA").definition;
+  for (const key of ["datatype", "unit", "conversion"]) {
+    if (!(key in curve)) throw new Error(`the declaration of CurveA in ${path} states no ${key}`);
+    delete curve[key];
+  }
   curve.typename = "Millis_t";
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
@@ -614,12 +697,20 @@ export function typeCurveA(directory: string): void {
  * examples/demo whose declaration is easy to widen without touching anything that reads it. */
 export function widenBlockA(directory: string): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8")
-    .replace(/("name": "BlockA"[\s\S]*?"dimensions": )\[[^\]]*\]/, "$1[2, 2, 2]")
-    .replace(
-      /("name": "BlockA"[\s\S]*?"init": )\[[\s\S]*?\]\s*(?=,\s*\n)/,
-      "$1[[[0, 12], [28, 52]], [[84, 124], [180, 9999]]]",
-    );
+  const dimensioned = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("dimensions": )\[[^\]]*\]/,
+    "$1[2, 2, 2]",
+    "BlockA",
+  );
+  const text = replaced(
+    path,
+    dimensioned,
+    /("init": )\[[\s\S]*?\]\s*(?=,\s*\n)/,
+    "$1[[[0, 12], [28, 52]], [[84, 124], [180, 9999]]]",
+    "BlockA",
+  );
   writeFileSync(path, text, "utf8");
 }
 

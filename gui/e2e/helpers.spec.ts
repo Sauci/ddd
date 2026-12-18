@@ -1,6 +1,7 @@
-import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { unbuilt } from "../playwright.setup";
 import {
   CONTROLLER,
   crowd,
@@ -377,6 +378,60 @@ test("a page is waited for past an analysis under way as the journey acts, which
   await caughtUpAfter(page, gui, () => halved(gui));
   // Looked at once, and nothing waited for.
   expect(await unloaded(page).count()).toBe(1);
+});
+
+/** A file at `path` under `root`, written with nothing in it and dated `seconds` past an hour of
+ * 2001: far from now, and in whole seconds, which every file system keeps. */
+function dated(root: string, path: string, seconds: number): void {
+  const file = join(root, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  const time = 1_000_000_000 + seconds;
+  utimesSync(file, time, time);
+}
+
+test("a run over compiled pages missing, or older than a file they are built from, is refused", () => {
+  const root = test.info().outputPath("built");
+  const gui = join(root, "gui");
+  const pages = join(root, "static");
+  // What the build reads: the page's entry, its sources, the files copied beside it, the manifest
+  // and lock file of the packages, the configurations of the compiler and of Vite, and the walk
+  // writing the licences. And what it does not: a test, a story, the sample answers the stories
+  // draw from, and a declaration file.
+  const read = [
+    "index.html",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "scripts/licenses.mjs",
+    "src/main.tsx",
+    "src/lib/layout.ts",
+    "public/pressable.css",
+  ];
+  const unread = [
+    "src/lib/layout.test.ts",
+    "src/views/Panel.test.tsx",
+    "src/views/Panel.stories.tsx",
+    "src/stories/fixtures.ts",
+    "src/vite-env.d.ts",
+  ];
+  for (const path of [...read, ...unread]) dated(gui, path, 0);
+  const missing = unbuilt(gui, pages);
+  expect(missing).toContain("npm run build");
+  // Built after all of them: the pages, the files copied beside them and the licences.
+  const built = ["index.html", "assets/index.js", "pressable.css", "third-party-licenses.txt"];
+  for (const path of built) dated(pages, path, 10);
+  expect(unbuilt(gui, pages)).toBeUndefined();
+  for (const path of unread) dated(gui, path, 20);
+  expect(unbuilt(gui, pages)).toBeUndefined();
+  for (const path of read) {
+    dated(gui, path, 20);
+    const said = unbuilt(gui, pages);
+    expect(said, path).toContain(path);
+    expect(said, path).toContain("npm run build");
+    dated(gui, path, 0);
+  }
 });
 
 test("how the machine's sockets stand is told by Windows' own programs, or that they are not there", async ({

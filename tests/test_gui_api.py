@@ -579,7 +579,9 @@ def longest_name_in(directory: Path) -> int:
     on, takes less there."""
     taken = longest_name(directory)
     if sys.platform == "linux":
-        assert taken == 255
+        assert taken == 255, (
+            f"the file system under pytest's own directory takes a name of {taken} at most"
+        )
     return min(LONGEST_NAME, taken - 21)
 
 

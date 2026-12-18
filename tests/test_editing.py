@@ -1956,13 +1956,30 @@ class TestCreatingAFile:
         takes 255 there."""
         taken = longest_name(tmp_path)
         if sys.platform == "linux":
-            assert taken == 255
+            assert taken == 255, (
+                f"the file system under pytest's own directory takes a name of {taken} at most"
+            )
         longest = min(234, taken - 21)
         path = tmp_path / ("n" * (longest - len(".ddd.json")) + ".ddd.json")
         assert len(path.name.encode("utf-8")) == longest
         apply_changes([created(path, UNITS_FILE)])
         assert path.read_bytes() == UNITS_FILE.encode("utf-8")
         assert [entry.name for entry in tmp_path.iterdir()] == [path.name]
+
+    def test_a_name_already_there_is_one_the_host_takes(self, tmp_path):
+        """``longest_name`` asks the host by creating a file under each length it tries, and a
+        file already there under one of them is a name the host took: a directory holding a file
+        under the longest name the host takes is answered as an empty one beside it is, and
+        still holds that file, and nothing else, after it."""
+        empty, holding = tmp_path / "a", tmp_path / "b"
+        empty.mkdir()
+        holding.mkdir()
+        longest = longest_name(empty)
+        there = holding / ("n" * longest)
+        there.write_bytes(b"")
+        assert longest_name(holding) == longest
+        assert list(holding.iterdir()) == [there]
+        assert list(empty.iterdir()) == []
 
     def test_a_file_is_never_created_under_a_name_windows_keeps_for_a_device(self, tmp_path):
         """On every system: Windows reads ``com1.ddd.json`` as its first serial port."""

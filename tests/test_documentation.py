@@ -6318,10 +6318,8 @@ class TestWhatThePageSaysOfCi:
         ) in said
 
     def test_it_gives_the_suite_the_minutes_it_was_timed_at(self) -> None:
-        """Timed in a fresh copy of ce9c0229 with the tests of the commit after it, nothing else
-        running, on the Linux PC the suite is developed on - an i9-14900HX, python 3.14.4: 14615
-        tests in 6 m 5 s. Seven minutes was its time at c5adc2e0, and a couple of minutes was
-        never so."""
+        """Timed in a fresh copy, nothing else running, on the Linux PC the suite is developed
+        on - an i9-14900HX, python 3.14.4: 14615 tests in 6 m 5 s."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         assert (
             "The whole suite takes minutes rather than seconds, how many varying with the "
@@ -6331,8 +6329,8 @@ class TestWhatThePageSaysOfCi:
         assert "a couple of minutes" not in said
 
     def test_it_gives_the_short_loop_the_minutes_it_was_timed_at(self) -> None:
-        """Timed in the same copy after the whole suite, as the page runs it: 14390 tests in
-        2 m 14 s, the 225 of ``tests/test_cmake.py`` left out."""
+        """Timed in the same copy, on the same machine and python, after the whole suite, as the
+        page runs it: 14390 tests in 2 m 14 s, the 225 of ``tests/test_cmake.py`` left out."""
         page = PAGES["docs/developer_documentation.rst"]
         assert (
             '\n   python -m pytest --no-cov -m "not slow"  # the short loop: everything but '
@@ -6341,14 +6339,14 @@ class TestWhatThePageSaysOfCi:
         assert (
             'In between, ``-m "not slow"`` leaves out ``tests/test_cmake.py``, the one file '
             "marked ``slow``, and runs the rest without coverage in a little over two minutes on "
-            "that machine: the short loop. ci runs the whole suite, and nothing deselects the "
-            "marker in the ``addopts`` or in a workflow."
+            "that machine: the short loop. ci runs the whole suite, and no test is left out of it "
+            "by the ``addopts`` or by a workflow."
         ) in flattened(page)
 
     def test_it_gives_the_cmake_tests_the_share_of_the_suite_they_were_timed_at(self) -> None:
-        """``-m slow`` timed in the same copy after the short loop: the 225 tests of
-        ``tests/test_cmake.py`` in 3 m 50 s without coverage, of the whole suite's 6 m 5 s with
-        it, which the two runs without it add up to - coverage lengthens the run by little."""
+        """``-m slow`` timed in the same copy, on the same machine and python, after the short
+        loop: the 225 tests of ``tests/test_cmake.py`` in 3 m 50 s without coverage, of the
+        whole suite's 6 m 5 s with it."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         assert (
             "A configure and a build cost seconds each, which makes that file nearly two thirds "
@@ -6415,8 +6413,11 @@ class TestTheSuiteRunsEverythingEverywhere:
         """``-m "not slow"`` is the short loop of the developer page: it leaves out
         ``tests/test_cmake.py``, whose configures and builds cost seconds a test, and nothing
         else. The marker is registered, which keeps pytest from warning of it as unknown, and
-        nothing that runs the suite as a whole deselects it - not the ``addopts``, and not a
-        workflow, which is where ci runs it."""
+        no test is left out of a run of the whole suite: not by the ``addopts``, held whole to
+        what the page shows under "The coverage gate", and not in a workflow, which is where ci
+        runs it. Every line of a workflow that names pytest is held whole: there is one,
+        ``ci.yml``'s, which gives pytest no argument. And no workflow names ``PYTEST_ADDOPTS``,
+        whose options pytest would read into every run."""
         options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
             "pytest"
         ]["ini_options"]
@@ -6434,19 +6435,23 @@ class TestTheSuiteRunsEverythingEverywhere:
             and ast.unparse(node.value) == "pytest.mark.slow"
             for node in head
         ), "tests/test_cmake.py is not marked slow at its head"
-        assert not {"-m", "-k", "--deselect"} & set(shlex.split(options["addopts"]))
-        runs = [
-            (workflow.name, line.split("#", 1)[0].split("pytest", 1)[1])
+        assert options["addopts"] == ADDOPTS
+        workflows = {
+            workflow.name: workflow.read_text(encoding="utf-8")
             for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
-            for line in workflow.read_text(encoding="utf-8").splitlines()
-            if re.search(r"(?:^|\s)pytest\b", line.split("#", 1)[0])
+        }
+        runs = [
+            (name, line.strip())
+            for name, text in workflows.items()
+            for line in text.splitlines()
+            if re.search(r"\bpytest\b", line)
         ]
-        assert runs, "no workflow is recognised as running pytest, so this weighs nothing"
-        for name, arguments in runs:
-            assert not re.search(r"(?:^|\s)(?:-m|-k|--deselect)\b|slow", arguments), (
-                f"{name} runs pytest with {arguments.strip()!r}, which leaves tests out: ci runs "
-                f"the whole suite"
-            )
+        assert runs == [("ci.yml", "- run: pytest")], (
+            f"the workflows name pytest on {runs}: ci runs the whole suite, as pytest given no "
+            f"argument does"
+        )
+        adding = [name for name, text in workflows.items() if "PYTEST_ADDOPTS" in text]
+        assert not adding, f"{adding} name PYTEST_ADDOPTS: ci runs the whole suite"
 
     def test_no_line_is_exempted_from_the_coverage_gate(self) -> None:
         """The gate is 100 % of lines and branches, and an exemption is how that stops meaning
@@ -6562,7 +6567,9 @@ def top_level_tests(file: str) -> list[str]:
 class TestARunIsMeasuredWhenItRunsSomething:
     """Coverage is asked of every run by the ``addopts`` and weighed against the whole of the
     code, so that a run of part of the suite fails the gate, which is why the page runs a single
-    test under ``--no-cov``. A run that only collects runs no line, and measures nothing."""
+    test under ``--no-cov``. A run that only collects runs no test, and reports no coverage; the
+    coverage plugin, started before any conftest is loaded, has cleared the data file of the last
+    run by then, which ``--no-cov`` beside ``--co`` keeps."""
 
     @staticmethod
     def pytest(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -6592,7 +6599,10 @@ class TestARunIsMeasuredWhenItRunsSomething:
 
     def test_a_run_that_only_collects_measures_nothing(self, tmp_path: Path) -> None:
         """It names each test it would run, and then how many, and exits 0: no table of
-        coverage, no gate failing a run of no line, and no data written."""
+        coverage, no gate failing a run of no test, and no data written. The data file a run
+        before it left is gone: the coverage plugin cleared it as it started."""
+        last = tmp_path / ".coverage"
+        last.write_text("the data of the last run", encoding="utf-8")
         tests = top_level_tests(SMALL_FILE)
         finished = self.pytest(tmp_path, "--co", SMALL_FILE)
         printed = finished.stdout + finished.stderr
@@ -6603,6 +6613,20 @@ class TestARunIsMeasuredWhenItRunsSomething:
         assert "FAIL" not in printed
         assert "coverage" not in printed
         assert not list(tmp_path.glob(".coverage*"))
+
+    def test_no_cov_beside_a_collection_keeps_the_data_of_the_last_run(
+        self, tmp_path: Path
+    ) -> None:
+        """The same collection under ``--no-cov`` as well: the coverage plugin never starts, and
+        the data file a run before it left is there after it as it was."""
+        last = tmp_path / ".coverage"
+        last.write_text("the data of the last run", encoding="utf-8")
+        finished = self.pytest(tmp_path, "--co", "--no-cov", SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.OK, printed
+        assert "coverage" not in printed
+        assert list(tmp_path.glob(".coverage*")) == [last]
+        assert last.read_text(encoding="utf-8") == "the data of the last run"
 
     def test_a_run_of_one_file_is_measured_and_fails_the_gate(self, tmp_path: Path) -> None:
         """The same file, run: its tests pass, and the run is measured, its table printed, and
@@ -6620,13 +6644,17 @@ class TestARunIsMeasuredWhenItRunsSomething:
 
     def test_the_page_runs_a_collection_without_turning_coverage_off(self) -> None:
         page = PAGES[DEVELOPER]
-        assert "\n   python -m pytest --co         # what would run, measuring nothing\n" in page
+        assert (
+            "\n   python -m pytest --co         # what would run, reporting no coverage\n" in page
+        )
         assert "--co --no-cov" not in page
         assert (
-            "And ``--co`` needs no ``--no-cov`` beside it: coverage is in the ``addopts`` too, "
-            "and ``tests/conftest.py`` turns it off for a run that only collects, as "
-            "``--no-cov`` would, such a run executing no line. A run of one file that does run "
-            "its tests is measured as any other, and fails the gate."
+            "And ``--co`` runs no test, so ``tests/conftest.py`` has a run that only collects "
+            "report no coverage, though the ``addopts`` ask for it on every run: no table, and no "
+            "gate that fails it. The coverage plugin starts before any conftest is loaded, and "
+            "clears the data file of the last run as it starts, which ``--no-cov`` beside "
+            "``--co`` keeps. A run of one file that does run its tests is measured as any other, "
+            "and fails the gate."
         ) in flattened(page)
 
 

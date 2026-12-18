@@ -765,12 +765,18 @@ class TestDiamondShapedNesting:
     def test_a_ladder_of_twice_the_rungs_is_read_about_twice_as_often(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Counted in the names whose members the walks read, on a ladder of six rungs and on one
-        of twelve: the second is read at most twice as often as the first, and a little. That is
-        what walks that remember a name they have cleared do; one that forgets them doubles its
-        reads at every rung. The same holds of the ladder closed into a cycle, where no name on
-        the cycle is ever cleared and a walk that meets one answers with the cycle it is known to
-        reach: one that forgets that walks to the cycle again from every name that reaches it.
+        """The walks counted are those that read a structure's nested names through
+        ``_nested_names``, each read counted, on ladders of three rungs, six and twelve: what the
+        six rungs from six to twelve add to the count is at most twice what the three from three
+        to six add, and two reads more. Walks that remember a name they have cleared read every
+        rung between the top and the foot as often as the next, so what six rungs add is exactly
+        twice what three add, and what the top and the foot cost, the same at every length, drops
+        out. The two reads are room for a read that one length makes and another does not; a
+        walk that forgets the names it has cleared doubles its reads at every rung, and is over by
+        far more. The same holds of the ladder closed into a cycle, where no name on the cycle is
+        ever cleared and a walk that meets one answers with the cycle it is known to reach: one
+        that forgets that walks to the cycle again from every name that reaches it. No other walk
+        is counted.
 
         Beside the count, the ladder of twenty-four rungs, and no instance of any of it:
         ``_check_types`` walks every declared type regardless. The one finding is the leaf count
@@ -784,7 +790,7 @@ class TestDiamondShapedNesting:
         read = TestACycleIsWalkedOnce.counting(monkeypatch)
         for shape in (ladder, self.closed):
             counted = []
-            for rungs in (6, 12):
+            for rungs in (3, 6, 12):
                 read.clear()
                 run_analysis(
                     tree / f"{shape.__name__}-{rungs}",
@@ -794,9 +800,9 @@ class TestDiamondShapedNesting:
                     },
                 )
                 counted.append(len(read))
-            first, second = counted
-            # A little, for the reads that do not grow with the ladder.
-            assert second <= 2 * first + 10, f"{shape.__name__}: {counted}"
+            three, six, twelve = counted
+            # Two reads more, for a read one length makes and another does not.
+            assert twelve - six <= 2 * (six - three) + 2, f"{shape.__name__}: {counted}"
 
         _, bag = run_analysis(
             tree / "ladder-24",
@@ -812,13 +818,14 @@ class TestDiamondShapedNesting:
         """The last rung also nests ``L0_t``, closing every route down the ladder into a cycle.
 
         Settling a name a walk has cleared must never stop a *later* start from finding a
-        cycle a route through that name reaches - and none of these seventy-two types is
-        ever settled, since every one of them sits on the single cycle the extra member
-        closes: reaching a name at all means walking it, and a name is only settled once its
-        own walk found no cycle. What keeps this to one finding rather than one per starting
-        type is not new here either: ``_check_types`` keys the finding on the cycle's
-        participants, not on the type whose walk found it, exactly as it did before this
-        change for a cycle two starts both happened to reach.
+        cycle a route through that name reaches. Of these seventy-two types the cycle walk
+        settles two, ``A23_t`` and ``B23_t``, which hold a value and nest nothing; every other
+        one is on a cycle back to ``L0_t``, and a name is only settled once its own walk found
+        no cycle. What keeps this to one finding rather than one per starting type is the key
+        ``_check_types`` gives it: the cycle's first name, the structure it closes on, and not
+        the type whose walk found it. The first walk to meet the cycle notes it for every name
+        on its chain, the one tuple for all of them, and every later start that reaches the
+        cycle answers with that tuple, so its first name is the same for every one of them.
         """
         entries = ladder(24)
         entries[-3] = struct_type(
@@ -1225,10 +1232,31 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
         assert [instance.name for instance in dictionary.instances] == ["V"]
         assert not dictionary.leaves
 
-    def test_a_ladder_of_forty_rungs_is_answered(self, tree: Path) -> None:
+    def test_a_ladder_of_forty_rungs_is_answered(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Forty rungs of the ladder the leaf cap answers in a fraction of a second over a value,
-        here over an external type, whose walk doubled per rung and did not return."""
-        dictionary, bag = run_analysis(tree, self.files(self.ladder(40), "R0_t"))
+        here over an external type, whose walk doubled per rung and did not return.
+
+        Counted first, on ladders of three rungs, six and twelve, and a variable of each: the
+        reads of the walks that read a structure's nested names through ``_nested_names``, where
+        what the six rungs from six to twelve add is at most twice what the three from three to
+        six add, and two reads more, as :class:`TestDiamondShapedNesting` has it of its own
+        ladders; and the visits ``_flatten`` makes, none on a ladder of no leaf. No other walk is
+        counted. The forty rungs come after."""
+        read = TestACycleIsWalkedOnce.counting(monkeypatch)
+        walked = self.counting(monkeypatch)
+        counted = []
+        for rungs in (3, 6, 12):
+            read.clear()
+            run_analysis(tree / f"ladder-{rungs}", self.files(self.ladder(rungs), "R0_t"))
+            counted.append(len(read))
+        three, six, twelve = counted
+        # Two reads more, for a read one length makes and another does not.
+        assert twelve - six <= 2 * (six - three) + 2, counted
+        assert walked == []
+
+        dictionary, bag = run_analysis(tree / "ladder-40", self.files(self.ladder(40), "R0_t"))
         assert checks(bag) == []
         assert dictionary is not None
         assert not dictionary.leaves

@@ -572,15 +572,18 @@ on: ``MAX_PATH``, 260, counts the null that ends the path."""
 def longest_name(directory: Path) -> int:
     """The length of the longest name this host lets a file be created under in ``directory``, up
     to 255, asked of it: a file named ``n`` that many times is created where none is, by
-    ``os.open`` as an edit creates its stage, and taken away again. 255 wherever a name is held
-    to the most ext4 takes, 255 bytes, or NTFS, 255 UTF-16 units; less, the deeper the directory,
-    on a Windows that holds a whole path to :data:`WINDOWS_LONGEST_PATH` characters."""
+    ``os.open`` as an edit creates its stage, and taken away again; a file already there under
+    that name is one the host took. 255 wherever a name is held to the most ext4 takes, 255
+    bytes, or NTFS, 255 UTF-16 units; less, the deeper the directory, on a Windows that holds a
+    whole path to :data:`WINDOWS_LONGEST_PATH` characters."""
     shortest, longest = 0, 255
     while shortest < longest:
         length = (shortest + longest + 1) // 2
         path = directory / ("n" * length)
         try:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        except FileExistsError:
+            shortest = length
         except OSError:
             longest = length - 1
         else:
@@ -664,13 +667,17 @@ that started it."""
 
 def pytest_configure(config: pytest.Config) -> None:
     """Before any test is collected, have every a2l that this process makes read as it is made,
-    which holds for the whole session; and have a run that only collects measure nothing, as
-    ``--no-cov`` has it: it runs no line, so the coverage that the ``addopts`` of
-    ``pyproject.toml`` ask of every run, and the gate on it, have nothing to weigh."""
+    which holds for the whole session; and have a run that only collects report no coverage: it
+    runs no test, and of the code only what importing the modules it collects runs, which the
+    coverage that the ``addopts`` of ``pyproject.toml`` ask of every run would print a table of,
+    and the gate on it fail. The coverage plugin starts before any conftest is loaded, and clears
+    the data file of the last run as it starts: ``--no-cov`` on the command line keeps that file,
+    and no conftest comes early enough to."""
     _read_every_a2l()
     if config.getoption("collectonly"):
         # The coverage plugin asks this again as the session starts, of the options it was
         # built with: those pytest read from the command line before any conftest was loaded.
+        # Told so, it prints no table, holds the run to no gate, and writes no data file.
         config.known_args_namespace.no_cov = True
 
 

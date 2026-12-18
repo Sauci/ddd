@@ -412,8 +412,8 @@ class TestTheChecks:
     @staticmethod
     def counting(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
         """The types the estimate is asked about, the types asked whether an external member lies
-        under them, and the structures whose nested names the walks over the nesting read, each
-        by name and in the order asked, from now on."""
+        under them, and the structures whose nested names are read through ``_nested_names``,
+        each by name and in the order asked, from now on."""
         from ddd import analysis
         from ddd.analysis import _Analysis
 
@@ -446,13 +446,16 @@ class TestTheChecks:
 
         The estimate refuses to guess for a structure that reaches an external type, and asks that
         at every type it visits; the walk that answers keeps the answer of each type it walks.
-        Counted on ladders of two structures a rung, of six rungs and of twelve: the second is asked
-        about at most twice as often as the first, and a little, and the estimate, which goes down a
-        type two routes share once, is asked about the second at most twice as often too. A walk
-        that answers afresh each time is asked about the ladder of twelve more than four times as
-        often as about the one of six, and an estimate that forgets where it has been doubles its
-        visits at every rung. The walks over the nesting that every analysis makes are counted
-        alike, so that the ladder below is met only by walks that remember.
+        Three walks are counted, on ladders of two structures a rung, of three rungs, six and
+        twelve: the estimate, in the types it visits; the question of whether an external type
+        lies beneath a type, in the types it is asked of; and the walks that read a structure's
+        nested names through ``_nested_names``, in the reads. For each, what the six rungs from
+        six to twelve add is at most twice what the three from three to six add, and two more,
+        as ``tests/test_structures.py`` has it of its diamond ladders: what a walk that remembers
+        adds doubles exactly when the rungs added do, and the two are room for a question that
+        one length asks and another does not. A walk that answers afresh each time, or an
+        estimate that forgets where it has been, adds more with each rung than with the one
+        before. No other walk is counted.
 
         The findings pinned below are the leaf cap refusing a ladder of thirty rungs of twenty,
         which the estimate still walks for the declaration the cap drops, so the test belongs
@@ -460,7 +463,7 @@ class TestTheChecks:
         """
         asked = self.counting(monkeypatch)
         counted: dict[str, list[int]] = {walk: [] for walk in asked}
-        for rungs in (6, 12):
+        for rungs in (3, 6, 12):
             for names in asked.values():
                 names.clear()
             run_analysis(
@@ -478,9 +481,9 @@ class TestTheChecks:
             )
             for walk, names in asked.items():
                 counted[walk].append(len(names))
-        for walk, (first, second) in counted.items():
-            # A little, for the questions that do not grow with the ladder.
-            assert second <= 2 * first + 10, f"{walk}: {counted[walk]}"
+        for walk, (three, six, twelve) in counted.items():
+            # Two more, for a question one length asks and another does not.
+            assert twelve - six <= 2 * (six - three) + 2, f"{walk}: {counted[walk]}"
 
         _, bag = run_analysis(
             tree / "wide",

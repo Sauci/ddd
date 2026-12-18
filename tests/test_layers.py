@@ -746,27 +746,85 @@ FRONT_ENDS_TESTS_BORROWED: Final[Mapping[str, str]] = {
 the editor or the page itself, and borrows what that front end's own tests ask it with."""
 
 
+class _SuiteWalker(_Walker):
+    """:class:`_Walker`'s walk, over a module of the suite: it notes every module the module
+    imports, whatever its name, and every one it loads by a name written out in the call that
+    loads it, as ``importlib.import_module("test_lsp")`` does, the loader called by its own name
+    or by one it was imported under."""
+
+    def __init__(self) -> None:
+        super().__init__("tests", True, ())
+        self.loaders = set(LOAD_NAMES)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module in LOADERS:
+            self.loaders.update(
+                alias.asname or alias.name for alias in node.names if alias.name in LOAD_NAMES
+            )
+        super().visit_ImportFrom(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        function = node.func
+        if (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES) or (
+            isinstance(function, ast.Name) and function.id in self.loaders
+        ):
+            named = node.args[:1] or [word.value for word in node.keywords if word.arg == "name"]
+            for name in named:
+                if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                    self._note(name.value, node.lineno)
+        super().visit_Call(node)
+
+    def _note(self, name: str, line: int) -> None:
+        self.imports.append((name, line))
+
+
 def front_ends_tests_imported(source: str) -> set[str]:
-    """The tests of a front end that a test module imports, wherever the import stands: the
-    language server's, ``test_lsp``, and the page's, each module whose name begins with
-    ``test_gui_``."""
-    named: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            named.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            named.add(node.module)
-    return {name for name in named if name == "test_lsp" or name.startswith("test_gui_")}
+    """The tests of a front end that a test module imports or loads by name, wherever it does so
+    but under ``if TYPE_CHECKING:``, which runs nothing: the language server's, ``test_lsp``, and
+    the page's, each module whose name begins with ``test_gui_``."""
+    walker = _SuiteWalker()
+    walker.visit(ast.parse(source))
+    return {
+        name for name, _ in walker.imports if name == "test_lsp" or name.startswith("test_gui_")
+    }
 
 
 class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            ("import test_lsp\n", {"test_lsp"}),
+            ("from test_gui_api import Reply\n", {"test_gui_api"}),
+            ("def f():\n    from test_lsp import rewritten_by\n", {"test_lsp"}),
+            ("import importlib\nimportlib.import_module('test_lsp')\n", {"test_lsp"}),
+            ("import importlib\nimportlib.import_module(name='test_lsp')\n", {"test_lsp"}),
+            (
+                "from importlib import import_module\nimport_module('test_gui_api')\n",
+                {"test_gui_api"},
+            ),
+            ("from importlib import import_module as load\nload('test_lsp')\n", {"test_lsp"}),
+            ("__import__('test_gui_api')\n", {"test_gui_api"}),
+            ("import importlib\nimportlib.import_module('ddd.addresses')\n", set()),
+            ("import importlib\nimportlib.import_module(module)\n", set()),
+            ("load('test_lsp')\nsource = 'import test_lsp'\n", set()),
+            ("import typing\nif typing.TYPE_CHECKING:\n    import test_lsp\n", set()),
+        ],
+    )
+    def test_each_way_of_loading_one_is_read(self, source: str, expected: set[str]) -> None:
+        """An import of a front end's tests, wherever it stands, and a load of them by a name
+        written out in the call, are read; a load of another module, a name worked out as the
+        module runs, a string that loads nothing and an import only the type checker reads are
+        not."""
+        assert front_ends_tests_imported(source) == expected
+
     def test_only_the_tests_of_a_front_end_import_its_tests(self) -> None:
         """Importing a front end's tests runs the whole module, which loads that front end at its
         top, so a test of the core that took a helper from them could not run without the editor
-        or the page. What the suites share is in ``conftest``. A module that tests the editor or
-        the page itself may borrow what that front end's tests ask it with, and is written down in
-        :data:`FRONT_ENDS_TESTS_BORROWED` with why; one that no longer imports any of them is
-        taken off it."""
+        or the page; loading them by a name handed to ``importlib.import_module`` or
+        ``__import__`` is the same import. What the suites share is in ``conftest``. A module that
+        tests the editor or the page itself may borrow what that front end's tests ask it with,
+        and is written down in :data:`FRONT_ENDS_TESTS_BORROWED` with why; one that no longer
+        imports any of them is taken off it."""
         tests = Path(__file__).resolve().parent
         found = {
             path.name: sorted(imported)

@@ -731,7 +731,7 @@ Running the checks
    python -m pytest              # the suite, the coverage gate and the documentation checks
    python -m pytest --no-cov     # quicker, while working on a single test
    python -m pytest --no-cov -m "not slow"  # the short loop: everything but tests/test_cmake.py
-   python -m pytest --co         # what would run, measuring nothing
+   python -m pytest --co         # what would run, reporting no coverage
    python -m ruff check .
    python -m ruff format .
    python -m mypy
@@ -743,14 +743,15 @@ many varying with the machine - about six, in a fresh checkout, on the Linux mac
 timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running under, and the
 whole of it is what a commit is worth running under. In between, ``-m "not slow"`` leaves out
 ``tests/test_cmake.py``, the one file marked ``slow``, and runs the rest without coverage in a
-little over two minutes on that machine: the short loop. ci runs the whole suite, and nothing
-deselects the marker in the ``addopts`` or in a workflow. Not ``-q``: the ``addopts`` in
+little over two minutes on that machine: the short loop. ci runs the whole suite, and no test is
+left out of it by the ``addopts`` or by a workflow. Not ``-q``: the ``addopts`` in
 ``pyproject.toml`` carry one already, pytest counts them, and a second drops the summary - the
 "N passed" line and the coverage total both - leaving the exit code as the only statement of
-what happened. And ``--co`` needs no ``--no-cov`` beside it: coverage is in the ``addopts`` too,
-and ``tests/conftest.py`` turns it off for a run that only collects, as ``--no-cov`` would, such
-a run executing no line. A run of one file that does run its tests is measured as any other, and
-fails the gate.
+what happened. And ``--co`` runs no test, so ``tests/conftest.py`` has a run that only collects
+report no coverage, though the ``addopts`` ask for it on every run: no table, and no gate that
+fails it. The coverage plugin starts before any conftest is loaded, and clears the data file of the
+last run as it starts, which ``--no-cov`` beside ``--co`` keeps. A run of one file that does run
+its tests is measured as any other, and fails the gate.
 
 Nothing in the suite skips, and a test in ``tests/test_documentation.py`` holds it to that:
 no ``pytest.skip``, ``skipif``, ``importorskip`` or ``xfail`` anywhere under ``tests/``. A

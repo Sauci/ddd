@@ -30073,13 +30073,16 @@ class TestEveryA2lTheSuiteMakesIsRead:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # cmake() run, its process stood in for: a build that succeeds has the directory it built
-        # read, one that fails and a configure have nothing read, however the condition is put.
+        # read, the directory being what follows --build however many arguments come after it, as
+        # test_cmake.py builds one target; one that fails and a configure have nothing read,
+        # however the condition is put.
         import test_cmake
 
         read: list[Path] = []
         monkeypatch.setattr(test_cmake, "read_every_a2l", read.append)
         for arguments, status, reads in (
             (("--build", "made"), 0, [Path("tree", "made")]),
+            (("--build", "made", "--target", "store.ddd"), 0, [Path("tree", "made")]),
             (("--build", "made"), 2, []),
             (("-S", "source", "-B", "made"), 0, []),
         ):

@@ -435,7 +435,7 @@ class TestTheRows:
         assert owners("constants[10].value") == ["K10"]
         assert owners("constants[1].value") == ["K1"]
         assert owners("constants[10]") == ["K10"]
-        # Entries are objects and uses are strings, so only these pointers hold the `[` form.
+        # Entries are objects and uses are strings, so only this pointer holds the `[` form.
         assert owners("constants[10][3]") == ["K10"]
         assert owners("constants[1].name") == ["K1"]
 

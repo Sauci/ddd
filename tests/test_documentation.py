@@ -29754,10 +29754,10 @@ class TestTheJourneysAreRunAsThePageSays:
     def test_the_watch_builds_on_its_modules_on_the_entry_and_on_the_compiler_configuration(
         self,
     ) -> None:
-        # What Vite's watch builds again on, which configuration it builds with, and what its builds
-        # leave out, by runs of it: the sentences, and what of them the repository holds. The entry
-        # and the compiler's configuration are among the files the setup weighs, and so is Vite's,
-        # which a watch reads once.
+        # What Vite's watch builds again on, which configuration it builds with, how long a build
+        # made while it runs lasts, and what its builds leave out, by runs of it: the sentences,
+        # and what of them the repository holds. The entry and the compiler's configuration are
+        # among the files the setup weighs, and so is Vite's, which a watch reads once.
         assert {"index.html", "tsconfig.json", "vite.config.ts"} <= set(self.listed("READ"))
         assert (
             "``npm run watch`` builds again on an edit of a module the build bundles, of "
@@ -29765,11 +29765,12 @@ class TestTheJourneysAreRunAsThePageSays:
             "of the files that stop a run, the next run is refused, and ``npm run build`` is what "
             "to run. A watch already running goes on with the configuration it read when it began: "
             "once ``vite.config.ts`` is edited, its next build lifts the refusal over pages made "
-            "the old way, so the edit reaches the pages only once ``npm run build`` runs, or the "
-            "watch is stopped and run again. Its builds write no licences: each empties the "
-            "directory of the pages (``emptyOutDir``, in ``vite.config.ts``), "
-            "``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that file "
-            "back."
+            "the old way. For the edit to reach the pages, the watch has to be stopped and started "
+            "anew: until then, the pages an ``npm run build`` writes stay only until the watch "
+            "builds next, and that build writes them back as the old configuration makes them. "
+            "The watch's builds write no licences: each empties the directory of the pages "
+            "(``emptyOutDir``, in ``vite.config.ts``), ``third-party-licenses.txt`` with it, and "
+            "``npm run build`` alone writes that file back."
         ) in self.SAID
         assert (
             "   npm run watch       # builds again on an edit of a bundled module, index.html or "

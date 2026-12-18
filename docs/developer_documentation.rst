@@ -1515,13 +1515,14 @@ same pages. ``npm run watch`` builds again on an edit of a module the build bund
 ``index.html`` or of ``tsconfig.json``, and on no other: after an edit of any other of the files
 that stop a run, the next run is refused, and ``npm run build`` is what to run. A watch already
 running goes on with the configuration it read when it began: once ``vite.config.ts`` is edited, its
-next build lifts the refusal over pages made the old way, so the edit reaches the pages only once
-``npm run build`` runs, or the watch is stopped and run again. Its builds write no licences: each
-empties the directory of the pages (``emptyOutDir``, in ``vite.config.ts``),
-``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that file back. The
-journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24 minutes on ci's
-windows chromium leg. One spec file, or one journey by the line it starts on or by words of its
-title, is run so:
+next build lifts the refusal over pages made the old way. For the edit to reach the pages, the watch
+has to be stopped and started anew: until then, the pages an ``npm run build`` writes stay only
+until the watch builds next, and that build writes them back as the old configuration makes them.
+The watch's builds write no licences: each empties the directory of the pages (``emptyOutDir``, in
+``vite.config.ts``), ``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that
+file back. The journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24
+minutes on ci's windows chromium leg. One spec file, or one journey by the line it starts on or by
+words of its title, is run so:
 
 .. code-block:: text
 

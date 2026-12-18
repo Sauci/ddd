@@ -29705,28 +29705,67 @@ class TestTheJourneysAreRunAsThePageSays:
         *read, last = (f"``{path}``" for path in self.listed("READ"))
         assert (
             "``gui/playwright.setup.ts`` stops a run before its first journey where there are no "
-            "compiled pages, or where a file they are built from was written after them - a file "
+            "compiled pages, or where a file of their sources was written after them - a file "
             f"of ``src`` or of ``public``, {', '.join(read)} or {last} - saying which, and to run "
             "``npm run build``; it builds nothing."
         ) in self.SAID
-        # Both refusals end on the command, and one of them names the newer file.
+        # Both refusals end on the command, and one of them names the newer file as a file of the
+        # sources, which a build need not read.
         assert self.SETUP.count(": run npm run build.`") == 2
-        assert "are older than ${newest.path}, which they are built from" in self.SETUP
+        assert (
+            "`A file of the sources of the compiled pages in ${shown}, ${newest.path}, was written "
+            "after ` +\n    `them, and the journeys drive the pages, not their sources: run npm "
+            "run build.`"
+        ) in self.SETUP
         for spawning in ("child_process", "spawn", "exec"):
             assert spawning not in self.SETUP
 
-    def test_the_files_of_src_no_build_reads_stop_nothing(self) -> None:
+    def test_which_files_of_src_stop_a_run_and_which_do_not(self) -> None:
         unread = re.search(
             r"function unread\(path: string\): boolean \{(.*?)\n\}", self.SETUP, re.S
         )
         assert unread is not None
-        for kind in (r"/\.test\.tsx?$/", r"/\.stories\.tsx$/", '"src/stories/"', '".d.ts"'):
+        kinds = (
+            r"/\.test\.tsx?$/",
+            r"/\.stories\.tsx$/",
+            '"src/stories/"',
+            '"src/generated/"',
+            '".d.ts"',
+        )
+        for kind in kinds:
             assert kind in unread.group(1), kind
+        assert len(re.findall(r"\|\|", unread.group(1))) == len(kinds) - 1
         assert (
-            "A test of Vitest's, a story, the sample answers the stories draw from and the "
-            "declarations only the type checker reads are files of ``src`` no build reads, and "
-            "stop nothing."
+            "A test of Vitest's, a story, the sample answers the stories draw from, a declaration "
+            "file, and the types ``npm run schemas`` writes into ``src/generated/``, anew at each "
+            "run, are files of ``src`` that no build opens, and stop nothing. Any other file of "
+            "``src`` or ``public`` stops a run, even one no build reads, such as "
+            "``src/api/types.ts``, which re-exports types alone, or a module only the tests "
+            "import: a build after an edit of such a file gives the same pages."
         ) in self.SAID
+        # The types reach the pages through a re-export of types alone, which a build erases, and
+        # npm run schemas writes them without comparing them with what was there.
+        types = (self.GUI / "src" / "api" / "types.ts").read_text(encoding="utf-8")
+        assert re.findall(r"^export .*$", types, re.M) == ['export type * from "../generated/api";']
+        schemas = (self.GUI / "scripts" / "schemas.mjs").read_text(encoding="utf-8")
+        assert 'writeFileSync(new URL("api.ts", new URL("../src/generated/"' in schemas
+        assert "readFileSync" not in schemas
+
+    def test_the_watch_builds_again_on_what_it_bundles_alone(self) -> None:
+        # What Vite's watch builds again on, by a run: an edit of a module it bundles, of the entry
+        # or of the compiler's configuration. Every other file the setup weighs is named, so that
+        # one added to it is not left out of the sentence.
+        rebuilt = ["index.html", "tsconfig.json"]
+        others = [f"``{path}``" for path in self.listed("READ") if path not in rebuilt]
+        assert (
+            "``npm run watch`` builds again on an edit of a module the build bundles, of "
+            "``index.html`` or of ``tsconfig.json``, and on no other: after an edit of a file of "
+            f"``public``, of {', '.join(others[:-1])} or {others[-1]}, or of a module no build "
+            "reads, the next run is refused until the pages are built again, by ``npm run build`` "
+            "or by the watch on an edit it builds on."
+        ) in self.SAID
+        package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))
+        assert package["scripts"]["watch"] == "vite build --watch"
 
     def test_one_spec_file_or_one_journey_is_run_as_the_page_shows(self) -> None:
         package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))

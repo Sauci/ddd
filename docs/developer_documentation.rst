@@ -1502,11 +1502,19 @@ without Playwright's own Chromium.
 
 The journeys drive the pages ``npm run build`` last compiled, not their sources: build before a
 run. ``gui/playwright.setup.ts`` stops a run before its first journey where there are no compiled
-pages, or where a file they are built from was written after them - a file of ``src`` or of
+pages, or where a file of their sources was written after them - a file of ``src`` or of
 ``public``, ``index.html``, ``package.json``, ``package-lock.json``, ``tsconfig.json``,
 ``vite.config.ts`` or ``scripts/licenses.mjs`` - saying which, and to run ``npm run build``; it
-builds nothing. A test of Vitest's, a story, the sample answers the stories draw from and the
-declarations only the type checker reads are files of ``src`` no build reads, and stop nothing.
+builds nothing. A test of Vitest's, a story, the sample answers the stories draw from, a
+declaration file, and the types ``npm run schemas`` writes into ``src/generated/``, anew at each
+run, are files of ``src`` that no build opens, and stop nothing. Any other file of ``src`` or
+``public`` stops a run, even one no build reads, such as ``src/api/types.ts``, which re-exports
+types alone, or a module only the tests import: a build after an edit of such a file gives the
+same pages. ``npm run watch`` builds again on an edit of a module the build bundles, of
+``index.html`` or of ``tsconfig.json``, and on no other: after an edit of a file of ``public``, of
+``package.json``, ``package-lock.json``, ``vite.config.ts`` or ``scripts/licenses.mjs``, or of a
+module no build reads, the next run is refused until the pages are built again, by ``npm run
+build`` or by the watch on an edit it builds on.
 The journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24 minutes on
 ci's windows chromium leg. One spec file, or one journey by the line it starts on or by words of
 its title, is run so:

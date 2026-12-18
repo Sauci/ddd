@@ -18,14 +18,17 @@ const READ = [
  * beside the pages as it is. */
 const READ_WHOLE = ["src", "public"] as const;
 
-/** Whether `path`, from the page's directory with `/`, is a file of `src` no build reads: a test of
- * Vitest's, a story, the sample answers the stories draw from, and the declarations only the type
- * checker reads. `src/layers.test.ts` holds the page to importing none of the first three. */
+/** Whether `path`, from the page's directory with `/`, is a file of `src` that no build opens: a
+ * test of Vitest's, a story, the sample answers the stories draw from, a declaration file, and the
+ * types `npm run schemas` writes into `src/generated/`, anew at each run, which the page reaches
+ * through `export type *` alone (`src/api/types.ts`). `src/layers.test.ts` holds the page to
+ * importing none of the first three. */
 function unread(path: string): boolean {
   return (
     /\.test\.tsx?$/.test(path) ||
     /\.stories\.tsx$/.test(path) ||
     path.startsWith("src/stories/") ||
+    path.startsWith("src/generated/") ||
     path.endsWith(".d.ts")
   );
 }
@@ -48,12 +51,15 @@ function written(path: string): bigint | null {
 /**
  * Why the journeys cannot drive the compiled pages in `pages` as built from the page's sources in
  * `gui`, in a sentence; `undefined` where they can. A journey drives the last build, not the
- * sources, so pages older than a file the build reads (`READ`, `READ_WHOLE`) are those of an
- * earlier state of it. The pages are as old as their `index.html`, which every build writes, as
- * `npm run watch` does at each change it rebuilds on, and a source as old as when it was last
- * written: a checkout writes its files before a build reads them, and a build reads them before it
- * writes the pages. A file of `src` that no build reads stops nothing (`unread`), and neither does
- * a source deleted with nothing else changed, which leaves no time to compare.
+ * sources, so pages older than a file of their sources (`READ`, `READ_WHOLE`) may be those of an
+ * earlier state of them. Not every file weighed is one a build reads - a module only the tests
+ * import, or `src/api/types.ts`, which re-exports types alone - and a refusal for one costs a build
+ * that gives the same pages, where a pass would have the journeys drive older ones. The pages are
+ * as old as their `index.html`, which every build writes, as `npm run watch` does at each change it
+ * rebuilds on, and a source as old as when it was last written: a checkout writes its files before
+ * a build reads them, and a build reads them before it writes the pages. A file of `src` that no
+ * build opens stops nothing (`unread`), and neither does a source deleted with nothing else
+ * changed, which leaves no time to compare.
  */
 export function unbuilt(gui: string, pages: string): string | undefined {
   const shown = relative(gui, pages).replaceAll("\\", "/");
@@ -70,13 +76,13 @@ export function unbuilt(gui: string, pages: string): string | undefined {
   }
   if (newest === undefined || newest.time <= built) return undefined;
   return (
-    `The compiled pages in ${shown} are older than ${newest.path}, which they are built from, ` +
-    `and the journeys drive the pages, not their sources: run npm run build.`
+    `A file of the sources of the compiled pages in ${shown}, ${newest.path}, was written after ` +
+    `them, and the journeys drive the pages, not their sources: run npm run build.`
   );
 }
 
-/** Stops a run of the journeys, before any of them, over pages older than what they are built
- * from (`unbuilt`). Builds nothing: a build is the reader's to start. */
+/** Stops a run of the journeys, before any of them, over pages older than a file of their sources
+ * (`unbuilt`). Builds nothing: a build is the reader's to start. */
 export default function refuseUnbuiltPages(): void {
   const gui = fileURLToPath(new URL(".", import.meta.url));
   const why = unbuilt(gui, join(gui, "..", "src", "ddd", "gui", "static"));

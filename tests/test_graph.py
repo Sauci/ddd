@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
+import pytest
+
 from ddd.diagnostics import Diagnostic, Location, Severity
 from ddd.graph import Disagreement, Flow, Module, graph_of
 from ddd.ir import (
@@ -342,8 +344,18 @@ class TestDisagreements:
         assert len(graph.flows[0].disagreements) == 2
         assert graph.flows[0].severity is Severity.ERROR
 
-    def test_the_worst_is_read_by_rank_and_not_by_name(self) -> None:
-        # "info" sorts before "warning" as a word and after it as a severity.
+    @pytest.mark.parametrize(
+        ("severities", "worst"),
+        [
+            # "info" sorts before "warning" as a word and after it as a severity.
+            ((Severity.INFO, Severity.WARNING, Severity.INFO), Severity.WARNING),
+            # And "info" is the greatest of these three names, which the worst is not.
+            ((Severity.INFO, Severity.ERROR, Severity.INFO), Severity.ERROR),
+        ],
+    )
+    def test_the_worst_is_read_by_rank_and_by_neither_place_nor_name(
+        self, severities: tuple[Severity, ...], worst: Severity
+    ) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(
             components=(a_component("B", declared("Speed", "input")),),
@@ -357,11 +369,11 @@ class TestDisagreements:
                 notes=(a_note_at("a.ddd.json"),),
                 message=message,
             )
-            for severity, message in ((Severity.INFO, "note"), (Severity.WARNING, "storage"))
+            for severity, message in zip(severities, ("first", "second", "third"), strict=True)
         ]
         (flow,) = graph_of(dictionary, [a, b], findings).flows
-        assert len(flow.disagreements) == 2
-        assert flow.severity is Severity.WARNING
+        assert len(flow.disagreements) == 3
+        assert flow.severity is worst
 
     def test_a_finding_with_no_note_is_not_a_disagreement(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")

@@ -57,6 +57,7 @@ from ddd.cli import (
     _dictionary_file,
     _display_width,
     _displayed_path,
+    _plugin_artefact,
     main,
 )
 from ddd.deliveries import read_dictionary
@@ -5241,10 +5242,15 @@ class TestIdWithoutAssign:
         assert (tree / "a.ddd.json").read_bytes() == before
 
 
+PLUGIN_ARTEFACT = "report_card"
+"""The name of an artefact no built-in command has, as ``ddd generate`` is asked for it."""
+
+
 def commands_with(dest: str) -> dict[tuple[str, ...], Any]:
     """The commands of the parser, by their words, that take an option stored as ``dest``:
-    found by walking the parser, so that a command added later is held to what is asked of the
-    others."""
+    found by walking the parser ``main`` builds for a ``generate`` of a plugin's artefact, so
+    that the command such an artefact adds is walked too, and a command added later is held to
+    what is asked of the others."""
     found: dict[tuple[str, ...], Any] = {}
 
     def walk(parser: Any, words: tuple[str, ...]) -> None:
@@ -5254,13 +5260,18 @@ def commands_with(dest: str) -> dict[tuple[str, ...], Any]:
             for name, sub in subcommands(parser).items():
                 walk(sub, (*words, name))
 
-    walk(_build_parser(), ())
+    walk(_build_parser(_plugin_artefact(["generate", PLUGIN_ARTEFACT])), ())
     return found
 
 
 class TestTheFormatOfAReport:
     def test_every_command_that_has_the_option_is_found(self) -> None:
-        assert len(commands_with("format")) > 1
+        found = commands_with("format")
+        # Down to the commands of two words, and to the one a plugin's artefact adds.
+        assert ("tool", "from-elf") in found
+        assert ("generate", "a2l") in found
+        assert ("generate", PLUGIN_ARTEFACT) in found
+        assert ("check",) in found
 
     def test_each_takes_text_and_json_and_no_other(self) -> None:
         for words, parser in commands_with("format").items():
@@ -8204,6 +8215,7 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
             cwd=EXAMPLES.parent,
             env=child_environment(),
             check=False,
+            timeout=120,
         )
 
     @pytest.mark.parametrize("command", ["sources", "dump"])
@@ -8228,21 +8240,18 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
         environment = child_environment(PYTHONIOENCODING="latin-1")
         environment.pop("PYTHONUTF8", None)
         written = tree / "dumped.json"
-        run = [sys.executable, "-m", "ddd", "dump", str(tree / "p.ddd.json")]
-        to_a_file = subprocess.run(
-            [*run, "-o", str(written)],
+        # The file is written by the command itself, in the encoding it names, and no stream is
+        # in it: the same dump in this process and in a child is one dump.
+        assert main(["dump", str(tree / "p.ddd.json"), "-o", str(written)]) == EXIT_OK
+        to_a_pipe = subprocess.run(
+            [sys.executable, "-m", "ddd", "dump", str(tree / "p.ddd.json")],
             capture_output=True,
             cwd=EXAMPLES.parent,
             env=environment,
             check=False,
+            timeout=120,
         )
-        to_a_pipe = subprocess.run(
-            run, capture_output=True, cwd=EXAMPLES.parent, env=environment, check=False
-        )
-        assert to_a_file.returncode == to_a_pipe.returncode == EXIT_OK, (
-            to_a_file.stderr,
-            to_a_pipe.stderr,
-        )
+        assert to_a_pipe.returncode == EXIT_OK, to_a_pipe.stderr
         assert omega.encode("utf-8") in written.read_bytes()
         assert to_a_pipe.stdout == written.read_bytes()
 

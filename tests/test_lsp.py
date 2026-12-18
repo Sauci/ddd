@@ -142,9 +142,9 @@ project does not load, as a project's is while that plugin does not import."""
 
 class TestTheCodesOfTheProtocol:
     def test_each_is_the_number_the_two_protocols_give_it(self) -> None:
-        """The numbers are the json-rpc 2.0 specification's, and the Language Server
-        Protocol's for the two it adds (``ServerNotInitialized`` and ``RequestFailed``): a
-        client acts on the number and never on the name."""
+        """The numbers are the json-rpc 2.0 specification's, and, for the two of the Language
+        Server Protocol that DDD uses, that protocol's: ``ServerNotInitialized`` and
+        ``RequestFailed``. A client acts on the number and never on the name."""
         from ddd.lsp import protocol
 
         assert {
@@ -6096,6 +6096,7 @@ class TestServer:
             path = uri_to_path(uri)
             path.write_text(apply_edits(path, edits), encoding="utf-8", newline="")
         assert server._handle(hover)
+        assert sent(writer)[-1]["result"] is not None
         again = sent(writer)[-1]["result"]["contents"]["value"]
         assert "**Velocity**" in again
         assert "Shared" not in again

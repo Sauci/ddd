@@ -432,9 +432,10 @@ class TestTheRows:
             found = Diagnostic("duplicate-constant", Severity.ERROR, "x", Location(file, pointer))
             return [name for name in names if located_on(CONSTANTS, built, name, file, found)]
 
-        assert owners("constants[10].extras[2].name") == ["K10"]
-        assert owners("constants[1].extras[2].name") == ["K1"]
+        assert owners("constants[10].value") == ["K10"]
+        assert owners("constants[1].value") == ["K1"]
         assert owners("constants[10]") == ["K10"]
+        # Entries are objects and uses are strings, so only these pointers hold the `[` form.
         assert owners("constants[10][3]") == ["K10"]
         assert owners("constants[1].name") == ["K1"]
 

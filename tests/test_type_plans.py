@@ -64,20 +64,13 @@ class TestSettingAKey:
     ) -> None:
         plan = set_key(built, name, key, raw, cache)
         (edit,) = plan.edits
-        text = edit_text(edit.path.read_text(encoding="utf-8"), edit.operations)
-        entries = {entry["name"]: entry for entry in json.loads(text)["types"]}
-        assert entries[name][key] == value
-        # Nothing else of the entry, nor of its neighbours, is touched.
-        before = {
-            entry["name"]: entry
-            for entry in json.loads(edit.path.read_text(encoding="utf-8"))["types"]
-        }
-        assert {n: e for n, e in entries.items() if n != name} == {
-            n: e for n, e in before.items() if n != name
-        }
-        assert {k: v for k, v in entries[name].items() if k != key} == {
-            k: v for k, v in before[name].items() if k != key
-        }
+        before = edit.path.read_text(encoding="utf-8")
+        text = edit_text(before, edit.operations)
+        expected = json.loads(before)
+        (entry,) = [entry for entry in expected["types"] if entry["name"] == name]
+        entry[key] = value
+        # Held whole, in the order of the file and of each entry's keys, as one comparison.
+        assert json.dumps(json.loads(text)) == json.dumps(expected)
 
     def test_a_key_left_out_is_removed(self, built, cache) -> None:
         plan = set_key(built, "Temperature_t", "limits", None, cache)

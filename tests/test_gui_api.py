@@ -6830,27 +6830,24 @@ class TestCompare:
     def test_a_renamed_object_is_one_entry_with_its_id_its_old_name_and_its_new_one(
         self, tmp_path: Path
     ) -> None:
-        old, new = tmp_path / "old", tmp_path / "new"
         speed = {"datatype": "uint16", "unit": "rpm", "id": "k7m2q9xr4t8w"}
         write_tree(
-            old,
+            tmp_path / "old",
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component("A", declare("output", "Speed", **speed)),
             },
         )
-        write_tree(
-            new,
+        dump = tmp_path / "baseline.json"
+        dumped(tmp_path / "old" / "p.ddd.json", dump)
+        api = opened(
+            tmp_path,
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component("A", declare("output", "Velocity", **speed)),
             },
         )
-        dump = new / "baseline.json"
-        dumped(old / "p.ddd.json", dump)
-        session = Session(new)
-        session.open(new / "p.ddd.json")
-        reply = get(Api(session, new / "p.ddd.json"), "/api/compare", baseline=dump.as_posix())
+        reply = get(api, "/api/compare", baseline=dump.as_posix())
         assert reply.status == 200
         assert reply.body["renames"] == [{"id": "k7m2q9xr4t8w", "old": "Speed", "new": "Velocity"}]
 

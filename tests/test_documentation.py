@@ -29819,9 +29819,26 @@ class TestTheJourneysAreRunAsThePageSays:
         assert (
             "``ddd gui`` has a minute to print its address and two more for its first analysis "
             "(``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each "
-            "start in a time of its own beside the journey's minute. An action - a press, a fill - "
-            "whose control is not there fails within 15 s (``actionTimeout``, in "
-            "``gui/playwright.config.ts``), and an assertion within 10 s."
+            "start in a time of its own beside the journey's minute."
+        ) in self.SAID
+
+    def test_what_fails_within_15_s_and_what_waits_out_the_journey(self) -> None:
+        # The default of an action, of a wait for a request, a response or an event and of a fetch
+        # in a route; none for a navigation, which Playwright Test leaves at 0, no limit.
+        assert "actionTimeout: 15_000," in self.CONFIG
+        assert "navigationTimeout" not in self.CONFIG
+        large = (self.GUI / "e2e" / "large.spec.ts").read_text(encoding="utf-8")
+        given = r"page\.waitForRequest\(\n[^;]*?\{ timeout: CHANGE_ANALYSIS_WAIT_MS \},\n  \);"
+        assert len(re.findall(given, large)) == 1
+        assert (
+            "An action - a press, a fill - whose control is not there fails within 15 s "
+            "(``actionTimeout``, in ``gui/playwright.config.ts``), and so do a wait for a request, "
+            "a response or an event, and a fetch in a route, unless given a time of their own: a "
+            "wait for a revision, which a slow machine may take long to analyse, is given "
+            "``CHANGE_ANALYSIS_WAIT_MS``, the time ``large.spec.ts`` gives one. A navigation, a "
+            "``goto`` or a ``waitForURL``, has no time but the journey's own: where "
+            "``navigationTimeout`` is not set, Playwright Test sets the default time of a "
+            "navigation to 0, which is no limit. An assertion fails within 10 s."
         ) in self.SAID
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:

@@ -1485,7 +1485,8 @@ them, with the package installed so that its types can be generated:
    npm ci
    npm run schemas     # TypeScript types of the api, from ddd.gui.contract
    npm run build       # the pages, and third-party-licenses.txt beside them
-   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+   npm run watch       # builds again on an edit of a bundled module, index.html or tsconfig.json,
+                       # without the licences; reload the page ddd gui serves
 
 Checking the pages
 ~~~~~~~~~~~~~~~~~~
@@ -1511,13 +1512,16 @@ run, are files of ``src`` that no build opens, and stop nothing. Any other file 
 ``public`` stops a run, even one no build reads, such as ``src/api/types.ts``, which re-exports
 types alone, or a module only the tests import: a build after an edit of such a file gives the
 same pages. ``npm run watch`` builds again on an edit of a module the build bundles, of
-``index.html`` or of ``tsconfig.json``, and on no other: after an edit of a file of ``public``, of
-``package.json``, ``package-lock.json``, ``vite.config.ts`` or ``scripts/licenses.mjs``, or of a
-module no build reads, the next run is refused until the pages are built again, by ``npm run
-build`` or by the watch on an edit it builds on.
-The journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24 minutes on
-ci's windows chromium leg. One spec file, or one journey by the line it starts on or by words of
-its title, is run so:
+``index.html`` or of ``tsconfig.json``, and on no other: after an edit of any other of the files
+that stop a run, the next run is refused, and ``npm run build`` is what to run. A watch already
+running goes on with the configuration it read when it began: once ``vite.config.ts`` is edited, its
+next build lifts the refusal over pages made the old way, so the edit reaches the pages only once
+``npm run build`` runs, or the watch is stopped and run again. Its builds write no licences: each
+empties the directory of the pages (``emptyOutDir``, in ``vite.config.ts``),
+``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that file back. The
+journeys, each run once, took 13.7 minutes on a Linux PC, and between 16 and 24 minutes on ci's
+windows chromium leg. One spec file, or one journey by the line it starts on or by words of its
+title, is run so:
 
 .. code-block:: text
 

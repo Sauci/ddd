@@ -29751,21 +29751,40 @@ class TestTheJourneysAreRunAsThePageSays:
         assert 'writeFileSync(new URL("api.ts", new URL("../src/generated/"' in schemas
         assert "readFileSync" not in schemas
 
-    def test_the_watch_builds_again_on_what_it_bundles_alone(self) -> None:
-        # What Vite's watch builds again on, by a run: an edit of a module it bundles, of the entry
-        # or of the compiler's configuration. Every other file the setup weighs is named, so that
-        # one added to it is not left out of the sentence.
-        rebuilt = ["index.html", "tsconfig.json"]
-        others = [f"``{path}``" for path in self.listed("READ") if path not in rebuilt]
+    def test_the_watch_builds_on_its_modules_on_the_entry_and_on_the_compiler_configuration(
+        self,
+    ) -> None:
+        # What Vite's watch builds again on, which configuration it builds with, and what its builds
+        # leave out, by runs of it: the sentences, and what of them the repository holds. The entry
+        # and the compiler's configuration are among the files the setup weighs, and so is Vite's,
+        # which a watch reads once.
+        assert {"index.html", "tsconfig.json", "vite.config.ts"} <= set(self.listed("READ"))
         assert (
             "``npm run watch`` builds again on an edit of a module the build bundles, of "
-            "``index.html`` or of ``tsconfig.json``, and on no other: after an edit of a file of "
-            f"``public``, of {', '.join(others[:-1])} or {others[-1]}, or of a module no build "
-            "reads, the next run is refused until the pages are built again, by ``npm run build`` "
-            "or by the watch on an edit it builds on."
+            "``index.html`` or of ``tsconfig.json``, and on no other: after an edit of any other "
+            "of the files that stop a run, the next run is refused, and ``npm run build`` is what "
+            "to run. A watch already running goes on with the configuration it read when it began: "
+            "once ``vite.config.ts`` is edited, its next build lifts the refusal over pages made "
+            "the old way, so the edit reaches the pages only once ``npm run build`` runs, or the "
+            "watch is stopped and run again. Its builds write no licences: each empties the "
+            "directory of the pages (``emptyOutDir``, in ``vite.config.ts``), "
+            "``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that file "
+            "back."
         ) in self.SAID
+        assert (
+            "   npm run watch       # builds again on an edit of a bundled module, index.html or "
+            "tsconfig.json,\n"
+            "                       # without the licences; reload the page ddd gui serves\n"
+        ) in PAGES[DEVELOPER]
+        # The watch builds with Vite alone, the licences written by the walk npm run build runs
+        # after it, and every build of Vite empties the directory it writes the pages into.
         package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))
         assert package["scripts"]["watch"] == "vite build --watch"
+        assert package["scripts"]["build"] == "vite build && node scripts/licenses.mjs"
+        vite = (self.GUI / "vite.config.ts").read_text(encoding="utf-8")
+        assert '    outDir: "../src/ddd/gui/static",\n    emptyOutDir: true,\n' in vite
+        licences = (self.GUI / "scripts" / "licenses.mjs").read_text(encoding="utf-8")
+        assert "third-party-licenses.txt" in licences
 
     def test_one_spec_file_or_one_journey_is_run_as_the_page_shows(self) -> None:
         package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))

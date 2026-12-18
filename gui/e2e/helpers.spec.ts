@@ -382,8 +382,23 @@ test("a page is waited for past an analysis under way as the journey acts, which
 test("how the machine's sockets stand is told by Windows' own programs, or that they are not there", async ({
   gui,
 }) => {
-  const [given, kept, sockets] = socketsTold().map(([, told]) => told);
+  let [given, kept, sockets] = socketsTold().map(([, told]) => told);
   if (process.platform === "win32") {
+    // The first netsh on a machine can take longer than the ten seconds each program is given,
+    // and the helper then says so. That alone is asked again, within the journey's own time; any
+    // other answer is judged as it came.
+    const outlasted = (told: string | undefined) => /^spawnSync \S+ ETIMEDOUT, /.test(told ?? "");
+    await expect
+      .poll(
+        () => {
+          if ([given, kept, sockets].some(outlasted)) {
+            [given, kept, sockets] = socketsTold().map(([, told]) => told);
+          }
+          return [given, kept, sockets].filter(outlasted);
+        },
+        { timeout: 45_000 },
+      )
+      .toEqual([]);
     // The first port given out and how many there are, in whatever words; a table of the ranges
     // kept back, which may have none; and the journey's own server among the sockets.
     expect(given).toMatch(/^ended with 0, \d+ lines\n.*\d{4,5}\D+\d{3,5}/s);

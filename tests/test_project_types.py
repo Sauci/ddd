@@ -173,6 +173,7 @@ class TestRows:
         assert owners("types[10].members[2].name") == ["Tenth_t"]
         assert owners("types[1].members[2].name") == ["First_t"]
         assert owners("types[10].members[2]") == ["Tenth_t"]
+        # A type is an object, so DDD files nothing under one by `[`: only this pointer holds it.
         assert owners("types[10][3]") == ["Tenth_t"]
         assert owners("types[1]") == ["First_t"]
         assert owners("types[10]") == ["Tenth_t"]

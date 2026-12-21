@@ -30146,8 +30146,7 @@ class TestTheJourneysAreRunAsThePageSays:
                     "toHaveCount toBeVisible"
                 ),
                 first: (
-                    "poll toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible "
-                    "toBeVisible"
+                    "toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible toBeVisible"
                 ),
             },
             "types.spec.ts": {
@@ -30176,7 +30175,7 @@ class TestTheJourneysAreRunAsThePageSays:
             for path in sorted((self.GUI / "e2e").glob("*.spec.ts"))
         }
         assert {name: times for name, times in waited.items() if times} == {
-            "start.spec.ts": [first]
+            "start.spec.ts": [change, change, first]
         }
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:

@@ -184,7 +184,8 @@ test("a wait beside the journey keeps all of its time while another given time b
   // a test's. A wait given 4 s beside it, then another given 3 s: the first ends while the second
   // still runs, and nothing is taken back, so that the second keeps all it was given however late
   // in the first one's time it began. As the second ends, the journey has its own time again and
-  // what the two took together, at most that and at least that less MARGIN_MS.
+  // no more than what the two took together. They take too little here, less than MARGIN_MS, to
+  // show that what they took is given: the journey above shows that, of a start.
   const journey = {
     timeout: 2000,
     setTimeout(timeout: number) {

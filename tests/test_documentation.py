@@ -29956,8 +29956,9 @@ class TestTheJourneysAreRunAsThePageSays:
         # and its path the one pathname that route's matcher compares in so many words
         # (`url.pathname === "..."`). A fetch whose path is not read so - `held`'s own, a route by
         # a pattern or by a path in a constant, the words of a comment - is counted by its file,
-        # so that one more fails here until it is placed by hand. And no hold of the long poll's
-        # path reads its answer (`onAnswer`), which `held` fetches with the default time.
+        # so that one more fails here until it is placed by hand. And no hold that names the long
+        # poll's path, in a string or a pattern, reads its answer (`onAnswer`), which `held`
+        # fetches with the default time.
         api = (ROOT / "src" / "ddd" / "gui" / "api.py").read_text(encoding="utf-8")
         assert "\nWAIT_SECONDS: Final = 25.0\n" in api
         fetched: list[tuple[str, str | None, bool]] = []
@@ -30056,9 +30057,8 @@ class TestTheJourneysAreRunAsThePageSays:
         # File by file, in their order, the sites given the time of a change's analysis and those
         # given the time of a first analysis as a `timeout` option, each named by what it is: a
         # wait or an action by its method, a poll as a poll, an assertion by its matcher. One
-        # given back its default fails here, as one more given either time does. A wait that hands
-        # its time to `analysed` instead is held after them, with the spec files' own waits on the
-        # server.
+        # given back its default fails here, as one more given either time does. A spec file's own
+        # wait that hands its time to `analysed` instead is held after them.
         change, first = "CHANGE_ANALYSIS_WAIT_MS", "ANALYSIS_WAIT_MS"
         given: dict[str, dict[str, list[str]]] = {}
         for path in sorted((self.GUI / "e2e").glob("*.ts")):

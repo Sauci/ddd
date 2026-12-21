@@ -29928,23 +29928,45 @@ class TestTheJourneysAreRunAsThePageSays:
         ) in self.SAID
         # The server's hold of the long poll, and the fetches of routes given no limit, whatever
         # else they are handed: each made by a route of the long poll's own path, and every fetch
-        # of a route of that path one of them. A route's path is the last its file compares a
-        # pathname with before the fetch.
+        # of a route of that path one of them. A fetch's route is the call of `route` around it,
+        # and its path the one pathname that route's matcher compares in so many words
+        # (`url.pathname === "..."`). A fetch whose path is not read so - `held`'s own, a route by
+        # a pattern or by a path in a constant, the words of a comment - is counted by its file,
+        # so that one more fails here until it is placed by hand. And no hold of the long poll's
+        # path reads its answer (`onAnswer`), which `held` fetches with the default time.
         api = (ROOT / "src" / "ddd" / "gui" / "api.py").read_text(encoding="utf-8")
         assert "\nWAIT_SECONDS: Final = 25.0\n" in api
         fetched: list[tuple[str, str | None, bool]] = []
+        reading: list[str] = []
         for path in sorted((self.GUI / "e2e").glob("*.ts")):
             text = path.read_text(encoding="utf-8")
             for fetch in re.finditer(r"\broute\.fetch\(", text):
-                routed = re.findall(r"url\.pathname === (\"[^\"]+\")", text[: fetch.start()])
+                route = self.enclosing(text, fetch.start(), "route")
+                matcher = "" if route is None else self.first_argument(self.handed(text, route))
+                routed = re.findall(r"url\.pathname === (\"[^\"]+\")", matcher)
                 handed = self.handed(text, fetch.end() - 1)
                 unlimited = re.search(r"\btimeout:\s*0(?![\w.])", handed) is not None
-                fetched.append((path.name, routed[-1] if routed else None, unlimited))
+                fetched.append((path.name, routed[0] if len(routed) == 1 else None, unlimited))
+            for hold in re.finditer(r"\bheld\(", text):
+                handed = self.handed(text, hold.end() - 1)
+                if "onAnswer" in handed and re.search(r"/api/state\b|\\/api\\/state\b", handed):
+                    reading.append(f"{path.name}:{text.count(chr(10), 0, hold.start()) + 1}")
         assert [(name, routed) for name, routed, unlimited in fetched if unlimited] == [
             ("start.spec.ts", '"/api/state"'),
             ("start.spec.ts", '"/api/state"'),
         ]
         assert all(unlimited for _, routed, unlimited in fetched if routed == '"/api/state"')
+        unread: dict[str, int] = {}
+        for name, routed, _ in fetched:
+            if routed is None:
+                unread[name] = unread.get(name, 0) + 1
+        assert unread == {
+            "demo.ts": 1,
+            "files.spec.ts": 1,
+            "keys.spec.ts": 1,
+            "legible.spec.ts": 1,
+        }
+        assert reading == []
 
     @staticmethod
     def handed(text: str, at: int) -> str:
@@ -29959,6 +29981,36 @@ class TestTheJourneysAreRunAsThePageSays:
                 if depth == 0:
                     return text[at + 1 : index]
         raise AssertionError(f"nothing closes the call at {text[at : at + 40]!r}")
+
+    @staticmethod
+    def enclosing(text: str, at: int, name: str) -> int | None:
+        """Where the opening parenthesis stands of the nearest call named ``name`` around ``at`` of
+        ``text``, as ``handed`` takes it; ``None`` where no such call holds it."""
+        depth = 0
+        for index in range(at - 1, -1, -1):
+            if text[index] == ")":
+                depth += 1
+            elif text[index] == "(" and depth > 0:
+                depth -= 1
+            elif text[index] == "(" and re.search(
+                rf"\b{name}\s*$", text[max(index - 80, 0) : index]
+            ):
+                return index
+        return None
+
+    @staticmethod
+    def first_argument(handed: str) -> str:
+        """The first of what a call is handed, ``handed`` being all of it: up to the first comma
+        that stands in no bracket."""
+        depth = 0
+        for index, character in enumerate(handed):
+            if character in "([{":
+                depth += 1
+            elif character in ")]}":
+                depth -= 1
+            elif character == "," and depth == 0:
+                return handed[:index]
+        return handed
 
     @staticmethod
     def called(text: str, at: int) -> str:

@@ -30008,6 +30008,9 @@ class TestTheJourneysAreRunAsThePageSays:
             "legible.spec.ts": {
                 change: "click click toHaveClass poll toHaveAccessibleName",
             },
+            "mapped.spec.ts": {
+                change: "toContainText",
+            },
             "narrow.spec.ts": {
                 change: "toBeAttached click",
             },

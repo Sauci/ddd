@@ -1541,14 +1541,14 @@ press, a fill - whose control is not there fails within 15 s (``actionTimeout``,
 ``gui/playwright.config.ts``), and so do a wait for a request, a response or an event, and a fetch
 in a route. A navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: where
 ``navigationTimeout`` is not set, Playwright Test sets the default time of a navigation to 0, which
-is no limit. An assertion fails within 10 s, and so does a poll. Whatever of these lasts until the
-server has analysed a change, which a slow machine may take long over, is given
-``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever its kind: an assertion or a poll of what the page
-draws, a poll of what the server answers, a wait for a request, a response or an event, a fetch in a
-route, an action whose control comes only with the analysis. A fetch of the long poll, which the
-server may hold 25 s, is given no limit (``timeout: 0``). Whatever lasts until the first analysis of
-a project the journey opens from the start page is over, which no fixture waits for, is given
-``ANALYSIS_WAIT_MS``. Each is given its time within the journey's own minute.
+is no limit. An assertion or a poll fails within 10 s, unless the journey gives it a time of its
+own. Whatever of these lasts until the server has analysed a change, which a slow machine may take
+long over, is given ``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever its kind: an assertion or a poll
+of what the page draws, a poll of what the server answers, a wait for a request, a response or an
+event, a fetch in a route, an action whose control comes only with the analysis. A fetch of the long
+poll, which the server may hold 25 s, is given no limit (``timeout: 0``). Whatever lasts until the
+first analysis of a project the journey opens from the start page is over, which no fixture waits
+for, is given ``ANALYSIS_WAIT_MS``. Each is given its time within the journey's own minute.
 
 With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html

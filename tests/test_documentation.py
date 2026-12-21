@@ -29919,11 +29919,10 @@ class TestTheJourneysAreRunAsThePageSays:
         raise AssertionError(f"nothing is called around {text[at - 40 : at]!r}")
 
     def test_whatever_waits_on_an_analysis_is_given_the_time_of_one(self) -> None:
-        # File by file, the sites given the time of a change's analysis and those given the time
-        # of a first analysis, each named by what it is: a wait or an action by its method, a poll
-        # as a poll, an assertion by its matcher. Found by a run of every journey with each
-        # analysis begun seconds late, as what took that long, but a wait of a fixed time. One
-        # given back its default fails here, as one more given either time does.
+        # File by file, in their order, the sites given the time of a change's analysis and those
+        # given the time of a first analysis, each named by what it is: a wait or an action by its
+        # method, a poll as a poll, an assertion by its matcher. One given back its default fails
+        # here, as one more given either time does.
         change, first = "CHANGE_ANALYSIS_WAIT_MS", "ANALYSIS_WAIT_MS"
         given: dict[str, dict[str, list[str]]] = {}
         for path in sorted((self.GUI / "e2e").glob("*.ts")):

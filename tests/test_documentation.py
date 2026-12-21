@@ -29845,12 +29845,21 @@ class TestTheJourneysAreRunAsThePageSays:
         ) in self.SAID
 
     def test_a_wait_on_a_first_analysis_has_its_time_beside_the_journey(self) -> None:
-        # A wait beside the journey gives it that wait's time more while it runs; once the last of
-        # those in flight together ends, it takes that time back and gives the journey what they
-        # took, so that what was left of the journey's own time is left still.
-        beside = self.body("async function besideTheJourney<T>(")
-        assert "testInfo.setTimeout(testInfo.timeout + more);" in beside
-        assert "testInfo.setTimeout(testInfo.timeout - more + together);" in beside
+        # A wait beside the journey gives it that wait's time more as it begins, and nothing is
+        # taken back while any wait so given still runs; once the last of those in flight ends,
+        # what they were all given is taken back and the journey is given what they took together,
+        # so that what was left of the journey's own time is left still.
+        beside = self.body("export async function besideTheJourney<T>(")
+        assert (
+            "  flight.given += more;\n  testInfo.setTimeout(testInfo.timeout + more);\n" in beside
+        )
+        assert (
+            "    flight.waits -= 1;\n"
+            "    if (flight.waits === 0) {\n"
+            "      const together = Date.now() - flight.begun;\n"
+            "      testInfo.setTimeout(testInfo.timeout - flight.given + together);\n"
+            "    }\n"
+        ) in beside
         # A wait on the first analysis of a project the journey opens has ANALYSIS_WAIT_MS beside
         # the journey, and every site of a spec file given that time is within such a wait.
         until = self.body("export function untilFirstAnalysed<T>(")

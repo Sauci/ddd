@@ -281,36 +281,46 @@ async function start(
   }
 }
 
-/** The waits `besideTheJourney` has in flight, by the test that makes them, and when the first of
- * them began. */
-const inFlight = new WeakMap<TestInfo, { waits: number; begun: number }>();
+/** A test's time as `besideTheJourney` reads and sets it: the journey's own `TestInfo`, or a
+ * stand-in for it. */
+type Timed = Pick<TestInfo, "timeout" | "setTimeout">;
+
+/** The waits `besideTheJourney` has in flight, by the test that makes them: how many still run,
+ * the time they were given together, and when the first of them began. */
+const inFlight = new WeakMap<Timed, { waits: number; given: number; begun: number }>();
 
 /** What `waiting` answers, its time not taken from the journey's. The test is given `more`
- * milliseconds more while it runs; the waits in flight for it are counted, and as the last of them
- * ends the test is given what passed since the first of them began: the time they took together,
- * once, however many overlapped. So a start `copiedGui` makes in the midst of a journey, too slow,
- * ends in the words of the wait it outran, as a start a fixture makes does, and so does a wait for
- * the first analysis of a project the journey opens (`untilFirstAnalysed`); either leaves the
- * journey the time it had before. Nothing is changed for a test with no timeout. */
-async function besideTheJourney<T>(
-  testInfo: TestInfo,
+ * milliseconds more as the wait begins, and nothing is taken back while any wait given time so
+ * still runs: one begun past the journey's own time, in the time another was given, keeps all of
+ * its own as that other ends. As the last of those in flight ends, what they were all given is
+ * taken back, and the test is given what passed since the first of them began: the time they took
+ * together, once, however many overlapped. So a start `copiedGui` makes in the midst of a journey,
+ * too slow, ends in the words of the wait it outran, as a start a fixture makes does, and so does a
+ * wait for the first analysis of a project the journey opens (`untilFirstAnalysed`); either way,
+ * what was left of the journey's own time is left still. Nothing is changed for a test with no
+ * timeout. */
+export async function besideTheJourney<T>(
+  testInfo: Timed,
   more: number,
   waiting: () => Promise<T>,
 ): Promise<T> {
   if (testInfo.timeout === 0) return waiting();
   let flight = inFlight.get(testInfo);
   if (flight === undefined || flight.waits === 0) {
-    flight = { waits: 0, begun: Date.now() };
+    flight = { waits: 0, given: 0, begun: Date.now() };
     inFlight.set(testInfo, flight);
   }
   flight.waits += 1;
+  flight.given += more;
   testInfo.setTimeout(testInfo.timeout + more);
   try {
     return await waiting();
   } finally {
     flight.waits -= 1;
-    const together = flight.waits === 0 ? Date.now() - flight.begun : 0;
-    testInfo.setTimeout(testInfo.timeout - more + together);
+    if (flight.waits === 0) {
+      const together = Date.now() - flight.begun;
+      testInfo.setTimeout(testInfo.timeout - flight.given + together);
+    }
   }
 }
 

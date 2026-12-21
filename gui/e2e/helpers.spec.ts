@@ -27,7 +27,15 @@ import {
   writeBlockAInit,
   writeUnseen,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, type Gui, socketsTold, test } from "./fixtures";
+import {
+  besideTheJourney,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  type Gui,
+  socketsTold,
+  test,
+} from "./fixtures";
 
 /** A route the page never asks on its own (no caller in gui/src), so that only the asks below
  * are counted - and one the server answers: refused 401 here, since `fetch` below sends no
@@ -169,6 +177,48 @@ test("a server a journey starts takes nothing of the journey's own time", async 
   expect(changes).toHaveLength(2);
   expect(back).toBeGreaterThanOrEqual(together - MARGIN_MS);
   expect(back).toBeLessThanOrEqual(together);
+});
+
+test("a wait beside the journey keeps all of its time while another given time beside it ends", async () => {
+  // A stand-in for the journey's own time, 2 s, read and set as `besideTheJourney` reads and sets
+  // a test's. A wait given 4 s beside it, then another given 3 s: the first ends while the second
+  // still runs, and nothing is taken back, so that the second keeps all it was given however late
+  // in the first one's time it began. As the second ends, the journey has its own time again and
+  // what the two took together, at most that and at least that less MARGIN_MS.
+  const journey = {
+    timeout: 2000,
+    setTimeout(timeout: number) {
+      this.timeout = timeout;
+    },
+  };
+  let endFirst = (): void => undefined;
+  let endSecond = (): void => undefined;
+  const begun = Date.now();
+  const first = besideTheJourney(
+    journey,
+    4000,
+    () =>
+      new Promise<void>((resolve) => {
+        endFirst = resolve;
+      }),
+  );
+  const second = besideTheJourney(
+    journey,
+    3000,
+    () =>
+      new Promise<void>((resolve) => {
+        endSecond = resolve;
+      }),
+  );
+  expect(journey.timeout).toBe(2000 + 4000 + 3000);
+  endFirst();
+  await first;
+  expect(journey.timeout).toBe(2000 + 4000 + 3000);
+  endSecond();
+  await second;
+  const took = Date.now() - begun;
+  expect(journey.timeout - 2000).toBeGreaterThanOrEqual(took - MARGIN_MS);
+  expect(journey.timeout - 2000).toBeLessThanOrEqual(took);
 });
 
 test("a copy of the layout example is served with the plugin its project names beside it", async ({

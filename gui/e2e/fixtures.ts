@@ -241,9 +241,10 @@ const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;
 /** How long a wait for the first analysis of a project the journey opens is given beside the
  * journey's minute (`untilFirstAnalysed`): the time of that analysis, which the wait itself is
  * given, and the 20 s a start has beyond its waits, so that a wait begun in the last moments of
- * the journey's minute still ends in its own words, at its own time, before the journey's. The
- * wait ends within milliseconds of its time, so any margin would do; the 20 s cost nothing, since
- * the journey keeps only what the wait took once it ends. */
+ * the journey's minute still ends in its own words, at its own time, before the journey's. A poll
+ * stops a quarter of a second short of the test's own end (`deadlineForMatcher`, in Playwright),
+ * so the margin has to be longer than that; the 20 s cost nothing, since the journey keeps only
+ * what the wait took once it ends. */
 const FIRST_ANALYSIS_MS = ANALYSIS_WAIT_MS + 20_000;
 
 /** `ddd gui` over `directory`, already prepared, naming `project` on the command line or opening

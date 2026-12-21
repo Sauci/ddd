@@ -29697,6 +29697,13 @@ class TestTheJourneysAreRunAsThePageSays:
         calls = re.findall(r"\banalysed\(([^()]*)\)", body)
         return [re.split(r",\s*", call.strip())[2] for call in calls]
 
+    @staticmethod
+    def past(body: str) -> list[str | None]:
+        """The revision each wait for an analysis in ``body`` waits past: the fourth of what each
+        call of ``analysed`` is handed, in their order, or ``None`` where it is handed three."""
+        calls = re.findall(r"\banalysed\(([^()]*)\)", body)
+        return [([*re.split(r",\s*", call.strip()), ""])[3] or None for call in calls]
+
     def test_a_run_over_pages_older_than_their_sources_is_refused_naming_the_newer_file(
         self,
     ) -> None:
@@ -30177,6 +30184,12 @@ class TestTheJourneysAreRunAsThePageSays:
         assert {name: times for name, times in waited.items() if times} == {
             "start.spec.ts": [change, change, first]
         }
+        # And the revision each of those waits past. The numbers of revisions run on across the
+        # projects a session opens, so that the wait for the first analysis of a project opened
+        # next waits past the last revision of the one before, which would otherwise read as
+        # landed; and that last revision is read past the one before its stamp moved.
+        start = (self.GUI / "e2e" / "start.spec.ts").read_text(encoding="utf-8")
+        assert self.past(start) == [None, "unmoved", "last"]
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:
         # One waits on the server alone, the other on what the page is told.

@@ -29872,15 +29872,6 @@ class TestTheJourneysAreRunAsThePageSays:
                     outside.append(f"{path.name}:{text.count(chr(10), 0, site.start()) + 1}")
         assert sites > 0
         assert outside == []
-        # A spec file's own wait on the server, for the first analysis of the project its journey
-        # opens, is given that time too.
-        waited = {
-            path.name: self.waited(path.read_text(encoding="utf-8"))
-            for path in sorted((self.GUI / "e2e").glob("*.spec.ts"))
-        }
-        assert {name: times for name, times in waited.items() if times} == {
-            "start.spec.ts": ["ANALYSIS_WAIT_MS"]
-        }
 
     def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
         minutes = {
@@ -29987,9 +29978,11 @@ class TestTheJourneysAreRunAsThePageSays:
 
     def test_whatever_waits_on_an_analysis_is_given_the_time_of_one(self) -> None:
         # File by file, in their order, the sites given the time of a change's analysis and those
-        # given the time of a first analysis, each named by what it is: a wait or an action by its
-        # method, a poll as a poll, an assertion by its matcher. One given back its default fails
-        # here, as one more given either time does.
+        # given the time of a first analysis as a `timeout` option, each named by what it is: a
+        # wait or an action by its method, a poll as a poll, an assertion by its matcher. One
+        # given back its default fails here, as one more given either time does. A wait that hands
+        # its time to `analysed` instead is held after them, with the spec files' own waits on the
+        # server.
         change, first = "CHANGE_ANALYSIS_WAIT_MS", "ANALYSIS_WAIT_MS"
         given: dict[str, dict[str, list[str]]] = {}
         for path in sorted((self.GUI / "e2e").glob("*.ts")):
@@ -30106,6 +30099,15 @@ class TestTheJourneysAreRunAsThePageSays:
             "values.spec.ts": {
                 change: "poll toBeVisible toHaveCount toHaveText",
             },
+        }
+        # The spec files' own waits on the server (`analysed`), file by file and in their order,
+        # each by the time it hands on: that of the analysis it waits for.
+        waited = {
+            path.name: self.waited(path.read_text(encoding="utf-8"))
+            for path in sorted((self.GUI / "e2e").glob("*.spec.ts"))
+        }
+        assert {name: times for name, times in waited.items() if times} == {
+            "start.spec.ts": [first]
         }
 
     def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:

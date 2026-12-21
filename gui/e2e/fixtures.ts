@@ -222,8 +222,8 @@ const ADDRESS_WAIT_MS = 60_000;
 /** How long the first analysis may take to land once the address is printed (`analysed`), on the
  * same slow machine: the generated project's 20,000 declarations are written, served and analysed
  * in about a second and a quarter on the Linux development PC (measured). Whatever of a journey
- * lasts until the first analysis of a project it opens is over is given as long, within the
- * journey's own minute. */
+ * lasts until the first analysis of a project it opens is over is given as long, beside the
+ * journey's minute as a start is (`untilFirstAnalysed`). */
 export const ANALYSIS_WAIT_MS = 120_000;
 
 /** How long the analysis a change asks for may take to land (`changedAndAnalysed`,
@@ -281,32 +281,46 @@ async function start(
   }
 }
 
-/** The starts `besideTheJourney` has in flight, by the test that makes them, and when the first of
+/** The waits `besideTheJourney` has in flight, by the test that makes them, and when the first of
  * them began. */
-const inFlight = new WeakMap<TestInfo, { starts: number; begun: number }>();
+const inFlight = new WeakMap<TestInfo, { waits: number; begun: number }>();
 
-/** What `starting` answers, its time not taken from the journey's. The test is given `START_MS`
- * more for each start while that start runs; the starts in flight for it are counted, and as the
- * last of them ends the test is given what passed since the first of them began: the time they
- * took together, once, however many overlapped. So a start `copiedGui` makes in the midst of a
- * journey, too slow, ends in the words of the wait it outran, as a start a fixture makes does, and
- * leaves the journey the time it had before. Nothing is changed for a test with no timeout. */
-async function besideTheJourney<T>(testInfo: TestInfo, starting: () => Promise<T>): Promise<T> {
-  if (testInfo.timeout === 0) return starting();
+/** What `waiting` answers, its time not taken from the journey's. The test is given `more`
+ * milliseconds more while it runs; the waits in flight for it are counted, and as the last of them
+ * ends the test is given what passed since the first of them began: the time they took together,
+ * once, however many overlapped. So a start `copiedGui` makes in the midst of a journey, too slow,
+ * ends in the words of the wait it outran, as a start a fixture makes does, and so does a wait for
+ * the first analysis of a project the journey opens (`untilFirstAnalysed`); either leaves the
+ * journey the time it had before. Nothing is changed for a test with no timeout. */
+async function besideTheJourney<T>(
+  testInfo: TestInfo,
+  more: number,
+  waiting: () => Promise<T>,
+): Promise<T> {
+  if (testInfo.timeout === 0) return waiting();
   let flight = inFlight.get(testInfo);
-  if (flight === undefined || flight.starts === 0) {
-    flight = { starts: 0, begun: Date.now() };
+  if (flight === undefined || flight.waits === 0) {
+    flight = { waits: 0, begun: Date.now() };
     inFlight.set(testInfo, flight);
   }
-  flight.starts += 1;
-  testInfo.setTimeout(testInfo.timeout + START_MS);
+  flight.waits += 1;
+  testInfo.setTimeout(testInfo.timeout + more);
   try {
-    return await starting();
+    return await waiting();
   } finally {
-    flight.starts -= 1;
-    const together = flight.starts === 0 ? Date.now() - flight.begun : 0;
-    testInfo.setTimeout(testInfo.timeout - START_MS + together);
+    flight.waits -= 1;
+    const together = flight.waits === 0 ? Date.now() - flight.begun : 0;
+    testInfo.setTimeout(testInfo.timeout - more + together);
   }
+}
+
+/** What `waiting` answers: a wait of the journey's own that lasts until the first analysis of a
+ * project the journey opens is over, which no fixture waits for, given `ANALYSIS_WAIT_MS` beside
+ * the journey's minute as a start is (`besideTheJourney`). The wait is given `ANALYSIS_WAIT_MS`
+ * where it is made, so that a first analysis too slow ends the journey in the words of that wait,
+ * not in the journey's timeout. */
+export function untilFirstAnalysed<T>(waiting: () => Promise<T>): Promise<T> {
+  return besideTheJourney(base.info(), ANALYSIS_WAIT_MS, waiting);
 }
 
 /** `ddd gui` over `directory`, handed to `use` and stopped after it whatever it did. */
@@ -684,7 +698,7 @@ export const test = base.extend<{
         // A change still running when the test ended starts nothing: nothing would stop it.
         if (ended) throw new Error(`the test ended before ${directory} was served`);
         const named = options?.named ?? true;
-        const begun = besideTheJourney(testInfo, () =>
+        const begun = besideTheJourney(testInfo, START_MS, () =>
           start(directory, named ? [join(directory, example.project)] : []),
         );
         starts.push(begun);

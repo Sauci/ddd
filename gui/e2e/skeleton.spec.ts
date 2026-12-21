@@ -18,7 +18,14 @@ import {
   withUnitOfValueA,
   writeUnseen,
 } from "./demo";
-import { ANALYSIS_WAIT_MS, CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
+import {
+  ANALYSIS_WAIT_MS,
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  expect,
+  test,
+  untilFirstAnalysed,
+} from "./fixtures";
 
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
@@ -195,9 +202,11 @@ test("without a project the start page lists the ones found and opens the one ch
   await expect(page.getByRole("heading", { name: "Open a project" })).toBeVisible();
   await page.getByRole("button", { name: /DemoDevice/ }).click();
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
-    timeout: ANALYSIS_WAIT_MS,
-  });
+  await untilFirstAnalysed(() =>
+    expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+      timeout: ANALYSIS_WAIT_MS,
+    }),
+  );
 });
 
 /** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC, at

@@ -11,7 +11,13 @@ import {
   renameValueA,
   SENSOR_HUB,
 } from "./demo";
-import { ANALYSIS_WAIT_MS, CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
+import {
+  ANALYSIS_WAIT_MS,
+  CHANGE_ANALYSIS_WAIT_MS,
+  expect,
+  test,
+  untilFirstAnalysed,
+} from "./fixtures";
 
 test("a reader can ask whether this delivery replaces the last", async ({ page, gui }) => {
   // The baseline this journey asks against: a dump of the copy exactly as `ddd gui` is already
@@ -167,7 +173,7 @@ test("another project's Compare tab starts with nothing typed and nothing asked"
   await tab.click();
   const baseline = page.getByRole("textbox", { name: "Baseline" });
   const verdict = page.getByRole("status").filter({ hasText: "replace the baseline" });
-  await baseline.fill("baseline.json", { timeout: ANALYSIS_WAIT_MS });
+  await untilFirstAnalysed(() => baseline.fill("baseline.json", { timeout: ANALYSIS_WAIT_MS }));
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
 
@@ -176,7 +182,7 @@ test("another project's Compare tab starts with nothing typed and nothing asked"
   await page.getByRole("button", { name: /^SecondDevice/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("SecondDevice");
   await tab.click();
-  await expect(baseline).toHaveValue("", { timeout: ANALYSIS_WAIT_MS });
+  await untilFirstAnalysed(() => expect(baseline).toHaveValue("", { timeout: ANALYSIS_WAIT_MS }));
   await expect(verdict).toHaveCount(0);
 });
 

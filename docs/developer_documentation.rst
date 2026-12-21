@@ -1549,7 +1549,10 @@ of what the page draws, a poll of what the server answers, a wait for a request,
 event, a fetch in a route, an action whose control comes only with the analysis. Where a route
 fetches the long poll, which the server may hold 25 s, its fetch is given no limit (``timeout: 0``).
 Whatever lasts until the first analysis of a project the journey opens from the start page is over,
-which no fixture waits for, is given ``ANALYSIS_WAIT_MS``. Each is given its time within the
+which no fixture waits for, is given ``ANALYSIS_WAIT_MS`` beside the journey's minute, as a start is
+(``untilFirstAnalysed``, in ``gui/e2e/fixtures.ts``): while the wait runs, the journey is given that
+much more, and once it ends, only the time it took, so that what is left of the journey's minute is
+what was left before the wait. Whatever is given ``CHANGE_ANALYSIS_WAIT_MS`` has it within the
 journey's own minute.
 
 With ``CI`` set, which GitHub Actions does, both Playwright

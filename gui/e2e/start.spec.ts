@@ -17,6 +17,7 @@ import {
   changedAndAnalysed,
   expect,
   test,
+  untilFirstAnalysed,
 } from "./fixtures";
 
 // The start page's own states - no project found, a build record this DDD cannot read, the
@@ -615,9 +616,11 @@ test("a project opening holds every button of the list, until the start page goe
   // The session answered: the start page goes, and the project is drawn.
   await expect(page.getByRole("heading", { name: "DemoDevice", level: 1 })).toBeVisible();
   await expect(list).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
-    timeout: ANALYSIS_WAIT_MS,
-  });
+  await untilFirstAnalysed(() =>
+    expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+      timeout: ANALYSIS_WAIT_MS,
+    }),
+  );
 });
 
 test("the list held while a project opens is given back once the session names it, Projects pressed before that", async ({
@@ -851,9 +854,11 @@ test("a project opened is analysed before its tabs show anything, and the page s
   } finally {
     release();
   }
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
-    timeout: ANALYSIS_WAIT_MS,
-  });
+  await untilFirstAnalysed(() =>
+    expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+      timeout: ANALYSIS_WAIT_MS,
+    }),
+  );
   await expect(page.getByText("Analysing the project…", { exact: true })).toHaveCount(0);
 });
 
@@ -1188,9 +1193,11 @@ test("a project a second page opens is the one the first names over what it draw
   const heading = page.getByRole("heading", { level: 1 });
   const masthead = page.getByRole("banner");
   const canvas = page.getByRole("region", { name: "Modules" });
-  await expect(canvas.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
-    timeout: ANALYSIS_WAIT_MS,
-  });
+  await untilFirstAnalysed(() =>
+    expect(canvas.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+      timeout: ANALYSIS_WAIT_MS,
+    }),
+  );
   await expect(heading).toHaveText("DemoDevice");
 
   // The next ask of the session this page makes is held: it is the one made once the state this
@@ -1212,7 +1219,7 @@ test("a project a second page opens is the one the first names over what it draw
     const pump = canvas
       .locator(".react-flow__node")
       .filter({ has: page.getByRole("button", { name: "Pump", exact: true }) });
-    await expect(pump).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
+    await untilFirstAnalysed(() => expect(pump).toBeVisible({ timeout: ANALYSIS_WAIT_MS }));
     await expect(canvas.getByRole("button", { name: "Controller", exact: true })).toHaveCount(0);
     await expect(heading).toHaveText(SECOND_DESCRIPTION);
     await expect(
@@ -1265,9 +1272,11 @@ test("a project a second page opens is the one the first names, on a component's
   );
   await page.goto(started.address);
   await page.getByRole("button", { name: /^DemoDevice/ }).click();
-  await page
-    .getByRole("button", { name: "Controller", exact: true })
-    .click({ timeout: ANALYSIS_WAIT_MS });
+  await untilFirstAnalysed(() =>
+    page
+      .getByRole("button", { name: "Controller", exact: true })
+      .click({ timeout: ANALYSIS_WAIT_MS }),
+  );
   await expect(page.getByRole("heading", { name: "Controller", level: 1 })).toBeVisible();
 
   // The session asked again held, as in the journey above: until it answers, the first page has
@@ -1312,11 +1321,13 @@ test("a project a second page opens is the one the first names, on a component's
   await settled(page);
   await page.getByRole("banner").getByRole("button", { name: "SecondDevice", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("SecondDevice");
-  await expect(
-    page
-      .getByRole("region", { name: "Modules" })
-      .getByRole("button", { name: "Pump", exact: true }),
-  ).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
+  await untilFirstAnalysed(() =>
+    expect(
+      page
+        .getByRole("region", { name: "Modules" })
+        .getByRole("button", { name: "Pump", exact: true }),
+    ).toBeVisible({ timeout: ANALYSIS_WAIT_MS }),
+  );
 });
 
 test("a project a second page opens while the first page's ask of the session is on its way is asked for again, and the late answer changes nothing", async ({
@@ -1334,11 +1345,13 @@ test("a project a second page opens while the first page's ask of the session is
   await page.goto(started.address);
   await page.getByRole("button", { name: /^DemoDevice/ }).click();
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(
-    page
-      .getByRole("region", { name: "Modules" })
-      .getByRole("button", { name: "Controller", exact: true }),
-  ).toBeVisible({ timeout: ANALYSIS_WAIT_MS });
+  await untilFirstAnalysed(() =>
+    expect(
+      page
+        .getByRole("region", { name: "Modules" })
+        .getByRole("button", { name: "Controller", exact: true }),
+    ).toBeVisible({ timeout: ANALYSIS_WAIT_MS }),
+  );
 
   // The first page's next ask of the session is answered by the server at once, and the answer
   // kept from the page until released: an answer on its way while the server moves on. `held`

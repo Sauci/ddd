@@ -29807,7 +29807,6 @@ class TestTheJourneysAreRunAsThePageSays:
             "const ADDRESS_WAIT_MS = 60_000;",
             "const ANALYSIS_WAIT_MS = 120_000;",
             "const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;",
-            "testInfo.setTimeout(testInfo.timeout + START_MS);",
         ):
             assert held in self.FIXTURES, held
         # Where each is waited out: the one timer of the wait for the address, and the wait for
@@ -29836,7 +29835,7 @@ class TestTheJourneysAreRunAsThePageSays:
             assert "START_MS }" in body, name
         copied = re.search(r"\n  copiedGui: async (.*?)\n  \},\n", self.FIXTURES, re.S)
         assert copied is not None
-        assert "besideTheJourney(testInfo, " in copied.group(1)
+        assert "besideTheJourney(testInfo, START_MS, () =>" in copied.group(1)
         for held in ("timeout: 60_000,", "expect: { timeout: 10_000 },", "actionTimeout: 15_000,"):
             assert held in self.CONFIG, held
         assert (
@@ -29844,6 +29843,35 @@ class TestTheJourneysAreRunAsThePageSays:
             "(``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each "
             "start in a time of its own beside the journey's minute."
         ) in self.SAID
+
+    def test_a_wait_on_a_first_analysis_has_its_time_beside_the_journey(self) -> None:
+        # A wait beside the journey gives it that wait's time more while it runs; once the last of
+        # those in flight together ends, it takes that time back and gives the journey what they
+        # took, so that what was left of the journey's own time is left still.
+        beside = self.body("async function besideTheJourney<T>(")
+        assert "testInfo.setTimeout(testInfo.timeout + more);" in beside
+        assert "testInfo.setTimeout(testInfo.timeout - more + together);" in beside
+        # A wait on the first analysis of a project the journey opens has ANALYSIS_WAIT_MS beside
+        # the journey, and every site of a spec file given that time is within such a wait.
+        until = self.body("export function untilFirstAnalysed<T>(")
+        assert "return besideTheJourney(base.info(), ANALYSIS_WAIT_MS, waiting);" in until
+        outside: list[str] = []
+        sites = 0
+        for path in sorted((self.GUI / "e2e").glob("*.spec.ts")):
+            text = path.read_text(encoding="utf-8")
+            imported = re.search(r'\nimport \{[^}]*\} from "\./fixtures";', text)
+            waits = [
+                (call.end(), call.end() + len(self.handed(text, call.end() - 1)))
+                for call in re.finditer(r"\buntilFirstAnalysed\(", text)
+            ]
+            for site in re.finditer(r"\bANALYSIS_WAIT_MS\b", text):
+                if imported is not None and imported.start() < site.start() < imported.end():
+                    continue
+                sites += 1
+                if not any(begun <= site.start() < ended for begun, ended in waits):
+                    outside.append(f"{path.name}:{text.count(chr(10), 0, site.start()) + 1}")
+        assert sites > 0
+        assert outside == []
 
     def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
         minutes = {
@@ -29891,8 +29919,12 @@ class TestTheJourneysAreRunAsThePageSays:
             "whose control comes only with the analysis. Where a route fetches the long poll, "
             "which the server may hold 25 s, its fetch is given no limit (``timeout: 0``). "
             "Whatever lasts until the first analysis of a project the journey opens from the "
-            "start page is over, which no fixture waits for, is given ``ANALYSIS_WAIT_MS``. Each "
-            "is given its time within the journey's own minute."
+            "start page is over, which no fixture waits for, is given ``ANALYSIS_WAIT_MS`` beside "
+            "the journey's minute, as a start is (``untilFirstAnalysed``, in "
+            "``gui/e2e/fixtures.ts``): while the wait runs, the journey is given that much more, "
+            "and once it ends, only the time it took, so that what is left of the journey's minute "
+            "is what was left before the wait. Whatever is given ``CHANGE_ANALYSIS_WAIT_MS`` has "
+            "it within the journey's own minute."
         ) in self.SAID
         # The server's hold of the long poll, and the fetches of routes given no limit, whatever
         # else they are handed: each made by a route of the long poll's own path, and every fetch

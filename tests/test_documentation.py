@@ -29882,26 +29882,48 @@ class TestTheJourneysAreRunAsThePageSays:
             "set, Playwright Test sets the default time of a navigation to 0, which is no limit. "
             "An assertion or a poll fails within 10 s, unless the journey gives it a time of its "
             "own. Whatever of these lasts until the server has analysed a change, which a slow "
-            "machine may take long over, is given "
-            "``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever its kind: an assertion or a poll of "
-            "what the page draws, a poll of what the server answers, a wait for a request, a "
-            "response or an event, a fetch in a route, an action whose control comes only with the "
-            "analysis. A fetch of the long poll, which the server may hold 25 s, is given no limit "
-            "(``timeout: 0``). Whatever lasts until the first analysis of a project the journey "
-            "opens from the start page is over, which no fixture waits for, is given "
-            "``ANALYSIS_WAIT_MS``. Each is given its time within the journey's own minute."
+            "machine may take long over, is given ``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever "
+            "its kind: an assertion or a poll of what the page draws, a poll of what the server "
+            "answers, a wait for a request, a response or an event, a fetch in a route, an action "
+            "whose control comes only with the analysis. Where a route fetches the long poll, "
+            "which the server may hold 25 s, its fetch is given no limit (``timeout: 0``). "
+            "Whatever lasts until the first analysis of a project the journey opens from the "
+            "start page is over, which no fixture waits for, is given ``ANALYSIS_WAIT_MS``. Each "
+            "is given its time within the journey's own minute."
         ) in self.SAID
-        # The server's hold of the long poll, and the fetches given no limit: each made by a route
-        # of the long poll's own path.
+        # The server's hold of the long poll, and the fetches of routes given no limit, whatever
+        # else they are handed: each made by a route of the long poll's own path, and every fetch
+        # of a route of that path one of them. A route's path is the last its file compares a
+        # pathname with before the fetch.
         api = (ROOT / "src" / "ddd" / "gui" / "api.py").read_text(encoding="utf-8")
         assert "\nWAIT_SECONDS: Final = 25.0\n" in api
-        unlimited: dict[str, list[str]] = {}
+        fetched: list[tuple[str, str | None, bool]] = []
         for path in sorted((self.GUI / "e2e").glob("*.ts")):
             text = path.read_text(encoding="utf-8")
-            for fetch in re.finditer(r"\broute\.fetch\(\{ timeout: 0 \}\)", text):
+            for fetch in re.finditer(r"\broute\.fetch\(", text):
                 routed = re.findall(r"url\.pathname === (\"[^\"]+\")", text[: fetch.start()])
-                unlimited.setdefault(path.name, []).append(routed[-1])
-        assert unlimited == {"start.spec.ts": ['"/api/state"', '"/api/state"']}
+                handed = self.handed(text, fetch.end() - 1)
+                unlimited = re.search(r"\btimeout:\s*0(?![\w.])", handed) is not None
+                fetched.append((path.name, routed[-1] if routed else None, unlimited))
+        assert [(name, routed) for name, routed, unlimited in fetched if unlimited] == [
+            ("start.spec.ts", '"/api/state"'),
+            ("start.spec.ts", '"/api/state"'),
+        ]
+        assert all(unlimited for _, routed, unlimited in fetched if routed == '"/api/state"')
+
+    @staticmethod
+    def handed(text: str, at: int) -> str:
+        """What the call whose opening parenthesis stands at ``at`` of ``text`` is handed: all that
+        stands between that parenthesis and the one closing it."""
+        depth = 0
+        for index in range(at, len(text)):
+            if text[index] == "(":
+                depth += 1
+            elif text[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    return text[at + 1 : index]
+        raise AssertionError(f"nothing closes the call at {text[at : at + 40]!r}")
 
     @staticmethod
     def called(text: str, at: int) -> str:

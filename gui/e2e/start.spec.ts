@@ -13,6 +13,7 @@ import {
 } from "./demo";
 import {
   ANALYSIS_WAIT_MS,
+  analysed,
   CHANGE_ANALYSIS_WAIT_MS,
   changedAndAnalysed,
   expect,
@@ -491,15 +492,29 @@ test("an ask of the session unanswered while ddd gui is said to have stopped rai
   const alerts = page.getByRole("alert");
   await expect(alerts).toHaveText(STOPPED);
   // Then the session's asks dropped too, and one made: another project opened from the start page,
-  // whose open goes through, asks the session again (`onOpened`).
+  // whose open goes through, asks the session again (`onOpened`). The page is handed the open's
+  // answer once the server's first analysis of that project has landed: handed it before, the page
+  // would draw the project and ask for a graph the server refuses as not analysed yet, a refusal
+  // no stopped server gives, said in a banner beside the stopped one.
   const sessionDropped = await failing(page, "/api/session", "network");
+  const letThrough = await held(page, "/api/open", {
+    onAnswer: async () => {
+      await untilFirstAnalysed(() =>
+        analysed(gui.address, "Logging's first analysis", ANALYSIS_WAIT_MS),
+      );
+    },
+  });
+  letThrough();
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page
     .getByRole("main")
     .getByRole("button", { name: /^Logging/ })
     .click();
   // Three of its asks gone unanswered, each sent twice: the second would have been said by now.
-  await expect.poll(sessionDropped).toBeGreaterThanOrEqual(6);
+  // The first is sent once the open is answered, after the analysis, whose time the poll is given.
+  await untilFirstAnalysed(() =>
+    expect.poll(sessionDropped, { timeout: ANALYSIS_WAIT_MS }).toBeGreaterThanOrEqual(6),
+  );
   // The stopped banner says it all: no second one says that ddd gui is not answering.
   await expect(page.getByText("ddd gui is not answering", { exact: true })).toHaveCount(0);
   await expect(alerts).toHaveText(STOPPED);

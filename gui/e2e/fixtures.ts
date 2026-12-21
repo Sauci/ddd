@@ -398,7 +398,7 @@ function gaveUp(address: string, undone: string, last: Followed | null, within: 
  * journey, saying that `awaited` had not finished. Asked of the state the page itself follows,
  * signed in with the address's own token, and never of anything a journey reads.
  */
-async function analysed(
+export async function analysed(
   address: string,
   awaited: string,
   within: number,

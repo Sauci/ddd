@@ -29872,6 +29872,15 @@ class TestTheJourneysAreRunAsThePageSays:
                     outside.append(f"{path.name}:{text.count(chr(10), 0, site.start()) + 1}")
         assert sites > 0
         assert outside == []
+        # A spec file's own wait on the server, for the first analysis of the project its journey
+        # opens, is given that time too.
+        waited = {
+            path.name: self.waited(path.read_text(encoding="utf-8"))
+            for path in sorted((self.GUI / "e2e").glob("*.spec.ts"))
+        }
+        assert {name: times for name, times in waited.items() if times} == {
+            "start.spec.ts": ["ANALYSIS_WAIT_MS"]
+        }
 
     def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
         minutes = {
@@ -29893,7 +29902,7 @@ class TestTheJourneysAreRunAsThePageSays:
         served = self.body("function served(child: ChildProcess): Promise<string> {")
         assert "`its stdout gave ${JSON.stringify(seen.stdout)}, ` +" in served
         assert "`its stderr ${JSON.stringify(seen.stderr)}`," in served
-        analysed = self.body("async function analysed(")
+        analysed = self.body("export async function analysed(")
         assert "throw gaveUp(address, `finished ${awaited}`, last, within);" in analysed
         gave = self.body("function gaveUp(")
         assert '? "it answered no state"' in gave
@@ -30075,7 +30084,8 @@ class TestTheJourneysAreRunAsThePageSays:
                     "toHaveCount toBeVisible"
                 ),
                 first: (
-                    "toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible toBeVisible"
+                    "poll toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible "
+                    "toBeVisible"
                 ),
             },
             "types.spec.ts": {

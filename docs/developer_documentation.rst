@@ -1551,9 +1551,10 @@ fetches the long poll, which the server may hold 25 s, its fetch is given no lim
 Whatever lasts until the first analysis of a project the journey opens from the start page is over,
 which no fixture waits for, is given ``ANALYSIS_WAIT_MS`` beside the journey's minute, as a start is
 (``untilFirstAnalysed``, in ``gui/e2e/fixtures.ts``): while the wait runs, the journey is given that
-much more, and once it ends, only the time it took, so that what is left of the journey's minute is
-what was left before the wait. Whatever is given ``CHANGE_ANALYSIS_WAIT_MS`` has it within the
-journey's own minute.
+much more and 20 s besides, so that a wait begun in the last moments of the journey's minute still
+fails in its own words; once it ends, the journey is given only the time it took, so that what is
+left of the journey's minute is what was left before the wait. Whatever is given
+``CHANGE_ANALYSIS_WAIT_MS`` has it within the journey's own minute.
 
 With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html

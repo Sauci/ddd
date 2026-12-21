@@ -223,7 +223,7 @@ const ADDRESS_WAIT_MS = 60_000;
  * same slow machine: the generated project's 20,000 declarations are written, served and analysed
  * in about a second and a quarter on the Linux development PC (measured). Whatever of a journey
  * lasts until the first analysis of a project it opens is over is given as long, beside the
- * journey's minute as a start is (`untilFirstAnalysed`). */
+ * journey's minute as a start is (`untilFirstAnalysed`, `FIRST_ANALYSIS_MS`). */
 export const ANALYSIS_WAIT_MS = 120_000;
 
 /** How long the analysis a change asks for may take to land (`changedAndAnalysed`,
@@ -237,6 +237,14 @@ export const CHANGE_ANALYSIS_WAIT_MS = 30_000;
  * makes as much beside the journey's, so that a start too slow ends in the words of the wait it
  * outran rather than in the journey's timeout. */
 const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;
+
+/** How long a wait for the first analysis of a project the journey opens is given beside the
+ * journey's minute (`untilFirstAnalysed`): the time of that analysis, which the wait itself is
+ * given, and the 20 s a start has beyond its waits, so that a wait begun in the last moments of
+ * the journey's minute still ends in its own words, at its own time, before the journey's. The
+ * wait ends within milliseconds of its time, so any margin would do; the 20 s cost nothing, since
+ * the journey keeps only what the wait took once it ends. */
+const FIRST_ANALYSIS_MS = ANALYSIS_WAIT_MS + 20_000;
 
 /** `ddd gui` over `directory`, already prepared, naming `project` on the command line or opening
  * on the start page where it is empty; stopped by the `Gui`'s own `stop`. The shared head of
@@ -325,12 +333,13 @@ export async function besideTheJourney<T>(
 }
 
 /** What `waiting` answers: a wait of the journey's own that lasts until the first analysis of a
- * project the journey opens is over, which no fixture waits for, given `ANALYSIS_WAIT_MS` beside
- * the journey's minute as a start is (`besideTheJourney`). The wait is given `ANALYSIS_WAIT_MS`
- * where it is made, so that a first analysis too slow ends the journey in the words of that wait,
- * not in the journey's timeout. */
+ * project the journey opens is over, which no fixture waits for, given `FIRST_ANALYSIS_MS` beside
+ * the journey's minute as a start is given its time (`besideTheJourney`). The wait is given
+ * `ANALYSIS_WAIT_MS` where it is made, 20 s less, so that a first analysis too slow fails the
+ * journey with that wait's own error rather than the journey's timeout, however late in the
+ * journey's minute the wait began. */
 export function untilFirstAnalysed<T>(waiting: () => Promise<T>): Promise<T> {
-  return besideTheJourney(base.info(), ANALYSIS_WAIT_MS, waiting);
+  return besideTheJourney(base.info(), FIRST_ANALYSIS_MS, waiting);
 }
 
 /** `ddd gui` over `directory`, handed to `use` and stopped after it whatever it did. */

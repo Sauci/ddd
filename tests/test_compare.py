@@ -1105,6 +1105,24 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
             messages(bag)
         )
 
+    def test_a_nested_structure_that_grew_at_the_end_of_a_single_structure_is_a_changed_interface(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A nested structure is laid out whole, so a member it gained is a change of the
+        layout of the structure that holds it, though nothing follows it there; one gained by
+        the structure itself, at its end, is its addition alone."""
+        holder = rec_t(value_member("head"), value_member("inner", typename="In_t"))
+        old = self.delivery(tree, "old", IN_V, holder)
+        new = self.delivery(tree, "new", struct_type("In_t", *members_named("v", "w")), holder)
+        bag = verdict(old, new)
+        assert checks(bag) == ["changed-interface", "added-object"], messages(bag)
+        assert (
+            "'Rec' is not the same object any more (members of Rec_t.inner: v, w != v), read by B"
+        ) in messages(bag)
+        for code, report in self.verdicts(tree, capsys):
+            assert code == EXIT_FINDINGS, report
+            assert "cannot replace" in report
+
     def test_a_structure_no_variable_declares_has_no_layout_to_compare(self, tree: Path) -> None:
         """Reordered or removed, it moved nothing anybody reads."""
         rec = rec_t(*members_named("a"))
@@ -1139,6 +1157,22 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
         bag = verdict(old, new)
         assert checks(bag) == ["changed-interface", "added-constant"], messages(bag)
         assert "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])" in messages(bag)
+
+    def test_a_nested_array_respelled_is_told_against_a_baseline_archived_as_a_dump(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What ``ddd dump`` writes keeps each dimension's spelling and the constants, so the
+        comparison of a nested array respelled at its size reads the same against the file."""
+        cell = value_member("cell", typename="In_t", dimensions=[4])
+        spelled = value_member("cell", typename="In_t", dimensions=["N_CELLS"])
+        self.delivery(tree, "old", IN_V, rec_t(cell, value_member("tail")))
+        self.delivery(
+            tree, "new", IN_V, rec_t(spelled, value_member("tail")), constants={"N_CELLS": 4}
+        )
+        code, report = self.against_a_dump(tree, capsys, "--strict")
+        assert code == EXIT_FINDINGS, report
+        assert "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])" in report
+        assert "cannot replace" in report
 
     @pytest.mark.parametrize(("recorded", "told"), [(3, False), (4, True), (10, True)])
     def test_a_baseline_records_how_a_nested_dimension_is_spelled_from_format_4(
@@ -2183,6 +2217,29 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
         old = one_component(tree, "old", declare("local", "F", "float32", init=-0.0))
         new = one_component(tree, "new", declare("local", "F", "float32", init=-0.0))
         assert checks(verdict(old, new)) == []
+
+    @pytest.mark.parametrize(
+        ("candidate", "held", "spelled"),
+        [(-0.0, True, ""), (0.0, False, "'F': init: 0.0 != -0.0")],
+        ids=["the same negative zero", "a zero without its sign"],
+    )
+    def test_a_negative_zero_archived_in_a_dump_is_what_the_next_delivery_is_held_to(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        candidate: float,
+        held: bool,
+        spelled: str,
+    ) -> None:
+        old = one_component(tree, "old", declare("local", "F", "float32", init=-0.0))
+        new = one_component(tree, "new", declare("local", "F", "float32", init=candidate))
+        assert (checks(verdict(old, new)) == []) is held, messages(verdict(old, new))
+        for code, report in self.rulings(tree, capsys):
+            assert (code == EXIT_OK) is held, report
+            assert ("cannot replace" not in report) is held, report
+            assert spelled in report
+        archived = json.loads((tree / "old.json").read_text(encoding="utf-8"))
+        assert str(archived).count("-0.0") >= 1
 
     def test_an_integers_minus_zero_is_zero(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from conftest import component, declare, project, write_tree
+from conftest import build_record, component, declare, project, write_tree
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, main
 from ddd.compare import renames
 from ddd.deliveries import (
@@ -99,7 +99,7 @@ def _candidate(tmp_path: Path, change: dict[str, object]) -> Api:
     return Api(session, root / "p.ddd.json", wait_seconds=0.05)
 
 
-def _the_three(tmp_path: Path, baseline: Path, api: Api) -> tuple[int, int, Reply]:
+def _the_three(baseline: Path, api: Api) -> tuple[int, int, Reply]:
     """What ``ddd compare``, ``ddd check --baseline`` and ``GET /api/compare`` say of one pair."""
     candidate = api.session.root / "p.ddd.json"
     return (
@@ -112,11 +112,11 @@ def _the_three(tmp_path: Path, baseline: Path, api: Api) -> tuple[int, int, Repl
 class TestTheCandidatesOwnErrors:
     @pytest.mark.parametrize("case", sorted(OWN_ERRORS))
     def test_a_candidate_with_an_error_of_its_own_cannot_replace_on_any_of_the_three(
-        self, tmp_path: Path, case: str, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, case: str
     ) -> None:
         baseline = _baseline(tmp_path)
         api = _candidate(tmp_path, OWN_ERRORS[case])
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert compared == EXIT_FINDINGS
         assert checked == EXIT_FINDINGS
         assert reply.status == 200
@@ -157,8 +157,6 @@ class TestTheCandidatesOwnErrors:
         of the build that does not, which is what the state counts, and ``ddd check --baseline``
         under that build's own ``-W`` exits 1. The tab answered ``true`` from the first build's
         policy alone."""
-        from conftest import build_record
-
         baseline = _baseline(tmp_path)
         root = tmp_path / "new"
         write_tree(root, {**CLEAN, **OWN_ERRORS["a reader that disagrees with its producer"]})
@@ -200,7 +198,7 @@ class TestOneVerdictOnOnePair:
     def test_the_three_callers_agree(self, tmp_path: Path, change: dict[str, object]) -> None:
         baseline = _baseline(tmp_path)
         api = _candidate(tmp_path, change)
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert reply.status == 200
         assert compared == checked
         assert (compared == EXIT_OK) is reply.body["verdict"]
@@ -359,7 +357,7 @@ class TestACompareHookIsHandedWhatTheCandidateStates:
             extensions={"set": {"a": 5}},
         )
         api = _candidate(tmp_path, {"p.ddd.json": stated})
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert (compared, checked) == (EXIT_OK, EXIT_OK)
         assert capsys.readouterr().err.count("compare was handed S(a=10)") == 2
         assert reply.status == 200
@@ -379,7 +377,7 @@ class TestACompareHookIsHandedWhatTheCandidateStates:
         write_plugin(tmp_path / "new" / "tools", "set_plugin.py", plugin)
         named = project("P", "a.ddd.json", "b.ddd.json", plugins=["tools/set_plugin.py"])
         api = _candidate(tmp_path, {"p.ddd.json": named})
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert (compared, checked) == (EXIT_OK, EXIT_OK)
         said = re.findall(r"(check|compare) was handed (S\(a=\d+\))", capsys.readouterr().err)
         assert [hook for hook, _ in said] == ["check", "compare", "check", "compare"]
@@ -597,7 +595,7 @@ class TestTwoVersionsOfAComponentWithInputs:
         assert "d2.json can replace d1.json" in report
 
     def test_check_baseline_standalone_is_the_command_that_judges_the_two_files(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path
     ) -> None:
         one, two = _versions(tmp_path)
         assert main(["check", str(two), "--baseline", str(one), "--standalone"]) == EXIT_OK

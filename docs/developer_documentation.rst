@@ -430,13 +430,23 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_layers.py`` holds every import rule of the layered modules - that the loader, the
-analysis, the ir and the diagnostics import no backend, that nothing under ``backends/`` imports
-the loader or the analysis, that the two backends import neither the other, that ``plugins.py``
-imports no loader, analysis or backend at runtime, that ``elf.py`` imports no ``ddd`` module,
-that ``addresses.py`` and everything under ``toolbox/`` import no backend and not ``ddd.cli`` -
-as rows of the table above. ``tests/test_backends.py`` holds the rules that are not about
-imports:
+``tests/test_layers.py`` holds every import rule of the layered modules, as rows of the table
+above:
+
+* ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
+* nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
+* the c backend does not import the a2l backend, and the a2l backend does not import the
+  c one,
+* ``plugins.py`` imports no loader, analysis or backend at runtime, so a plugin sees exactly
+  what a backend sees, and the ``Backend`` protocol it names is only imported there under
+  ``TYPE_CHECKING``,
+* ``elf.py`` imports no ``ddd`` module at all, so that ``addresses.py`` reads images with it
+  without the toolbox,
+* ``addresses.py`` imports no backend and not ``ddd.cli``: reading a build's addresses is
+  core, and the range an ``ECU_ADDRESS`` holds is the a2l backend's to weigh, and
+* nothing under ``toolbox/`` imports a backend or ``ddd.cli``.
+
+``tests/test_backends.py`` holds the rules that are not about imports:
 
 * both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
   is spelled by both of them, so a new datatype cannot be added to the contract while one

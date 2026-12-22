@@ -827,6 +827,26 @@ class TestOpening:
         ] == [("p.ddd.json", check, None)]
         assert {f.path.name: f.loaded for f in revision.files}["p.ddd.json"] is loaded
 
+    def test_a_schema_warning_that_names_no_place_leaves_the_description_loaded(
+        self, tmp_path: Path
+    ) -> None:
+        """Only an error says a file did not load: a plugin that files ``schema`` as a warning
+        with no place puts it on the project description, which stays loaded."""
+        plugin = (
+            "from ddd.diagnostics import Severity\n"
+            "from ddd.plugins import CheckContext, Plugin\n\n\n"
+            "def check(context: CheckContext) -> None:\n"
+            '    context.bag.add("schema", "refused", severity=Severity.WARNING)\n\n\n'
+            'PLUGIN = Plugin(name="plug", checks=(), check=check)\n'
+        )
+        write_tree(tmp_path, {"p.ddd.json": project("P", plugins=["plug.py"]), "plug.py": plugin})
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert [
+            (f.file.name, f.diagnostic.check, f.diagnostic.severity, f.diagnostic.location)
+            for f in revision.findings
+        ] == [("p.ddd.json", "schema", Severity.WARNING, None)]
+        assert {f.path.name: f.loaded for f in revision.files}["p.ddd.json"] is True
+
     def test_a_file_that_cannot_be_read_is_described_as_empty(self, tmp_path: Path) -> None:
         described = module._described(tmp_path / "gone.ddd.json", [], None)
         assert (described.kind, described.fingerprint) == ("unknown", fingerprint(b""))

@@ -20,56 +20,65 @@ import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fix
 /** The contrast the page's graphics keep with their ground (WCAG 1.4.11's 3:1). */
 const GRAPHIC = 3;
 
-/** The contrast ratio of two `rgb()` strings read off computed styles, WCAG's own formula. */
+/** The contrast ratio of two `rgb()` or `rgba()` strings read off computed styles, WCAG's own
+ * formula. A foreground with an alpha is laid over the ground first, as it is painted: a ring at a
+ * tenth of its colour is measured as the pale mark it is. */
 function contrast(foreground: string, ground: string): number {
-  const luminance = (colour: string) => {
-    const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const numbers = (colour: string) => (colour.match(/[\d.]+/g) ?? []).map(Number);
+  const [gr = 0, gg = 0, gb = 0] = numbers(ground);
+  const [fr = 0, fg = 0, fb = 0, alpha = 1] = numbers(foreground);
+  const over = (top: number, below: number) => alpha * top + (1 - alpha) * below;
+  const luminance = (rgb: number[]) => {
     const linear = (channel: number) => {
       const value = channel / 255;
       return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     };
-    return 0.2126 * linear(r ?? 0) + 0.7152 * linear(g ?? 0) + 0.0722 * linear(b ?? 0);
+    const [r = 0, g = 0, b = 0] = rgb;
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
   };
-  const [light, dark] = [luminance(foreground), luminance(ground)].sort((a, b) => b - a);
+  const [light, dark] = [
+    luminance([over(fr, gr), over(fg, gg), over(fb, gb)]),
+    luminance([gr, gg, gb]),
+  ].sort((a, b) => b - a);
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
 /** What every element a selector matches draws its stroke and its outline in, and what is behind
- * it (the first opaque background up its ancestors), read from computed styles. Where `around` is
- * set, what is behind the outline of an element that paints its own background, which the outline
- * stands clear of: the ground starts at the element's parent. */
-function drawnBy(page: Page, selector: string, around = false) {
-  return page.locator(selector).evaluateAll(
-    (nodes, around) =>
-      nodes.map((node) => {
-        let ground = "rgb(255, 255, 255)";
-        for (
-          let at: Element | null = around ? node.parentElement : node;
-          at !== null;
-          at = at.parentElement
-        ) {
-          const colour = getComputedStyle(at).backgroundColor;
-          if (!/, 0\)$/.test(colour) && colour !== "transparent") {
-            ground = colour;
-            break;
-          }
+ * it (the first opaque background up its ancestors), read from computed styles. An outline lies
+ * outside its element where its offset is 0 or more, and what is behind it is then what is around
+ * the element, which may paint a background of its own: the ground starts at the element's parent.
+ * Below 0 it lies over the element, and the ground starts at the element. */
+function drawnBy(page: Page, selector: string) {
+  return page.locator(selector).evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const style = getComputedStyle(node);
+      const outside = Number.parseFloat(style.outlineOffset) >= 0;
+      let ground = "rgb(255, 255, 255)";
+      for (
+        let at: Element | null = outside ? node.parentElement : node;
+        at !== null;
+        at = at.parentElement
+      ) {
+        const colour = getComputedStyle(at).backgroundColor;
+        if (!/, 0\)$/.test(colour) && colour !== "transparent") {
+          ground = colour;
+          break;
         }
-        const style = getComputedStyle(node);
-        return {
-          stroke: style.stroke,
-          outlineStyle: style.outlineStyle,
-          outlineWidth: Number.parseFloat(style.outlineWidth),
-          outlineColour: style.outlineColor,
-          ground,
-        };
-      }),
-    around,
+      }
+      return {
+        stroke: style.stroke,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: Number.parseFloat(style.outlineWidth),
+        outlineColour: style.outlineColor,
+        ground,
+      };
+    }),
   );
 }
 
 /** The one ring a selector matches, outline style, width and colour with its ground. */
-async function ringOf(page: Page, selector: string, around = false) {
-  const [ring, ...others] = await drawnBy(page, selector, around);
+async function ringOf(page: Page, selector: string) {
+  const [ring, ...others] = await drawnBy(page, selector);
   expect(others).toHaveLength(0);
   if (ring === undefined) throw new Error(`${selector} matches nothing`);
   return ring;
@@ -396,9 +405,10 @@ for (const forced of [false, true]) {
     await open.focus();
     await expect(open).toBeFocused();
     // The link's ring is held to what the button's is above: drawn, 2px wide or more, and at 3:1
-    // from its ground, which is what is around the link, the link being painted in the ring's own
-    // colour. Nothing around the link may cut it either, as in the two steps above.
-    const ring = await ringOf(page, ".button:focus-visible", true);
+    // from its ground, which is what is around the link, the ring standing outside it and the link
+    // being painted in the ring's own colour. Nothing around the link may cut it either, as in the
+    // two steps above.
+    const ring = await ringOf(page, ".button:focus-visible");
     expect(ring.outlineStyle).not.toBe("none");
     expect(ring.outlineWidth).toBeGreaterThanOrEqual(2);
     expect(contrast(ring.outlineColour, ring.ground)).toBeGreaterThanOrEqual(GRAPHIC);

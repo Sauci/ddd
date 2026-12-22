@@ -1,5 +1,7 @@
 # Sections in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` has a Shared files tab, and it holds one of the three vocabularies it was built for. A
 project that declares `.calib` - read-only flash a calibration tool writes through an emulation
 overlay, four byte aligned - has no page for it, so `duplicate-section` and `unknown-section` are

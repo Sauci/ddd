@@ -1,5 +1,7 @@
 # Rasters in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui`'s Shared files tab holds two of the three vocabularies it was built for. A project that
 declares `10ms` — a DAQ event the target offers, claimed by event channel 3, sampled every ten
 milliseconds — has no page for it, so `unknown-raster`, `duplicate-raster` and `duplicate-event` are

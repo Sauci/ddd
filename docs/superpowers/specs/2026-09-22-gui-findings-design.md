@@ -1,5 +1,7 @@
 # Findings you can act on
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` tells a reader what is wrong with their project and leaves them to work out where to go.
 A component's page lists the findings filed on its file, the variable panel lists the ones filed on
 its declarations, and the project's Table tab counts them per file. All of it is text. A reader who

@@ -1,5 +1,7 @@
 # The project's units in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 A page of every unit a project states, where each is stated, and the vocabulary beside them.
 From it a unit is renamed everywhere at once, two spellings of one unit are merged, the vocabulary
 is described, added to and pruned, and a project without one adopts the units it already uses.

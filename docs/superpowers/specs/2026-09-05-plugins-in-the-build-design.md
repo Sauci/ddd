@@ -1,7 +1,7 @@
 # Plugins in the build
 
 - **Date:** 2026-09-05
-- **Status:** implemented and released in 0.9.0
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Touches:** the cli (`generate`, `sources`), the loader, the CMake module, the
   specification and the pages that describe them
 

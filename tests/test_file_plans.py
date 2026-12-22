@@ -2563,13 +2563,13 @@ REFUSED_NAMES: Final = [None, "2Motor", "int", "Pump__x", "Pump", "pump", "Signa
 """One name for each refusal of :func:`_component_name`, in the order it asks them."""
 
 
-class TestTheReferencePageSaysEveryRefusalOfANewComponentsName:
-    """``docs/command_line_interface.rst`` lists the server's refusals of a new component's name
-    in the server's own words: one for each ``raise`` of :func:`_component_name`, so that a new
-    refusal left off the page is noticed."""
+class TestTheGuideSaysEveryRefusalOfANewComponentsName:
+    """``docs/gui.rst`` lists the server's refusals of a new component's name in the server's own
+    words: one for each ``raise`` of :func:`_component_name`, so that a new refusal left off the
+    page is noticed."""
 
     PAGE = " ".join(
-        (Path(__file__).resolve().parents[1] / "docs" / "command_line_interface.rst")
+        (Path(__file__).resolve().parents[1] / "docs" / "gui.rst")
         .read_text(encoding="utf-8")
         .split()
     )

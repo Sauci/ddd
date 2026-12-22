@@ -75,7 +75,7 @@
             }
           ],
           "default": null,
-          "description": "Where the project's curves, maps and axes store their point counts: ``\"leading\"``\nahead of the data, or ``\"none\"``. Unstated, it is ``\"none\"``.\n\nThe default a component's own ``point_counts`` overrides. It belongs to the firmware's\ninterpolation library, which is why it is stated here and not on each object; one project\nfile of a tree states it, and a second one stating another value is refused."
+          "description": "Where the project's curves, maps and axes store their point counts: ``\"leading\"``\nahead of the data, or ``\"none\"``. Unstated, it is ``\"none\"``.\n\nThe default a component's own ``point_counts`` overrides. It belongs to the firmware's\ninterpolation library, which is why it is stated here and not on each object; the root\nproject of a run states it, and a project another includes stating it is refused, even with\nthe root's own value."
         }
       },
       "required": [

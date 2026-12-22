@@ -1,6 +1,8 @@
 """How the datatypes of the dictionary are spelled in ASAM MCD-2 MC.
 
-The counterpart of :mod:`ddd.backends.c.types`: the core does not know these names either.
+The counterpart of :mod:`ddd.backends.c.types`: the core does not know which of these words stands
+for which datatype. It lists the words alone, as ones a name may not be
+(:mod:`ddd.models.a2l_keywords`).
 """
 
 from __future__ import annotations

@@ -7,10 +7,10 @@ would produce code that compiles and links and is nevertheless wrong; ``--force`
 that refusal where the checks ran - a file that cannot be read or does not fit its format
 leaves no dictionary to hand over - for the case where somebody needs to look at the output
 of a project that is still being assembled. What comes out is c code - the definition of every
-global variable and the declarations each component is allowed to see - and the a2l description that
-measurement and calibration tools read. The two backends never see each other: the c backend does
-not know that a2l exists, the a2l backend does not know what a ``uint16_t`` is called, and both
-consume the same :doc:`data dictionary </data_dictionary>`.
+global variable and the declarations each component is allowed to see - and the a2l description
+that measurement and calibration tools read, the subject of a page of its own, :doc:`a2l`.
+Neither of the two backends imports the other, and both consume the same :doc:`data dictionary
+</data_dictionary>`.
 
 The two artefacts are not produced the same way, and that asymmetry is deliberate. How many c
 files there are, what they are called, which comment marker documents a variable and which
@@ -97,15 +97,16 @@ Five templates live there, and four of them produce a file:
    * - ``ddd_globals.c.jinja2``
      - ``ddd_globals.c``, the single definition of every global variable of the project.
        Compile and link it exactly once; from that point on DDD owns the storage of every
-       declared object and a duplicate definition elsewhere fails at link time. A project
+       declared object and a duplicate definition elsewhere fails at link time where every
+       unit is compiled with ``-fno-common`` (:ref:`one-component-owns-each-variable`). A project
        that declares no object at all - an image whose components are not registered yet -
        gets a file carrying one typedef and no storage, because ISO C forbids a translation
-       unit with nothing in it and the warning set below treats that as an error.
+       unit with nothing in it, which ``-Wpedantic`` with ``-Werror`` makes an error.
    * - ``{component}.h.jinja2``
      - One header per component - ``Controller.h``, ``SensorHub.h``, ``UserInterface.h`` and
        ``EventLogger.h`` for the demo - carrying the objects that component declared and
-       nothing else. This is the file a component includes, and it is where the access rules
-       are enforced.
+       nothing else. This is the file a component includes, and it is how the scopes reach
+       its code.
 
 No option renames any of this, and none is needed: a project that wants ``device_globals.c``
 renames ``ddd_globals.c.jinja2``, and the ``#include`` line and the include guard that mention
@@ -129,9 +130,10 @@ header otherwise can relax it with ``-W``, which relaxes every other pair of
    ``ddd generate`` accepts a single component description as well as a project. In that
    case the component name is used where a project name would be, so a component called
    ``Controller`` generates ``Controller.h`` next to the shared files and an a2l file called
-   ``Controller.a2l``. Check it with ``ddd check --standalone`` first, or relax
-   ``missing-producer`` for the run, since the components producing the inputs are by
-   definition not part of the file.
+   ``Controller.a2l``. Check it with ``ddd check --standalone`` first. ``ddd generate`` takes
+   no such flag, so relax ``missing-producer`` for it as well, with
+   ``-W missing-producer=ignore``: the components producing the inputs are by definition not
+   part of the file.
 
 The type header
 ~~~~~~~~~~~~~~~
@@ -267,11 +269,10 @@ Access rules are a visibility problem
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The point of rendering a header per component, rather than one for the whole project, is that
-a component cannot write a variable that belongs to somebody else. That is enforced by not
-letting it *see* the variable in the first place: a component includes its own header, the
-header declares the objects that component declared, and a reference to any other global is an
-undeclared identifier that the compiler rejects. The header of ``UserInterface`` looks like
-this:
+a component does not *see* a variable it never declared: it includes its own header and no
+other, the header declares the objects that component declared, and a reference to any other
+global is an undeclared identifier that the compiler rejects. The header of ``UserInterface``
+looks like this:
 
 .. code-block:: c
 
@@ -339,8 +340,8 @@ the ``COMPONENT`` in the middle, which keeps a component called ``types`` from d
 write its own is free to, as :doc:`templates` describes. Every input carries the name of the
 component that produces it as a trailing comment, which is the piece of information a
 developer reading unfamiliar code usually wants next: not only *what* the value is, but *who*
-is responsible for it. The locals of ``UserInterface`` appear in this header and in no other,
-which is exactly what ``local`` means - and it is worth stressing that ``local`` is a
+is responsible for it. The locals of ``UserInterface`` appear in this header and in no other
+component's, which is what ``local`` means - and it is worth stressing that ``local`` is a
 statement about c visibility only. A local object still lives in the shared ``ddd_globals.c``
 and still appears in the a2l, because a calibration engineer has to be able to tune ``CurveB``
 whether or not another component may read it.
@@ -359,14 +360,16 @@ whether or not another component may read it.
 Inputs are declared as they are defined
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Visibility stops a component from touching a variable it never declared, but it does not
-stop it from writing to one it declared as an ``input``. The generated headers do not try to:
-every declaration of an object carries the qualifiers its definition carries and no others,
-so a consumer sees ``extern int16_t ValueF;`` where ``ddd_globals.c`` defines
-``int16_t ValueF = -400;``. A header that declared the input ``const`` instead would leave two
-declarations of one object that disagree about their qualifiers, which c leaves undefined, and
-an optimising compiler may then read the variable once where its producer writes it in
-between. A write to a variable owned by somebody else is a matter for review.
+In a source that includes its own component's header and no other of the generated ones, a
+variable the component never declared is an undeclared identifier, and the compiler says so. A
+write to a measurement it declared as an ``input`` compiles there. The generated headers do
+not try to stop one: every declaration of an object carries the qualifiers its definition
+carries and no others, so a consumer sees ``extern int16_t ValueF;`` where ``ddd_globals.c``
+defines ``int16_t ValueF = -400;``. A header that declared the input ``const`` instead would
+leave two declarations of one object that disagree about their qualifiers, which c leaves
+undefined, and an optimising compiler may then read the variable once where its producer
+writes it in between. A write to a variable owned by somebody else is a matter for review, and
+:ref:`the concept page <who-can-write-a-variable>` says which line to look for.
 
 .. note::
    Migrating from 0.11: ``ddd generate c --const-inputs``, ``CONST_INPUTS`` of
@@ -445,6 +448,19 @@ for a value this translation unit may not write but that something else changes 
 it, and whether that something else is the producing component or the calibration tool
 connected to the running ecu makes no difference to the compiler.
 
+DDD states no preference between the two answers and reports nothing about the choice. There
+is nothing in a description it could derive one from - unlike the limits, which follow from
+the datatype and the conversion - and the two answers have different costs, of which only the
+project knows which it is paying. A project that tunes calibration data in a running ecu
+writes ``true`` and arranges the placement; a project that changes a constant by reflashing
+the image writes ``false`` and keeps its data in flash, where the ``const`` alone puts it.
+Both are ordinary, and DDD renders what the description says.
+
+Where a calibration parameter lives is the project's to decide, by the ``section`` DDD writes
+and by the linker script, and a tool writes a parameter that stays in flash through an overlay
+or an emulation memory. A project that calibrates from RAM places the object there itself,
+with the startup copy that implies.
+
 The reason a tuned constant needs the ``volatile`` is that ``const`` is a promise the
 compiler is entitled to act on, and it does. Compiled with the gcc 12.2.0 of the project's
 own container, ``const uint16_t Gain = 3;`` read by ``apply(x) { return x * Gain; }`` becomes
@@ -467,9 +483,9 @@ What a tool's write then does was run as a hosted program (gcc 15.2.0, binutils 
 ``-O0``, ``-O2`` and ``-Os``, for ``const`` and ``const volatile`` alike, because both lie in
 ``.rodata``. With the page made writable first (``mprotect``, as an overlay or an emulation
 memory makes it for a tool), a plain ``const`` object reads 3 and ``apply(1)`` returns 3 at all
-three levels, while memory holds 7 at ``-O0`` and still 3 at ``-O2`` and ``-Os``. A ``const volatile`` object reads 7 and ``apply(1)`` returns 7 at all
-three. What a particular target does with a store to flash is the target's to say, and was not
-measured.
+three levels, while memory holds 7 at ``-O0`` and still 3 at ``-O2`` and ``-Os``. A
+``const volatile`` object reads 7 and ``apply(1)`` returns 7 at all three. What a particular
+target does with a store to flash is the target's to say, and was not measured.
 
 Where the object lies is a separate question, and ``volatile`` does not answer it:
 ``volatile`` does not move a value to RAM on any toolchain measured. The committed ELF images
@@ -482,41 +498,25 @@ the small objects of powerpc. Where the compiler
 places such an object depends on the target and on the compiler's version, and no other
 version was measured: confirm it once on the toolchain a project ships with.
 
-Where a calibration parameter lives is the project's to decide, by the ``section`` DDD writes
-and by the linker script, and a tool writes a parameter that stays in flash through an overlay
-or an emulation memory. A project that calibrates from RAM places the object there itself,
-with the startup copy that implies.
-
-DDD states no preference between the two answers and reports nothing about the choice. There
-is nothing in a description it could derive one from - unlike the limits, which follow from
-the datatype and the conversion - and the two answers have different costs, of which only the
-project knows which it is paying. A project that tunes calibration data in a running ecu
-writes ``true`` and arranges the placement; a project that changes a constant by reflashing
-the image writes ``false`` and keeps its data in flash, where the ``const`` alone puts it.
-Both are ordinary, and DDD renders what the description says.
-
 .. note::
-   Because the key is required and has no default, a description written before it existed
-   gains it on every definition of every kind. There is no phase-in: an omitted ``volatile``
-   is reported by the ``schema`` check, one of the eight whose severity ``-W`` refuses to
-   relax, so ``-W schema=warning`` does not buy a project the time to migrate one component
-   at a time. Templates need no change at all, because no template spells a qualifier out:
-   ``.definition`` and ``.declaration()`` compose it, and a template that lays a declaration
-   out itself reads the two booleans behind it, as :doc:`templates` describes.
+   A definition that leaves ``volatile`` out is refused as ``schema`` and does not load (see
+   :doc:`consistency_checks`). No template has to spell a qualifier out: ``.definition`` and
+   ``.declaration()`` compose ``const`` and ``volatile``, and a template that lays a
+   declaration out itself reads the two booleans behind them, as :doc:`templates` describes.
 
 .. warning::
    ``const volatile`` propagates into the hand-written code that reads the object. Passing a
    ``const volatile`` array to a helper declared to take a plain ``const`` pointer is
    ``error: passing argument 1 of 'sum' discards 'volatile' qualifier
-   [-Werror=discarded-qualifiers]``, and casting the qualifier away is refused in turn by
-   ``-Wcast-qual``, which the flag set above includes, so such a helper has to be re-typed
-   rather than worked around. The qualifier also buys freshness at the price of coherence:
-   the compiler has to re-read the object at every mention, so a set of parameters read at
-   several points of one control step can straddle a calibration write and be half old and
-   half new, and at ``-O3`` a loop over a ``const volatile`` gain is not vectorised at all.
+   [-Werror=discarded-qualifiers]``, and casting the qualifier away is refused in turn where
+   ``-Wcast-qual`` is on, so such a helper has to be re-typed rather than worked around. The
+   qualifier also buys freshness at the price of coherence: the compiler has to re-read the
+   object at every mention, so a set of parameters read at several points of one control
+   step can straddle a calibration write and be half old and half new, and at ``-O3`` a loop
+   over a ``const volatile`` gain is not vectorised at all.
 
 Regeneration is stable
-~~~~~~~~~~~~~~~~~~~~~~
+----------------------
 
 Nothing DDD hands a template varies from run to run: there is no time stamp, no host name and
 no user name anywhere in the data model, so a project can write a banner that names the
@@ -606,17 +606,16 @@ than the status. Here the output directory did not exist yet, which is why every
 A run that does write writes every artefact or none. Each artefact the run has to write -
 an unchanged one is never touched, as above - is staged beside its target under the name
 ``<target>.ddd-staging``, and only once every one of them is staged are they renamed into
-place, one after the other. A failure
-to write one - a disk that filled up, a directory that stopped being writable - therefore
-leaves the others as they were, except one the run had already renamed over a file that
-existed before it, which keeps its new content, and a fifo or a device it had already written
-through, which keeps what reached it; the failure names the artefact and is a usage error. The
-staging name is fixed rather than random so that a staging file a crashed run left behind is
-taken away rather than accumulated, and it is a name no artefact of a project would carry:
-``.tmp`` is one people give real files. Since the name is DDD's own, what stands there is
+place, one after the other. A failure to write one - a disk that filled up, a directory that
+stopped being writable - therefore leaves the others as they were, except one the run had already
+renamed over a file that existed before it, which keeps its new content, and a fifo or a device it
+had already written through, which keeps what reached it; the failure names the artefact and is a
+usage error. The staging name is fixed rather than random so that a staging file a crashed run
+left behind is taken away rather than accumulated, and it is a name no artefact of a project would
+carry: ``.tmp`` is one people give real files. Since the name is DDD's own, what stands there is
 looked at first: a regular file or a symbolic link there is taken away, the link never followed,
-and the stage is made afresh, so that nothing is ever written through it; whatever else stands
-at that name - a directory - fails the run at once, naming the artefact.
+and the stage is made afresh, so that nothing is ever written through it; whatever else stands at
+that name - a directory - fails the run at once, naming the artefact.
 
 A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy
@@ -635,18 +634,9 @@ and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` wri
 .. _what-a-run-owns:
 
 What a run owns
-~~~~~~~~~~~~~~~
+---------------
 
-A run writes what it renders, and what it renders follows from the descriptions - so a
-component that leaves a project simply stops being rendered. Its header used to stay where
-the last run had put it, on the include path of every component, and a translation unit went
-on compiling against the interface of a component the project no longer contains. The build
-did not clean that up either: the cmake module declares the per-component files of the
-components an image links, under the names it reads when the build is configured, and the
-file of a component that has left is one nothing declares any more (see
-:doc:`build_integration`).
-
-So ``ddd generate`` owns its output directory. It records the files it wrote there in
+``ddd generate`` owns its output directory. It records the files it wrote there in
 ``.ddd-manifest.json`` beside them, and the next run removes the recorded files it no longer
 writes, saying so:
 
@@ -658,7 +648,15 @@ writes, saying so:
    ...
    removed     build/gen/EventLogger.h
 
-Two rules bound what that can reach. **Only files DDD itself wrote are ever removed**: a file
+A header left behind would do harm. What a run writes follows from the descriptions, so the
+header of a component that leaves the project is written no more, and as long as it stayed there,
+on the include path of every component, a translation unit would go on compiling against the
+interface of a component the project no longer contains. The build cannot take it away: the cmake
+module declares the per-component files of the components an image links, under the names it
+reads when the build is configured, and the file of a component that has left is one nothing
+declares any more (see :doc:`build_integration`).
+
+Two rules bound what a run can remove. **Only files DDD itself wrote are ever removed**: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD's, and stays however stale it looks. The manifest also
 records a digest of the bytes each file was written with, and a file it names that no longer
@@ -727,828 +725,7 @@ wrote (see :doc:`build_integration`).
 a2l
 ---
 
-The second artefact is the ASAM MCD-2 MC description, better known by the extension of its
-files, and it is what lets a measurement and calibration tool display and tune the data of a
-running target. DDD writes **ASAP2 1.6.1** and says so on the second line of the file:
-
-.. code-block:: text
-
-   /* DemoDevice.a2l - generated from 'DemoDevice' by ddd 0.11.0. DO NOT EDIT. */
-   ASAP2_VERSION 1 61
-   /* written with no address source: every address below is 0x00000000 */
-
-   /begin PROJECT DemoDevice "Demonstration project showing every kind of data object"
-
-     /begin HEADER "Demonstration project showing every kind of data object"
-       PROJECT_NO DemoDevice
-       VERSION "generated by ddd 0.11.0"
-     /end HEADER
-
-     /begin MODULE DemoDevice "Demonstration project showing every kind of data object"
-
-       /begin MOD_COMMON "global variables of DemoDevice"
-         BYTE_ORDER MSB_LAST
-         ALIGNMENT_BYTE 1
-         ALIGNMENT_WORD 2
-         ALIGNMENT_LONG 4
-         ALIGNMENT_INT64 8
-         ALIGNMENT_FLOAT32_IEEE 4
-         ALIGNMENT_FLOAT64_IEEE 8
-       /end MOD_COMMON
-
-Before that first line the file carries a UTF-8 byte order mark, which is the only encoding
-declaration ASAP2 1.6.1 has: section 1.5 of the standard tells a reader to detect the encoding
-from such a mark and to fall back to ISO-8859-1 where there is none, and the ``ENCODING``
-keyword that would state it in words arrives only with 1.7. Without it a unit as ordinary as
-``°C``, written as the utf-8 DDD writes everywhere, reaches a calibration tool as ``Â°C`` or
-stops its parser. The a2l is the one generated file that carries a mark; the c sources and the
-dumped dictionary stay utf-8 without one, because a compiler and a json reader already know
-what they are reading.
-
-The whole project becomes a single ``MODULE`` named after the project, which is the right
-granularity here: a module is what a calibration tool connects to, and the components of the
-image are one target, not several. ``BYTE_ORDER`` follows ``--byte-order``, which writes
-``MSB_LAST`` for ``little`` (the default) and ``MSB_FIRST`` for ``big``; a run that gives
-neither the option nor an image says at ``info``, as ``byte-order-defaulted``, that it
-assumed little endian (cmake's ``BYTE_ORDER`` is the same choice). The alignment values are
-the natural alignment of each width by default, which is what a compiler targeting a modern
-core does unless it is told to pack. With ``--image`` the 64 bit ones come from the image's
-machine: ``ALIGNMENT_INT64`` and ``ALIGNMENT_FLOAT64_IEEE`` are 4 for an i386 image, which
-aligns a 64 bit scalar to 4. For a machine and ABI the tool holds no alignment rule for, the
-defaults stand. The a2l is written by the ``a2l`` and ``all`` artefacts, and
-it is named after the project, so ``DemoDevice`` produces ``DemoDevice.a2l``.
-
-A project that declares a :doc:`constant vocabulary <file_formats/constants>` gets a
-``MOD_PAR`` after the ``MOD_COMMON``, stating one ``SYSTEM_CONSTANT`` per declared constant
-in name order, both halves quoted as the format wants them; a project that declares none
-gets no empty block. The records themselves still spell every size as a resolved number,
-because a ``MATRIX_DIM`` accepts no symbol where it expects a count - the ``MOD_PAR`` is
-where a downstream tool finds the name and the value it stands for:
-
-.. code-block:: text
-
-       /begin MOD_PAR "named constants of PumpDevice"
-         SYSTEM_CONSTANT "PRESSURE_CELLS" "8"
-         SYSTEM_CONSTANT "TREND_SAMPLES" "16"
-       /end MOD_PAR
-
-What is emitted for what
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-Every object that ends up in the file - which is every object of the project unless its
-description asks otherwise, see `Keeping an object out of the a2l`_ - becomes exactly one
-record, and the kind of the object decides which. Two structure members are the exception
-and produce no record at all: a ``bits`` member, which waits for a build that can report
-where its bits sit, and a member of an :doc:`external type <file_formats/types>`, because
-the format cannot describe storage whose layout DDD does not know; neither appears in any
-``GROUP`` either.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - record
-     - emitted for
-   * - ``MEASUREMENT``
-     - every ``measurement``; a string one as the byte array it is, with an ``ANNOTATION``
-   * - ``CHARACTERISTIC ... VALUE``
-     - every ``parameter``
-   * - ``CHARACTERISTIC ... VAL_BLK``
-     - every ``value_block`` that is not a string
-   * - ``CHARACTERISTIC ... ASCII``
-     - every ``value_block`` under a string conversion, with a ``NUMBER``
-   * - ``CHARACTERISTIC ... CURVE``
-     - every ``curve``
-   * - ``CHARACTERISTIC ... MAP``
-     - every ``map``
-   * - ``AXIS_PTS``
-     - every ``axis``
-   * - ``RECORD_LAYOUT``
-     - one per datatype and storage category actually used
-   * - ``COMPU_METHOD``
-     - one per distinct combination of conversion, unit **and** display format
-   * - ``COMPU_VTAB``
-     - one per enum conversion a record in the file refers to
-   * - ``GROUP``
-     - one per component that exports at least one object
-
-The record layouts and the compu methods are shared rather than repeated per object, because
-they describe *how* a value is stored and scaled rather than *which* value it is, and two
-objects that agree on both have no reason to carry two copies. The eight calibration objects
-of the demo share five record layouts, and its twenty-three objects share eight compu methods:
-
-.. code-block:: text
-
-       /begin RECORD_LAYOUT RL_AXIS_UWORD
-         AXIS_PTS_X 1 UWORD INDEX_INCR DIRECT
-       /end RECORD_LAYOUT
-
-       /begin RECORD_LAYOUT RL_VALUES_SBYTE
-         FNC_VALUES 1 SBYTE ROW_DIR DIRECT
-       /end RECORD_LAYOUT
-
-An axis deposits its break points with ``AXIS_PTS_X ... INDEX_INCR``, meaning the points are
-stored in increasing index order, one after the other; a parameter, value block, curve or map
-deposits its values with ``FNC_VALUES ... ROW_DIR``, meaning row wise, which is how c lays
-out a multidimensional array. Both use ``DIRECT`` addressing, since the generated c
-declaration is the array itself and not a pointer to it.
-
-A curve, map or axis whose ``point_counts`` resolves to ``leading`` deposits differently: one
-``NO_AXIS_PTS_X`` (and, for a map, ``NO_AXIS_PTS_Y``) ahead of the data, each in the object's
-own datatype, in a layout of its own -
-
-.. code-block:: text
-
-       /begin RECORD_LAYOUT RL_MAP_COUNTED_ULONG
-         NO_AXIS_PTS_X 1 ULONG
-         NO_AXIS_PTS_Y 2 ULONG
-         FNC_VALUES 3 ULONG ROW_DIR DIRECT
-       /end RECORD_LAYOUT
-
-matching the c declaration that puts the counts first. No ``STATIC_RECORD_LAYOUT`` is written:
-without it, a tool that lets an engineer remove points compacts the data behind the new count,
-which is what a routine computing ``y * nx + x`` from the stored count expects, and
-``STATIC_RECORD_LAYOUT`` would say the shape never changes. A curve or map that references its
-axis with ``COM_AXIS`` still carries its own ``NO_AXIS_PTS_X``, one for its axis' points -
-redundant with the axis' own count, but the image stores it, and the only other truthful
-description of those bytes would be ``RESERVED``. An object that never states the key, or
-states ``none``, keeps the plain ``RL_VALUES_<T>`` and ``RL_AXIS_<T>`` unchanged.
-
-The records share a skeleton. A measurement is written as its name, its long identifier, the
-a2l datatype, the compu method, a resolution and an accuracy field, and the lower and upper
-physical limits:
-
-.. code-block:: text
-
-       /begin MEASUREMENT ValueF "Signed measurement with a fixed point conversion"
-         SWORD CM_LIN_DEGC 0 0 -40 150
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "ValueF" 0
-       /end MEASUREMENT
-
-The long identifier is the ``description`` of the object, falling back to its name when there
-is none, so the free text written once in the json is what the calibration engineer reads in
-the tool. Resolution and accuracy are written as ``0`` because DDD describes the conversion
-exactly and has nothing approximate to declare. The limits are the physical ``limits`` of the
-object, either as the description gave them or derived from the datatype and the conversion
-when it did not - ``ValueF`` is an ``sint16`` scaled by ``0.1``, and the description restricts
-it to -40 .. 150 degC. A measurement with ``dimensions`` also carries a ``MATRIX_DIM`` - the
-demo's array measurement is written as
-
-.. code-block:: text
-
-       /begin MEASUREMENT ValueB "Array measurement with four elements"
-         UWORD CM_LIN_V 0 0 0 65.535
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "ValueB" 0
-         MATRIX_DIM 4 1 1
-       /end MEASUREMENT
-
-and a ``FORMAT`` or a ``DISPLAY_IDENTIFIER`` is appended in the same way when the
-description asks for one under its ``a2l`` key.
-
-Last inside the record comes the DAQ event, written for a measurement whose
-:doc:`raster <file_formats/rasters>` resolves to one - its own ``raster`` key, or the default
-its producing component states. The demo declares none, so this example comes from
-``examples/vocabulary``, whose ``PumpSpeed`` names the ``1ms`` raster that the project's
-rasters file put on event channel 0:
-
-.. code-block:: text
-
-       /begin MEASUREMENT PumpSpeed "Measured pump speed, written by the speed capture interrupt"
-         UWORD CM_IDENT_RPM 0 0 0 65535
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "PumpSpeed" 0
-         /begin IF_DATA XCP
-           /begin DAQ_EVENT VARIABLE
-             /begin DEFAULT_EVENT_LIST
-               EVENT 0
-             /end DEFAULT_EVENT_LIST
-           /end DAQ_EVENT
-         /end IF_DATA
-       /end MEASUREMENT
-
-The block names the event *channel number* and not the raster, because that is what an a2l
-refers to an event by; the module level ``DAQ`` list that gives the channels their names
-describes the target's XCP implementation rather than its data, and comes from whatever
-configures the stack. It is a ``DEFAULT_EVENT_LIST`` rather than a fixed one, so the raster
-is the event a calibration tool preselects and not the only one it will accept. A
-measurement that resolves to no raster - and every measurement of a project that declares
-none - carries no ``IF_DATA`` block at all, exactly as before rasters existed.
-
-Conversions, and why ``COEFFS`` looks inverted
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-A ``COMPU_METHOD`` is created per distinct combination of conversion, unit and display
-format. The unit is part of the key because two objects scaled by the same factor but
-measured in different units are not the same conversion to a calibration tool - one displays
-``Hz`` and the other ``%``:
-
-.. code-block:: text
-
-       /begin COMPU_METHOD CM_LIN_HZ "phys = raw * 0.25 + 0"
-         RAT_FUNC "%8.3" "Hz"
-         COEFFS 0 1 0 0 0 0.25
-       /end COMPU_METHOD
-
-       /begin COMPU_METHOD CM_LIN_PCT "phys = raw * 0.5 + 0"
-         RAT_FUNC "%8.3" "%"
-         COEFFS 0 1 0 0 0 0.5
-       /end COMPU_METHOD
-
-The generated names are derived from the conversion and the unit, so ``CM_LIN_HZ`` is
-readable in a tool rather than being a serial number, and a unit that is not a valid
-identifier is transliterated - ``%`` becomes ``PCT``, ``m/s^2`` becomes ``M_PER_S2``. When two
-different conversions share a unit, the second one gets a numeric suffix; the demo carries
-both ``CM_LIN_PCT`` (factor 0.5) and ``CM_LIN_PCT_2`` (factor 0.1). The unsuffixed name goes
-to the object whose record the file writes first: the measurements, then the axes, then the
-other calibration objects, curves and maps among them, each in the dictionary's order, with the members of structures after the plain
-objects of their kind. A measurement that comes before an axis in the file therefore keeps the
-plain name, whatever the axis's curve is called. The display format is the
-third part of the key, because a method carries exactly one: it is derived from the datatype
-and the conversion - ``%8.0`` where every physical value is whole, ``%8.3`` otherwise - so an
-integer and a float object scaled the same way in the same unit get a method each, with the
-same coefficients and the suffix telling them apart.
-
-The ``COEFFS`` line is the part that surprises everybody who reads an a2l for the first time.
-A description says ``{"kind": "linear", "factor": 0.25, "offset": 0.0}``, which means
-``physical = raw * factor + offset``, and yet the coefficients written out are
-``0 1 0 0 0 0.25``. The reason is that ``RAT_FUNC`` describes the conversion in the *other*
-direction.
-
-Writing ``RAT_FUNC`` for a linear conversion is a choice. The standard (ASAP2 1.6.1, the
-``COMPU_METHOD`` record) says to use the conversion type ``LINEAR`` for linear functions, and
-``COEFFS_LINEAR a b`` states ``physical = a * raw + b``, the description's own direction,
-which would leave nothing to explain here. DDD writes ``RAT_FUNC`` anyway and keeps
-doing so: a file written by an earlier version keeps the
-type of its methods, and the choice is not an option of the tool.
-
-Its six coefficients ``a b c d e f`` define
-
-.. code-block:: text
-
-   raw = (a * phys^2 + b * phys + c) / (d * phys^2 + e * phys + f)
-
-which is the formula a calibration tool needs when the user types a physical value and the
-tool has to work out the bit pattern to write into the target. Substituting the linear case
-``phys = raw * factor + offset``, and therefore ``raw = (phys - offset) / factor``, gives
-``a = 0``, ``b = 1``, ``c = -offset``, ``d = 0``, ``e = 0``, ``f = factor`` - so the factor
-appears in the denominator slot and the offset appears negated. A conversion with a non-zero
-offset makes that visible: ``{"factor": 0.25, "offset": -40.0}`` becomes
-
-.. code-block:: text
-
-       /begin COMPU_METHOD CM_LIN_DEGC "phys = raw * 0.25 + -40"
-         RAT_FUNC "%8.3" "degC"
-         COEFFS 0 1 40 0 0 0.25
-       /end COMPU_METHOD
-
-which is why the description string of the record spells the forward formula out: the
-``COEFFS`` line is correct but unreadable, and the human reading the file should not have to
-invert a rational function in their head to find out that the raw value 0 means -40 degC.
-
-An identity conversion becomes an ``IDENTICAL`` compu method carrying the unit, and an
-identity conversion on an object that has no unit either becomes no compu method at all - the
-literal keyword ``NO_COMPU_METHOD``, since there is nothing to convert and nothing to
-display:
-
-.. code-block:: text
-
-       /begin COMPU_METHOD CM_IDENT_DEGC "physical value in degC"
-         IDENTICAL "%8.3" "degC"
-       /end COMPU_METHOD
-
-       /begin MEASUREMENT ValueI "Bit coded measurement written by the user interface"
-         ULONG NO_COMPU_METHOD 0 0 0 4294967295
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "ValueI" 0
-       /end MEASUREMENT
-
-The display format of a generated compu method is ``%8.0`` when both the datatype and the
-conversion are integral and ``%8.3`` otherwise. That is a default rather than a claim about
-the value: no decimals on a plain counter avoids a column of ``.000``, and three decimals on
-a value scaled by 0.25 or 0.001 shows something rather than rounding it to nothing. Where it
-matters, say so per object with ``"a2l": {"format": "..."}``, which adds a ``FORMAT`` line to
-that record and overrides the compu method for it.
-
-Enumerations
-~~~~~~~~~~~~
-
-An enum conversion becomes a verbal table, so that the calibration tool shows
-``STATE_DEGRADED`` where the target holds a 3. The table is a ``COMPU_VTAB``, referenced by a
-``COMPU_METHOD`` of type ``TAB_VERB``, and it pairs each raw value with the name of its
-enumerator - the same names that became the members of ``StateA_t`` in the generated c code,
-so that the identifier the c code uses and the text the calibration tool displays are one and
-the same string:
-
-.. code-block:: text
-
-       /begin COMPU_VTAB VTAB_StateA_t "values of StateA_t" TAB_VERB 5
-         0 "STATE_OFF"
-         1 "STATE_INIT"
-         2 "STATE_ACTIVE"
-         3 "STATE_DEGRADED"
-         15 "STATE_FAULT"
-       /end COMPU_VTAB
-
-       /begin COMPU_METHOD CM_StateA_t "verbal conversion for StateA_t"
-         TAB_VERB "%8.0" ""
-         COMPU_TAB_REF VTAB_StateA_t
-       /end COMPU_METHOD
-
-       /begin MEASUREMENT StateA "Measurement with a verbal conversion table"
-         UBYTE CM_StateA_t 0 0 0 15
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "StateA" 0
-       /end MEASUREMENT
-
-The table is written once per enum name rather than once per object, which is the direct
-consequence of ``enum-conflict`` being an error: because the project cannot contain two
-different definitions of ``StateA_t``, one table can serve every object that uses it. The
-upper limit of ``StateA`` is 15 rather than 255, because the limits of an enum-converted
-object default to the range its enumerators actually span, and offering the calibration
-engineer values that mean nothing is worse than offering too few.
-
-Strings
-~~~~~~~
-
-A string conversion becomes one of two records, and which one depends on the kind rather than
-on anything about the text itself: a value block becomes a ``CHARACTERISTIC`` of type
-``ASCII``, and a measurement stays the byte array it is, with an ``ANNOTATION`` saying why -
-no version of ASAP2 has a string measurement. Both records, and the reasoning behind them, are
-on the :doc:`conversions page <file_formats/conversions>`.
-
-.. code-block:: text
-
-       /begin CHARACTERISTIC SoftwareLabel "Software label of the controller, as text"
-         ASCII 0x00000000 RL_VALUES_UBYTE 0 NO_COMPU_METHOD 0 255
-         SYMBOL_LINK "SoftwareLabel" 0
-         NUMBER 16
-       /end CHARACTERISTIC
-
-Arrays, ``MATRIX_DIM``, and the reversed index order
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-An array shaped measurement or value block gets a ``MATRIX_DIM``, and this is the one place
-where the a2l does not simply repeat what the c declaration says. **ASAP2 lists the fastest
-running index first, c declares it last.** A declaration of
-
-.. code-block:: c
-
-   uint8_t Table[2][3];
-
-is two rows of three elements: the second subscript is the one that walks over consecutive
-addresses, so it is the fastest running index, and it is written last in c. ASAP2 wants the
-dimensions in the opposite order, so DDD reverses them:
-
-.. code-block:: text
-
-       /begin MEASUREMENT Table "Two rows of three columns"
-         UBYTE NO_COMPU_METHOD 0 0 0 255
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "Table" 0
-         MATRIX_DIM 3 2 1
-       /end MEASUREMENT
-
-Emitting ``2 3 1`` instead would describe a transposed object, and the failure mode of that
-mistake is nasty: the file parses, the tool connects, the display fills with plausible
-numbers, and every element but the diagonal ones is read from the wrong address. This is
-worth internalising when comparing a generated a2l against a hand-written one, because a
-hand-written file that was never validated against a transposed table is exactly where the
-discrepancy tends to hide.
-
-``MATRIX_DIM`` in 1.6.1 carries exactly three values, so a one dimensional array is padded
-with ones - the demo's ``ValueB[4]`` becomes ``MATRIX_DIM 4 1 1``. An object with more than
-three dimensions cannot be expressed at all in this version. DDD writes all of its dimensions
-anyway, which is what ASAP2 1.7 expects and what a 1.7 reader will understand, and reports
-the situation rather than silently truncating:
-
-.. code-block:: text
-
-   $ ddd generate all cube.ddd.json -o build/gen -t templates -W unused-output=ignore
-   cube.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: 'Cube' has 4 dimensions, but the MATRIX_DIM of ASAP2 1.6.1 carries 3; the extra dimensions are written out and only a 1.7 reader understands them
-   <project>: info[byte-order-defaulted]: no --byte-order and no --image was given, so the a2l states MSB_LAST, little endian, as a default; a big endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in cmake), and an image states its own
-   1 warning, 1 info
-   wrote       build/gen/ddd_globals.c (created)
-   ...
-
-The record that comes out of it carries all four dimensions, again reversed, which is what a
-1.7 reader expects and more than a 1.6.1 reader is specified to handle:
-
-.. code-block:: text
-
-       /begin MEASUREMENT Cube "Cube"
-         UBYTE NO_COMPU_METHOD 0 0 0 255
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "Cube" 0
-         MATRIX_DIM 5 4 3 2
-       /end MEASUREMENT
-
-Of the characteristics, only a value block carries a ``MATRIX_DIM``. A curve and a map do
-not, because their shape follows from the axes they refer to and the number of points is
-already stated in each ``AXIS_DESCR``; writing it a second time would create a second place
-for the same fact to be wrong. A parameter is a scalar and has no shape to describe.
-
-A curve, a map and their shared axes
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-An axis becomes an ``AXIS_PTS`` record, which is an object in its own right: it has an
-address, break points stored in the target, and its own conversion and limits. The
-``input`` of the axis - the measurement whose value selects the position along it - becomes
-the input quantity of the record:
-
-.. code-block:: text
-
-       /begin AXIS_PTS AxisA "Shared axis indexed by ValueE"
-         0x00000000 ValueE RL_AXIS_UWORD 0 CM_LIN_HZ 6 0 8000
-         SYMBOL_LINK "AxisA" 0
-       /end AXIS_PTS
-
-The fields after the name and the long identifier are the address, the input quantity, the
-record layout the points are deposited in, a maximum difference of ``0``, the compu method,
-the maximum number of axis points, and the physical limits. The maximum is the ``size`` the
-description gave, because the array generated for the axis is exactly that long and there is
-no room for a calibration tool to add a point. An axis whose description gives no ``input``
-gets the keyword ``NO_INPUT_QUANTITY`` instead of a name, and so does one whose ``input``
-names something the dictionary being written does not carry - which the checks leave in no
-project DDD resolves itself, only in a dictionary read back from a dump or written by another
-producer, where a name no record answers to would make the whole module invalid.
-
-A curve or a map then refers to that axis instead of carrying its own copy of the break
-points. The reference is an ``AXIS_DESCR`` of attribute ``COM_AXIS`` - a *common* axis, one
-shared between several characteristics - plus an ``AXIS_PTS_REF`` naming the record above:
-
-.. code-block:: text
-
-       /begin CHARACTERISTIC CurveA "Calibratable curve over AxisA"
-         CURVE 0x00000000 RL_VALUES_UWORD 0 CM_LIN_MS 0 655.35
-         SYMBOL_LINK "CurveA" 0
-         /begin AXIS_DESCR
-           COM_AXIS ValueE CM_LIN_HZ 6 0 8000
-           AXIS_PTS_REF AxisA
-         /end AXIS_DESCR
-       /end CHARACTERISTIC
-
-       /begin CHARACTERISTIC MapA "Calibratable map over AxisA and AxisB"
-         MAP 0x00000000 RL_VALUES_SBYTE 0 CM_LIN_PCT -64 63.5
-         SYMBOL_LINK "MapA" 0
-         /begin AXIS_DESCR
-           COM_AXIS ValueE CM_LIN_HZ 6 0 8000
-           AXIS_PTS_REF AxisA
-         /end AXIS_DESCR
-         /begin AXIS_DESCR
-           COM_AXIS ValueA CM_LIN_PCT 4 0 100
-           AXIS_PTS_REF AxisB
-         /end AXIS_DESCR
-       /end CHARACTERISTIC
-
-The shared axis is the point of the exercise: ``CurveA`` and ``CurveB`` are declared by
-different components and both refer to ``AxisA``, so the six break points exist once in the
-target and recalibrating them moves both curves at the same time, which is what a shared
-break point set is supposed to mean. For a map the ``AXIS_DESCR`` records appear in x, y
-order, which pairs with the c declaration ``const int8_t MapA[4][6]`` - six columns along the
-x axis, four rows along the y axis, deposited ``ROW_DIR``.
-
-An axis and the measurement named by its ``input`` are one quantity, and the a2l writes the
-conversion of each: ASAP2 1.6.1 expects them to lead to the same result. Two units that differ,
-an axis in ``Hz`` over a measurement in ``rpm``, are reported as ``input-mismatch``, a warning
-that names both conversions where they differ besides the units; one unit over two datatypes
-is no finding.
-
-.. warning::
-   A referenced object is **always** exported, whatever its description says. An
-   ``AXIS_PTS_REF`` pointing at an axis that was kept out of the file, or an input quantity
-   naming a measurement that was, is a dangling reference, and a dangling reference does not
-   make the file smaller - it makes it invalid, and a calibration tool will refuse the whole
-   module rather than the one record. DDD therefore starts from the objects marked for export
-   and pulls in whatever they point at, transitively: a curve pulls its axis, and the axis
-   pulls the measurement it is indexed by. In the following description, ``Speed`` and
-   ``SpeedAxis`` are both marked ``{"export": false}`` and both appear in the a2l anyway,
-   because ``Fuel`` needs them:
-
-   .. code-block:: text
-
-          /begin MEASUREMENT Speed "Speed"
-            UWORD CM_IDENT_HZ 0 0 0 65535
-            ECU_ADDRESS 0x00000000
-            SYMBOL_LINK "Speed" 0
-          /end MEASUREMENT
-
-          /begin AXIS_PTS SpeedAxis "SpeedAxis"
-            0x00000000 Speed RL_AXIS_UWORD 0 CM_IDENT_HZ 3 0 65535
-            SYMBOL_LINK "SpeedAxis" 0
-          /end AXIS_PTS
-
-          /begin CHARACTERISTIC Fuel "Fuel"
-            CURVE 0x00000000 RL_VALUES_UBYTE 0 NO_COMPU_METHOD 0 255
-            SYMBOL_LINK "Fuel" 0
-            /begin AXIS_DESCR
-              COM_AXIS Speed CM_IDENT_HZ 3 0 65535
-              AXIS_PTS_REF SpeedAxis
-            /end AXIS_DESCR
-          /end CHARACTERISTIC
-
-   ``{"export": false}`` is therefore a request rather than an instruction, and it is honoured
-   exactly when honouring it leaves a valid file behind. It never affects the c code: an
-   object kept out of the a2l is still defined and still declared everywhere the c templates
-   put it.
-
-One group per component
-~~~~~~~~~~~~~~~~~~~~~~~
-
-The component structure of the project is not something the c code can carry - after
-compilation and linking there are only symbols - but it is exactly the structure a
-calibration engineer wants to navigate by, so it is preserved in the a2l as one ``GROUP`` per
-component that exports at least one object, listing the objects that component declared:
-
-.. code-block:: text
-
-       /begin GROUP SensorHub "Produces the raw input values of the device"
-         ROOT
-         /begin REF_MEASUREMENT
-           ValueA
-           ValueB
-           ValueC
-           FlagA
-           Diagnosis.faults
-         /end REF_MEASUREMENT
-       /end GROUP
-
-The groups are ``ROOT`` groups, because DDD does not currently express the sub project
-nesting of the description files as nested groups - ``EventLogger`` is reached through a sub
-project of its own and still appears as a root group next to the others. A group lists what
-its component *declared*, in any scope, so an object read by three components appears in
-three groups; that is intentional, since the engineer looking at ``SensorHub`` wants to see
-the values it consumes as well as the ones it produces. A component that exports no object at
-all produces no group rather than an empty one.
-
-Addresses
-~~~~~~~~~
-
-The address of an object is not known until the linker has run, and DDD generates the c code
-*before* that. Every record therefore carries ``0x00000000`` unless it is told better:
-
-.. code-block:: text
-
-       /begin MEASUREMENT ValueE "Measurement used as the input quantity of AxisA"
-         UWORD CM_LIN_HZ 0 0 0 8000
-         ECU_ADDRESS 0x00000000
-         SYMBOL_LINK "ValueE" 0
-       /end MEASUREMENT
-
-Where that zero appears depends on the record, which is a wrinkle of the format rather than
-of DDD: a ``MEASUREMENT`` carries its address in a keyed ``ECU_ADDRESS`` line, while an
-``AXIS_PTS`` and a ``CHARACTERISTIC`` carry it as the first positional field of the record,
-right after the long identifier. Both are shown in the excerpts below. A file written with no
-address source - no ``--image`` and no ``--address-map`` with an entry, the two described
-below - says so on the line under its ``ASAP2_VERSION``, as the head of the file above does,
-since no ``address-missing`` can: there is nothing to miss.
-
-Three mechanisms exist to fix that up, and DDD offers all three because projects are split
-between them. The first is ``SYMBOL_LINK``, which names the linker symbol the record lies in,
-with the offset from it, and is emitted for **every** object, always, whether or not an address
-is known. A variable that is not a member names itself at offset 0; a structure member names the
-variable and its own offset when ``--image`` placed it, and its path at offset 0 before the link
-or with a map, which is a path no linker map can answer. It is what an a2l
-address patcher - a tool that reads the map file or the debug information of the linked image
-and rewrites the ``ECU_ADDRESS`` fields - matches on, so a build that patches its a2l after
-linking needs no configuration on the DDD side at all.
-
-The second is ``--image``, which lets DDD read the addresses out of the linked image itself:
-an ELF image with DWARF debug information, in which every object the a2l carries is found by
-its name and every structure member by its access path, at the offset the compiler gave it.
-The a2l takes the byte order the image states, and an object the image does not place keeps
-address 0 and is reported, as ``address-missing``, with why: no variable of that name, or a
-member the image's type does not have. An image linked position independent (``-pie``, or
-``-static-pie``, which a hosted toolchain's default often is) holds offsets from where it loads, not
-the addresses of a run: the a2l states them as they are, which is right for a project that adds
-its load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
-also held to the description: each variable it places is compared with its object on the size and
-encoding of an element, its shape and the qualifiers its kind carries (``const`` on everything but
-a measurement, ``volatile`` where the description says so), and a variable that differs is a
-warning, ``elf-mismatch``, naming what the description states and what the image holds. A type
-is compared by what it resolves to, so a ``UWORD`` defined as ``uint16_t`` agrees with a
-``uint16`` and a ``uint32_t`` does not. A consumer's ``extern`` that leaves out a qualifier of
-its kind is a warning too, where the compiler records the declaration in the debug information,
-which gcc does for a variable a unit reads and clang does not. An image
-whose debug information is split into ``.dwo`` files (``-gsplit-dwarf``) places nothing, the
-files being the ones the reader does not read, and one built with ``-g1``, which keeps the
-variables and no types, places the objects and not a member. An object that states a condition is the exception, and
-is left out of the a2l (`Conditional objects`_). Nothing has to be
-extracted, and no member offset worked out by hand.
-
-The third is ``--address-map``, for an image without debug information: DDD does the
-substitution itself, out of a file the build writes. It takes a flat json object mapping
-symbol names to addresses, written either as decimal numbers or as hexadecimal strings,
-whichever the tool producing it finds easier:
-
-.. code-block:: json
-
-   {
-     "ValueE": "0x20000100",
-     "AxisA": "0x08004000",
-     "ParameterA": 134234128
-   }
-
-A string address is written in decimal, or in hexadecimal behind a ``0x`` prefix, and in
-neither case anything else: the file is machine written and read by nobody, so a spelling
-nothing produces on purpose - a digit separator, a leading ``+``, digits of another script -
-is refused rather than guessed at. A symbol the file states twice is refused as well, instead
-of the second address quietly winning, because two addresses for one symbol mean the map was
-merged from two sources or written twice. The file may carry a byte order mark, as every
-other file DDD reads may. It has to be UTF-8 text, and the one thing that is not is what Windows
-PowerShell's ``>`` writes, which is UTF-16: the run refuses it, naming the file, and the remedy
-is to write the map another way. A map nested far deeper than any map is, or holding a number of
-more digits than python converts (4300 by default), is refused naming the file as well.
-
-Writing that file is the project's step: DDD ships no extractor and runs no toolchain tool,
-so the map comes from whatever reads the linked image - ``nm``, the map file, the debug
-information. :doc:`build_integration` shows one worked way of doing it, as a post-build step
-of the image.
-
-Running the generator a second time with that map produces the same a2l with the addresses
-filled in:
-
-.. code-block:: text
-
-       /begin MEASUREMENT ValueE "Measurement used as the input quantity of AxisA"
-         UWORD CM_LIN_HZ 0 0 0 8000
-         ECU_ADDRESS 0x20000100
-         SYMBOL_LINK "ValueE" 0
-       /end MEASUREMENT
-
-       /begin AXIS_PTS AxisA "Shared axis indexed by ValueE"
-         0x08004000 ValueE RL_AXIS_UWORD 0 CM_LIN_HZ 6 0 8000
-         SYMBOL_LINK "AxisA" 0
-       /end AXIS_PTS
-
-       /begin CHARACTERISTIC ParameterA "Single calibratable constant"
-         VALUE 0x08004010 RL_VALUES_UWORD 0 CM_LIN_HZ 500 1500
-         SYMBOL_LINK "ParameterA" 0
-       /end CHARACTERISTIC
-
-This is why DDD is normally run twice per build: ``ddd generate all`` before compiling, to
-produce the c code and an a2l with zero addresses, and ``ddd generate a2l`` after linking,
-with the image or the map extracted from the linker output, to produce the a2l that ships.
-:doc:`build_integration` makes that second run one step of a single build, reading either. The
-artefact name says what the second run is there for: it renders no c - it takes no template
-directory either - so it cannot invalidate the build it was produced from.
-
-A symbol the map does not mention keeps address 0, and the run says so: the
-``address-missing`` warning names the objects the map left out, once, and the a2l is written
-all the same. A conditional object the map does not mention is not one of them: see
-`Conditional objects`_ below. It is a warning rather than an error because a map produced from a linker
-output legitimately contains only the objects that ended up in the image, and it is a
-warning a post-link build can promote: under ``--strict`` (the ``STRICT`` option of ``ddd_generate``) it is an
-error, nothing is written, and the map has to be completed or the check relaxed with
-``-W address-missing=ignore``. An address outside the range an a2l can hold, on the other
-hand, is refused before anything is written. With ``bad.json`` holding
-
-.. code-block:: json
-
-   { "ValueE": 8589934591 }
-
-the run stops at the map:
-
-.. code-block:: text
-
-   $ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates --address-map bad.json
-   ddd: bad.json: address of 'ValueE' is 8589934591, outside the range 0 .. 0xFFFFFFFF that an a2l address can hold
-   $ echo $?
-   2
-
-``ECU_ADDRESS`` is an unsigned 32 bit field. A negative value would render as ``0x-0000010``
-and a wider one as a 33 bit literal, and either makes the whole file unreadable - so the
-range is checked when the map is read, where the offending symbol can still be named, rather
-than at formatting time where it could not. The exit code is 2, the one that means the tool
-was asked to do something it cannot do, as opposed to 1, which means the project has
-findings.
-
-Conditional objects
-~~~~~~~~~~~~~~~~~~~
-
-a2l has no notion of preprocessor conditions. There is no way to say "this measurement exists
-only when ``FEATURE_X`` is defined", and no way for a calibration tool to find out what was
-defined when the image was built. DDD states the condition in a comment above the record:
-
-.. code-block:: text
-
-       /* only present in the build when: defined(FEATURE_X) */
-       /begin MEASUREMENT ValueG "Measurement that only exists when FEATURE_X is defined"
-         UWORD CM_LIN_V 0 0 0 5
-         ECU_ADDRESS 0x20000104
-         SYMBOL_LINK "ValueG" 0
-       /end MEASUREMENT
-
-Whether the record is there at all depends on what DDD is told about the build. Without an
-image or a map it cannot tell, and writes every conditional object, as it writes every
-address, as 0. Given an image (``--image``) or a map with entries (``--address-map``) that
-places the object, the build held it and the record is written, at its address. Given an image
-that defines no variable of its name, with no symbol of it either, or a map that names neither
-the object nor any member of it, the build was made without the feature: the object is left
-out of the a2l, and the run says so at ``info``, naming the object and the condition, as
-``condition-left-out``:
-
-.. code-block:: text
-
-   firmware.elf: info[condition-left-out]: the image has no address for 'ValueG', which is only present in the build when 'defined(FEATURE_X)'; it is left out of the a2l
-       note: the image's debug information holds no variable named 'ValueG'
-
-An a2l that kept the record at address 0 would describe storage the image does not hold, and
-a calibration tool would read and write at 0. Nothing is lost by leaving it out, since the
-a2l is generated again, after the link, for each build; and the finding keeps the omission
-visible, so that a record missing from the file is never mistaken for one that was not
-declared. Only absence counts. An image that holds the variable and cannot place it - as a
-``static``, from a unit built without ``-g``, at several addresses, with a member the C
-lacks, or discarded by the linker - has a defect to show, and a map that names a structure
-by its own name, as a symbol lister writes it, holds it: those stay ``address-missing`` for
-what they do not place. So does an object that states no condition, a hole in the map being a
-hole, so that ``--strict`` still stops a build for it.
-
-Leaving an object out cannot leave a record naming it behind. A curve or a map over an axis
-that was left out cannot be described without it and goes with it, which the build holds:
-the run names it, as a ``reference-left-out`` warning, since the a2l lacks what the build holds and
-a ``--strict`` build stops for it, whatever is done to ``condition-mismatch``. An axis indexed by a measurement that
-was left out is written without an input quantity. A project should not rely on that: an object
-that refers to another one under a condition it does not share is reported by
-``ddd check`` as ``condition-mismatch``, since a build without the condition holds the one and
-not the other.
-
-Keeping an object out of the a2l
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-``"a2l": {"export": false}`` on a definition keeps it out of the file, subject to the
-reference rule above. The demo uses it twice, on scratch data that a calibration tool has no
-business displaying:
-
-.. code-block:: json
-
-   {
-     "scope": "local",
-     "definition": {
-       "name": "ValueD",
-       "kind": "measurement",
-       "description": "Component local measurement, kept out of the a2l",
-       "datatype": "uint16",
-       "conversion": { "kind": "identity" },
-       "dimensions": [8],
-       "a2l": { "export": false },
-       "volatile": false
-     }
-   }
-
-Note that ``scope`` has nothing to do with it. A ``local`` object is still exported: locality
-is a statement about which c file may see the declaration, and a calibration engineer needs
-to reach the parameters of a component whether or not another component may read them. Of the
-demo's calibration objects, ``ParameterA``, ``AxisB``, ``CurveA``, ``MapA``, ``CurveB`` and
-``BlockA`` are all declared ``local`` and all appear in ``DemoDevice.a2l``.
-
-.. note::
-   A change to what the a2l says about an object is not invisible to
-   :doc:`ddd compare </comparing_deliveries>`: the ``changed-a2l`` check reports it as a
-   warning when a candidate delivery is measured against an archived baseline, because a
-   calibration file prepared against the previous a2l may no longer apply cleanly.
-
-.. _a2l-module-fragment:
-
-What the a2l leaves to the project
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-DDD writes what the data dictionary holds, and nothing about the target that reads the file.
-The ``IF_DATA`` blocks it writes on a measurement are described by an ``A2ML``, the ASAM MCD-2
-MC metalanguage, which ASAP2 asks the file to carry; the module's own ``IF_DATA`` - the protocol
-layer, the transport and the ``DAQ`` list of the XCP stack - is the stack's; and what lets a tool
-trust that this file belongs to this image, an ``EPK`` with its ``ADDR_EPK``, and the
-``MEMORY_SEGMENT`` of each memory the target has, are the target's as well. None of it is
-modelled. A project that needs any of it names a text file with ``--a2l-module-fragment``, or
-``A2L_MODULE_FRAGMENT`` in cmake, and the a2l holds that file once, unchanged, as the first thing
-inside the ``MODULE``:
-
-.. code-block:: text
-
-   ddd generate a2l project.ddd.json -o gen --a2l-module-fragment module.a2l
-
-.. code-block:: text
-
-     /begin MODULE DemoDevice "..."
-   /begin A2ML
-     ...
-   /end A2ML
-
-       /begin MOD_COMMON "global variables of DemoDevice"
-       ...
-
-The text is pasted as it is - not indented, not checked and not reordered - with a final
-newline added if the file has none. It comes before every ``IF_DATA`` of the file, so a reader
-that parses an ``IF_DATA`` by the metalanguage has met the metalanguage first. DDD does not read
-the fragment's keywords, with one exception: a ``MOD_PAR`` may appear once in a module, and
-``EPK``, ``ADDR_EPK`` and ``MEMORY_SEGMENT`` live inside it. DDD writes a ``MOD_PAR`` of its own
-wherever the project declares a :doc:`named constant <file_formats/constants>`, for its
-``SYSTEM_CONSTANT``\ s, so a fragment holding one beside a named constant is a usage error naming
-the fragment. In a project that declares no constant the fragment's ``MOD_PAR`` is the module's.
-A project with named constants therefore cannot carry an ``EPK`` through the fragment.
-
-A fragment that cannot be read, or is not UTF-8 text, is refused naming the file, as an address
-map is. In cmake the file is an input of whichever step writes the a2l, the run before the link
-or the one after it, so an edit to it writes the a2l again; it is the a2l's alone, and is
-refused beside ``NO_A2L`` or ``--without a2l``.
+The second artefact is the a2l, the ASAM MCD-2 MC description that lets a measurement and
+calibration tool display and tune the data of a running target. It has a page of its own,
+:doc:`a2l`, which says which record each object becomes, where the addresses come from and what
+the file leaves to the project.

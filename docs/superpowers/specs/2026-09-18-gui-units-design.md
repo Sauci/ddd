@@ -1,5 +1,7 @@
 # Units in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 The unit of a variable in `ddd gui`: set on the variable rather than on one of its declarations,
 from a panel that lists every declaration of it, with a disagreement between a producer and its
 readers settled by choosing the unit the variable should have. Building it also sets the design

@@ -1,7 +1,7 @@
 # Comparing a delivery in the browser
 
 - **Part:** 12 of the GUI work, the second half of milestone 7
-- **Status:** design approved; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Builds on:** the findings tab, shipped as part 4
   ([`2026-09-22-gui-findings-design.md`](2026-09-22-gui-findings-design.md)), and the one-click
   fixes of part 11

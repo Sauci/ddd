@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+import struct
+from pathlib import Path
 
 import pytest
 from build_elf_fixtures import (
@@ -23,8 +25,10 @@ from build_elf_fixtures import (
     STRIPPED_ROW,
     hashed,
 )
+from elftools.elf.elffile import ELFFile
 
 from conftest import placement
+from ddd.elf import ElfReadError, open_image
 
 MANIFEST = json.loads((OUTPUT / "manifest.json").read_text(encoding="utf-8"))
 TRAITS = {
@@ -186,3 +190,102 @@ def test_a_const_volatile_object_lies_where_the_plain_const_one_of_its_size_does
     assert placement(image, "Cal_Tunable") == small
     assert placement(image, "Cal_Gain") == small
     assert placement(image, "Cal_Table") == (".rodata", False)
+
+
+def object_symbols(image: Path) -> set[str] | None:
+    """The names of the object symbols of an image's symbol table, read with pyelftools and not
+    with DDD's reader; None for an image that has no symbol table."""
+    with image.open("rb") as stream:
+        symbols = ELFFile(stream).get_section_by_name(".symtab")
+        if symbols is None:
+            return None
+        return {
+            symbol.name
+            for symbol in symbols.iter_symbols()
+            if symbol["st_info"]["type"] == "STT_OBJECT"
+        }
+
+
+def unnamed_by_symbol(image: Path, names: set[str]) -> list[str]:
+    """The external variables of ``image`` that the debug information puts at an address and the
+    symbol table holds no object symbol of the same name for. A variable the reader gives no
+    address - thread-local, or one the linker discarded - is a reason of its own and not here."""
+    return sorted(
+        variable.name
+        for variable in open_image(image).variables
+        if variable.external and variable.address is not None and variable.name not in names
+    )
+
+
+# What gold leaves of the units a link discards under --gc-sections: each variable at its offset
+# in the section it dropped, with debug information and no symbol (SPEC section 6).
+DISCARDED = {"gold-gc-sections": ["First_Unused", "Second_Unused"]}
+
+# A C++ image names its variables as C++ does, and the symbol table spells them mangled.
+NOT_C = {"cplusplus"}
+
+
+def readable(image: Path) -> bool:
+    """Whether DDD reads the image at all: the ones it refuses, gcc's link-time optimisation and
+    the like, are negative inputs of the reader's own tests and place no variable."""
+    try:
+        open_image(image)
+    except ElfReadError:
+        return False
+    return True
+
+
+def fixture_images() -> list[Path]:
+    return sorted(
+        image
+        for image in OUTPUT.parent.glob("*/*.elf")
+        if image.stem not in NOT_C and object_symbols(image) is not None and readable(image)
+    )
+
+
+def test_none_of_the_toolchains_the_fixtures_are_built_with_prefixes_c_symbols() -> None:
+    """The clause of SPEC section 6 beside the linkers: in every fixture image each external
+    variable the debug information places has an object symbol under the very name it gives,
+    with no underscore before it. The exceptions are named: the variables the reader gives no
+    address, thread-local ones and the ones a linker discarded, and the two that gold leaves at
+    their offsets."""
+    images = fixture_images()
+    assert len(images) > 20
+    checked = 0
+    for image in images:
+        names = object_symbols(image)
+        assert names is not None
+        assert unnamed_by_symbol(image, names) == DISCARDED.get(image.stem, []), image.name
+        checked += sum(
+            variable.external and variable.address is not None
+            for variable in open_image(image).variables
+        )
+    assert checked > 500
+
+
+def test_the_run_sees_an_image_whose_symbol_table_prefixes_one_symbol(tmp_path: Path) -> None:
+    image = OUTPUT / "x86_64.elf"
+    data = bytearray(image.read_bytes())
+    with image.open("rb") as stream:
+        elf = ELFFile(stream)
+        symbols = elf.get_section_by_name(".symtab")
+        assert symbols is not None
+        strings = elf.get_section(symbols["sh_link"])
+        (symbol,) = symbols.get_symbol_by_name("Aligned_Var")
+        index = next(
+            at for at, each in enumerate(symbols.iter_symbols()) if each.name == "Aligned_Var"
+        )
+        entry = symbols["sh_offset"] + index * symbols["sh_entsize"]
+        at = strings["sh_offset"] + symbol["st_name"]
+    data[at - 1] = ord("_")
+    struct.pack_into("<I", data, entry, symbol["st_name"] - 1)
+    prefixed = tmp_path / "prefixed.elf"
+    prefixed.write_bytes(bytes(data))
+    names = object_symbols(prefixed)
+    assert names is not None
+    assert "_Aligned_Var" in names
+    # The byte before the name ended the string ahead of it, which now runs into the new name.
+    assert unnamed_by_symbol(prefixed, names) == ["Aligned_Var", "Cal_Declared_First"]
+    whole = object_symbols(image)
+    assert whole is not None
+    assert unnamed_by_symbol(image, whole) == []

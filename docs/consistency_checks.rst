@@ -136,6 +136,9 @@ which the project can change, per run, with ``-W`` (long form ``--severity``), r
    ddd check project.ddd.json -W missing-id=error -W empty-component=ignore
    ddd check project.ddd.json --strict
 
+A project being migrated onto DDD relaxes some checks on the way: :doc:`adopting` says which,
+and what relaxing ``missing-producer`` does to its build.
+
 The four levels are:
 
 ``error``
@@ -186,6 +189,8 @@ to load cleanly - and a run given a baseline as well is held to the baseline's p
 which it loaded to analyse it. Where a plugin the run names was skipped (``--no-plugins``),
 which checks it registers is not known, and an override naming a plugin's check is accepted
 unverified.
+
+.. _checks-a-component-on-its-own:
 
 Checking a component on its own
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -270,18 +275,25 @@ the finding is reported as, so relaxing it would hide the absence rather than al
 other two report that a project names a plugin that cannot be found, or that is not well
 formed - a project cannot be interpreted without the plugins it names, for the same reason.
 
-The same reasoning explains why the nine other checks reported while the files are read *are*
-relaxable. ``file-extension``, ``include-empty``, ``duplicate-component``, ``duplicate-type``,
-``duplicate-unit``, ``duplicate-section``, ``duplicate-constant``, ``duplicate-raster`` and
-``unknown-extension`` all complain about a file tree DDD read perfectly well, it just does not
-like the shape of what it found: a description named ``foo.json`` instead of ``foo.ddd.json``
-is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
-whose file's path sorts first by code point stands, the earlier of two in one file, whichever
-is read first, and the other is read and dropped, the finding naming what went; and a block for
-a plugin the project does not load is kept as written. (``duplicate-declaration``,
-``duplicate-id`` and ``duplicate-event`` are named alike but belong to the interface checks
-below, which need the assembled project.)
+The same reasoning explains why every other check reported while the files are read *is*
+relaxable. DDD read the file tree perfectly well, it just has something to say about what it
+found there:
+
+* ``file-extension``: a description named ``foo.json`` instead of ``foo.ddd.json`` is fully
+  understood.
+* ``include-empty``: an include pattern that is legitimately empty in one variant of a project is
+  a normal thing to allow.
+* ``duplicate-component``, ``duplicate-type``, ``duplicate-unit``, ``duplicate-section``,
+  ``duplicate-constant`` and ``duplicate-raster``: of two declarations of one name, the one whose
+  file's path sorts first by code point stands, the earlier of two in one file, whichever is read
+  first, and the other is read and dropped, the finding naming what went.
+* ``incomplete-project``: where one of those checks is set to ``ignore``, this one names what went.
+* ``unknown-extension``: a block for a plugin the project does not load is kept as written.
+* ``plugin-skipped``: the run was asked, with ``--no-plugins``, to do without the plugin.
+* ``empty-vocabulary``: a types, units, constants, sections or rasters file may declare nothing.
+
+(``duplicate-declaration``, ``duplicate-id`` and ``duplicate-event`` are named alike but belong to
+the interface checks below, which need the assembled project.)
 
 Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
@@ -302,14 +314,18 @@ lost if a typo in a build script quietly disabled a rule:
 
 .. note::
    As long as anything reported while the files are read stands as an error - one of the eight
-   above, or one of the nine relaxable ones beside them - the interface checks do not run at
-   all: the project has not been assembled, so there is nothing to compare. On a project that
-   is broken in both ways the findings therefore arrive in two waves - repair the file tree,
-   and the interface findings appear on the next run. Relaxing whichever check fired is the
-   other way through: ``-W file-extension=warning`` or ``-W duplicate-unit=warning`` lets the
-   second wave arrive immediately, while a fixed check leaves repairing the tree as the only
-   way. This is why ``consumer-extension``, which speaks about a plugin's block on a
-   declaration, is never seen while ``unknown-extension`` is an error on the same block.
+   above, or one of the relaxable ones beside them - the interface checks do not run at all:
+   the project has not been assembled, so there is nothing to compare. On a project that is
+   broken in both ways the findings therefore arrive in two waves - repair the file tree, and
+   the interface findings appear on the next run. This is why ``consumer-extension``, which
+   speaks about a plugin's block on a declaration, is never seen while ``unknown-extension`` is
+   an error on the same block.
+
+   Relaxing whichever check fired is the other way through: ``-W file-extension=warning`` or
+   ``-W duplicate-unit=warning`` lets the second wave arrive immediately, while a fixed check
+   leaves repairing the tree as the only way. Under ``--strict`` a warning is an error as well,
+   so there it takes ``info`` or ``ignore``: ``ddd check --no-plugins --strict`` reports the
+   plugins it skipped and no interface finding, until ``-W plugin-skipped=info`` lets them by.
 
 The checks
 ----------
@@ -407,13 +423,13 @@ or an a2l file that does not do what the description says - or that does not com
        like ``unit16``.
    * - ``duplicate-unit``
      - error
-     - a unit is declared more than once, in one file or across files. The vocabulary is a set of spellings, so a
-       second entry is either a copy that will drift or a disagreement about the description,
-       and neither is worth keeping quiet.
+     - a unit is declared more than once, in one file or across files. The vocabulary is a set of
+       spellings, so a second entry is either a copy that will drift or a disagreement about the
+       description, and neither is worth keeping quiet.
    * - ``duplicate-section``
      - error
-     - a memory section is declared more than once, in one file or across files: either a copy that will drift or
-       a disagreement about its properties, and neither is worth keeping quiet.
+     - a memory section is declared more than once, in one file or across files: either a copy that
+       will drift or a disagreement about its properties, and neither is worth keeping quiet.
    * - ``duplicate-constant``
      - error
      - a constant is declared more than once, in one file or across files (see the
@@ -609,33 +625,31 @@ or an a2l file that does not do what the description says - or that does not com
        component that only reads it is claiming storage it does not own - which is a
        different thing from the disagreements above, and is reported where the claim is
        written rather than where it is overruled. Relaxable, so a project migrating existing
-       descriptions can lower it while the ``init`` and ``section`` keys are removed.
+       descriptions can lower it while the ``init`` and ``section`` keys are removed. This one
+       and the three below are relaxed one by one: lowering it leaves a reader's raster, ``id``
+       and ``extensions`` refused.
    * - ``consumer-raster``
      - error
      - an ``input`` declaration states a measurement raster (see the
        :doc:`rasters file <file_formats/rasters>`). Which event updates a variable is
        decided by the component that produces it, exactly as ``init`` and ``section`` are,
-       so a reader stating one is claiming an authority it does not have. Kept a separate
-       identifier from ``consumer-storage``, whose published description says storage,
-       which a raster is not.
+       so a reader stating one is claiming an authority it does not have.
    * - ``consumer-identity``
      - error
      - an ``input`` declaration states an ``id``. Which earlier delivery a variable continues
        is decided by the component that produces it, exactly as ``init`` and ``section`` are,
-       so a reader stating one is claiming an identity it does not have. Kept a separate
-       identifier from ``consumer-storage``, whose published description says storage, which
-       an identity is not.
+       so a reader stating one is claiming an identity it does not have.
    * - ``consumer-extension``
      - error
      - an ``input`` declaration states an ``extensions`` block. What a plugin knows about a
        variable is decided by the component that produces it, exactly as ``init``,
        ``section`` and ``id`` are, so a reader stating a block is claiming something it does
-       not own. Kept a separate identifier from ``consumer-storage``, whose published
-       description says storage, which a block is not.
+       not own.
    * - ``multiple-producers``
      - error
      - a variable is declared ``output`` by more than one component. Exactly one component owns
-       the storage of a variable; two definitions would not even link.
+       the storage of a variable; two definitions would not link, or would be :ref:`folded into
+       one <one-component-owns-each-variable>`.
    * - ``missing-producer``
      - error
      - a variable is read as ``input`` but no component declares it as an output. The generated
@@ -650,9 +664,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``local-conflict``
      - error
      - a variable declared ``local`` by one component is also declared by another. ``local`` is
-       a promise that the variable is nobody else's business, and DDD keeps it out of the
-       shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-       curve, map or axis that another component produces and that names it as its ``axis``,
+       a promise that the variable is nobody else's business, and DDD keeps it out of every other
+       component's header accordingly. A reference is a use of it as much as a declaration is, so
+       a curve, map or axis that another component produces and that names it as its ``axis``,
        ``x_axis``, ``y_axis`` or ``input`` is the same conflict, reported at the reference, and
        the object is not dropped. A curve another component only reads, which names the axis of
        the component that produces it, is no conflict, or it could have no reader.
@@ -810,18 +824,19 @@ it is either a smell or a decision somebody should have taken consciously.
        The limits are those of table 5 of ASAP2 1.6.1: a string, which is a description of an
        object, a member, a component or the project (written on ``PROJECT``, ``HEADER`` and
        ``MODULE``), a unit (237 characters at most under an identity conversion, whose
-       method describes itself as ``physical value in`` and the unit), or the ``SYMBOL_LINK`` of a record before the image names the
-       variable, is at most 255 characters (``MAX_STRING``); a record's name is at most 1024
-       (``MAX_IDENT``); and a part of that name is at most 128 (``MAX_PARTIAL_IDENT``), an
-       array index counted within it, so an array of structures named with the full 128
-       characters passes it. The file is written whole. A string or the name of a member is the finding of the
-       file that states it, once. It fires for what the descriptions send to the a2l: it skips what
-       the a2l keeps out and holds what the closure over references brings in, so an object kept
-       out of the a2l on its own, or a member, is skipped unless an exported object names it, an
-       axis under an exported curve or a measurement an exported axis names as its ``input``. It
-       reads neither the image nor the map, so an object a run drops because its
-       build holds none of it (``condition-left-out``) is reported all the same, and stops a
-       ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
+       method describes itself as ``physical value in`` and the unit), or the ``SYMBOL_LINK`` of a
+       record before the image names the variable, is at most 255 characters (``MAX_STRING``); a
+       record's name is at most 1024 (``MAX_IDENT``); and a part of that name is at most 128
+       (``MAX_PARTIAL_IDENT``), an array index counted within it, so an array of structures named
+       with the full 128 characters passes it. The file is written whole. A string or the name of a
+       member is the finding of the file that states it, once. It fires for what the descriptions
+       send to the a2l: it skips what the a2l keeps out and holds what the closure over references
+       brings in, so an object kept out of the a2l on its own is skipped unless an exported object
+       names it, an axis under an exported curve or a measurement an exported axis names as its
+       ``input``, while a member that states ``export: false`` is always skipped, since nothing
+       names a member from outside. It reads neither the image nor the map, so an object a run drops
+       because its build holds none of it (``condition-left-out``) is reported all the same, and
+       stops a ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
    * - ``input-mismatch``
      - warning
      - an axis and the measurement its ``input`` names state different units. The a2l writes both
@@ -835,9 +850,9 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - a curve or a map stores its point counts one way and one of its axes the other. The a2l
        describes each as resolved; the interpolation routine is unlikely to read both. Only a
-       table and an axis that each have a producer in the run are compared, so a component
-       checked alone is not told that a producer it was not shown disagrees with it: what it
-       reads from another component resolves to the default because nothing in the run
+       curve or a map and an axis that each have a producer in the run are compared, so a
+       component checked alone is not told that a producer it was not shown disagrees with it:
+       what it reads from another component resolves to the default because nothing in the run
        states another.
    * - ``reference-left-out``
      - warning
@@ -878,7 +893,8 @@ it is either a smell or a decision somebody should have taken consciously.
        and the finding names the unit: a header that leaves out ``volatile`` lets that unit's
        compiler read the variable once, and one that adds ``const`` leaves two declarations
        of an object c leaves undefined; every difference is judged as the definition's is.
-       Only declarations the image's debug information states are seen, which gcc writes for a variable a unit reads and clang does not.
+       Only declarations the image's debug information states are seen, which gcc writes for a
+       variable a unit reads and clang does not.
 
 Information
 ~~~~~~~~~~~
@@ -982,28 +998,33 @@ registry can be read in one place.
        bitfield's width, the type a structured variable names, or the members of that structure
        in order, each with what it holds and its dimensions, nested and external ones included,
        an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a component read alone. Turned on, ``volatile`` is the interface of an object a reader was
-       compiled against: a reader built without the qualifier reaches it through an lvalue that
-       is not volatile, which C leaves undefined, and the finding is not repeated as
-       ``changed-storage``. Scaling compares an enum by its name and
-       its ordered enumerators, whose descriptions are documentation and are not compared.
+       is no array, or volatile turned on for an object a component reads or an output of a
+       component read alone. Turned on, ``volatile`` is the interface of an object a reader was
+       compiled against: a reader built without the qualifier reaches it through an lvalue that is
+       not volatile, which C leaves undefined, and the finding is not repeated as
+       ``changed-storage``. Scaling compares an enum by its name and its ordered enumerators, whose
+       descriptions are documentation and are not compared.
    * - ``renamed-read-object``
      - error
-     - an object of the baseline that a component read, or an output of a component read alone, is offered under a different name. A reader may be a binary compiled against
-       the baseline's headers, and it looks for a spelling that is gone. A structured variable's rename is said under each leaf's path,
-       and each leaf answers for its variable's readers. ``-W renamed-object`` relaxes the
-       warning an unread object's rename is, and does not reach this error.
+     - an object of the baseline that a component read, or an output of a component read alone, is
+       offered under a different name. A reader may be a binary compiled against the baseline's
+       headers, and it looks for a spelling that is gone. A structured variable's rename is said
+       under each leaf's path, and each leaf answers for its variable's readers.
+       ``-W renamed-object`` relaxes the warning an unread object's rename is, and does not reach
+       this error.
    * - ``narrowed-condition``
      - error
-     - the preprocessor condition of an object a component reads, or of any output of a component read alone, was added or replaced, so a reader compiled against the baseline does not
-       link in a build where the new condition is false. DDD cannot weigh one condition against another and takes a replacement as the
-       builds the object is present in changing. A ``-W changed-condition`` relaxation does not
-       reach it.
+     - the preprocessor condition of an object a component reads, or of any output of a component
+       read alone, was added or replaced, so a reader compiled against the baseline does not link in
+       a build where the new condition is false. DDD cannot weigh one condition against another and
+       takes a replacement as the builds the object is present in changing. A
+       ``-W changed-condition`` relaxation does not reach it.
    * - ``reused-name``
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
        was renamed or removed, and a new one took the spelling. Nothing about the delivery
-       looks broken, and a dataset or a recording keyed by the name binds to the wrong storage.
+       looks broken, and a dataset or a recording keyed by the name binds to the wrong storage. A
+       project that reuses names deliberately can relax it with ``-W reused-name=warning``.
    * - ``removed-constant``
      - error
      - a constant of the baseline is gone, so a reader that uses its macro no longer builds. It
@@ -1012,8 +1033,8 @@ registry can be read in one place.
    * - ``renamed-object``
      - warning
      - an object of the baseline is offered under a different name and no component read it;
-       its ``id`` is what says so. The interface comparison still runs across the pair, and ``--renames`` writes the
-       old and the new spelling out, for migrating datasets and recordings.
+       its ``id`` is what says so. The interface comparison still runs across the pair, and
+       ``--renames`` writes the old and the new spelling out, for migrating datasets and recordings.
    * - ``removed-unused-object``
      - warning
      - an object of the baseline is gone that no component read - a calibration dataset or an
@@ -1049,9 +1070,9 @@ registry can be read in one place.
        instead.
    * - ``widened-limits``
      - warning
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may meet a value it
-       was not written for. The ends are weighed
-       as ``narrowed-limits`` weighs them.
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got wider, so a reader sized for the range of the baseline may meet a
+       value it was not written for. The ends are weighed as ``narrowed-limits`` weighs them.
    * - ``changed-owner``
      - warning
      - another component produces the object now.
@@ -1083,7 +1104,9 @@ registry can be read in one place.
        can be disturbed by.
    * - ``narrowed-read-limits``
      - info
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for.
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got tighter: a reader still gets values inside the range it was written
+       for.
    * - ``removed-input``
      - info
      - an input of a component read alone is gone: the component stops reading it, which harms
@@ -1133,27 +1156,21 @@ the check names the value that is going to be used:
 A consumer that merely leaves the ``a2l`` block or one of its keys out is not asking for
 anything and is not reported; only two stated values can disagree.
 
-Two other properties used to be settled this way, and left in opposite directions.
+A consumer stating ``init`` is refused as ``consumer-storage``, where the claim is written.
+Reading a variable gives a component no say in what the variable starts as, so its ``init`` is
+not a losing opinion but a claim over storage it does not own.
 
-``init`` is not a losing opinion but a claim over storage the component does not own: reading
-a variable gives it no say in what the variable starts as. A consumer stating one is refused
-outright, as ``consumer-storage``, where the claim is written rather than where it is
-overruled.
-
-``volatile`` went the other way and became interface. It reaches every consumer's own header
-as a type qualifier - ``extern volatile uint16_t ValueA`` - and that is what tells that
-component's code not to cache the value and not to expect two reads to agree. Every
-declaration of the variable therefore has to say the same thing, and a disagreement is a
-``definition-mismatch`` error. There is no leaving it out, either: unlike ``limits``, which
-DDD derives when a declaration omits them, there is nothing here to derive, so the key is
-required on every definition of every kind and a definition without it does not load at all.
-That is reported as ``schema``, one of the eight checks whose severity cannot be relaxed,
-which is why a project adopting this version of DDD adds the key everywhere in one go rather
-than phasing it in.
+Two declarations that state ``volatile`` differently are a ``definition-mismatch`` error. The
+qualifier reaches every consumer's own header - ``extern volatile uint16_t ValueA`` - and that
+is what tells that component's code not to cache the value and not to expect two reads to
+agree. The key is required on every definition of every kind: unlike ``limits``, which DDD
+derives when a declaration omits them, there is nothing here to derive. A definition without it
+does not load, and is reported as ``schema``, one of the eight checks whose severity no ``-W``
+can change.
 
 ``export`` is not compared at all. Which signals a calibration engineer needs to see is not the
 producer's to decide alone, so any component may ask for an object to reach the a2l and asking
-wins over declining - see :doc:`the component file format <file_formats/component>`.
+wins over declining - see :ref:`who-asks-for-an-export`.
 
 .. note::
    When *no* component produces a variable - which is reported on its own as
@@ -1228,9 +1245,9 @@ build later. Either a component declares it as ``output``, or the read is stale 
 declaration goes.
 
 **local-conflict.** ``Scratch`` is ``local`` to ``ComponentA``, which is a promise that no
-other component depends on it: DDD keeps it out of the shared headers and out of the interface
-of the project, so ``ComponentA`` may rename or delete it freely. ``ComponentC`` reading it
-breaks that promise. Referring to it breaks the promise just as surely: a curve of
+other component depends on it: DDD keeps it out of every other component's header and out of the
+interface of the project, so ``ComponentA`` may rename or delete it freely. ``ComponentC`` reading
+it breaks that promise. Referring to it breaks the promise just as surely: a curve of
 ``ComponentC`` interpolated over an axis ``ComponentA`` declared ``local`` would reach the a2l
 bound to that private axis, so a reference to another component's ``local`` variable - as an
 ``axis``, an ``x_axis``, a ``y_axis`` or the ``input`` of an axis - is the same finding,
@@ -1238,10 +1255,11 @@ reported where the reference is written rather than at a declaration. Either the
 genuinely shared, in which case ``ComponentA`` declares it as ``output``, or it is not, in which
 case ``ComponentC`` has to do without.
 
-**unused-output.** ``UnusedSignal`` is written and read by nobody. Only a warning, because a
-value may legitimately exist for measurement alone, and because the consumer may be a component
-that is not integrated yet. If it is measurement only, declaring it ``local`` says so and
-removes the warning; if a consumer was forgotten, this is the reminder.
+**unused-output.** ``ComponentA`` writes ``UnusedSignal`` and no component declares it as
+``input``. Only a warning, because a value may legitimately exist for measurement alone, and
+because the consumer may be a component that is not integrated yet. If it is measurement only,
+declaring it ``local`` says so and removes the warning; if a consumer was forgotten, this is the
+reminder.
 
 With all five addressed - ``ComponentB`` reading ``SharedValue`` instead of writing it,
 ``ComponentC`` adopting the producer's datatype and conversion, dropping its read of ``Scratch``
@@ -1335,11 +1353,15 @@ document begins:
 Every finding carries the information the text form carries, in fields that are stable:
 ``check`` is the identifier, ``severity`` is the severity the finding was *reported with* once
 the policy had been applied, and ``location`` is an absolute, forward-slashed path together
-with the json pointer and, where the finding has one, a line and a column. The notes of a
-finding have the same shape as the finding itself. The ``summary`` object closes the document
-with the counts a dashboard usually wants; a check set to ``ignore`` contributes to none of
-them. The exit code is unaffected by ``--format json``, so a job can consume the document and
-still let the code decide the verdict.
+with the json pointer and, where the finding has one, a line and a column. Each of a finding's
+``notes`` holds a ``message`` and a ``location``, and no identifier or severity of its own. No
+field is left out for want of a value: a ``pointer``, a ``line`` or a ``column`` that is not
+known is ``null``, and so is the whole ``location`` where there is no place to give, as for a
+note that only explains, or for a finding about the project as a whole, which the text form
+prints at ``<project>``. The ``summary`` object closes the document with the counts a dashboard
+usually wants; a check set to ``ignore`` contributes to none of them. The exit code is unaffected
+by ``--format json``, so a job can consume the document and still let the code decide the
+verdict.
 
 Finally, the registry itself is machine readable, which is how a build script can confirm that
 the identifiers it pins still exist after a DDD upgrade, instead of discovering it through a

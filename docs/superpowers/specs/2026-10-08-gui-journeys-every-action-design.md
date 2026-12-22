@@ -2,7 +2,8 @@
 
 - **Part:** 19b of the GUI work, in milestone 8: the second half of end-to-end breadth (part 19).
   After it come the user guide (part 20), the independent review, the pilot, and removing *preview*.
-- **Status:** design approved section by section; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Approved:** section by section
 - **Depends on:** part 19a (pull request #81, merged into master as `ff9954e`)
 
 Part 19 is milestone 8's end-to-end breadth. The maintainer chose its widest reading: every action a

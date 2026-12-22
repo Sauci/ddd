@@ -1,5 +1,7 @@
 # A curve's numbers
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` can now write a component's interface: settle what its declarations disagree about
 (#52), maintain the vocabulary (#51), stamp a missing id (#53), change what a type fixes and
 rename a type everywhere (#56), add a declaration and take one away (#57), and undo any of it

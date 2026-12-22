@@ -2,7 +2,7 @@
 
 Prose rots quietly. These tests pin the few facts that are cheap to verify mechanically -
 the names of the checks, the commands, the object kinds - so a rename cannot leave the
-README and the SPEC describing a previous version of DDD.
+SPEC and the reference pages describing a previous version of DDD.
 """
 
 from __future__ import annotations
@@ -11,25 +11,33 @@ import argparse
 import ast
 import contextlib
 import dataclasses
+import fnmatch
+import functools
+import importlib
 import inspect
 import io
 import itertools
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import textwrap
 import tomllib
 import zipfile
+from collections import Counter
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, Literal, NamedTuple
+from types import SimpleNamespace
+from typing import Any, ClassVar, Literal, NamedTuple, get_args
 
 import dev_version
 import installed_wheel
+import jinja2
 import jsonschema
 import pytest
 import site_versions
@@ -37,15 +45,28 @@ import verify_symbols
 from packaging.version import Version
 from pydantic import BaseModel, ValidationError
 
-from conftest import DEMO, DESCRIPTION_NAMES
+from conftest import (
+    A2L_WORD,
+    A2L_WORDS_NOT_ASAP2S,
+    DEMO,
+    DESCRIPTION_NAMES,
+    a2l_layout_words,
+    a2l_template_blocks,
+    a2l_template_words,
+    a2l_writer_words,
+    write_tree,
+)
 from ddd import __version__
 from ddd import analysis as analysis_module
 from ddd import compare as compare_module
 from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
+from ddd import file_plans as file_plans_module
 from ddd import identity as identity_module
+from ddd import ir as ir_module
 from ddd import loading as loading_module
 from ddd import object_values as object_values_module
+from ddd import plugins as plugins_module
 from ddd import pointers as pointers_module
 from ddd import project_units as project_units_module
 from ddd import type_plans as type_plans_module
@@ -60,9 +81,13 @@ from ddd.analysis import (
     _range_held,
     points_not_rising,
 )
-from ddd.backends.base import MANIFEST_FORMAT
+from ddd.backends import Backend
+from ddd.backends import base as backend_base
+from ddd.backends.a2l import types as a2l_types_module
+from ddd.backends.base import MANIFEST_FORMAT, make_environment
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
+    UNRESOLVED_GROUP,
     CodeModel,
     ConversionView,
     LimitsView,
@@ -70,6 +95,7 @@ from ddd.backends.c.model import (
     ObjectView,
 )
 from ddd.cli import (
+    EXIT_FINDINGS,
     EXIT_OK,
     EXIT_USAGE,
     _build_parser,
@@ -79,6 +105,7 @@ from ddd.cli import (
     main,
     schema_models,
 )
+from ddd.declaration_plans import KINDS as DECLARABLE_KINDS
 from ddd.diagnostics import (
     CHECKS,
     CheckInfo,
@@ -87,14 +114,19 @@ from ddd.diagnostics import (
     UnknownCheckError,
     index_order,
 )
+from ddd.gui import api as gui_api
 from ddd.gui import depth as gui_depth
+from ddd.gui import queries as gui_queries
+from ddd.gui import server as gui_server
 from ddd.gui import session as gui_session
-from ddd.gui.compare import Compared, _own_errors
+from ddd.gui.compare import Compared, _own_errors, compared
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import FILE_KINDS, named_as_a_description
 from ddd.lsp import navigation as navigation_module
+from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS
+from ddd.lsp.edits import PROPAGATED_KEYS
 from ddd.models import (
     MAX_ELEMENTS,
     Axis,
@@ -108,11 +140,13 @@ from ddd.models import (
     definition_problem,
     type_problem,
 )
+from ddd.models import a2l_keywords as a2l_keywords_module
 from ddd.models import common as common_module
 from ddd.models import component as component_module
 from ddd.models import constants as constants_module
 from ddd.models import conversion as conversion_module
 from ddd.models import objects as objects_module
+from ddd.models import project as project_module
 from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
@@ -124,6 +158,7 @@ from ddd.models.conversion import (
     reads_outside,
 )
 from ddd.models.reserved import external_header_key, names_a_c_library_header
+from ddd.plans import PlanRefusalError
 from ddd.toolbox.findings import FINDINGS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +174,13 @@ CONSISTENCY_CHECKS = (ROOT / "docs" / "consistency_checks.rst").read_text(encodi
 COMPARING_DELIVERIES = (ROOT / "docs" / "comparing_deliveries.rst").read_text(encoding="utf-8")
 CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 COMMAND_LINE_INTERFACE = (ROOT / "docs" / "command_line_interface.rst").read_text(encoding="utf-8")
+GUI_GUIDE = (ROOT / "docs" / "gui.rst").read_text(encoding="utf-8")
+ADOPTING = "docs/adopting.rst"
+"""The how-to for a project that already has code, by its path among the pages (4:I2)."""
+DEVELOPER = "docs/developer_documentation.rst"
+"""The page for whoever changes DDD, by its path among the pages (4:I6, 4:M16)."""
+A2L_PAGE = "docs/a2l.rst"
+"""The page of the a2l file, by its path among the pages (4:M19)."""
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -149,7 +191,6 @@ PAGES["README.md"] = README
 
 PROJECT_WIDE_DOCUMENTS = {
     "SPEC.md": (SPEC, "`"),
-    "README.md": (README, "`"),
     "docs/consistency_checks.rst": (CONSISTENCY_CHECKS, "``"),
     "docs/editor_integration.rst": (EDITOR_INTEGRATION, "``"),
 }
@@ -274,11 +315,21 @@ def commands() -> list[str]:
     return sorted(action.choices)
 
 
-class TestChecks:
-    @pytest.mark.parametrize("check", sorted(CHECKS))
-    def test_every_check_is_named_in_the_readme(self, check: str) -> None:
-        assert f"`{check}`" in README
+def tool_commands() -> list[str]:
+    """The tools ``ddd tool`` actually offers, reached for the way :func:`commands` reaches for
+    the commands, one level further down."""
+    parser = _build_parser()
+    action = next(
+        action for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+    )
+    tool = action.choices["tool"]
+    tools = next(
+        action for action in tool._actions if isinstance(action, argparse._SubParsersAction)
+    )
+    return sorted(tools.choices)
 
+
+class TestChecks:
     @pytest.mark.parametrize("check", sorted(CHECKS))
     def test_every_check_is_named_in_the_spec(self, check: str) -> None:
         assert f"`{check}`" in SPEC
@@ -372,22 +423,12 @@ class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
     """The severity a home states beside a check is the registry's, for every check.
 
     Only the comparison tables were held to it; a check added later was graded by hand in
-    the README column, in SPEC 4's lists and in the reference page's rows, and nothing
+    SPEC 4's lists and the reference page's rows, and nothing
     said when one disagreed. A check that cannot be relaxed is not in the tables, and its
     absence is the registry's too.
     """
 
     TABLED = sorted(name for name, info in CHECKS.items() if info.overridable)
-
-    @pytest.mark.parametrize("check", TABLED)
-    def test_the_readme_column_is_the_registrys(self, check: str) -> None:
-        rows = {
-            name: severity
-            for severity, name in re.findall(
-                r"^\| (error|warning|info) \| `([a-z0-9-]+)` \|", README, re.MULTILINE
-            )
-        }
-        assert rows[check] == CHECKS[check].default_severity.value
 
     @pytest.mark.parametrize("check", TABLED)
     def test_the_reference_pages_row_is_the_registrys(self, check: str) -> None:
@@ -466,7 +507,7 @@ class TestTheInputMismatchHomes:
         assert "input-mismatch" in bullet
 
     def test_the_a2l_page_says_the_two_conversions_are_expected_to_agree(self) -> None:
-        text = self.plain(PAGES["docs/generated_artefacts.rst"])
+        text = self.plain(PAGES[A2L_PAGE])
         paragraph = text.split("an axis and the measurement named by its input")[1][:600]
         assert "lead to the same result" in paragraph
         assert "input-mismatch" in paragraph
@@ -506,6 +547,27 @@ class TestTheCheckReference:
             r"\* - (?:error|warning|info)\n\s+- ``([a-z0-9-]+)``", COMPARING_DELIVERIES
         )
         assert check in rows, f"the comparison table lists {sorted(rows)}"
+
+    def test_the_consistency_check_a_comparison_files_is_named_below_the_table(self) -> None:
+        """The table lists the checks that are a comparison's alone. A comparison files one other,
+        and whoever meets it in a report finds it named under the table, as an error."""
+        source = (ROOT / "src" / "ddd" / "compare.py").read_text(encoding="utf-8")
+        filed = {name for name in re.findall(r'"([a-z0-9-]+)"', source) if name in CHECKS}
+        borrowed = sorted(name for name in filed if not CHECKS[name].comparison)
+        below = COMPARING_DELIVERIES.split("\nThe comparison checks\n---")[1]
+        below = below.split("- ``removed-input``\n")[1].split("\n\n")[1]
+        assert re.findall(r"``([a-z0-9-]+)``", below) == borrowed
+        assert "one consistency check besides" in flattened(below)
+        assert [CHECKS[name].default_severity for name in borrowed] == [Severity.ERROR]
+        assert "``missing-producer``, an error:" in flattened(below)
+
+    def test_the_paragraph_on_an_export_leads_to_who_asks_for_one(self) -> None:
+        assert (
+            "so any component may ask for an object to reach the a2l and asking wins over "
+            "declining - see :ref:`who-asks-for-an-export`."
+        ) in flattened(CONSISTENCY_CHECKS)
+        page = PAGES["docs/file_formats/variable_definition.rst"]
+        assert "\n.. _who-asks-for-an-export:\n\nWho asks for an export\n~~~~" in page
 
     def test_the_spec_lists_each_comparison_id_under_a_heading_of_its_severity(self) -> None:
         """SPEC 4.1 grades by list: errors, warnings, information. A bullet under another
@@ -569,7 +631,6 @@ class TestTheCheckReference:
         wording = "or the event or cycle of a raster"
         assert wording in CHECKS["changed-storage"].description
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -604,18 +665,17 @@ class TestTheCheckReference:
         "an output of a component read alone"
     )
 
-    def test_the_registry_and_the_three_tables_say_one_wording_of_changed_interface(
+    def test_the_registry_and_the_two_tables_say_one_wording_of_changed_interface(
         self,
     ) -> None:
-        """What the check fires for, as ``ddd checks`` prints it and as the README, the check
-        reference and the comparison page each tabulate it. The layout grew from the order of
+        """What the check fires for, as ``ddd checks`` prints it and as the check reference
+        and the comparison page each tabulate it. The layout grew from the order of
         the members to every member and what it holds, and a table still naming the order alone
         told its reader that an inserted member, or an external one of another type, does not
         fire."""
         description = CHECKS["changed-interface"].description
         assert description == self.CHANGED_INTERFACE
         tables = {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
         }
@@ -642,7 +702,6 @@ class TestTheCheckReference:
             "alone is changed-interface instead"
         )
         assert said in CHECKS["changed-storage"].description
-        assert said in flattened(README)
         assert said in page
 
     def test_every_page_grades_a_rename_by_whether_somebody_reads_the_object(self) -> None:
@@ -656,7 +715,6 @@ class TestTheCheckReference:
             "no component read it, and it is not an output of a component read alone"
         )
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -667,7 +725,6 @@ class TestTheCheckReference:
         assert "does not reach this error" in flattened(CONSISTENCY_CHECKS)
         assert "does not reach this error" in flattened(SPEC)
         assert "turned off it is this check whoever reads" in flattened(SPEC)
-        assert "A `-W renamed-object` relaxation does not reach it" in flattened(README)
         assert "A ``-W renamed-object`` relaxation does not reach it" in flattened(
             COMPARING_DELIVERIES
         )
@@ -691,7 +748,6 @@ class TestTheCheckReference:
         assert CHECKS["changed-condition"].default_severity is Severity.WARNING
         assert CHECKS["changed-condition"].description.endswith("narrowed-condition instead")
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -706,13 +762,11 @@ class TestTheCheckReference:
         assert "``-W changed-condition=ignore`` relaxes the warning only, and does not reach" in (
             flattened(COMPARING_DELIVERIES)
         )
-        assert "is narrowed-condition instead" in flattened(README)
         for text in (CONSISTENCY_CHECKS, COMPARING_DELIVERIES):
             assert (
                 "component reads, or on an output of a component read alone, is "
                 "``narrowed-condition`` instead"
             ) in flattened(text)
-        assert "A `-W changed-condition` relaxation does not reach it" in flattened(README)
         assert "A ``-W changed-condition`` relaxation does not reach it" in flattened(
             CONSISTENCY_CHECKS
         )
@@ -729,27 +783,25 @@ class TestTheCheckReference:
         the comparison page say so."""
         spec = flattened(SPEC)
         for sentence in (
-            "an instance with no leaf included: its removal, its rename, its reuse of a name "
-            "and its `kind` are reported at the instance, where nothing else says them",
             "is the only record of a variable of a structure holding members of external types "
             "alone, which has no leaf",
-            "A structured variable with no leaf is one, said at the variable; one that has "
+            "An instance with no leaf is one, said at the variable; one that has "
             "leaves is said by its leaves, and not a second time.",
             "a variable with no leaf is said at the variable.",
-            "A structured variable with no leaf is one of the names, and says it at the variable",
-            "`removed-unused-object`: an object is gone that no component read, a structured "
-            "variable with no leaf included.",
-            "`added-object`: the candidate declares an object the baseline did not, a "
-            "structured variable with no leaf included.",
-            "a structured variable with no leaf is listed once, under its own `id`, and a "
-            "member of a structured variable that has leaves is listed once per member",
+            "An instance with no leaf is one of the names, and says it at the variable",
+            "`removed-unused-object`: an object is gone that no component read, an instance "
+            "with no leaf included.",
+            "`added-object`: the candidate declares an object the baseline did not, an "
+            "instance with no leaf included.",
+            "an instance with no leaf is listed once, under its own `id`, and a "
+            "member of an instance that has leaves is listed once per member",
             "its `kind`, its array shape and its locality as interface",
             "A structure holding only members of external types, at any depth, holds nothing "
             "DDD can see into, and its variable has no leaf.",
             "Such a variable **shall** therefore be reported as an object is, at the variable, "
             "and graded as one",
             "A variable that has leaves is not said a second time at the variable.",
-            "A removed structured variable with no leaf carries no such note, since it has no "
+            "A removed instance with no leaf carries no such note, since it has no "
             "interface to match an addition on.",
             "What a leaf says of a variable - that it is gone, that it went under another name, "
             "that its name is another object's, that it is new - is then said by nothing",
@@ -767,7 +819,9 @@ class TestTheCheckReference:
             "The side a finding is about says whether the variable has a leaf: the baseline's "
             "for a removal, a rename and a reused name, the candidate's for an addition.",
             "a variable with leaves says it at each of its leaves' paths.",
-            "where nothing else says them ([section 4.1](#41-comparing-two-deliveries))",
+            "its removal, its rename, its reuse of a name and its addition are reported there "
+            "only where it has no leaf, the leaves saying them otherwise "
+            "([section 4.1](#41-comparing-two-deliveries))",
             "a delivery comparison reads the removal, the rename and the reuse of such a "
             "variable from it ([section 4.1](#41-comparing-two-deliveries))",
         ):
@@ -809,7 +863,6 @@ class TestTheCheckReference:
         assert "or the value of a constant" in CHECKS["changed-interface"].description
         assert "or the event or cycle of a raster" in CHECKS["changed-storage"].description
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -820,7 +873,7 @@ class TestTheCheckReference:
             assert "the value of a constant" in flat, name
             assert "event or cycle of a raster" in flat or "event or the cycle of a raster" in flat
         page = flattened(COMPARING_DELIVERIES)
-        assert "a gain used by no object is the case that was silent" in page
+        assert "said at the constant, be it the size of an object or a gain that none uses" in page
         assert "the macro and the size are two facts and neither stands for the other" in page
         assert "A raster that came or went says nothing" in page
         assert "recorded no constants, so against one none is compared" in page
@@ -879,6 +932,104 @@ class TestTheCheckReference:
             )
 
 
+class TestTheChecksReportedWhileTheFilesAreRead:
+    """The check reference lists those a project may relax, each with why it may, and says in a
+    note what they hide. The list is the loader's own: each is run, as an error, on a project whose
+    component reads what nothing writes, and hides that until it is relaxed."""
+
+    @staticmethod
+    def relaxable() -> list[str]:
+        """What the loader files and a project may relax: the checks it names, and the one on a
+        second declaration of each kind of name it keeps one of."""
+        loader = Path(loading_module.__file__ or "").read_text(encoding="utf-8")
+        filed = {name for name in CHECKS if f'"{name}"' in loader}
+        filed |= {f"duplicate-{noun}" for noun in re.findall(r'\bnoun="([a-z]+)"', loader)}
+        return sorted(name for name in filed if CHECKS[name].overridable)
+
+    @staticmethod
+    def spoiled(root: Path, check: str) -> list[str]:
+        """The arguments that have ``ddd check`` file ``check``, over a project written into
+        ``root`` for it."""
+        from conftest import component, declare, project, scalar_type, types
+
+        entry: dict[str, Any] = {
+            "duplicate-component": component("B", declare("local", "Y")),
+            "duplicate-type": types(scalar_type("T_t")),
+            "duplicate-unit": {"units": [{"unit": "V"}]},
+            "duplicate-section": {
+                "sections": [{"section": ".cal", "access": "read-only", "alignment": 4}]
+            },
+            "duplicate-raster": {"rasters": [{"raster": "R", "event": 1, "cycle": "10ms"}]},
+        }.get(check, {"constants": [{"name": "COUNT", "value": 4}]})
+        files: dict[str, Any] = {"a.ddd.json": component("A", declare("input", "X"))}
+        arguments = []
+        plugins = []
+        if check.startswith("duplicate-") or check == "incomplete-project":
+            files |= {"one.ddd.json": entry, "two.ddd.json": entry}
+        if check == "incomplete-project":
+            arguments = ["-W", "duplicate-constant=ignore"]
+        elif check == "empty-vocabulary":
+            files["none.ddd.json"] = {"constants": []}
+        elif check == "file-extension":
+            files["b.json"] = component("B", declare("local", "Y"))
+        elif check == "unknown-extension":
+            files["a.ddd.json"] = component("A", declare("input", "X", extensions={"absent": {}}))
+        elif check == "plugin-skipped":
+            plugins = ["absent.py"]
+            arguments = ["--no-plugins"]
+        listed = [*files, *(["absent/*.ddd.json"] if check == "include-empty" else [])]
+        files["p.ddd.json"] = project("P", *listed, plugins=plugins)
+        write_tree(root, files)
+        return ["check", str(root / "p.ddd.json"), *arguments]
+
+    def test_the_page_lists_the_ones_the_loader_files(self) -> None:
+        listed = CONSISTENCY_CHECKS.split("\nfound there:\n\n")[1].split("\n\n(")[0]
+        bullets = [flattened(bullet) for bullet in re.split(r"^\* ", listed, flags=re.M)[1:]]
+        named = [
+            name for said in bullets for name in re.findall(r"``([a-z-]+)``", said.split(":")[0])
+        ]
+        assert sorted(named) == self.relaxable()
+        assert all(": " in said for said in bullets), "a check is listed without its reason"
+        said = flattened(CONSISTENCY_CHECKS)
+        assert (
+            "The same reasoning explains why every other check reported while the files are read "
+            "*is* relaxable."
+        ) in said
+        assert (
+            "As long as anything reported while the files are read stands as an error - one of the "
+            "eight above, or one of the relaxable ones beside them - the interface checks do not "
+            "run at all:"
+        ) in said
+
+    @pytest.mark.parametrize("check", relaxable())
+    def test_each_hides_the_interface_checks_while_it_stands_as_an_error(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], check: str
+    ) -> None:
+        run = self.spoiled(tmp_path, check)
+
+        def filed(*options: str) -> set[str]:
+            main([*run, *options])
+            return set(re.findall(r"\[([a-z-]+)\]: ", capsys.readouterr().err))
+
+        assert filed("-W", f"{check}=error") == {check}
+        assert filed("-W", f"{check}=warning", "--strict") == {check}
+        assert filed("-W", f"{check}=info", "--strict") >= {check, "missing-producer"}
+
+    def test_the_note_says_what_lets_them_by_under_strict(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        run = self.spoiled(tmp_path, "plugin-skipped")
+        assert main([*run, "--strict"]) == EXIT_FINDINGS
+        assert "missing-producer" not in capsys.readouterr().err
+        assert main([*run, "--strict", "-W", "plugin-skipped=info"]) == EXIT_FINDINGS
+        assert "missing-producer" in capsys.readouterr().err
+        assert (
+            "Under ``--strict`` a warning is an error as well, so there it takes ``info`` or "
+            "``ignore``: ``ddd check --no-plugins --strict`` reports the plugins it skipped and no "
+            "interface finding, until ``-W plugin-skipped=info`` lets them by."
+        ) in flattened(CONSISTENCY_CHECKS)
+
+
 class TestTheFileKinds:
     """A seventh file kind was added, and the lists of them written in prose stayed at six."""
 
@@ -888,6 +1039,17 @@ class TestTheFileKinds:
             assert NUMBER_WORDS[word] == len(FILE_KINDS), (
                 f"{page} counts {word} description kinds; the loader knows {len(FILE_KINDS)}"
             )
+
+    def test_the_formats_page_names_the_kinds_in_the_order_the_message_prints(self) -> None:
+        section = titled_section(PAGES["docs/file_formats/index.rst"], "What kind of file this is")
+        order = (
+            "They are named here in the order the tool itself lists them, which is the order the "
+            "``file-kind`` message below prints."
+        )
+        listed, found, after = flattened(section).partition(order)
+        assert found
+        assert re.findall(r"``([a-z]+)``", listed) == list(FILE_KINDS)
+        assert f"one of {', '.join(map(repr, FILE_KINDS))} (found: " in after
 
     def test_the_file_kind_row_names_every_kind(self) -> None:
         """The row explaining the check enumerates what a top level key may be, in full."""
@@ -929,12 +1091,8 @@ class TestTheCapsOnAShape:
 
 class TestCommands:
     @pytest.mark.parametrize("command", commands())
-    def test_every_command_is_documented_in_the_readme(self, command: str) -> None:
-        assert f"ddd {command}" in README or f"`{command}`" in README
-
-    @pytest.mark.parametrize("command", commands())
     def test_every_command_is_named_in_the_spec(self, command: str) -> None:
-        """The developer page promises both documents, and only one was being read.
+        """The developer page promises the SPEC names every command, and nothing read it.
 
         The test beside this one compares the parser with a list written out here, which
         catches a command appearing or disappearing and says nothing whatever about the
@@ -944,8 +1102,9 @@ class TestCommands:
         assert f"ddd {command}" in SPEC or f"`{command}`" in SPEC
 
     def test_the_parser_offers_the_commands_this_suite_knows_about(self) -> None:
-        """A change detector on the parser: a new command has to be added here, and the two
-        tests above then hold it to being documented in both places."""
+        """A change detector on the parser: a new command has to be added here, and the tests
+        above then hold it to being named in the SPEC and to having its row in the command
+        table."""
         assert set(commands()) == {
             "check",
             "compare",
@@ -984,6 +1143,144 @@ def commands_with(option: str) -> list[str]:
     return sorted(name for name, sub in action.choices.items() if offers(sub))
 
 
+def commands_with_findings_on_stderr() -> list[str]:
+    """The commands whose ``--format`` help says the findings go to stderr, as typed.
+
+    ``dump`` and ``tool from-elf`` print a payload on stdout, and the parser says of each that the
+    findings go to the other stream; every other command that takes the option and has findings
+    prints them in the document it prints."""
+    found: list[str] = []
+
+    def walk(parser: argparse.ArgumentParser, path: tuple[str, ...]) -> None:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    walk(sub, (*path, name))
+            elif "--format" in action.option_strings and "go to stderr" in (action.help or ""):
+                found.append(" ".join(("ddd", *path)))
+
+    walk(_build_parser(), ())
+    return sorted(found)
+
+
+def over_an_error(command: str, directory: Path) -> list[str]:
+    """``command`` as it is typed where it has an error to report: of a component with a key no
+    format has, and for the tool of an image that holds no variable of the name it is asked for.
+    ``checks``, which reads no project, has none."""
+    files = {
+        "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
+        "a.ddd.json": {"component": {"name": "A", "nothing": 1, "interface": []}},
+    }
+    root = str(write_tree(directory, files) / "p.ddd.json")
+    image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
+    given = {
+        "checks": [],
+        "compare": [root, root],
+        "generate": ["a2l", root, "-o", str(directory / "out")],
+        "tool from-elf": [str(image), "Nothing"],
+    }.get(command, [root])
+    return [*command.split(), *given]
+
+
+class TestTheJsonReportOnThePageOfTheChecks:
+    """The page shows a document of ``ddd check --format json`` and says what its fields hold. Both
+    are read against documents the command prints, so that a field which a finding or a note gains,
+    and one that comes to be ``null``, is missed here."""
+
+    WHOLE = """\
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("whole/looked-at", "the project is looked at as a whole")
+
+
+PLUGIN = Plugin(
+    name="whole",
+    checks=(CheckInfo("whole/looked-at", Severity.INFO, "a finding about no file"),),
+    check=check,
+)
+"""
+    """A plugin whose one finding is about the project as a whole."""
+
+    @staticmethod
+    def on_the_page() -> tuple[str, str]:
+        """The document the page shows, and the paragraph after it."""
+        opens = "   $ ddd check project.ddd.json --format json\n"
+        assert opens in CONSISTENCY_CHECKS, "the page no longer shows a document of ddd check"
+        part = CONSISTENCY_CHECKS.split(opens, 1)[1]
+        closes = "\nFinally, the registry itself"
+        assert closes in part, "the page no longer goes on to the registry after it"
+        shown, said = part.split(closes, 1)[0].split("\n\n", 1)
+        return shown, said
+
+    @staticmethod
+    def printed(project: Path) -> dict[str, Any]:
+        """The document ``ddd check --format json`` prints for ``project``, which has an error."""
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            assert main(["check", str(project), "--format", "json"]) == EXIT_FINDINGS
+        document: dict[str, Any] = json.loads(stream.getvalue())
+        return document
+
+    @classmethod
+    def named_beside(cls, word: str) -> set[str]:
+        """The fields the paragraph names in the sentences that have ``word``, it left out."""
+        named = [
+            set(re.findall(r"``([a-z]+)``", sentence))
+            for sentence in re.split(r"(?<=\.) ", flattened(cls.on_the_page()[1]))
+        ]
+        return {field for fields in named if word in fields for field in fields} - {word}
+
+    def test_the_document_shown_is_the_one_printed_for_the_example(self) -> None:
+        """``examples/inconsistent``, as it would be under ``C:/work/project``: the summary, and of
+        the findings the first."""
+        page, _ = self.on_the_page()
+        others = ",\n       ...\n"
+        assert page.count(others) == 1, "the page leaves out the findings after the first"
+        example = ROOT / "examples" / "inconsistent"
+        shown = page.replace(others, "\n").replace("C:/work/project", example.as_posix())
+        printed = self.printed(example / "project.ddd.json")
+        assert json.loads(shown) == {**printed, "diagnostics": printed["diagnostics"][:1]}
+
+    def test_the_fields_of_a_note_and_the_ones_that_may_be_null_are_the_ones_printed_so(
+        self, tmp_path: Path
+    ) -> None:
+        """Read off findings and notes of every kind of place: a pointer, a line and a column, and
+        none."""
+        from conftest import MODE_T, component, declare, project
+
+        other = {**MODE_T, "enumerators": [{"name": "MODE_RUN", "value": 0}]}
+        write_tree(
+            tmp_path,
+            {
+                "demo.ddd.json": project("Demo", "a.ddd.json", "b.ddd.json", plugins=["whole.py"]),
+                "a.ddd.json": component("A", declare("local", "ModeA", conversion=MODE_T)),
+                "b.ddd.json": component("B", declare("local", "ModeB", conversion=other)),
+                "whole.py": self.WHOLE,
+                "cut_short.ddd.json": '{"project":\n',
+            },
+        )
+        findings = [
+            finding
+            for name in ("demo.ddd.json", "cut_short.ddd.json")
+            for finding in self.printed(tmp_path / name)["diagnostics"]
+        ]
+        notes = [note for finding in findings for note in finding["notes"]]
+        for kind, printed in (("finding", findings), ("note", notes)):
+            assert None in [each["location"] for each in printed], f"no {kind} is without a place"
+        places = [each["location"] for each in (*findings, *notes) if each["location"]]
+
+        assert {field for note in notes for field in note} == self.named_beside("notes")
+        assert {
+            field
+            for each in (*findings, *notes, *places)
+            for field, value in each.items()
+            if value is None
+        } == self.named_beside("null")
+
+
 class TestTheCommandPage:
     """The hand-written half of the command reference, held to the parser as the other half is."""
 
@@ -1001,10 +1298,141 @@ class TestTheCommandPage:
         assert listed is not None
         assert set(re.findall(r"``([a-z]+)``", listed.group(1))) == set(schema_models())
 
+    def test_the_commands_said_to_take_format_json_are_the_ones_that_do(self) -> None:
+        """The command page enumerates them, and counts them in words as well."""
+        expected = commands_with("--format")
+        counted = re.search(
+            r"(\w+) commands understand ``--format json``: ((?:``[a-z-]+``(?:, | and )?)+)",
+            flattened(self.COMMAND_PAGE),
+        )
+        assert counted is not None, "the command page no longer says which commands take it"
+        assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
+        assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
+
+    def test_the_exceptions_to_the_diagnostics_in_the_document_are_the_ones_the_parser_names(
+        self,
+    ) -> None:
+        """Two commands send their json diagnostics to stderr, and the page names exactly them
+        where it says what each prints in their place."""
+        expected = commands_with_findings_on_stderr()
+        assert expected == ["ddd dump", "ddd tool from-elf"]
+        named = re.search(
+            r"The (\w+) exceptions are ((?:``ddd [a-z -]+``(?:, | and )?)+), whose standard output",
+            flattened(self.COMMAND_PAGE),
+        )
+        assert named is not None, "the command page no longer names the commands it excepts"
+        assert NUMBER_WORDS[named.group(1).lower()] == len(expected)
+        assert sorted(re.findall(r"``(ddd [a-z -]+)``", named.group(2))) == expected
+
+    def test_the_opening_says_where_a_run_of_each_of_the_nine_puts_its_diagnostics(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Each is run with an error to report, but ``ddd checks``, which has none to find: the
+        diagnostics are in the json document on stdout, in the one on stderr, or in neither."""
+        homes: dict[str, list[str]] = {}
+        for command in commands_with("--format"):
+            typed = "tool from-elf" if command == "tool" else command
+            main([*over_an_error(typed, tmp_path), "--format", "json"])
+            printed = capsys.readouterr()
+            homes[typed] = [
+                stream
+                for stream, text in (("stdout", printed.out), ("stderr", printed.err))
+                if "diagnostics" in json.loads(text or "{}")
+            ]
+        said = re.search(
+            r"One of the (\w+), ``ddd (\w+)``, has no diagnostics, [^.]+\. The others [^.]+, "
+            r"except ``ddd (\w+)`` and ``ddd ([a-z -]+)``, which write them to standard error\.",
+            flattened(self.COMMAND_PAGE),
+        )
+        assert said is not None, "the command page no longer says where the diagnostics are"
+        counted, listed, *excepted = said.groups()
+        assert NUMBER_WORDS[counted] == len(homes)
+        assert homes == {
+            command: [] if command == listed else ["stderr"] if command in excepted else ["stdout"]
+            for command in homes
+        }
+
+    def test_a_run_that_reports_a_warning_exits_0_as_the_table_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from conftest import component, declare, project
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "X")),
+            },
+        )
+        arguments = ["check", str(tmp_path / "p.ddd.json")]
+        assert main(arguments) == EXIT_OK
+        assert "warning[unused-output]" in capsys.readouterr().err
+        assert main([*arguments, "--strict"]) == EXIT_FINDINGS
+        rows = {code: meaning for code, meaning in list_table(self.COMMAND_PAGE) if "``" in code}
+        assert rows["``0``"] == (
+            "the command did what it was asked. The warnings and the information it may have "
+            "reported do not fail it; ``--strict`` makes an error of every warning."
+        )
+
+    @pytest.mark.parametrize(
+        ("page", "text", "sentence"),
+        [
+            pytest.param(
+                "the command page",
+                COMMAND_PAGE,
+                "One of the nine, ``ddd checks``, has no diagnostics, since it lists the checks "
+                "and runs none. The others make theirs part of the json document they print, next "
+                "to whatever else they have to report, except ``ddd dump`` and ``ddd tool "
+                "from-elf``, which write them to standard error. ``ddd generate`` prints them "
+                "beside the files it wrote:",
+                id="command-page-opening",
+            ),
+            pytest.param(
+                "the data dictionary page",
+                PAGES["docs/data_dictionary.rst"],
+                "``ddd dump`` is one of two commands that report findings and keep them off "
+                "standard output in json as well - ``ddd tool from-elf``, which prints "
+                "declarations, is the other - so its findings go to standard error",
+                id="data-dictionary",
+            ),
+            pytest.param(
+                "SPEC",
+                SPEC,
+                "and `dump` and `tool from-elf` keep their stdout for their payload, the "
+                "dictionary and the declarations, reporting findings on stderr - with "
+                "`--format json` the findings document goes there too, so stdout carries the "
+                "payload alone in both formats",
+                id="spec",
+            ),
+            pytest.param(
+                "the toolbox page",
+                PAGES["docs/toolbox.rst"],
+                "``--format`` changes the form of the findings, text or json, and not the "
+                "declarations, which are json either way. The findings go to standard error in "
+                "both, so that standard output carries the declarations alone, as ``ddd "
+                "dump``'s carries the dictionary. In json the findings are a single "
+                "``diagnostics`` document on standard error, which given ``-o`` names the file "
+                "written.",
+                id="toolbox",
+            ),
+        ],
+    )
+    def test_each_page_that_speaks_of_the_streams_names_both_commands(
+        self, page: str, text: str, sentence: str
+    ) -> None:
+        assert sentence in flattened(text), f"{page} no longer says it"
+
+
+class TestTheGuideToTheValuesGrid:
+    """``docs/gui.rst`` says what the values grid of ``ddd gui`` does with the numbers typed and
+    pasted into it and with its cells: its section on the grid and on how a number is read.
+    Each test reads the guide, whose sentences are held to ``numbers.ts``, ``objectValues.ts``,
+    ``typedCells.ts`` and ``object_values.py``."""
+
     def test_a_table_past_about_10_000_counts_is_said_to_be_set_cell_by_cell(self) -> None:
         """Decision 3.6, as ``client.ts`` refuses such a table (3:I8), and what is refused besides
         it: every plan whose request would outgrow one address."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "A table past about 10,000 counts is not one ``ddd gui`` takes: one whose counts "
             "outgrow the address a request carries"
@@ -1014,11 +1442,17 @@ class TestTheCommandPage:
             "file in an editor. Any other plan whose request would outgrow that address is refused "
             "the same way, naming its route."
         ) in text
+        # ``getValuesPlan`` refuses before the address is asked for.
+        assert "is refused as it is pasted, before anything is asked of the server," in text
+        client = (GUI_SOURCE / "api" / "client.ts").read_text(encoding="utf-8")
+        assert "// Refused before it is asked for, as `request` refuses any address too long" in (
+            client
+        )
 
     def test_the_values_grid_is_said_to_refuse_a_whole_number_past_2_53(self) -> None:
         """What ``objectValues.ts`` and ``object_values.py`` do with a number the page's double
-        cannot hold, said where the grid is described."""
-        text = flattened(self.COMMAND_PAGE)
+        cannot hold, said on the guide, where the grid is described."""
+        text = flattened(GUI_GUIDE)
         assert (
             "a cell of an integer datatype refuses a number past 2^53 either side of zero, however "
             "it is spelled, where it is typed or pasted in raw, and a fraction the double would "
@@ -1035,25 +1469,36 @@ class TestTheCommandPage:
         assert "or one at 2^53 in a ``uint64`` or ``sint64``, says it cannot show it" in text
         assert (
             "from the page neither takes a whole number at 2^53 or past it, as a value or as a "
-            "limit, however it is written - the server refuses a bound at or past 2^53 for either, "
-            "written in digits or as a float"
+            "limit, whether it is written in digits or as a float"
         ) in text
+        # The server's own refusal of either is the developer's to know.
         assert (
-            "show a bound past 2^53 in its file's own digits, and read a bound as a cell of the "
-            "datatype the declarations state reads a number: a float's as the double it is, "
-            "written as a float, and any other's refused past 2^53 however it is spelled, and "
-            "wherever the double would send another number than the one typed"
+            "A whole number the page sends at or past 2^53 may be one it rounded, so a 64 bit "
+            "integer is refused it here too, as a value (``_acceptable``) and as a limit "
+            "(``limits_refusal``)."
+        ) in flattened(PAGES[DEVELOPER])
+        assert (
+            "show a bound past 2^53 in its file's own digits and weigh a bound by the datatype "
+            "the declarations state: a float's as the double it is, refused past every double or "
+            "where it rounds to zero in one, and any other's refused past 2^53 however it is "
+            "spelled, and where it has a fraction the page cannot hold exactly"
         ) in text
+        assert "wherever the double would send another number than the one typed" not in text
 
     def test_the_values_grid_is_said_to_write_numbers_as_they_are(self) -> None:
         """What ``numbers.ts`` and ``object_values.py`` write of a number typed, and what Physical
-        shows, said where the grid is described."""
-        text = flattened(self.COMMAND_PAGE)
+        shows, said on the guide, where the grid is described."""
+        text = flattened(GUI_GUIDE)
         assert (
             "A physical value comes to its raw count exactly, worked out on the decimals typed "
             "and the conversion's own: a whole datatype's count is the nearest one, an exact half "
-            "going to the even count, either side of zero, as ``round_physical`` rounds"
+            "going to the even count, either side of zero;"
         ) in text
+        # Which function of DDD's it rounds as is the developer's to know.
+        assert (
+            "an exact half going to the even count, as ``ddd.models.round_physical`` rounds the "
+            "digit it keeps."
+        ) in flattened(PAGES[DEVELOPER])
         assert (
             "a float's is the float its datatype stores nearest, spelled as briefly as it reads "
             "back, so 0.3 at a factor of 0.1 is 3"
@@ -1063,7 +1508,7 @@ class TestTheCommandPage:
         assert (
             "FLT_MAX, either side of zero, is its own double, 3.4028234663852886e+38, planned so "
             "and shown so in raw: its briefest spelling, 3.4028235e+38, is a double past it, which "
-            "the server and ``ddd check`` refuse a ``float32``"
+            "``ddd check`` refuses a ``float32``"
         ) in text
         assert (
             "A float's value is written as a float, its whole numbers too, and a boolean's as "
@@ -1090,7 +1535,7 @@ class TestTheCommandPage:
     def test_the_values_grid_is_said_to_read_numbers_by_one_grammar(self) -> None:
         """What ``numbers.ts`` reads a number by, in every field, said where the grid is
         described: decimal notation, the spellings refused, and the one rule for a comma."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "Every field of the page reads a number the same way, in decimal notation: an "
             "optional sign, digits with an optional fraction or a fraction alone, and an optional "
@@ -1099,8 +1544,8 @@ class TestTheCommandPage:
         assert (
             "A number written in hexadecimal, binary or octal, ``Infinity``, ``NaN`` and digits "
             "parted by underscores are refused in one sentence, the same in every field, and "
-            "nothing is asked of the server for them - but a size and a dimension, which may name "
-            "a constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
+            "no change is planned from them - but a size and a dimension, which may name a "
+            "constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
         ) in text
         # Fix round 1, M7: a first group of more than three digits named; M1: values read
         # together decided by commas grouping thousands as by a decimal comma, a block showing both
@@ -1145,7 +1590,7 @@ class TestTheCommandPage:
         """What ``objectValues.ts`` draws of a grid's columns and of a cell the file does not
         state, and what the plan routes answer for a change of nothing, said where the grid is
         described."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "The grid has a column for each its shape has, and a row for each: a breakpoint only "
             "labels its column"
@@ -1165,7 +1610,7 @@ class TestTheCommandPage:
         """What ``ValuesGridView.tsx`` draws under the grid (``plotDrawn``, ``valuePlot.ts``), said
         where the grid is described: the values the file states, placed by index where the axis
         states fewer breakpoints than the shape, and no picture of a grid stating nothing."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert "left undrawn only where there is no grid to begin with" not in text
         assert (
             "or over plain indices where it has no axis, or one stating fewer breakpoints than "
@@ -1179,8 +1624,9 @@ class TestTheCommandPage:
 
     def test_the_values_grid_is_said_to_hold_the_cells_typed_as_one_change(self) -> None:
         """What ``ValuesPage.tsx`` and ``typedCells.ts`` do with cells typed one after another,
-        said where the grid is described: held together, one change, one Apply and one undo."""
-        text = flattened(self.COMMAND_PAGE)
+        said on the guide, where the grid is described: held together, one change, one Apply and
+        one undo."""
+        text = flattened(GUI_GUIDE)
         assert "One cell is changed at a time" not in text
         assert (
             "Cells typed into are held together, each showing what was typed into it, and "
@@ -1221,9 +1667,9 @@ class TestTheCommandPage:
 
     def test_a_header_pasted_is_said_to_be_taken_for_one_and_not_written(self) -> None:
         """What ``objectValues.ts``'s ``pasted`` and ``pasteSentence`` do with a table of the size a
-        header makes (decision 15.1), said where the grid is described: its first row and column
-        are left out unread, and the preview's sentence says so."""
-        text = flattened(self.COMMAND_PAGE)
+        header makes (decision 15.1), said on the guide, where the grid is described: its first
+        row and column are left out unread, and the preview's sentence says so."""
+        text = flattened(GUI_GUIDE)
         assert "caught only by that preview" not in text
         assert (
             "Its header is discarded unread, and the preview's sentence says that the first row "
@@ -1237,10 +1683,10 @@ class TestTheCommandPage:
 
     def test_one_value_pasted_into_a_cell_is_said_to_set_it(self) -> None:
         """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted
-        (decision 15.2), said where the grid is described: it sets the cell it is pasted into as a
-        cell typed, a scalar's one cell included, anything more is a table, and a paste of no text
-        at all changes nothing (``nothingPasted``)."""
-        text = flattened(self.COMMAND_PAGE)
+        (decision 15.2), said on the guide, where the grid is described: it sets the cell it is
+        pasted into as a cell typed, a scalar's one cell included, anything more is a table, and a
+        paste of no text at all changes nothing (``nothingPasted``)."""
+        text = flattened(GUI_GUIDE)
         assert "nothing is drawn of one point, nor pasted into it" not in text
         assert "nothing is drawn of one point, nor a table pasted into it" in text
         assert (
@@ -1252,28 +1698,6 @@ class TestTheCommandPage:
             "A paste of no text at all - nothing, or an image alone - changes nothing: the cell it "
             "is pasted into keeps what was typed there, as any text field keeps its text."
         ) in text
-
-    def test_the_readme_lists_the_same_schema_kinds(self) -> None:
-        listed = re.search(r"\| `ddd schema ([a-z|\\]+)`", README)
-        assert listed is not None
-        assert set(listed.group(1).replace("\\", "").split("|")) == {*schema_models(), "all"}
-
-    def test_the_commands_said_to_take_format_json_are_the_ones_that_do(self) -> None:
-        """Both pages enumerate them, and the command page counts them in words as well."""
-        expected = commands_with("--format")
-        counted = re.search(
-            r"(\w+) commands understand ``--format json``: ((?:``[a-z-]+``(?:, | and )?)+)",
-            flattened(self.COMMAND_PAGE),
-        )
-        assert counted is not None, "the command page no longer says which commands take it"
-        assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
-        assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
-        listed = re.search(
-            r"available on every command that produces findings - ((?:`[a-z-]+`(?:, | and )?)+)",
-            flattened(README),
-        )
-        assert listed is not None, "the readme no longer says which commands take it"
-        assert sorted(re.findall(r"`([a-z-]+)`", listed.group(1))) == expected
 
 
 def generate_options(artefact: str) -> set[str]:
@@ -1333,7 +1757,6 @@ class TestTheA2lOptions:
         ("document", "spelling"),
         [
             ("docs/command_line_interface.rst", "``{}``"),
-            ("README.md", "`{}"),
             ("SPEC.md", "`{}"),
         ],
     )
@@ -1373,15 +1796,169 @@ class TestTheDocumentationSite:
             f"docs/conf.py counts {counted.group(1)} models; the pages render {rendered}"
         )
 
+    def test_the_cells_of_a_table_wrap(self) -> None:
+        """The theme keeps each on one line, and a table of sentences is then read by scrolling it
+        sideways. This holds the rule that wraps them, the one that sets their lines apart, and
+        that the site has the stylesheet both are in. How a table looks with them is for a person
+        to see."""
+        sheet = flattened(
+            (ROOT / "docs" / "_static" / "css" / "custom.css").read_text(encoding="utf-8")
+        )
+        assert (
+            ".wy-table-responsive table td, .wy-table-responsive table th { white-space: normal; }"
+        ) in sheet
+        assert (
+            "html.writer-html5 .rst-content table.docutils td > p, "
+            "html.writer-html5 .rst-content table.docutils th > p { line-height: 1.3rem; }"
+        ) in sheet
+        conf = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        assert '\nhtml_static_path = ["_static"]\n' in conf
+        assert '\nhtml_css_files = ["css/custom.css"]\n' in conf
+
+    @pytest.mark.parametrize("page", sorted(page for page in PAGES if page.startswith("docs/")))
+    def test_no_bullet_of_a_page_stands_beside_nothing(self, page: str) -> None:
+        """An item draws such a bullet where it is its mark and no more, and the cell of a table
+        where a second mark is all it holds, ``- -``: with nothing to name, a cell says ``none``.
+        One left empty, a ``-`` with nothing after it, draws no bullet."""
+        shown = r"^( *)(?:\.\. (?:code-block|uml)::|(?! *\.\. ).*::$).*\n(?:\1 +.*\n|\n)+"
+        said = re.sub(shown, "\n", PAGES[page], flags=re.M)
+        table = r"^\.\. list-table::.*\n(?:   .*\n|\n)+"
+        cell = re.compile(r"^(   \* -|     -) *$", flags=re.M)
+        said = re.sub(table, lambda rows: cell.sub(r"\1 empty", rows[0]), said, flags=re.M)
+        assert re.findall(r"^.*\n *(?:[-*+] +)*[-*+] *$", said, flags=re.M) == []
+
     def test_the_acronyms_are_in_the_order_a_reader_looks_them_up_in(self) -> None:
         """The first table is alphabetical, and a term inserted anywhere else is unfindable.
 
         Seventeen terms the pages use were missing from it at once, which is how a page-sized
         table grows: each is added where the writer happened to be reading.
         """
-        acronyms = PAGES["docs/acronyms.rst"].split("a2l keywords", 1)[0]
+        acronyms = PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[0]
         terms = re.findall(r"^   \* - (.+)$", acronyms, flags=re.MULTILINE)[1:]
         assert terms == sorted(terms, key=str.lower), f"the acronyms table is out of order: {terms}"
+
+    @staticmethod
+    def keyword_section() -> str:
+        """The section on the a2l keywords, from the heading to the end of the page."""
+        return PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[1]
+
+    @classmethod
+    def keyword_rows(cls) -> dict[str, str]:
+        """The rows of the table, each head to its meaning, and nothing of the opening."""
+        table = cls.keyword_section().split(".. list-table::", 1)[1]
+        cells = re.split(r"^   \* - ", table, flags=re.MULTILINE)[2:]
+        pairs = [cell.split("\n     - ", 1) for cell in cells]
+        return {head.strip().strip("`"): meaning for head, meaning in pairs}
+
+    def test_every_word_the_writer_spells_is_in_a_row_of_the_keyword_table(self) -> None:
+        """The table offers itself as one generated file, read from the top: a word the file
+        holds, which no row heads and no row names, leaves a reader holding the file with a
+        keyword the page does not know.
+
+        The words are what the writer spells: its template (the ``IF_DATA`` block too), the
+        string literals of its code and the entries of every record layout. A row may head a
+        word or name it in its meaning, in a literal; the opening above the table counts for
+        nothing.
+        """
+        placeholders = {"NO_COMPU_METHOD", "NO_INPUT_QUANTITY"}
+        spelled = (
+            a2l_template_words()
+            | a2l_template_words(xcp=True)
+            | a2l_writer_words()
+            | a2l_layout_words()
+        ) - (A2L_WORDS_NOT_ASAP2S - placeholders)
+        assert {"MOD_PAR", "FNC_VALUES", "XCP", "ASCII", "ALIGNMENT_WORD"} <= spelled
+        rows = self.keyword_rows()
+        literals = re.findall(r"``([^`]+)``", "\n".join(rows.values()))
+        named = {word for literal in literals for word in A2L_WORD.findall(literal)} | set(rows)
+        assert sorted(spelled - named) == []
+
+    def test_every_block_the_template_opens_around_the_module_or_in_it_has_a_row_of_its_own(
+        self,
+    ) -> None:
+        """A block can lose its row where another row happens to name it: ``MEASUREMENT`` is
+        named in half the page. A block further in is named in the row of the block around it."""
+        blocks = a2l_template_blocks(depth=2)
+        assert {"PROJECT", "HEADER", "MODULE", "MEASUREMENT", "GROUP"} <= set(blocks)
+        assert sorted(set(blocks) - set(self.keyword_rows())) == []
+
+    def test_the_row_of_the_project_block_says_what_stands_before_it(self, tmp_path: Path) -> None:
+        """20:M10. A comment and the version, and a second comment where the run had no source of
+        addresses, as in the files written here without a map and with one."""
+        listed = tmp_path / "addresses.json"
+        listed.write_text(json.dumps({"ValueE": "0x20001000"}), encoding="utf-8")
+        before = []
+        for options in ([], ["--address-map", str(listed)]):
+            output = tmp_path / f"out{len(options)}"
+            assert main(["generate", "a2l", str(DEMO), "-o", str(output), *options]) == EXIT_OK
+            [file] = output.glob("*.a2l")
+            before.append(file.read_text(encoding="utf-8-sig").split("/begin PROJECT ")[0])
+        comments = [re.findall(r"/\*.*?\*/", text) for text in before]
+        assert [len(found) for found in comments] == [2, 1]
+        assert all(f"by ddd {__version__}." in found[0] for found in comments)
+        assert "no address source" in comments[0][1]
+        for text in before:
+            assert re.sub(r"/\*.*?\*/", "", text).split() == ["ASAP2_VERSION", "1", "61"]
+        assert (
+            "The block that holds the whole file, but for what stands before it: a comment saying "
+            "what generated the file, the ``ASAP2_VERSION`` line and, where the run had no source "
+            "of addresses, a second comment saying so."
+        ) in flattened(self.keyword_rows()["PROJECT"])
+
+    def test_the_row_of_json_gives_the_description_files_and_a_few_of_the_others(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What a run writes of them parses as json, and a run refuses a map that does not. An
+        image, a template, a plugin and an a2l module fragment are read as well, and are none."""
+        page = flattened(PAGES["docs/acronyms.rst"])
+        assert (
+            "JavaScript Object Notation, the format of the description files and of other things "
+            "DDD reads or writes, among them the address map, the dictionary ``ddd dump`` "
+            "archives, the ``ddd-build.json`` of a build and the report of a run given "
+            "``--format json``."
+        ) in page
+        assert "every file DDD reads" not in page
+        for command in ("dump", "build-info"):
+            written = tmp_path / f"{command}.json"
+            assert main([command, str(DEMO), "-o", str(written)]) == EXIT_OK
+            assert json.loads(written.read_text(encoding="utf-8"))
+        capsys.readouterr()
+        assert main(["check", str(DEMO), "--format", "json"]) == EXIT_OK
+        assert json.loads(capsys.readouterr().out)
+        listed = tmp_path / "addresses.map"
+        listed.write_text("ValueE 0x20001000\n", encoding="utf-8")
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path / "out")]
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_USAGE
+        assert "is not valid json" in capsys.readouterr().err
+
+    def test_the_words_of_the_fragment_each_have_a_row_of_their_own(self) -> None:
+        """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are words DDD never writes, so no
+        spelling of the writer asks for them."""
+        written = a2l_template_words() | a2l_template_words(xcp=True) | a2l_layout_words()
+        for word in ("A2ML", "EPK", "MEMORY_SEGMENT"):
+            assert word in self.keyword_rows()
+            assert word not in written
+
+    def test_the_rows_of_the_frame_come_in_the_order_of_the_file(self) -> None:
+        """The outermost rows are read against the head of a generated file, which they follow."""
+        frame = ["ASAP2_VERSION", "PROJECT", "HEADER", "MODULE", "MOD_COMMON", "MOD_PAR"]
+        assert [head for head in self.keyword_rows() if head in frame] == frame
+
+    def test_the_opening_says_which_rows_are_the_fragments_and_where_the_datatypes_stand(
+        self,
+    ) -> None:
+        opening = flattened(self.keyword_section().split(".. list-table::", 1)[0])
+        for word in ("A2ML", "EPK", "MEMORY_SEGMENT", "UBYTE"):
+            assert f"``{word}``" in opening
+        said = re.search(
+            r"the datatypes, (\w+) words, stand together in the row of ``UBYTE``", opening
+        )
+        assert said is not None
+        words = set(a2l_types_module.A2L_TYPE.values())
+        assert NUMBER_WORDS[said[1]] == len(words)
+        named = set(re.findall(r"``([A-Z0-9_]+)``", self.keyword_rows()["UBYTE"]))
+        assert words <= named
+        assert "headed by a family" not in opening
 
 
 def table_rows(page: str, heading: str) -> dict[str, str]:
@@ -1408,10 +1985,6 @@ class TestTheKeyTables:
         rows = table_rows("docs/file_formats/variable_definition.rst", "The common attributes\n")
         assert key in rows, f"the common attributes table lists {sorted(rows)}"
 
-    @pytest.mark.parametrize("key", sorted(DataObject.model_fields))
-    def test_every_common_key_of_a_definition_is_in_the_readme(self, key: str) -> None:
-        assert f"\n| `{key}` |" in README
-
     @pytest.mark.parametrize("key", sorted(Component.model_fields))
     def test_every_key_of_a_component_has_a_row(self, key: str) -> None:
         rows = table_rows("docs/file_formats/component.rst", "Component description\n")
@@ -1431,12 +2004,10 @@ class TestTheKeyTables:
 class TestConcepts:
     @pytest.mark.parametrize("kind", sorted(ObjectKind))
     def test_every_object_kind_is_documented(self, kind: ObjectKind) -> None:
-        assert f"`{kind.value}`" in README
         assert f"`{kind.value}`" in SPEC
 
     @pytest.mark.parametrize("datatype", sorted(Datatype))
     def test_every_datatype_is_documented(self, datatype: Datatype) -> None:
-        assert f"`{datatype.value}`" in README
         assert f"`{datatype.value}`" in SPEC
 
     def test_the_readme_points_at_files_that_exist(self) -> None:
@@ -1450,6 +2021,24 @@ class TestConcepts:
                 f"README links {target} as a {kind}; GitHub serves a directory under tree/ "
                 f"and a file under blob/"
             )
+        raw = re.findall(
+            r"\]\(https://raw\.githubusercontent\.com/Sauci/ddd/master/([^)#]+)", README
+        )
+        assert raw, "the README links no raw file of this repository, so this weighs nothing"
+        for target in raw:
+            assert (ROOT / target).is_file(), f"README shows a missing file: {target}"
+
+    def test_the_readme_links_only_pages_the_documentation_has(self) -> None:
+        """A link from the README into the site names a page that is built from ``docs/``:
+        ``<page>.html`` is ``docs/<page>.rst``, and a folder's ``index.html`` is its
+        ``index.rst``."""
+        readme = as_in_the_repository(README)
+        pages = re.findall(r"\]\(" + re.escape(DOCS_URL) + r"latest/([^)#]+)", readme)
+        assert pages, "the README links no page of the documentation, so this weighs nothing"
+        for page in pages:
+            assert page.endswith(".html"), f"the README links {page}, which is no page"
+            source = ROOT / "docs" / (page.removesuffix(".html") + ".rst")
+            assert source.is_file(), f"the README links {page}, and {source} does not exist"
 
     def test_the_readme_links_no_path_a_reader_of_the_package_index_cannot_follow(self) -> None:
         """The README is the package description (``pyproject.toml``: ``readme``).
@@ -1636,9 +2225,10 @@ class TestPackaging:
 
         ``npm ci`` refuses a lock file out of step with its manifest's *dependencies*; the
         root package's ``version`` is not part of that comparison, and the lock records it
-        twice - in its header and in the entry for the root package. So a release commit that
-        bumped ``package.json`` and left the lock behind packaged a ``.vsix`` whose lock file
-        said the version before, with a green extension job.
+        twice - in its header and in the entry for the root package. A release commit that bumps
+        ``package.json`` and leaves the lock behind would keep the extension job green, and
+        release a ``.vsix`` out of a tree whose lock file states the old version. The ``.vsix``
+        holds no lock file, so nothing in it would tell.
         """
         lock = json.loads(
             (ROOT / "editors" / "vscode" / "package-lock.json").read_text(encoding="utf-8")
@@ -1676,7 +2266,10 @@ class TestPackaging:
         would have done it failed on both releases that ran it, and the publisher it needs
         lives in an Azure DevOps organisation nobody set up. Four pages nonetheless told a
         customer to search the Extensions view and linked an item page that answers 404.
-        The release asset is what actually exists, and it is what they now name.
+        The release asset is what actually exists, and it is what they now name. The developer
+        page lists the pages that say how to install it, and its sentence is read here: each
+        page it lists names the file, and no other page does but the acronyms', whose entry
+        says what the file is.
         """
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
@@ -1686,22 +2279,34 @@ class TestPackaging:
         # prerequisite of publishing there, which is guidance for a maintainer rather than an
         # install instruction pointed at a customer.
         item = f"items?itemName={manifest['publisher']}.{manifest['name']}"
-        pages = [
-            ROOT / "README.md",
-            ROOT / "editors" / "vscode" / "README.md",
-            ROOT / "docs" / "editor_integration.rst",
-            ROOT / "docs" / "developer_documentation.rst",
-        ]
-        for page in pages:
-            text = page.read_text(encoding="utf-8")
+        pages = {
+            "the extension's own README": ("editors/vscode/README.md", "ddd-<version>.vsix"),
+            ":doc:`editor_integration`": ("docs/editor_integration.rst", "ddd-<version>.vsix"),
+            ":doc:`faq`": ("docs/faq.rst", "``.vsix`` of the same release"),
+            "this one": (DEVELOPER, "ddd-<version>.vsix"),
+        }
+        told = re.search(
+            r"So the (\w+) pages that say how to install it - (.+?) and ([^,]+?) - lead a reader "
+            r"to the release's asset",
+            flattened(PAGES[DEVELOPER]),
+        )
+        assert told is not None, "the developer page no longer lists the pages on installing it"
+        assert [*told.group(2).split(", "), told.group(3)] == list(pages)
+        assert NUMBER_WORDS[told.group(1)] == len(pages)
+        for page, file in pages.values():
+            text = (ROOT / page).read_text(encoding="utf-8")
             assert item not in text, (
-                f"{page.name} still sends a customer to the marketplace item page, which "
+                f"{page} still sends a customer to the marketplace item page, which "
                 f"has no extension on it and no workflow putting one there"
             )
-            assert "ddd-<version>.vsix" in text, (
-                f"{page.name} does not name the .vsix on the release, which is the only "
+            assert file in flattened(text), (
+                f"{page} does not name the .vsix on the release, which is the only "
                 f"way the extension can be installed"
             )
+        naming = {page for page, text in PAGES.items() if ".vsix" in text}
+        assert naming - {"docs/acronyms.rst"} == {
+            page for page, _ in pages.values() if page in PAGES
+        }, "a page names the .vsix that the developer page does not list"
 
     def test_a_release_does_not_publish_the_extension_to_the_marketplace(self) -> None:
         """The decision, pinned where re-adding it would have to argue with something.
@@ -1745,7 +2350,7 @@ class TestPackaging:
             "editors/vscode/LICENSE has drifted from the licence the project is under"
         )
 
-    def test_everything_the_readme_tells_the_user_to_install_is_shipped(self) -> None:
+    def test_the_cmake_module_the_documented_cmake_dir_prints_is_shipped(self) -> None:
         """`ddd cmake-dir` is documented, so the module has to travel in the wheel rather
         than existing only in a git checkout."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -1878,7 +2483,7 @@ class TestPackaging:
         assert name in shipped, f"the sdist leaves out {name}, so {without_it}"
 
     def test_the_runtime_requirements_are_what_the_package_imports(self) -> None:
-        """The three runtime dependencies are a deliberate claim of the README, so a fourth one
+        """The three runtime dependencies are a deliberate claim of the start page, so a fourth one
         appearing in requirements.txt has to be a decision rather than a drive-by addition.
         pyelftools was one: it joined when reading ELF images became part of DDD rather than an
         extra, after an old copy already installed in a venv went unnoticed by the extra."""
@@ -1913,9 +2518,18 @@ class TestPackaging:
             ROOT / "docs" / "editor_integration.rst": (
                 "What the server runs",
                 "a plugin is imported when its project is read",
+                "A description file changing on disk is read in the same way while no file is "
+                "open.",
+                "as ``ddd check`` does for the one project it is given - the server does it for "
+                "each project it reads, and nobody typed the command.",
             ),
             ROOT / "editors" / "vscode" / "README.md": (
                 "## Trust",
+                "the server imports them as soon as a file is opened or changes on disk: those "
+                "of each description in the file's directory or in one above it, up to the "
+                "workspace folder, even one that leaves the file out, and those of each project "
+                "that a build record of the workspace names. Opening a repository therefore runs "
+                "the python it ships.",
                 "trust the workspace when you would run its build",
             ),
             ROOT / "docs" / "plugins.rst": ("Naming a plugin runs it",),
@@ -1925,7 +2539,7 @@ class TestPackaging:
             ),
         }
         for page, phrases in stated.items():
-            text = page.read_text(encoding="utf-8")
+            text = flattened(page.read_text(encoding="utf-8"))
             for phrase in phrases:
                 assert phrase in text, (
                     f"{page.name} no longer states the trust boundary: {phrase!r}"
@@ -1955,23 +2569,7 @@ class TestWhichDescriptionAnswersForAFile:
                 "A description nearer the file that includes it as well is a sub-project of the "
                 "outer one and is dropped",
                 "A file that is itself a project description is searched for above like any file",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "through the outermost project description that includes it",
-                "a sub-project nearer the file is dropped",
-                "A project description no description above includes is checked as the project "
-                "it is",
-            ),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "checked through the outermost project description above it that includes it",
-                "a project description no description above includes is checked as the project "
-                "it is",
+                "checked as the project it is where no description above includes it",
             ),
         ),
         "docs/faq.rst": (
@@ -2027,12 +2625,6 @@ class TestWhatARenameReaches:
     it finds the images, which refusals each project it reaches is asked, and what a refusal
     from another image names."""
 
-    FINDS: ClassVar[str] = (
-        "as long as the server finds both images for it: through their build records, or, "
-        "without records, through a project description above it."
-    )
-    """Where the two READMEs say, in the same words, when the other image is found."""
-
     STATED: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
             SPEC,
@@ -2069,35 +2661,6 @@ class TestWhatARenameReaches:
                 "constant, a section, a raster or a unit that a file of both spells. "
                 f'{ASKED} - asked from one image, a name "already declared by this project" in '
                 f"the other sends the reader looking in the wrong one; {UNSAVED}",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "It reaches every project holding a file it rewrites, and in turn every project "
-                "holding a file those projects' edits rewrite, so a component linked into two "
-                "images is renamed with the readers of both, whichever image the file you start "
-                f"from is in - {FINDS} A name c reserves, one that is not a usable identifier, or "
-                "one a project it reaches already declares is refused with the reason before a "
-                "single file is touched",
-                "Where an image the file you started from is not in already declares the name, "
-                "declares the type an external one, or holds a file that did not load, or loaded "
-                "with an error that stops the project being analysed, the refusal names that "
-                "image, or its project description where no build record names one.",
-            ),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "spelling it - in every project holding a file the rename rewrites, so a "
-                "component linked into two images is renamed with the readers of both, whichever "
-                f"image the file you start from is in, {FINDS} A name c reserves, one that is not "
-                "a usable identifier, or one a project it reaches already declares is refused "
-                "with the reason rather than half applied, naming the image it comes from - or its "
-                "project description, without a build record - when that is not yours. An "
-                "external type is not renamed at all, its name being the one the header defining "
-                "it spells, and that refusal names the image too where a project the rename "
-                "reaches declares the type so.",
             ),
         ),
     }
@@ -2158,10 +2721,6 @@ class TestWhatARenameIsRefusedFor:
                 "without a word. Fix or save the file and ask again.",
             ),
         ),
-        "README.md": (
-            README,
-            (f"A rename is refused too {OPEN}, naming it, and {EMPTY}.",),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
@@ -2215,16 +2774,6 @@ class TestWhatARenameIsRefusedForWithNoProject:
                 "them - a ``local`` variable needs none.",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "It is refused, saying that no project is known, for anything but a local "
-                "variable while none is: a component no record claims, that no description "
-                "above it includes and that declares no project itself is read on its own.",
-                "And it is refused for anything but a local variable, naming the description and "
-                "why, where a description it needs could not be read: a plugin stops it.",
-            ),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
@@ -2239,19 +2788,14 @@ class TestWhatARenameIsRefusedForWithNoProject:
     ) -> None:
         """A local is spelled in the file declaring it and nowhere else, all its rename rewrites, so
         no image is left half renamed."""
-        said = flattened(CHANGELOG)
-        assert "a local variable's too" not in said
         assert (
             "every rename but a local variable's is refused, naming the description and why, "
             "since the files it holds would be rewritten for no image, where a local variable is "
-            "spelled in its own file alone, whichever image holds it." in said
+            "spelled in its own file alone, whichever image holds it."
+        ) in flattened(CHANGELOG)
+        assert "a local variable's too" not in piece_of_the_changelog(
+            "* **A rename is refused where the editor could not see what it would change.**"
         )
-
-    def test_the_readme_paragraph_is_wrapped_to_its_width(self) -> None:
-        """Task 4 joined two of its sentences onto one line, 150 characters long."""
-        start = README.index("**Rename** (`F2`)")
-        paragraph = README[start : README.index("\n\n", start)]
-        assert max(len(line) for line in paragraph.splitlines()) <= 100
 
     def test_the_editor_page_wraps_the_sentence_after_the_drift_one_to_its_width(self) -> None:
         """The sentence on an open document that differs was wrapped short, ending a line after
@@ -2287,14 +2831,6 @@ class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
                 "project has its reason in the finding of the file that did not load, or "
                 "loaded with an error, and in the server's log, which says it once for as long as "
                 "it stands.",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "while a file of the project did not load, or loaded with an error that stops the "
-                "project being analysed, a rename is refused the same way and the quick fixes "
-                "offer nothing, the server's log saying why once:",
             ),
         ),
     }
@@ -2376,13 +2912,6 @@ class TestWhatADefectOfTheServerCosts:
                 "is skipped and the reason announced with it",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "one written by a newer DDD, naming a check this one has not got, or naming its "
-                "project by a relative path -",
-            ),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
@@ -2398,7 +2927,7 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
     while a buffer has moved a declaration its edit would touch; it is offered once over every
     image holding the document, a value it sends out reaching every image holding a file it writes;
     and a unit's rename is refused naming both images where two would rewrite a units file two
-    ways. SPEC 7.2, the editor page and the README say so."""
+    ways. SPEC 7.2 and the editor page say so."""
 
     MOVED: ClassVar[str] = (
         "while an open document has unsaved changes that moved a declaration the edit would "
@@ -2474,20 +3003,6 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
                 "It is refused, naming the file, while a file of a project it reaches does not "
                 "load at all, and for no lesser error of a file - a unit listed twice",
                 f"wherever it is. {TWO_WAYS}",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "A rename is refused outright, naming the file, while a document has unsaved "
-                "changes that moved a declaration it would touch, or a file changed on disk since "
-                "the project was read has moved one, and a quick fix that would touch one is not "
-                "offered; while a file of the project did not load, or loaded with an error that "
-                "stops the project being analysed, a rename is refused the same way and the quick "
-                "fixes offer nothing, the server's log saying why once:",
-                "A component linked into two images is offered each fix once, and a value sent "
-                "out from it reaches the declarations of every image holding a file the fix "
-                "writes.",
             ),
         ),
         "CHANGELOG.md": (
@@ -2612,12 +3127,6 @@ class TestWhatAQuickFixTitleSays:
     reconcile fixes, and not of the identity and vocabulary fixes the editor page goes on to."""
 
     PHRASES: ClassVar[dict[str, tuple[str, str, tuple[str, ...]]]] = {
-        "README.md": (
-            README,
-            "They change descriptions only: the code of the readers is not touched, and each fix "
-            "says so in its title, in the editor as in `ddd gui`.",
-            ("and the fix a finding of `ddd gui` carries says so in its title",),
-        ),
         "docs/editor_integration.rst": (
             EDITOR_INTEGRATION,
             "They change descriptions: the code of the components that read the variable is not "
@@ -2665,21 +3174,6 @@ class TestWhatAConstantsRenameRewrites:
             "a declared constant from its entry or from any dimension or axis ``size`` spelling "
             "it. For those three",
         ),
-        "README.md": (
-            README,
-            "on a declared constant, in its declaration, in every dimension or axis `size` "
-            "spelling it and in every `condition` spelling it as a word - that word alone, and "
-            "never a longer identifier holding it.",
-            "on a declared constant, in its declaration and in every dimension or axis `size` "
-            "spelling it.",
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            "and a declared type or constant across its declaration and every `typename`, "
-            "dimension or `size` spelling it, and a constant across the word of every `condition` "
-            "spelling it - in every project",
-            "dimension or `size` spelling it - in every project",
-        ),
     }
     """Each page, what it says now, and what it said before, of the shapes alone."""
 
@@ -2724,7 +3218,7 @@ class TestAnExternalTypeIsNotRenamed:
                 "storage nobody intended to share, and refused for an external type that a "
                 "project it reaches declares, since its name is the one the header defining it "
                 "spells and a rename of the descriptions would leave that header defining the old "
-                "one; and quick fixes",
+                "one;",
             ),
         ),
         "docs/editor_integration.rst": (
@@ -2738,23 +3232,8 @@ class TestAnExternalTypeIsNotRenamed:
                 "type so.",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "an unusable name is otherwise noticed a build later. An external type is not "
-                "renamed at all: its name is the one the header defining it spells, which no "
-                "rename of a description reaches.",
-            ),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "when that is not yours. An external type is not renamed at all, its name being "
-                "the one the header defining it spells, and that refusal names the image too",
-            ),
-        ),
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "what a scalar type fixes is changed there, and renaming a type rewrites every "
                 "declaration and member naming it in one edit, but an external type is refused, "
@@ -2786,7 +3265,7 @@ class TestAnExternalTypeIsNotRenamed:
         notes named the one check of a new name alone."""
         for page, stale in (
             (
-                COMMAND_LINE_INTERFACE,
+                GUI_GUIDE,
                 "and renaming one rewrites every declaration and member naming it in one edit.",
             ),
             (
@@ -2801,16 +3280,16 @@ class TestWhatTheSharedTabCountsAsAUse:
     """14:M13 and 10:I10 on the page. The Shared files tab renames a constant through the
     editor's sites, and counts, lists and refuses a removal by a constant's uses: its shapes and
     the conditions spelling it, a constant only a condition spells having read as used by nothing
-    and gone. The command line page says so."""
+    and gone. The guide to ``ddd gui`` says so."""
 
     def test_the_page_says_a_rename_rewrites_the_word_of_a_condition(self) -> None:
         assert (
             "Renaming one rewrites every place naming it in one edit - for a constant every shape "
             "spelling it and its word in every ``condition`` spelling it; for a section"
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
     def test_the_page_says_a_condition_spelling_a_constant_refuses_its_removal(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
             "Removing one is refused while anything still names it - a shape or a ``condition`` "
             "spelling it, for a constant; a definition placing data there, for a section;"
@@ -2839,12 +3318,12 @@ class TestWhatThePolicySaysOfAnAdvisory:
 
 
 class TestRunningFromTheSources:
-    """20:M2. The README and the getting started page let a reader run the tool out of a checkout
+    """20:M2. The getting started page lets a reader run the tool out of a checkout
     without installing it, and the page said that every command it shows works so. Without the
     runtime dependencies the version and the help still answer, and so does ``cmake-dir``, while
     ``check`` ended in a traceback, ``No module named 'pydantic'``, as ``list``, ``checks``,
-    ``templates-dir`` and ``schema`` do. Both pages now say what is installed first, and these
-    tests hold what they say of the tool without it to the tool."""
+    ``templates-dir`` and ``schema`` do. The page now says what is installed first, and these
+    tests hold what it says of the tool without it to the tool."""
 
     @staticmethod
     def from_the_sources(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -2890,7 +3369,7 @@ class TestRunningFromTheSources:
         assert "No module named 'pydantic'" in ran.stderr
 
     def test_the_requirements_install_nothing_of_ddd(self) -> None:
-        """What both pages have the reader install first: the runtime requirements alone, and
+        """What the start page has the reader install first: the runtime requirements alone, and
         nothing that installs the project from the checkout."""
         lines = [
             line.strip()
@@ -2900,17 +3379,11 @@ class TestRunningFromTheSources:
         assert lines, "requirements.txt lists nothing"
         assert not [line for line in lines if line.startswith(("-e", ".", "ddd"))], lines
 
-    def test_both_pages_say_what_is_installed_first(self) -> None:
+    def test_the_start_page_says_what_is_installed_first(self) -> None:
         """What runs from the sources once the dependencies are installed, what does not
         without them, and, on the getting started page, which they are."""
-        readme = flattened(README)
         started = flattened(PAGES["docs/getting_started.rst"])
         claims = {
-            "the README, once": "from there the tool also runs without being installed, once its "
-            "runtime dependencies are",
-            "the README, without them": "Without them, `--version` and `--help` still answer, "
-            "and `check` fails, naming the `pydantic` it cannot import.",
-            "the README, the install": "pip install -r requirements.txt",
             "the page, once": "once the runtime dependencies ``requirements.txt`` lists are "
             "installed - which installs nothing of DDD itself",
             "the page, the install": "$ pip install -r requirements.txt # pydantic, jinja2 and "
@@ -2925,19 +3398,373 @@ class TestRunningFromTheSources:
             "the page, all three": "All three are installed with it",
             "the page, offline": "the wheel carries everything DDD needs apart from those three",
         }
-        missing = [
-            what
-            for what, claim in claims.items()
-            if claim not in (readme if what.startswith("the README") else started)
-        ]
-        assert not missing, f"the pages no longer say {missing}"
-        assert "without being installed at all" not in readme
+        missing = [what for what, claim in claims.items() if claim not in started]
+        assert not missing, f"the page no longer says {missing}"
         assert "its only runtime dependencies" not in started
         installation = started.split("Installation ---", 1)[1].split(".. code-block::", 1)[0]
         for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
             if line.strip() and not line.startswith("#"):
                 name = re.split(r"[<>=!~ ]", line, maxsplit=1)[0]
                 assert name in installation, f"the getting started page does not name {name}"
+
+
+class TestInstallingTheWheel:
+    """What the pages say of installing a delivered wheel: that pip still fetches its three
+    requirements from an index, how to install with no index at all, and which requirements a
+    development build's first line installs."""
+
+    @staticmethod
+    def requirements() -> set[str]:
+        """``requirements.txt``, each requirement as the wheel's metadata prints it: its name,
+        and its specifiers in the order a specifier set prints them."""
+        found = set()
+        for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                name, specifiers = re.fullmatch(r"([A-Za-z0-9_.-]+)(.*)", line.strip()).groups()  # type: ignore[union-attr]
+                found.add(name + ",".join(sorted(part.strip() for part in specifiers.split(","))))
+        return found
+
+    @pytest.mark.parametrize("page", ["docs/getting_started.rst", "README.md"])
+    def test_the_wheels_install_line_does_not_promise_no_network(self, page: str) -> None:
+        lines = [line for line in PAGES[page].splitlines() if "pip install ./ddd_tool-" in line]
+        assert len(lines) == 1, lines
+        assert "network" not in lines[0], lines[0]
+        assert "requirements from the index" in lines[0], lines[0]
+
+    def test_the_getting_started_page_says_the_requirements_still_come_from_the_index(
+        self,
+    ) -> None:
+        started = flattened(PAGES["docs/getting_started.rst"])
+        assert (
+            "pip fetches those from the index unless they are installed already or offered to "
+            "it as local files"
+        ) in started
+
+    @staticmethod
+    def recipe() -> list[str]:
+        """The commands of the offline recipe, a continued line joined to the one it continues."""
+        started = PAGES["docs/getting_started.rst"]
+        recipe = started.split("Behind a firewall", 1)[1].split("Once the installation", 1)[0]
+        return re.findall(r"^   (pip .*)$", recipe.replace("\\\n   ", " "), re.M)
+
+    def test_the_recipe_downloads_installs_with_no_index_and_names_the_target(self) -> None:
+        downloads = [command for command in self.recipe() if command.startswith("pip download")]
+        installs = [command for command in self.recipe() if command.startswith("pip install")]
+        assert len(downloads) == 2, downloads
+        assert len(installs) == 1, installs
+        assert "pip install --no-index --find-links wheelhouse ./ddd_tool-" in installs[0]
+        assert all("-d wheelhouse" in command for command in downloads)
+        assert "--only-binary=:all: --platform " in downloads[1], downloads[1]
+        assert "--python-version " in downloads[1], downloads[1]
+        assert "--platform" not in downloads[0], downloads[0]
+
+    @staticmethod
+    def pips_help(command: str) -> str:
+        """What ``pip <command> --help`` prints, which asks nothing of any index."""
+        done = subprocess.run(
+            [sys.executable, "-m", "pip", command, "--help"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=120,
+        )
+        return done.stdout
+
+    def test_every_option_the_recipe_names_is_one_pip_has(self) -> None:
+        """The options come out of the page - the commands and the prose that says what they do -
+        and each is looked up in the help of the pip that runs the suite."""
+        started = PAGES["docs/getting_started.rst"]
+        recipe = started.split("Behind a firewall", 1)[1].split("Once the installation", 1)[0]
+        named: dict[str, set[str]] = {"download": set(), "install": set()}
+        for command in self.recipe():
+            subcommand = command.split()[1]
+            named[subcommand] |= set(re.findall(r"(?<=\s)(--?[A-Za-z][\w-]*)", command))
+        prose = set(re.findall(r"``(--[a-z][\w-]*)", recipe))
+        assert {"-d", "--no-index", "--find-links", "--platform"} <= (
+            named["download"] | named["install"]
+        ), named
+        assert {"--implementation", "--abi"} <= prose, prose
+        helps = {name: self.pips_help(name) for name in named}
+        for subcommand, options in named.items():
+            for option in sorted(options):
+                assert re.search(rf"(?<![\w-]){re.escape(option)}(?![\w-])", helps[subcommand]), (
+                    f"pip {subcommand} has no {option}"
+                )
+        for option in sorted(prose):
+            assert any(
+                re.search(rf"(?<![\w-]){re.escape(option)}(?![\w-])", text)
+                for text in helps.values()
+            ), f"pip has no {option}"
+
+    def test_the_downloads_name_the_requirements_as_the_file_does(self) -> None:
+        for command in (c for c in self.recipe() if c.startswith("pip download")):
+            named = {
+                re.sub(r"(.+?)>=([^,]+),<(.+)", r"\1<\3,>=\2", requirement)
+                for requirement in re.findall(r'"([^"]+)"', command)
+            }
+            assert named == self.requirements(), command
+
+    def test_the_recipe_says_what_pips_options_do(self) -> None:
+        said = flattened(PAGES["docs/getting_started.rst"])
+        for claim in (
+            "``-d`` names the directory the downloads go to",
+            "``--no-index`` has pip ignore the package index and look at the ``--find-links`` "
+            "locations alone",
+            "``--find-links`` takes a local directory and looks in it for wheels and source "
+            "archives",
+            "``--platform`` takes the platform the wheels must be compatible with",
+            "``--python-version`` the python version",
+            "``--implementation`` and ``--abi`` the interpreter's implementation and abi",
+            "pip also wants ``--only-binary=:all:``, which has it use no source archive",
+        ):
+            assert claim in said, claim
+
+    def test_the_development_builds_first_line_installs_every_requirement(self) -> None:
+        said = PAGES["docs/developer_documentation.rst"]
+        line = re.search(r'^   (pip install "jinja2[^\n]*)$', said, re.M)
+        assert line is not None, "the page no longer gives the development build's first line"
+        assert set(re.findall(r'"([^"]+)"', line.group(1))) == self.requirements()
+
+
+class TestTheTwoCommandsThatKeepRunningEndOtherwise:
+    """The command line page says the exit code is the same for every command that ends of its
+    own accord, and gives the endings of the two that keep running: ``ddd gui``, which serves
+    until it is interrupted, and ``ddd lsp``, which ends with its client's session."""
+
+    PAGE_CLAIMS: ClassVar[tuple[str, ...]] = (
+        "The exit code is the same for every command that does its work and ends",
+        "``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it "
+        "ends at ``0`` there, without the ``ddd: interrupted`` line",
+        "an interrupt while it opens its project, before it serves, ends the run at ``130`` with "
+        "that line, as it ends every command",
+        "What it refuses before it serves ends at ``2`` as any usage error does",
+        "``ddd lsp``, end otherwise, as the paragraph after the table says. The codes of the "
+        "others are:",
+        "``ddd lsp`` ends when its client ends the session, at ``0`` when ``exit`` follows "
+        "``shutdown`` or when its input ends, and at ``1`` when ``exit`` comes without "
+        "``shutdown`` or when what it reads cannot be read as the protocol",
+        "one that reaches it ends the run at ``130``, as for any other command",
+        "It serves until interrupted, which ends it at exit code ``0``",
+    )
+    SPEC_CLAIMS: ClassVar[tuple[str, ...]] = (
+        "`ddd gui` serves until it is interrupted and ends at 0 there, without that line, though "
+        "an interrupt while it opens its project, before it serves, ends it at 130 with that "
+        "line, as it ends every other command, and what it refuses before it serves is a usage "
+        "error, 2 ([section 7.4](#74-browser-interface))",
+        "`ddd lsp` ends at 0 when `exit` follows `shutdown` or its input ends, and at 1 when "
+        "`exit` comes without `shutdown` or what it reads cannot be read as the protocol "
+        "([section 7.2](#72-editor-integration)), and an interrupt that reaches it ends it at "
+        "130, as it ends every other command",
+    )
+
+    @pytest.mark.parametrize("claim", PAGE_CLAIMS)
+    def test_the_command_page_gives_each_ending(self, claim: str) -> None:
+        assert claim in flattened(PAGES["docs/command_line_interface.rst"])
+
+    @pytest.mark.parametrize("claim", SPEC_CLAIMS)
+    def test_the_specification_gives_each_ending(self, claim: str) -> None:
+        assert claim in flattened(SPEC)
+
+    def test_the_page_links_where_each_command_is_described(self) -> None:
+        said = flattened(PAGES["docs/command_line_interface.rst"])
+        paragraph = said.split("``ddd gui`` serves until it is interrupted, so", 1)[1]
+        paragraph = paragraph.split("A reader that stops reading", 1)[0]
+        assert "(see :doc:`gui`)" in paragraph
+        assert "(see :doc:`editor_integration`)" in paragraph
+
+    def test_an_interrupt_while_gui_opens_its_project_ends_at_130(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What ``ddd gui`` does before it serves is outside the suppressed interrupt: while the
+        session opens the project, Ctrl-C ends the run as it ends every command. What serves is
+        replaced, so that a run going on to it ends at 0 here, and does not wait for ever."""
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("", encoding="utf-8")
+        project = tmp_path / "project.ddd.json"
+        project.write_text("{}", encoding="utf-8")
+
+        def interrupted(self: gui_session.Session, path: Path) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(gui_server, "static_directory", lambda: pages)
+        monkeypatch.setattr(gui_session.Session, "start", lambda self: None)
+        monkeypatch.setattr(gui_session.Session, "stop", lambda self: None)
+        monkeypatch.setattr(gui_session.Session, "open", interrupted)
+        monkeypatch.setattr(gui_server.GuiServer, "serve_forever", lambda self: None)
+        assert main(["gui", str(project), "--no-browser"]) == 130
+        assert "ddd: interrupted" in capsys.readouterr().err
+
+    def test_what_gui_refuses_before_it_serves_ends_at_2(self, tmp_path: Path) -> None:
+        """The refusals the page names end as the table's ``2``: a build directory that is none,
+        and a project that names no file."""
+        assert main(["gui", "-b", str(tmp_path / "none")]) == 2
+        assert main(["gui", str(tmp_path / "none.ddd.json")]) == 2
+
+
+class TestTheBuildPageServesABuildWithoutCMake:
+    """The build page opens on the two integrations shipped and says that a build CMake does not
+    drive is served too, by a section whose makefile ``tests/test_cmake.py`` runs."""
+
+    PAGE = flattened(PAGES["docs/build_integration.rst"])
+
+    @classmethod
+    def section(cls) -> str:
+        """The section ``Without CMake``, up to the one after it."""
+        return cls.PAGE.split("Without CMake ------------- ", 1)[1].split(" docker ------ ", 1)[0]
+
+    def test_the_opening_names_the_section(self) -> None:
+        assert (
+            "A build that CMake does not drive runs the commands itself, and :ref:`its section "
+            "<build-without-cmake>` gives a makefile that does."
+        ) in self.PAGE
+        assert ".. _build-without-cmake:" in PAGES["docs/build_integration.rst"]
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "``ddd sources`` lists the files the generation is made from",
+            "``ddd generate c`` renders the definitions and the headers",
+            "compiled as objects and linked into the image, never archived in a static library",
+            "``ddd generate a2l --image`` writes the a2l out of the linked image",
+            "``ddd build-info`` writes the ``ddd-build.json`` that the language server reads",
+            "It is written for GNU make, and for ``mingw32-make`` on Windows",
+            "The a2l step needs a linked ELF image whose DWARF describes the variables",
+            "has the step stop after the link, on the image, in the ELF reader's own words",
+            "a member that no other object references",
+            "``.NOTPARALLEL:`` has make run one rule at a time whatever ``-j`` asks for",
+            "The headers the generation writes are the outputs of no rule",
+            "as GNU make reads it from 3.82 on",
+            "leave the ``.RECIPEPREFIX`` line out and put a tab where each ``>`` stands",
+            "the ``make`` after a build from scratch has nothing to do",
+            "The makefile is looser than the module, whose stamps end each cost below",
+            "DDD writes no file whose content would not change, so a step runs at each ``make`` "
+            "for as long as the target of its rule is older than what the step reads",
+            "it runs at each ``make`` until the generation rewrites ``ddd_globals.c``",
+            "it runs at each ``make`` until the a2l changes",
+            "a description file dropped from the project, which leaves nothing newer than the "
+            "outputs",
+            "a template in a subdirectory of the template directory, which the module collects "
+            "recursively and ``wildcard`` does not",
+            "a new release of DDD, since no rule names the tool",
+            "Removing ``build/gen/ddd_globals.c``, the file the rule names, has the next "
+            "``make`` start over",
+            "delete ``build/gen/ddd-build.json`` after changing the options its line passes",
+            "``ddd generate c`` writes no plugin's artefact",
+            "a rule that reads such a file comes after the generation",
+        ],
+    )
+    def test_the_section_says(self, claim: str) -> None:
+        assert claim in self.section()
+
+    def test_the_late_build_the_section_points_at_is_where_it_says(self) -> None:
+        assert (
+            "the image links the stale object: the change arrives a build late, as that of an "
+            "undeclared header does under Ninja (see *The targets it creates*)."
+        ) in self.section()
+        page = PAGES["docs/build_integration.rst"]
+        assert (
+            "nothing declares them, and under Ninja a change of one reaches a component compiling "
+            "it a build late:"
+        ) in flattened(titled_section(page, "The targets it creates", "~"))
+
+    def test_a_hand_written_description_states_what_the_generated_one_does_not(self) -> None:
+        """The keys of a project, and the ones the cmake module writes into the description."""
+        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+        writing = module.split("function(_ddd_write_project_file ")[1].split("endfunction()")[0]
+        written = set(re.findall(r'\\"([a-z_]+)\\": ', writing))
+        assert "project" in written
+        keys = {field.alias or name for name, field in project_module.Project.model_fields.items()}
+        assert sorted(keys - written) == ["extensions", "point_counts"]
+        assert (
+            "because it states ``extensions`` or ``point_counts``, the two keys of a project that "
+            "the generated description lacks - passes it with ``PROJECT <file>``. "
+            "(``point_counts`` alone is no reason to write one: in a collected build each "
+            "component states its own, for what it defines.)"
+        ) in self.PAGE
+        assert "point_counts" in Component.model_fields
+
+    @pytest.mark.parametrize(
+        ("page", "link"),
+        [
+            ("docs/concept.rst", ":ref:`make <build-without-cmake>`"),
+            ("docs/command_line_interface.rst", "a makefile (see :ref:`build-without-cmake`)"),
+        ],
+    )
+    def test_the_pages_that_name_make_link_the_section(self, page: str, link: str) -> None:
+        assert link in flattened(PAGES[page])
+
+
+class TestTheFaqSaysWhatToDoAfterAnUpgrade:
+    """The entry on upgrading DDD gives the steps in the order a reader takes them, and each
+    names the page that says it in full."""
+
+    @staticmethod
+    def entry() -> str:
+        faq = PAGES["docs/faq.rst"]
+        heading = "What do I do after upgrading DDD?\n---------------------------------\n"
+        assert faq.count(heading) == 1, "the FAQ no longer has the entry"
+        return faq.split(heading, 1)[1]
+
+    def test_it_comes_after_the_entry_it_points_back_to(self) -> None:
+        """The last step points back to the entry on regenerating, which has to be above it."""
+        questions = re.findall(r"^(\S.*\?)\n-+$", PAGES["docs/faq.rst"], re.M)
+        regenerating = questions.index("Why does regenerating not retrigger my build?")
+        assert questions.index("What do I do after upgrading DDD?") > regenerating
+
+    def test_the_steps_come_in_the_order_a_reader_takes_them(self) -> None:
+        steps = re.findall(r"^#\. \*\*(.+?)\*\*", self.entry(), re.M)
+        assert steps == [
+            "Install it, and ask it which release it is.",
+            "Give a cmake build the module of the same release.",
+            "Compare the project's copy of the templates with the release's.",
+            "Check the project.",
+            "Write committed schemas again.",
+            "Reinstall the editor extension.",
+            "Expect the generated files to be written again.",
+        ]
+
+    def test_it_links_the_labels_of_the_build_page_that_exist(self) -> None:
+        build = PAGES["docs/build_integration.rst"]
+        for label in re.findall(r":ref:`[^`<]*<([^>]+)>`", self.entry()):
+            assert f".. _{label}:\n" in build, label
+
+    def test_it_links_each_page_it_names(self) -> None:
+        linked = re.findall(r":doc:`([^`]+)`", self.entry())
+        assert sorted(set(linked)) == [
+            "build_integration",
+            "consistency_checks",
+            "editor_integration",
+            "getting_started",
+            "templates",
+        ]
+        for page in set(linked):
+            assert f"docs/{page}.rst" in PAGES or (ROOT / "docs" / f"{page}.rst").is_file(), page
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "each release's entry in the `changelog",
+            "``pip install -U ddd-tool`` replaces the package in place",
+            "The module refuses a tool of another release than its own, and names both",
+            '``diff -r templates "$(ddd templates-dir)"``',
+            "Nothing refers back to the copy that was taken",
+            "the ``section`` attribute that the example ``ddd_globals.c.jinja2`` writes",
+            "a check identifier a severity override names is never taken away",
+            "``ddd schema all -o schemas`` is run again",
+            "The extension and the python package share a version number",
+            "run **DDD: Restart Language Server**",
+            "A banner that prints the version, as the example templates' does",
+            "has the module of the installed release already",
+            "That is the cmake module's build, whose generation depends on the tool's executable",
+            "the makefile of :ref:`the section for one <build-without-cmake>` has no rule that "
+            "names the tool, so a new release leaves its generated files alone until an input "
+            "is edited or ``build/gen/ddd_globals.c`` is removed",
+            "(see :ref:`what that makefile costs <build-without-cmake-costs>`)",
+        ],
+    )
+    def test_it_says(self, claim: str) -> None:
+        assert claim in flattened(self.entry())
 
 
 class TestCommandLineHelp:
@@ -3033,6 +3860,12 @@ class TestTheRecordSaysWhereTheDescriptionCameFrom:
     def test_the_command_line_page_says_it(self) -> None:
         text = flattened(PAGES["docs/command_line_interface.rst"])
         assert "``--origin given``, written into the record, which is then format 2" in text
+        assert "tells the two apart" not in text
+
+    def test_the_guide_to_ddd_gui_says_it(self) -> None:
+        """What ``ddd gui`` does with a description whose record says it was given to the
+        build, and with one whose record does not, read on ``docs/gui.rst``."""
+        text = flattened(GUI_GUIDE)
         assert 'is edited as any other where its record says so, ``"origin": "given"``' in text
         assert "Any other record beside a description makes it a generated one" in text
         assert "stays refused until the build is configured again" in text
@@ -3487,7 +4320,23 @@ same section carries its number and still describes this tree, until the next ch
 ``## Unreleased`` above it - which this follows on its own. An older entry describes the tree
 as it stood and is held to nothing; a count or a format number that goes stale while eight
 branches write into one section goes stale here.
+
+A test that holds a sentence of a note looks for it in the whole of ``CHANGELOG`` instead: the
+sentence stays in the note of the release it tells of, which is the topmost one only until the
+next change is written down. One that holds a sentence to be gone looks where it stood, in
+:func:`piece_of_the_changelog`.
 """
+
+
+def piece_of_the_changelog(opens: str) -> str:
+    """The entry that opens with these words, or the item of a release note's opening, flattened:
+    what a test holds to be gone from it may be said, and truly, of something else in the entry of
+    a later release."""
+    pieces = map(flattened, re.split(r'\n(?=\* \*\*|  - "|## )', CHANGELOG))
+    found = [piece for piece in pieces if piece.lstrip().startswith(opens)]
+    assert len(found) == 1, f"{len(found)} pieces of the changelog open with {opens!r}"
+    return found[0]
+
 
 REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
@@ -3527,19 +4376,78 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
         ],
     )
     def test_the_entry_says_what_holds(self, claim: str) -> None:
-        assert claim in flattened(UNRELEASED)
+        assert claim in flattened(CHANGELOG)
 
     @pytest.mark.parametrize(
-        "said",
+        ("opens", "said"),
         [
-            "a number no double holds and two byte order marks",
-            "a limit narrowed by between 1e-11",
-            "where it was refused as a C header's name",
-            "the project reports the same in both orders",
+            (
+                "* **A refusal of the json reader points at what it refuses,",
+                "a number no double holds and two byte order marks",
+            ),
+            (
+                '- "The limits tolerance is one unit in the twelfth significant digit":',
+                "a limit narrowed by between 1e-11",
+            ),
+            (
+                "* **`reserved-identifier` follows the C standard's rule by scope.**",
+                "where it was refused as a C header's name",
+            ),
+            (
+                "* **A reference into an object two components declare `local` is reported",
+                "the project reports the same in both orders",
+            ),
         ],
     )
-    def test_the_entry_no_longer_says(self, said: str) -> None:
-        assert said not in flattened(UNRELEASED)
+    def test_the_entry_no_longer_says(self, opens: str, said: str) -> None:
+        assert said not in piece_of_the_changelog(opens)
+
+
+class TestTheEntriesOnRefusalsSayWhatARunAnswers:
+    """What a run refuses, and in whose words, where an entry of the changelog tells of it."""
+
+    def test_a_map_is_refused_by_name_for_an_address_of_too_many_decimal_digits(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Python converts a decimal number of so many digits and no more, and a hexadecimal one
+        of any length. The entry, its item and the two homes of the map say so."""
+        listed = tmp_path / "addresses.json"
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path / "out")]
+        long = {"decimal": "9" * 5000, "hexadecimal": "0x" + "f" * 5000}
+        listed.write_text(json.dumps({"NoObject": long["decimal"]}), encoding="utf-8")
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_USAGE
+        assert f"{listed.as_posix()}: address of 'NoObject' has more than " in (
+            capsys.readouterr().err
+        )
+        listed.write_text(json.dumps({"NoObject": long["hexadecimal"]}), encoding="utf-8")
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_OK
+        lead = "A position independent image, an unreadable map and two debug options say what"
+        told = "one holding an address written in decimal with more digits than it converts"
+        assert told in piece_of_the_changelog(f"* **{lead}")
+        assert told in piece_of_the_changelog(f'- "{lead}')
+        assert (
+            "one nested deeper than the reader takes, and a number written in decimal with more "
+            "digits than the interpreter converts (4300 by default): each names the file."
+        ) in flattened(SPEC)
+        assert (
+            "A map nested far deeper than any map is, or holding a number written in decimal with "
+            "more digits than python converts (4300 by default), is refused naming the file as "
+            "well."
+        ) in flattened(PAGES[A2L_PAGE])
+
+    def test_a_host_that_is_refused_is_told_what_to_give_and_the_entry_where_ddd_gui_listens(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["gui", "--host", "192.0.2.1"]) == EXIT_USAGE
+        refusal = capsys.readouterr().err
+        assert "; give --host 127.0.0.1, the default, " in refusal
+        assert ", or --host 0.0.0.0 " in refusal
+        assert "at both of its addresses" not in refusal
+        assert (
+            "any other host is refused, exit 2, before anything binds, saying what to give "
+            "instead. `ddd gui` listens on the loopback alone, at both of its addresses, or on "
+            "every interface."
+        ) in piece_of_the_changelog("* **`ddd gui --host` takes the two addresses")
 
 
 class TestTheReleaseNote:
@@ -3552,7 +4460,7 @@ class TestTheReleaseNote:
     def test_the_respelling_names_what_migrating_costs_for_a_boolean_too(self) -> None:
         """A description may spell a boolean ``1`` or ``0``, and a cell typed, or a table pasted,
         over such a value respells it, as it does a float array's whole numbers."""
-        text = flattened(UNRELEASED)
+        text = flattened(CHANGELOG)
         assert (
             "Migrating costs a diff: a table pasted over a float array whose file spells whole "
             "numbers, or spells a `float32` at double precision, rewrites that spelling, and so "
@@ -3564,7 +4472,7 @@ class TestTheReleaseNote:
         assert (
             "A script that matched `duplicate-declaration` for a name asked for twice matches "
             "`elf-symbol-ambiguous` instead, at the same exit status."
-        ) in flattened(UNRELEASED)
+        ) in flattened(CHANGELOG)
 
     def test_it_counts_the_checks_needing_every_component_as_the_registry_does(self) -> None:
         for word in project_wide_counts(UNRELEASED):
@@ -3605,12 +4513,151 @@ class TestTheReleaseNote:
         """20:M12. The toolbox's entry said that every other command runs without importing
         pyelftools, beside the entry for ``ddd generate a2l --image``, which reads its image
         through the same reader. Held to the whole changelog rather than to the topmost section,
-        since the entry stays in the section of the release that carries it."""
-        said = flattened(CHANGELOG)
+        since the entry stays in the section of the release that carries it. The old sentence is
+        looked for in that entry alone: a later one may say it, and truly, of another package."""
         assert (
             "every command but it and `ddd generate` given `--image` runs without importing it"
-        ) in said
-        assert "every other command runs without importing it" not in said
+        ) in flattened(CHANGELOG)
+        assert "every other command runs without importing it" not in piece_of_the_changelog(
+            "* **A toolbox, and its first tool: `ddd tool from-elf`.**"
+        )
+
+
+OPENING_GROUPS = (
+    "A project built with CMake:",
+    "A description, a template and what the tool writes from them:",
+    "A delivery comparison:",
+    "A script or a client reading what the tool prints:",
+    "A plugin's author:",
+    "An editor, or a client of `ddd lsp`:",
+    "A user of `ddd tool from-elf`:",
+    "`ddd gui`, and what its page takes:",
+    "An install and the tool's python:",
+    "A build of DDD from its sources, and a release of it:",
+)
+"""Who may be asked something at the opening of a release note, in the order it asks them."""
+
+
+class ReleaseNote(NamedTuple):
+    """A release note in the parts that are held to each other: its opening and its entries."""
+
+    titles: list[str]
+    """The title of each group of the opening, the block standing before a list of items."""
+    items: list[str]
+    """What the opening says of an entry, each item beginning with the entry's lead in quotes."""
+    passed_over: list[str]
+    """The first line of each bullet of the opening that stands where no item is read."""
+    entries: list[tuple[str, str]]
+    """Each entry after its lead, the sentence in bold it begins with, less the full stop."""
+
+    def named_by(self, item: str) -> list[str]:
+        """The leads ``item`` names: the one it quotes whole, or each beginning as it quotes."""
+        quoted = re.match(r'"(.+?)":', item)
+        if quoted is None:
+            return []
+        leads = [lead for lead, _ in self.entries]
+        return [lead for lead in leads if lead == quoted[1]] or [
+            lead for lead in leads if lead.startswith(quoted[1])
+        ]
+
+    def named(self) -> list[str]:
+        """The lead of each item that names one entry, there twice for one told of in two groups."""
+        named = [self.named_by(item) for item in self.items]
+        return [leads[0] for leads in named if len(leads) == 1]
+
+    def asking_nothing(self) -> list[str]:
+        """The lead of every entry that says there is nothing to migrate."""
+        return [lead for lead, entry in self.entries if re.search("[Nn]othing to migrate", entry)]
+
+
+def release_note(text: str) -> ReleaseNote:
+    """The parts of the release note ``text``, each item and each entry on one line."""
+    opening, *rest = re.split(r"^\* ", text, flags=re.MULTILINE)
+    blocks = ["", *opening.strip("\n").split("\n\n")]
+    items = [
+        item
+        for block in blocks
+        if block.startswith("  - ")
+        for item in re.split(r"^  - ", block, flags=re.MULTILINE)[1:]
+    ]
+    bullets = Counter(re.findall(r"^[ \t]*[-+*]\s(.*)", opening, flags=re.MULTILINE))
+    entries = [flattened(entry).strip() for entry in rest]
+    leads = [re.match(r"\*\*(.+?)\.?\*\*", entry) for entry in entries]
+    return ReleaseNote(
+        titles=[
+            title
+            for title, block in itertools.pairwise(blocks)
+            if block.startswith("  - ") and not title.startswith("  - ")
+        ],
+        items=[flattened(item).strip() for item in items],
+        passed_over=[*(bullets - Counter(item.split("\n")[0] for item in items)).elements()],
+        entries=[
+            (entry if lead is None else lead[1], entry)
+            for lead, entry in zip(leads, entries, strict=True)
+        ],
+    )
+
+
+class TestTheOpeningOfTheReleaseNote:
+    """The release note opens with what its entries ask of a user, grouped by who meets it, so
+    that somebody who upgrades can read that much and stop. That holds while the two keep
+    together: each item says which entry asks it, and an entry that no item names says that it
+    asks nothing. Whoever adds an entry is told here what it still needs.
+
+    A note with no entry yet, as the one after a release has, asks nothing and needs no opening.
+    """
+
+    NOTE = release_note(UNRELEASED)
+
+    def test_as_many_items_are_read_as_the_opening_has_bullets(self) -> None:
+        """What stands otherwise than an item does is not read as one, and the other rules would
+        let it say anything, or name an entry that is not there."""
+        assert not self.NOTE.passed_over, (
+            "an item of the opening stands two spaces in, and the first of a group after an empty "
+            f"line; these bullets do not, and no rule here reads them: {self.NOTE.passed_over}. A "
+            "wrapped line that begins with -, + or * and a space is taken for a bullet, here and "
+            "where the note is rendered: wrap its paragraph elsewhere"
+        )
+
+    def test_a_wrapped_line_that_begins_with_a_bullet_s_mark_is_taken_for_one(self) -> None:
+        """In an item, and in a paragraph too, but for ``*``, which begins an entry there."""
+        for mark in "-+*":
+            item = f'To whom:\n\n  - "An entry": an item, wrapped\n    {mark} at a mark.\n'
+            assert release_note(item).passed_over == ["at a mark."]
+        for mark in "-+":
+            paragraph = f"A paragraph, wrapped\n{mark} at a mark.\n"
+            assert release_note(paragraph).passed_over == ["at a mark."]
+
+    def test_an_item_names_one_entry(self) -> None:
+        lost = [item for item in self.NOTE.items if len(self.NOTE.named_by(item)) != 1]
+        assert not lost, (
+            "an item of the opening begins with the lead of the entry that asks it, in quotes, "
+            f"whole or cut short, and these name no entry, or more than one: {lost}"
+        )
+
+    def test_an_entry_no_item_names_says_it_asks_nothing(self) -> None:
+        answered = {*self.NOTE.named(), *self.NOTE.asking_nothing()}
+        silent = [lead for lead, _ in self.NOTE.entries if lead not in answered]
+        assert not silent, (
+            "no item of the opening names these entries. Where one asks something of a user, add "
+            "an item to the group of whoever meets it, with the entry's lead in quotes and what to "
+            f"do; where it asks nothing, write 'Nothing to migrate' in the entry: {silent}"
+        )
+
+    def test_an_entry_an_item_names_does_not_say_it_asks_nothing(self) -> None:
+        torn = [lead for lead in self.NOTE.asking_nothing() if lead in self.NOTE.named()]
+        assert not torn, (
+            "an item of the opening says what these entries ask, and each of them says there is "
+            f"nothing to migrate; one of the two does not hold, and is taken out: {torn}"
+        )
+
+    def test_its_groups_are_the_ones_it_has(self) -> None:
+        titles = self.NOTE.titles
+        new = [title for title in titles if title not in OPENING_GROUPS]
+        assert titles == [title for title in OPENING_GROUPS if title in titles], (
+            "the opening groups what is asked under the titles of OPENING_GROUPS, each once and in "
+            f"that order; a group of another title is a decision, made there too: {new or titles}"
+        )
 
 
 def exported_models() -> list[str]:
@@ -3677,7 +4724,7 @@ class TestTheDictionaryPage:
         assert without_descriptions(shown) == without_descriptions(expected)
 
 
-class TestTheArtefactsPage:
+class TestTheA2lPage:
     """The page shows the head of the demo's a2l, which the demo writes with no address source,
     so the lines it shows under the generator's comment are the ones the file has."""
 
@@ -3685,7 +4732,7 @@ class TestTheArtefactsPage:
         output = tmp_path / "gen"
         assert main(["generate", "a2l", str(DEMO), "-o", str(output)]) == EXIT_OK
         written = (output / "DemoDevice.a2l").read_text(encoding="utf-8").splitlines()
-        page = PAGES["docs/generated_artefacts.rst"]
+        page = PAGES[A2L_PAGE]
         shown = page.split("   /* DemoDevice.a2l - generated from 'DemoDevice'", 1)[1].splitlines()
         assert [line.strip() for line in shown[1:4]] == written[1:4]
 
@@ -3826,15 +4873,7 @@ class TestWhatThePagesSayOfSymbolLink:
             "record of a member names a path no linker map can answer."
         ) in page
 
-    def test_the_readme_says_it(self) -> None:
-        readme = flattened(README)
-        assert (
-            "with `--image` a structure member's names the variable's linker symbol and the "
-            "member's offset from it, and before the link, or with a map, it names the member's "
-            "path at offset 0, which no linker map can answer."
-        ) in readme
-
-    def test_the_types_and_artefacts_pages_say_it(self) -> None:
+    def test_the_types_and_a2l_pages_say_it(self) -> None:
         types = flattened(PAGES["docs/file_formats/types.rst"])
         assert (
             "the member's path at offset ``0``, which names no symbol a linker map holds. With "
@@ -3842,12 +4881,48 @@ class TestWhatThePagesSayOfSymbolLink:
             "from it in bytes"
         ) in types
         assert "The offset in ``SYMBOL_LINK`` is ``0`` and means it" not in types
-        page = flattened(PAGES["docs/generated_artefacts.rst"])
+        page = flattened(PAGES[A2L_PAGE])
         assert (
             "a structure member names the variable and its own offset when ``--image`` placed "
             "it, and its path at offset 0 before the link or with a map, which is a path no "
             "linker map can answer."
         ) in page
+
+    def test_a_patcher_is_promised_every_object_that_is_no_member(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Without the image a member's record names a path, so no page has the a2l patched after
+        the link whole. In the example with structures, what has no dot in it is no member."""
+        a2l, acronyms, tutorial = (
+            flattened(PAGES[page]) for page in (A2L_PAGE, "docs/acronyms.rst", GETTING_STARTED)
+        )
+        assert (
+            "so a build that patches its a2l after linking needs no configuration on the DDD side "
+            "for a variable that is not a member."
+        ) in a2l
+        assert "no configuration on the DDD side at all" not in a2l
+        assert (
+            "DDD always writes it. An object that is not a member of a structure names itself at "
+            "offset 0, so that an address patcher can fill its address in after the link even "
+            "when neither an image nor an address map was given; what a member names is on "
+            ":ref:`the page on the a2l <a2l-addresses>`."
+        ) in acronyms
+        assert (
+            "The ``SYMBOL_LINK`` entry names the variable's own symbol, so that an address patcher "
+            "can fill the address in after linking;"
+        ) in tutorial
+        for said in (acronyms, tutorial):
+            assert "patcher can fill the addresses in" not in said
+        structures = ROOT / "examples" / "structures" / "project.ddd.json"
+        assert main(["generate", "a2l", str(structures), "-o", str(tmp_path)]) == EXIT_OK
+        [file] = tmp_path.glob("*.a2l")
+        linked = re.findall(
+            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?SYMBOL_LINK "([^"]+)" (\d+)',
+            file.read_text(encoding="utf-8"),
+            flags=re.DOTALL,
+        )
+        assert linked == [(name, name, "0") for name, _, _ in linked]
+        assert {"." in name for name, _, _ in linked} == {False, True}
 
 
 class TestWhatThePagesSayTheImageIsHeldTo:
@@ -3882,7 +4957,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         ) in page
         assert "are caught here, in the c that was compiled" not in page
 
-    def test_the_specification_and_the_artefacts_page_name_the_declaration_half(self) -> None:
+    def test_the_specification_and_the_a2l_page_name_the_declaration_half(self) -> None:
         spec = flattened(SPEC)
         assert (
             "A unit's declaration of a variable it does not define, a consumer's `extern`, is "
@@ -3890,7 +4965,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "information records it, which gcc's does for a variable a unit reads and "
             "clang's does not."
         ) in spec
-        page = flattened(PAGES["docs/generated_artefacts.rst"])
+        page = flattened(PAGES[A2L_PAGE])
         assert (
             "A consumer's ``extern`` that leaves out a qualifier of its kind is a warning too, "
             "where the compiler records the declaration in the debug information, "
@@ -3903,7 +4978,7 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     images measure (``test_a_const_volatile_object_lies_...``), and of ``--gc-sections``, which
     the example template's ``DDD_RETAIN`` answers (``TestRetainingADefinition...``)."""
 
-    PLACEMENT = ("README.md", "SPEC.md", "docs/generated_artefacts.rst")
+    PLACEMENT = ("SPEC.md", "docs/generated_artefacts.rst")
     BRIEF = (
         "docs/concept.rst",
         "docs/getting_started.rst",
@@ -3920,6 +4995,8 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
         "out of ``.rodata`` into",
         "stops putting the object in",
         "out of read only memory",
+        "leaving read only memory",
+        "out of read-only memory",
         "should** be confirmed",
         "measured with gcc 12.2.0 on ddd's own generated demo",
         "The definitions reach the image whole",
@@ -3938,6 +5015,22 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
         text, _ = self.page(name)
         for gone in self.GONE:
             assert gone.lower() not in text
+
+    def test_no_description_an_editor_shows_says_it_either(self) -> None:
+        """What a model says of a key is what an editor shows on it, by the schema, and what the
+        data contracts page prints: the descriptions of every schema are held to the same list, and
+        the one of ``volatile``, which every kind of object carries, says who places the object."""
+        said = {
+            flattened(text).lower()
+            for kind in published_kinds()
+            for text in descriptions_in(published(kind))
+        }
+        for gone in self.GONE:
+            assert not [text for text in said if gone.lower() in text], gone
+        (volatile,) = [
+            text for text in said if text.startswith("whether the c declaration carries")
+        ]
+        assert "where a calibration object lives is the project's to decide" in volatile
 
     @pytest.mark.parametrize("name", [*PLACEMENT, *BRIEF])
     def test_every_page_says_volatile_does_not_move_a_value_to_ram_on_a_toolchain_measured(
@@ -3968,6 +5061,8 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     def test_the_artefacts_page_says_what_the_hosted_program_and_nm_showed(self) -> None:
         text, q = self.page("docs/generated_artefacts.rst")
         for sentence in (
+            "was run as a hosted program (gcc 15.2.0, binutils 2.46) that stores 7 through the "
+            f"address of {q}Gain{q}",
             "on an ordinary hosted build the store faults, a segmentation fault, at "
             f"{q}-O0{q}, {q}-O2{q} and {q}-Os{q}, for {q}const{q} and {q}const volatile{q} alike, "
             f"because both lie in {q}.rodata{q}",
@@ -4007,10 +5102,11 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
             f"on pe gcc ignores {q}retain{q}, so the macro does not keep a definition there, and "
             "a reference to the object from code that is linked, or a linker script that keeps "
             "the section, does",
-            "linking the demo this way gave the same result on this host with "
+            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46 gave the same result with "
             f"{q}-fdata-sections{q} and without it",
         ):
             assert sentence.lower() in text
+        assert "on this host" not in text
 
 
 class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
@@ -4201,6 +5297,82 @@ class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
             "the curve or the map, `reference-left-out` names it at `warning`"
         ) in spec
 
+    @pytest.mark.parametrize(
+        ("addresses", "reported", "written"),
+        [
+            pytest.param(None, [], True, id="no-map"),
+            pytest.param({}, [], True, id="a-map-without-an-entry"),
+            pytest.param(
+                {"SomethingElse": "0x20001000"},
+                ["address-missing", "condition-left-out"],
+                False,
+                id="a-map-naming-no-object",
+            ),
+            pytest.param(
+                {"ValueE": "0x20001000"},
+                ["address-missing", "condition-left-out"],
+                False,
+                id="a-map-naming-one",
+            ),
+        ],
+    )
+    def test_a_run_does_with_each_map_what_the_concept_page_says(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        addresses: dict[str, str] | None,
+        reported: list[str],
+        written: bool,
+    ) -> None:
+        """Of the demo's objects ``ValueG`` alone states a condition. ``ValueA``, which states
+        none and which no map here names, is written with each of them, at address 0."""
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path), "--byte-order", "little"]
+        if addresses is not None:
+            listed = tmp_path / "addresses.json"
+            listed.write_text(json.dumps(addresses), encoding="utf-8")
+            arguments += ["--address-map", str(listed)]
+        assert main(arguments) == EXIT_OK
+        assert sorted(re.findall(r"\[([a-z-]+)\]: ", capsys.readouterr().err)) == reported
+        [file] = tmp_path.glob("*.a2l")
+        a2l = file.read_text(encoding="utf-8")
+        condition = "/* only present in the build when: defined(FEATURE_X) */\n"
+        assert (condition in a2l and "/begin MEASUREMENT ValueG " in a2l) is written
+        [unconditional] = re.findall(r"/begin MEASUREMENT ValueA .*?/end MEASUREMENT", a2l, re.S)
+        assert "ECU_ADDRESS 0x00000000\n" in unconditional
+        _, version, *under = a2l.split("\n\n")[0].splitlines()
+        assert version.startswith("ASAP2_VERSION ")
+        sourceless = "/* written with no address source: every address below is 0x00000000 */"
+        assert under == ([sourceless] if written else [])
+        strict = EXIT_FINDINGS if "address-missing" in reported else EXIT_OK
+        assert main([*arguments, "--strict"]) == strict
+
+    def test_the_pages_say_which_objects_a_run_writes(self) -> None:
+        component, concept = (
+            flattened(PAGES[page])
+            for page in ("docs/file_formats/component.rst", "docs/concept.rst")
+        )
+        for claim in (
+            "Before the link, with neither that image nor an address map with an entry to go by, "
+            "DDD cannot tell whether the build will hold the object. It writes the record all the "
+            "same, with the condition above it as a comment,",
+            "Given the linked image, or a map with an entry, DDD leaves such an object out of the "
+            "a2l where the build holds nothing of it, and says so as ``condition-left-out``: see "
+            ":ref:`a2l-conditional-objects`.",
+        ):
+            assert claim in component, claim
+        assert "exported anyway" not in component
+        assert "\n.. _a2l-conditional-objects:\n\nConditional objects\n----" in PAGES[A2L_PAGE]
+        for claim in (
+            "which ``--strict`` turns into an error, so that a build run with it cannot ship an "
+            "a2l with a hole in it. An object that states a condition, and of which the map names "
+            "nothing, is left out of the file instead, as ``ValueG`` is above. A map without a "
+            "single entry is no source of addresses: nothing is reported, ``--strict`` or not, "
+            "and the a2l says so itself, under its ``ASAP2_VERSION``.",
+            "``SYMBOL_LINK`` is emitted with a map and without one,",
+        ):
+            assert claim in concept, claim
+        assert "A map that names none of them is not reported" not in concept
+
     def test_the_build_page_and_the_check_reference_say_what_the_run_does(self) -> None:
         page = flattened(PAGES["docs/build_integration.rst"])
         assert "once, for the objects that state no condition" not in page
@@ -4275,10 +5447,6 @@ class TestTheBuildIntegrationPage:
             re.findall(r"^   \* - ``([A-Z0-9_]+)", PAGES["docs/build_integration.rst"], re.M)
         )
         assert self.parsed_options() <= rows, sorted(self.parsed_options() - rows)
-
-    def test_every_option_of_ddd_generate_is_named_in_the_readme(self) -> None:
-        named = set(re.findall(r"`([A-Z0-9_]+)`", README))
-        assert self.parsed_options() <= named, sorted(self.parsed_options() - named)
 
     def test_every_target_ddd_generate_creates_has_a_row_on_the_page(self) -> None:
         """The module's header lists what the call creates, and the page's table is where a
@@ -4662,20 +5830,24 @@ class TestPackagedResources:
 
 
 class TestTheCompileService:
-    """The container that compiles what the c backend generates, and the README's account of it.
+    """The container that compiles what the c backend generates, and the page's account of it.
 
     ci builds the image and runs one service in it; it does not run *this* one, which
     compiles and links what the generator wrote, so what holds the script and the page
-    together is what can be read here: the numbers the README shows under ``== symbols``,
-    which went two objects stale when the demo gained its two strings, and the path the
-    verification reads, which has to be the file the generation writes.
+    together is what can be read here: the numbers the generated artefacts page shows under
+    ``== symbols``, which went two objects stale when the demo gained its two strings, and the
+    path the verification reads, which has to be the file the generation writes.
     """
 
     def block(self) -> str:
-        """The ``== symbols`` transcript of the README, both variants."""
-        return README.split("== symbols   [base]", 1)[1].split("```", 1)[0]
+        """The ``== symbols`` transcript of the generated artefacts page, both variants."""
+        return (
+            PAGES["docs/generated_artefacts.rst"]
+            .split("== symbols   [base]", 1)[1]
+            .split("\n\n", 1)[0]
+        )
 
-    def test_the_readme_counts_the_variables_the_demo_declares(
+    def test_the_page_counts_the_variables_the_demo_declares(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Counted by the script the container runs, over a fresh dump of the shipped demo.
@@ -5271,10 +6443,10 @@ class TestTheSuiteRunsEverythingEverywhere:
             "count passes on every page without weighing anything"
         )
 
-    @pytest.mark.parametrize("document", ["README.md", "docs/developer_documentation.rst"])
+    @pytest.mark.parametrize("document", ["docs/developer_documentation.rst"])
     def test_the_guard_suites_are_counted_as_they_are_listed(self, document: str) -> None:
-        """Both documents introduce the same list with a number, and both had to be edited
-        when a fifth suite joined it. One of them was; the README went on saying four."""
+        """The page introduces its list with a number, which had to be edited when a fifth
+        suite joined it; the README once went on saying four."""
         paragraph = next(
             block
             for block in PAGES[document].split("\n\n")
@@ -6007,7 +7179,7 @@ class TestPublishedDocumentation:
     def test_the_changelog_says_which_release_is_published_by_hand(self) -> None:
         """20:I3 in the entry, and in the opening's item naming it: what the route by hand
         refuses, and what becomes of a release pypi.org never received."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         claims = {
             "the entry, what it refuses": "and refuses, before anything is built, a version "
             "pypi.org holds no file of.",
@@ -6020,7 +7192,10 @@ class TestPublishedDocumentation:
         }
         missing = [what for what, claim in claims.items() if claim not in said]
         assert not missing, f"the changelog no longer says {missing}"
-        assert "through the checks a release's run makes" not in said
+        entry = piece_of_the_changelog(
+            "* **A release's documentation is published once Publish's run for it has succeeded,"
+        )
+        assert "through the checks a release's run makes" not in entry
 
     def test_a_release_named_by_hand_lands_under_its_tag(
         self, tmp_path: Path, git: dict[str, str]
@@ -6054,7 +7229,7 @@ class TestPublishedDocumentation:
 
     def test_the_page_says_a_release_s_documentation_waits_for_publish(self) -> None:
         """20:I3 where a maintainer reads it: what deploys, why a release waits for Publish
-        and what not waiting cost, what starts a release's run and what it builds, what a
+        and what not waiting would cost, what starts a release's run and what it builds, what a
         failed Publish costs, which release is published by hand and what that run checks and
         cannot, and what writes a version's directory."""
         said = self.publishing_this_documentation()
@@ -6062,7 +7237,8 @@ class TestPublishedDocumentation:
             "what deploys": "deploys on a push to ``master`` and for a release - the release "
             "once ``publish.yml`` has published it",
             "why a release waits": "a release can be one Publish refuses",
-            "what not waiting cost": "became the version its root redirects to",
+            "what not waiting would cost": "such a release would be published on the site all "
+            "the same, and become the version its root redirects to",
             "what a release starts": "the release starts no documentation run",
             "when a release's run goes on": "builds and deploys only if Publish's run was a "
             "release's and succeeded",
@@ -6241,7 +7417,7 @@ class TestPublishedDocumentation:
 
     def test_the_page_says_a_push_to_master_cannot_cancel_a_release_s_run(self) -> None:
         """20:M5 where a maintainer reads it, beside what a release's documentation does: what
-        GitHub does with a group's waiting run, what that cost a release, what holds now, and
+        holds, what GitHub does with a group's waiting run, what that would cost a release, and
         what two deploys at once do."""
         said = self.publishing_this_documentation()
         claims = {
@@ -6249,8 +7425,8 @@ class TestPublishedDocumentation:
             "to ``master`` cannot cancel it.",
             "what GitHub does": "cancels the waiting one when another arrives",
             "why master's may queue": "``master``'s runs share a group, where that costs nothing",
-            "what queueing cost a release": "a release's run waiting there was cancelled by the "
-            "next merge",
+            "what queueing would cost a release": "a release's run waiting there would be "
+            "cancelled by the next merge",
             "what a dispatch off master costs": "A dispatch on another branch naming no tag waits "
             "in ``master``'s group as well, and deploys nothing, so when it replaces ``master``'s "
             "waiting run, ``latest`` stays a push behind until the next push",
@@ -7954,7 +9130,8 @@ class TestWhatPublishRunsBeforeItUploads:
         readme = flattened(README)
         page = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
-            "README, its rule": "The links below point into the version this README describes",
+            "README, its rule": "The links to its pages point into the version this README "
+            "describes",
             "README, in its tree": "in the repository, `latest/`, so that they describe the tree "
             "this README sits in",
             "README, for a release": "in the description PyPI shows for a release, that release's "
@@ -7980,7 +9157,7 @@ class TestWhatPublishRunsBeforeItUploads:
             if claim not in (readme if what.startswith("README") else page)
         ]
         assert not missing, f"no longer said: {missing}"
-        assert "which is what the links below point into" not in readme
+        assert "links below" not in readme, "one of them stands above the sentence"
         said = comments_of(job(PUBLISH_WORKFLOW, "build"))
         assert (
             "every link into the documentation's address - its root included - and "
@@ -8045,7 +9222,7 @@ class TestWhatPublishRunsBeforeItUploads:
         in the tagged commit and nothing has reached pypi.org - and each says that the ``docs``
         extra brings the pinned sphinx too, as it does: the metadata hook reads that extra from
         ``requirements-docs.txt``."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         routes = (
             "a failing gate fails Publish's run, to be run again as *Re-run failed jobs*, or, "
             "where the fault is in the tagged commit and nothing has reached pypi.org, its "
@@ -8075,8 +9252,8 @@ class TestWhatPublishRunsBeforeItUploads:
             "keeping a copy of its jobs, so the two cannot drift",
             "what the build waits for": "builds nothing for upload until every job of it has "
             "passed",
-            "what it ran before": "It used to run the python suite again on one of the six "
-            "cells, and none of the page's own gates",
+            "which jobs those are": "the six cells of the suite, the lint, the image, the "
+            "extension, the three legs of the browser interface and its screenshots",
             "what a called run is given": "A run called so is given Publish's ``github`` context",
             "its inputs": "only the inputs Publish passes, which are none, so the journeys run "
             "once each and nothing is skipped as in a hunt",
@@ -8104,8 +9281,8 @@ class TestWhatPublishRunsBeforeItUploads:
             "the wheel carries; ``ddd cmake-dir`` one whose ``Ddd.cmake`` is the wheel's",
             "the page": "``ddd gui``, started, the wheel's ``index.html`` at the address it prints",
             "only then": "Only then is the wheel handed to the jobs that upload it.",
-            "what it was": "used to be a listing of the wheel for ``index.html``, and it was "
-            "never installed",
+            "how it is run": "``tools/installed_wheel.py`` runs the installed ``ddd`` in an "
+            "empty directory",
         }
         missing = [what for what, claim in claims.items() if claim not in said]
         assert not missing, f"the developer page no longer says {missing}"
@@ -8956,7 +10133,6 @@ class TestWhatIsDetectedAndWhatIsNot:
     FAQ = flattened(PAGES["docs/faq.rst"])
     TYPES = flattened(PAGES["docs/file_formats/types.rst"])
     TEMPLATES = flattened(PAGES["docs/templates.rst"])
-    README_TEXT = flattened(README)
     SPEC_TEXT = flattened(SPEC)
     EDITOR = flattened(EDITOR_INTEGRATION)
 
@@ -9002,11 +10178,7 @@ class TestWhatIsDetectedAndWhatIsNot:
     def test_the_types_page_says_the_check_is_given_up(self) -> None:
         assert "It is also a check given up" in self.TYPES
 
-    def test_the_readme_says_a_shared_type_cannot_be_seen_to_rescale(self) -> None:
-        assert "`ddd check` cannot see a rescale of the type" in self.README_TEXT
-
     def test_the_quick_fix_pages_say_the_readers_code_is_not_touched(self) -> None:
-        assert "the code of the readers is not touched" in self.README_TEXT
         assert "the code of the components that read the variable is not touched" in self.EDITOR
         assert "never the code of the components that read the variable" in self.SPEC_TEXT
 
@@ -9017,12 +10189,12 @@ class TestWhatIsDetectedAndWhatIsNot:
         assert "The example writes nothing for any other kind of conversion" in self.TEMPLATES
 
 
-class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
+class TestTheSmallSentencesOfTheTemplatesAndA2lPages:
     """What the pages say of the literals, the sections, the include guard, the linear
     conversion and the compu method names, each held to the code that does it."""
 
     TEMPLATES = flattened(PAGES["docs/templates.rst"])
-    ARTEFACTS = flattened(PAGES["docs/generated_artefacts.rst"])
+    A2L = flattened(PAGES[A2L_PAGE])
     DICTIONARY = flattened(PAGES["docs/data_dictionary.rst"])
     SPEC_TEXT = flattened(SPEC)
 
@@ -9072,6 +10244,11 @@ class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
 
         for name in ("Valve_", "_valve", "_valve_"):
             assert f"``{component_guard(name)}``" in self.TEMPLATES
+        assert (
+            "The guard of any other name is ``DDD_COMPONENT_<NAME>_H``, as ``Controller``'s is."
+        ) in self.TEMPLATES
+        for name in ("Controller", "Valve_Hub"):
+            assert component_guard(name) == f"DDD_COMPONENT_{name.upper()}_H"
         assert "No guard holds a double underscore" in self.TEMPLATES
         assert "``DDD_COMPONENT_VALVE__H``" not in self.TEMPLATES
         assert guard_name("a-", "b") == "A_B_H"
@@ -9096,7 +10273,7 @@ class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
         ) in self.TEMPLATES
         assert "renames the macros in the two lines of the ``scale`` macro" in self.TEMPLATES
 
-    @pytest.mark.parametrize("text", ["SPEC_TEXT", "ARTEFACTS"])
+    @pytest.mark.parametrize("text", ["SPEC_TEXT", "A2L"])
     def test_the_linear_conversion_is_said_to_be_a_choice_against_the_standard(
         self, text: str
     ) -> None:
@@ -9109,7 +10286,7 @@ class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
         assert "keeps the type of its methods" in page
         assert "a choice" in page
 
-    @pytest.mark.parametrize("text", ["SPEC_TEXT", "ARTEFACTS"])
+    @pytest.mark.parametrize("text", ["SPEC_TEXT", "A2L"])
     def test_the_unsuffixed_name_is_said_to_go_to_the_first_record_of_the_file(
         self, text: str
     ) -> None:
@@ -9228,20 +10405,6 @@ EXCERPTS: tuple[Excerpt, ...] = (
     ),
     Excerpt(ARTEFACTS_PAGE, ("#if defined(FEATURE_X)",), "demo", "ddd_globals.c", "slice"),
     Excerpt(ARTEFACTS_PAGE, ("/*", " * ddd_globals.c"), "demo", "ddd_globals.c", "slice"),
-    Excerpt(
-        "README.md",
-        ("/* ddd_globals.c, as the example templates render it */",),
-        "demo",
-        None,
-        "slice",
-    ),
-    Excerpt(
-        "README.md",
-        ("/* UserInterface.h - only what UserInterface declared */",),
-        "demo",
-        None,
-        "slice",
-    ),
     Excerpt(
         "docs/concept.rst",
         ("/* Controller.h, shortened - the whole file has the same three sections */",),
@@ -9371,7 +10534,10 @@ ILLUSTRATIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ('volatile uint16_t Speed;            /* measurement, "volatile": true  */',),
     ),
     # A declaration of c, for the order of its indices.
-    (ARTEFACTS_PAGE, ("uint8_t Table[2][3];",)),
+    (A2L_PAGE, ("uint8_t Table[2][3];",)),
+    # Hand-written c reading the members of a structure, checked against what the example
+    # project declares by ``TestTheCThePagesShowBesideTheGeneratedFiles``.
+    ("docs/file_formats/types.rst", ('#include "Monitoring.h"',)),
 )
 """The blocks of c a page shows that are not a run's output, each with why."""
 
@@ -9670,7 +10836,7 @@ class TestWhatTheA2lChecksCannotSee:
 
     SPEC_TEXT = flattened(SPEC)
     CHECKS_TEXT = flattened(CONSISTENCY_CHECKS)
-    RELEASE = flattened(CHANGELOG.split("\n## ", 2)[1])
+    RELEASE = flattened(CHANGELOG)
 
     @staticmethod
     def a2l(tick: str) -> str:
@@ -9685,13 +10851,13 @@ class TestWhatTheA2lChecksCannotSee:
         page = getattr(self, text)
         a2l = self.a2l(tick)
         who, member = (
-            ("an object or a member that states", "")
-            if text == "SPEC_TEXT"
-            else (
-                "an object that states",
-                "; a member that states it is always skipped, since nothing names a member from "
-                "outside",
-            )
+            "an object that states",
+            (
+                "; a member that states it stays skipped, since nothing names a member from outside"
+                if text == "SPEC_TEXT"
+                else "; a member that states it is always skipped, since nothing names a member "
+                "from outside"
+            ),
         )
         assert (
             f"judged from the descriptions alone. It skips what the {a2l} keeps out and holds "
@@ -9715,12 +10881,17 @@ class TestWhatTheA2lChecksCannotSee:
     ) -> None:
         page = getattr(self, text)
         a2l = self.a2l(tick)
+        who, member = (
+            " is skipped",
+            f", while a member that states {tick}export: false{tick} is always skipped, "
+            "since nothing names a member from outside",
+        )
         assert f"fires for what the descriptions send to the {a2l}" in page
         assert (
             f"it skips what the {a2l} keeps out and holds what the closure over references "
-            f"brings in, so an object kept out of the {a2l} on its own, or a member, is "
-            f"skipped unless an exported object names it, an axis under an exported curve or a "
-            f"measurement an exported axis names as its {tick}input{tick}"
+            f"brings in, so an object kept out of the {a2l} on its own{who} "
+            f"unless an exported object names it, an axis under an exported curve or a "
+            f"measurement an exported axis names as its {tick}input{tick}{member}"
         ) in page
         assert "is not held. Judged from the descriptions alone" not in page
         assert f"for the {a2l} is not held. Judged" not in page
@@ -9738,16 +10909,18 @@ class TestWhatTheA2lChecksCannotSee:
     def test_the_release_note_says_it_of_both_checks(self) -> None:
         assert (
             "it skips what the a2l keeps out and holds what the closure over references brings "
-            "in, so an object or a member that states `export: false` for the a2l is skipped "
-            "unless an exported object names it, an axis under an exported curve or a "
-            "measurement an exported axis names as its `input`; but the check cannot see"
+            "in, so an object that states `export: false` for the a2l is skipped unless an "
+            "exported object names it, an axis under an exported curve or a measurement an "
+            "exported axis names as its `input`, whereas a member stating it is always "
+            "skipped, as nothing names a member from outside; but the check cannot see"
         ) in self.RELEASE
         assert (
             "Like the keyword check, it skips what the a2l keeps out and holds what the closure "
             "over references brings in."
         ) in self.RELEASE
-        assert "it holds a name only where the a2l is meant to write it" not in self.RELEASE
-        assert "for the a2l is not held; but" not in self.RELEASE
+        entry = piece_of_the_changelog("* **A name that is a keyword of ASAP2 is an error,")
+        assert "it holds a name only where the a2l is meant to write it" not in entry
+        assert "for the a2l is not held; but" not in entry
         assert "so a name only such a run drops still draws the error" in self.RELEASE
         assert (
             "It cannot see a run's left-out objects either, so an object only such a run drops "
@@ -9797,38 +10970,13 @@ class TestTheRuleOfADerivedEnd:
         assert "is rounded outward where it is rounded at all" not in self.SPEC_TEXT
 
 
-class TestWhatTheReadmeAndTheConceptPageNoLongerOverstate:
-    """The README's store through a ``const`` object, its options of ``ddd_generate()``, the
-    retain macro beside two excerpts, and what the concept page says a preview says."""
+class TestWhatTheArtefactsAndTheConceptPageNoLongerOverstate:
+    """The retain macro beside two excerpts, and what the concept page says a preview says."""
 
-    README_TEXT = flattened(README)
     ARTEFACTS = flattened(PAGES["docs/generated_artefacts.rst"])
     CONCEPT = flattened(PAGES["docs/concept.rst"])
 
-    def test_the_readme_says_what_a_store_through_a_const_object_did(self) -> None:
-        assert (
-            "a hosted program built by gcc 15.2.0 that stores 7 into a `const` object of 3 "
-            "faults at `-O0`, `-O2` and `-Os`, and with the page made writable first the object "
-            "still reads 3 at all three, where a `const volatile` one reads the 7"
-        ) in self.README_TEXT
-        assert "prints it back out of memory" not in self.README_TEXT
-
-    def test_the_readme_names_every_option_of_ddd_generate(self) -> None:
-        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
-        call = module[module.index('_ddd_refuse_empty_keywords(\n        "ddd_generate"') :]
-        lists = re.findall(r'^\s+"([A-Z0-9_;]+)"', call[: call.index(")")], re.MULTILINE)
-        keywords = {word for spelled in lists for word in spelled.split(";")}
-        assert "A2L_MODULE_FRAGMENT" in keywords and "PROJECT" in keywords
-        options = self.README_TEXT[self.README_TEXT.index("Options: `PROJECT`") :]
-        options = options[: options.index("The last one matters")]
-        assert {word for word in keywords if f"`{word}`" not in options} == set()
-
     def test_the_retain_macro_is_said_beside_two_excerpts_that_show_it(self) -> None:
-        assert (
-            "The `DDD_RETAIN` before each definition is theirs too, a macro the file defines "
-            "empty unless the build defines it first, which a build linking with "
-            "`--gc-sections` on ELF does"
-        ) in self.README_TEXT
         assert (
             "So is the ``DDD_RETAIN`` before each definition, a macro the file defines empty "
             "unless the build defines it first, which a build linking with ``--gc-sections`` on "
@@ -9845,7 +10993,9 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
     0.11.0 archived meets, which cmake step prints ``byte-order-defaulted``, and the fields and
     figures the a2l's entries name."""
 
-    TEXT = flattened(UNRELEASED)
+    TEXT = flattened(CHANGELOG)
+    ON_THE_OPTIONS: ClassVar[str] = "* **`ddd generate a2l --a2l-module-fragment FILE` puts"
+    """How the entry opens that says what ``A2lOptions`` gained."""
 
     def test_a_baseline_of_0_11_0_meets_the_member_blocks_as_changed_a2l(self) -> None:
         assert (
@@ -9864,7 +11014,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "from no step of a build with `ADDRESSES_FROM_IMAGE`, whose a2l takes the image's "
             "byte order"
         ) in self.TEXT
-        assert "printed on a pre-link run of a two step cmake flow" not in self.TEXT
+        entry = piece_of_the_changelog("* **The a2l's `MOD_COMMON` states the image's alignments,")
+        assert "printed on a pre-link run of a two step cmake flow" not in entry
 
     def test_the_uint64_end_is_spelled_as_the_a2l_writes_it(self) -> None:
         from ddd.models import format_number
@@ -9872,7 +11023,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
         written = format_number(float(2**64 - 1))
         assert written == "1.8446744073709552e+19"
         assert f"as `{written}` for the `uint64`" in self.TEXT
-        assert "1.8446744073709552e19" not in self.TEXT
+        entry = piece_of_the_changelog("* **A derived limit no longer stops short of the largest")
+        assert "1.8446744073709552e19" not in entry
 
     def test_the_method_name_order_puts_every_other_calibration_object_after_the_axes(
         self,
@@ -9881,7 +11033,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "measurements first, then axes, then the other calibration objects, parameters, "
             "value blocks, curves and maps together in the dictionary's order"
         ) in self.TEXT
-        assert "then axes, then curves and maps, a member's" not in self.TEXT
+        entry = piece_of_the_changelog("* **The a2l's records, groups and methods are named and")
+        assert "then axes, then curves and maps, a member's" not in entry
 
     def test_every_field_the_a2l_options_gained_is_named_where_it_stands(self) -> None:
         from ddd.backends.a2l.options import A2lOptions
@@ -9903,7 +11056,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "alignments below are, `left_out`, named above, and `has_address_source`, which "
             "says whether the run had a source of addresses"
         ) in self.TEXT
-        assert "gains three fields in this release" not in self.TEXT
+        entry = piece_of_the_changelog(self.ON_THE_OPTIONS)
+        assert "gains three fields in this release" not in entry
         assert (
             "`A2lOptions` also gains `has_address_source`, for the comment under `ASAP2_VERSION`"
         ) in self.TEXT
@@ -9923,7 +11077,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "0.11.0 took there are taken for `version`, and in a fourth, which 0.11.0 refused, "
             "they are the `addresses`"
         ) in self.TEXT
-        assert "is taken for `alignment_cap`." not in self.TEXT
+        entry = piece_of_the_changelog(self.ON_THE_OPTIONS)
+        assert "is taken for `alignment_cap`." not in entry
 
 
 class TestWhatTheReleaseNoteSaysOfBranchSix:
@@ -9932,7 +11087,7 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
     graded as read and which `ddd check --baseline` now reads under the floor too, and where a
     file holding only a name is refused and as what."""
 
-    TEXT = flattened(UNRELEASED)
+    TEXT = flattened(CHANGELOG)
 
     def test_a_nested_array_spelled_another_way_at_its_size_is_said_with_its_migration(
         self,
@@ -9966,19 +11121,17 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
             "delivery",
         ):
             assert said in self.TEXT, said
-        assert "**An output a component drops stops a comparison, an input it stops" not in (
-            self.TEXT
-        )
+        entry = piece_of_the_changelog("* **An output a component drops or changes is graded")
+        assert "An output a component drops stops a comparison, an input it stops" not in entry
 
     def test_a_members_limits_are_said_to_be_held_back_beside_its_variables_interface(
         self,
     ) -> None:
         for said in (
-            "The tolerance and the rule that limits are not told beside a changed interface are "
-            "as they were, and this release holds a member's limits back beside a change to its "
-            "variable's interface as well: its kind, whether it is local, its type, its shape or "
-            "where its members lie, which is told once, at the variable, as a "
-            "`changed-interface`.",
+            "The rule that limits are not told beside a changed interface is as it was, and this "
+            "release holds a member's limits back beside a change to its variable's interface as "
+            "well: its kind, whether it is local, its type, its shape or where its members lie, "
+            "which is told once, at the variable, as a `changed-interface`.",
             "A delivery that moved a member's limits and changed one of those meets the "
             "`changed-interface` alone, and the limits are told again once it is resolved.",
         ):
@@ -10004,9 +11157,9 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
             "as the file `ddd check` itself reads it stays refused as `file-kind`, the refusal it "
             "always met"
         ) in self.TEXT
-        assert "on either side of `ddd compare` and `ddd check --baseline`, and in the tab" not in (
-            self.TEXT
-        )
+        entry = piece_of_the_changelog("* **A broken baseline withholds nothing,")
+        stale = "on either side of `ddd compare` and `ddd check --baseline`, and in the tab"
+        assert stale not in entry
 
 
 class TestWhatThePagesSayOfFormat10:
@@ -10042,7 +11195,7 @@ class TestWhatThePagesSayOfFormat10:
     def test_the_release_note_says_a_baseline_dumped_again_clears_and_what_0_11_0_reads(
         self,
     ) -> None:
-        text = flattened(UNRELEASED)
+        text = flattened(CHANGELOG)
         assert (
             "its four warnings made errors; dumping the baseline again with this version clears"
             in (text)
@@ -10218,7 +11371,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
     def test_the_spec_says_when_a_scalar_is_the_array_and_which_zero_is_which(self) -> None:
         for sentence in (
             "A scalar is the array it fills only when every element of the array holds it: two "
-            "tables that differ in any element, such as a square map and its transpose, are two "
+            "arrays that differ in any element, such as a square map and its transpose, are two "
             "initial values, and the finding names the first index where they part, the "
             "elements taken in the order C lays them out.",
             "A floating point `-0.0` is not `0.0`, since the sign bit is a stored byte, so an "
@@ -10306,9 +11459,98 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         assert (
             "Where the text after one of these refusals is not JSON, or nests deeper than the "
             "parser reads, there is no place to point at: the refusal is reported at the file, "
-            "except a whole number past the parser's digits, for which the file is refused as its "
+            "except that of a number refused as `schema`, for which the file is refused as its "
             "text stands - at the line and column where it stops being JSON, or for its nesting."
         ) in self.SPEC_TEXT
+
+    @pytest.mark.parametrize(
+        ("number", "check"),
+        [
+            ("NaN", "json-syntax"),
+            ("1e-400", "json-syntax"),
+            ("1e400", "schema"),
+            (str(2**64), "schema"),
+            ("9" * 5000, "schema"),
+        ],
+        ids=["nan", "read-as-zero", "read-as-infinity", "past-64-bits", "past-the-digits"],
+    )
+    def test_a_number_refused_before_text_that_cannot_be_read_is_said_as_the_two_homes_say(
+        self,
+        number: str,
+        check: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Each as a limit: at the limit where the text after it is json. Where it stops being
+        json, or nests too deeply, a ``json-syntax`` refusal is said of the file, and for a
+        ``schema`` one it is the text that is refused."""
+        definition = {
+            "kind": "measurement",
+            "name": "X",
+            "datatype": "float64",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+            "limits": {"min": 0, "max": "@@"},
+        }
+        interface = [{"scope": "local", "definition": definition}]
+        whole = json.dumps({"component": {"name": "A", "interface": interface}})
+        whole = whole.replace('"@@"', number)
+        broken = whole[:-1] + ', "x": ]'
+        # How deep python's reader goes is the interpreter's, and on 3.14 the stack's: 200,000
+        # levels are past every one the suite runs on.
+        depth = 200_000
+        deep = whole[:-1] + ', "x": ' + "[" * depth + "]" * depth + "}"
+        files = {"whole.ddd.json": whole, "broken.ddd.json": broken, "deep.ddd.json": deep}
+        monkeypatch.chdir(write_tree(tmp_path, files))
+        said = []
+        for name in files:
+            assert main(["check", name]) == EXIT_FINDINGS
+            said.append(capsys.readouterr().err.splitlines()[0])
+        at = f"whole.ddd.json#component.interface[0].definition.limits.max: error[{check}]: "
+        assert said[0].startswith(at)
+        reason = said[0].removeprefix(at)
+        if check == "schema":
+            stops = f"broken.ddd.json:1:{len(broken)}"
+            assert said[1:] == [
+                f"{stops}: error[json-syntax]: Expecting value",
+                f"deep.ddd.json: error[json-syntax]: {loading_module.NESTED_TOO_DEEPLY}",
+            ]
+        else:
+            assert said[1:] == [
+                f"{name}.ddd.json: error[json-syntax]: {reason}" for name in ("broken", "deep")
+            ]
+
+    @pytest.mark.parametrize(
+        "value", ['"A", "name": "B"', r'"\ud83d"'], ids=["a-key-twice", "half-a-pair"]
+    )
+    def test_what_is_seen_as_its_object_ends_is_not_seen_where_the_text_stops_inside_it(
+        self,
+        value: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A text that stops being json past the object is refused for what the object holds,
+        said of the file; one that stops inside it is refused for that, where it stops."""
+        inside = f'{{"project": {{"includes": [], "name": {value}, "x": ]'
+        past = f'{{"project": {{"includes": [], "name": {value}}}, "x": ]'
+        monkeypatch.chdir(write_tree(tmp_path, {"inside.ddd.json": inside, "past.ddd.json": past}))
+        said = []
+        for name in ("inside.ddd.json", "past.ddd.json"):
+            assert main(["check", name]) == EXIT_FINDINGS
+            said.append(capsys.readouterr().err.splitlines()[0])
+        assert said[0] == f"inside.ddd.json:1:{len(inside)}: error[json-syntax]: Expecting value"
+        assert said[1].startswith("past.ddd.json: error[json-syntax]: ")
+        assert "Expecting value" not in said[1]
+        assert (
+            "A repeated key and a lone surrogate are seen where the object holding them ends: "
+            "where the text stops being JSON before that, it is refused for that instead."
+        ) in self.SPEC_TEXT
+        assert (
+            "A key spelled twice and half a surrogate pair are seen where the object holding them "
+            "ends: where the text stops being json before that, it is refused for that instead."
+        ) in flattened(PAGES["docs/file_formats/index.rst"])
 
     def test_the_file_format_page_says_it(self) -> None:
         page = flattened(PAGES["docs/file_formats/index.rst"])
@@ -10321,10 +11563,10 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "where it is written, since no datatype holds it, and nothing else of its file is "
             "read.",
             "A second mark after it is no json, and is refused at the start of the file.",
-            "Where the text after one of these is itself not json, or nests too deeply to read, "
-            "there is no place to point at, and the refusal is said of the file; for such a whole "
-            "number it is the text that is refused then, where it stops being json, or for its "
-            "nesting.",
+            "Where the text after one of these refusals is itself not json, or nests too deeply "
+            "to read, there is no place to point at, and the refusal is said of the file; for a "
+            "number refused as ``schema`` it is the text that is refused then, where it stops "
+            "being json, or for its nesting.",
         ):
             assert claim in page, claim
 
@@ -10349,14 +11591,14 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         ):
             assert claim in page, claim
 
-    def test_the_data_contracts_page_shows_where_an_infinity_is_refused(
+    def test_the_file_format_page_shows_where_an_infinity_is_refused(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """The page's transcript is an illustration, which the transcripts do not run: run here,
         over a file holding ``Infinity`` as a limit, as its comment says."""
-        page = PAGES["docs/data_contracts.rst"]
+        page = PAGES["docs/file_formats/index.rst"]
         assert "so the loader refuses them explicitly, where they are written, before" in (
-            flattened(page)
+            flattened(PAGES["docs/data_contracts.rst"])
         )
         shown = next(line.strip() for line in page.splitlines() if "infinity.ddd.json#" in line)
         declaration = {
@@ -10548,16 +11790,21 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
                 "datatype holds.",
             ),
             (
-                "docs/data_contracts.rst",
-                "Every number DDD reads - a limit, an initial value, a conversion factor or "
-                "offset, a number in a plugin's ``extensions`` block - is refused if it is "
-                "infinite or NaN.",
+                "docs/file_formats/index.rst",
+                "so a NaN limit would pass every range check in silence instead of failing one. "
+                "The rule holds for every number DDD reads - a limit, an initial value, a "
+                "conversion factor or offset, a number in a plugin's ``extensions`` block - and "
+                "the finding points at the number:",
             ),
             (
-                "docs/data_contracts.rst",
+                "docs/file_formats/index.rst",
                 "A literal such as ``1e400``, whose exponent puts it past every double, is json, "
                 "and python's reader takes it for infinity: it is refused where it is written all "
-                "the same, as ``schema``. No model of DDD reads an "
+                "the same, as ``schema``.",
+            ),
+            (
+                "docs/file_formats/index.rst",
+                "No model of DDD reads an "
                 "``extensions`` block, so the loader looks at every number in one itself, before "
                 "the plugin's model does, which would take infinity as a ``float`` and leave the "
                 "dictionary to write it as ``null``. A whole number in a block is held to 64 bits "
@@ -10764,7 +12011,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         definiton = {"scope": "output", "definiton": {"name": "ValueA", "datatype": "uint8"}}
         files = {"typo.ddd.json": {"component": {"name": "A", "interface": [definiton]}}}
         printed = check_printed(tmp_path, files, "typo.ddd.json", monkeypatch, capsys)
-        shown = shown_after("docs/file_formats/index.rst", "names the offending key and points")
+        shown = shown_after("docs/file_formats/index.rst", "offending key and points at it:")
         assert shown == ["$ ddd check typo.ddd.json", *printed]
 
     def test_the_faq_shows_what_the_check_prints_of_a_datatype_with_no_conversion(
@@ -11072,9 +12319,9 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
 
     def test_the_spec_says_what_the_layout_is_and_where_it_is_said(self) -> None:
         for sentence in (
-            "the width of a bitfield, the `type` a structured variable names, the layout of a "
-            "structured variable or the value of a constant changed.",
-            "A bitfield's width and the layout of a structured variable are what a released "
+            "the width of a bitfield, the `type` an instance names, the layout of an instance or "
+            "the value of a constant changed.",
+            "A bitfield's width and the layout of an instance are what a released "
             "structure fixed for its consumers ([section 3.7](#37-type-description)), and a "
             "consumer may be a binary compiled against the baseline's headers: narrowing a field "
             "changes the value every reader takes out of the word, and widening one moves every "
@@ -11102,7 +12349,7 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
             "the leaves it contributes; added to the structure of an array of structures, it "
             "moves every element after the first, and added to a nested structure, it is a "
             "nested structure grown.",
-            "A structured variable's `type` is what every consumer's header declares, so renaming "
+            "An instance's `type` is what every consumer's header declares, so renaming "
             "the structure changes the interface even when its members are untouched, while a "
             "structure nested in it is reached through the member that holds it, so renaming "
             "that one with its layout kept changes nothing.",
@@ -11137,7 +12384,7 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
     def test_the_spec_says_where_the_dictionary_carries_the_layout(self) -> None:
         assert (
             "`types` lists the structures in dependency order with their members, which a "
-            "delivery comparison reads the layout of a structured variable from, a dimension "
+            "delivery comparison reads the layout of an instance from, a dimension "
             "spelled by a constant being read at the value `constants` gives it "
             "([section 4.1](#41-comparing-two-deliveries)), an external member by its header as "
             "well;"
@@ -11212,7 +12459,6 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
 
     def test_every_page_lists_the_dropped_input(self) -> None:
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11223,7 +12469,6 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         self,
     ) -> None:
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11283,7 +12528,6 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
     grades says so, and the ids that stand for an object nobody reads say where the output went."""
 
     TABLES: ClassVar[dict[str, str]] = {
-        "README.md": README,
         "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
         "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
     }
@@ -11342,7 +12586,6 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
         nobody reads, so the grades that take an output as read say an output of such a
         component, which a local object is not, and never one that it produces."""
         homes = {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11369,7 +12612,7 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
                 "component read alone, is",
             ):
                 assert said in flat, (name, said)
-        for name in ("README.md", "docs/comparing_deliveries.rst"):
+        for name in ("docs/comparing_deliveries.rst",):
             flat = flattened(self.TABLES[name])
             assert (
                 "volatile turned on for an object a component reads or an output of a component "
@@ -11449,10 +12692,9 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         ) in flat
         assert "and its answer says how many the project has of its own" in flat
 
-    def test_the_command_line_page_no_longer_keeps_the_projects_errors_out_of_the_tab(
-        self,
-    ) -> None:
-        flat = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_no_longer_keeps_the_projects_errors_out_of_the_tab(self) -> None:
+        """What the Compare tab's verdict counts, read on ``docs/gui.rst``."""
+        flat = flattened(GUI_GUIDE)
         assert "Its verdict is the one ``ddd compare`` exits on" in flat
         assert "the project's own errors count in it" in flat
         assert "the answer says how many errors the project has of its own" in flat
@@ -11477,7 +12719,6 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
     ``narrowed-read-limits`` the information, and calibration data keeps its grades."""
 
     HOMES: ClassVar[dict[str, str]] = {
-        "README.md": README,
         "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
         "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
         "SPEC.md": SPEC,
@@ -11532,9 +12773,7 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
             "relaxes ``narrowed-read-limits`` and ``widened-limits`` instead"
         ) in flat
 
-    def test_the_readme_and_the_faq_say_the_direction_depends_on_the_flow(self) -> None:
-        assert "**A limit is graded by the direction the data flows.**" in flattened(README)
-        assert "widening it is a warning while narrowing it is an information" in flattened(README)
+    def test_the_faq_says_the_direction_depends_on_the_flow(self) -> None:
         faq = flattened(PAGES["docs/faq.rst"])
         assert "``widened-limits`` is a warning on a measurement a component reads" in faq
         assert "the other way round for a measurement a component reads" in faq
@@ -11690,7 +12929,7 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
     def test_an_object_that_lost_its_producer_is_missing_producer_and_said_once(self) -> None:
         spec = flattened(SPEC)
         assert (
-            "- `missing-producer`: an object or a structured variable had a producer in the "
+            "- `missing-producer`: an object or an instance had a producer in the "
             "baseline, and the candidate, given as a dumped dictionary, has a component that "
             "still reads it and none that produces it"
         ) in spec
@@ -11888,10 +13127,11 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
         )
 
 
-def test_the_command_line_page_says_which_hosts_ddd_gui_takes() -> None:
+def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
     """``ddd gui --host`` takes ``127.0.0.1``, ``0.0.0.0`` or a name resolving to either, and
-    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``)."""
-    flat = flattened(COMMAND_LINE_INTERFACE)
+    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``), read
+    on ``docs/gui.rst``, which lists the options."""
+    flat = flattened(GUI_GUIDE)
     assert "``--host 0.0.0.0`` listens beyond this computer for a container" in flat
     assert (
         "``--host`` takes that address, the default ``127.0.0.1`` or a name resolving to either, "
@@ -12036,29 +13276,15 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
                 "that project under the line - by its image, or by its description where no build "
                 "record names one - since who writes the variable there, and who reads it, is in "
                 "no answer.",
+                "On any key of a declaration the answer is for the object it declares, and on an "
+                "``axis``, ``x_axis``, ``y_axis`` or ``input`` for the object that key names. A "
+                "dimension that names a :doc:`declared constant <file_formats/constants>` is the "
+                "exception: there the answer is the constant's value and its description, because "
+                "the number is declared somewhere else, next to the one statement of what is being "
+                "counted. What the server says of an object is a summary, resolved against the "
+                "whole project rather than read off the file:",
             ),
             ("its producer and its consumers",),
-        ),
-        "README.md": (
-            README,
-            (
-                "limits derived from a datatype and a conversion nobody wrote down, who writes it "
-                "and who reads it in every image holding the file, what an enum's numbers mean,",
-                "Where a plugin stops the analysis of one of those images, the hover names the "
-                "image, since who writes and reads the variable there is not counted.",
-            ),
-            ("who writes it and who reads it, what an enum's numbers mean",),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "limits derived from a datatype and a conversion, who writes it and who reads it "
-                "in every image holding the file, what an enum's numbers mean,",
-                "Where a plugin stops the analysis of one of the images holding the file, the "
-                "hover names that image, since who writes and reads the variable there is not "
-                "counted.",
-            ),
-            ("who writes it and who reads it, what an enum's numbers mean",),
         ),
     }
     """Each page, what it says now, and what it said before of a hover's writers and readers."""
@@ -12073,6 +13299,56 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
         for phrase in stale:
             assert phrase not in said, f"{page} still says: {phrase!r}"
+
+    def test_the_hover_is_for_the_object_the_axis_or_the_constant_under_the_cursor(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, framed, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "c.ddd.json"),
+                "c.ddd.json": {"constants": [{"name": "POINTS", "value": 2}]},
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Cells", dimensions=["POINTS"]),
+                    declare("local", "Steps", kind="axis", size=2, init=[1, 2]),
+                    declare("local", "Curve", kind="curve", axis="Steps"),
+                ),
+            },
+        )
+        document = tmp_path / "a.ddd.json"
+        lines = document.read_text(encoding="utf-8").splitlines()
+
+        def hovered(text: str) -> str:
+            """The name the answer opens with, over the first place the file has ``text``."""
+            [line, *_] = [number for number, written in enumerate(lines) if text in written]
+            request = {
+                "textDocument": {"uri": document.as_uri()},
+                "position": {"line": line, "character": lines[line].index(text) + 1},
+            }
+            written = io.BytesIO()
+            asked = framed(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+                },
+                {"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": request},
+                {"jsonrpc": "2.0", "id": 3, "method": "shutdown"},
+                {"jsonrpc": "2.0", "method": "exit"},
+            )
+            assert Server(asked, written, root=tmp_path).run() == 0
+            [answer] = [message for message in sent(written) if message.get("id") == 2]
+            return answer["result"]["contents"]["value"].split("**")[1]
+
+        assert hovered('"dimensions"') == "Cells"
+        assert hovered('"POINTS"') == "POINTS"
+        assert hovered('"axis": "Steps"') == "Steps"
+        assert hovered('"kind": "curve"') == "Curve"
 
 
 class TestWhichSpellingAFilesFindingsGoOutUnder:
@@ -12093,11 +13369,6 @@ class TestWhichSpellingAFilesFindingsGoOutUnder:
             "A file's findings are on screen under one spelling at a time: published under its "
             "resolved path before it was opened, they are withdrawn there once they go out under "
             "the spelling it was opened with.",
-        ),
-        "README.md": (
-            README,
-            "gets its squiggles on the document you actually have open, and none left behind "
-            "under the spelling a file went out under before you opened it.",
         ),
     }
 
@@ -12270,11 +13541,6 @@ class TestTheExtensionStartsTheServerForADescription:
             "It starts the server once a description file is open or the workspace holds one, so "
             "that a json file of another name starts nothing,",
         ),
-        "editors/vscode/README.md": (
-            (EXTENSION / "README.md").read_text(encoding="utf-8"),
-            "It starts the server once a `*.ddd.json` is open or the workspace holds one, so a "
-            "json file of another name starts nothing,",
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -12347,6 +13613,8 @@ class TestTheServerWatchesWhatItReads:
                 "checked again under the records as they now read.",
                 "watches nothing itself: the server asks for the watcher it needs, as it asks any "
                 "other editor that announced it takes such a registration while the session runs.",
+                "server publishes for **every** file of the project rather than only the one on "
+                "screen, because half of a disagreement is always in the other component",
             ),
             (
                 "when the editor reports that a description file it watches changed",
@@ -12354,30 +13622,6 @@ class TestTheServerWatchesWhatItReads:
                 "as it asks any other editor.",
                 "or, while none is open, every file whose findings are on screen",
             ),
-        ),
-        "README.md": (
-            README,
-            (
-                "it is a launcher and nothing more, which is why everything below works the same "
-                "either way, in any editor that watches the files the server asks it to.",
-                "The server reports on open, on save, and when a description file or a build "
-                "record changes on disk behind your back - a build writes them, a branch switch "
-                "rewrites them all - which it asks the editor to watch, and it publishes for",
-            ),
-            ("when the editor tells it a description file changed",),
-        ),
-        "editors/vscode/README.md": (
-            (EXTENSION / "README.md").read_text(encoding="utf-8"),
-            (
-                "Findings appear on open, on save, and when a description or a build record "
-                "changes on disk, for **every** file of the project",
-                "watches nothing itself: the server asks VS Code to watch the descriptions and the "
-                "build records, as it asks any editor that announced it takes such a registration "
-                "while the session runs.",
-                "works the same in any editor that can start a language server and watch the files "
-                "it asks for",
-            ),
-            ("Findings appear on open and on save,", "build records, as it asks any editor."),
         ),
     }
 
@@ -12418,6 +13662,134 @@ class TestTheServerWatchesWhatItReads:
             "The command is **DDD: Restart Language Server**, for picking up a newly installed "
             "tool, or a change of the settings, without reloading the window."
         ) in flattened(EDITOR_INTEGRATION)
+
+
+class TestTheExtensionsReadmeIsAPointer:
+    """Decision 25.2. The README ships in the extension's package and is the page a reader of an
+    extension reads: what it is, what it needs, the one risk of installing it, how it is installed,
+    its settings, and where the rest is said. What it no longer says is on the editor page and on
+    the developer page, which is where the pins of it are."""
+
+    README = (EXTENSION / "README.md").read_text(encoding="utf-8")
+    SITE = "https://sauci.github.io/ddd/latest/"
+
+    def test_it_is_a_short_page_whose_links_are_absolute(self) -> None:
+        """VS Code shows the file outside the repository, so a relative link goes nowhere."""
+        assert len(self.README.splitlines()) <= 45
+        links = re.findall(r"\]\(([^)]*)\)", self.README)
+        assert links
+        assert [link for link in links if not link.startswith("https://")] == []
+
+    def test_it_points_at_the_editor_page_and_the_developer_page_and_the_tracker(self) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert f"]({self.SITE}editor_integration.html)" in self.README
+        assert f"]({self.SITE}developer_documentation.html#building-the-editor-extension)" in (
+            self.README
+        )
+        assert f"]({manifest['bugs']['url']})" in self.README
+        assert ".. _building-the-editor-extension:" in PAGES[DEVELOPER]
+        assert (ROOT / "docs" / "editor_integration.rst").is_file()
+
+    def test_the_table_holds_the_two_settings_the_manifest_contributes(self) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        contributed = set(manifest["contributes"]["configuration"]["properties"])
+        rows = re.findall(r"^\| `(ddd\.[A-Za-z]+)` \|", self.README, flags=re.MULTILINE)
+        assert contributed == {"ddd.executable", "ddd.buildDirectories"}
+        assert sorted(rows) == sorted(contributed)
+
+    def test_it_says_what_must_be_installed_where_and_how_the_extension_is(self) -> None:
+        said = flattened(self.README)
+        assert (
+            "DDD has to be installed (`pip install ddd-tool`), at the extension's version, on the "
+            "PATH the editor sees, or named by the `ddd.executable` setting below."
+        ) in said
+        assert "it starts `ddd lsp`" in said
+        assert "everything on screen is that server's answer" in said
+        assert (
+            "Install it with `code --install-extension ddd-<version>.vsix`, or from the `...` "
+            "menu of the Extensions view with **Install from VSIX…**."
+        ) in said
+
+    def test_the_editor_page_says_the_two_versions_are_not_checked_and_where_ddd_is_found(
+        self,
+    ) -> None:
+        said = flattened(EDITOR_INTEGRATION)
+        assert (
+            "Nothing checks at run time that the two match: a mismatch usually still works, but a "
+            "server older than the extension is the case nobody has tried."
+        ) in said
+        assert (
+            "The server is ``ddd lsp``, so DDD has to be installed (``pip install ddd-tool``) "
+            "where the editor can start it: the command is looked up on the ``PATH`` the editor "
+            "sees, and one that only the terminal finds, as in a virtual environment, is named "
+            "by its full path in ``ddd.executable``."
+        ) in said
+
+    def test_the_editor_page_says_the_schema_and_the_server_each_hover(self) -> None:
+        assert (
+            "VS Code's own json support shows the schema's hover beside the server's, so the "
+            "schema explains what ``datatype`` *is* while the server's, described above, says "
+            "what this particular object turned out to be."
+        ) in flattened(EDITOR_INTEGRATION)
+
+    def test_the_editor_page_says_vs_code_previews_an_edit_of_several_files(self) -> None:
+        assert (
+            "VS Code is a client that announced both, and shows the edit in a preview first, so "
+            "that nothing changes without being seen."
+        ) in flattened(EDITOR_INTEGRATION)
+
+    def test_the_developer_page_says_how_the_extension_is_built_and_what_it_stays(self) -> None:
+        page = PAGES[DEVELOPER]
+        section = flattened(
+            page.split(".. _building-the-editor-extension:", 1)[1].split(
+                ".. _continuous-integration:", 1
+            )[0]
+        )
+        assert (
+            "``editors/vscode`` is a launcher and stays one: what it shows is the answer of "
+            "``ddd lsp``, so a feature the server could serve belongs in the server, where every "
+            "editor has it"
+        ) in section
+        assert (
+            "Working on the extension takes Node.js 24, since its tests and its package are npm "
+            "scripts of ``editors/vscode`` and 24 is what ci runs them on, and DDD installed, "
+            "because its tests include one that starts the real server through the command the "
+            "extension builds, ``ddd lsp`` with the ``-b`` flags its settings produce."
+        ) in section
+        assert (
+            "The extension is not in the docker image, on purpose: a second toolchain there would "
+            "cost everyone who only wants to compile c or build the documentation, and ci can put "
+            "python and node side by side with two actions"
+        ) in section
+
+    def test_the_commands_it_shows_are_the_scripts_the_manifest_has_and_ci_runs(self) -> None:
+        """``npm ci``, ``npm test`` and ``npm run package``, on the node ci sets up."""
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert {"test", "package"} <= set(manifest["scripts"])
+        section = (
+            PAGES[DEVELOPER]
+            .split(".. _building-the-editor-extension:", 1)[1]
+            .split(".. _continuous-integration:", 1)[0]
+        )
+        for command in ("npm ci", "npm test ", "npm run package "):
+            assert f"   {command}" in section
+        job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
+        node = re.search(r'node-version: "(\d+)"', job)
+        assert node is not None
+        assert f"Working on the extension takes Node.js {node.group(1)}," in flattened(section)
+
+    def test_the_developer_page_names_the_artifact_ci_uploads(self) -> None:
+        job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
+        uploaded = re.search(r"upload-artifact@\S+\s+with:\s+name: (\S+)", job)
+        assert uploaded is not None
+        assert uploaded.group(1) == "ddd-vscode-extension"
+        assert "if: ${{ !(inputs.repeat > 1) }}" in job, "a run repeating the journeys has the job"
+        assert (
+            "The ``extension`` job, which a run asked to repeat the journeys leaves out, uploads "
+            "the ``.vsix`` as the artifact ``ddd-vscode-extension``, so that a change can be "
+            "tried before there is a release. That artifact expires and needs a GitHub account "
+            "to reach, so it is never what anybody is handed"
+        ) in flattened(PAGES[DEVELOPER])
 
 
 class TestTheFoldersAreFollowed:
@@ -12507,15 +13879,6 @@ class TestTheFoldersAreFollowed:
             ),
             ("conventional directory names next to the workspace",),
         ),
-        "README.md": (
-            README,
-            (
-                "Point it at an out-of-tree build with `-b DIR`, a relative one read against each "
-                "workspace folder; without it the usual build directory names are searched in each "
-                "workspace folder.",
-            ),
-            ("directory names next to the workspace are searched",),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -12530,7 +13893,7 @@ class TestTheFoldersAreFollowed:
     def test_the_changelog_says_what_a_relative_build_directory_means_now(self) -> None:
         """The meaning of an option is the public interface the changelog's preamble names: the
         entry, and the opening's item naming it, say what an editor started elsewhere migrates."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         claims = {
             "the entry": "* **A relative `ddd lsp -b` is read against each workspace folder.** It "
             "was read against the directory the server was started in,",
@@ -12554,12 +13917,12 @@ class TestTheFoldersAreFollowed:
 class TestWhatTheTypesTabAndTheRangeFieldsSend:
     """3:I1. A change of a type is asked of the models as the entry would be left, and refused in
     their words where the loader would refuse the file; and the two fields of a range send the
-    digits typed, where they sent the doubles the page read. The command page and the developer
-    page say so."""
+    digits typed, where they sent the doubles the page read. The guide to ``ddd gui`` and the
+    developer page say so."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "A value the type's entry would not load with - a datatype that is none, a "
                 "maximum below its minimum, a factor of 0 - is refused there before it is planned, "
@@ -12599,29 +13962,29 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
 class TestWhereLimitsNobodyStatesAreWritten:
     """3:I2. A reader leaves its limits to the producer, and a settlement of limits that no
     declaration states left them to nobody: the panel said there was nothing to change. The
-    producer states them now, and a variable nobody produces is refused them. The command page
-    says so, on its gui row."""
+    producer states them now, and a variable nobody produces is refused them. The guide to
+    ``ddd gui`` says so."""
 
-    def test_the_command_page_says_the_producer_takes_them(self) -> None:
+    def test_the_guide_says_the_producer_takes_them(self) -> None:
         assert (
             "settles one on every declaration at once. Limits that no declaration states are "
             "written on the producer - on each of two, where two produce the variable - its "
             "readers leaving them to it as ``ddd check`` reads them; a variable no declaration "
             "produces is refused them, since none is the one to state them."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestATypeAndWhatItFixesAreOneThing:
-    """14:I3. The command page says when the ``typename`` row disagrees, as ``ddd check`` reads
-    the declarations."""
+    """14:I3. The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check``
+    reads the declarations."""
 
-    def test_the_command_page_says_the_typename_row_disagrees_between_two_types(self) -> None:
+    def test_the_guide_says_the_typename_row_disagrees_between_two_types(self) -> None:
         assert (
             "A declaration naming a type and one spelling what that type fixes agree, as "
             "``ddd check`` reads them: the ``typename`` row disagrees only where two "
             "declarations name different types, and a unit of no text beside none is no "
             "disagreement."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestTheLinesCountEachStatementOnce:
@@ -12629,10 +13992,10 @@ class TestTheLinesCountEachStatementOnce:
     line above the Findings tab's table counted it on each, as the Compare tab's did a baseline's:
     their totals were not the commands', and no page said they differ. Every line above a table of
     findings counts each finding once now, the tables still holding it on each file, and the
-    command page says so, on its gui row."""
+    guide to ``ddd gui`` says so."""
 
-    def test_the_command_page_says_a_disagreement_is_counted_once(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_a_disagreement_is_counted_once(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "The Findings and Compare tabs list a disagreement on each file it concerns, as the "
             "component table counts it on each, and the line above each of the three tables "
@@ -12641,35 +14004,35 @@ class TestTheLinesCountEachStatementOnce:
         assert "the line above either table" not in said
 
 
-class TestTheGuiRowSaysWhatThePageIsTold:
+class TestTheGuideSaysWhatThePageIsTold:
     """14:M7, 14:M11, 14:M8. What the page is told of an analysis that raised, of a build record
-    this DDD cannot use, and of an entry repeating a name, which the command page's gui row says
-    where the terminal and the state say it."""
+    this DDD cannot use, and of an entry repeating a name, which the guide to ``ddd gui`` says
+    where the terminal and the page say it."""
 
-    def test_the_command_page_says_a_failed_analysis_is_printed_and_carried(self) -> None:
+    def test_the_guide_says_a_failed_analysis_is_printed_and_carried(self) -> None:
         assert (
             "An analysis that raises - a plugin failing while the project is read, say - is "
             "printed in the terminal ``ddd gui`` runs in, ``ddd gui: analysing the project "
-            "failed:`` and its reason, and the state the page reads carries the same reason until "
-            "an analysis succeeds: the revision before it stands meanwhile, or none, and the next "
-            "poll asks for another analysis."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+            "failed:`` and its reason, and every page of the open project gives the same reason "
+            "until an analysis succeeds: the last analysis that finished stands meanwhile, or "
+            "none, and another is tried about every second."
+        ) in flattened(GUI_GUIDE)
 
-    def test_the_command_page_says_a_refused_record_is_told_in_the_terminal_s_own_line(
+    def test_the_guide_says_a_refused_record_is_told_in_the_terminal_s_own_line(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The line the page quotes is the one the server prints for a record one format past
+        """The line the guide quotes is the one the server prints for a record one format past
         the one this version reads, its path aside: both follow the code."""
         from ddd.build_info import BUILD_INFO_FORMAT
         from ddd.lsp.discovery import load_builds
 
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
             "A build record this DDD cannot use - written by a newer DDD, or naming a check this "
             "one has not got - applies its severities to no analysis: the start page lists it "
-            "with its reason, as the language server logs one, the state the page reads carries "
-            "it beside the open project's revision, and the terminal is told of it once, and "
-            "again whenever its reason changes"
+            "with its reason, as the language server logs one, every page of the open project "
+            "names it under its masthead, and the terminal is told of it once, and again whenever "
+            "its reason changes"
         ) in said
         record = tmp_path / "ddd-build.json"
         record.write_text(json.dumps({"format": BUILD_INFO_FORMAT + 1}), encoding="utf-8")
@@ -12680,10 +14043,8 @@ class TestTheGuiRowSaysWhatThePageIsTold:
         shown = line.replace(str(record), "/home/you/project/build/ddd/fw/ddd-build.json")
         assert f"``{shown}``" in said
 
-    def test_the_command_page_says_a_repetition_is_listed_and_counted_at_both_places(
-        self,
-    ) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_a_repetition_is_listed_and_counted_at_both_places(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "An entry repeating a name declared before it, which the analysis leaves out, is that "
             "name's: the repetition, filed at the entry and again at the first, is listed on that "
@@ -12697,34 +14058,34 @@ class TestTheGuiRowSaysWhatThePageIsTold:
         ) in said
 
 
-class TestTheGuiRowSaysWhatTheGraphDraws:
+class TestTheGuideSaysWhatTheGraphDraws:
     """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
-    component it may be, named by its file and not loaded, and the command page's gui row says so
+    component it may be, named by its file and not loaded, and the guide to ``ddd gui`` says so
     where it says what the project opens on."""
 
-    def test_the_command_page_says_a_description_that_does_not_parse_is_a_module(self) -> None:
+    def test_the_guide_says_a_description_that_does_not_parse_is_a_module(self) -> None:
         assert (
             "The project opens on a graph of its modules - its components, and each description "
             "of it but its own whose text does not parse, which no reading tells from one, named "
             "by its file and drawn as not loaded - an arrow per pair coloured by the worst "
             "disagreement between them,"
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestEveryPageNamesTheProjectOpen:
     """15:I3. The server has one project open at a time, and a page asked which as it loaded or
     opened one, and never again: once another page opened another project, it went on naming the
     first while it drew the second. A page names the project the state it follows is of now, by
-    its description's file until the session, asked again, names it, and the command page's gui
-    row says so where it said the name was kept from then on."""
+    its description's file until the session, asked again, names it, and the guide to ``ddd gui``
+    says so where it said the name was kept from then on."""
 
-    def test_the_command_page_says_every_page_names_the_project_opened_last(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_every_page_names_the_project_opened_last(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "Opening a project answers at once with its name, read from its description as it "
             "stands and kept in the heading until another project is opened, in that page or "
             "another: the server has one project open at a time, and every page names the new one "
-            "from then on, by its description's file until the server has said its name;"
+            "from then on, by its description's file until the server has said its name."
         ) in said
         assert "kept in the heading from then on" not in said
 
@@ -12732,17 +14093,16 @@ class TestEveryPageNamesTheProjectOpen:
 class TestTwoFilesOfOneNameAreToldApartOnThePage:
     """16:M15. Two components of one name in two folders were two rows of one name in the Findings
     tab's File column, one name in a plan's consequence and in the lines a change prints, and the
-    filter and the banner's links led to the findings of both. The command page says that each is
-    named by as much of its path as tells it apart, and that the filter matches the name drawn."""
+    filter and the banner's links led to the findings of both. The guide to ``ddd gui`` says that
+    each is named by as much of its path as tells it apart, and that the filter matches the name
+    drawn."""
 
-    def test_the_command_page_says_where_they_are_told_apart_and_that_the_filter_matches(
-        self,
-    ) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_where_they_are_told_apart_and_that_the_filter_matches(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
-            "a finding, asked of the server, by its check, its words or its file's name as the "
-            "File column draws it - by its own name, and by as much of its path as tells it apart "
-            "from another file of that name - and says how many rows it leaves of how many."
+            "a finding by its check, its words or its file's name as the File column draws it - by "
+            "its own name, and by as much of its path as tells it apart from another file of that "
+            "name - and says how many rows it leaves of how many."
         ) in said
         assert (
             "A text that is a whole name the File column draws leaves that file's findings, and of "
@@ -12761,13 +14121,13 @@ class TestEveryPageSaysWhatItCannotShow:
     Findings tab said so: the Graph read "no dictionary" over modules with no arrow, naming neither
     file nor cause. Why the last analysis failed and which build records this DDD cannot use were
     in the state and on no page, a first analysis that failed reading as analysing for good. The
-    command page's gui row says that every page of the project says all three under its masthead,
+    guide to ``ddd gui`` says that every page of the project says all three under its masthead,
     and that nothing stands in a tab's place once the first analysis failed. A failed analysis is
-    tried again at each poll, about a second apart, whether a file changed or not: the row says so,
-    while ``ddd gui`` runs, and not that the next change of a file asks for another."""
+    tried again at each poll, about a second apart, whether a file changed or not: the guide says
+    so, while ``ddd gui`` runs, and not that the next change of a file asks for another."""
 
-    def test_the_command_page_says_every_page_says_it_under_the_masthead(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_every_page_says_it_under_the_masthead(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "Every page of the open project, a component's among them, says under its masthead "
             "why the last analysis failed, and, while ``ddd gui`` runs, that it tries again about "
@@ -12781,15 +14141,18 @@ class TestEveryPageSaysWhatItCannotShow:
         ) in said
         assert "that the next change of a file it reads asks for another" not in said
 
-    def test_the_command_page_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
+    def test_the_guide_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
         """15:M1: nor once ``ddd gui`` has stopped before the first analysis landed, which its own
         banner says: no analysis is on its way then."""
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
-            "until the first analysis lands, ``Analysing the project…`` stands where the tab's own "
+            "Until the first analysis lands, ``Analysing the project…`` stands where the tab's own "
             "content goes, and nothing does once one has failed or ``ddd gui`` has stopped, which "
-            "a banner under the masthead says, and every answer needing a revision is refused, in "
-            "the same words - ``the open project has not been analysed yet``."
+            "a banner under the masthead says."
+        ) in said
+        assert (
+            "What needs the analysis is refused before then, saying ``the open project has not "
+            "been analysed yet``."
         ) in said
         assert "stands where the tab's own content goes, until the first analysis lands" not in said
         assert "nothing does once one has failed, which the banner under the masthead" not in said
@@ -12846,8 +14209,8 @@ class TestAPluginChangedUnderDddGui:
                 "While `plugin-changed` stands, the tab counts it",
             ),
         ),
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "the answer says how many errors the project has of its own. While "
                 "``plugin-changed`` stands as an error, as it does by default, it is one of them, "
@@ -12858,8 +14221,7 @@ class TestAPluginChangedUnderDddGui:
                 "with ``plugin-changed`` on its file, an error by default: a module is imported "
                 "once per process, so the server goes on running the old code until it is "
                 "restarted. A module a plugin imports is not watched, and a plugin named as a "
-                "module is not compared, so editing either takes a restart unsaid. Large projects "
-                "stay responsive.",
+                "module is not compared, so editing either takes a restart unsaid.",
             ),
             (
                 "While ``plugin-changed`` stands it is one of them,",
@@ -12901,15 +14263,6 @@ class TestAPluginChangedUnderDddGui:
                 "which imports every plugin afresh, never files it. A module a plugin imports is "
                 "not watched, and a plugin named as a module is not compared (see "
                 ":doc:`plugins`).",
-            ),
-            (),
-        ),
-        "README.md": (
-            README,
-            (
-                "| error | `plugin-changed` | filed by `ddd gui` alone: a plugin named by its path "
-                "changed since the server imported it, so the server runs the old code until it is "
-                "restarted |",
             ),
             (),
         ),
@@ -13100,11 +14453,12 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
                 "One that cannot validate its own dump fails there, the settings of an archive a "
                 "usage error naming the plugin: one requiring a field its dump leaves out "
                 "(``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump "
-                "writes as a string, one whose serializer changes the shape of a value, and one "
-                "whose validator refuses what it hands back.",
+                "writes as a string, one whose serializer writes what its field refuses, such as "
+                "a list joined into one string, and one whose validator refuses what it hands "
+                "back.",
                 "One whose dump validates into another value - its validator changes what it is "
-                "given, and takes what it handed back - reads a value nobody stated, and fails "
-                "nothing.",
+                "given and takes what it handed back, or its serializer rounds a number - reads a "
+                "value nobody stated, and fails nothing.",
             ),
             (
                 "what it is given, a ``strict``",
@@ -13115,6 +14469,7 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
                 "``settings`` is validated from the block the project states;",
                 "one whose validator does not hand back what it is given fails nothing",
                 "and a hook that assigns to it has changed it for the hooks after it",
+                "one whose serializer changes the shape of a value",
             ),
         ),
     }
@@ -13208,7 +14563,7 @@ class TestWhatTheRunReadIsNeverWrittenOver:
             SPEC,
             (
                 "a path an artefact of the run is written to is refused, as is one the run read "
-                "- a description or a plugin, the image, the address map, the a2l module "
+                "- a description or a plugin, the image, the address map, the A2L module "
                 "fragment or any template under the template directory, at any depth - a dry run "
                 "refusing it as a run does",
                 "`ddd generate --dictionary` and an artefact of `ddd generate` each refuse one, "
@@ -13245,10 +14600,14 @@ class TestAnErrorOfTheFirstStageLeavesNoDictionary:
         "SPEC.md": (
             SPEC,
             (
-                "A run has two stages. The first stage reads every file and validates it "
-                "against its format and the vocabularies' entries; an error there stops the "
-                "second, so that nothing is analysed, no dictionary is resolved and `--force` "
-                "has nothing to write",
+                "A run has two stages. The first stage reads every file: it follows the "
+                "includes of the project, loads the plugins the descriptions name, validates "
+                "each file against its format and the vocabularies' entries and each extension "
+                "block against the plugin that owns it, and keeps one of the entries a name is "
+                "declared under twice, within a file or between files, with the finding for the "
+                "rest. An error there stops the second, so that nothing is analysed, no "
+                "dictionary is resolved and "
+                "`--force` has nothing to write",
                 "left as it was where there is no dictionary to write: an error of the first "
                 "stage ([section 4](#4-consistency-checks)) leaves none. Past that stage "
                 "findings do not hold the dictionary back",
@@ -13294,16 +14653,6 @@ class TestEveryPageSaysWhatForceCannotWrite:
     errors without saying that a file that cannot be read or checked leaves nothing to write."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
-        "README.md": (
-            README,
-            (
-                "`--force` (generate despite the errors of the analysis - the files are "
-                "written using the producing component's definition, but the command still "
-                "reports every finding and still exits `1`; a file that cannot be read or does "
-                "not fit its format leaves no dictionary, and nothing to write)",
-            ),
-            ("`--force` (generate despite errors - ",),
-        ),
         "docs/getting_started.rst": (
             PAGES["docs/getting_started.rst"],
             (
@@ -13356,8 +14705,8 @@ class TestEveryPageSaysWhatForceCannotWrite:
 
 class TestARunThatRunsNoPlugin:
     """1:I15. ``--no-plugins`` imports no plugin a description names and reports each entry naming
-    one as ``plugin-skipped``: the specification, the check reference, the plugin page and the
-    README's table of checks say what such a run does, and the parser offers it where they say."""
+    one as ``plugin-skipped``: the specification, the check reference and the plugin
+    page say what such a run does, and the parser offers it where they say."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13380,8 +14729,8 @@ class TestARunThatRunsNoPlugin:
                 "blocks were not validated: reported once for each entry of a `plugins` list, at "
                 "the entry. A read that skipped one carries a block naming no loaded plugin into "
                 "the dictionary as written rather than reporting it as `unknown-extension`.",
-                "under `--no-plugins`, one named as a module is listed only where its name holds "
-                "no dot, since the finder imports the packages above a dotted name to locate it;",
+                "Under `--no-plugins`, one named as a module is listed only where its name holds "
+                "no dot, since the finder imports the packages above a dotted name to locate it.",
                 "`ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` "
                 "take `--no-plugins`, which imports none of the plugins a project names and "
                 "reports each as `plugin-skipped` ([section 3.11](#311-plugins)), on both sides of "
@@ -13395,7 +14744,7 @@ class TestARunThatRunsNoPlugin:
                 "makes - a build's project, a description read to find out whether it includes an "
                 "opened file, the opened file itself - and publishes each entry naming one as "
                 "`plugin-skipped` ([section 3.11](#311-plugins)).",
-                "the server runs the plugins of every project it analyses "
+                "the server runs the plugins of every project it reads "
                 "([section 3.11](#311-plugins)), so opening a repository is running its python, "
                 "and that is a decision the reader makes, not the extension. A server started with "
                 "`--no-plugins` runs none of them.",
@@ -13478,7 +14827,7 @@ class TestARunThatRunsNoPlugin:
                 "While a plugin the run names was skipped (``--no-plugins``), which checks it "
                 "registers is not known, and an override naming a plugin's check is accepted "
                 "unverified.",
-                "Only ``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, "
+                "``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, "
                 "``ddd sources`` and ``ddd compare``, both sides of a comparison alike, and on "
                 "``ddd lsp``, at every read the server makes: no module a description names is "
                 "imported, each entry naming one is reported as "
@@ -13501,13 +14850,6 @@ class TestARunThatRunsNoPlugin:
                 "validated; at every read the server makes",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "| warning | `plugin-skipped` | a project names a plugin that `--no-plugins` kept "
-                "from running, so its checks did not run and its blocks were not validated |",
-            ),
-        ),
     }
 
     STALE: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -13516,6 +14858,7 @@ class TestARunThatRunsNoPlugin:
             "Where one was skipped, a block naming no loaded plugin",
         ),
         "docs/consistency_checks.rst": ("Where one was skipped, a block naming no loaded plugin",),
+        "docs/plugins.rst": ("Only ``--no-plugins`` runs none",),
     }
     """What a page said of the switch before it said it as above."""
 
@@ -13572,27 +14915,8 @@ class TestARunThatRunsNoPlugin:
 
 
 class TestWhereAReaderMeetsThatAProjectsPluginsRun:
-    """12:M6. Naming a plugin runs its module, and a reader meets that where the README
-    describes a plugin and its editor line, and where ``ddd check --help`` is read: with the
-    switch that keeps it from happening."""
-
-    README_SAID: ClassVar[tuple[str, ...]] = (
-        "Naming a plugin runs its module: every command over a project imports each plugin the "
-        "project names, as `ddd gui` and `ddd lsp` do, so a repository's plugins are its python "
-        "running on your machine. `--no-plugins` on `check`, `list`, `dump`, `sources`, "
-        "`compare` and `lsp` imports none of them and reports each as `plugin-skipped`.",
-        "Editors that launch a server themselves - Neovim, Helix, Emacs - need only that "
-        "command, which runs the plugins a project names: for a repository not yet trusted, "
-        "start it as `ddd lsp --no-plugins`.",
-    )
-
-    def test_the_readme_says_that_a_projects_plugins_run(self) -> None:
-        said = flattened(README)
-        for phrase in self.README_SAID:
-            assert phrase in said, f"the README no longer says: {phrase!r}"
-
-    def test_the_readme_no_longer_leaves_the_editor_line_at_the_command_alone(self) -> None:
-        assert "need only that command. VS Code" not in flattened(README)
+    """12:M6. Naming a plugin runs its module, and a reader meets that where
+    ``ddd check --help`` is read: with the switch that keeps it from happening."""
 
     def test_the_description_of_check_says_that_a_projects_plugins_run(self) -> None:
         commands = next(
@@ -13609,8 +14933,8 @@ class TestWhereAReaderMeetsThatAProjectsPluginsRun:
 
 class TestTheRulesOfAMissingPluginAfterTheSwitch:
     """1:I15. A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
-    records, and every home of the rule, the registry's summary and the README's row, the check
-    reference, the plugin page and the comparison page, says so, and none says a plugin of the
+    records, and every home of the rule, the registry's summary, the check reference, the plugin
+    page and the comparison page, says so, and none says a plugin of the
     run was loaded where ``--no-plugins`` skipped it."""
 
     MISSING: ClassVar[str] = (
@@ -13622,9 +14946,6 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
 
     def test_the_registry_says_when_no_missing_plugin_is_filed(self) -> None:
         assert CHECKS["missing-plugin"].description == self.MISSING
-
-    def test_the_readme_table_says_it_as_the_registry_does(self) -> None:
-        assert f"| warning | `missing-plugin` | {self.MISSING} |" in README
 
     PAGES_SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "docs/consistency_checks.rst": (
@@ -14205,8 +15526,8 @@ class TestWhatTheRecordHoldsIsSaid:
     in place, named in a note that says what is known, and recorded no longer, and a record of
     format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
     names that is, under another spelling, one the run writes is not taken back either (19:M10).
-    The specification, the page of the generated artefacts, the command line reference and the
-    README say so, and the json status naming a file left in place is listed beside the others."""
+    The specification, the page of the generated artefacts and the command line reference say
+    so, and the json status naming a file left in place is listed beside the others."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -14243,12 +15564,6 @@ class TestWhatTheRecordHoldsIsSaid:
             "``removed`` - or ``kept``, where that file no longer holds the bytes recorded for it, "
             "or cannot be read, and the run leaves it in place, which the text report says in a "
             "note",
-        ),
-        "README.md": (
-            "it records its own files in `.ddd-manifest.json` beside them, with a digest of what "
-            "it wrote",
-            "nothing the tool did not write is ever touched, nor a recorded file that no longer "
-            "holds the bytes recorded for it, or cannot be read, which a note names instead",
         ),
     }
 
@@ -14552,10 +15867,9 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
 def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
     """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
     alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
-    on every system, so the four pages say so, and give the spelling PowerShell reads
+    on every system, so the three pages say so, and give the spelling PowerShell reads
     differently."""
     pages = (
-        ("README.md", "`", "in this readme"),
         ("docs/getting_started.rst", "``", "on this page"),
         ("docs/comparing_deliveries.rst", "``", "on this page"),
         ("docs/command_line_interface.rst", "``", "on this page"),
@@ -14593,10 +15907,41 @@ def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() 
     assert ("or a pattern it was given matched no file, and had to be skipped") in flattened(
         COMMAND_LINE_INTERFACE
     )
+
+
+def test_an_id_goes_in_after_the_name_on_a_line_of_its_own_or_inside_the_declaration_s_line(
+    tmp_path: Path,
+) -> None:
+    """As the command page has it, of a declaration with a key to a line and of one on a line."""
+    shared = '"datatype": "uint8", "conversion": {"kind": "identity"}, "kind": "measurement"'
+    several = f"""{{
+  "component": {{"name": "A", "interface": [
+    {{
+      "scope": "local",
+      "definition": {{
+        "name": "X",
+        {shared}
+      }}
+    }},
+    {{"scope": "local", "definition": {{"name": "Y", {shared}}}}}
+  ]}}
+}}
+"""
+    description = tmp_path / "a.ddd.json"
+    description.write_text(several, encoding="utf-8", newline="")
+    assert main(["id", "--assign", str(description)]) == EXIT_OK
+    stamped = description.read_text(encoding="utf-8")
+    first, second = re.findall(r'"id": "([^"]+)"', stamped)
+    assert stamped == several.replace(
+        '        "name": "X",\n', f'        "name": "X",\n        "id": "{first}",\n'
+    ).replace('"name": "Y", ', f'"name": "Y", "id": "{second}", ')
+    said = flattened(COMMAND_LINE_INTERFACE)
     assert (
-        "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
-        "PowerShell leave one"
-    ) in flattened(README)
+        "write an ``id`` into every producing declaration of the given description files that has "
+        "none, right after the declaration's ``name``: on a line of its own, or inside the line of "
+        "a declaration written on one."
+    ) in said
+    assert "as one added line each" not in said
 
 
 def _between(text: str, start: str, end: str) -> str:
@@ -14638,7 +15983,6 @@ def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]
             _between(SPEC, "### 5.1 ", "### 5.2 "),
             (_LIBRARY, _EXTERNAL_TYPES, _CASE, _DEVICE),
         ),
-        "README.md": (flattened(README), (_LIBRARY, _EXTERNAL_TYPES, _DEVICE)),
         "docs/consistency_checks.rst": (
             flattened(CONSISTENCY_CHECKS),
             (*everything, _DOT_SLASH, _LEAD),
@@ -14749,19 +16093,6 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 re.compile(r"as above; not to `display_identifier`"),
             ),
         ),
-        "README.md": (
-            flattened(README),
-            (
-                _ANY_USE,
-                _FILE_SCOPE_UNDERSCORE,
-                re.compile(r"at file scope - a variable, a structure, an enum"),
-                _C_LIBRARY,
-                _DECLARED_TWICE,
-                _DDDS_OWN,
-                _NOT_CS,
-                _EXTERNAL_KEYWORD,
-            ),
-        ),
         "docs/consistency_checks.rst": (
             flattened(CONSISTENCY_CHECKS),
             (
@@ -14803,7 +16134,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FILE_SCOPE_UNDERSCORE,
                 _C_LIBRARY,
                 _DDDS_OWN,
-                re.compile(r"already applied to variable and enum names applies to it unchanged"),
+                re.compile(r"the rule on the names of variables and enums applies to it unchanged"),
                 re.compile(r"A scalar type is no typedef, so it is held to the rest alone"),
                 _EXTERNAL_KEYWORD,
             ),
@@ -15008,8 +16339,8 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         editor = self.said(EDITOR_INTEGRATION)
         assert "have to stay finite where the declaration states none" in editor
         assert "under a factor of two into a declaration stating no limits" in editor
-        command_line = self.said(COMMAND_LINE_INTERFACE)
-        assert "under a factor of two where the declaration states no limits" in command_line
+        guide = self.said(GUI_GUIDE)
+        assert "under a factor of two where the declaration states no limits" in guide
         developer = self.said(PAGES["docs/developer_documentation.rst"])
         assert "that are not finite on a declaration stating none of its own" in developer
 
@@ -15269,11 +16600,6 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "the points an axis's initialiser states do not rise strictly" in said
         assert "a scalar filling two points or more among them" in said
 
-    def test_the_readme_row_lists_both_rules(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| error | `init-inv")]
-        assert "`true` on a number and `1.0` on a `boolean` among them" in row
-        assert "or the points of an axis do not rise" in row
-
     def test_the_registry_says_the_points_of_an_axis_rise(self) -> None:
         assert "the points of an axis do not rise" in CHECKS["init-invalid"].description
 
@@ -15331,8 +16657,8 @@ class TestEveryHomeOfTheInitRulesSaysThem:
     def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
         """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
         axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
-        axis whose points do not rise a cell at a time."""
-        page = self.said(PAGES["docs/command_line_interface.rst"])
+        axis whose points do not rise a cell at a time, as ``docs/gui.rst`` says."""
+        page = self.said(GUI_GUIDE)
         assert (
             "An axis whose points rise, each above the one before it - a cell the file does not "
             "state counting as the zero the startup code makes of it - keeps them rising where its "
@@ -15605,13 +16931,11 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "``init-invalid`` alone" in said
         assert "``-W init-outside-limits=ignore`` relaxes it" in said
 
-    def test_the_readme_row_and_the_registry_say_what_the_warning_weighs(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| warning | `init-o")]
+    def test_the_registry_says_what_the_warning_weighs(self) -> None:
         weighs = (
             "reads, through its conversion, outside the limits stated for its object, or, where "
             "none are, outside the span of its enumeration"
         )
-        assert weighs in row
         assert weighs in CHECKS["init-outside-limits"].description
 
     def test_the_variable_page_says_the_two_are_weighed(self) -> None:
@@ -15752,13 +17076,11 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
             check
         )
 
-    def test_the_readme_row_and_the_registry_say_it(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| error | `section-a")]
+    def test_the_registry_says_it(self) -> None:
         shares = (
             "or shares a read-write one with calibration data, which the example templates "
             "define const"
         )
-        assert shares in row
         assert shares in CHECKS["section-access"].description
 
     def test_the_sections_page_says_it(self) -> None:
@@ -15978,14 +17300,27 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         )
 
     def test_spec_3_7_and_the_types_page_give_the_leaf_cap_its_reason(self) -> None:
-        """The generated c declares an array of structures once: the dictionary and the a2l are
-        what carry an entry for every leaf."""
+        """The generated c declares an array of structures once. The dictionary lists each leaf,
+        the a2l each leaf it is able to describe, a ``bits`` member being none of those: SPEC says
+        so of the cap, and the types page, which says what a leaf is where it first uses the
+        word."""
         paragraph = self.said(
             SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
-        ).split(" A leaf is one value member")[0]
-        assert paragraph == ", because the dictionary and the A2L carry an entry for every leaf."
+        ).split(" A leaf is one member of one element")[0]
+        assert paragraph == (
+            ", because the dictionary holds one entry per leaf and the A2L holds one per leaf it "
+            "is able to describe."
+        )
         page = self.said(PAGES["docs/file_formats/types.rst"])
-        assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
+        assert (
+            "because each is an entry of the dictionary, and a record of the a2l too unless the "
+            "a2l cannot describe it, as it cannot a ``bits`` member; a wider structure is"
+        ) in page
+        assert (
+            "A member that holds a value, a ``bits`` one among them, is a *leaf* of every "
+            "structure it sits in, directly or further down, and a member of an external type is "
+            "none."
+        ) in page
         assert "the a2l and the generated code carry every leaf" not in page
 
     def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
@@ -16889,13 +18224,15 @@ class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
 
     def test_the_pages_the_spec_and_the_loader_say_so(self) -> None:
         index = flattened(PAGES["docs/file_formats/index.rst"])
-        assert (
+        for claim in (
             "A UTF-8 byte order mark in front of the file is accepted, on the other hand, since "
             "it is what several Windows editors put there and the file is otherwise perfectly "
-            "good json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
+            "good json.",
+            "What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
             "and the file is no utf-8 at all: it is refused, naming the file, and a command that "
-            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead."
-        ) in index
+            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead.",
+        ):
+            assert claim in index, claim
         assert "and PowerShell redirection put there" not in index
         dictionary = flattened(PAGES["docs/data_dictionary.rst"])
         for claim in (
@@ -17172,26 +18509,27 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
 
     def test_spec_4_says_it_is_none_of_the_checks_held_back(self) -> None:
         assert (
-            "`point-counts-mismatch` is not one of them: it compares only a table and an axis "
-            "that each have a producer in the run, so what a run was not shown has no say in it."
+            "`point-counts-mismatch` is not one of them: it compares only a curve or a map and an "
+            "axis that each have a producer in the run, so what a run was not shown has no say in "
+            "it."
         ) in flattened(SPEC)
 
     def test_spec_4_says_it_in_the_checks_entry(self) -> None:
         entry = flattened(SPEC.split("- `point-counts-mismatch`:")[1].split("\n- `")[0])
         assert (
-            "Only a table and an axis that each have a producer in the run are compared: one that "
-            "has none, such as an axis or a curve a component read alone reads from another, "
-            "resolves to the default because nothing in the run states another, not because "
-            "anybody chose it."
+            "Only a curve or a map and an axis that each have a producer in the run are compared: "
+            "one that has none, such as an axis or a curve a component read alone reads from "
+            "another, resolves to the default because nothing in the run states another, not "
+            "because anybody chose it."
         ) in entry
 
     def test_the_check_reference_says_it(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``point-counts-mismatch``")[1].split("\n   * - ")[0]
         assert (
-            "Only a table and an axis that each have a producer in the run are compared, so a "
-            "component checked alone is not told that a producer it was not shown disagrees with "
-            "it: what it reads from another component resolves to the default because nothing in "
-            "the run states another."
+            "Only a curve or a map and an axis that each have a producer in the run are compared, "
+            "so a component checked alone is not told that a producer it was not shown disagrees "
+            "with it: what it reads from another component resolves to the default because nothing "
+            "in the run states another."
         ) in flattened(row)
 
     def test_the_data_dictionary_page_says_it(self) -> None:
@@ -17208,6 +18546,1839 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
             "another component produces, would otherwise be told that the producer it was not "
             "shown disagrees with it."
         ) in flattened(_Analysis._check_point_counts.__doc__ or "")
+
+
+class TestOnlyTheRootProjectStatesThePointCounts:
+    """5:M1 and decision 5.4: a sub-project may not state ``point_counts``, whatever the root
+    states, and a file that is the root of one run and a sub-project of another is refused only in
+    the run that includes it. The rule is ``test_point_counts.py``'s ``TestTheProjectDefault``;
+    every home of it says so, and none says any project file may state it."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                '`"none"` when the root of the run does not state it.',
+                "A sub-project **must not** state it, whatever the root states (`schema`, at the "
+                "sub-project's `point_counts`): its value would reach every component of the run, "
+                "those outside the sub-project as well.",
+                "A file that is the root of one run and a sub-project of another is refused only "
+                "in the run that includes it.",
+            ),
+        ),
+        "docs/file_formats/project.rst": (
+            PAGES["docs/file_formats/project.rst"],
+            (
+                "The root project states it: a sub-project stating it is refused as ``schema``, "
+                "whatever the root states, since its value would reach every component of the "
+                "run. A file that is the root of one run and a sub-project of another is refused "
+                "only in the run that includes it.",
+                "it can be checked and delivered on its own, and it does not need to know who "
+                "includes it, but for leaving ``point_counts`` to the root project.",
+            ),
+        ),
+        "docs/data_dictionary.rst": (
+            PAGES["docs/data_dictionary.rst"],
+            (
+                "The root project states it, as the default for every curve, map and axis of the "
+                "run, and a sub-project stating it is refused as ``schema``;",
+            ),
+        ),
+        "the model's docstring": (
+            project_module.Project.model_fields["point_counts"].description or "",
+            (
+                "the root project of a run states it, and a project another includes stating it "
+                "is refused, even with the root's own value.",
+            ),
+        ),
+    }
+
+    STALE: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (SPEC, ('`"none"` when no project file states it',)),
+        "docs/file_formats/project.rst": (
+            PAGES["docs/file_formats/project.rst"],
+            (
+                "the same file read as the root of a run of its own states it there",
+                "it does not need to know who includes it.",
+            ),
+        ),
+        "docs/data_dictionary.rst": (
+            PAGES["docs/data_dictionary.rst"],
+            ("It may be stated once, on the project",),
+        ),
+        "the model's docstring": (
+            project_module.Project.model_fields["point_counts"].description or "",
+            (
+                "one project file of a tree states it, and a second one stating another value is "
+                "refused",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("home", sorted(SAID))
+    def test_it_says_a_sub_project_may_not_state_it(self, home: str) -> None:
+        """SPEC says it in 3.1, where a project description is specified."""
+        text, phrases = self.SAID[home]
+        if home == "SPEC.md":
+            text = _between(text, "### 3.1 Project description", "### 3.2 ")
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{home} no longer says: {phrase!r}"
+
+    @pytest.mark.parametrize("home", sorted(STALE))
+    def test_it_no_longer_lets_any_project_file_state_it(self, home: str) -> None:
+        text, phrases = self.STALE[home]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase not in said, f"{home} still says: {phrase!r}"
+
+    def test_the_changelog_names_its_migration_and_the_opening_lists_it(self) -> None:
+        said = flattened(CHANGELOG)
+        start = said.index("* **A sub-project may not state `point_counts`.**")
+        entry = said[start : said.index(" * **", start)]
+        for claim in (
+            "A project another includes that states it is refused as `schema` at its "
+            '`point_counts`, "point_counts is stated by the root project, not by one it '
+            'includes", with a note naming the root, whatever the root states; `schema` is an '
+            "error no `-W` relaxes.",
+            "A file that is the root of one run and a sub-project of another is refused only in "
+            "the run that includes it: read as the root, it states the key as before.",
+            "A baseline given to `ddd compare` as descriptions is read and refused the same way, "
+            "while a dictionary dumped before compares as it did.",
+            "Migrating costs moving the key to the root project, after which a run whose "
+            "sub-project alone stated it lays its tables out as it did;",
+            "a file that is also the root of a run of its own keeps that run's layout under a "
+            "root of its own, a new project file stating the key and including the file, its "
+            "`name` the file's own so that what the run writes keeps its names.",
+        ):
+            assert claim in entry, f"the entry no longer says: {claim!r}"
+        for gone in (
+            "Nothing to migrate",
+            "the run keeps the root's default",
+            "by stating the key on its components",
+        ):
+            assert gone not in entry, f"the entry still says: {gone!r}"
+        item = (
+            '- "A sub-project may not state `point_counts`": the key a sub-project states moves '
+            "to the root project of every run it is included in."
+        )
+        groups = said.split("A description, a template and what the tool writes from them:")[1:]
+        assert any(item in group.split("A delivery comparison:")[0] for group in groups)
+
+
+class TestSpecSaysWhatLeadingCountsDoToTheC:
+    """5:I2: SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
+    kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` read as if it did nothing. 3.3
+    says it beside the kinds and their C, those sentences square to it, and 5.1 and 5.3 point at
+    it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
+    count ahead of the points, and the shape and the ``init`` the dictionary keeps."""
+
+    @staticmethod
+    def section_3_3() -> str:
+        return SPEC.split("\n### 3.3 Data object definition\n")[1].split("\n#### 3.3.1 ")[0]
+
+    @pytest.mark.parametrize(
+        ("kind", "storage"),
+        [
+            (
+                "axis",
+                "`const` or `const volatile` array `[size]`, or `[1 + (size)]` when it resolves "
+                "`point_counts` to `leading`",
+            ),
+            (
+                "curve",
+                "`const` or `const volatile` array `[size of the axis]`, or "
+                "`[1 + (size of the axis)]` when it resolves `point_counts` to `leading`",
+            ),
+            (
+                "map",
+                "`const` or `const volatile` array `[size of y][size of x]`, or "
+                "`[2 + (size of y) * (size of x)]` when it resolves `point_counts` to `leading`",
+            ),
+        ],
+    )
+    def test_the_kind_table_gives_a_counted_tables_storage(self, kind: str, storage: str) -> None:
+        row = next(
+            line for line in self.section_3_3().splitlines() if line.startswith(f"| `{kind}` | ")
+        )
+        assert f"| {storage} |" in row
+
+    def test_3_3_says_how_a_counted_table_is_laid_out_and_initialised(self) -> None:
+        said = flattened(self.section_3_3())
+        lead = " - A curve, a map or an axis that resolves `point_counts` to `leading`"
+        assert lead in said, "3.3 has no bullet on a table that stores its point counts"
+        bullet = said[said.index(lead) : said.index(" - Calibration objects", said.index(lead))]
+        for claim in (
+            "stores its point counts ahead of its values, in its own datatype: one count for an "
+            "axis, its size, and for a curve, the size of its axis; two for a map, the size of x, "
+            "then that of y.",
+            "It is declared in C as one flat array, the counts followed by the values, as the kind "
+            "table gives it, each size in parentheses since it may be the name of a constant.",
+            "Its initialiser is always written, since the counts cannot be left to implicit zero "
+            "initialisation: the counts, each by the constant's name where a constant sizes that "
+            "axis, then the values of its `init` in the order a `[y][x]` declaration would hold "
+            "them, x running fastest, a scalar repeated for every value; with no `init`, the "
+            "counts alone, the values then being zero.",
+            "Its `init` states the values alone, in the shape of the object: one that writes the "
+            "counts ahead of them does not match that shape and is `init-invalid`.",
+        ):
+            assert claim in bullet, f"3.3 no longer says: {claim!r}"
+
+    def test_the_init_row_and_bullet_leave_the_counts_out(self) -> None:
+        row = next(
+            line for line in self.section_3_3().splitlines() if line.startswith("| `init` |")
+        )
+        assert (
+            "`null` means implicit zero initialisation, of the values alone where a curve, map or "
+            "axis stores its point counts ahead of them (below) |"
+        ) in row
+        assert (
+            "- `init` is a scalar or a nested list matching the shape of the object, the values "
+            "alone where a curve, map or axis stores its point counts ahead of them (below)."
+        ) in flattened(self.section_3_3())
+
+    def test_5_2_holds_the_counted_declaration_to_3_3(self) -> None:
+        said = _between(SPEC, "### 5.2 ", "### 5.3 ")
+        assert (
+            "maps are stored row wise, that is the C declaration is `[y][x]`, or, for one that "
+            "stores its point counts, holds the values in that order behind them, and the A2L "
+            "index mode is `ROW_DIR`."
+        ) in said
+        assert (
+            "each in the object's own datatype, matching the C declaration, which puts the counts "
+            "first ([section 3.3](#33-data-object-definition));"
+        ) in said
+        assert "that is the C declaration is `[y][x]` and the A2L index mode" not in said
+        assert "matching the C declaration that puts the counts first" not in said
+
+    def test_5_1_and_5_3_point_at_it(self) -> None:
+        assert (
+            "A curve, map or axis that stores its point counts ahead of its values is offered "
+            "flat, as [section 3.3](#33-data-object-definition) declares it, with an initialiser "
+            "even where it states no `init`."
+        ) in _between(SPEC, "### 5.1 ", "### 5.2 ")
+        assert (
+            '`"none"` for every other kind; a table resolved to `"leading"` stores its counts '
+            "ahead of its values ([section 3.3](#33-data-object-definition)), its `shape` and "
+            "`init` being those of the values alone)"
+        ) in _between(SPEC, "### 5.3 ", "## 6 Address information")
+
+
+class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
+    """5:M2: 4.1 named the defaults of formats 3 and 6 alone, so a format 8 baseline being
+    ``changed-interface`` at every table a candidate counts could not be foreseen from it. What it
+    says is ``test_point_counts.py``'s ``test_a_format_8_dictionary_reads_back_as_none`` and
+    ``TestCompare``'s ``test_a_format_8_baseline_reads_its_tables_as_none``."""
+
+    def test_4_1_names_format_8s_default_and_what_follows_from_it(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "one at format 6 or older records no `plugins`, so `missing-plugin` cannot fire for "
+            "it; and one at format 8 or older records no `point_counts`, so its curves, maps and "
+            "axes read as `none`, the layout it described, and each of them the candidate "
+            "resolves to `leading` is `changed-interface`."
+        ) in said
+
+
+class TestSpecSaysWhatAnInstanceIsAndIsNot:
+    """5:M3: SPEC said every rule about a data object holds of an instance, though an instance is
+    no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
+    that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
+    exceptions. What it says of the rows is ``test_structures.py``'s assertions on
+    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is
+    run below."""
+
+    def test_the_concept_row_says_what_an_instance_keeps_and_what_it_does_not(self) -> None:
+        row = next(line for line in SPEC.splitlines() if line.startswith("| **instance** | "))
+        assert (
+            "so the rules this specification states about a data object bind an instance too, "
+            "except where its leaves stand in for it. Its `kind` is reported at the instance, but "
+            "its removal, its rename, its reuse of a name and its addition are reported there "
+            "only where it has no leaf, the leaves saying them otherwise "
+            "([section 4.1](#41-comparing-two-deliveries)); "
+            "and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf "
+            "having none ([section 7](#7-tool-interface))"
+        ) in flattened(row)
+        assert "an instance with no leaf included" not in row
+        assert (
+            "which [section 3.3.2](#332-naming-a-declared-type) calls a structured object"
+        ) in flattened(row)
+
+    def test_an_instance_with_leaves_is_added_at_its_leaves_alone(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The delivery without ``Inlet`` against the one with it: six leaves are new and the
+        instance is not said."""
+        newer = tmp_path / "newer"
+        older = tmp_path / "older"
+        shutil.copytree(ROOT / "examples" / "structures", newer)
+        shutil.copytree(newer, older)
+        project = json.loads((older / "project.ddd.json").read_text(encoding="utf-8"))
+        project["project"]["includes"].remove("monitoring.ddd.json")
+        (older / "project.ddd.json").write_text(json.dumps(project), encoding="utf-8")
+        sensing = json.loads((older / "sensing.ddd.json").read_text(encoding="utf-8"))
+        interface = sensing["component"]["interface"]
+        interface[:] = [item for item in interface if item["definition"]["name"] != "Inlet"]
+        (older / "sensing.ddd.json").write_text(json.dumps(sensing), encoding="utf-8")
+        assert (
+            main(["compare", str(older / "project.ddd.json"), str(newer / "project.ddd.json")]) == 0
+        )
+        said = capsys.readouterr().err
+        assert "'Inlet.history' is new in StructuredDevice" in said
+        assert "'Inlet' is new" not in said
+
+    def test_section_7_names_the_rows_of_the_listing_and_what_the_ok_line_counts(self) -> None:
+        said = _between(SPEC, "## 7 Tool interface", "### 7.1 ")
+        assert (
+            "as a table whose rows, sorted by variable name, are the plain objects and the leaves "
+            "of the instances, the instance itself being unlisted, stating the physical reading"
+        ) in said
+        assert (
+            "closes with an `ok:` line that counts as variables the rows of `ddd list`, which "
+            "hold plain objects and leaves and never an instance, and counts the components it "
+            "found consistent"
+        ) in said
+        assert "counting the objects and components it found consistent" not in said
+
+    def test_5_2_names_what_the_file_leaves_out_of_its_first_bullet(self) -> None:
+        said = _between(SPEC, "### 5.2 A2L", "### 5.3 ")
+        assert (
+            "`AXIS_PTS` for axes, except for an object that states `export: false`, unless the "
+            "closure below brings it in, an object the build does not hold, a curve or a map "
+            "whose axis the build leaves out, and an instance, which reaches the file as its "
+            "leaves."
+        ) in said
+
+    def test_a_curve_over_an_axis_left_out_of_the_a2l_goes_with_it(self, tmp_path: Path) -> None:
+        """An address map naming ``In`` and ``Cu`` but not ``Ax``, which only a condition holds:
+        the axis is left out, and the curve over it with it."""
+        measurement = {
+            "name": "In",
+            "id": "abcdefghjkma",
+            "kind": "measurement",
+            "description": "the input",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+        }
+        axis = {
+            **measurement,
+            "name": "Ax",
+            "id": "abcdefghjkmb",
+            "kind": "axis",
+            "size": 3,
+            "input": "In",
+            "init": [1, 2, 3],
+        }
+        curve = {
+            **measurement,
+            "name": "Cu",
+            "id": "abcdefghjkmc",
+            "kind": "curve",
+            "axis": "Ax",
+        }
+        interface = [
+            {"scope": "output", "definition": measurement},
+            {"scope": "output", "condition": "AX_ON", "definition": axis},
+            {"scope": "output", "definition": curve},
+        ]
+        component = {"component": {"name": "C", "description": "owner", "interface": interface}}
+        project = {"project": {"name": "P", "description": "p", "includes": ["c.ddd.json"]}}
+        for name, text in {"c": component, "project": project}.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        (tmp_path / "map.json").write_text('{"In": 16, "Cu": 32}', encoding="utf-8")
+        arguments = [
+            "generate",
+            "a2l",
+            str(tmp_path / "project.ddd.json"),
+            "-o",
+            str(tmp_path / "o"),
+        ]
+        assert main([*arguments, "--address-map", str(tmp_path / "map.json")]) == EXIT_OK
+        a2l = (tmp_path / "o" / "P.a2l").read_text(encoding="utf-8")
+        assert "/begin MEASUREMENT In " in a2l
+        assert "/begin AXIS_PTS " not in a2l
+        assert "/begin CHARACTERISTIC " not in a2l
+
+
+class TestSpecKeepsToItsTerms:
+    """5:M6: the words SPEC settles. An instance is no "structured variable", the format is
+    "A2L" in prose, a leaf may be a ``bits`` member, a type is declared in a types file or inside
+    a component, a section reference is linked, and the words variable, table and reference are
+    defined in section 2 instead of being left to each sentence. What it says of the 100 000 is
+    ``test_a_bits_member_counts_toward_the_limit_of_leaves``'s run."""
+
+    @staticmethod
+    def section_2() -> str:
+        return SPEC.split("\n## 2 Concepts\n")[1].split("\n### 2.1 ")[0]
+
+    def test_no_sentence_calls_an_instance_a_structured_variable(self) -> None:
+        assert "structured variable" not in flattened(SPEC)
+
+    @pytest.mark.parametrize(
+        ("command", "code"),
+        [
+            ("check", EXIT_FINDINGS),
+            ("compare", EXIT_FINDINGS),
+            ("generate", EXIT_FINDINGS),
+            ("list", EXIT_FINDINGS),
+            ("dump", EXIT_FINDINGS),
+            ("tool from-elf", EXIT_FINDINGS),
+            ("sources", EXIT_OK),
+            ("artefacts", EXIT_OK),
+        ],
+    )
+    def test_an_error_fails_the_commands_the_row_of_a_finding_says_it_does(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, code: int
+    ) -> None:
+        assert main(over_an_error(command, tmp_path)) == code
+        printed = capsys.readouterr()
+        assert " error[" in printed.out + printed.err
+        [row] = re.findall(r"^\| \*\*finding\*\* \| (.+) \|$", SPEC, flags=re.M)
+        failing, sparing = (
+            re.findall(r"`ddd ([^`]+)`", part) for part in row.split(", and not that of ")
+        )
+        assert command in (failing if code == EXIT_FINDINGS else sparing)
+        assert (len(failing), len(sparing)) == (6, 2)
+
+    def test_a2l_in_prose_is_the_format(self) -> None:
+        """Every word ``a2l`` outside a code span, a link target or a file name is the format."""
+        stale = []
+        for number, line in enumerate(SPEC.splitlines(), 1):
+            for part in re.split(r"(`[^`]*`)", line):
+                if not part.startswith("`") and re.search(r"(?<![\w#/.-])a2l(?![\w-])", part):
+                    stale.append(number)
+        assert stale == []
+        assert "the name of its A2L file being its own" in flattened(SPEC)
+        assert "the address map, the A2L module fragment or any template" in flattened(SPEC)
+
+    def test_a_leaf_is_a_value_member_or_a_bits_one(self) -> None:
+        assert (
+            "A leaf is one member of one element that holds a value, a `value` member or a "
+            "`bits` one: a member holding a value is one leaf however many dimensions it has"
+        ) in flattened(SPEC)
+        assert "A leaf is one value member of one element" not in flattened(SPEC)
+
+    @pytest.mark.parametrize(("elements", "code"), [(100_000, EXIT_OK), (100_001, EXIT_FINDINGS)])
+    def test_a_bits_member_counts_toward_the_limit_of_leaves(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        elements: int,
+        code: int,
+    ) -> None:
+        """One ``bits`` member in an array of 100 001 elements is 100 001 leaves, refused where the
+        array is declared, as 100 000 is not."""
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "B_t",
+                    "description": "one flag",
+                    "members": [
+                        {
+                            "name": "f",
+                            "member": "bits",
+                            "description": "the flag",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "identity"},
+                            "bits": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+        declaration = {
+            "name": "X",
+            "id": "abcdefghjkmn",
+            "kind": "measurement",
+            "description": "the flags",
+            "typename": "B_t",
+            "dimensions": [elements],
+            "volatile": False,
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [{"scope": "local", "definition": declaration}],
+            }
+        }
+        project = {"project": {"name": "P", "includes": ["t.ddd.json", "c.ddd.json"]}}
+        for name, text in (("t", types), ("c", component), ("project", project)):
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == code
+        said = capsys.readouterr().err
+        if code == EXIT_FINDINGS:
+            assert "would contribute 100001 leaves; DDD carries at most 100000" in said
+
+    def test_a_type_is_declared_in_a_types_file_or_inside_a_component(self) -> None:
+        assert (
+            "`typename` names a type the project declares, in a types file or inside a "
+            "component ([sections 3.7](#37-type-description) and "
+            "[3.2](#32-software-component-description))"
+        ) in flattened(SPEC)
+
+    def test_the_browser_interface_is_pointed_at_with_a_link(self) -> None:
+        assert (
+            "the browser interface (`ddd gui`, [section 7](#7-tool-interface)) reads it the "
+            "same way."
+        ) in flattened(SPEC)
+        assert "(`ddd gui`, section 7)" not in flattened(SPEC)
+
+    @pytest.mark.parametrize(
+        "term",
+        [
+            "| **variable** | the C object a data object is generated as,",
+            "| **table** | a curve, map or axis: a data object whose value is a set of points,",
+            "| **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition,",
+        ],
+    )
+    def test_section_2_defines_the_word(self, term: str) -> None:
+        assert term in self.section_2()
+
+    def test_the_variable_row_says_what_ddd_list_and_the_ok_line_count(self) -> None:
+        row = next(
+            line for line in self.section_2().splitlines() if line.startswith("| **variable** | ")
+        )
+        assert (
+            "the C object a data object is generated as, as the image, a build and a calibration "
+            "tool know it, an instance being one; and also, where `ddd list` and its `ok:` line "
+            "speak of variables, each row of that listing: a plain data object or a leaf of an "
+            "instance, an instance being listed by its leaves ([section 7](#7-tool-interface))"
+        ) in flattened(row)
+        assert "where a sentence is about what a declaration states" not in row
+
+    def test_a_table_is_not_a_listing_or_a_conversion_table(self) -> None:
+        said = flattened(SPEC)
+        assert "it compares only a curve or a map and an axis that each have a producer" in said
+        assert "Only a curve or a map and an axis that each have a producer in the run" in said
+        assert "reaches `ddd list` as a listing one row short" in said
+        assert "gets no `COMPU_VTAB`." in said
+        assert "two arrays that differ in any element" in said
+
+    def test_the_reference_declaration_is_named_where_a_note_points_at_it(self) -> None:
+        said = flattened(SPEC)
+        assert (
+            "with a note pointing at the reference declaration, which is the producer's "
+            "declaration or the first loaded one"
+        ) in said
+        assert "so a name no sections file could ever declare" in said
+
+
+class TestSpecKeepsToItsRequirementWords:
+    """5:M7: 1.1 sets a requirement word in bold wherever it binds, so the five permissions of
+    the ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once"
+    is a validity constraint on data and no ``shall``, a phrase that holds no requirement word is
+    not bold, and ``planned`` is a status 1.1 defines."""
+
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            "A sections file **may** declare no section; it loads, and is `empty-vocabulary`.",
+            "The list **may** be empty; such a file loads, and is `empty-vocabulary`.",
+            "The file **may** declare no unit; it loads, and is `empty-vocabulary`.",
+            "The file **may** declare no constant; it loads, and is `empty-vocabulary`.",
+            "A rasters file **may** declare no raster; it loads, and is `empty-vocabulary`.",
+        ],
+    )
+    def test_the_empty_vocabulary_sentences_set_may_in_bold(self, sentence: str) -> None:
+        assert sentence in flattened(SPEC)
+
+    def test_no_plain_may_binds_a_vocabulary_file_to_be_empty(self) -> None:
+        said = flattened(SPEC)
+        for stale in (
+            " file may declare no ",
+            "The list may be empty",
+            "The file may declare no ",
+        ):
+            assert stale not in said
+
+    def test_the_address_map_must_state_a_symbol_once(self) -> None:
+        said = _between(SPEC, "## 6 Address information", "## 7 Tool interface")
+        assert "A symbol **must** be stated once: a map naming one twice is a usage error" in said
+        assert "A symbol **shall** be stated once" not in said
+
+    def test_the_address_maps_range_phrase_is_no_requirement_word(self) -> None:
+        said = _between(SPEC, "## 6 Address information", "## 7 Tool interface")
+        assert (
+            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS`"
+            in flattened(said)
+        )
+        assert "**for a symbol the A2L states an address for**" not in said
+
+    def test_a_description_file_may_stays_ordinary_english(self) -> None:
+        assert "byte order mark, as a description file may ([section 3]" in flattened(SPEC)
+
+    def test_1_1_defines_planned(self) -> None:
+        assert (
+            "A sentence marked *planned* names something DDD does not do yet. It is a statement "
+            "of intent and no requirement: nothing in it binds DDD, no release is promised for "
+            "it, and the tool does what the plain present tense around it says."
+        ) in _between(SPEC, "### 1.1 Requirement words", "### 1.2 ")
+
+
+class TestSpecSaysWhatTheOutputsCarryOfANumber:
+    """5:M5 and 5:M19: the number a constant states reaches the C with the suffix its range asks
+    for and the A2L as its shortest spelling, a header is offered in the order of its spelling, a
+    float literal that rounds to zero is a warning of gcc's and not a refusal, and a raster
+    carries the period twice. What is said is run here, as written, but for the gcc sentence,
+    which is held as text: gcc is no part of the suite."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    @staticmethod
+    def _project(directory: Path) -> Path:
+        # Written as text, so that ``1e3`` and ``2.50`` are what the file holds: a number read
+        # into Python and dumped again would be ``1000.0`` and ``2.5`` before the tool saw it.
+        spelled = (
+            ("HALF", "2.50"),
+            ("BIG", "1e3"),
+            ("INTMIN", "-2147483648"),
+            ("PASTINTMIN", "-2147483649"),
+            ("INTMAX", "2147483647"),
+            ("PASTINT", "2147483648"),
+            ("PASTUINT", "4294967295"),
+            ("SMIN", "-9223372036854775808"),
+            ("SMAX", "9223372036854775807"),
+            ("PASTSMAX", "9223372036854775808"),
+            ("UMAX", "18446744073709551615"),
+        )
+        constants = (
+            '{"constants": ['
+            + ", ".join(
+                f'{{"name": "{name}", "value": {value}, "description": "a constant"}}'
+                for name, value in spelled
+            )
+            + "]}"
+        )
+        types = {
+            "types": [
+                {
+                    "type": "external",
+                    "name": f"{name}_t",
+                    "description": "an external type",
+                    "header": header,
+                }
+                for name, header in (
+                    ("A", "../up.h"),
+                    ("B", "1wire.h"),
+                    ("C", "<os.h>"),
+                    ("D", "zeta.h"),
+                )
+            ]
+            + [
+                {
+                    "type": "struct",
+                    "name": "S_t",
+                    "description": "one of each",
+                    "members": [
+                        {
+                            "name": name.lower(),
+                            "member": "value",
+                            "description": "a member",
+                            "typename": f"{name}_t",
+                        }
+                        for name in "ABCD"
+                    ],
+                }
+            ]
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": "X",
+                            "id": "abcdefghjkmn",
+                            "kind": "measurement",
+                            "description": "one of each",
+                            "typename": "S_t",
+                            "volatile": False,
+                        },
+                    }
+                ],
+            }
+        }
+        project = {
+            "project": {
+                "name": "M",
+                "description": "numbers",
+                "includes": ["k.ddd.json", "t.ddd.json", "c.ddd.json"],
+            }
+        }
+        for name, text in (("t", types), ("c", component), ("project", project)):
+            (directory / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        (directory / "k.ddd.json").write_text(constants, encoding="utf-8")
+        return directory / "project.ddd.json"
+
+    def test_the_c_gives_a_whole_number_the_suffix_its_range_asks_for(self, tmp_path: Path) -> None:
+        templates = example_template_directory()
+        assert templates is not None
+        project = self._project(tmp_path)
+        out = tmp_path / "out"
+        assert main(["generate", "c", str(project), "-t", str(templates), "-o", str(out)]) == 0
+        header = (out / "ddd_types.h").read_text(encoding="utf-8")
+        for line in (
+            "#define BIG 1000.0 ",
+            "#define HALF 2.5 ",
+            "#define INTMIN -2147483648 ",
+            "#define PASTINTMIN -2147483649LL ",
+            "#define INTMAX 2147483647 ",
+            "#define PASTINT 2147483648LL ",
+            "#define PASTUINT 4294967295LL ",
+            "#define SMIN (-9223372036854775807LL - 1) ",
+            "#define SMAX 9223372036854775807LL ",
+            "#define PASTSMAX 9223372036854775808ULL ",
+            "#define UMAX 18446744073709551615ULL ",
+        ):
+            assert line in header
+        assert (
+            "The C gives a whole number the suffix its range asks for - none from `-2147483648` "
+            "to `2147483647`, `LL` past that up to the ends of 64 bits signed, `ULL` above them - "
+            "so `2147483648` reaches it as `2147483648LL` and `18446744073709551615` as "
+            "`18446744073709551615ULL`, and the smallest 64 bit signed number as "
+            "`(-9223372036854775807LL - 1)`, since C has no literal for it. The A2L carries the "
+            "spelling alone, as the text of a `SYSTEM_CONSTANT`."
+        ) in self.SPEC_TEXT
+
+    def test_the_a2l_carries_a_fractional_constant_with_its_point(self, tmp_path: Path) -> None:
+        project = self._project(tmp_path)
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "M.a2l").read_text(encoding="utf-8")
+        for line in (
+            'SYSTEM_CONSTANT "BIG" "1000.0"',
+            'SYSTEM_CONSTANT "HALF" "2.5"',
+            'SYSTEM_CONSTANT "PASTINT" "2147483648"',
+            'SYSTEM_CONSTANT "PASTINTMIN" "-2147483649"',
+            'SYSTEM_CONSTANT "SMAX" "9223372036854775807"',
+            'SYSTEM_CONSTANT "PASTSMAX" "9223372036854775808"',
+            'SYSTEM_CONSTANT "UMAX" "18446744073709551615"',
+        ):
+            assert line in a2l
+        assert (
+            "an integral value without a decimal point, but for the value of a "
+            "`SYSTEM_CONSTANT`, which holds the constant spelled as "
+            "[section 3.9](#39-constant-vocabulary) writes it, a fractional constant keeping its "
+            'decimal point: a constant written `1e3` is `"1000.0"` there.'
+        ) in self.SPEC_TEXT
+        assert "keeps the spelling a constant has" not in self.SPEC_TEXT
+
+    def test_the_types_header_offers_external_headers_sorted_as_characters(
+        self, tmp_path: Path
+    ) -> None:
+        templates = example_template_directory()
+        assert templates is not None
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(self._project(tmp_path)), "-t", str(templates)]
+        assert main([*arguments, "-o", str(out)]) == 0
+        header = (out / "ddd_types.h").read_text(encoding="utf-8")
+        includes = [line for line in header.splitlines() if line.startswith("#include")]
+        assert includes[-4:] == [
+            '#include "../up.h"',
+            '#include "1wire.h"',
+            "#include <os.h>",
+            '#include "zeta.h"',
+        ]
+        assert (
+            "compared character by character, so that an angle form comes after a spelling that "
+            "begins with a digit, a dot or a slash and before one that begins with a letter"
+        ) in self.SPEC_TEXT
+        assert "so the angle forms come first" not in self.SPEC_TEXT
+
+    def test_a_literal_that_rounds_to_zero_is_a_warning_of_the_compiler(self) -> None:
+        assert (
+            "which the generated C would carry as a literal a compiler reads as zero: gcc warns "
+            "and compiles it, and only `-Werror` refuses it."
+        ) in self.SPEC_TEXT
+        assert "a literal a compiler refuses rather than silently zeroes" not in self.SPEC_TEXT
+
+    def test_a_raster_carries_its_period_in_nanoseconds_beside_the_one_written(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        project = ROOT / "examples" / "vocabulary" / "project.ddd.json"
+        assert main(["dump", str(project)]) == EXIT_OK
+        dictionary = json.loads(capsys.readouterr().out)
+        raster = next(entry for entry in dictionary["rasters"] if entry.get("cycle"))
+        assert isinstance(raster["cycle_ns"], int)
+        assert (
+            "`constants` and `rasters` the declared entries, which a delivery comparison compares "
+            "by name, a raster carrying its period in nanoseconds as `cycle_ns` beside the "
+            "`cycle` as written."
+        ) in self.SPEC_TEXT
+
+
+class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
+    """What 3.6, 4's first stage, the two checks that skip what the A2L keeps out, the pairs
+    ``name-collision`` does not compare and 4.1's warnings say. Each is held to a run: the first
+    stage to ``test_loading.py``'s findings, the member to the A2L checks below, the pairs to the
+    project written here."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    def test_3_6_lifts_both_refusals_from_an_undo(self) -> None:
+        said = _between(SPEC, "### 3.6 Build record", "### 3.7 ")
+        assert (
+            "refuses a change to any other named by its record, the next configure writing a "
+            "collected description again"
+        ) in said
+        assert (
+            "and the interface refuses a change to that description too, naming the record" in said
+        )
+        assert (
+            "An undo is held to none of these refusals: it puts the files of its change back as "
+            "that change found them ([section 7.4](#74-browser-interface))."
+        ) in said
+        assert "refuses to write into any other" not in said
+
+    def test_an_undo_is_taken_where_the_edit_after_it_is_refused(self, tmp_path: Path) -> None:
+        """3.6's undo sentence, run through the session: a project given to the build is edited,
+        then its record is rewritten as ``collected`` and the next edit is turned away as the
+        build's; asking for the first edit back still succeeds and restores the file."""
+        from conftest import collected_project, component, write_tree
+        from ddd.build_info import BuildInfo, build_info_text
+        from ddd.editing import EditError, FileChange, Operation, fingerprint
+        from ddd.gui.session import GENERATED, Session
+
+        write_tree(tmp_path, {"src/pump.ddd.json": component("Pump")})
+        described = collected_project(tmp_path, tmp_path / "src" / "pump.ddd.json")
+        record = described.parent / "ddd-build.json"
+        collected = record.read_text(encoding="utf-8")
+        given = BuildInfo(project=described.as_posix(), image="fw", origin="given")
+        record.write_text(build_info_text(given), encoding="utf-8")
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def described_as(text: str) -> FileChange:
+            operation = Operation("set", "project.description", json.dumps(text))
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit([described_as("changed")], "the description")
+        record.write_text(collected, encoding="utf-8")
+        assert session.poll()
+        with pytest.raises(EditError) as refused:
+            session.edit([described_as("changed again")], "the description")
+        assert refused.value.code == GENERATED
+        session.undo(at)
+        assert described.read_bytes() == before
+
+    def test_7_4_says_the_same_of_an_undo(self) -> None:
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in flattened(SPEC.split("### 7.4 Browser interface")[1])
+
+    def test_the_first_stage_is_what_the_loader_does(self) -> None:
+        said = _between(SPEC, "## 4 Consistency checks", "An override is written")
+        assert (
+            "The first stage reads every file: it follows the includes of the project, loads the "
+            "plugins the descriptions name, validates each file against its format and the "
+            "vocabularies' entries and each extension block against the plugin that owns it, and "
+            "keeps one of the entries a name is declared under twice, within a file or between "
+            "files, with the finding for the rest. An error there stops the second,"
+        ) in said
+
+    def test_two_declarations_of_a_name_in_one_file_keep_the_first(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A constant written twice in one file is treated as one written in two files: the first
+        stays and the finding points at it."""
+        (tmp_path / "k.ddd.json").write_text(
+            '{"constants": [{"name": "K", "value": 1, "description": "first"}, '
+            '{"name": "K", "value": 2, "description": "second"}]}',
+            encoding="utf-8",
+        )
+        (tmp_path / "project.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "description": "p", "includes": ["k.ddd.json"]}}),
+            encoding="utf-8",
+        )
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err
+        assert "k.ddd.json#constants[1]: error[duplicate-constant]" in said
+        assert "k.ddd.json#constants[0]: the declaration kept" in said
+
+    def test_a_member_that_states_export_false_is_always_skipped(self, tmp_path: Path) -> None:
+        """A member naming an A2L keyword draws ``a2l-keyword`` while it is exported and none once
+        it states ``export: false``: what an exported object names is an object, never a member."""
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "S_t",
+                    "description": "a structure",
+                    "members": [
+                        {
+                            "name": "MAP",
+                            "member": "value",
+                            "description": "a keyword",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "identity"},
+                        }
+                    ],
+                }
+            ]
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": "X",
+                            "id": "abcdefghjkmn",
+                            "kind": "measurement",
+                            "description": "an instance",
+                            "typename": "S_t",
+                            "volatile": False,
+                        },
+                    }
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        written = {"t": types, "c": component, "project": project}
+        for name, text in written.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_FINDINGS
+        member = types["types"][0]["members"][0]
+        member["a2l"] = {"export": False}
+        (tmp_path / "t.ddd.json").write_text(json.dumps(types), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+
+    def test_both_checks_say_it_in_one_sentence(self) -> None:
+        said = self.SPEC_TEXT
+        assert (
+            "an object that states `export: false` for the A2L is skipped, unless an exported "
+            "object names it, an axis under an exported curve or a measurement an exported axis "
+            "names as its `input`, and is held then; a member that states it stays skipped, "
+            "since nothing names a member from outside."
+        ) in said
+        assert (
+            "so an object kept out of the A2L on its own is skipped unless an exported object "
+            "names it, an axis under an exported curve or a measurement an exported axis names as "
+            "its `input`, while a member that states `export: false` is always skipped, since "
+            "nothing names a member from outside."
+        ) in said
+        assert "an object or a member that states `export: false`" not in said
+        assert "on its own, or a member, is skipped" not in said
+
+    def test_name_collision_says_which_pairs_it_does_not_compare(self, tmp_path: Path) -> None:
+        """The four pairs, each met by a scalar type of its own kind: an enum and an enumerator
+        named like a structure or an external type pass ``ddd check``, and the types header they
+        come to does not compile under gcc, which is run by hand and not here; a scalar type's
+        name, which no file holds, is no member of a pair. The sentence says *(planned)* and
+        "yet", as 1.1 reads a plain present as binding."""
+        member = {"member": "value", "description": "a member", "datatype": "uint8"}
+        identity = {"kind": "identity"}
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": name,
+                    "description": "a structure",
+                    "members": [{"name": "a", "conversion": identity, **member}],
+                }
+                for name in ("S_t", "S2_t")
+            ]
+            + [
+                {"type": "external", "name": name, "description": "hand written", "header": header}
+                for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"))
+            ]
+            + [
+                {
+                    "type": "scalar",
+                    "name": name,
+                    "description": "a scalar",
+                    "datatype": "uint8",
+                    "conversion": identity,
+                }
+                for name in ("Sc_t", "Sc2_t")
+            ]
+        }
+
+        def enum(name: str, *enumerators: str) -> dict[str, Any]:
+            listed = [{"name": each, "value": at} for at, each in enumerate(enumerators)]
+            return {"kind": "enum", "name": name, "enumerators": listed}
+
+        enums = (
+            enum("S_t", "p"),  # an enum named like a structure
+            enum("X_t", "q"),  # an enum named like an external type
+            enum("Sc_t", "r"),  # an enum named like a scalar type
+            enum("E_t", "S2_t", "X2_t", "Sc2_t"),  # the three enumerators
+        )
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": f"V{at}",
+                            "id": f"abcdefghjkm{'abcd'[at]}",
+                            "kind": "measurement",
+                            "description": "an enum",
+                            "datatype": "uint8",
+                            "conversion": conversion,
+                            "volatile": False,
+                        },
+                    }
+                    for at, conversion in enumerate(enums)
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        for name, text in {"t": types, "c": component, "project": project}.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+        assert (
+            "Two pairs that share one C namespace in the types header are not compared yet: an "
+            "enum and a structure or an external type of one name, and an enumerator and a "
+            "structure or an external type of one name *(planned)*. A project holding one is let "
+            "through by this check. The shipped types header then fails to compile for it with a "
+            "structure of that name, and with an external type of that name wherever that type's "
+            "header is included. The example templates include every header named by an external "
+            "type that some member is of, so the header is included for a member of that type and "
+            "equally for a member of any other external type naming the same header. A scalar "
+            "type's name is held by no generated file, so it is a member of neither pair."
+        ) in self.SPEC_TEXT
+
+    def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "Warnings, because behaviour or tooling changes while no consumer is certain to "
+            "become wrong, `widened-limits` being the one where a consumer can:"
+        ) in said
+        assert "while no consumer becomes wrong" not in said
+
+    def test_4_1_says_which_spellings_are_the_tools_own_offer(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "in an integer datatype `-0` is `0`. Two spellings are the tool's own offer, the "
+            "scalar that fills a whole array and the text a string's codes spell, and a finding "
+            "naming them is what the description writes"
+        ) in said
+
+    def test_missing_producer_in_4_1_is_filed_for_a_lost_producer(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "`missing-producer`: an object or an instance had a producer in the baseline, and "
+            "the candidate, given as a dumped dictionary, has a component that still reads it "
+            "and none that produces it."
+        ) in said
+        assert (
+            "an object whose producer the candidate lost" in CHECKS["missing-producer"].description
+        )
+
+
+class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
+    """Section 4.1's prose is wrapped at 100 columns, as the editors that open SPEC are set to,
+    so that a sentence cited by its line reads whole in a diff. A table row is exempt, as a table
+    cannot be wrapped. No line anywhere in SPEC that continues a paragraph or a list item may
+    begin as markup, which would turn the middle of a sentence into a list, a heading, a quote or
+    a table."""
+
+    MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+[.)] |#|>|\|)")
+    SENTENCE_END: ClassVar[tuple[str, ...]] = (".", ":", ";", "?", "!")
+
+    @staticmethod
+    def section() -> str:
+        return SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
+            "\n## 5 Generated artefacts\n"
+        )[0]
+
+    @classmethod
+    def beginning_as_markup(cls, text: str, *, nested: bool = False) -> list[str]:
+        """The lines of ``text`` that continue a paragraph and begin as markup: a list item, a
+        heading, a quote or a table row that comes straight after a line of running text - one
+        that is no item, heading or row itself, one that opens with a backtick included - and is
+        no less indented than that line: a marker further out than the line before it is the next
+        item of a list the wrapped item belongs to. Indented, it is a list inside the item, which
+        a line ending a sentence or opening a list may be followed by - one ending in a full stop,
+        a colon, a semicolon, a question mark or an exclamation mark - and any other line may
+        not: a dash after one is a dash the wrapping brought to the head of a line. With
+        ``nested``, any indented line that begins as markup is found, which is where 4.1's lists,
+        that have no list inside them, are read. Read by hand, as no markdown parser is a
+        dependency; a fenced block is left alone, and so is the line after one."""
+        found: list[str] = []
+        fenced = False
+        previous = ""
+        for line in text.splitlines():
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+                previous = ""
+                continue
+            if not fenced and line.strip():
+                running = bool(previous.strip()) and not cls.MARKUP.match(previous.lstrip())
+                unfinished = not previous.rstrip().endswith(cls.SENTENCE_END)
+                shallower = len(line) - len(line.lstrip()) < len(previous) - len(previous.lstrip())
+                at_margin = line[0] != " " and running and not shallower and cls.MARKUP.match(line)
+                indented = (
+                    line[0] == " "
+                    and cls.MARKUP.match(line.lstrip())
+                    and (nested or (running and unfinished and not shallower))
+                )
+                if at_margin or indented:
+                    found.append(line)
+            previous = line
+        return found
+
+    def test_no_prose_line_passes_one_hundred_columns(self) -> None:
+        long = [
+            line
+            for line in self.section().splitlines()
+            if len(line) > 100 and not line.startswith("|")
+        ]
+        assert long == []
+
+    def test_no_wrapped_line_of_spec_begins_as_markup(self) -> None:
+        """A line that continues a paragraph and begins with a dash, ``* ``, ``+ ``, a number and
+        a full stop, ``#``, ``>`` or ``|`` is a list, a heading, a quote or a table in the middle
+        of a sentence. A list that follows a paragraph is told by a blank line before it, as the
+        item of a list follows the item before it."""
+        said = (
+            "a marker that begins a line of running text: a list item at the margin after a line "
+            "of text, or one indented under the text of an item whose line before it does not end "
+            "in a full stop, a colon, a semicolon, a question mark or an exclamation mark, and "
+            "that is no less indented than that line"
+        )
+        assert self.beginning_as_markup(SPEC) == [], said
+        assert self.beginning_as_markup(self.section(), nested=True) == []
+
+    def test_an_item_of_the_lists_of_4_1_begins_with_its_identifier_and_a_colon(self) -> None:
+        for line in self.section().splitlines():
+            if line.startswith("- "):
+                assert re.match(r"- `[a-z0-9-]+`:", line), line
+
+    def test_the_pin_sees_the_lines_it_is_for(self) -> None:
+        """The fault a rewrap brought twice: a dash pair at the head of a continuation line, in
+        a paragraph and in an item of 4.1's lists."""
+        assert self.beginning_as_markup("a sentence that\n- breaks here\n") == ["- breaks here"]
+        broken = "- `id`: a sentence that\n  - `x` breaks here\n"
+        assert self.beginning_as_markup(broken, nested=True) == ["  - `x` breaks here"]
+        assert self.beginning_as_markup("a paragraph\n\n- an item of a list\n") == []
+        assert self.beginning_as_markup("- an item\n- another item\n") == []
+
+    def test_the_pin_sees_a_dash_that_begins_a_line_inside_an_item_anywhere_in_spec(self) -> None:
+        """The two gaps the first version had: a dash indented under the running text of an item,
+        outside 4.1, which renders a list inside the item; and a dash at the margin under a line
+        of text that opens with a backtick. What follows a sentence's end, a colon or a fenced
+        block, and a list of its own, is left alone."""
+        item = "- the name is neither that of a header nor\n  the bare name of one included from\n"
+        assert self.beginning_as_markup(item + "  - no directory\n") == ["  - no directory"]
+        assert self.beginning_as_markup("`]`, or no character at all\n- is named in the\n") == [
+            "- is named in the"
+        ]
+        assert self.beginning_as_markup("- an item\n  that ends here.\n  - a list\n") == []
+        assert self.beginning_as_markup("- an item\n  that says:\n  - a list\n") == []
+        assert self.beginning_as_markup("- an item that\n  ends here.\n- another item\n") == []
+        assert self.beginning_as_markup("```\ncode\n```\n- an item\n") == []
+        assert self.beginning_as_markup("- an item\n  - inside it\n  - and another\n") == []
+        assert (
+            self.beginning_as_markup("- first item that runs\n  over two lines\n- second\n") == []
+        )
+        wrapped = "- one\n  - sub-item that runs\n    over two lines\n  - sub-item two\n"
+        assert self.beginning_as_markup(wrapped) == []
+        assert self.beginning_as_markup("a sentence that\n1) breaks here\n") == ["1) breaks here"]
+
+
+class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
+    """What 5.1, 5.2, section 6 and section 7's json say that the tool does and an earlier
+    wording went past or fell short of. Each is held to a run, written here, of the tool that
+    does it."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    @staticmethod
+    def _write(directory: Path, name: str, text: object) -> Path:
+        path = directory / name
+        path.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
+        return path
+
+    def _enum_project(self, directory: Path) -> Path:
+        """An enum on a ``uint8``, an integer and a float object under one identity with a unit:
+        the three methods the 5.2 paragraph on the display format tells apart."""
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": datatype,
+                    "volatile": False,
+                    "conversion": conversion,
+                    **({"unit": "V"} if conversion["kind"] == "identity" else {}),
+                },
+            }
+            for name, datatype, conversion in (
+                (
+                    "E",
+                    "uint8",
+                    {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1}},
+                ),
+                ("F", "float32", {"kind": "identity"}),
+                ("I", "uint8", {"kind": "identity"}),
+            )
+        ]
+        self._write(
+            directory, "c.ddd.json", {"component": {"name": "C", "interface": measurements}}
+        )
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+
+    def test_5_2_gives_an_enums_method_the_format_it_writes(self, tmp_path: Path) -> None:
+        project = self._enum_project(tmp_path)
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        assert re.search(r'COMPU_METHOD CM_Mode_t "[^"]*"\s+TAB_VERB "%8\.0" ""', a2l)
+        assert 'IDENTICAL "%8.3" "V"' in a2l
+        assert 'IDENTICAL "%8.0" "V"' in a2l
+        assert "An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear" in self.SPEC_TEXT
+        assert (
+            "and to `%8.3` otherwise, but for an enum's method, which is always `%8.0`."
+        ) in self.SPEC_TEXT
+
+    def test_5_2_suffixes_the_method_of_one_enum_met_under_two_units(self, tmp_path: Path) -> None:
+        enum = {"kind": "enum", "name": "Gear_t", "enumerators": {"N": 0, "D": 1}}
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "volatile": False,
+                    "unit": unit,
+                    "conversion": enum,
+                },
+            }
+            for name, unit in (("A", "V"), ("B", "A"))
+        ]
+        self._write(tmp_path, "c.ddd.json", {"component": {"name": "C", "interface": measurements}})
+        project = self._write(
+            tmp_path, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        assert re.findall(r"/begin COMPU_METHOD (CM_\w+)", a2l) == ["CM_Gear_t", "CM_Gear_t_2"]
+        assert (
+            "by an integer and by a float object, or one enum met under two units - and the "
+            "unsuffixed name goes to the method of the object whose record the file writes first"
+        ) in self.SPEC_TEXT
+
+    STALE: ClassVar[tuple[str, ...]] = (
+        "and to `%8.3` otherwise. The default is stated on the `COMPU_METHOD`",
+        "| `{component}<rest>.jinja2` |",
+        "those two spellings exactly",
+        "The address of a symbol the project carries **must** fit",
+        "cross-checking the type of each linked variable against its declaration",
+        "a `location` of `path`, `pointer`, `line` and `column`, and `notes` of the same shape",
+        "a project holding one passes this check and its types header does not compile",
+        "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
+        "Files are written UTF-8 with LF line endings and no byte order mark the tool adds",
+        "is the one artefact that carries one, because its own format",
+        "no other artefact carries one ([section 5.1]",
+        "`COMPU_VTAB`, and its method states the display format `%8.0`",
+        "| a name holding `{component}` |",
+        "A sign, a digit separator and a digit of another script are refused.",
+        "An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one",
+        "A key the project does not know is ignored",
+        "a C compiler refuses the types header the example templates write for it",
+    )
+
+    def test_spec_no_longer_says_what_it_corrected(self) -> None:
+        for phrase in self.STALE:
+            assert phrase not in self.SPEC_TEXT, f"SPEC still says: {phrase!r}"
+
+    def _components(self, directory: Path, *names: str) -> Path:
+        """A project of components of one measurement each, and its path."""
+        for name in names:
+            interface = [
+                {
+                    "scope": "local",
+                    "definition": {
+                        "name": f"{name}Value",
+                        "kind": "measurement",
+                        "datatype": "uint8",
+                        "volatile": False,
+                        "conversion": {"kind": "identity"},
+                    },
+                }
+            ]
+            self._write(
+                directory, f"{name}.ddd.json", {"component": {"name": name, "interface": interface}}
+            )
+        includes = [f"{name}.ddd.json" for name in names]
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": includes}}
+        )
+
+    def test_5_1_renders_a_template_naming_the_placeholder_anywhere_once_per_component(
+        self, tmp_path: Path
+    ) -> None:
+        project = self._components(tmp_path, "Alpha", "Beta")
+        templates = tmp_path / "templates"
+        templates.mkdir()
+        for name in (
+            "{component}.h",
+            "x_{component}.h",
+            "pre_{component}_post.h",
+            "_x_{component}.h",
+        ):
+            self._write(templates, f"{name}.jinja2", "/* {{ filename }} */\n")
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(project), "-t", str(templates), "-o", str(out)]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == 0
+        assert sorted(path.name for path in out.glob("*.h")) == [
+            "Alpha.h",
+            "Beta.h",
+            "pre_Alpha_post.h",
+            "pre_Beta_post.h",
+            "x_Alpha.h",
+            "x_Beta.h",
+        ]
+        assert (
+            "| any other name holding `{component}` | one file per component, the component's "
+            "name replacing the placeholder |"
+        ) in self.SPEC_TEXT
+        assert (
+            "The component name replaces every occurrence of the placeholder verbatim, wherever "
+            "in the name it stands, so a component `SensorHub` renders `{component}.h.jinja2` to "
+            "`SensorHub.h` and `x_{component}.h.jinja2` to `x_SensorHub.h`,"
+        ) in self.SPEC_TEXT
+
+    def test_5_1_says_a_template_that_begins_with_a_byte_order_mark_hands_it_on(
+        self, tmp_path: Path
+    ) -> None:
+        project = self._components(tmp_path, "Alpha")
+        templates = tmp_path / "templates"
+        templates.mkdir()
+        (templates / "marked.c.jinja2").write_bytes(b"\xef\xbb\xbfint x;\n")
+        (templates / "plain.c.jinja2").write_bytes(b"int x;\n")
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(project), "-t", str(templates), "-o", str(out)]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == 0
+        assert (out / "marked.c").read_bytes() == b"\xef\xbb\xbfint x;\n"
+        assert (out / "plain.c").read_bytes() == b"int x;\n"
+        generated = ["generate", "a2l", str(project), "-o", str(out)]
+        assert (
+            main([*generated, "-W", "missing-id=ignore", "-W", "byte-order-defaulted=ignore"]) == 0
+        )
+        assert (out / "P.a2l").read_bytes().startswith(b"\xef\xbb\xbf")
+        assert (
+            "Files are written UTF-8 with LF line endings, and the tool gives none a byte order "
+            "mark but the A2L of [section 5.2](#52-a2l), whose own format has no other way of "
+            "stating an encoding."
+        ) in self.SPEC_TEXT
+        assert (
+            "the A2L alone is given a mark by the tool, and a template's own reaches the "
+            "file it renders ([section 5.1](#51-c-code))."
+        ) in self.SPEC_TEXT
+        assert (
+            "A template that begins with a byte order mark hands it to the file it renders, the "
+            "tool stripping none."
+        ) in self.SPEC_TEXT
+
+    def _addressed(self, directory: Path) -> Path:
+        """A project of two measurements, ``Shown`` and ``Hidden``, the A2L stating an address
+        for the first alone, and its path."""
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "volatile": False,
+                    "conversion": {"kind": "identity"},
+                    **extra,
+                },
+            }
+            for name, extra in (("Shown", {}), ("Hidden", {"a2l": {"export": False}}))
+        ]
+        self._write(
+            directory, "c.ddd.json", {"component": {"name": "C", "interface": measurements}}
+        )
+        includes = ["c.ddd.json"]
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": includes}}
+        )
+
+    def _a2l_of(self, directory: Path, address_map: dict[str, object]) -> tuple[int, str]:
+        """The exit status of an A2L run over ``address_map``, and the address it states."""
+        project = self._addressed(directory)
+        self._write(directory, "map.json", address_map)
+        out = directory / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out), "--address-map"]
+        status = main(
+            [*arguments, str(directory / "map.json"), "-W", "byte-order-defaulted=ignore"]
+        )
+        if status != 0:
+            return status, ""
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        found = re.search(r"ECU_ADDRESS (0x[0-9A-F]{8})", a2l)
+        assert found is not None
+        return status, found[1]
+
+    def test_6_names_the_one_scope_of_the_range_and_the_spellings_it_reads(
+        self, tmp_path: Path
+    ) -> None:
+        for at, (shown, expected) in enumerate(
+            (
+                ("0x10", "0x00000010"),
+                ("0X10", "0x00000010"),
+                ("0xaB", "0x000000AB"),
+                (" 0x10 ", "0x00000010"),
+                ("16", "0x00000010"),
+                (" 16\n", "0x00000010"),
+                (16, "0x00000010"),
+            )
+        ):
+            directory = tmp_path / f"read{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": shown}) == (0, expected), shown
+        for at, refused in enumerate(("+16", "1_6", "0x1_0", "١٢", "-16", "0x", "1.5")):
+            directory = tmp_path / f"refused{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": refused})[0] == EXIT_USAGE, refused
+        # The one scope: a symbol the A2L states an address for. An object the A2L leaves out
+        # is mapped past 32 bits and accepted; the exported one is refused at the same address.
+        directory = tmp_path / "scope"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 16, "Hidden": 4294967296}) == (0, "0x00000010")
+        directory = tmp_path / "range"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 4294967296, "Hidden": 16})[0] == EXIT_USAGE
+        # A key the project does not know is ignored, but the spelling of its value is not; and
+        # a negative JSON integer is no string, so an address of no symbol the A2L states passes.
+        for at, (other, status) in enumerate(
+            (("+16", EXIT_USAGE), (4294967296, 0), (-1, 0), ("1_6", EXIT_USAGE))
+        ):
+            directory = tmp_path / f"other{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": 16, "Other": other})[0] == status, other
+        directory = tmp_path / "hidden-negative"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 16, "Hidden": -1}) == (0, "0x00000010")
+        said = self.SPEC_TEXT
+        assert (
+            "The address is a JSON integer, or a string: one that begins with `0x` or `0X` is "
+            "read as hexadecimal, its digits in either case, and any other as decimal, of the "
+            "ASCII digits `0` to `9` alone, whatever whitespace surrounds the string. In a "
+            "string, a sign, a digit separator and a digit of another script are refused. A map "
+            "that is not a JSON object is a usage error and nothing is written, and so is a "
+            "value that is none of those spellings, under any key, and an address outside "
+            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS` is "
+            "an unsigned 32 bit field, and the address **must** fit it."
+        ) in said
+        assert (
+            "Beyond the spelling of its value, a key the project does not know is ignored, and "
+            "an object"
+        ) in said
+
+    def test_6_keeps_the_reading_of_ieee_695_planned_and_not_the_comparison(self) -> None:
+        said = self.SPEC_TEXT
+        assert "Reading IEEE-695 images is *planned*." in said
+        assert "cross-checking the type of each linked variable" not in said
+        assert "each variable placed is compared with its object on the size" in said.lower()
+
+    def test_6_says_what_a_toolchain_that_prefixes_c_symbols_gets(self) -> None:
+        said = self.SPEC_TEXT
+        assert (
+            "the ones the fixtures of the suite are linked by, and none of the toolchains they "
+            "are built with prefixes the names of C symbols;"
+        ) in said
+        assert (
+            "A toolchain that prefixes the names of C symbols, with an underscore say, therefore "
+            "has none placed."
+        ) in said
+
+    def test_6_places_nothing_where_the_symbol_table_holds_no_symbol_of_the_name(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What a toolchain that prefixes C symbols meets: the debug information gives the
+        variable's name as written in C, and the symbol table holds it with a ``_`` before it.
+        The image here is a fixture whose string table has the ``_`` where the string before the
+        name ended, and whose symbol starts a byte earlier, so that it is called ``_Aligned_Var``.
+        What the string before it becomes is no name the test reads."""
+        from elftools.elf.elffile import ELFFile
+
+        image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
+        data = bytearray(image.read_bytes())
+        with image.open("rb") as stream:
+            elf = ELFFile(stream)
+            symbols = elf.get_section_by_name(".symtab")
+            assert symbols is not None
+            strings = elf.get_section(symbols["sh_link"])
+            (symbol,) = symbols.get_symbol_by_name("Aligned_Var")
+            index = next(
+                at for at, each in enumerate(symbols.iter_symbols()) if each.name == "Aligned_Var"
+            )
+            entry = symbols["sh_offset"] + index * symbols["sh_entsize"]
+            at = strings["sh_offset"] + symbol["st_name"]
+        assert bytes(data[at - 1 : at + 11]) == b"\x00Aligned_Var"
+        assert struct.unpack_from("<I", data, entry)[0] == symbol["st_name"]
+        data[at - 1] = ord("_")
+        struct.pack_into("<I", data, entry, symbol["st_name"] - 1)
+        prefixed = tmp_path / "prefixed.elf"
+        prefixed.write_bytes(bytes(data))
+        interface = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": "Aligned_Var",
+                    "kind": "measurement",
+                    "datatype": "uint32",
+                    "volatile": False,
+                    "conversion": {"kind": "identity"},
+                },
+            }
+        ]
+        self._write(tmp_path, "c.ddd.json", {"component": {"name": "C", "interface": interface}})
+        project = self._write(
+            tmp_path, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+        missing: dict[str, bool] = {}
+        for label, path in (("whole", image), ("prefixed", prefixed)):
+            arguments = ["generate", "a2l", str(project), "-o", str(tmp_path / label)]
+            assert main([*arguments, "--image", str(path), "--format", "json"]) == 0
+            checks = {
+                finding["check"] for finding in json.loads(capsys.readouterr().out)["diagnostics"]
+            }
+            missing[label] = "address-missing" in checks
+        assert missing == {"whole": False, "prefixed": True}
+
+    def test_7_says_what_a_finding_and_a_note_carry_in_json(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        directory = tmp_path
+        project = self._addressed(directory)
+        self._write(directory, "map.json", {"Other": 1})
+        arguments = ["generate", "a2l", str(project), "-o", str(directory / "out")]
+        assert main([*arguments, "--address-map", str(directory / "map.json")]) == 0
+        assert "<project>: info[byte-order-defaulted]" in capsys.readouterr().err
+        assert (
+            main([*arguments, "--address-map", str(directory / "map.json"), "--format", "json"])
+            == 0
+        )
+        found = {
+            finding["check"]: finding
+            for finding in json.loads(capsys.readouterr().out)["diagnostics"]
+        }
+        missing = found["address-missing"]
+        assert set(missing) == {"check", "severity", "message", "location", "notes"}
+        assert set(missing["location"]) == {"path", "pointer", "line", "column"}
+        assert (missing["location"]["pointer"], missing["location"]["line"]) == (None, None)
+        assert missing["location"]["column"] is None
+        (note,) = missing["notes"]
+        assert set(note) == {"message", "location"}
+        assert note["location"] is None
+        assert found["byte-order-defaulted"]["location"] is None
+        said = self.SPEC_TEXT
+        assert (
+            "`message`, a `location` and `notes`, and a `summary` counting by severity. "
+            "A `location` is `null` for a finding that has none, which the text report places "
+            "at `<project>`; otherwise it is `path`, `pointer`, `line` and `column`, the last "
+            "three `null` where they are not known. A note is a `message` and a `location` of "
+            "that shape, `null` for a note that has none, and carries no `check` and no "
+            "`severity`."
+        ) in said
+        assert "and `notes` of the same shape" not in said
+
+    def test_name_collision_pairs_reach_the_types_header_of_the_example_templates_as_said(
+        self, tmp_path: Path
+    ) -> None:
+        """The two pairs with an external type, as the sentence on them says: such a project
+        passes ``ddd check``, and the example templates include a header once a member's type is
+        an external one naming it - the type that shares its name with the enum or the
+        enumerator, or another type naming the same header - and leave it out where no member's
+        type names it, the name then being the enum's or the enumerator's alone. gcc, which
+        refuses the types header where such an include is there, is run by hand and not here."""
+        types: list[dict[str, Any]] = [
+            {"type": "external", "name": name, "description": "hand written", "header": header}
+            for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"), ("Y_t", "x.h"), ("Y2_t", "x2.h"))
+        ]
+        enums = (
+            {"kind": "enum", "name": "X_t", "enumerators": [{"name": "q", "value": 0}]},
+            {"kind": "enum", "name": "E_t", "enumerators": [{"name": "X2_t", "value": 0}]},
+        )
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": f"V{at}",
+                            "id": f"abcdefghjkm{'ab'[at]}",
+                            "kind": "measurement",
+                            "description": "an enum",
+                            "datatype": "uint8",
+                            "conversion": conversion,
+                            "volatile": False,
+                        },
+                    }
+                    for at, conversion in enumerate(enums)
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        templates = example_template_directory()
+        assert templates is not None
+        # The types the members are of, and the headers the types header includes for them:
+        # none, those of the two types named like the enum and the enumerator, and those of two
+        # other types naming the same two headers.
+        cases: dict[str, tuple[tuple[str, ...], set[str]]] = {
+            "unused": ((), set()),
+            "used": (("X_t", "X2_t"), {"x.h", "x2.h"}),
+            "shared": (("Y_t", "Y2_t"), {"x.h", "x2.h"}),
+        }
+        for case, (typenames, included) in cases.items():
+            directory = tmp_path / case
+            directory.mkdir()
+            held = [
+                *types,
+                *(
+                    [
+                        {
+                            "type": "struct",
+                            "name": "U_t",
+                            "description": "a structure",
+                            "members": [
+                                {
+                                    "name": f"m{at}",
+                                    "member": "value",
+                                    "description": "a member",
+                                    "typename": name,
+                                }
+                                for at, name in enumerate(typenames)
+                            ],
+                        }
+                    ]
+                    if typenames
+                    else []
+                ),
+            ]
+            for name, text in {"t": {"types": held}, "c": component, "project": project}.items():
+                self._write(directory, f"{name}.ddd.json", text)
+            out = directory / "out"
+            assert main(["check", str(directory / "project.ddd.json")]) == EXIT_OK
+            arguments = ["generate", "c", str(directory / "project.ddd.json"), "-t", str(templates)]
+            assert main([*arguments, "-o", str(out)]) == 0
+            header = (out / "ddd_types.h").read_text(encoding="utf-8")
+            assert {name for name in ("x.h", "x2.h") if f'#include "{name}"' in header} == included
+        assert (
+            "A project holding one is let through by this check. The shipped types header then "
+            "fails to compile for it with a structure of that name, and with an external type of "
+            "that name wherever that type's header is included. The example templates include "
+            "every header named by an external type that some member is of, so the header is "
+            "included for a member of that type and equally for a member of any other external "
+            "type naming the same header."
+        ) in self.SPEC_TEXT
+
+    def test_no_link_of_spec_has_its_text_broken_over_a_line(self) -> None:
+        """A link whose text breaks over a line reads as two halves in a diff and in a search of
+        the file for the section it names: the break goes before the link, not inside it."""
+        links = re.findall(r"\[([^\[\]]+)\]\(([^)\s]+)\)", SPEC)
+        assert len(links) > 100
+        assert [text for text, _ in links if "\n" in text] == []
+
+
+class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
+    """5:M20: section 7 opens on a lead-in and a list, an item to each command with the command at
+    its head and its rules under it, so that a rule is named by the command it belongs to; what
+    follows the list holds for several commands at once."""
+
+    OPENING: ClassVar[list[str]] = (
+        SPEC.partition("\n## 7 Tool interface\n")[2]
+        .partition("\n### 7.1 ")[0]
+        .strip()
+        .split("\n\n")
+    )
+
+    # The first words of each sentence of the paragraph below the list, each sentence saying
+    # something of several commands at once.
+    BELOW_THE_LIST: ClassVar[tuple[str, ...]] = (
+        "Beside the command line, the package publishes a pre-commit hook",
+        "The root handed to a command is a project or a single component file",
+        "Given a project root, `--standalone` holds the same checks back project-wide",
+    )
+
+    @classmethod
+    def items(cls) -> list[tuple[str, str]]:
+        """The items of the list, flattened, each with what heads it: the command, ``tool``
+        and the tool's name for a tool of the toolbox, or the version flag. Each item is wrapped
+        under its own head, so that the list holds items and nothing else."""
+        found = []
+        for item in re.split(r"\n(?=- )", cls.OPENING[1]):
+            span = re.match(r"- `ddd ([^`]+)`[,:] ", item)
+            assert span is not None, item
+            assert all(line.startswith("  ") for line in item.splitlines()[1:]), item
+            words = span[1].split()
+            head = " ".join(words[:2]) if words[0] == "tool" else words[0]
+            found.append((head, flattened(item)))
+        return found
+
+    def test_the_item_of_artefacts_says_what_its_listing_lacks(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert (
+            "It does not say which files an artefact is written to: a plugin's file names follow "
+            "from the resolved dictionary, and a dry run of `ddd generate all` reports them."
+        ) in dict(self.items())["artefacts"]
+        assert main(["artefacts", "--format", "json"]) == EXIT_OK
+        listing = json.loads(capsys.readouterr().out)["artefacts"]
+        assert [set(entry) for entry in listing] == [{"name", "kind"}] * 2
+
+    def test_the_lead_in_opens_the_list(self) -> None:
+        assert flattened(self.OPENING[0]) == (
+            "DDD is a command line tool, so that it can be driven from make, batch and CI jobs. "
+            "It offers at least:"
+        )
+
+    def test_each_command_heads_an_item_of_its_own(self) -> None:
+        """An item to each command the parser offers, to each tool its toolbox offers and to the
+        version flag: a tool heads its item with its own name, so that a second tool needs an
+        item of its own and a tool renamed in the parser leaves its old item failing here."""
+        expected = [
+            *(command for command in commands() if command != "tool"),
+            *(f"tool {name}" for name in tool_commands()),
+            "--version",
+        ]
+        assert sorted(head for head, _ in self.items()) == sorted(expected)
+
+    def test_the_paragraph_below_the_list_holds_its_three_sentences_and_no_more(self) -> None:
+        """A rule that holds for one command is read in that command's item. The paragraph below
+        the list says what several commands share, and grows only by a decision to put a shared
+        rule there, made by naming its first words in ``BELOW_THE_LIST``."""
+        paragraph = flattened(self.OPENING[2])
+        sentences = [part + "." for part in paragraph.removesuffix(".").split(". ")]
+        beginnings = [
+            next((start for start in self.BELOW_THE_LIST if sentence.startswith(start)), sentence)
+            for sentence in sentences
+        ]
+        assert beginnings == list(self.BELOW_THE_LIST), (
+            "below the list stands only what several commands share: a rule of one command goes "
+            "in its item, and a shared rule joins this paragraph only on purpose, its first words "
+            "then added to BELOW_THE_LIST"
+        )
+
+    @pytest.mark.parametrize(
+        ("command", "rule"),
+        [
+            pytest.param(
+                "id",
+                "It edits the named description files textually - the new key goes right after",
+                id="id-writing",
+            ),
+            pytest.param(
+                "id",
+                "An argument naming no file but holding one of `*`, `?` and `[` is read as a "
+                "pattern",
+                id="id-pattern",
+            ),
+            pytest.param(
+                "generate",
+                "`--dictionary FILE`, a path relative to the working directory, which writes the "
+                "resolved dictionary",
+                id="generate-dictionary",
+            ),
+            pytest.param(
+                "generate",
+                "a path an artefact of the run is written to is refused, as is one the run read",
+                id="generate-dictionary-refused",
+            ),
+            pytest.param(
+                "dump",
+                "`dump` prints one and `dump -o` writes one whatever the analysis reported",
+                id="dump-o",
+            ),
+        ],
+    )
+    def test_a_rule_of_one_command_stands_in_that_commands_item(
+        self, command: str, rule: str
+    ) -> None:
+        """The rules the old opening sentence held for one command, each read in that command's
+        item and in no other, so that a rule taken from its item fails here, and not only where
+        another pin happens to read across it."""
+        assert [head for head, item in self.items() if rule in item] == [command]
+
+    @pytest.mark.parametrize(
+        ("command", "piece", "lacking"),
+        [
+            ("cmake-dir", "its build system integration lives", "ddd.cli.cmake_module_directory"),
+            (
+                "templates-dir",
+                "its example templates live",
+                "ddd.backends.example_template_directory",
+            ),
+        ],
+    )
+    def test_each_directory_command_refuses_a_piece_the_installation_lacks(
+        self,
+        command: str,
+        piece: str,
+        lacking: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The two commands had one item between them; each item says the rule of its own."""
+        assert (
+            f"- `ddd {command}`: reporting where {piece}; a piece not installed is a usage error."
+        ) in flattened(self.OPENING[1])
+        monkeypatch.setattr(lacking, lambda: None)
+        assert main([command]) == EXIT_USAGE
+        assert "not part of this installation" in capsys.readouterr().err
+
+    def test_ddd_id_says_how_it_writes_and_7_4_points_there_for_ddd_gui(self) -> None:
+        """How ``ddd id --assign`` writes is said in its item alone, which names no other writer;
+        7.4 says ``ddd gui`` writes the same way and points at section 7 for it, so a reader who
+        starts at either ends at the facts."""
+        (item,) = (
+            flattened(item)
+            for item in re.split(r"\n(?=- )", self.OPENING[1])
+            if item.startswith("- `ddd id ")
+        )
+        assert (
+            "It edits the named description files textually - the new key goes right after the "
+            "declaration's `name`, and is staged in a sibling file under a name of its own and "
+            "renamed onto the description, which keeps its mode and, for a symbolic link, is the "
+            "file the link names, so a run that dies leaves it as it was."
+        ) in item
+        assert "`ddd gui`" not in item
+        browser = flattened(SPEC.partition("\n### 7.4 Browser interface\n")[2])
+        assert "as `ddd id --assign` writes one ([section 7](#7-tool-interface))" in browser
+
+    def test_ddd_id_names_the_identity_a_declaration_already_carries(self) -> None:
+        """The sentence on a declaration ``ddd id --assign`` leaves as it is names what the
+        declaration carries, so that its reader does not reach back past the sentence on how the
+        files are written for the identity the item opens with."""
+        item = dict(self.items())["id"]
+        assert (
+            "A declaration already carrying an identity is left untouched, so running it again "
+            "changes nothing"
+        ) in item
+        assert "already carries one" not in item
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
@@ -17409,9 +20580,9 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
     def test_the_check_reference_says_it(self) -> None:
         said = flattened(CONSISTENCY_CHECKS)
         for claim in (
-            "of a component, a type or a unit declared twice, the declaration whose file's path "
-            "sorts first by code point stands, the earlier of two in one file, whichever is read "
-            "first, and the other is read and dropped, the finding naming what went;",
+            "of two declarations of one name, the one whose file's path sorts first by code point "
+            "stands, the earlier of two in one file, whichever is read first, and the other is "
+            "read and dropped, the finding naming what went.",
             "so the declaration whose file's path sorts later by code point is refused rather than "
             "allowed to win, whichever is read first.",
             "A declaration dropped as the duplicate of another, its ``duplicate-*`` relaxed to "
@@ -17661,9 +20832,6 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
 def _name_collision_reason_homes() -> dict[str, str]:
     """Each home of the reason ``name-collision`` gives for a type's name beside a variable's or
     a constant's, flattened, a comment's markers taken out."""
-    (readme_row,) = [
-        line for line in README.splitlines() if line.startswith("| error | `name-collision` |")
-    ]
     return {
         "the check": flattened(_Analysis._check_type_name_collisions.__doc__ or ""),
         "the constants' check": flattened(_Analysis._check_constant_collisions.__doc__ or ""),
@@ -17674,7 +20842,6 @@ def _name_collision_reason_homes() -> dict[str, str]:
             CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0]
         ),
         "the registry": CHECKS["name-collision"].description,
-        "the README": readme_row,
         "the types page": flattened(PAGES["docs/file_formats/types.rst"]),
     }
 
@@ -17770,11 +20937,6 @@ class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
                 "file name, a scalar type is named like a variable or a constant, or a generated",
             ),
             (
-                "the README",
-                "or the same header, a scalar type is named like a variable or a constant, a "
-                "component's header",
-            ),
-            (
                 "the types page",
                 "a type name and a variable name are the same. The shipped types header makes a "
                 "structure's name a typedef name, and an external type's header declares its own, "
@@ -17828,12 +20990,10 @@ class TestTheSmallSentencesOfPass7:
         assert "A curve another component only reads, which names the axis of the" in row
         assert "component that produces it, is no conflict, or it could have no reader" in row
 
-    def test_the_registry_and_the_readme_say_the_plugin_is_not_among_the_candidates(self) -> None:
+    def test_the_registry_says_the_plugin_is_not_among_the_candidates(self) -> None:
         said = "a compared dictionary records a plugin that is not among the candidate's, so that"
         assert CHECKS["missing-plugin"].description.startswith(said)
-        assert f"| warning | `missing-plugin` | {said} " in README
         assert "this run has not loaded" not in CHECKS["missing-plugin"].description
-        assert "this run has not loaded" not in README
 
     def test_the_spec_says_missing_plugin_of_a_plugin_not_among_the_candidates(self) -> None:
         spec = self.said(SPEC)
@@ -17887,8 +21047,9 @@ class TestADoubleStarNamesDirectoriesAlone:
 
     def test_spec_says_sources_are_sorted_by_code_point(self) -> None:
         assert (
-            "(`ddd sources`, one absolute POSIX path per line, sorted by code point of that "
-            "spelling as the matches of an `includes` entry are, which lets a build system"
+            "- `ddd sources`: listing the description files a project is built out of, one "
+            "absolute POSIX path per line, sorted by code point of that spelling as the matches "
+            "of an `includes` entry are, which lets a build system"
         ) in flattened(SPEC)
 
     def test_the_docstrings_say_what_the_loader_reads_and_sorts_by(self) -> None:
@@ -18008,9 +21169,6 @@ class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
             "input declaration."
         )
 
-    def test_the_readme_row_says_declared_as_input(self) -> None:
-        assert "| warning | `unused-output` | an output nobody declares as input |" in README
-
     def test_the_check_says_what_it_counts(self) -> None:
         assert flattened(_Analysis._check_unused.__doc__ or "").startswith(
             "An output no component declares as an input, which a reference to it is not: legal,"
@@ -18068,12 +21226,6 @@ class TestThePresentationIgnoredHomes:
             "an input declaration states an a2l format or display_identifier that its producer "
             "leaves unstated, which the a2l does not use"
         )
-
-    def test_the_readme_row(self) -> None:
-        assert (
-            "| info | `presentation-ignored` | an `input` declaration states an a2l `format` or "
-            "`display_identifier` that its producer leaves unstated, which the a2l does not use |"
-        ) in README
 
     def spec_entry(self) -> str:
         return self.plain(SPEC.split("- `presentation-ignored`:")[1].split("\n- `")[0])
@@ -18185,12 +21337,10 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
         ) in note
 
     def test_the_changelog_says_one_warning_fewer(self) -> None:
-        unreleased = flattened(CHANGELOG.split("## Unreleased")[1].split("\n## ")[0])
         assert (
             "and for that reason `storage-mismatch` no longer compares a structured object's two "
-            "answers either, where it said the producer's was used: one warning fewer, and "
-            "nothing to migrate."
-        ) in unreleased
+            "answers either, where it said the producer's was used: one warning fewer."
+        ) in flattened(CHANGELOG)
 
     def test_the_comparison_says_why(self) -> None:
         said = flattened(_Analysis._compare.__doc__ or "")
@@ -18247,3 +21397,8064 @@ class TestWhatDddIdSaysOfAMissingFile:
             "and ``ddd id`` when one of the files it was given did not exist, was not readable "
             "as json, or could not be written back,"
         ) in page
+
+
+class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
+    """4:I10, decision M6: one home per fact. What the README alone said is said on the page
+    that is its home as well, and held there, so that cutting the README to its short version
+    takes no fact with it."""
+
+    STATED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/comparing_deliveries.rst": (
+            # what the renames file serves, and what it spares the tool that reads it
+            "This is what a calibration dataset, a recorded measurement, a test script or a "
+            "requirement document keyed by the old spelling is migrated with, so that a "
+            "migration tool does not have to parse the findings.",
+        ),
+        "docs/consistency_checks.rst": (
+            # how a project that reuses names deliberately relaxes the comparison's error
+            "A project that reuses names deliberately can relax it with "
+            "``-W reused-name=warning``.",
+        ),
+        "docs/developer_documentation.rst": (
+            # how the gui service is reached from Windows, and why it is started with up
+            "With Docker's engine inside WSL, Windows reaches it through WSL's localhost "
+            "forwarding, which is on by default.",
+            "``gui`` is started with ``up`` rather than ``run --rm``, because ``run`` does not "
+            "publish the port.",
+            # that the image it builds is the cache's when nothing changed
+            "``docker compose up gui`` builds the image first, from the cache when nothing "
+            "changed, since the code it serves is the image's",
+        ),
+        "docs/editor_integration.rst": (
+            # what a hover draws of the initial values
+            "A map is drawn a row at a time against one shared scale, and an object whose values "
+            "are all the same is stated rather than drawn - a row of identical bars looks like a "
+            "reading of the data rather than the absence of one.",
+            # why a rename refuses before it writes, and what it leaves alone
+            "is refused with the reason before anything is written, since a rename writes into "
+            "several files at once, and an unusable name is otherwise noticed a build later. A "
+            "name already in use is refused because a rename that silently merges two objects",
+            "A ``description`` that mentions the old name still mentions it, because rewriting "
+            "prose by substring is how a rename tool starts corrupting files.",
+            # why a quick fix offers a removal, what is the exception to it, and how a key goes in
+            "a ``definition-mismatch`` offers every way of reconciling it, since two declarations "
+            "disagree just as much when one says nothing, and which way to settle it is yours: "
+            "take the producing component's value, spread this one to the others, or, when nobody "
+            "else states the key, remove it. ``limits`` are the exception to the last:",
+            "A declaration that never mentioned the key gets it inserted on a line of its own "
+            "where the declaration is written one member per line, and on the line already there "
+            "where it is written on one.",
+            # how a file is bound to its schema
+            "Binding a file to its schema ---------------------------- A key DDD does not know is "
+            "rejected (see :doc:`file_formats/index`), with one deliberate exception: a top level "
+            "``$schema`` key is allowed and ignored, because it is how an editor binds a file to "
+            "its schema.",
+            "The contract ``ddd schema`` publishes for each kind, written out, turns the editor "
+            "into the authoring aid:",
+            "ddd schema all -o schemas # writes one file per format, to commit",
+            "Then point each description at the schema of its own kind. The path is relative to "
+            "the file, and it has to be per file rather than an editor wide setting, because a "
+            "project, a component and a types file all end in ``*.ddd.json`` and only the "
+            "content says which is which:",
+            "With that binding in place the editor completes and validates the file while it is "
+            "typed, and shows on hover the documentation :doc:`the schema carries "
+            "<file_formats/index>`.",
+            "There are two ways to keep the schemas there, and the choice is about *when* they "
+            "have to exist:",
+            "* **Commit them.** An editor cannot bind to a file that is not there, so a colleague "
+            "who clones the project finds validation working before building anything. The cost "
+            "is that they describe whichever DDD wrote them, so ``ddd schema all -o schemas`` has "
+            "to be re-run after an upgrade.",
+            "* **Let the build write them**, with ``SCHEMA_DIRECTORY`` on ``ddd_generate`` (see "
+            ":doc:`build_integration`). They are rewritten every time the project is configured, "
+            "so they cannot describe a version that is no longer installed - but they only exist "
+            "after the first configure, so add that directory to ``.gitignore`` and expect a "
+            "fresh clone to have no validation until then.",
+            "Every file under ``examples/`` is bound this way, against the ``schemas/`` of this "
+            "repository, so cloning it is enough to see the effect.",
+        ),
+        "docs/getting_started.rst": (
+            # which systems an installation runs on
+            "It runs on Windows and Linux - both are exercised by the ci on every change.",
+            # where a checkout comes from
+            "To follow along, clone the repository or unpack the sdist: .. code-block:: bash "
+            "git clone https://github.com/Sauci/ddd && cd ddd",
+        ),
+    }
+    """Each home page, and what it says that the README alone said before."""
+
+    @pytest.mark.parametrize("page", sorted(STATED))
+    def test_the_home_page_says_it(self, page: str) -> None:
+        said = flattened(PAGES[page])
+        missing = [phrase for phrase in self.STATED[page] if phrase not in said]
+        assert not missing, f"{page} no longer says: {missing}"
+
+    def test_the_editor_page_binds_a_file_to_the_schema_the_command_writes(self) -> None:
+        """The example's path names the file ``ddd schema all`` writes for a component, in the
+        directory the command above it writes into, two levels up, as from a description two
+        directories below the root."""
+        from ddd.cli import SCHEMA_FILENAME
+
+        said = flattened(EDITOR_INTEGRATION)
+        name = SCHEMA_FILENAME.format(kind="component")
+        assert f'{{ "$schema": "../../schemas/{name}", "component": {{ ... }} }}' in said
+        assert (ROOT / "schemas" / name).is_file()
+
+
+GUI_SOURCE = ROOT / "gui" / "src"
+"""The page ``ddd gui`` serves, as it is written: every word a person meets on its screens is
+spelled somewhere under here."""
+
+WHATEVER = "\x01"
+"""What stands, in a text the page spells, for an expression inside it - ``${count}`` in a
+template, ``{name}`` between an element's tags - which may come to anything."""
+
+
+def gui_modules() -> list[Path]:
+    """The modules of the page that draw or say something: its tests, its stories, its type
+    declarations and the types generated from the server's models left out."""
+    return [
+        path
+        for path in sorted(GUI_SOURCE.rglob("*"))
+        if path.suffix in {".ts", ".tsx"}
+        and not path.name.endswith((".test.ts", ".test.tsx", ".stories.tsx", ".d.ts"))
+        and not {"generated", "stories"} & set(path.relative_to(GUI_SOURCE).parts[:-1])
+    ]
+
+
+def unescaped(text: str) -> str:
+    """A literal's text as the page has it, its escapes read."""
+    simple = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
+
+    def one(match: re.Match[str]) -> str:
+        code = match.group(1)
+        if code.startswith("u{"):
+            return chr(int(code[2:-1], 16))
+        if code[0] in "ux" and len(code) > 1:
+            return chr(int(code[1:], 16))
+        return simple.get(code, code)
+
+    return re.sub(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", one, text, flags=re.S)
+
+
+def past_quote(source: str, at: int) -> int:
+    """Where ``source`` goes on after the quoted string opening at ``at``."""
+    quote, at = source[at], at + 1
+    while at < len(source) and source[at] not in (quote, "\n"):
+        at += 2 if source[at] == "\\" else 1
+    return at + 1
+
+
+def past_braces(source: str, at: int) -> int:
+    """Where ``source`` goes on after the braces opening at ``at``, a string or a template in
+    them passed over whole."""
+    depth = 0
+    while at < len(source):
+        char = source[at]
+        if char in "\"'":
+            at = past_quote(source, at)
+            continue
+        if char == "`":
+            at = template_at(source, at)[1]
+            continue
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        at += 1
+        if depth == 0:
+            return at
+    raise AssertionError("braces run to the end of a module of the page")
+
+
+def template_at(source: str, at: int) -> tuple[str, int]:
+    """The text of the template literal opening at ``at``, each ``${...}`` in it WHATEVER, and
+    where ``source`` goes on after it."""
+    text: list[str] = []
+    at += 1
+    while at < len(source):
+        if source[at] == "\\":
+            text.append(source[at : at + 2])
+            at += 2
+        elif source[at] == "`":
+            return unescaped("".join(text)), at + 1
+        elif source.startswith("${", at):
+            text.append(WHATEVER)
+            at = past_braces(source, at + 1)
+        else:
+            text.append(source[at])
+            at += 1
+    raise AssertionError("a template literal runs to the end of a module of the page")
+
+
+def past_regex(source: str, at: int) -> int | None:
+    """Where ``source`` goes on after the regular expression literal opening at ``at``, or
+    ``None`` where none opens there: a line ends first, and the slash divides."""
+    at, in_class = at + 1, False
+    while at < len(source) and source[at] != "\n":
+        char = source[at]
+        if char == "\\":
+            at += 2
+            continue
+        if char == "/" and not in_class:
+            at += 1
+            while at < len(source) and source[at].isalpha():
+                at += 1
+            return at
+        in_class = (in_class or char == "[") and char != "]"
+        at += 1
+    return None
+
+
+def spelled(source: str) -> tuple[str, list[str]]:
+    """One module of the page as code - its comments and regular expressions taken out, and each
+    string or template literal standing as ``\\0N\\0`` - and the texts of those literals, N being
+    each one's index among them."""
+    code: list[str] = []
+    literals: list[str] = []
+    at = 0
+    while at < len(source):
+        char, pair = source[at], source[at : at + 2]
+        before = "".join(code[-12:]).rstrip()
+        if pair == "//":
+            end = source.find("\n", at)
+            at = len(source) if end == -1 else end
+        elif pair == "/*":
+            end = source.find("*/", at + 2)
+            at = len(source) if end == -1 else end + 2
+            code.append(" ")
+        elif (
+            char == "/"
+            and (not before or before[-1] in "(,=:[!&|?{;" or before.endswith("return"))
+            and (end := past_regex(source, at)) is not None
+        ):
+            at = end
+            code.append(" ")
+        elif char in "\"'`":
+            if char == "`":
+                text, at = template_at(source, at)
+            else:
+                end = past_quote(source, at)
+                text, at = unescaped(source[at + 1 : end - 1]), end
+            literals.append(text)
+            code.append(f"\0{len(literals) - 1}\0")
+        else:
+            code.append(char)
+            at += 1
+    return "".join(code), literals
+
+
+def element_texts(code: str) -> list[str]:
+    """The text between the tags of the elements of ``code``, one module of the page as
+    :func:`spelled` leaves it: each ``{...}`` in it WHATEVER, and the tags of an inline element
+    dropped, so that a sentence holding a word in ``<code>`` reads whole. What lies between a
+    ``>`` and a ``<`` of the code itself - a comparison, an arrow - is no text and is left out."""
+    code = re.sub(r"</?(?:code|kbd|strong|em|b|i)>", "", code)
+    found: list[str] = []
+    for start in (match.end() for match in re.finditer(">", code)):
+        text, at = [], start
+        while at < len(code) and code[at] not in "<>}":
+            if code[at] == "{":
+                end = past_braces(code, at)
+                # A comment between the tags leaves its braces holding nothing, and says nothing.
+                if code[at + 1 : end - 1].strip():
+                    text.append(WHATEVER)
+                at = end
+            else:
+                text.append(code[at])
+                at += 1
+        said = "".join(text)
+        if (
+            code[at : at + 1] == "<"
+            and re.search("[A-Za-z]", said.replace(WHATEVER, ""))
+            and not re.search(r"\0|;|=>|&&|\|\||===", said)
+        ):
+            found.append(said)
+    return found
+
+
+@functools.cache
+def page_texts() -> tuple[str, ...]:
+    """Every text the page can show a person, its white space collapsed: its string and template
+    literals, those a ``+`` joins, and the text of its elements, each expression in them
+    WHATEVER."""
+    texts: list[str] = []
+    for path in gui_modules():
+        code, literals = spelled(path.read_text(encoding="utf-8"))
+        joined = [
+            "".join(literals[int(index)] for index in re.findall(r"\0(\d+)\0", match.group()))
+            for match in re.finditer(r"\0\d+\0(?:\s*\+\s*\0\d+\0)+", code)
+        ]
+        texts += [*literals, *joined, *element_texts(code)]
+    return tuple(dict.fromkeys(" ".join(text.split()) for text in texts))
+
+
+def page_constant(module: str, name: str) -> int:
+    """The number ``const <name> = <number>;`` sets in ``gui/src/<module>``."""
+    source = (GUI_SOURCE / module).read_text(encoding="utf-8")
+    (value,) = re.findall(rf"\bconst {name}(?:: \w+)? = ([\d_]+);", source)
+    return int(value.replace("_", ""))
+
+
+def page_tabs() -> list[str]:
+    """The tabs of a project's screen, in the order the page draws them, by the names it draws
+    them under (``PROJECT_VIEWS`` and ``VIEW_NAMES``, ``gui/src/lib/announcing.ts``)."""
+    source = (GUI_SOURCE / "lib" / "announcing.ts").read_text(encoding="utf-8")
+    order = re.search(r"PROJECT_VIEWS[^=]*= \[(.*?)\];", source, re.S)
+    names = re.search(r"VIEW_NAMES[^=]*= \{(.*?)\};", source, re.S)
+    assert order is not None and names is not None
+    named = dict(re.findall(r'(\w+): "([^"]+)"', names.group(1)))
+    return [named[view] for view in re.findall(r'"(\w+)"', order.group(1))]
+
+
+def guide_labels() -> list[str]:
+    """Every label the guide to ``ddd gui`` names as the screen names it."""
+    return re.findall(r":guilabel:`([^`]+)`", flattened(GUI_GUIDE))
+
+
+class TestTheGuideToTheBrowserInterface:
+    """``docs/gui.rst`` says what a person meets on the screens of ``ddd gui``, in the words the
+    screens use, and the numbers it states are the ones the code sets: a label renamed, a cap
+    raised or a sentence reworded on the page leaves the guide naming what nobody can find."""
+
+    DRAWN_THROUGH_AN_EXPRESSION: ClassVar[dict[str, str]] = {
+        "Adopt 8 units": f"Adopt {WHATEVER} unit{WHATEVER}",
+        "Apply to 1 file": f"Apply to {WHATEVER} file{WHATEVER}",
+        "Back to Controller": f"Back to {WHATEVER}",
+        "Description in Controller": f"Description in {WHATEVER}",
+        "Remove from Controller": f"Remove from {WHATEVER}",
+        "Undo the vocabulary adopted": f"Undo {WHATEVER}",
+    }
+    """Each label the guide names that the page draws through an expression - a count, a
+    component's name, what a change is called - and the one text of the page it is drawn from,
+    each expression in it WHATEVER. Every other label is a text the page draws whole."""
+
+    def test_every_label_the_guide_names_is_one_the_page_draws(self) -> None:
+        labels = guide_labels()
+        assert labels, "the guide names no label, so this weighs nothing"
+        texts = set(page_texts())
+        undrawn = sorted(
+            {
+                label
+                for label in labels
+                if label not in texts and label not in self.DRAWN_THROUGH_AN_EXPRESSION
+            }
+        )
+        assert not undrawn, (
+            f"the guide names {undrawn} as the screen names them, and nothing under gui/src "
+            f"draws that text whole: name the label as the page now spells it"
+        )
+
+    @pytest.mark.parametrize("label", sorted(DRAWN_THROUGH_AN_EXPRESSION))
+    def test_a_label_drawn_through_an_expression_is_drawn_from_its_own_text(
+        self, label: str
+    ) -> None:
+        """Held to the one text it comes from, not to any text that starts with the same words:
+        the words around the expression are the page's, and only the expression is the
+        example's."""
+        assert label in guide_labels(), f"the guide no longer names {label!r}"
+        text = self.DRAWN_THROUGH_AN_EXPRESSION[label]
+        assert text in page_texts(), f"nothing under gui/src draws {text!r} any more"
+        pattern = ".*?".join(re.escape(piece) for piece in text.split(WHATEVER))
+        assert re.fullmatch(pattern, label), f"{label!r} is not drawn from {text!r}"
+
+    def test_the_guide_names_the_labels_no_page_named_before_it(self) -> None:
+        """What a person looks for on the Graph and the Units tab, which no document named."""
+        labels = set(guide_labels())
+        assert {"Tidy", "Search modules", "Add to the vocabulary"} <= labels
+        assert any(re.fullmatch(r"Adopt \d+ units", label) for label in labels)
+
+    PAGE_SAYS: ClassVar[tuple[str, ...]] = (
+        "``Analysing the project…``",
+        "``Opening a project runs the plugins its descriptions name.``",
+        "``Planning…``",
+        "``Renaming the variable and changing its scope are done in its file, in the editor.``",
+        "``A file changed on disk, so nothing was written.``",
+        "``Updating the findings…``",
+        "``ddd gui has stopped. Start it again and open the address it prints.``",
+        "open the address ``ddd gui`` printed in its terminal, or, if that address was opened "
+        "already, stop ``ddd gui`` (Ctrl+C), start it again and open the address it prints then.",
+        "``No project description was found here. Start ddd gui with the path of one.``",
+    )
+    """What the guide says the page says, in its words."""
+
+    @pytest.mark.parametrize("said", PAGE_SAYS)
+    def test_what_the_guide_quotes_of_the_page_is_what_the_page_says(self, said: str) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        words = said.replace("``", "").lower()
+        assert any(words in text.lower() for text in page_texts()), (
+            f"the guide quotes the page saying {said!r}, and nothing under gui/src says it"
+        )
+
+    CLOSED_BY_A_SAVE: ClassVar[dict[str, tuple[str, ...]]] = {
+        "``This finding is no longer reported.``": ("screens/FindingsPage.tsx",),
+        "``is no longer declared in the open project.``": (
+            "screens/GraphPage.tsx",
+            "screens/ComponentPage.tsx",
+            "screens/TypesPage.tsx",
+            "screens/SharedPage.tsx",
+        ),
+        "``is no longer stated or listed in the open project.``": ("screens/UnitsPage.tsx",),
+    }
+    """What the page says where a save took away what an open panel showed, and each screen under
+    ``gui/src`` that says it: the Findings tab of a finding, the Graph and a component's
+    page of a variable, the Types and Shared files tabs of a type and an entry, the Units tab of a
+    unit."""
+
+    @pytest.mark.parametrize("said", sorted(CLOSED_BY_A_SAVE))
+    def test_a_panel_a_save_closed_is_named_on_each_screen_the_guide_says(self, said: str) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        words = said.strip("`")
+        unsaid = [
+            screen
+            for screen in self.CLOSED_BY_A_SAVE[said]
+            if words not in flattened((GUI_SOURCE / screen).read_text(encoding="utf-8"))
+        ]
+        assert not unsaid, f"{unsaid} no longer say {words!r}"
+
+    @pytest.mark.parametrize(
+        ("said", "module"),
+        [
+            ("``ddd gui (preview) serving``", gui_server),
+            ("``ddd gui: listening on``", gui_server),
+            ("``the open project has not been analysed yet``", gui_session),
+        ],
+        ids=[
+            "the line it prints",
+            "the line it adds beyond the loopback",
+            "the refusal before the first analysis",
+        ],
+    )
+    def test_what_the_guide_quotes_of_the_server_is_what_it_says(
+        self, said: str, module: Any
+    ) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        assert said.strip("`") in inspect.getsource(module)
+
+    def test_the_fix_the_guide_quotes_is_the_title_the_server_gives_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The button a ``definition-mismatch`` finding carries, made as the Findings tab asks for
+        it, of a reader disagreeing with its producer over a unit."""
+        from conftest import built_of, component, declare
+        from ddd.finding_fixes import fixes_for
+
+        built, root = built_of(
+            tmp_path,
+            **{
+                "controller.ddd.json": component("Controller", declare("output", "V", unit="Hz")),
+                "user_interface.ddd.json": component("UI", declare("input", "V", unit="kHz")),
+            },
+        )
+        where = "component.interface[0].definition"
+        (fix,) = fixes_for(
+            "definition-mismatch", root / "user_interface.ddd.json", where, {}, built
+        )
+        assert f"``{fix.title}``" in flattened(GUI_GUIDE)
+
+    NUMBERS: ClassVar[dict[str, tuple[str, Any]]] = {
+        "the go-to's names": (
+            r"listing at most (\w+) of the names holding it",
+            lambda: gui_api.NAMES_ANSWERED,
+        ),
+        "the Name list's names": (
+            r"offers at most (\w+) of the project's variables at a time",
+            lambda: page_constant("lib/declarations.ts", "NAMES_SHOWN"),
+        ),
+        "the changes undone": (
+            r"The list keeps the last (\w+) changes",
+            lambda: gui_session.MAX_UNDO,
+        ),
+        "the start page's depth": (
+            r"at most (\w+) directories down",
+            lambda: gui_session.SEARCH_DEPTH,
+        ),
+        "the cells typed named": (
+            r"the first (\w+) of them and what each is set to",
+            lambda: page_constant("lib/typedCells.ts", "NAMED"),
+        ),
+    }
+    """Each cap the guide states, as it says it, and the constant that sets it."""
+
+    @pytest.mark.parametrize("number", sorted(NUMBERS))
+    def test_each_cap_the_guide_states_is_the_one_the_code_sets(self, number: str) -> None:
+        said, set_by = self.NUMBERS[number]
+        found = [spelled_number(word) for word in re.findall(said, flattened(GUI_GUIDE))]
+        assert found, f"the guide no longer says {said!r}, so this weighs nothing"
+        assert found == [set_by()] * len(found), (
+            f"the guide says {number} come to {found}, and the code sets {set_by()}"
+        )
+
+    def test_a_sentence_naming_files_counts_them_where_the_page_does(self) -> None:
+        said = re.findall(
+            r"past (\w+), (\w+) of them and a count of the rest", flattened(GUI_GUIDE)
+        )
+        assert said, "the guide no longer says how many files a sentence names"
+        named = page_constant("lib/plans.ts", "FILES_NAMED")
+        assert {(spelled_number(past), spelled_number(kept)) for past, kept in said} == {
+            (named + 1, named)
+        }
+
+    def test_the_guide_says_how_often_the_server_looks_at_the_files(self) -> None:
+        assert "looks at the files the project reads about every second" in flattened(GUI_GUIDE)
+        poll = inspect.signature(gui_session.Session).parameters["poll_interval"].default
+        assert poll == 1.0
+
+    def test_the_guide_names_the_tabs_in_the_order_the_page_draws_them(self) -> None:
+        said = re.search(r"its (\w+) tabs: (.*?)\.", flattened(GUI_GUIDE))
+        assert said is not None, "the guide no longer lists a project's tabs"
+        tabs = page_tabs()
+        assert re.findall(r":guilabel:`([^`]+)`", said.group(2)) == tabs
+        assert spelled_number(said.group(1)) == len(tabs)
+
+    def test_the_guide_names_the_kinds_a_new_declaration_takes(self) -> None:
+        said = re.search(r"one of (\w+) kinds, (.*?) - whose", flattened(GUI_GUIDE))
+        assert said is not None, "the guide no longer names the kinds a declaration takes"
+        assert tuple(re.findall(r"``(\w+)``", said.group(2))) == DECLARABLE_KINDS
+        assert spelled_number(said.group(1)) == len(DECLARABLE_KINDS)
+
+    def test_the_guide_refuses_a_bound_in_the_page_s_words(self) -> None:
+        """What the range fields send and refuse is ``fieldBound``'s, ``boundText``'s and
+        ``boundRead``'s (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the
+        digits typed, a float's given a point where they are whole, and a whole datatype's bound
+        refused past the power of two ``EXACT`` sets, and in the sentence the field says."""
+        said = flattened(GUI_GUIDE)
+        assert "and where it has a fraction the page cannot hold exactly" in said
+        assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())
+        values = (GUI_SOURCE / "lib" / "objectValues.ts").read_text(encoding="utf-8")
+        (power,) = re.findall(r"\bconst EXACT = 2n \*\* (\d+)n;", values)
+        assert re.findall(r"refused past 2\^(\d+) however it is spelled", said) == [power]
+        assert "a float's given a point where it was typed whole" in said
+        keys = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
+        assert "return { value: bound.value, json: read.json };" in keys
+        assert (
+            'return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;'
+        ) in keys
+
+    NOT_ASKED = (
+        "whether a type or an axis it names is declared, the number a constant a shape names comes "
+        "to, the leaves of an array of structures, the elements of a map over its axes,"
+    )
+    """What every page saying what the check of a value does not ask lists, in one order."""
+
+    @pytest.mark.parametrize(
+        "page", ["docs/gui.rst", "docs/developer_documentation.rst", "docs/editor_integration.rst"]
+    )
+    def test_every_page_lists_one_set_of_what_the_check_does_not_ask(self, page: str) -> None:
+        """The guide, the developer page and the editor page say what needs more of the project
+        than a declaration and its type, which nothing asks before a value is written, in the one
+        list, and the models' own account of it names the same."""
+        assert self.NOT_ASKED in flattened(PAGES[page])
+        assert "the number a constant a shape names comes to" in (definition_problem.__doc__ or "")
+
+    def test_the_build_tree_is_where_the_guide_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Under which directory nothing of a generated project is written: each case the guide
+        names, as ``ddd gui`` decides it."""
+        assert (
+            "The build tree is the nearest directory at or above the build record that holds a "
+            "``CMakeCache.txt``, and the record's own directory alone where no directory does, "
+            "where the source tree that cache was configured from lies at or under it, or where "
+            "the cache cannot be read or does not say which source tree it was configured from."
+        ) in flattened(GUI_GUIDE)
+        assert (
+            "An in-source build is the case where the source tree lies at or under it."
+        ) in flattened(GUI_GUIDE)
+        root = tmp_path.resolve()
+        build, source = root / "build", root / "src"
+        record = build / "ddd" / "fw"
+        record.mkdir(parents=True)
+        source.mkdir()
+        assert gui_session._build_tree(record) == record
+        cache = build / "CMakeCache.txt"
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == build
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={build.as_posix()}\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == record
+        cache.write_text("CMAKE_BUILD_TYPE:STRING=Debug\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == record
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n", encoding="utf-8")
+
+        def unreadable(path: Path, *args: Any, **kwargs: Any) -> str:
+            raise PermissionError(path)
+
+        monkeypatch.setattr(Path, "read_text", unreadable)
+        assert gui_session._build_tree(record) == record
+
+    def test_every_picture_a_page_shows_is_a_reference_with_words_for_it(self) -> None:
+        """A picture is a reference the screenshot run keeps, by a path from ``docs/``, with
+        alternative text: a story renamed renames its picture, and a page still showing the old
+        name fails the site's build."""
+        shown = 0
+        for name, text in PAGES.items():
+            for match in re.finditer(
+                r"\.\. (?:figure|image):: (\S+)\n((?:[ \t]+:\w+:.*\n)*)", text
+            ):
+                shown += 1
+                path = (ROOT / name).parent / match.group(1)
+                assert path.resolve().is_relative_to(ROOT / "gui" / "screenshots" / "references")
+                assert path.is_file(), f"{name} shows {match.group(1)}, which is not there"
+                assert ":alt:" in match.group(2), f"{name} shows {match.group(1)} with no words"
+        assert shown >= 10
+
+    def test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it(self) -> None:
+        """The options the guide lists under ``Its options:`` are those ``ddd gui`` takes, each
+        spelled by its first name and its metavar, and the defaults it states are the parser's:
+        an option added, renamed or given another default leaves the list saying otherwise."""
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        taken = {
+            action.option_strings[0]: action
+            for action in commands.choices["gui"]._actions
+            if action.option_strings and "--help" not in action.option_strings
+        }
+        listed = dict(re.findall(r"^\* ``(-[-\w]+)(?: ([^`]+))?``", GUI_GUIDE, re.M))
+        assert sorted(listed) == sorted(taken)
+        for option, value in listed.items():
+            if value.isupper():
+                assert taken[option].metavar == value, f"{option} is spelled {value}"
+        said = flattened(GUI_GUIDE)
+        assert "``--port N`` fixes the port, which the system otherwise picks." in said
+        assert taken["--port"].default == 0
+        assert "the default ``127.0.0.1``" in said
+        assert taken["--host"].default == "127.0.0.1"
+
+    def test_the_guide_names_the_build_directories_searched_without_b(self) -> None:
+        said = re.search(
+            r"Without it, (.*?) in the directory ``ddd gui`` was started in are searched",
+            flattened(GUI_GUIDE),
+        )
+        assert said is not None, "the guide no longer says which directories are searched"
+        assert tuple(re.findall(r"``([^`]+)``", said.group(1))) == BUILD_DIRECTORY_PATTERNS
+
+    OFFERED = (
+        "A new file refused there is offered a place instead, and nothing is written. The refusal "
+        "names the first description the build collects from outside the build tree, under the "
+        "directory ``ddd gui`` was started in, that has a ``CMakeLists.txt`` beside it - or, where "
+        "none has, the source tree - and the ``ddd_add_component`` line that registers the file, "
+        "to add to the ``CMakeLists.txt`` beside it."
+    )
+
+    def test_a_new_file_refused_under_a_build_tree_is_offered_a_place_and_not_written(
+        self, tmp_path: Path
+    ) -> None:
+        """What the refusal of a new file under a generated project's build tree offers
+        (``generated_refusal`` and ``_instead``, ``src/ddd/gui/session.py``): nothing written
+        under the tree, and a place beside the first description the build collects that is no
+        plugin, lies outside the tree, under a directory served, with a CMakeLists.txt beside it,
+        or else the source tree."""
+        assert self.OFFERED in flattened(GUI_GUIDE), "the guide no longer says what is offered"
+        source = tmp_path.resolve() / "source"
+        tree = source / "build"
+
+        def collected(path: Path, kind: str = "component", *, listed: bool = True) -> Any:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}", encoding="utf-8")
+            if listed:
+                (path.parent / "CMakeLists.txt").write_text("", encoding="utf-8")
+            return SimpleNamespace(kind=kind, path=path)
+
+        passed_over = [
+            collected(source / "plugins" / "check.py", "plugin"),
+            collected(tree / "_deps" / "pump.ddd.json"),
+            collected(tmp_path.resolve() / "elsewhere" / "fan.ddd.json"),
+            collected(source / "bare" / "valve.ddd.json", listed=False),
+        ]
+        motor = collected(source / "motor" / "motor.ddd.json")
+        project = tree / "demo.ddd.json"
+        new = tree / "units.ddd.json"
+
+        def refusal(*files: Any) -> str | None:
+            revision = SimpleNamespace(
+                generated=SimpleNamespace(tree=tree, unread=None, image=""),
+                project=project,
+                files=[SimpleNamespace(kind="project", path=project), *files],
+                served=(source, project.parent),
+            )
+            return gui_session.generated_refusal(revision, [project, new], created=[new])
+
+        written = f"nothing under {tree.as_posix()} is written from here; create units.ddd.json"
+        line = "add ddd_add_component(<target> JSON units.ddd.json) to the CMakeLists.txt"
+        assert f"{written} beside {motor.path.as_posix()} instead, and {line} there," in str(
+            refusal(*passed_over, motor)
+        )
+        assert f"{written} in the source tree instead, and {line} beside it," in str(
+            refusal(*passed_over)
+        )
+
+    CANNOT: ClassVar[tuple[str, ...]] = (
+        "* Declare a type or remove one, which is done in a types file or a component's "
+        "``types``, in an editor.",
+        "* Change a declaration's kind, which is done in its component's file, in an editor.",
+        "* Give a declared variable a conversion or dimensions none of its declarations states, or "
+        "a type a conversion it does not state: a panel offers only those stated, and any other "
+        "is written in an editor.",
+        "* Place a definition in another section or raster, which is done in its file, in an "
+        "editor.",
+        "* Edit a ``condition``, an ``a2l`` block or ``extensions``, which is done in the file "
+        "stating them, in an editor.",
+        "* Repair a file whose text does not parse, which the page names as not loaded: that is "
+        "done in an editor.",
+    )
+    """What the guide leaves to an editor beyond the changes its tour refuses."""
+
+    def test_what_the_guide_leaves_to_an_editor_is_what_no_route_takes(self) -> None:
+        """The type plan sets and renames, where every shared file's plan adds and removes as
+        well (``src/ddd/gui/queries.py``); a variable's panel settles ``PROPAGATED_KEYS`` and a
+        type's sets ``SETTABLE``, none of them a kind, a section, a raster, a ``condition``, an
+        ``a2l`` block or ``extensions``; and a conversion or dimensions are offered only as the
+        values in play (``EDITORS``)."""
+        cannot = flattened(GUI_GUIDE.split(".. _gui-guide-cannot:")[1])
+        unsaid = [entry for entry in self.CANNOT if entry not in cannot]
+        assert not unsaid, f"the guide no longer leaves {unsaid} to an editor"
+        assert set(gui_queries.actions_of(gui_queries.TypePlanQuery)) == {"set", "rename"}
+        settled = set(PROPAGATED_KEYS).union(*type_plans_module.SETTABLE.values())
+        assert not settled & {"kind", "section", "raster", "condition", "a2l", "extensions"}
+        editors = variable_keys_module.EDITORS
+        assert (editors["conversion"], editors["dimensions"]) == ("none", "none")
+
+    @pytest.mark.parametrize(
+        ("name", "key", "raw", "answer"),
+        [
+            pytest.param("Typed", "unit", '"km/h"', (409, "fixed-by-type"), id="fixed-by-type"),
+            pytest.param("Plain", "typename", '"Speed_t"', (409, "invalid"), id="second-storage"),
+            pytest.param("Plain", "size", "4", (409, "invalid"), id="not-of-the-kind"),
+            pytest.param("Mode", "datatype", '"float32"', (200, None), id="would-not-load"),
+        ],
+    )
+    def test_the_panel_takes_the_values_the_guide_says_it_does(
+        self, tmp_path: Path, name: str, key: str, raw: str, answer: tuple[int, str | None]
+    ) -> None:
+        """Asked as the variable's panel asks. The last is planned, and told that the file would
+        not load with it."""
+        from conftest import MODE_T, component, declare, project, scalar_type, types
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Speed_t", unit="rpm")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Typed", datatype=None, typename="Speed_t"),
+                    declare("local", "Plain"),
+                    declare("local", "Mode", conversion=MODE_T),
+                ),
+            },
+        )
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        query = {"name": [name], "key": [key], "raw": [raw]}
+        reply = gui_api.Api(session).handle("GET", "/api/settle", query, None)
+        assert (reply.status, reply.body.get("error")) == answer
+        if reply.status == 200:
+            [told] = reply.body["unloadable"]
+            assert "would not load with that datatype" in told
+        assert (
+            "the variable's own panel, one click from the finding, still takes a value the reader "
+            "chooses. It refuses one that a declaration cannot take, such as a value for a key its "
+            "named type fixes, a second name for its storage, or a value for a key its kind does "
+            "not have. One that would keep a file from loading it plans, saying so first "
+            "(:ref:`gui-guide-unasked`)."
+        ) in flattened(GUI_GUIDE)
+        assert (
+            "the variable's panel settles the key the other way, or to a value its reader chooses, "
+            "where ``settled_at`` has every declaration take it."
+        ) in flattened(PAGES[DEVELOPER])
+        assert (
+            "still settles a value the reader chooses, naming any file that would not load with "
+            "it, and refuses one that a declaration cannot take, such as a second name for "
+            "its storage."
+        ) in piece_of_the_changelog("* **A `definition-mismatch` finding now carries a button")
+
+    def test_every_section_of_the_closing_part_is_pointed_to_from_the_guide_above_it(self) -> None:
+        """The closing part's opening sentence says the sections above point to it: each of its
+        subsections' labels is the target of a ``:ref:`` in the guide before the closing part."""
+        tour, closing = GUI_GUIDE.split(".. _gui-guide-details:")
+        labels = re.findall(r"^\.\. _(gui-guide-[\w-]+):$", closing, re.M)
+        assert len(labels) >= 19, (
+            "the closing part has lost its subsections, so this weighs nothing"
+        )
+        pointed = set(re.findall(r":ref:`(?:[^`<]*<)?(gui-guide-[\w-]+)>?`", tour))
+        assert not [label for label in labels if label not in pointed], (
+            f"no sentence of the tour points to {sorted(set(labels) - pointed)}"
+        )
+
+    def test_the_compare_tab_closes_a_finding_s_panel_without_a_word(self) -> None:
+        """What the guide says beside ``CLOSED_BY_A_SAVE``: the Findings tab says a finding is no
+        longer reported, and the Compare tab, whose reply is answered wholesale, closes the panel
+        without a banner (``ComparePage.tsx``)."""
+        assert "the Compare tab closes a finding's panel without a word" in flattened(GUI_GUIDE)
+        source = (GUI_SOURCE / "screens" / "ComparePage.tsx").read_text(encoding="utf-8")
+        assert "This finding is no longer reported." not in source
+        assert (
+            "!compareRows(reply).some((row) => row.key === selected) ) { setSelected(undefined); }"
+        ) in flattened(source)
+
+    def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
+        """React Flow's own controls, its zoom alone, at their default place, the lower left
+        (``gui/src/screens/GraphPage.tsx``)."""
+        said = flattened(GUI_GUIDE)
+        assert "the plus and minus buttons at the graph's lower left zoom it in and out" in said
+        source = (GUI_SOURCE / "screens" / "GraphPage.tsx").read_text(encoding="utf-8")
+        assert "<Controls showInteractive={false} showFitView={false} />" in source
+
+    def test_the_undo_the_guide_names_is_the_one_an_adoption_leaves(self) -> None:
+        """The undo button is drawn as ``Undo`` and what the change it undoes is called, which the
+        page names for each kind of change: the guide's is an adoption's, held here to the name
+        the page gives it (``unitLabel``, ``gui/src/lib/undo.ts``)."""
+        assert ":guilabel:`Undo the vocabulary adopted`" in flattened(GUI_GUIDE)
+        assert "the vocabulary adopted" in page_texts()
+
+
+def code_blocks(page: str, language: str) -> list[list[str]]:
+    """Every block of ``language`` a page shows, as its lines, dedented."""
+    pattern = rf"\.\. code-block:: {language}\n\n((?:   .*\n|\n)+)"
+    return [
+        [line[3:] for line in found.group(1).splitlines() if line.strip()]
+        for found in re.finditer(pattern, PAGES[page])
+    ]
+
+
+class TestTheAdoptionPage:
+    """4:I2, decision 1.4: ``docs/adopting.rst`` is the how-to for a project that already has
+    code. What it names is the code's - the checks at the severities it states, the commands and
+    their options, the group of the objects nobody produces, the cmake keywords - and what it
+    shows of a run is what DDD prints over the project it shows. The template line it gives
+    leaves that group out, and it states what DDD cannot state without promising anything. The
+    concept page's sentence on an input nobody produces says what the page says, and the toolbox
+    and the checks page point at it."""
+
+    PAGE = flattened(PAGES.get(ADOPTING, ""))
+    """The page, flattened; empty where it is missing, which every test here then reports."""
+
+    PROJECT: ClassVar[dict[str, Any]] = {
+        "project": {"name": "Vehicle", "includes": ["components/*.ddd.json"]}
+    }
+    """The project file the page names, including what it says it includes."""
+
+    STATED: ClassVar[list[tuple[str, str]]] = [
+        ("file-extension", "error"),
+        ("file-kind", "error"),
+        ("unknown-unit", "error"),
+        ("unused-output", "warning"),
+        ("missing-producer", "error"),
+        ("elf-mismatch", "warning"),
+        ("definition-mismatch", "error"),
+        ("address-missing", "warning"),
+        ("added-object", "info"),
+        ("changed-owner", "warning"),
+        ("multiple-producers", "error"),
+        ("condition-mismatch", "warning"),
+        ("duplicate-component", "error"),
+        ("local-conflict", "error"),
+        ("type-kind", "error"),
+        ("schema", "error"),
+        ("schema", "error"),
+        ("reference-kind", "error"),
+        ("schema", "error"),
+    ]
+    """Each check the page names with a severity, ``check``, a/an ``severity``, in the page's
+    order: a list and not a mapping, so that a check stated at two severities is two entries
+    rather than the last of them."""
+
+    OPTIONS: ClassVar[dict[tuple[str, ...], set[str]]] = {
+        ("check",): {"--standalone", "--baseline", "--strict", "-W"},
+        ("generate", "c"): {"-o", "-t", "-W"},
+        ("generate", "a2l"): {"--image"},
+        ("dump",): {"-o", "-W"},
+        ("compare",): {"--renames"},
+        ("id",): {"--assign"},
+        ("tool", "from-elf"): {"--scope"},
+        ("templates-dir",): set(),
+    }
+    """Each command the page runs or names, with the options it gives it."""
+
+    LINKER_OPTIONS: ClassVar[set[str]] = {"--gc-sections", "--warn-common"}
+    """What the page names of the link's own options, which no command of DDD takes."""
+
+    DEFINITION = "DDD_RETAIN volatile uint16_t VehicleSpeed;"
+    DECLARATION = "extern volatile uint16_t VehicleSpeed;  /* produced by <unresolved> */"
+    """What the page quotes of the definition file and of ``Dashboard.h``, relaxed."""
+
+    STRUCTURED = "DDD_RETAIN const Filter_t SpeedFilter;"
+    """What the page quotes of the definition of a structured parameter."""
+
+    FILTER: ClassVar[dict[str, Any]] = {
+        "types": [
+            {
+                "type": "struct",
+                "name": "Filter_t",
+                "members": [
+                    {
+                        "name": "gain",
+                        "member": "value",
+                        "datatype": "uint16",
+                        "conversion": {"kind": "identity"},
+                    },
+                    {
+                        "name": "length",
+                        "member": "value",
+                        "datatype": "uint8",
+                        "conversion": {"kind": "identity"},
+                    },
+                ],
+            }
+        ]
+    }
+    """The structure of the page's structured parameter."""
+
+    WHEEL: ClassVar[dict[str, Any]] = {
+        "types": [
+            {
+                "type": "struct",
+                "name": "Wheel_t",
+                "members": [
+                    {
+                        "name": "speed",
+                        "member": "value",
+                        "datatype": "uint16",
+                        "conversion": {"kind": "identity"},
+                    }
+                ],
+            }
+        ]
+    }
+    """The structure of the measurement the page's axis cannot be indexed by a member of."""
+
+    WHEEL_INSTANCE: ClassVar[dict[str, Any]] = {
+        "kind": "measurement",
+        "name": "Wheel",
+        "typename": "Wheel_t",
+        "volatile": True,
+    }
+    WHEEL_SPEEDS: ClassVar[dict[str, Any]] = {
+        **INLET_TEMPERATURE,
+        "name": "WheelSpeeds",
+        "dimensions": [4],
+    }
+    SPEED_AXIS: ClassVar[dict[str, Any]] = {
+        "kind": "axis",
+        "name": "SpeedAxis",
+        "datatype": "uint16",
+        "conversion": {"kind": "identity"},
+        "size": 4,
+        "volatile": False,
+    }
+    GAIN_CURVE: ClassVar[dict[str, Any]] = {
+        "kind": "curve",
+        "name": "GainCurve",
+        "datatype": "uint16",
+        "conversion": {"kind": "identity"},
+        "axis": "SpeedAxis",
+        "volatile": False,
+    }
+    """A structured and an array measurement, an axis with no ``input`` yet, and a curve over
+    that axis: what the page's limits on axes and curves are run with."""
+
+    PROMISES = re.compile(
+        r"\b(?:not yet|planned|roadmap|upcoming"
+        r"|(?:future|later|next|coming) (?:releases?|versions?)"
+        r"|will (?:be|support|state|allow))\b",
+        flags=re.I,
+    )
+    """The phrases of a promise, narrower than the words they are made of: "every later
+    delivery" or "at release time" promise nothing."""
+
+    @staticmethod
+    def dashboard() -> dict[str, Any]:
+        """The dashboard's description, as the page shows it."""
+        (shown,) = json_blocks(ADOPTING)
+        return dict(shown)
+
+    @classmethod
+    def writer(cls, **changes: Any) -> tuple[str, dict[str, Any]]:
+        """``SpeedSensor``, the code writing ``VehicleSpeed`` once it is described: the
+        dashboard's definition as an output, with ``changes`` made to it."""
+        definition = {**cls.dashboard()["component"]["interface"][0]["definition"], **changes}
+        return "components/speed_sensor.ddd.json", interface("SpeedSensor", ("output", definition))
+
+    @classmethod
+    def project(cls, directory: Path, *others: tuple[str, Any]) -> Path:
+        """The page's project in ``directory``, with any other file given, and a copy of the
+        example templates beside it as ``templates``, the name the page's runs give them."""
+        from conftest import write_tree
+
+        files = {
+            "project.ddd.json": cls.PROJECT,
+            "components/dashboard.ddd.json": cls.dashboard(),
+            **dict(others),
+        }
+        write_tree(directory, files)
+        examples = example_template_directory()
+        assert examples is not None
+        shutil.copytree(examples, directory / "templates")
+        return directory
+
+    @staticmethod
+    def run(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+        status = main(arguments)
+        printed = capsys.readouterr()
+        return status, (printed.out + printed.err).splitlines()
+
+    @staticmethod
+    def parser_of(*command: str) -> argparse.ArgumentParser:
+        """The parser of one command, ``("tool", "from-elf")`` say."""
+        parser: argparse.ArgumentParser = _build_parser()
+        for word in command:
+            action = next(
+                action
+                for action in parser._actions
+                if isinstance(action, argparse._SubParsersAction)
+            )
+            parser = action.choices[word]
+        return parser
+
+    @staticmethod
+    def every_option() -> set[str]:
+        """The option strings of every command and tool, however deep."""
+        found: set[str] = set()
+        parsers = [_build_parser()]
+        while parsers:
+            parser = parsers.pop()
+            for action in parser._actions:
+                found.update(action.option_strings)
+                if isinstance(action, argparse._SubParsersAction):
+                    parsers.extend(action.choices.values())
+        return found
+
+    @classmethod
+    def options_of(cls, *command: str) -> set[str]:
+        """The option strings of one command."""
+        return {
+            option
+            for action in cls.parser_of(*command)._actions
+            for option in action.option_strings
+        }
+
+    def test_it_follows_the_tutorial_among_the_pages_on_using_ddd(self) -> None:
+        using = PAGES["docs/index.rst"].split(":caption: Using DDD", 1)[1].split(".. toctree::")[0]
+        entries = [line.strip() for line in using.splitlines() if line.startswith("   ")]
+        assert entries[:2] == ["getting_started", "adopting"], entries
+
+    def test_each_check_it_names_is_the_registry_s_at_the_severity_it_states(self) -> None:
+        named = set(re.findall(r"``([a-z0-9]+(?:-[a-z0-9]+)+)``", self.PAGE))
+        assert named - set(CHECKS) == {"elf-type-unsupported"}, named - set(CHECKS)
+        assert "elf-type-unsupported" in FINDINGS
+        stated = re.findall(r"``([a-z0-9-]+)``, an? (error|warning|info)\b", self.PAGE)
+        assert stated == self.STATED
+        assert [(name, CHECKS[name].default_severity.value) for name, _ in stated] == stated
+        relaxed = re.findall(r"-W ([a-z0-9-]+)=(\w+)", self.PAGE)
+        assert relaxed, "the page relaxes no check, so this weighs nothing"
+        for name, severity in relaxed:
+            assert CHECKS[name].overridable, name
+            assert severity in {level.value for level in Severity}, severity
+
+    def test_each_command_it_names_takes_the_options_it_gives_it(self) -> None:
+        for command, options in self.OPTIONS.items():
+            assert f"ddd {' '.join(command)}" in self.PAGE, command
+            assert options <= self.options_of(*command), (command, options)
+        given = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", self.PAGE))
+        assert self.LINKER_OPTIONS.issubset(given)
+        assert not self.LINKER_OPTIONS & self.every_option()
+        assert given - self.LINKER_OPTIONS == (
+            set().union(*self.OPTIONS.values()) - {"-o", "-t", "-W"}
+        ), given
+        scope = next(
+            action
+            for action in self.parser_of("tool", "from-elf")._actions
+            if "--scope" in action.option_strings
+        )
+        assert "input" in (scope.choices or ())
+        assert "``--scope input`` prints the declarations as a reader states them" in self.PAGE
+        from test_transcripts import transcripts
+
+        given_lines = [
+            *code_blocks(ADOPTING, "bash")[0],
+            *(t.command.split(" #", 1)[0] for t in transcripts(ROOT / ADOPTING)),
+        ]
+        ddd_lines = [line for line in given_lines if line.startswith("ddd ")]
+        assert len(ddd_lines) == 4, ddd_lines
+        for line in ddd_lines:
+            _build_parser().parse_args(shlex.split(line)[1:])
+
+    def test_the_runs_it_shows_are_what_ddd_prints_over_its_project(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Each ``$ ddd`` run of the page carries a comment, as a run over a project the
+        examples do not ship does, so the transcript harness shows it rather than runs it; it is
+        run here, over the page's own project, in the page's order."""
+        from test_transcripts import transcripts
+
+        shown = [t for t in transcripts(ROOT / ADOPTING) if t.command.startswith("ddd ")]
+        assert len(shown) == 2, [t.command for t in shown]
+        assert all(t.illustrative for t in shown)
+        assert "``project.ddd.json`` includes with the pattern ``components/*.ddd.json``" in (
+            self.PAGE
+        )
+        monkeypatch.chdir(self.project(tmp_path))
+        statuses = []
+        for transcript in shown:
+            command = shlex.split(transcript.command.split(" #", 1)[0])
+            status, printed = self.run(command[1:], capsys)
+            assert printed == transcript.shown, transcript.where
+            statuses.append(status)
+        assert statuses == [EXIT_FINDINGS, EXIT_OK]
+
+    def test_generate_stops_where_check_does_and_writes_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(self.project(tmp_path))
+        _, checked = self.run(["check", "project.ddd.json"], capsys)
+        status, printed = self.run(
+            ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"], capsys
+        )
+        assert (status, printed) == (EXIT_FINDINGS, checked)
+        assert not (tmp_path / "gen").exists()
+        assert "``ddd generate`` stops on the same error and writes nothing." in self.PAGE
+
+    def test_what_it_quotes_of_the_generated_files_is_what_the_example_templates_write(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Relaxed, the object is defined in the last group of the definition file, after the
+        group of a component producing something else, and declared in the reader's header."""
+        wheels = {**INLET_TEMPERATURE, "name": "WheelSpeedFront"}
+        sensor = ("components/speed_sensor.ddd.json", interface("SpeedSensor", ("output", wheels)))
+        monkeypatch.chdir(self.project(tmp_path, sensor))
+        arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+        status, _ = self.run([*arguments, "-W", "missing-producer=info"], capsys)
+        assert status == EXIT_OK
+        definitions = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8")
+        groups = re.findall(r"^/\* -+\n \* (\S+)", definitions, re.M)
+        assert groups == ["SpeedSensor", UNRESOLVED_GROUP], groups
+        assert self.DEFINITION in definitions.split(f" * {UNRESOLVED_GROUP} - ")[1].splitlines()
+        header = (tmp_path / "gen" / "Dashboard.h").read_text(encoding="utf-8")
+        assert self.DECLARATION in header.splitlines()
+        for quoted in (self.DEFINITION, self.DECLARATION, UNRESOLVED_GROUP):
+            assert f"``{quoted}``" in PAGES[ADOPTING], quoted
+        assert "into a final group called ``<unresolved>``" in self.PAGE
+        directory = example_template_directory()
+        assert directory is not None
+        assert self.run(["templates-dir"], capsys) == (EXIT_OK, [directory.as_posix()])
+        assert (
+            "The run takes them from ``templates``, a copy of the directory ``ddd templates-dir`` "
+            "prints:"
+        ) in self.PAGE
+
+    def test_the_template_line_it_shows_leaves_the_group_out(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        ((line,),) = code_blocks(ADOPTING, "jinja")
+        assert line == f'{{% for group in model.groups if group.name != "{UNRESOLVED_GROUP}" %}}'
+        monkeypatch.chdir(self.project(tmp_path))
+        template = tmp_path / "templates" / "ddd_globals.c.jinja2"
+        loop = "{% for group in model.groups %}"
+        assert template.read_text(encoding="utf-8").count(loop) == 1, "the loop the page edits"
+        template.write_text(template.read_text(encoding="utf-8").replace(loop, line), "utf-8")
+        arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+        status, _ = self.run([*arguments, "-W", "missing-producer=info"], capsys)
+        assert status == EXIT_OK
+        assert "VehicleSpeed" not in (tmp_path / "gen" / "ddd_globals.c").read_text("utf-8")
+        header = (tmp_path / "gen" / "Dashboard.h").read_text(encoding="utf-8")
+        assert self.DECLARATION in header.splitlines()
+
+    def test_the_relaxation_it_gives_names_the_object_and_fails_nothing_even_strict(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(self.project(tmp_path))
+        status, printed = self.run(
+            ["check", "project.ddd.json", "--strict", "-W", "missing-producer=info"], capsys
+        )
+        assert status == EXIT_OK
+        assert any("info[missing-producer]: 'VehicleSpeed'" in line for line in printed)
+        status, printed = self.run(
+            ["check", "project.ddd.json", "-W", "missing-producer=ignore"], capsys
+        )
+        assert status == EXIT_OK
+        assert not any("VehicleSpeed" in line for line in printed), printed
+        assert (
+            "The relaxation is ``-W missing-producer=info`` rather than ``ignore``: an info names "
+            "every such object in every run and fails nothing, ``--strict`` included, since that "
+            "turns warnings alone into errors, while ``ignore`` names none."
+        ) in self.PAGE
+
+    def test_a_misnamed_file_stops_the_run_and_one_the_includes_leave_out_says_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Named in the includes beside the page's pattern, one misnamed file stops ``ddd check``,
+        ``ddd dump`` and ``ddd generate`` with its own finding alone, the other file's coming
+        out once the check is relaxed; under the page's own pattern alone the misnamed writer is
+        not read at all, and only its reader's ``missing-producer`` says anything."""
+        from conftest import write_tree
+
+        pressure = {**INLET_TEMPERATURE, "name": "BrakePressure"}
+        light = {**INLET_TEMPERATURE, "name": "BrakeLight"}
+        brakes = interface("Brakes", ("input", pressure), ("output", light))
+        wide = write_tree(
+            tmp_path / "wide",
+            {
+                "project.ddd.json": {
+                    "project": {
+                        "name": "Vehicle",
+                        "includes": ["components/*.ddd.json", "components/dashboard.json"],
+                    }
+                },
+                "components/dashboard.json": self.dashboard(),
+                "components/brakes.ddd.json": brakes,
+            },
+        )
+        monkeypatch.chdir(wide)
+        misnamed = [
+            "components/dashboard.json: error[file-extension]: 'dashboard.json' is a DDD "
+            "description file and has to be named '*.ddd.json'",
+            "1 error",
+        ]
+        templates = str(example_template_directory())
+        for command in (
+            ["check", "project.ddd.json"],
+            ["dump", "project.ddd.json", "-o", "dictionary.json"],
+            ["generate", "c", "project.ddd.json", "-o", "gen", "-t", templates],
+        ):
+            assert self.run(command, capsys) == (EXIT_FINDINGS, misnamed), command
+        _, printed = self.run(["check", "project.ddd.json", "-W", "file-extension=warning"], capsys)
+        said = "\n".join(printed)
+        for finding in (
+            "error[missing-producer]: 'BrakePressure'",
+            "warning[unused-output]: 'BrakeLight'",
+            "error[missing-producer]: 'VehicleSpeed'",
+            "warning[file-extension]: 'dashboard.json'",
+        ):
+            assert finding in said, (finding, printed)
+        name, writer = self.writer()
+        left_out = name.removesuffix(".ddd.json") + ".json"
+        narrow = write_tree(
+            tmp_path / "narrow",
+            {
+                "project.ddd.json": self.PROJECT,
+                "components/dashboard.ddd.json": self.dashboard(),
+                left_out: writer,
+            },
+        )
+        monkeypatch.chdir(narrow)
+        status, printed = self.run(["check", "project.ddd.json"], capsys)
+        assert status == EXIT_FINDINGS
+        assert not [line for line in printed if "file-extension" in line], printed
+        assert any("error[missing-producer]: 'VehicleSpeed'" in line for line in printed)
+        relaxed = ["check", "project.ddd.json", "-W", "file-extension=warning"]
+        assert self.run(relaxed, capsys) == (status, printed)
+        assert f"``{left_out}``" in PAGES[ADOPTING]
+        for claim in (
+            "Each description is named ``*.ddd.json``. A file of another name that the project "
+            "includes is ``file-extension``, an error, and ``ddd check``, ``ddd dump`` and "
+            "``ddd generate`` stop on an error met while the files are read, before they analyse "
+            "the project: one misnamed file hides every other file's ``missing-producer``, "
+            "``unused-output`` and the like.",
+            "A file the includes do not take is not read, and nothing says so. This page's "
+            "pattern, ``components/*.ddd.json``, leaves out a writer described in "
+            "``components/speed_sensor.json``, and the dashboard reading what it writes is "
+            "``missing-producer``.",
+            "Until every file is renamed, the includes name, beside the pattern, each one that "
+            "keeps its old name, ``components/speed_sensor.json`` here, and "
+            "``-W file-extension=warning`` lets the run go on to check them.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_pattern_taking_either_name_takes_every_json_file_of_the_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Beside the page's files, a json file holding no description is ``file-kind`` under
+        ``components/*.json``, whatever ``-W`` the run is given, and the check's severity cannot
+        be changed; the includes naming the file that keeps its old name beside the page's
+        pattern leave that file unread, stop on the misnamed one alone, and relaxed, check the
+        project."""
+        from conftest import write_tree
+
+        name, writer = self.writer()
+        left_out = name.removesuffix(".ddd.json") + ".json"
+        files = {
+            "components/dashboard.ddd.json": self.dashboard(),
+            left_out: writer,
+            "components/notes.json": {"notes": "wiring of the speed sensor"},
+        }
+        either = {"project": {"name": "Vehicle", "includes": ["components/*.json"]}}
+        monkeypatch.chdir(write_tree(tmp_path / "either", {"project.ddd.json": either, **files}))
+        relaxed = ["-W", "file-extension=warning", "-W", "missing-producer=info"]
+        status, printed = self.run(["check", "project.ddd.json", *relaxed], capsys)
+        assert status == EXIT_FINDINGS
+        assert [line for line in printed if ": error[" in line] == [
+            "components/notes.json: error[file-kind]: missing top level key, one of 'project', "
+            "'component', 'types', 'units', 'sections', 'constants', 'rasters' (found: notes)"
+        ], printed
+        assert CHECKS["file-kind"].default_severity is Severity.ERROR
+        assert not CHECKS["file-kind"].overridable
+        assert self.run(["check", "project.ddd.json", "-W", "file-kind=warning"], capsys) == (
+            EXIT_USAGE,
+            ["ddd: the severity of check 'file-kind' cannot be changed"],
+        )
+        listed = {"project": {"name": "Vehicle", "includes": ["components/*.ddd.json", left_out]}}
+        monkeypatch.chdir(write_tree(tmp_path / "listed", {"project.ddd.json": listed, **files}))
+        assert self.run(["check", "project.ddd.json"], capsys) == (
+            EXIT_FINDINGS,
+            [
+                f"{left_out}: error[file-extension]: '{Path(left_out).name}' is a DDD description "
+                "file and has to be named '*.ddd.json'",
+                "1 error",
+            ],
+        )
+        warned = ["check", "project.ddd.json", "-W", "file-extension=warning"]
+        status, printed = self.run(warned, capsys)
+        assert status == EXIT_OK, printed
+        assert not [line for line in printed if "notes.json" in line or ": error[" in line]
+        assert any(line.startswith(f"{left_out}: warning[file-extension]") for line in printed)
+        assert (
+            "A pattern taking either name, ``components/*.json``, would also read whatever else in "
+            "that directory ends in ``.json``, and a file there that holds no description is "
+            "``file-kind``, an error whose severity no ``-W`` changes."
+        ) in self.PAGE
+
+    def test_the_units_and_the_writers_first_are_as_the_order_of_work_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A units file not listing the unit the page's description states makes it an
+        ``unknown-unit``, which ``-W unknown-unit=warning`` relaxes; and the writer described
+        alone is an ``unused-output`` that fails nothing."""
+        monkeypatch.chdir(self.project(tmp_path, self.writer()))
+        assert self.run(["check", "project.ddd.json"], capsys)[0] == EXIT_OK
+        units = tmp_path / "components" / "units.ddd.json"
+        units.write_text(json.dumps({"units": ["m/s"]}), encoding="utf-8")
+        status, printed = self.run(["check", "project.ddd.json"], capsys)
+        assert status == EXIT_FINDINGS
+        assert any("error[unknown-unit]: 'km/h'" in line for line in printed), printed
+        status, printed = self.run(
+            ["check", "project.ddd.json", "-W", "unknown-unit=warning"], capsys
+        )
+        assert status == EXIT_OK
+        assert any("warning[unknown-unit]: 'km/h'" in line for line in printed), printed
+        units.unlink()
+        (tmp_path / "components" / "dashboard.ddd.json").unlink()
+        status, printed = self.run(["check", "project.ddd.json"], capsys)
+        assert status == EXIT_OK
+        assert any("warning[unused-output]: 'VehicleSpeed'" in line for line in printed), printed
+        for claim in (
+            "A project that lists its units in a units file has every unit a description states "
+            "checked against it, and one that no units file lists is ``unknown-unit``, an error.",
+            "``-W unknown-unit=warning`` lets the descriptions be written while the spellings are "
+            "agreed on",
+            "An output that no component reads is ``unused-output``, a warning, while a reader of "
+            "an object no description produces is ``missing-producer``, an error that stops "
+            "``ddd check`` and ``ddd generate`` alike.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_the_order_of_work_brings_in_the_build_and_takes_the_baseline_once(self) -> None:
+        """The step registering the descriptions names the two calls of the cmake module, which
+        the module defines, the second compiling the definition file into the image; and the
+        steps a further component repeats are every step but the last, the first baseline."""
+        steps = re.findall(r"^#\. \*\*(.+?)\*\*", PAGES[ADOPTING], flags=re.M)
+        assert len(steps) == 8, steps
+        assert steps[4] == "Register each description with the build."
+        assert steps[-1] == "Take the first baseline,"
+        assert "**Take the first baseline,** once," in self.PAGE
+        assert (
+            f"repeating steps 1 to {len(steps) - 1} of the order of work above for each: the "
+            f"first baseline, step {len(steps)}, is taken once"
+        ) in self.PAGE
+        module = TestTheBuildIntegrationPage.CMAKE_MODULE
+        assert "function(ddd_add_component target)" in module
+        generate = module.split("function(ddd_generate image)", 1)[1].split("\nendfunction")[0]
+        assert "add_library(${image_stem}_ddd_globals OBJECT ${definition_files})" in generate
+        assert "target_link_libraries(${image} PRIVATE ${image_stem}_ddd_globals)" in generate
+        build_page = flattened(PAGES["docs/build_integration.rst"])
+        assert "It has to be called in the ``CMakeLists.txt`` that defines the image" in build_page
+        assert "object library compiling every generated ``.c`` file, linked into the image" in (
+            build_page
+        )
+        assert (
+            "The cmake module's ``ddd_add_component()`` registers a component's descriptions on "
+            "its target, and ``ddd_generate()``, in the ``CMakeLists.txt`` that defines the "
+            "image, generates the code of the image from the descriptions of the components it "
+            "links and compiles the definition file into it (:doc:`build_integration`)."
+        ) in self.PAGE
+
+    def test_the_baseline_block_runs_and_a_rename_after_it_is_one(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's two commands run over its project, the writer described: each output and
+        local gets an identity, an input none, and a rename against the baseline is reported as
+        one, its old and new names written where ``--renames`` says."""
+        name, document = self.writer()
+        counter = {**INLET_TEMPERATURE, "name": "SpeedSamples"}
+        document["component"]["interface"].append({"scope": "local", "definition": counter})
+        monkeypatch.chdir(self.project(tmp_path, (name, document)))
+        (block,) = code_blocks(ADOPTING, "bash")
+        for line in block:
+            words = shlex.split(line)
+            expanded = [
+                *itertools.chain.from_iterable(
+                    sorted(p.as_posix() for p in Path().glob(word)) if "*" in word else [word]
+                    for word in words[1:]
+                )
+            ]
+            status, printed = self.run(expanded, capsys)
+            assert status == EXIT_OK, (line, printed)
+
+        def stamped(path: str) -> list[bool]:
+            component = json.loads((tmp_path / path).read_text(encoding="utf-8"))["component"]
+            return ["id" in entry["definition"] for entry in component["interface"]]
+
+        assert stamped(name) == [True, True]
+        assert stamped("components/dashboard.ddd.json") == [False]
+        written = (tmp_path / name).read_text(encoding="utf-8")
+        renamed = written.replace('"SpeedSamples"', '"SpeedFilterSamples"')
+        (tmp_path / name).write_text(renamed, encoding="utf-8")
+        compared = ["compare", "baseline.json", "project.ddd.json", "--renames", "renames.json"]
+        status, printed = self.run(compared, capsys)
+        assert status == EXIT_OK, printed
+        assert any("warning[renamed-object]: 'SpeedSamples'" in line for line in printed), printed
+        pairs = json.loads((tmp_path / "renames.json").read_text(encoding="utf-8"))
+        assert [(pair["from"], pair["to"]) for pair in pairs] == [
+            ("SpeedSamples", "SpeedFilterSamples")
+        ]
+        for claim in (
+            "Each output and local first gets an identity, so that a rename is reported as a "
+            "rename, and then the dictionary is archived:",
+            "Given ``--renames`` and a file, ``ddd compare`` writes there the old and the new name "
+            "of each renamed object",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_each_command_reading_the_project_carries_the_relaxation_while_it_keeps_the_old_one(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Over the page's project, its writer not described: the page's dump passes, and both
+        comparisons with the baseline it writes fail on ``missing-producer`` until they are
+        relaxed as the dump was."""
+        monkeypatch.chdir(self.project(tmp_path))
+        relaxed = ["-W", "missing-producer=info"]
+        (block,) = code_blocks(ADOPTING, "bash")
+        dump = shlex.split(block[-1])[1:]
+        assert dump == ["dump", "project.ddd.json", "-o", "baseline.json", *relaxed]
+        assert self.run(dump, capsys)[0] == EXIT_OK
+        for command, last in (
+            (
+                ["compare", "baseline.json", "project.ddd.json"],
+                "project.ddd.json cannot replace baseline.json",
+            ),
+            (["check", "project.ddd.json", "--baseline", "baseline.json"], "1 error"),
+        ):
+            status, printed = self.run(command, capsys)
+            assert status == EXIT_FINDINGS, (command, printed)
+            assert "error[missing-producer]: 'VehicleSpeed'" in printed[0], printed
+            assert printed[-1] == last, printed
+            status, printed = self.run([*command, *relaxed], capsys)
+            assert status == EXIT_OK, (command, printed)
+            assert "info[missing-producer]: 'VehicleSpeed'" in printed[0], printed
+        for claim in (
+            "``ddd dump``, ``ddd compare`` and ``ddd check --baseline`` each report what "
+            "``ddd check`` reports of the project and exit with 1 on an error",
+            "so a project keeping an old definition gives ``-W missing-producer=info`` to each "
+            "command on this page that reads the project, ``ddd generate``, ``ddd dump``, "
+            "``ddd compare`` and ``ddd check``, for as long as it keeps the definition: given to "
+            "the dump alone, it leaves both comparisons failing on ``missing-producer``.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_component_checks_alone_holding_missing_producer_back(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(self.project(tmp_path))
+        command = "ddd check components/dashboard.ddd.json --standalone"
+        assert f"``{command}`` checks it on its own" in self.PAGE
+        assert self.run(command.split()[1:], capsys)[0] == EXIT_OK
+        assert CHECKS["missing-producer"].needs_every_component
+
+    def test_a_writer_described_later_is_held_to_its_readers_and_to_the_baseline(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A writer disagreeing on ``volatile`` is refused; one stating no ``init`` is defined
+        without an initialiser; and against a baseline dumped while nobody produced the object,
+        the writer is a change of owner and a new object an addition."""
+        monkeypatch.chdir(self.project(tmp_path))
+        status, printed = self.run(["dump", "project.ddd.json", "-o", "baseline.json"], capsys)
+        assert status == EXIT_FINDINGS, printed
+        relaxed = ["dump", "project.ddd.json", "-o", "baseline.json", "-W", "missing-producer=info"]
+        assert self.run(relaxed, capsys)[0] == EXIT_OK
+        sensor = tmp_path / "components" / "speed_sensor.ddd.json"
+        _, document = self.writer(volatile=False)
+        sensor.write_text(json.dumps(document), encoding="utf-8")
+        status, printed = self.run(["check", "project.ddd.json"], capsys)
+        assert status == EXIT_FINDINGS
+        assert any("error[definition-mismatch]: 'VehicleSpeed'" in line for line in printed)
+        wheels = {**INLET_TEMPERATURE, "name": "WheelSpeedFront"}
+        _, document = self.writer()
+        document["component"]["interface"].append({"scope": "output", "definition": wheels})
+        sensor.write_text(json.dumps(document), encoding="utf-8")
+        arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+        assert self.run(arguments, capsys)[0] == EXIT_OK
+        defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8")
+        assert self.DEFINITION in defined.splitlines()
+        for command in (
+            ["compare", "baseline.json", "project.ddd.json"],
+            ["check", "project.ddd.json", "--baseline", "baseline.json"],
+        ):
+            status, printed = self.run(command, capsys)
+            assert status == EXIT_OK, printed
+            said = "\n".join(printed)
+            assert (
+                "warning[changed-owner]: 'VehicleSpeed' is now produced by SpeedSensor instead of "
+                "nobody"
+            ) in said
+            assert "info[added-object]: 'WheelSpeedFront' is new in Vehicle" in said
+        for claim in (
+            "DDD's definition of an object stating neither ``init`` nor ``section`` is such a "
+            "one while ``DDD_RETAIN`` is left empty.",
+            "a reader stating ``volatile`` beside a writer that does not is "
+            "``definition-mismatch``, an error.",
+            "An object that no component produced in the baseline and one produces now - an "
+            "object of the old code, once its writer is described - is ``changed-owner``, a "
+            "warning.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_what_it_says_of_fcommon_is_what_ddd_defines(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An output placed in a section is defined with the section and still no initialiser,
+        and so is a ``const`` parameter stating no ``init``, placed nowhere; and the definition
+        file the example templates write leaves ``DDD_RETAIN`` empty, advising ``retain`` for a
+        link with ``--gc-sections``. (Which of these definitions ``-fcommon`` merges with an old
+        one, and which values the image then holds, is a link's to show.)"""
+        name, writer = self.writer(section=".ddd_ram")
+        ram = {"section": ".ddd_ram", "access": "read-write", "alignment": 2}
+        sections = ("components/sections.ddd.json", {"sections": [ram]})
+        gain = {
+            "kind": "parameter",
+            "name": "SpeedFilterGain",
+            "description": "Gain of the speed filter",
+            "datatype": "uint16",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+        }
+        calibration = ("components/filter.ddd.json", interface("Filter", ("output", gain)))
+        monkeypatch.chdir(self.project(tmp_path, (name, writer), sections, calibration))
+        arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+        assert self.run(arguments, capsys)[0] == EXIT_OK
+        defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8").splitlines()
+        placed = 'DDD_RETAIN volatile uint16_t VehicleSpeed __attribute__((section(".ddd_ram")));'
+        assert placed in defined, defined
+        assert "DDD_RETAIN const uint16_t SpeedFilterGain;" in defined, defined
+        written = "\n".join(defined)
+        assert "\n#ifndef DDD_RETAIN\n#define DDD_RETAIN\n#endif\n" in written
+        advice = flattened(written.replace("\n * ", "\n"))
+        assert "A link with --gc-sections drops a definition no code references" in advice
+        assert "defines DDD_RETAIN as __attribute__((used, retain))" in advice
+        for claim in (
+            "Built with ``-fcommon``, the same link can succeed. Under it, gcc 12.2 emits an "
+            "uninitialised definition that is neither placed in a section nor marked ``retain`` "
+            "as a common symbol, and the linker folds a common symbol into any other definition "
+            "of its name: one variable results, and where both state the same type nothing tells "
+            "that two sources defined it, unless the link is given ``-Wl,--warn-common``.",
+            "Placed in a section, or retained by ``DDD_RETAIN`` defined as the example template "
+            "advises for a link with ``--gc-sections``, it is not, and beside an old definition "
+            "with an initialiser the link is refused under ``-fcommon`` as well, as it is for two "
+            "definitions that both have an initialiser.",
+            "Beside the old definition, DDD's is the multiple definition shown above, or one "
+            "symbol with it where ``-fcommon`` merges the two, as `The old definitions and "
+            "declarations`_ says.",
+            "When DDD's definition of a ``const`` parameter is merged with an old definition that "
+            "has an initialiser, that initialiser is what code reads at run time, and no "
+            "description states it.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_what_it_says_of_the_a2l_is_what_ddd_writes_and_reads(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """One record named after the variable and none writable; no a2l read as a baseline;
+        and a fragment's ``MOD_PAR`` refused beside a named constant."""
+        monkeypatch.chdir(self.project(tmp_path))
+        relaxed = ["-W", "missing-producer=info", "--byte-order", "little"]
+        generated = ["generate", "a2l", "project.ddd.json", "-o", "gen", *relaxed]
+        assert self.run(generated, capsys)[0] == EXIT_OK
+        a2l = (tmp_path / "gen" / "Vehicle.a2l").read_text(encoding="utf-8")
+        assert '/begin MEASUREMENT VehicleSpeed "Speed of the vehicle"' in a2l
+        from ddd.backends.a2l.backend import TEMPLATE_DIR
+
+        templates = sorted(path for path in TEMPLATE_DIR.rglob("*") if path.is_file())
+        assert templates, TEMPLATE_DIR
+        assert not [path for path in templates if "READ_WRITE" in path.read_text("utf-8")]
+        assert "Compares two data dictionaries, or two project descriptions, or one of each." in (
+            self.parser_of("compare").description or ""
+        )
+        status, printed = self.run(
+            ["compare", "gen/Vehicle.a2l", "project.ddd.json", "-W", "missing-producer=info"],
+            capsys,
+        )
+        assert status == EXIT_FINDINGS
+        assert any("error[json-syntax]: in the baseline" in line for line in printed), printed
+        module = '/begin MOD_PAR ""\n  EPK "1.0"\n/end MOD_PAR\n'
+        (tmp_path / "module.a2l").write_text(module, encoding="utf-8")
+        (tmp_path / "components" / "limits.ddd.json").write_text(
+            json.dumps({"constants": [{"name": "SPEED_FILTER_LENGTH", "value": 4}]}),
+            encoding="utf-8",
+        )
+        status, printed = self.run([*generated, "--a2l-module-fragment", "module.a2l"], capsys)
+        assert status == EXIT_USAGE
+        assert "cannot carry EPK, ADDR_EPK or MEMORY_SEGMENT through the fragment" in printed[-1]
+        for claim in (
+            "A variable becomes one record named after it, ``MEASUREMENT VehicleSpeed`` here",
+            "``ddd compare`` takes a dictionary or a description on either side",
+            "A project declaring a named constant cannot carry a ``MOD_PAR`` through the "
+            "fragment, and so no ``EPK`` and no ``MEMORY_SEGMENT``.",
+            "it writes no ``READ_WRITE``",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_the_a2l_block_carries_a_record_s_display_name_format_and_export(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The record of ``VehicleSpeed`` as the ``a2l`` blocks of its writer and its reader
+        make it: the writer's display name and format reach it, the reader's only while no
+        description produces the object, and ``export: false`` keeps it out unless another
+        declaration states ``true``."""
+        monkeypatch.chdir(self.project(tmp_path))
+        shown = {"display_identifier": "VehSpd", "format": "%6.2"}
+        said = ['FORMAT "%6.2"', "DISPLAY_IDENTIFIER VehSpd"]
+        sensor = tmp_path / "components" / "speed_sensor.ddd.json"
+        reader = tmp_path / "components" / "dashboard.ddd.json"
+
+        def record(writer: dict[str, Any] | None, read: dict[str, Any] | None) -> list[str] | None:
+            """The lines of the record, written from a writer stating ``writer`` as its block,
+            or no writer where it is ``None``, and the reader stating ``read``; ``None`` where
+            the a2l holds no record of the object."""
+            sensor.unlink(missing_ok=True)
+            if writer is not None:
+                sensor.write_text(json.dumps(self.writer(a2l=writer)[1]), encoding="utf-8")
+            dashboard = self.dashboard()
+            if read is not None:
+                dashboard["component"]["interface"][0]["definition"]["a2l"] = read
+            reader.write_text(json.dumps(dashboard), encoding="utf-8")
+            arguments = ["generate", "a2l", "project.ddd.json", "-o", "gen", "--byte-order"]
+            status, printed = self.run(
+                [*arguments, "little", "-W", "missing-producer=info"], capsys
+            )
+            assert status == EXIT_OK, printed
+            a2l = (tmp_path / "gen" / "Vehicle.a2l").read_text(encoding="utf-8")
+            found = re.search(r"/begin MEASUREMENT VehicleSpeed .*?/end MEASUREMENT", a2l, re.S)
+            return None if found is None else [line.strip() for line in found[0].splitlines()]
+
+        def shows(lines: list[str] | None) -> list[bool]:
+            assert lines is not None
+            return [line in lines for line in said]
+
+        assert shows(record(shown, None)) == [True, True]
+        assert shows(record({}, shown)) == [False, False]
+        assert shows(record(None, shown)) == [True, True]
+        assert record({"export": False}, None) is None
+        assert record({"export": False}, {"export": True}) is not None
+        fields = set(objects_module.A2lObjectOptions.model_fields)
+        assert {"display_identifier", "format", "export"} <= fields
+        for claim in (
+            "the ``a2l`` block of a definition states the name a calibration tool shows, "
+            "``display_identifier``, and the display format, ``format``, which the a2l writes as "
+            "``DISPLAY_IDENTIFIER`` and ``FORMAT``.",
+            "They are the producer's to state, and a reader's reach the a2l only while no "
+            "description produces the object.",
+            "``export: false`` in the same block keeps an object out of the a2l, unless another "
+            "declaration of it states ``true``",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_structured_variable_is_a_record_for_each_leaf_named_by_its_access_path(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        project = ROOT / "examples" / "structures" / "project.ddd.json"
+        arguments = ["generate", "a2l", str(project), "-o", str(tmp_path), "--byte-order", "little"]
+        assert self.run(arguments, capsys)[0] == EXIT_OK
+        (a2l,) = tmp_path.glob("*.a2l")
+        assert "/begin MEASUREMENT Inlet.latest.value " in a2l.read_text(encoding="utf-8")
+        assert (
+            "a structured variable one record for each of its leaves, named by its access path"
+        ) in self.PAGE
+
+    @pytest.mark.parametrize(
+        ("files", "check", "claim"),
+        [
+            (
+                {
+                    "a.ddd.json": interface("A", ("output", INLET_TEMPERATURE)),
+                    "b.ddd.json": interface("B", ("output", INLET_TEMPERATURE)),
+                },
+                "multiple-producers",
+                "* An object with two writers. A second component declaring it as an output is "
+                "``multiple-producers``, an error",
+            ),
+            (
+                {
+                    "a.ddd.json": {
+                        "component": {
+                            "name": "A",
+                            "interface": [
+                                {
+                                    "scope": "output",
+                                    "condition": "defined(VARIANT_A)",
+                                    "definition": INLET_TEMPERATURE,
+                                }
+                            ],
+                        }
+                    },
+                    "b.ddd.json": {
+                        "component": {
+                            "name": "B",
+                            "interface": [
+                                {
+                                    "scope": "output",
+                                    "condition": "defined(VARIANT_B)",
+                                    "definition": INLET_TEMPERATURE,
+                                }
+                            ],
+                        }
+                    },
+                },
+                "multiple-producers",
+                "``multiple-producers``, an error, and so it is where the two are variants of one "
+                "build, their declarations under exclusive conditions such as "
+                "``defined(VARIANT_A)`` and ``defined(VARIANT_B)``.",
+            ),
+            (
+                {
+                    "a.ddd.json": interface("A", ("output", INLET_TEMPERATURE)),
+                    "b.ddd.json": interface(
+                        "A", ("output", {**INLET_TEMPERATURE, "name": "OutletTemperature"})
+                    ),
+                },
+                "duplicate-component",
+                "* Two instances of one component. A second description of a component's name is "
+                "``duplicate-component``, an error,",
+            ),
+            (
+                {
+                    "a.ddd.json": interface("A", ("output", INLET_TEMPERATURE)),
+                    "b.ddd.json": interface("B", ("output", INLET_TEMPERATURE)),
+                },
+                "multiple-producers",
+                "and two components producing objects of one name are ``multiple-producers``: "
+                "each instance needs a description, a component name and object names of its "
+                "own.",
+            ),
+            (
+                {
+                    "a.ddd.json": interface("A", ("local", INLET_TEMPERATURE)),
+                    "b.ddd.json": interface("B", ("local", INLET_TEMPERATURE)),
+                },
+                "local-conflict",
+                "so two components declaring a local of one name are ``local-conflict``, an error",
+            ),
+            (
+                {
+                    "t.ddd.json": {
+                        "types": [
+                            {
+                                "type": "struct",
+                                "name": "Cfg_t",
+                                "members": [
+                                    {
+                                        "name": "gain",
+                                        "member": "value",
+                                        "datatype": "uint16",
+                                        "conversion": {"kind": "identity"},
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                    "a.ddd.json": interface(
+                        "A",
+                        (
+                            "output",
+                            {
+                                "kind": "parameter",
+                                "name": "Cfg",
+                                "typename": "Cfg_t",
+                                "init": 0,
+                                "volatile": False,
+                            },
+                        ),
+                    ),
+                },
+                "type-kind",
+                "* The initial value of a structured object. An ``init`` on one is "
+                "``type-kind``, an error,",
+            ),
+            (
+                {
+                    "t.ddd.json": {
+                        "types": [
+                            {
+                                "type": "struct",
+                                "name": "Cfg_t",
+                                "members": [
+                                    {
+                                        "name": "gain",
+                                        "member": "value",
+                                        "datatype": "uint16",
+                                        "conversion": {"kind": "identity"},
+                                    }
+                                ],
+                            }
+                        ]
+                    },
+                    "a.ddd.json": interface(
+                        "A",
+                        (
+                            "output",
+                            {
+                                "kind": "parameter",
+                                "name": "Cfg",
+                                "typename": "Cfg_t",
+                                "init": {"gain": 200},
+                                "volatile": False,
+                            },
+                        ),
+                    ),
+                },
+                "schema",
+                "and one written member by member, as an object, is ``schema``, an error; DDD "
+                "defines a structured object with no initialiser.",
+            ),
+            (
+                {
+                    "t.ddd.json": {
+                        "types": [{"type": "external", "name": "Os_t", "header": "os.h"}]
+                    },
+                    "a.ddd.json": interface(
+                        "A",
+                        (
+                            "output",
+                            {
+                                "kind": "measurement",
+                                "name": "Handle",
+                                "typename": "Os_t",
+                                "volatile": False,
+                            },
+                        ),
+                    ),
+                },
+                "type-kind",
+                "and a whole variable of an external type, which only a structure member may name "
+                "(``type-kind``).",
+            ),
+            (
+                {
+                    "t.ddd.json": WHEEL,
+                    "a.ddd.json": interface(
+                        "A",
+                        ("output", {**SPEED_AXIS, "input": "Wheel.speed"}),
+                        ("output", WHEEL_INSTANCE),
+                    ),
+                },
+                "schema",
+                "an access path such as ``Wheel.speed`` or ``WheelSpeeds[1]`` is not a name, and "
+                "is ``schema``, an error",
+            ),
+            (
+                {
+                    "a.ddd.json": interface(
+                        "A",
+                        ("output", {**SPEED_AXIS, "input": "WheelSpeeds[1]"}),
+                        ("output", WHEEL_SPEEDS),
+                    ),
+                },
+                "schema",
+                "an access path such as ``Wheel.speed`` or ``WheelSpeeds[1]`` is not a name, and "
+                "is ``schema``, an error",
+            ),
+            (
+                {
+                    "t.ddd.json": WHEEL,
+                    "a.ddd.json": interface(
+                        "A",
+                        ("output", {**SPEED_AXIS, "input": "Wheel"}),
+                        ("output", WHEEL_INSTANCE),
+                    ),
+                },
+                "reference-kind",
+                "and a structured or an array measurement named whole is ``reference-kind``, an "
+                "error.",
+            ),
+            (
+                {
+                    "a.ddd.json": interface(
+                        "A",
+                        ("output", {**SPEED_AXIS, "input": "WheelSpeeds"}),
+                        ("output", WHEEL_SPEEDS),
+                    ),
+                },
+                "reference-kind",
+                "and a structured or an array measurement named whole is ``reference-kind``, an "
+                "error.",
+            ),
+            (
+                {
+                    "a.ddd.json": interface(
+                        "A", ("output", {k: v for k, v in GAIN_CURVE.items() if k != "axis"})
+                    ),
+                },
+                "schema",
+                "* A curve with axis points of its own. A curve names the axis it is interpolated "
+                "over, ``axis``, which is an object of its own, of kind ``axis``: the curve's "
+                "record in the a2l describes its axis as a ``COM_AXIS``, with an ``AXIS_PTS_REF`` "
+                "naming that object. A curve without one is ``schema``, an error.",
+            ),
+        ],
+        ids=[
+            "two-writers",
+            "two-variants",
+            "two-instances",
+            "two-instances-renamed",
+            "two-locals",
+            "a-structure-s-init",
+            "a-structure-s-init-as-an-object",
+            "an-external-variable",
+            "an-axis-by-a-member",
+            "an-axis-by-an-element",
+            "an-axis-by-a-structure",
+            "an-axis-by-an-array",
+            "a-curve-without-an-axis",
+        ],
+    )
+    def test_each_limit_it_states_is_the_error_it_names(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        files: dict[str, Any],
+        check: str,
+        claim: str,
+    ) -> None:
+        project = {"project": {"name": "P", "includes": sorted(files)}}
+        files = {"p.ddd.json": project, **files}
+        printed = check_printed(tmp_path, files, "p.ddd.json", monkeypatch, capsys)
+        errors = [line for line in printed if ": error[" in line]
+        assert len(errors) == 1, printed
+        assert f": error[{check}]: " in errors[0], printed
+        assert claim in self.PAGE
+
+    @pytest.mark.parametrize(
+        ("names", "kept"),
+        [(("SpeedSensorA", "SpeedSensorB"), "A"), (("speedSensorA", "SpeedSensorB"), "B")],
+        ids=["SpeedSensorA-before-SpeedSensorB", "SpeedSensorB-before-speedSensorA"],
+    )
+    def test_two_variant_writers_relaxed_define_the_object_under_one_condition_alone(
+        self,
+        names: tuple[str, str],
+        kept: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Two writers of the page's object, the first of ``names`` under ``defined(VARIANT_A)``
+        and the second under ``defined(VARIANT_B)``: in either include order the object is held
+        to the writer whose component name comes first in ASCII order, ``kept``, a capital
+        letter coming before a lower-case one; the other writer's declaration and the
+        dashboard's, which states no condition, are each ``condition-mismatch``, a warning,
+        relaxed or not; relaxed, one definition is left, guarded by the kept writer's
+        condition."""
+
+        def variant(letter: str) -> tuple[str, dict[str, Any]]:
+            definition = self.dashboard()["component"]["interface"][0]["definition"]
+            entry = {
+                "scope": "output",
+                "condition": f"defined(VARIANT_{letter})",
+                "definition": definition,
+            }
+            return f"components/{writers[letter]}.ddd.json", {
+                "component": {"name": writers[letter], "interface": [entry]}
+            }
+
+        writers = dict(zip("AB", names, strict=True))
+        assert min(names) == writers[kept]
+        other = "B" if kept == "A" else "A"
+        monkeypatch.chdir(self.project(tmp_path, variant("A"), variant("B")))
+        for order in (["A", "B"], ["B", "A"]):
+            includes = [
+                "components/dashboard.ddd.json",
+                *(f"components/{writers[letter]}.ddd.json" for letter in order),
+            ]
+            project = {"project": {"name": "Vehicle", "includes": includes}}
+            (tmp_path / "project.ddd.json").write_text(json.dumps(project), encoding="utf-8")
+            arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+            status, printed = self.run([*arguments, "-W", "multiple-producers=warning"], capsys)
+            assert status == EXIT_OK, printed
+            assert any("warning[multiple-producers]: 'VehicleSpeed'" in line for line in printed)
+            defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8").splitlines()
+            assert defined.count(self.DEFINITION) == 1, defined
+            above = defined[: defined.index(self.DEFINITION)]
+            guard = next(line for line in reversed(above) if line.startswith("#if "))
+            assert guard == f"#if defined(VARIANT_{kept})", (order, guard)
+            assert sum(line.startswith("#if defined(VARIANT_") for line in defined) == 1
+            mismatched = sorted(line for line in printed if "warning[condition-mismatch]" in line)
+            assert len(mismatched) == 2, printed
+            assert all(
+                line.endswith(f" while '{writers[kept]}' uses 'defined(VARIANT_{kept})'")
+                for line in mismatched
+            ), mismatched
+            assert any("component 'Dashboard' uses condition none" in m for m in mismatched)
+            assert any(
+                f"component '{writers[other]}' uses condition 'defined(VARIANT_{other})'" in m
+                for m in mismatched
+            ), mismatched
+            status, checked = self.run(["check", "project.ddd.json"], capsys)
+            assert status == EXIT_FINDINGS
+            assert any("error[multiple-producers]: 'VehicleSpeed'" in line for line in checked)
+            assert sorted(line for line in checked if "[condition-mismatch]" in line) == mismatched
+        for claim in (
+            "DDD holds the object to one of the two writers, picked by component name and not by "
+            "the order of the includes: the writer whose name comes first in ASCII order, in which "
+            "capital letters precede lower-case ones.",
+            "It warns of every declaration whose condition differs from that writer's, the second "
+            "writer's and that of a reader stating none: ``condition-mismatch``, a warning.",
+            "With ``multiple-producers`` relaxed to a warning, the definition file defines the "
+            "object under that writer's condition alone, and the build of the other variant fails "
+            "to link where its code uses the object.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_curve_refers_to_its_axis_as_a_shared_one(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from conftest import write_tree
+
+        speed = {**INLET_TEMPERATURE, "name": "VehicleSpeed", "datatype": "uint16"}
+        axis = {**self.SPEED_AXIS, "input": "VehicleSpeed"}
+        gains = interface("Gains", ("output", speed), ("output", axis), ("output", self.GAIN_CURVE))
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
+                "a.ddd.json": gains,
+            },
+        )
+        monkeypatch.chdir(tmp_path)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--byte-order", "little"]
+        status, printed = self.run(arguments, capsys)
+        assert status == EXIT_OK, printed
+        a2l = (tmp_path / "gen" / "P.a2l").read_text(encoding="utf-8")
+        curve = a2l.split(f"/begin CHARACTERISTIC {self.GAIN_CURVE['name']} ", 1)[1]
+        described = curve.split("/end CHARACTERISTIC", 1)[0].split("/begin AXIS_DESCR", 1)[1]
+        lines = [line.strip() for line in described.splitlines() if line.strip()]
+        assert lines[0].startswith(f"COM_AXIS {speed['name']} "), lines
+        assert lines[1] == f"AXIS_PTS_REF {self.SPEED_AXIS['name']}", lines
+        assert (
+            "the curve's record in the a2l describes its axis as a ``COM_AXIS``, with an "
+            "``AXIS_PTS_REF`` naming that object."
+        ) in self.PAGE
+
+    def test_a_structured_parameter_is_defined_const_with_no_initialiser(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The example templates define a structured ``parameter`` ``const`` and a structured
+        ``measurement`` writable, neither with an initialiser, and a structure is of no other
+        kind of calibration data than a parameter. (That code writing the parameter does not
+        compile is a compiler's to show.)"""
+        from ddd.models.types import MEMBER_OBJECT_KINDS
+
+        settings = {"kind": "parameter", "name": "SpeedFilter", "typename": "Filter_t"}
+        state = {"kind": "measurement", "name": "SpeedState", "typename": "Filter_t"}
+        sensor = interface(
+            "SpeedSensor",
+            ("output", {**settings, "volatile": False}),
+            ("output", {**state, "volatile": True}),
+        )
+        monkeypatch.chdir(
+            self.project(
+                tmp_path,
+                ("components/types.ddd.json", self.FILTER),
+                ("components/speed_sensor.ddd.json", sensor),
+            )
+        )
+        arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
+        status, printed = self.run([*arguments, "-W", "missing-producer=info"], capsys)
+        assert status == EXIT_OK, printed
+        defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8").splitlines()
+        assert self.STRUCTURED in defined, defined
+        assert "DDD_RETAIN volatile Filter_t SpeedState;" in defined, defined
+        named = [line for line in defined if "SpeedFilter" in line or "SpeedState" in line]
+        assert not [line for line in named if "=" in line], named
+        header = (tmp_path / "gen" / "SpeedSensor.h").read_text(encoding="utf-8").splitlines()
+        assert "extern const Filter_t SpeedFilter;" in header
+        calibration = [kind for kind in MEMBER_OBJECT_KINDS if kind.is_calibration]
+        assert calibration == [ObjectKind.PARAMETER]
+        assert ObjectKind.MEASUREMENT in MEMBER_OBJECT_KINDS
+        assert f"``{self.STRUCTURED}``" in PAGES[ADOPTING]
+        for claim in (
+            "The code that starts a structured ``measurement`` sets the values its old "
+            "initialiser gave it.",
+            "A structured ``parameter``, the one kind of calibration data a structure can be, is "
+            "defined ``const``, as ``DDD_RETAIN const Filter_t SpeedFilter;`` with the example "
+            "templates, so code writing it does not compile; where its old definition held "
+            "values, nothing DDD writes holds them, and no description can state them.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_local_and_calibration_data_are_defined_as_it_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A local is defined like any other object, with external linkage, and declared in its
+        component's header; calibration data is ``const``."""
+        from conftest import TEMPLATES, write_tree
+
+        gain = {
+            "kind": "parameter",
+            "name": "SpeedFilterGain",
+            "datatype": "uint16",
+            "conversion": {"kind": "identity"},
+            "init": 100,
+            "volatile": False,
+        }
+        counter = {**gain, "kind": "measurement", "name": "Counter", "datatype": "uint8"}
+        del counter["init"]
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
+                "a.ddd.json": interface("A", ("output", gain), ("local", counter)),
+            },
+        )
+        monkeypatch.chdir(tmp_path)
+        arguments = ["generate", "c", "p.ddd.json", "-o", "gen", "-t", str(TEMPLATES)]
+        assert self.run([*arguments, "-W", "unused-output=ignore"], capsys)[0] == EXIT_OK
+        defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8").splitlines()
+        assert "DDD_RETAIN uint8_t Counter;" in defined
+        assert "DDD_RETAIN const uint16_t SpeedFilterGain = 100U;" in defined
+        assert "extern uint8_t Counter;" in (tmp_path / "gen" / "A.h").read_text("utf-8")
+        assert [kind for kind in ObjectKind if not kind.is_calibration] == [ObjectKind.MEASUREMENT]
+        for claim in (
+            "A ``local`` object is defined in the definition file like any other, with external "
+            "linkage, so two components declaring a local of one name are ``local-conflict``",
+            "Calibration data is generated ``const``",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_what_it_says_of_an_image_is_what_ddd_reads_of_one(self, tmp_path: Path) -> None:
+        """Over the page's project, its writer described, an agreement run holds a unit's
+        declaration of ``VehicleSpeed`` to the qualifiers the description states and to nothing
+        else; and the reader of an image refuses the types the page names, by its own table,
+        and states none of what the page says an image lacks."""
+        from dataclasses import replace
+
+        from conftest import messages, run_analysis
+        from ddd.elf import _UNSUPPORTED, DECLARED_ONLY, CType, Variable
+        from ddd.toolbox import from_elf
+        from test_addresses import U16, U32, image, stored
+        from test_image_agreement import judged, volatile
+
+        name, writer = self.writer()
+        dictionary, bag = run_analysis(
+            tmp_path,
+            {
+                "project.ddd.json": self.PROJECT,
+                "components/dashboard.ddd.json": self.dashboard(),
+                name: writer,
+            },
+        )
+        assert dictionary is not None, messages(bag)
+        definition = stored("VehicleSpeed", volatile(U16), unit="speed.c")
+
+        def said(seen: CType) -> list[str]:
+            """What the run says of a unit declaring ``VehicleSpeed`` as ``seen``."""
+            declaration = Variable(
+                "VehicleSpeed", "cruise.c", seen, None, None, DECLARED_ONLY, True
+            )
+            held = replace(image(definition), declarations=(declaration,))
+            return judged(dictionary, held, "VehicleSpeed")[0]
+
+        assert said(U16) == [
+            "'VehicleSpeed' is declared in 'cruise.c' otherwise than its description states: as "
+            "its qualifiers, the description states volatile and the declaration holds none"
+        ]
+        assert said(volatile(U32)) == []
+        assert said(volatile(U16)) == []
+        refused = ("DW_TAG_pointer_type", "DW_TAG_union_type", "DW_TAG_atomic_type")
+        assert [_UNSUPPORTED[tag] for tag in refused] == ["a pointer", "a union", "an _Atomic type"]
+        for stated in (from_elf.NOT_INFERRED, from_elf.IDENTITY_CLAIMED):
+            assert stated.startswith("an image states no unit, description, limits, scaling or id")
+        assert "it states no conversion for what is not an enum either" in from_elf.NOT_INFERRED
+        for claim in (
+            "In a unit of its own, nothing at compile or link time compares it: a reader declaring "
+            "``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, "
+            "compiles and links, and so does one declaring it a ``uint32_t``.",
+            "names each unit whose declaration states other qualifiers than the description, "
+            "``elf-mismatch``, a warning; a declaration of another type with the same qualifiers "
+            "is not reported.",
+            "a pointer, a union or an ``_Atomic`` type, which ``ddd tool from-elf`` refuses as "
+            "``elf-type-unsupported``",
+            "An image states no unit, no description and no conversion but an enum's",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_the_image_reports_an_object_it_has_no_address_for(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's project, relaxed, against an image no code of which defines
+        ``VehicleSpeed``: the a2l states it at address 0, and the run says so."""
+        firmware = ROOT / "examples" / "firmware" / "firmware.elf"
+        monkeypatch.chdir(self.project(tmp_path))
+        arguments = ["generate", "a2l", "project.ddd.json", "-o", "gen", "--image", str(firmware)]
+        status, printed = self.run([*arguments, "-W", "missing-producer=info"], capsys)
+        assert status == EXIT_OK, printed
+        assert any(
+            line.endswith(
+                ": warning[address-missing]: the image has no address for 'VehicleSpeed'; it "
+                "reaches the a2l at address 0"
+            )
+            for line in printed
+        ), printed
+        a2l = (tmp_path / "gen" / "Vehicle.a2l").read_text(encoding="utf-8")
+        record = a2l.split("/begin MEASUREMENT VehicleSpeed ", 1)[1].split("/end MEASUREMENT")[0]
+        assert "ECU_ADDRESS 0x00000000" in record
+        assert (
+            "The image is also where DDD checks that some code defines what the group leaves "
+            "out: an object the image has no address for is ``address-missing``, a warning, and "
+            "reaches the a2l at address 0."
+        ) in self.PAGE
+
+    def test_the_compile_service_reports_what_the_group_leaves_out(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Its symbol check reads the objects of the generated sources alone, so an object the
+        definition file leaves out is one it says is not defined."""
+        monkeypatch.chdir(self.project(tmp_path))
+        dumped = ["dump", "project.ddd.json", "-o", "dictionary.json"]
+        assert self.run([*dumped, "-W", "missing-producer=info"], capsys)[0] == EXIT_OK
+        (tmp_path / "symbols.txt").write_text("", encoding="utf-8")
+        status = verify_symbols.main(["verify_symbols.py", "dictionary.json", "symbols.txt"])
+        assert status == 1
+        assert (
+            "error: 'VehicleSpeed' is declared by DDD but not defined in the object file"
+        ) in capsys.readouterr().out.splitlines()
+        script = (ROOT / "docker" / "compile.sh").read_text(encoding="utf-8")
+        generated = script.split('for source in "$OUTPUT"/*.c; do', 1)[1].split("done", 1)[0]
+        assert script.count("globals_objects+=") == 1
+        assert 'globals_objects+=("$object")' in generated
+        assert '--format=posix "${globals_objects[@]}"' in script
+        assert (
+            "the repository's compile service (:doc:`build_integration`), whose symbol check reads "
+            "the objects of the generated sources alone, reports every object of the group as "
+            "declared by DDD and not defined"
+        ) in self.PAGE
+
+    def test_the_cmake_module_takes_what_the_page_says_it_takes(self) -> None:
+        module = TestTheBuildIntegrationPage.CMAKE_MODULE
+        component = module.split("function(ddd_add_component target)", 1)[1].split("endfunction")[0]
+        assert "_ddd_is_description(is_description" in component
+        assert "add_custom_target(${target}.ddd" in component
+        assert 'COMMAND ${DDD_EXECUTABLE} check "${description}" --standalone' in component
+        assert 'has to be named \\"*.ddd.json\\".' in component
+        assert {"SEVERITY", "TEMPLATE_DIRECTORY"} <= TestTheBuildIntegrationPage().parsed_options()
+        for claim in (
+            "``ddd_add_component`` of the cmake module does not take a misnamed file: it refuses "
+            "one named otherwise when the build is configured.",
+            "the ``<target>.ddd`` target the cmake module creates for a registered component runs "
+            "that check",
+            "``SEVERITY missing-producer=info`` of ``ddd_generate()``, beside the template "
+            "directory as ``TEMPLATE_DIRECTORY``",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_no_scope_key_or_option_says_that_code_it_does_not_write_defines_an_object(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The scopes are the three the page names, each producing or reading; the page's
+        project, its writer not described, is told ``missing-producer`` by a comparison with a
+        baseline its dump was relaxed for, so nothing the dump was given carries over; and the
+        image, not a description, is what says that no code defines an object."""
+        assert [scope.value for scope in component_module.Scope] == ["input", "output", "local"]
+        monkeypatch.chdir(self.project(tmp_path))
+        relaxed = ["-W", "missing-producer=info"]
+        dumped = ["dump", "project.ddd.json", "-o", "baseline.json", *relaxed]
+        assert self.run(dumped, capsys)[0] == EXIT_OK
+        status, printed = self.run(["compare", "baseline.json", "project.ddd.json"], capsys)
+        assert status == EXIT_FINDINGS
+        assert "error[missing-producer]: 'VehicleSpeed'" in printed[0], printed
+        firmware = ROOT / "examples" / "firmware" / "firmware.elf"
+        arguments = ["generate", "a2l", "project.ddd.json", "-o", "gen", "--image", str(firmware)]
+        _, printed = self.run([*arguments, *relaxed], capsys)
+        assert any("warning[address-missing]" in line for line in printed), printed
+        for claim in (
+            "DDD cannot state that an object is defined by code it does not write. No scope, key "
+            "or option says so.",
+            "A component's description produces an object or keeps it to itself, and DDD "
+            "defines it; or it reads the object, and another description has to produce it.",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_it_states_the_limit_and_promises_nothing(self) -> None:
+        assert "DDD cannot state that an object is defined by code it does not write." in self.PAGE
+        assert "* An object defined by code DDD does not write." in self.PAGE
+        assert self.PROMISES.findall(self.PAGE) == []
+        assert self.PROMISES.findall("a later version will support it") == [
+            "later version",
+            "will support",
+        ]
+        assert self.PROMISES.findall("every later delivery, held at release time") == []
+
+    def test_the_concept_page_says_what_becomes_of_an_input_nobody_produces(self) -> None:
+        concept = flattened(PAGES["docs/concept.rst"])
+        assert "happened to define the symbol" not in concept
+        assert (
+            "An input that nobody produces is reported as ``missing-producer``. No description can "
+            "say that code DDD does not write defines the object, and with the check relaxed the "
+            "object joins a final group called ``<unresolved>``, which the example templates "
+            "define like any other, so a hand written definition beside it is a second one. "
+            ":doc:`adopting` says what that does at the link, and what a project keeping such a "
+            "definition can do."
+        ) in concept
+        assert "end up in a final group called ``<unresolved>``" in flattened(
+            PAGES["docs/templates.rst"]
+        )
+
+    def test_the_toolbox_and_the_checks_page_point_at_it(self) -> None:
+        assert (
+            "A project that adopts DDD rarely starts from nothing: its variables already exist, in "
+            "C, compiled into an image, and :doc:`adopting` gives the order in which they move "
+            "onto DDD and what DDD cannot state of them."
+        ) in flattened(PAGES["docs/toolbox.rst"])
+        checks = flattened(CONSISTENCY_CHECKS)
+        assert (
+            "A project being migrated onto DDD starts with descriptions that are incomplete on "
+            "purpose; a component being developed on its own cannot see the components that "
+            "produce its inputs; a project approaching a release wants the build to fail on what "
+            "was merely a warning last month. Each check therefore carries a default severity "
+            "which the project can change, per run, with ``-W`` (long form ``--severity``), "
+            "repeatable:"
+        ) in checks
+        assert (
+            "ddd check project.ddd.json --strict A project being migrated onto DDD relaxes some "
+            "checks on the way: :doc:`adopting` says which, and what relaxing "
+            "``missing-producer`` does to its build. The four levels are:"
+        ) in checks
+
+
+class TestFromTheA2lToACalibrationTool:
+    """4:I3: what a project does with the generated a2l before a tool loads it. The notes on
+    events and on memory segments send a reader to the module fragment, and the fragment's
+    section says what the suite tried of it. The sentences are held to runs of ``ddd generate
+    a2l``: the fragment pasted once ahead of the ``IF_DATA`` blocks and carrying a
+    ``MEMORY_SEGMENT`` inside its ``MOD_PAR``, refused beside a named constant, and a member
+    stating ``export: false`` kept out of the file and out of the a2l checks."""
+
+    RASTERS = "docs/file_formats/rasters.rst"
+    SECTIONS = "docs/file_formats/sections.rst"
+    TYPES = "docs/file_formats/types.rst"
+
+    FRAGMENT = (
+        "/begin A2ML\n"
+        '  block "IF_DATA" taggedunion if_data {\n'
+        '    "XCP" struct { uint; };\n'
+        "  };\n"
+        "/end A2ML\n"
+        '/begin MOD_PAR "ecu"\n'
+        '  EPK "EPROM1"\n'
+        "  ADDR_EPK 0x1000\n"
+        '  /begin MEMORY_SEGMENT Calib "calibration" DATA FLASH INTERN 0x8000 0x400'
+        " -1 -1 -1 -1 -1\n"
+        "  /end MEMORY_SEGMENT\n"
+        "/end MOD_PAR\n"
+    )
+    """The text of a project's module fragment: an ``A2ML`` and a ``MOD_PAR`` with its segment."""
+
+    @staticmethod
+    def measurement(name: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "kind": "measurement",
+            "name": name,
+            "datatype": "uint16",
+            "conversion": {"kind": "identity"},
+            "volatile": True,
+            **extra,
+        }
+
+    @classmethod
+    def project(cls, directory: Path, *others: tuple[str, Any]) -> Path:
+        from conftest import write_tree
+
+        files: dict[str, Any] = {
+            "project.ddd.json": {"project": {"name": "Demo", "includes": ["*.ddd.json"]}},
+            "rasters.ddd.json": {"rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}]},
+            "dev.ddd.json": {
+                "component": {
+                    "name": "Dev",
+                    "description": "d",
+                    "interface": [
+                        {"scope": "output", "definition": cls.measurement("Speed", raster="10ms")}
+                    ],
+                }
+            },
+            **dict(others),
+        }
+        write_tree(directory, files)
+        return directory
+
+    @staticmethod
+    def run(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+        status = main([*arguments, "-W", "unused-output=info", "-W", "missing-id=ignore"])
+        printed = capsys.readouterr()
+        return status, (printed.out + printed.err).splitlines()
+
+    def generate(
+        self, directory: Path, capsys: pytest.CaptureFixture[str], *more: str
+    ) -> tuple[int, list[str]]:
+        arguments = ["generate", "a2l", "project.ddd.json", "-o", "gen", "--byte-order", "little"]
+        return self.run([*arguments, *more], capsys)
+
+    def test_the_rasters_note_points_at_the_fragment_and_the_a2ml_goes_there(self) -> None:
+        note = flattened(PAGES[self.RASTERS])
+        assert (
+            "and come from whatever configures the XCP stack. They reach the a2l in the project's "
+            "own :ref:`module fragment <a2l-module-fragment>`, pasted at the head of the module "
+            "with ``--a2l-module-fragment``, and the ``A2ML`` describing them goes there with "
+            "them."
+        ) in note
+
+    def test_a_fragment_holding_an_a2ml_and_a_memory_segment_reaches_the_a2l_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The raster's measurement gets its ``IF_DATA XCP``; the fragment, which comes first,
+        holds the ``A2ML`` describing it and a ``MOD_PAR`` with a ``MEMORY_SEGMENT`` in it."""
+        monkeypatch.chdir(self.project(tmp_path))
+        (tmp_path / "module.a2l").write_text(self.FRAGMENT, encoding="utf-8")
+        status, printed = self.generate(tmp_path, capsys, "--a2l-module-fragment", "module.a2l")
+        assert status == EXIT_OK, printed
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert a2l.count(self.FRAGMENT) == 1
+        assert a2l.count("/begin MOD_PAR") == 1
+        assert a2l.count("/begin MEMORY_SEGMENT") == 1
+        assert a2l.index("/begin A2ML") < a2l.index("/begin IF_DATA XCP")
+        assert "/begin IF_DATA XCP" in a2l
+        assert not re.search(r"/begin (?:DAQ|PROTOCOL_LAYER)\b", a2l)
+
+    def test_a_fragment_holding_a_memory_segment_is_refused_beside_a_named_constant(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(
+            self.project(tmp_path, ("limits.ddd.json", {"constants": [{"name": "N", "value": 4}]}))
+        )
+        (tmp_path / "module.a2l").write_text(self.FRAGMENT, encoding="utf-8")
+        status, printed = self.generate(tmp_path, capsys, "--a2l-module-fragment", "module.a2l")
+        assert status == EXIT_USAGE
+        assert "cannot carry EPK, ADDR_EPK or MEMORY_SEGMENT through the fragment" in printed[-1]
+        assert not (tmp_path / "gen" / "Demo.a2l").exists()
+        status, _ = self.generate(tmp_path, capsys)
+        assert status == EXIT_OK
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert a2l.count("/begin MOD_PAR") == 1
+        assert "/begin MEMORY_SEGMENT" not in a2l
+        assert "/begin A2ML" not in a2l
+
+    def test_the_sections_page_squares_memory_segment_with_the_fragment(self) -> None:
+        page = flattened(PAGES[self.SECTIONS])
+        assert (
+            "DDD does not describe the layout in the a2l: it writes no ``MEMORY_SEGMENT``, and a "
+            "segment's address and size exist only after linking, so the vocabulary does not "
+            "restate them - the linker script owns them, and a copy would drift. A project that "
+            "wants its segments in the a2l states them in its :ref:`module fragment "
+            "<a2l-module-fragment>`, inside a ``MOD_PAR``, and DDD pastes the fragment "
+            "unchanged. DDD writes a ``MOD_PAR`` of its own beside a :doc:`named constant "
+            "<constants>`, and a fragment holding one there is refused, so a project declaring "
+            "a named constant cannot carry a ``MEMORY_SEGMENT`` through the fragment."
+        ) in page
+        for promise in ("is planned", "will arrive", "will carry", "block that will"):
+            assert promise not in page, promise
+
+    def test_the_fragment_section_says_what_was_tried_with_a_tool(self) -> None:
+        page = flattened(PAGES[A2L_PAGE])
+        assert (
+            "A project with named constants therefore cannot carry an ``EPK`` or a "
+            "``MEMORY_SEGMENT`` through the fragment."
+        ) in page
+        assert (
+            "What was tried of this is the text. The suite generates the a2l with a fragment and "
+            "reads the file back: the fragment is there once, unchanged, before every "
+            "``IF_DATA``, and its ``MOD_PAR`` is the module's own where the project names no "
+            "constant and is refused where it does. No calibration tool was tried with a "
+            "generated a2l and a fragment here: no ASAP2 parser is among what the suite is run "
+            "with, and no XCP stack or tool loads the file. Whether the tool a project uses "
+            "accepts the ``A2ML``, the ``DAQ`` list, the ``EPK`` or the ``MEMORY_SEGMENT`` it "
+            "pastes is for the project to find out with that tool."
+        ) in page
+
+    def test_no_asap2_reader_is_among_what_the_suite_is_run_with(self) -> None:
+        """The page's "no ASAP2 parser" is a statement about the requirements."""
+        names = sorted(path.name for path in ROOT.glob("requirements*.txt"))
+        assert len(names) >= 3, names
+        for name in names:
+            text = (ROOT / name).read_text(encoding="utf-8").lower()
+            for word in ("a2l", "asap", "asam", "xcp", "ccp"):
+                assert word not in text, (name, word)
+
+    def test_a_member_stating_export_false_is_out_of_the_file_and_the_a2l_checks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Out of every instance and below, whatever a deeper member or the variable states; the
+        component's group lists what the file holds; and ``a2l-keyword`` and
+        ``a2l-unrepresentable`` skip it, where they hold the same fault of a member that
+        exports."""
+        from conftest import write_tree
+
+        def value(name: str, **extra: Any) -> dict[str, Any]:
+            return {
+                "name": name,
+                "member": "value",
+                "datatype": "uint16",
+                "conversion": {"kind": "identity"},
+                **extra,
+            }
+
+        def write(hidden: dict[str, Any]) -> None:
+            """``Shown`` and ``Gone`` of ``Outer_t``, which has ``hidden`` beside ``keep`` and
+            a member ``sub`` that states ``export: false`` over a leaf stating ``true``;
+            ``Gone`` states ``export: false`` itself."""
+            outer = {
+                "type": "struct",
+                "name": "Outer_t",
+                "members": [
+                    value("keep", a2l={"export": True}),
+                    hidden,
+                    {
+                        "name": "sub",
+                        "member": "value",
+                        "typename": "Inner_t",
+                        "a2l": {"export": False},
+                    },
+                ],
+            }
+            inner = {
+                "type": "struct",
+                "name": "Inner_t",
+                "members": [value("a"), value("b", a2l={"export": True})],
+            }
+            definitions = [
+                {
+                    "kind": "measurement",
+                    "name": name,
+                    "typename": "Outer_t",
+                    "volatile": True,
+                    **({"a2l": {"export": False}} if name == "Gone" else {}),
+                }
+                for name in ("Shown", "Gone")
+            ]
+            write_tree(
+                tmp_path,
+                {
+                    "project.ddd.json": {"project": {"name": "Demo", "includes": ["*.ddd.json"]}},
+                    "dev.ddd.json": {
+                        "component": {
+                            "name": "Dev",
+                            "description": "d",
+                            "interface": [
+                                {"scope": "output", "definition": definition}
+                                for definition in definitions
+                            ],
+                        }
+                    },
+                    "types.ddd.json": {"types": [outer, inner]},
+                },
+            )
+
+        def findings(hidden: dict[str, Any]) -> list[str]:
+            write(hidden)
+            return self.run(["check", "project.ddd.json"], capsys)[1]
+
+        monkeypatch.chdir(tmp_path)
+        write(value("hidden", a2l={"export": False}))
+        status, printed = self.generate(tmp_path, capsys)
+        assert status == EXIT_OK, printed
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert re.findall(r"/begin MEASUREMENT (\S+) ", a2l) == ["Shown.keep"]
+        assert re.findall(r"REF_MEASUREMENT\n\s+(\S+)\n", a2l) == ["Shown.keep"]
+        for fault, finding in (
+            ({"name": "MAP"}, "a2l-keyword"),
+            ({"name": "hidden", "description": "d" * 300}, "a2l-unrepresentable"),
+        ):
+            kept = findings(value(**fault, a2l={"export": False}))
+            assert not [line for line in kept if finding in line], kept
+            shown = findings(value(**fault, a2l={"export": True}))
+            assert [line for line in shown if f"[{finding}]" in line], shown
+        for claim in (
+            "A member of a structure states it in its own ``a2l`` block, and DDD resolves the "
+            "variable's answer and the member's into the one each record of the file carries. "
+            "A member stating ``export: false`` keeps its own record out, and a member naming a "
+            "structure every record below it, in every instance of the type: an inner "
+            "``export: true`` does not bring one back, and neither does a member stating "
+            "``true`` under a variable stating ``false``. The component's ``GROUP`` lists only "
+            "the records the file holds. Nothing refers to a member from another object, so "
+            "the reference rule above never brings one back, which it does to a definition. "
+            "The :doc:`a2l checks <consistency_checks>` follow the file: ``a2l-keyword`` and "
+            "``a2l-unrepresentable`` always skip such a member, where they hold a definition "
+            "stating ``export: false`` when an exported object names it (:doc:`types "
+            "<file_formats/types>`).",
+        ):
+            assert claim in flattened(PAGES[A2L_PAGE]), claim
+        assert (
+            "A member kept out of the a2l by ``export: false``, or below a member that is, is "
+            "held for none of them."
+        ) in flattened(PAGES[self.TYPES])
+
+
+def titled_section(page: str, title: str, rule: str = "-") -> str:
+    """The text of one section of a page, from its title to the next underlined title.
+
+    The title is found as the page spells it, underlined by ``rule`` alone, so a section that is
+    renamed or whose underline changes is not found, and every test reading it then reports so.
+    """
+    head = f"\n{title}\n{rule * len(title)}\n"
+    assert head in page, f"no section titled {title!r}, underlined by {rule!r}"
+    body = page.split(head, 1)[1]
+    return re.split(r"\n[^\n]+\n[-~=]{4,}\n", body, maxsplit=1)[0]
+
+
+def test_a_section_that_is_not_found_is_reported_by_its_title_and_no_page() -> None:
+    """The helper is given the text of a page and not its name, so its message names none."""
+    with pytest.raises(AssertionError) as missing:
+        titled_section(PAGES["docs/concept.rst"], "No such section", rule="~")
+    said = str(missing.value).splitlines()[0]
+    assert said == "no section titled 'No such section', underlined by '~'"
+
+
+def section_titles(page: str) -> list[str]:
+    """The titles of a page's sections, in the page's order, without those inside a section."""
+    underlined = re.findall(r"^(\S.*)\n(-+)$", page, flags=re.M)
+    return [title for title, rule in underlined if len(rule) == len(title)]
+
+
+def functions_defined_under_tests() -> dict[str, tuple[str, str]]:
+    """Every test function of ``tests/``, by name, with its own source and its class's.
+
+    Decorators count as the function's source, since a test parametrized over a registry says
+    so there, and not as the class's, which begins at the word ``class``. A name defined twice
+    keeps its last definition: the pages cite names that are unique, and a test below says so.
+    """
+    found: dict[str, tuple[str, str]] = {}
+    for path in sorted((ROOT / "tests").glob("test_*.py")):
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        # One split serves all the file defines: a split for each reads the whole file again.
+        lines = source.splitlines()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                owner = _from_the_class_line(lines, node)
+                for member in node.body:
+                    if isinstance(member, ast.FunctionDef):
+                        found[member.name] = (_with_decorators(lines, member), owner)
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                found[node.name] = (_with_decorators(lines, node), "")
+    return found
+
+
+def _from_the_class_line(lines: list[str], node: ast.ClassDef) -> str:
+    """What ``ast.get_source_segment`` gives of a class, with no split of the file for each:
+    from the word ``class`` to the end of its last statement, which ast counts in bytes."""
+    *before, last = lines[node.lineno - 1 : node.end_lineno]
+    text = "\n".join([*before, last.encode("utf-8")[: node.end_col_offset].decode("utf-8")])
+    return text[node.col_offset :]
+
+
+def _with_decorators(lines: list[str], node: ast.FunctionDef) -> str:
+    first = min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
+    return "\n".join(lines[first - 1 : node.end_lineno])
+
+
+class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
+    """4:I6: the developer page opens on the set-up a first run needs, then on what each kind of
+    change has to touch. What the set-up says is what ``ci.yml`` and ``pyproject.toml`` do and
+    what the tests ask of the machine, and every row of the table names a place that exists
+    and a test that asks the registry, the parser or the model the row is about."""
+
+    PAGE = PAGES[DEVELOPER]
+    SETTING_UP = titled_section(PAGE, "Setting up") if "\nSetting up\n----------\n" in PAGE else ""
+    TOUCHES = (
+        titled_section(PAGE, "What a change has to touch")
+        if "\nWhat a change has to touch\n--------------------------\n" in PAGE
+        else ""
+    )
+
+    TESTS: ClassVar[dict[str, str]] = {
+        "test_every_check_has_a_row_on_the_reference_page": "CHECKS",
+        "test_the_reference_pages_row_is_the_registrys": "CHECKS",
+        "test_every_check_is_named_in_the_spec": "CHECKS",
+        "test_the_check_reference_opens_on_the_listing_as_ddd_checks_prints_it": 'main(["checks"])',
+        "test_every_command_has_a_row_in_the_command_table": "commands()",
+        "test_the_parser_offers_the_commands_this_suite_knows_about": "commands()",
+        "test_every_command_is_named_in_the_spec": "commands()",
+        "test_every_committed_schema_is_current": "schema_models",
+        "test_every_common_key_of_a_definition_has_a_row": "model_fields",
+        "test_every_key_of_a_component_has_a_row": "model_fields",
+        "test_a_scalar_type_key_is_shown_as_required_when_the_model_requires_it": "model_fields",
+        "test_every_object_kind_is_documented": "ObjectKind",
+        "test_every_enumerated_value_says_what_it_means": "published_kinds",
+        "test_every_kind_of_data_object_documents_its_own_tag": "ObjectKind",
+        "test_every_datatype_is_documented": "Datatype",
+        "test_every_datatype_is_spelled_by_every_backend": "Datatype",
+        "test_the_eleven_datatypes_are_what_a_datatype_may_be": "datatype",
+        "test_a_datatype_that_is_none_is_said_as_pydantic_says_it": "datatype",
+        "test_it_holds_every_word_a_record_layout_spells": "a2l_layout_words",
+        "test_every_comparison_check_is_in_the_comparison_table": "comparison",
+        "test_the_fixed_checks_are_counted_as_the_registry_counts_them": "overridable",
+        "test_the_commands_said_to_take_format_json_are_the_ones_that_do": "commands_with",
+        "test_the_commands_that_take_it_are_those_the_pages_name": "commands_with",
+        "test_the_description_kinds_are_counted_as_the_loader_counts_them": "FILE_KINDS",
+        "test_the_file_kind_row_names_every_kind": "FILE_KINDS",
+        "test_the_file_roots_allow_the_editor_binding": "FileRoot",
+        "test_every_option_of_ddd_generate_has_a_row_on_the_page": "parsed_options",
+        "test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it": "_build_parser",
+    }
+    """Each test the table names for a row, with what makes it fail when the row's piece is
+    left out: the registry, the parser or the model it asks, spelled where the test is. Each
+    was found failing by adding that piece alone to a scratch copy of the code."""
+
+    def test_the_set_up_and_the_table_come_ahead_of_the_layers(self) -> None:
+        layers = self.PAGE.index("\nLayers\n------\n")
+        assert 0 < self.PAGE.index("\nSetting up\n----------\n") < layers
+        assert self.PAGE.index("\nSetting up\n----------\n") < self.PAGE.index(
+            "\nWhat a change has to touch\n--------------------------\n"
+        )
+        assert self.PAGE.index("\nWhat a change has to touch\n") < layers
+
+    def test_the_readme_row_for_the_page_names_both(self) -> None:
+        row = re.search(
+            r"^\| (working on DDD itself[^|]*) \| \[Developer documentation\]", README, re.M
+        )
+        assert row is not None, "the README has no row sending a contributor to this page"
+        assert "setting up, what a change touches" in row.group(1)
+
+    def test_the_opening_says_whom_the_set_up_is_for(self) -> None:
+        opening = flattened(self.PAGE.split("\nSetting up\n", 1)[0])
+        assert "to set a checkout up and run its suite" in opening
+        assert "what each kind of change has to touch" in opening
+
+    def test_it_installs_as_ci_installs(self) -> None:
+        """The command is the one of ci's ``test`` job, and of its ``lint`` job."""
+        ci = re.findall(r"- run: (pip install -e \"\.\[dev\]\")", CI_WORKFLOW)
+        assert len(ci) == 2, "ci's test and lint jobs no longer both install the project so"
+        assert f"   {ci[0]}\n" in self.SETTING_UP
+        assert '``pip install -e ".[dev]"``' in flattened(self.SETTING_UP)
+
+    def test_the_versions_are_the_ones_the_package_and_ci_state(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        oldest = pyproject["project"]["requires-python"].removeprefix(">=")
+        matrix = re.search(r"python-version: \[([^\]]+)\]", CI_WORKFLOW)
+        assert matrix is not None
+        versions = re.findall(r'"([\d.]+)"', matrix.group(1))
+        listed = ", ".join(versions[:-1]) + " and " + versions[-1]
+        said = flattened(self.SETTING_UP)
+        assert f"DDD needs python {oldest} or later" in said
+        assert "``requires-python`` of ``pyproject.toml``" in said
+        assert f"ci runs {listed} on ubuntu and on windows" in said
+        assert "os: [ubuntu-latest, windows-latest]" in CI_WORKFLOW
+        assert "no macOS" in said
+
+    def test_the_development_requirements_are_the_ones_the_file_holds(self) -> None:
+        required = {
+            re.split(r"[<>=]", line)[0]
+            for line in (ROOT / "requirements-dev.txt").read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")
+        }
+        said = flattened(self.SETTING_UP)
+        assert {"pytest", "pytest-cov"} <= required
+        for name in required - {"pytest", "pytest-cov"}:
+            assert f"``{name}``" in said, name
+        assert "pytest and its coverage plugin" in said
+
+    def test_the_first_run_is_the_one_running_the_checks_describes(self) -> None:
+        assert ":ref:`running-the-checks`" in self.SETTING_UP
+        assert ".. _running-the-checks:\n\nRunning the checks\n------------------\n" in self.PAGE
+        assert "   python -m pytest " in titled_section(self.PAGE, "Running the checks")
+
+    def test_what_the_suite_asks_of_the_machine_is_what_the_tests_ask_for(self) -> None:
+        said = flattened(self.SETTING_UP)
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        cmake = (ROOT / "tests" / "test_cmake.py").read_text(encoding="utf-8")
+        transcripts = (ROOT / "tests" / "test_transcripts.py").read_text(encoding="utf-8")
+        assert 'shutil.which("gcc")' in conftest
+        assert "a c compiler on the path, ``gcc``" in said
+        assert '"mingw32-make"' in cmake or "mingw32-make" in cmake
+        assert "GNU make on Linux and ``mingw32-make`` beside ``gcc`` on Windows" in said
+        assert 'shutil.which("bash")' in transcripts
+        assert "``bash``, which the transcripts of the tutorial are run through" in said
+        deploy_steps_git = functions_defined_under_tests()["git"][0]
+        assert 'assert shutil.which("git") is not None' in deploy_steps_git
+        assert "``git``, which the tests of the publishing steps run" in said
+        assert "fails the tests that need it" in said
+
+    def test_the_windows_legs_install_nothing_of_their_own(self) -> None:
+        """What ci shows of Windows: the job's steps are an install and a run, and no step
+        installs a compiler, a ``make`` or a ``bash``."""
+        job = CI_WORKFLOW.split("\n  test:\n", 1)[1].split("\n  lint:\n", 1)[0]
+        assert re.findall(r"- run: (.*)", job) == ['pip install -e ".[dev]"', "pytest"]
+        assert not re.search(r"choco|msys|mingw|apt|bash", re.sub(r"#.*", "", job)), job
+        said = flattened(self.SETTING_UP)
+        assert (
+            'run ``pip install -e ".[dev]"`` and ``pytest`` under the runner\'s default shell'
+            in said
+        )
+        assert "no step of that job installs a compiler, a ``make`` or a ``bash``" in said
+        assert (
+            "The runner's image brings ``gcc``, ``mingw32-make``, a ``bash`` first on its "
+            "``PATH`` and an account allowed to create symbolic links; a machine of your own has "
+            "to bring them itself"
+        ) in said
+        assert "two more things" not in said
+
+    @staticmethod
+    def makes_a_link(source: str) -> bool:
+        """Whether a file of this ``source`` calls ``symlink_to`` or ``os.symlink``, the second by
+        the name it imports it under as well."""
+        nodes = list(ast.walk(ast.parse(source)))
+        imported = {
+            alias.asname or alias.name
+            for node in nodes
+            if isinstance(node, ast.ImportFrom) and node.module == "os"
+            for alias in node.names
+            if alias.name == "symlink"
+        }
+
+        def links(function: ast.expr) -> bool:
+            if isinstance(function, ast.Name):
+                return function.id in imported
+            return isinstance(function, ast.Attribute) and (
+                function.attr == "symlink_to"
+                or (
+                    function.attr == "symlink"
+                    and isinstance(function.value, ast.Name)
+                    and function.value.id == "os"
+                )
+            )
+
+        return any(links(node.func) for node in nodes if isinstance(node, ast.Call))
+
+    @pytest.mark.parametrize(
+        ("source", "seen"),
+        [
+            ("from pathlib import Path\nPath('a').symlink_to('b')\n", True),
+            ("import os\nos.symlink('b', 'a')\n", True),
+            ("from os import symlink\nsymlink('b', 'a')\n", True),
+            ("from os import symlink as link\nlink('b', 'a')\n", True),
+            ("from os import symlink\n", False),
+            ("from conftest import directory_link\ndirectory_link('a', 'b')\n", False),
+        ],
+        ids=["a-path-s", "os-s", "imported", "renamed", "imported-alone", "directory_link"],
+    )
+    def test_what_the_scan_takes_for_the_making_of_a_link(self, source: str, seen: bool) -> None:
+        assert self.makes_a_link(source) is seen
+
+    @classmethod
+    def files_that_link(cls) -> list[str]:
+        """Each test file that makes a symbolic link, found by a scan of ``tests/`` and not by
+        what this file says. The call inside ``directory_link`` is its fallback off Windows, and
+        is not counted."""
+        return [
+            path.name
+            for path in sorted((ROOT / "tests").glob("test_*.py"))
+            if cls.makes_a_link(path.read_text(encoding="utf-8"))
+        ]
+
+    def test_the_privilege_is_the_one_the_tests_that_link_files_ask_for(self) -> None:
+        said = flattened(self.SETTING_UP)
+        linking = self.files_that_link()
+        assert {"test_cli.py", "test_generation.py", "test_lsp.py"} <= set(linking), linking
+        assert "test_documentation.py" not in linking
+        for name in linking:
+            assert f"``tests/{name}``" in said, f"the page does not name tests/{name}"
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "SeCreateSymbolicLinkPrivilege" in conftest
+        assert "_winapi.CreateJunction" in conftest
+        assert "``SeCreateSymbolicLinkPrivilege``" in said
+        assert (
+            "``directory_link`` in ``tests/conftest.py`` serves the tests that need nothing but a "
+            "second way to spell a directory: it makes a junction there, which asks for no "
+            "privilege"
+        ) in said
+        assert (
+            "According to Python's documentation of ``os.symlink``, an administrator's shell holds "
+            "the privilege, and with Developer Mode switched on Python needs none to create "
+            "the links"
+        ) in said
+        assert "any account does once Developer Mode is on" not in said
+
+    def test_the_bash_is_the_first_one_on_the_path(self) -> None:
+        said = flattened(self.SETTING_UP)
+        assert "through the first ``bash`` on the ``PATH``" in said
+        assert "Git Bash" in said
+
+    def test_the_table_names_each_kind_of_change(self) -> None:
+        rows = re.findall(r"^   \* - (.+)$", self.TOUCHES, re.M)
+        assert rows[0] == "a change to"
+        assert rows[1:] == [
+            "a check",
+            "a command",
+            "an option of a command",
+            "a key of a description file",
+            "a kind of data object",
+            "a datatype",
+            "a kind of description file",
+            "an output format, a route, a plan or a screen",
+        ]
+
+    def test_every_test_the_table_names_is_there_and_asks_what_its_row_is_about(
+        self,
+    ) -> None:
+        functions = functions_defined_under_tests()
+        cited = set(re.findall(r"``(test_\w+)``", self.TOUCHES))
+        assert cited == set(self.TESTS), sorted(cited ^ set(self.TESTS))
+        for name, token in self.TESTS.items():
+            assert name in functions, f"the table names {name}, which no test file defines"
+            own, _ = functions[name]
+            assert token in own, f"{name} no longer asks {token}"
+
+    def test_every_place_the_table_names_exists(self) -> None:
+        names = re.findall(
+            r"``([\w-]+/[\w./-]*\.(?:py|cmake)|SPEC\.md|CHANGELOG\.md|schemas/)``", self.TOUCHES
+        )
+        assert {"src/ddd/diagnostics.py", "src/ddd/cli.py", "SPEC.md", "cmake/Ddd.cmake"} <= set(
+            names
+        )
+        for name in names:
+            assert (ROOT / name).exists(), f"the table names {name}, which is not there"
+        for page in re.findall(r":doc:`(?:[^`<]*<)?([\w/]+)>?`", self.TOUCHES):
+            assert (ROOT / "docs" / f"{page}.rst").is_file(), page
+        for label in re.findall(r":ref:`(?:[^`<]*<)?([\w-]+)>?`", self.TOUCHES):
+            assert f".. _{label}:\n" in self.PAGE, f"the table points at {label}, which is no label"
+
+    def test_the_four_walks_the_last_row_points_at_are_there(self) -> None:
+        for label, title in (
+            ("adding-an-output-format", "Adding an output format"),
+            ("adding-a-route", "Adding a route"),
+            ("adding-a-plan", "Adding a plan"),
+            ("adding-a-screen", "Adding a screen"),
+        ):
+            assert f".. _{label}:\n\n{title}\n" in self.PAGE
+            assert f":ref:`{label}`" in self.TOUCHES
+
+    def test_the_test_names_the_table_cites_are_unique_in_the_suite(self) -> None:
+        counts: dict[str, int] = {}
+        for path in (ROOT / "tests").glob("test_*.py"):
+            for name in re.findall(r"^\s+def (test_\w+)\(", path.read_text(encoding="utf-8"), re.M):
+                counts[name] = counts.get(name, 0) + 1
+        assert counts, "no test was found"
+        assert {name: counts.get(name) for name in self.TESTS if counts.get(name) != 1} == {}
+
+    def test_the_specification_section_the_check_row_names_is_the_checks(self) -> None:
+        assert "\n## 4 Consistency checks\n" in SPEC
+        assert "``SPEC.md``, section 4" in flattened(self.TOUCHES)
+
+    def test_the_class_the_option_row_names_is_there(self) -> None:
+        assert inspect.isclass(TestTheA2lOptions)
+        assert "(``TestTheA2lOptions``)" in flattened(self.TOUCHES)
+
+    def test_the_command_the_key_row_names_parses_as_written(self) -> None:
+        arguments = _build_parser().parse_args(["schema", "all", "-o", "schemas"])
+        assert (arguments.command, arguments.kind, arguments.output) == (
+            "schema",
+            "all",
+            Path("schemas"),
+        )
+        assert "``ddd schema all -o schemas``" in self.TOUCHES
+
+    def test_every_name_the_table_gives_with_its_path_is_defined_in_that_file(self) -> None:
+        pairs = re.findall(r"``(\w+)`` \(``([\w/]+\.py)``\)", flattened(self.TOUCHES))
+        assert {name for name, _ in pairs} >= {
+            "CHECKS",
+            "_build_parser",
+            "ObjectKind",
+            "Datatype",
+            "_DATATYPE_INFO",
+            "FILE_KINDS",
+        }, pairs
+        for name, path in pairs:
+            source = (ROOT / path).read_text(encoding="utf-8")
+            defined = re.search(rf"^(?:class |def )?{name}\b(?:\(|:| =)", source, re.M)
+            assert defined, f"the table says {name} is in {path}, which does not define it"
+
+    def test_the_specification_binds_and_the_changelog_is_asked_as_its_preamble_asks(self) -> None:
+        said = flattened(self.TOUCHES)
+        assert (
+            "Where this README summarises and the specification binds, the specification wins"
+            in flattened(README)
+        )
+        assert (
+            'The README says, "Where this README summarises and the specification binds, the '
+            'specification wins", and ``SPEC.md`` is the specification'
+        ) in said
+        assert "holds the specification and the implementation together" in said
+        (asked,) = (block for block in self.TOUCHES.split("\n\n") if "## Unreleased" in block)
+        guard = TestTheOpeningOfTheReleaseNote.__name__
+        assert flattened(asked) == (
+            "A change to what the preamble of ``CHANGELOG.md`` lists as the tool's public "
+            "interface adds an entry under ``## Unreleased``, saying what changed and what the "
+            f"migration costs. ``{guard}`` asks one of two things of each entry in that section, "
+            "and not both: the words ``Nothing to migrate``, or an item in the section's opening, "
+            "in the group of whoever has to act, that begins with the entry's lead in quotes and "
+            "says what to do."
+        ), "the list of the public interface has one home, the preamble"
+        assert (
+            "are the tool's public interface, and a release that changes one of them says here "
+            "what the migration costs."
+        ) in flattened(CHANGELOG.split("\n## ", 1)[0])
+
+
+class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
+    """What branch 14 left open on the developer page: the sentence on what the documentation
+    test asserts, the counts of the transcripts, the replies that carry a finding's route, who
+    reads what a key offers, the clause on a unit, the lines over 100 columns and the machine
+    named twice."""
+
+    PAGE = flattened(PAGES[DEVELOPER])
+
+    def test_no_line_of_the_page_passes_100_columns(self) -> None:
+        long = [
+            (number, len(line))
+            for number, line in enumerate(PAGES[DEVELOPER].splitlines(), 1)
+            if len(line) > 100
+        ]
+        assert long == []
+
+    def test_the_sentence_on_the_documentation_test_says_what_it_reads(self) -> None:
+        """Each link the sentence names is one a test reads: the README's links into this
+        repository, the SPEC's relative links, and the README's links into the site."""
+        assert "every link in the README or the SPEC" not in self.PAGE
+        assert (
+            "that each link of the README to a file or a directory of this repository, and "
+            "each relative link in the SPEC, points at one that exists, and that every link of "
+            "the README into the documentation names a page built from ``docs/``"
+        ) in self.PAGE
+        assert r"\]\(https://github\.com/Sauci/ddd/(blob|tree)/master/" in inspect.getsource(
+            TestConcepts.test_the_readme_points_at_files_that_exist
+        )
+        assert r"\]\((?!https?:)([^)#]+)" in inspect.getsource(
+            TestConcepts.test_the_spec_points_at_files_that_exist
+        )
+        assert "DOCS_URL" in inspect.getsource(
+            TestConcepts.test_the_readme_links_only_pages_the_documentation_has
+        )
+
+    def test_the_counts_of_the_transcripts_are_the_modules_own_to_state(self) -> None:
+        """The page says where the counts are and names no number the module can outdate."""
+        assert "of the 174" not in self.PAGE
+        assert "of the eighty-eight" not in self.PAGE
+        assert (
+            "``SILENTLY_SHOWN`` in that file records how many such commands each page has, and "
+            "``PINNED_EXIT_STATUSES`` how many of the runs pin an exit status"
+        ) in self.PAGE
+        source = (ROOT / "tests" / "test_transcripts.py").read_text(encoding="utf-8")
+        assert "SILENTLY_SHOWN: dict[str, int]" in source
+        assert "PINNED_EXIT_STATUSES = " in source
+
+    def test_the_machine_of_the_benchmark_is_named_once(self) -> None:
+        assert self.PAGE.count("Linux development PC") == 1
+        assert "Measured on the same machine over a generated project of 100,000" in self.PAGE
+
+    def test_the_replies_that_carry_a_finding_s_route_are_the_ones_whose_findings_have_one(
+        self,
+    ) -> None:
+        """Read off the contract: every reply holding a ``Finding`` or a ``ListedFinding``, each
+        a route of ``ROUTES``, and the page names them all."""
+        from pydantic import BaseModel
+
+        from ddd.gui import contract
+
+        carrying = sorted(
+            name.removesuffix("Reply").lower()
+            for name, model in vars(contract).items()
+            if isinstance(model, type)
+            and issubclass(model, BaseModel)
+            and name.endswith("Reply")
+            and set(model.model_json_schema().get("$defs", {})) & {"Finding", "ListedFinding"}
+        )
+        assert carrying == [
+            "compare",
+            "constant",
+            "findings",
+            "raster",
+            "section",
+            "type",
+            "unit",
+            "values",
+            "variable",
+        ]
+        paths = {route.path for route in gui_api.ROUTES}
+        assert {f"/api/{name}" for name in carrying} <= paths
+        said = re.search(
+            r"((?:``GET /api/\w+``(?:, | and )?)+) all carry that answer on every finding "
+            r"they list",
+            self.PAGE,
+        )
+        assert said is not None, "the page no longer names the replies that carry a route"
+        assert sorted(re.findall(r"GET /api/(\w+)", said.group(1))) == carrying
+        assert "``GET /api/compare`` on its candidate's findings alone" in self.PAGE
+
+    def test_the_baseline_s_findings_of_a_comparison_carry_no_route(self) -> None:
+        """The reason the page says it of the candidate's findings alone."""
+        contract = (ROOT / "src" / "ddd" / "gui" / "contract.py").read_text(encoding="utf-8")
+        assert "Always carries ``route: null``" in contract
+
+    def test_the_replies_that_offer_a_key_are_the_ones_carrying_the_offer(self) -> None:
+        from pydantic import BaseModel
+
+        from ddd.gui import contract
+
+        offering = sorted(
+            name.removesuffix("Reply").lower()
+            for name, model in vars(contract).items()
+            if isinstance(model, type)
+            and issubclass(model, BaseModel)
+            and name.endswith("Reply")
+            and "VariableKeyOffer" in model.model_json_schema().get("$defs", {})
+        )
+        assert offering == ["declarable", "type", "variable"]
+        paths = {route.path for route in gui_api.ROUTES}
+        assert {f"/api/{name}" for name in offering} <= paths
+        for claim in (
+            "``GET /api/variable`` answers those beside the declarations themselves",
+            "``GET /api/type`` answers the offer of each key of a scalar type",
+            "``GET /api/declarable`` the offer of each key of every kind of object a component "
+            "may add, with no value in play",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_unit_is_led_to_from_the_two_checks_that_name_one(self, tmp_path: Path) -> None:
+        """What ``route_of`` answers: the unit stated where ``unknown-unit`` or ``duplicate-unit``
+        is filed, the constant, the section and the raster whose entry the finding is in, and
+        nothing for a finding inside a unit's entry that is neither."""
+        from ddd.finding_routes import UNIT_CHECKS, route_of
+
+        files = {
+            "u.ddd.json": {"units": ["rpm", "rpm"]},
+            "c.ddd.json": {"constants": [{"name": "N", "value": 3}]},
+            "s.ddd.json": {
+                "sections": [{"section": ".nvm", "access": "read-write", "alignment": 4}]
+            },
+            "r.ddd.json": {"rasters": [{"raster": "R10", "event": 1, "period": 10}]},
+        }
+        for name, document in files.items():
+            (tmp_path / name).write_text(json.dumps(document), encoding="utf-8")
+
+        def led(check: str, name: str, pointer: str, kind: str) -> tuple[str, str | None] | None:
+            found = route_of(check, tmp_path / name, pointer, kind, True, {})
+            return None if found is None else (found.kind, found.name)
+
+        assert sorted(UNIT_CHECKS) == ["duplicate-unit", "unknown-unit"]
+        assert led("duplicate-unit", "u.ddd.json", "units[1]", "units") == ("unit", "rpm")
+        assert led("unknown-unit", "u.ddd.json", "units[0]", "units") == ("unit", "rpm")
+        assert led("schema", "u.ddd.json", "units[1]", "units") is None
+        assert led("schema", "c.ddd.json", "constants[0].value", "constants") == ("constant", "N")
+        assert led("schema", "s.ddd.json", "sections[0].alignment", "sections") == (
+            "section",
+            ".nvm",
+        )
+        assert led("schema", "r.ddd.json", "rasters[0].period", "rasters") == ("raster", "R10")
+        assert (
+            "the unit ``unknown-unit`` or ``duplicate-unit`` is filed at, in a component, a type "
+            "or a vocabulary's entry; the constant, the section or the raster whose entry the "
+            "finding is in; "
+        ) in self.PAGE
+
+    def test_a_name_in_a_declaration_leads_to_what_it_names_from_the_checks_that_are_about_it(
+        self, tmp_path: Path
+    ) -> None:
+        """What ``route_of`` answers for a finding filed in a component at a name it holds: the
+        constant of a dimension only for ``unknown-constant`` and ``dimension-value``, the
+        raster only for ``unknown-raster``, and the section for every check filed at a
+        definition's ``section`` key but ``consumer-storage``; the others, ``consumer-raster`` and
+        ``raster-kind`` among them, lead to the variable."""
+        from ddd.finding_routes import (
+            ABOUT_THE_DECLARATION,
+            CONSTANT_CHECKS,
+            RASTER_CHECKS,
+            route_of,
+        )
+
+        document = interface(
+            "A",
+            (
+                "output",
+                {
+                    **INLET_TEMPERATURE,
+                    "name": "Gain",
+                    "section": ".nvm",
+                    "raster": "R10",
+                    "dimension": ["N"],
+                },
+            ),
+        )
+        (tmp_path / "a.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        at = "component.interface[0].definition"
+
+        def led(check: str, key: str) -> tuple[str, str | None] | None:
+            found = route_of(check, tmp_path / "a.ddd.json", f"{at}.{key}", "component", True, {})
+            return None if found is None else (found.kind, found.name)
+
+        assert sorted(CONSTANT_CHECKS) == ["dimension-value", "unknown-constant"]
+        assert sorted(RASTER_CHECKS) == ["unknown-raster"]
+        assert sorted(ABOUT_THE_DECLARATION) == [
+            "consumer-raster",
+            "consumer-storage",
+            "raster-kind",
+        ]
+        for check in CONSTANT_CHECKS:
+            assert led(check, "dimension[0]") == ("constant", "N"), check
+        assert led("schema", "dimension[0]") == ("variable", "Gain")
+        assert led("unknown-raster", "raster") == ("raster", "R10")
+        for check in ("consumer-raster", "raster-kind", "schema"):
+            assert led(check, "raster") == ("variable", "Gain"), check
+        for check in ("unknown-section", "section-access", "section-alignment"):
+            assert led(check, "section") == ("section", ".nvm"), check
+        assert led("consumer-storage", "section") == ("variable", "Gain")
+        assert (
+            "in a component, the constant ``unknown-constant`` or ``dimension-value`` names, the "
+            "raster ``unknown-raster`` names and the section a definition's ``section`` key "
+            "names - but ``consumer-storage``, ``consumer-raster`` and ``raster-kind`` lead to "
+            "the variable, at whichever name they are filed; "
+        ) in self.PAGE
+
+
+NOT_LITERAL = "<a name the scan cannot read>"
+"""What ``environment_variables_read`` files a read under when the name it reads is computed."""
+
+
+def environment_variables_read() -> dict[str, list[str]]:
+    """Each environment variable the code reads, with where it reads it.
+
+    Python through ``ast``: ``os.environ.get("X")``, ``os.environ["X"]``, ``"X" in os.environ``
+    and ``os.getenv("X")``, spelled through ``import os``, ``import os as alias`` or
+    ``from os import environ, getenv`` with or without ``as``, over ``src/``, ``tools/``,
+    ``docker/`` and ``docs/conf.py``. A name that is not a literal is filed under
+    ``NOT_LITERAL``, so that a read the scan cannot name fails a test rather than escapes it.
+    The page's own tooling through ``process.env.X`` over the sources, the end to end specs, the
+    configs, the scripts, the benchmark and ``.ladle`` of ``gui/``, leaving out what is installed
+    or built there.
+    """
+    found: dict[str, list[str]] = {}
+
+    def file_under(name: str | None, path: Path) -> None:
+        found.setdefault(NOT_LITERAL if name is None else name, []).append(
+            path.relative_to(ROOT).as_posix()
+        )
+
+    def literal(node: ast.expr | None) -> str | None:
+        return (
+            node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+        )
+
+    python = [
+        *(ROOT / "src").rglob("*.py"),
+        *(ROOT / "tools").rglob("*.py"),
+        *(ROOT / "docker").glob("*.py"),
+        ROOT / "docs/conf.py",
+    ]
+    for path in sorted(python):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        modules: set[str] = set()
+        environs: set[str] = set()
+        getenvs: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules |= {a.asname or a.name for a in node.names if a.name == "os"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "os":
+                for alias in node.names:
+                    if alias.name == "environ":
+                        environs.add(alias.asname or alias.name)
+                    elif alias.name == "getenv":
+                        getenvs.add(alias.asname or alias.name)
+
+        def is_environ(
+            node: ast.expr, modules: set[str] = modules, environs: set[str] = environs
+        ) -> bool:
+            return (
+                isinstance(node, ast.Attribute)
+                and node.attr == "environ"
+                and isinstance(node.value, ast.Name)
+                and node.value.id in modules
+            ) or (isinstance(node, ast.Name) and node.id in environs)
+
+        def is_getenv(
+            node: ast.expr, modules: set[str] = modules, getenvs: set[str] = getenvs
+        ) -> bool:
+            return (
+                isinstance(node, ast.Attribute)
+                and node.attr == "getenv"
+                and isinstance(node.value, ast.Name)
+                and node.value.id in modules
+            ) or (isinstance(node, ast.Name) and node.id in getenvs)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and node.args:
+                function = node.func
+                if is_getenv(function) or (
+                    isinstance(function, ast.Attribute)
+                    and function.attr in {"get", "pop", "setdefault"}
+                    and is_environ(function.value)
+                ):
+                    file_under(literal(node.args[0]), path)
+            elif isinstance(node, ast.Subscript) and is_environ(node.value):
+                if isinstance(node.ctx, ast.Load):
+                    file_under(literal(node.slice), path)
+            elif isinstance(node, ast.Compare) and any(is_environ(c) for c in node.comparators):
+                file_under(literal(node.left), path)
+    page_sources = [
+        *(ROOT / "gui").glob("*.ts"),
+        *(ROOT / "gui").glob("*.mjs"),
+        *(ROOT / "gui" / "scripts").glob("*.mjs"),
+        *(ROOT / "gui" / "e2e").rglob("*.ts"),
+        *(ROOT / "gui" / "bench").rglob("*.ts"),
+        *(ROOT / "gui" / "screenshots").glob("*.ts"),
+        *(ROOT / "gui" / "src").rglob("*.ts*"),
+        *(ROOT / "gui" / ".ladle").glob("*"),
+    ]
+    for path in sorted(page_sources):
+        if "generated" in path.parts or not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8")
+        for name in re.findall(
+            r"process\.env\.([A-Za-z_]\w*)|process\.env\[[\"']([^\"']+)", source
+        ):
+            found.setdefault("".join(name), []).append(path.relative_to(ROOT).as_posix())
+        for _ in re.findall(r"process\.env\[(?![\"'])", source):
+            found.setdefault(NOT_LITERAL, []).append(path.relative_to(ROOT).as_posix())
+    return found
+
+
+class TestEveryEnvironmentVariableTheCodeReadsIsDocumented:
+    """4:M16: a variable only the code reads is one a contributor learns by reading the code.
+    Every one ``src/``, ``tools/`` and ``docs/conf.py`` read through ``os.environ`` or
+    ``os.getenv``, and every one the page's tooling reads through ``process.env``, is named on a
+    page or in the SPEC, in the quotes the document writes code in."""
+
+    READ = environment_variables_read()
+
+    def test_the_scan_finds_what_it_is_known_to_find(self) -> None:
+        """The positive control: a scan that found nothing would pass the test below."""
+        assert {
+            "DDD_TRACEBACK",
+            "PLANTUML_JAR",
+            "JAVA",
+            "DDD_PYTHON",
+            "DDD_MAPPED_DRIVE",
+            "DDD_BENCH_PROJECT",
+            "DDD_BENCH_OUT",
+            "PLAYWRIGHT_CHANNEL",
+            "CI",
+        } <= set(self.READ), sorted(self.READ)
+
+    def test_no_read_names_its_variable_by_a_computed_value(self) -> None:
+        """A read whose name the scan cannot see is one it cannot check against the pages."""
+        assert self.READ.get(NOT_LITERAL, []) == []
+
+    def test_the_scan_reads_every_spelling_of_a_read_and_fails_closed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The scan, pointed at a tree holding each spelling and a computed name."""
+        (tmp_path / "src").mkdir()
+        (tmp_path / "tools").mkdir()
+        (tmp_path / "docker").mkdir()
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "gui" / ".ladle").mkdir(parents=True)
+        (tmp_path / "docs" / "conf.py").write_text("", encoding="utf-8")
+        (tmp_path / "src" / "a.py").write_text(
+            "import os as system\nfrom os import environ as env, getenv as fetch\n"
+            "one = system.environ.get('ONE')\ntwo = env['TWO']\nthree = fetch('THREE')\n"
+            "four = 'FOUR' in env\nfive = system.getenv('FIVE')\nsix = env.get(computed)\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "docker" / "b.py").write_text(
+            "import os\nseven = os.environ.get('SEVEN')\n", encoding="utf-8"
+        )
+        (tmp_path / "gui" / ".ladle" / "config.mjs").write_text(
+            "const eight = process.env.EIGHT; const nine = process.env[name];\n", encoding="utf-8"
+        )
+        monkeypatch.setitem(environment_variables_read.__globals__, "ROOT", tmp_path)
+        read = environment_variables_read()
+        assert sorted(read) == sorted(
+            [*["ONE", "TWO", "THREE", "FOUR", "FIVE", "SEVEN", "EIGHT"], NOT_LITERAL]
+        ), sorted(read)
+        assert len(read[NOT_LITERAL]) == 2
+
+    @pytest.mark.parametrize("name", sorted(READ))
+    def test_it_is_named_on_a_page_or_in_the_spec(self, name: str) -> None:
+        named = (
+            re.search(rf"``{name}(?!\w)", "".join(PAGES.values())) is not None
+            or re.search(rf"`{name}(?!\w)", SPEC) is not None
+        )
+        assert named, f"{name} is read in {sorted(set(self.READ[name]))} and no page names it"
+
+    def test_the_documentation_s_two_are_read_as_the_page_says(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """``docs/conf.py`` runs ``JAVA -jar PLANTUML_JAR`` where ``PLANTUML_JAR`` names a file
+        and the ``plantuml`` launcher where it does not, and defaults the two as the page says."""
+        jar = tmp_path / "diagrams.jar"
+        jar.write_bytes(b"")
+        conf = ROOT / "docs" / "conf.py"
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        monkeypatch.setenv("PLANTUML_JAR", str(jar))
+        monkeypatch.setenv("JAVA", "the-java")
+        assert runpy.run_path(str(conf), run_name="conf")["plantuml"] == f'"the-java" -jar "{jar}"'
+        monkeypatch.setenv("PLANTUML_JAR", str(tmp_path / "missing.jar"))
+        assert runpy.run_path(str(conf), run_name="conf")["plantuml"] == "plantuml"
+        source = conf.read_text(encoding="utf-8")
+        assert 'os.environ.get("PLANTUML_JAR", "/plantuml.jar")' in source
+        assert 'os.environ.get("JAVA", "java")' in source
+        assert {"PLANTUML_JAR", "JAVA"} <= set(self.READ)
+        assert {self.READ["PLANTUML_JAR"][0], self.READ["JAVA"][0]} == {"docs/conf.py"}
+        assert set(self.READ["PLANTUML_JAR"] + self.READ["JAVA"]) == {"docs/conf.py"}
+        said = flattened(titled_section(PAGES[DEVELOPER], "Building this documentation"))
+        for claim in (
+            '``docs/conf.py`` runs ``"<JAVA>" -jar "<PLANTUML_JAR>"`` when ``PLANTUML_JAR`` '
+            "names a file, and the ``plantuml`` launcher on the path otherwise",
+            "``PLANTUML_JAR`` is ``/plantuml.jar`` when it is unset, a file the image does not "
+            "ship, and ``JAVA`` is ``java``",
+        ):
+            assert claim in said, claim
+
+    def test_ci_set_adds_the_html_report_to_both_playwright_configs(self) -> None:
+        for name in ("playwright.config.ts", "playwright.screenshots.config.ts"):
+            source = (ROOT / "gui" / name).read_text(encoding="utf-8")
+            assert 'process.env.CI ? [["list"], ["html", { open: "never" }]] : "list"' in source
+        said = flattened(titled_section(PAGES[DEVELOPER], "Checking the pages", "~"))
+        assert (
+            "With ``CI`` set, which GitHub Actions does, both Playwright configs - "
+            "``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html "
+            "report to the list reporter, without opening it"
+        ) in said
+
+
+BATCH_RECORDER = b'@echo off\r\n>"%~dp0opened.txt" echo %*\r\n'
+"""The batch file the end to end fixtures write as their browser, byte for byte."""
+
+
+class TestTheBrowserDddGuiOpens:
+    """4:M16: the guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints
+    the address, and ``BROWSER`` names the program the one-time address is handed to. What it
+    says is what a run of ``ddd gui`` does; the security page's sentence on a profile of its own
+    points at it."""
+
+    ITEM = re.search(r"\* ``--no-browser``.*?(?=\n\* |\Z)", GUI_GUIDE, re.S)
+    OPTION = flattened(ITEM.group(0)) if ITEM is not None else ""
+
+    def test_the_guide_has_the_item_for_the_option(self) -> None:
+        assert self.ITEM is not None, "the guide no longer has an item for --no-browser"
+        assert self.ITEM.group(0).startswith("* ``--no-browser`` opens no browser")
+
+    @pytest.fixture
+    def serving(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
+        """``run`` over the demo with no analysis and no serving: it prints, opens its browser
+        and returns once ``wait`` says the browser was handed its address."""
+        from ddd.gui.server import GuiServer, run
+        from ddd.gui.session import Session
+
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("stand-in", encoding="utf-8")
+        monkeypatch.setattr(Session, "start", lambda self: None)
+        monkeypatch.setattr(Session, "start_polling", lambda self: None)
+        monkeypatch.setattr(Session, "stop", lambda self: None)
+
+        def serve(*, open_browser: bool, wait: Any = None) -> int:
+            def serving_forever(self: GuiServer, poll_interval: float = 0.5) -> None:
+                if wait is not None:
+                    wait()
+
+            monkeypatch.setattr(GuiServer, "serve_forever", serving_forever)
+            return run(DEMO, [], 0, open_browser=open_browser, static=pages)
+
+        return serve
+
+    @staticmethod
+    def recorder(directory: Path) -> tuple[Path, Path]:
+        """A program standing in for a browser: it writes the address it is handed, as one
+        argument, to ``opened.txt`` beside it. A shell script, or on Windows a batch file that
+        reads its argument as ``%*``, since ``cmd`` splits ``%1`` at the ``=`` of ``?code=``."""
+        directory.mkdir()
+        opened = directory / "opened.txt"
+        if os.name == "nt":
+            program = directory / "record.cmd"
+            program.write_bytes(BATCH_RECORDER)
+        else:
+            program = directory / "record.sh"
+            program.write_text(
+                '#!/bin/sh\nprintf \'%s\' "$1" > "$(dirname "$0")/opened.txt"\n',
+                encoding="ascii",
+            )
+            program.chmod(0o755)
+        return program, opened
+
+    @staticmethod
+    def waited_for(path: Path) -> Any:
+        import time
+
+        def wait() -> None:
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if path.is_file() and path.read_text(encoding="utf-8").strip():
+                    return
+                time.sleep(0.05)
+
+        return wait
+
+    @pytest.fixture
+    def fresh_webbrowser(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """``webbrowser`` reads ``BROWSER`` once, when it is first used: let it read it again."""
+        import webbrowser
+
+        monkeypatch.setattr(webbrowser, "_tryorder", None)
+        monkeypatch.setattr(webbrowser, "_browsers", {})
+
+    def test_no_browser_prints_the_address_that_signs_in_and_opens_nothing(
+        self, serving: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        opened: list[str] = []
+        monkeypatch.setattr(gui_server.webbrowser, "open", opened.append)
+        assert serving(open_browser=False) == EXIT_OK
+        (line,) = capsys.readouterr().out.splitlines()
+        assert re.fullmatch(
+            r"ddd gui \(preview\) serving http://127\.0\.0\.1:\d+/open\?token=\S+", line
+        )
+        assert opened == []
+        for claim in (
+            "``--no-browser`` opens no browser and prints the address, which signs in",
+            "paste it into the address bar of the browser, or of the profile, to sign in",
+        ):
+            assert claim in self.OPTION, claim
+
+    def test_without_it_the_browser_is_handed_an_address_of_its_own(
+        self, serving: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The one-time address, not the printed one, so that the address in the terminal never
+        reaches the command line of a browser."""
+        opened: list[str] = []
+        monkeypatch.setattr(gui_server.webbrowser, "open", opened.append)
+        assert serving(open_browser=True) == EXIT_OK
+        import time
+
+        deadline = time.monotonic() + 10
+        while not opened and time.monotonic() < deadline:
+            time.sleep(0.05)
+        (printed,) = capsys.readouterr().out.splitlines()
+        (handed,) = opened
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", handed)
+        assert "token=" in printed
+        assert handed.split("/open?")[0] == printed.split(" ")[-1].split("/open?")[0]
+        assert "token=" not in handed
+        for claim in (
+            "Without it, ``ddd gui`` opens the browser Python's ``webbrowser`` module picks for "
+            "this computer, and hands it a one-time address of its own instead of the printed "
+            "one",
+            "so that the printed address never reaches a browser's command line",
+        ):
+            assert claim in self.OPTION, claim
+
+    def test_browser_names_the_program_handed_that_address_as_its_one_argument(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        program, opened = self.recorder(tmp_path / "bin")
+        monkeypatch.setenv("BROWSER", str(program))
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        handed = opened.read_text(encoding="utf-8").strip()
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", handed), handed
+        assert "token=" not in handed
+        assert "token=" in capsys.readouterr().out
+        assert (
+            "``BROWSER`` environment variable names the browser to open instead: a program, run "
+            "with that one-time address as its one argument"
+        ) in self.OPTION
+
+    def test_browser_may_hold_a_command_line_with_the_address_in_place_of_percent_s(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+    ) -> None:
+        """A recorder written in python, run through the interpreter, so that the command line
+        is the same on every platform: forward slashes, quoted as a shell would quote them."""
+        tmp_path.joinpath("record.py").write_text(
+            "import pathlib, sys\n"
+            "pathlib.Path(sys.argv[0]).with_name('opened.txt').write_text('|'.join(sys.argv[1:]))\n",
+            encoding="utf-8",
+        )
+        opened = tmp_path / "opened.txt"
+        line = " ".join(
+            shlex.quote(part)
+            for part in (Path(sys.executable).as_posix(), (tmp_path / "record.py").as_posix())
+        )
+        monkeypatch.setenv("BROWSER", f"{line} --profile-dir somewhere %s")
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        flag, directory, address = opened.read_text(encoding="utf-8").split("|")
+        assert (flag, directory) == ("--profile-dir", "somewhere")
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", address), address
+        assert (
+            "or a command line holding ``%s``, run with the address in place of ``%s`` - which is "
+            "how a browser is started with a profile of its own"
+        ) in self.OPTION
+
+    def test_the_security_page_points_at_it(self) -> None:
+        security = flattened(PAGES["docs/gui_security.rst"])
+        assert (
+            "Open ``ddd gui`` in a browser profile of its own, one nothing else is browsed in, "
+            "above all with a fixed ``--port``. :ref:`gui-guide-starting` says how to choose the "
+            "browser, with ``--no-browser`` or with ``BROWSER``."
+        ) in security
+        assert ".. _gui-guide-starting:\n\nStarting it\n" in GUI_GUIDE
+
+    def test_the_batch_file_is_the_one_the_end_to_end_fixtures_write(self) -> None:
+        fixtures = (ROOT / "gui" / "e2e" / "fixtures.ts").read_text(encoding="utf-8")
+        assert "'" + BATCH_RECORDER.decode("ascii").replace("\r\n", "\\r\\n") + "'" in fixtures
+
+    @staticmethod
+    def failing_program(directory: Path) -> Path:
+        """A program that runs and exits with a failure."""
+        directory.mkdir()
+        if os.name == "nt":
+            program = directory / "fail.cmd"
+            program.write_bytes(b"@echo off\r\nexit /b 1\r\n")
+        else:
+            program = directory / "fail.sh"
+            program.write_bytes(b"#!/bin/sh\nexit 1\n")
+            program.chmod(0o755)
+        return program
+
+    def test_a_program_that_cannot_be_run_or_fails_leaves_the_address_to_the_next_browser(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+    ) -> None:
+        """``BROWSER`` is a list: ``webbrowser`` goes on down it, and past it to the browsers it
+        picks for the computer, when a program cannot be run or exits with a failure."""
+        program, opened = self.recorder(tmp_path / "bin")
+        failing = self.failing_program(tmp_path / "failing")
+        missing = tmp_path / "no-such-program"
+        monkeypatch.setenv("BROWSER", os.pathsep.join([str(missing), str(failing), str(program)]))
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        assert re.fullmatch(
+            r"http://127\.0\.0\.1:\d+/open\?code=\S+", opened.read_text(encoding="utf-8").strip()
+        )
+        assert (
+            "If that program cannot be run, or exits with a failure, ``webbrowser`` goes on to "
+            "the next browser it knows: the next one ``BROWSER`` names, and after the last the "
+            "browser it picks for this computer, which is the one :doc:`gui_security` asks not to "
+            "open ``ddd gui`` in unless it has a profile of its own"
+        ) in self.OPTION
+        assert "``--no-browser`` opens none of them" in self.OPTION
+
+    def test_a_command_line_holding_percent_s_gets_the_address_in_its_place(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+    ) -> None:
+        program, opened = self.recorder(tmp_path / "bin")
+        monkeypatch.setenv("BROWSER", f'"{program.as_posix()}" %s')
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        assert re.fullmatch(
+            r"http://127\.0\.0\.1:\d+/open\?code=\S+", opened.read_text(encoding="utf-8").strip()
+        )
+
+    @pytest.mark.parametrize(
+        ("line", "program"),
+        [
+            pytest.param(r"C:\bin\browser.exe %s", "C:binbrowser.exe", id="as-it-is"),
+            pytest.param(r'"C:\bin\browser.exe" %s', r"C:\bin\browser.exe", id="quoted"),
+            pytest.param("C:/bin/browser.exe %s", "C:/bin/browser.exe", id="forward-slashes"),
+        ],
+    )
+    def test_a_windows_path_in_that_form_is_quoted_or_written_with_forward_slashes(
+        self, fresh_webbrowser: None, line: str, program: str
+    ) -> None:
+        """The command line is split as a POSIX shell splits it, on every platform, which drops
+        a backslash outside quotes: the program is read off the browser ``webbrowser`` makes of
+        each line."""
+        browser: Any = gui_server.webbrowser.get(line)
+        assert (browser.name, browser.args) == (program, ["%s"])
+        assert (
+            "A Windows path in that form has to be quoted or written with forward slashes, since "
+            "the command line is split as a POSIX shell splits it, which drops a backslash "
+            "outside quotes"
+        ) in self.OPTION
+
+
+NOTED_PLUGIN = """
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("noted/ran", "the plugin ran")
+
+
+PLUGIN = Plugin(
+    name="noted",
+    checks=(CheckInfo("noted/ran", Severity.WARNING, "said by every analysis it runs in"),),
+    check=check,
+)
+"""
+"""A plugin that says, in every analysis it runs in, that it ran."""
+
+STOPPED_WHILE_WRITING = """
+import os
+import sys
+from pathlib import Path
+
+from ddd.editing import FileChange, Operation, apply_changes
+from ddd.loading import fingerprint
+
+first, second = (Path(argument) for argument in sys.argv[1:])
+renamed = Path.replace
+
+
+def stopping(self, target):
+    if Path(target) == second:
+        os._exit(3)
+    return renamed(self, target)
+
+
+Path.replace = stopping
+apply_changes(
+    [
+        FileChange(path, fingerprint(path.read_bytes()), (Operation("set", "x", "2"),))
+        for path in (first, second)
+    ]
+)
+"""
+"""An edit of two files whose process stops dead as the second is renamed into place, as a
+``kill`` stops ``ddd gui``: ``os._exit`` runs no ``finally`` and no handler on its way out."""
+
+
+def gui_callers(names: set[str], on: str | None = None) -> set[str]:
+    """Where under ``src/ddd/gui`` a function named one of ``names`` is called - or, ``on``
+    given, a method so named of an object called ``on`` - each as ``module.Class.function``."""
+    found: set[str] = set()
+
+    def called(function: ast.expr) -> bool:
+        if on is None:
+            return (isinstance(function, ast.Name) and function.id in names) or (
+                isinstance(function, ast.Attribute) and function.attr in names
+            )
+        if not isinstance(function, ast.Attribute) or function.attr not in names:
+            return False
+        receiver = function.value
+        return (isinstance(receiver, ast.Name) and receiver.id == on) or (
+            isinstance(receiver, ast.Attribute) and receiver.attr == on
+        )
+
+    def visit(node: ast.AST, scope: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = scope
+            if isinstance(child, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                inner = (*scope, child.name)
+            elif isinstance(child, ast.Call) and called(child.func):
+                found.add(".".join(scope))
+            visit(child, inner)
+
+    for path in sorted((ROOT / "src" / "ddd" / "gui").rglob("*.py")):
+        visit(ast.parse(path.read_text(encoding="utf-8")), (path.stem,))
+    return found
+
+
+class TestWhatAProjectMayRelyOnFromDddGui:
+    """4:I9: SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when,
+    the refusals that keep a change whole, the code it runs and where it listens - and calls the
+    rest a preview, as ``ddd gui`` calls itself; section 7's opening points there rather than say
+    any of it a second time. Each sentence is held to what makes it true: a run of the code, or
+    the tests that ask it."""
+
+    SECTION = flattened(
+        re.split(r"\n#{1,3} ", SPEC.partition("\n### 7.4 Browser interface\n")[2], maxsplit=1)[0]
+    )
+    OPENING = flattened(SPEC.partition("\n## 7 Tool interface\n")[2].partition("\n### 7.1 ")[0])
+    UNIT = "component.interface[0].definition.unit"
+
+    HELD: ClassVar[dict[str, str]] = {
+        "test_the_session_names_the_demo": (
+            '(body["version"], body["preview"], body["builds"]) == (ddd.__version__, True, [])'
+        ),
+        "test_beyond_loopback_it_warns_once_and_opens_no_browser": (
+            'f"ddd gui (preview) serving http://127.0.0.1:{server.port}/open?token={server.token}"'
+        ),
+        "test_an_undo_puts_the_files_back_and_analyses_again": "assert b.read_bytes() == before",
+        "test_an_undo_takes_away_the_file_an_adoption_created": "assert not units.exists()",
+        "test_a_failed_write_puts_back_the_files_already_written": '"put back" in str(',
+        "test_a_file_that_cannot_be_put_back_is_named": 'f"could not be put back: {a}"',
+        "test_an_undo_is_refused_before_any_file_is_put_back_when_one_is_read_only_since": (
+            "is read-only, so nothing was put back"
+        ),
+        "test_an_edit_of_its_description_is_refused_and_writes_nothing": (
+            'refused == ("generated", membership(tmp_path))'
+        ),
+        "test_a_file_listed_beside_it_is_refused_naming_it": (
+            'refused == ("generated", lying_under(tmp_path, "units.ddd.json"))'
+        ),
+        "test_a_file_created_beside_it_is_refused_and_offered_beside_a_source_file": (
+            "offered_beside(tmp_path,"
+        ),
+        "test_a_baseline_whose_own_plugin_raises_is_refused_rather_than_thrown": (
+            "failed in its check hook"
+        ),
+        "test_localhost_resolving_beyond_loopback_is_refused": (
+            "--host localhost resolves to 192.168.1.50"
+        ),
+        "test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it": '"::1"',
+        "test_beyond_loopback_holds_nothing": 'module._held_beside("0.0.0.0", port) is None',
+    }
+    """Each test a rule of the section rests on beside the runs below, with what it asks: the
+    session's reply and the line ``ddd gui`` serves on, each calling it a preview; an undo
+    putting back and taking away, a refusal putting back or naming what it could not, an undo
+    refused for a read-only file, a change refused under a generated project's build tree, a
+    baseline's plugins run by a comparison; a host given by a name judged by the address it
+    resolves to, and the loopback ``[::1]`` held beside ``127.0.0.1``, and nothing beyond it."""
+
+    @staticmethod
+    def pages(tmp_path: Path) -> Path:
+        """Compiled pages for ``run`` to find, which it asks for before it starts anything."""
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("stand-in", encoding="utf-8")
+        return pages
+
+    @staticmethod
+    def gui_command() -> tuple[str, argparse.ArgumentParser]:
+        """What ``ddd --help`` lists ``ddd gui`` with, and the parser of ``ddd gui`` itself."""
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        (listed,) = (choice for choice in commands._choices_actions if choice.dest == "gui")
+        return listed.help or "", commands.choices["gui"]
+
+    def test_it_follows_the_toolbox(self) -> None:
+        headings = spec_headings()
+        assert headings[headings.index((3, "7.3 Toolbox")) + 1] == (3, "7.4 Browser interface")
+        entries = spec_toc()
+        assert entries[entries.index(("7.3 Toolbox", "73-toolbox")) + 1] == (
+            "7.4 Browser interface",
+            "74-browser-interface",
+        )
+
+    def test_the_guide_sends_a_reader_to_it(self) -> None:
+        """The guide calls the options of ``ddd gui`` a preview and links this section for what a
+        project may rely on: the link names its number, and leads to its heading."""
+        linked = re.search(
+            r"its options are not yet part of the stable interface\. Section ([\d.]+) of `SPEC\.md "
+            r"<https://github\.com/Sauci/ddd/blob/master/SPEC\.md#([\w-]+)>`_ says what a project "
+            r"may rely on from it\.",
+            flattened(GUI_GUIDE),
+        )
+        assert linked is not None
+        number, anchor = linked.groups()
+        assert anchor == anchor_of(f"{number} Browser interface")
+        assert (3, f"{number} Browser interface") in spec_headings()
+
+    def test_section_7_calls_ddd_gui_a_preview_beyond_it_and_says_none_of_it_again(self) -> None:
+        assert (
+            "- `ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states: "
+            "editing a project's description files in a browser"
+        ) in self.OPENING
+        for moved in (
+            "not yet part of this interface",
+            "writes nothing under the build tree",
+            "writes no file that is read-only",
+            "in every file or in none",
+            "being killed while it writes",
+        ):
+            assert moved not in self.OPENING, f"section 7's opening says again: {moved!r}"
+
+    def test_the_rest_is_a_preview_as_ddd_gui_calls_itself(self) -> None:
+        """Its help says so, and that its options are not yet stable, and the api's own account
+        that it is internal; the line it serves on and its session's reply say so too, each held
+        by a test named in :attr:`HELD`."""
+        assert (
+            "`ddd gui` edits a project's description files in a browser. This section states "
+            "what a project may rely on from it. The rest - its screens, the API its page asks "
+            "and its options - is a preview, as `ddd gui` calls itself, and can change from one "
+            "release to the next."
+        ) in self.SECTION
+        listed, gui = self.gui_command()
+        assert listed.startswith("preview: ")
+        assert "its options are not yet part of the stable interface" in flattened(
+            gui.description or ""
+        )
+        assert "changes with the package" in flattened(gui_api.__doc__ or "")
+
+    def test_it_writes_only_what_the_reader_applies_or_undoes_in_the_files_own_layout(
+        self,
+    ) -> None:
+        """Two routes write, each through the session's one call of the edit engine for it,
+        the engine ``ddd id --assign`` writes with; the page posts them from one place, the store
+        of its own writes."""
+        assert (
+            "It writes a description file only when the reader applies a change, or undoes one, "
+            "and changes it textually, in its own layout, as `ddd id --assign` writes one "
+            "([section 7](#7-tool-interface))."
+        ) in self.SECTION
+        writing = {
+            (route.method, route.path): route.answer
+            for route in gui_api.ROUTES
+            if route.policy.writes
+        }
+        assert writing == {
+            ("POST", "/api/edit"): gui_api.Api._edit,
+            ("POST", "/api/undo"): gui_api.Api._apply_undo,
+        }, (
+            "a route set to write keeps to what SPEC 7.4 says ddd gui writes, and when: say it "
+            "there, and add the route to this list"
+        )
+        assert gui_callers({"edit", "undo"}, on="session") == {
+            "api.Api._edit",
+            "api.Api._apply_undo",
+        }
+        assert gui_callers({"apply_changes", "restore"}) == {
+            "session.Session._edited",
+            "session.Session._undone",
+        }
+        assert "apply_changes(" in inspect.getsource(identity_module.assign)
+        sources = {
+            path.relative_to(GUI_SOURCE).as_posix(): path.read_text(encoding="utf-8")
+            for path in gui_modules()
+        }
+        posting = {
+            name for name, text in sources.items() if re.search(r"\bpost(?:Edit|Undo)\(", text)
+        }
+        assert posting == {"state/writing.ts"}
+        routed = {
+            name for name, text in sources.items() if re.search(r"[\"'`]/api/(?:edit|undo)\b", text)
+        }
+        assert routed == {"api/client.ts"}
+
+    def test_the_developer_page_holds_a_route_that_writes_to_this_section_and_the_list(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Its walk through adding a route names the section, and the list of the test above,
+        which fails on one more route set to write whatever the section says."""
+        walk = flattened(titled_section(PAGES[DEVELOPER], "Adding a route", "~"))
+        assert (
+            "where it writes a file, two things: what it writes and when, in ``SPEC.md``, section "
+            "7.4, which says it of all that ``ddd gui`` writes; and its row in the list of the "
+            "routes that write, in ``TestWhatAProjectMayRelyOnFromDddGui`` of "
+            "``tests/test_documentation.py``, which fails on a route set to write that the list "
+            "lacks;"
+        ) in walk
+        assert inspect.isclass(TestWhatAProjectMayRelyOnFromDddGui)
+        [edit] = [route for route in gui_api.ROUTES if route.path == "/api/edit"]
+        another = dataclasses.replace(edit, path="/api/another")
+        monkeypatch.setattr(gui_api, "ROUTES", (*gui_api.ROUTES, another))
+        with pytest.raises(AssertionError, match="add the route to this list"):
+            self.test_it_writes_only_what_the_reader_applies_or_undoes_in_the_files_own_layout()
+
+    def test_a_change_writes_the_open_projects_descriptions_alone_where_ddd_gui_serves(
+        self, tmp_path: Path
+    ) -> None:
+        """Started in ``work``, on a project elsewhere that includes a description above both
+        and names a plugin: its own directory is written, the file above it and the plugin are
+        not, and a file is created only with the include naming it."""
+        from conftest import component, declare, project, write_tree
+        from ddd.editing import INVALID, EditError, FileChange, Operation
+        from ddd.gui.session import NotInProjectError, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "A change writes only description files of the open project that lie under the "
+            "directory `ddd gui` was started in or the project description's own, and creates "
+            "only a description beside the project description, named in its includes once the "
+            "change is made. An undo puts back the files of the change it undoes, and removes "
+            "those it created."
+        ) in self.SECTION
+        write_tree(
+            tmp_path,
+            {
+                "work/.keep": "",
+                "elsewhere/p.ddd.json": project(
+                    "P", "a.ddd.json", "../above.ddd.json", plugins=["tools/noted.py"]
+                ),
+                "elsewhere/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "elsewhere/tools/noted.py": NOTED_PLUGIN,
+                "above.ddd.json": component("S", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        session = Session(tmp_path / "work")
+        session.open(tmp_path / "elsewhere" / "p.ddd.json")
+        above, plugin = tmp_path / "above.ddd.json", tmp_path / "elsewhere" / "tools" / "noted.py"
+        kept = {path: path.read_bytes() for path in (above, plugin)}
+
+        def unit_of(path: Path) -> FileChange:
+            operation = Operation("set", self.UNIT, '"V"')
+            return FileChange(path, fingerprint(path.read_bytes()), (operation,))
+
+        for path in kept:
+            with pytest.raises(NotInProjectError):
+                session.edit([unit_of(path)], "the unit of Speed")
+        created = tmp_path / "elsewhere" / "units.ddd.json"
+        with pytest.raises(EditError) as refused:
+            session.edit(
+                [FileChange(created, None, (Operation("set", "", '{"units": ["V"]}'),))],
+                "the vocabulary adopted",
+            )
+        assert refused.value.code == INVALID
+        assert not created.exists()
+        assert {path: path.read_bytes() for path in kept} == kept
+        own = tmp_path / "elsewhere" / "a.ddd.json"
+        session.edit([unit_of(own)], "the unit of Speed")
+        assert '"unit": "V"' in own.read_text(encoding="utf-8")
+
+    def test_a_change_is_written_whole_in_each_files_own_layout_or_not_at_all(
+        self, tmp_path: Path
+    ) -> None:
+        """Two files laid out as no serializer lays one out, crlf and tabs, the second kept
+        read-only: the change is refused before either is written or staged, and once the file
+        may be written, it changes the unit and nothing else of either."""
+        from conftest import component, declare, project, write_tree
+        from ddd.editing import UNWRITABLE, EditError, FileChange, Operation
+        from ddd.gui.session import Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "A change, and an undo, is written to every file or to none: a refusal leaves every "
+            "file as it was, or names those it could not put back. Either is refused before any "
+            "file is written where one of its files is read-only, on any system;"
+        ) in self.SECTION
+        write_tree(tmp_path, {"p.ddd.json": project("P", "a.ddd.json", "b.ddd.json")})
+        before = {
+            name: json.dumps(
+                component(name[0].upper(), declare(scope, "Speed", unit="rpm")), indent=2
+            )
+            .replace("  ", "\t")
+            .replace("\n", "\r\n")
+            .encode("utf-8")
+            for name, scope in (("a.ddd.json", "output"), ("b.ddd.json", "input"))
+        }
+        for name, data in before.items():
+            (tmp_path / name).write_bytes(data)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+
+        def changes() -> list[FileChange]:
+            return [
+                FileChange(
+                    tmp_path / name,
+                    fingerprint((tmp_path / name).read_bytes()),
+                    (Operation("set", self.UNIT, '"V"'),),
+                )
+                for name in before
+            ]
+
+        def files() -> dict[str, bytes]:
+            return {name: (tmp_path / name).read_bytes() for name in before}
+
+        kept = tmp_path / "b.ddd.json"
+        kept.chmod(0o444)
+        try:
+            with pytest.raises(EditError) as refused:
+                session.edit(changes(), "the unit of Speed")
+            assert refused.value.code == UNWRITABLE
+            assert files() == before
+            assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+                ["p.ddd.json", *before]
+            )
+        finally:
+            kept.chmod(0o644)
+        session.edit(changes(), "the unit of Speed")
+        assert files() == {name: data.replace(b'"rpm"', b'"V"') for name, data in before.items()}
+
+    def test_a_change_is_refused_under_the_build_tree_a_build_generates_the_project_in(
+        self,
+    ) -> None:
+        """Held by the session's tests of a project a build generates, named in
+        :attr:`HELD`."""
+        assert (
+            "so is a change where one of its files lies under the build tree the open project's "
+            "description is generated in, its build record beside it "
+            "([section 3.6](#36-build-record)), since which files belong to such a project is "
+            "`ddd_add_component`'s to say ([section 7.1](#71-build-system-integration))."
+        ) in self.SECTION
+
+    def test_a_server_killed_while_it_writes_can_leave_part_of_a_change(
+        self, tmp_path: Path
+    ) -> None:
+        """Stopped dead between the two renames, the first file holds the change, the second
+        what it held, and the stage of the second is left beside it."""
+        assert (
+            "Killed while it writes, `ddd gui` has no refusal to put files back with: it can "
+            "leave some of them written, the others as they were, and beside them the files it "
+            "was staging."
+        ) in self.SECTION
+        first, second = tmp_path / "a.ddd.json", tmp_path / "b.ddd.json"
+        for path in (first, second):
+            path.write_bytes(b'{"x": 1}')
+        stopped = subprocess.run(
+            [sys.executable, "-c", STOPPED_WHILE_WRITING, str(first), str(second)],
+            env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert stopped.returncode == 3, stopped.stderr
+        assert (first.read_bytes(), second.read_bytes()) == (b'{"x": 2}', b'{"x": 1}')
+        staged = [
+            path.name
+            for path in tmp_path.iterdir()
+            if path.name.endswith(file_names_module.STAGING_SUFFIX)
+        ]
+        assert len(staged) == 1
+        assert staged[0].startswith(f"{second.name}.")
+
+    def test_it_runs_the_plugins_the_project_names_and_refuses_a_change_of_which(
+        self, tmp_path: Path
+    ) -> None:
+        """Opening runs the plugin the project names. A change of its ``plugins`` list, one
+        including a description that names plugins, and one creating such a description are
+        each refused, nothing written."""
+        from conftest import component, project, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import PLUGINS, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "It runs what the project names, as `make` runs what a Makefile names: opening a "
+            "project, and each analysis of it after, runs the plugins its descriptions name "
+            "([section 3.11](#311-plugins)), and comparing it with a baseline runs those the "
+            "baseline's descriptions name."
+        ) in self.SECTION
+        assert (
+            "A change after which the descriptions would name other plugins - a `plugins` list "
+            "changed, a file created naming plugins, or a description naming them brought in or "
+            "dropped through `includes` - is refused before any file is written: that change is "
+            "made in a text editor."
+        ) in self.SECTION
+        write_tree(
+            tmp_path,
+            {
+                "tools/noted.py": NOTED_PLUGIN,
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tools/noted.py"]),
+                "a.ddd.json": component("A"),
+                "sub.ddd.json": project("Sub", plugins=["tools/noted.py"]),
+            },
+        )
+        described = tmp_path / "p.ddd.json"
+        session = Session(tmp_path)
+        session.open(described)
+        revision = session.revision
+        assert revision is not None
+        assert "noted/ran" in {filed.diagnostic.check for filed in revision.findings}
+        before = {path: path.read_bytes() for path in sorted(tmp_path.glob("*.ddd.json"))}
+        created = tmp_path / "new.ddd.json"
+        named = json.dumps({"project": {"name": "New", "plugins": ["tools/noted.py"]}})
+
+        def of_the_project(pointer: str, raw: str, op: str = "set") -> FileChange:
+            operation = Operation(op, pointer, raw)
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        for edit in (
+            [of_the_project("project.plugins", '["tools/noted.py", "tools/other.py"]')],
+            [of_the_project("project.includes[1]", '"sub.ddd.json"', "insert")],
+            [
+                FileChange(created, None, (Operation("set", "", named),)),
+                of_the_project("project.includes[1]", '"new.ddd.json"', "insert"),
+            ],
+        ):
+            with pytest.raises(EditError) as refused:
+                session.edit(edit, "the plugins")
+            assert refused.value.code == PLUGINS
+        assert {path: path.read_bytes() for path in before} == before
+        assert not created.exists()
+
+    def test_an_undo_puts_back_a_description_a_change_of_is_refused_under_a_build_tree(
+        self, tmp_path: Path
+    ) -> None:
+        """Changed before the record beside it said a build generates it, the project
+        description is put back by the undo once the record says so, where a change of it is
+        refused; the guide to ``ddd gui`` says so where it says no change is written there."""
+        from conftest import collected_project, component, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import GENERATED, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in self.SECTION
+        assert (
+            "An undo may still write there: a change made before the build wrote its record "
+            "beside the description is undone as any other, its files put back as they were "
+            "before it."
+        ) in flattened(GUI_GUIDE)
+        write_tree(tmp_path, {"src/pump.ddd.json": component("Pump")})
+        described = collected_project(tmp_path, tmp_path / "src" / "pump.ddd.json")
+        record = described.parent / "ddd-build.json"
+        recorded = record.read_bytes()
+        record.unlink()
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def described_as(text: str) -> FileChange:
+            operation = Operation("set", "project.description", json.dumps(text))
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit([described_as("changed")], "the description")
+        record.write_bytes(recorded)
+        assert session.poll()
+        with pytest.raises(EditError) as refused:
+            session.edit([described_as("changed again")], "the description")
+        assert refused.value.code == GENERATED
+        session.undo(at)
+        assert described.read_bytes() == before
+
+    def test_an_undo_puts_back_an_include_a_change_is_refused_for_bringing_back(
+        self, tmp_path: Path
+    ) -> None:
+        """Taken out while the description it names named no plugin, an include is put back by
+        the undo once that description names one, where a change bringing it back is refused; the
+        guide to ``ddd gui`` says so where it names the two changes it never makes."""
+        from conftest import component, project, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import PLUGINS, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in self.SECTION
+        assert (
+            "Neither holds for an undo, which puts the files of its change back as they were "
+            "before it."
+        ) in flattened(GUI_GUIDE)
+        write_tree(
+            tmp_path,
+            {
+                "tools/noted.py": NOTED_PLUGIN,
+                "p.ddd.json": project("P", "a.ddd.json", "sub.ddd.json"),
+                "a.ddd.json": component("A"),
+                "sub.ddd.json": project("Sub"),
+            },
+        )
+        described = tmp_path / "p.ddd.json"
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def of_the_includes(operation: Operation) -> FileChange:
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit(
+            [of_the_includes(Operation("remove", "project.includes[1]"))], "the includes"
+        )
+        write_tree(tmp_path, {"sub.ddd.json": project("Sub", plugins=["tools/noted.py"])})
+        with pytest.raises(EditError) as refused:
+            session.edit(
+                [of_the_includes(Operation("insert", "project.includes[1]", '"sub.ddd.json"'))],
+                "the includes",
+            )
+        assert refused.value.code == PLUGINS
+        session.undo(at)
+        assert described.read_bytes() == before
+
+    def test_it_listens_on_this_computers_loopback_alone_unless_told_otherwise(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Run as the parser leaves its options, it binds ``127.0.0.1``, at port 0 for the
+        system to pick; asked for every interface at a port, it binds ``0.0.0.0`` there. Each
+        is stopped at its bind, refused."""
+        from ddd.gui.server import GuiServer
+        from ddd.gui.session import Session
+
+        assert (
+            "By default it listens on this computer's loopback alone, at a port the system picks "
+            "unless one is fixed. It listens on every interface only when asked to, for a "
+            "container, and then only at a fixed port."
+        ) in self.SECTION
+        assert (
+            "It is asked where to listen through `--host` and `--port`: `--host 127.0.0.1`, the "
+            "default, for the loopback, and `--host 0.0.0.0` for every interface. How the two are "
+            "spelled stays part of the preview."
+        ) in self.SECTION
+        monkeypatch.setattr(Session, "start", lambda self: None)
+        monkeypatch.setattr(Session, "stop", lambda self: None)
+        bound: list[tuple[str, int]] = []
+
+        def binding(self: GuiServer, api: object, static: Path, port: int, host: str) -> None:
+            bound.append((host, port))
+            raise OSError("not bound here")
+
+        monkeypatch.setattr(GuiServer, "__init__", binding)
+        pages = self.pages(tmp_path)
+        for asked in ([], ["--host", "0.0.0.0", "--port", "8123"]):
+            given = _build_parser().parse_args(["gui", *asked])
+            assert (
+                gui_server.run(
+                    given.project,
+                    given.build_directory,
+                    given.port,
+                    host=given.host,
+                    open_browser=False,
+                    static=pages,
+                )
+                == EXIT_USAGE
+            )
+        assert bound == [("127.0.0.1", 0), ("0.0.0.0", 8123)]
+        refused = capsys.readouterr().err
+        assert "ddd: cannot serve 127.0.0.1 on port 0: not bound here" in refused
+        assert "ddd: cannot serve 0.0.0.0 on port 8123: not bound here" in refused
+        assert gui_server.SERVED_ON == ("127.0.0.1", "0.0.0.0")
+        assert gui_server.is_loopback("127.0.0.1")
+        assert not gui_server.is_loopback("0.0.0.0")
+
+    @pytest.mark.parametrize(
+        ("host", "port", "said"),
+        [
+            ("127.0.0.2", 8123, "and ddd gui listens on 127.0.0.1 alone or on every interface"),
+            ("192.0.2.1", 8123, "and ddd gui listens on 127.0.0.1 alone or on every interface"),
+            ("0.0.0.0", 0, "so give a fixed --port too"),
+        ],
+    )
+    def test_any_other_host_is_refused_before_anything_binds(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        host: str,
+        port: int,
+        said: str,
+    ) -> None:
+        """Another loopback address, an address of a network and every interface at a port the
+        system would pick: each refused before the session is made, let alone a socket bound."""
+        assert (
+            "It listens on every interface only when asked to, for a container, and then only at "
+            "a fixed port. Any other address it is asked for is refused before anything binds, a "
+            "name being taken for the address it resolves to."
+        ) in self.SECTION
+
+        def started(*given: object) -> None:
+            raise AssertionError("the run went on past its refusal")
+
+        monkeypatch.setattr(gui_server, "Session", started)
+        monkeypatch.setattr(gui_server.GuiServer, "__init__", started)
+        pages = self.pages(tmp_path)
+        assert gui_server.run(None, [], port, host=host, open_browser=False, static=pages) == (
+            EXIT_USAGE
+        )
+        assert said in capsys.readouterr().err
+
+    def test_every_test_it_rests_on_is_there_and_asks_it(self) -> None:
+        functions = functions_defined_under_tests()
+        for name, token in self.HELD.items():
+            assert name in functions, f"no test file defines {name} any more"
+            own, _ = functions[name]
+            assert token in own, f"{name} no longer asks {token!r}"
+
+
+class TestTheIndexLinksOnlyPagesTheBuildWrites:
+    """The index page's last lines name the generated indices, and Sphinx writes a module
+    index only for a documentation that describes a python module, which this one does not."""
+
+    INDEX = PAGES["docs/index.rst"]
+
+    def test_it_names_no_module_index(self) -> None:
+        assert "modindex" not in self.INDEX
+
+    def test_each_generated_index_it_links_is_one_the_html_build_writes(self) -> None:
+        linked = re.findall(r":ref:`([^`]+)`", self.INDEX)
+        assert linked == ["genindex", "search"], linked
+
+    def test_each_page_its_toctrees_list_is_a_page_of_the_site(self) -> None:
+        entries = re.findall(r"^   ([a-z0-9_/]+)$", self.INDEX, flags=re.MULTILINE)
+        assert entries, "the index lists no page"
+        for entry in entries:
+            assert (ROOT / "docs" / f"{entry}.rst").is_file(), f"no page {entry}"
+
+
+class TestTheSiteTellsAReaderWhereToGo:
+    """The index page's paths by role, and the tutorial's close and its "Where to go next"."""
+
+    INDEX = PAGES["docs/index.rst"]
+    TUTORIAL = PAGES["docs/getting_started.rst"]
+
+    @classmethod
+    def roles(cls) -> list[str]:
+        """The lines of the index page's section on where each kind of reader starts."""
+        section = cls.INDEX.split(".. rubric:: Where to start\n", 1)[1]
+        text = section.split(".. toctree::", 1)[0]
+        return re.split(r"^\* ", text, flags=re.MULTILINE)[1:]
+
+    @classmethod
+    def listed(cls) -> set[str]:
+        """The pages the index page's toctrees list."""
+        return set(re.findall(r"^   ([a-z0-9_/]+)$", cls.INDEX, flags=re.MULTILINE))
+
+    def test_the_paths_stand_between_the_opening_and_the_first_toctree_in_no_section(self) -> None:
+        opening, rest = self.INDEX.split(".. rubric:: Where to start\n", 1)
+        assert opening.startswith("DDD documentation\n=================\n")
+        assert ".. toctree::" not in opening
+        assert rest.index("* **Describing a component:**") < rest.index(".. toctree::")
+        assert ":caption: Using DDD" in rest
+        assert ":caption: Reference" in rest
+        titles = re.findall(r"^(.+)\n[=~-]{4,}$", self.INDEX, flags=re.MULTILINE)
+        assert titles == ["DDD documentation", "Indices and tables"], titles
+
+    def test_each_role_links_pages_that_exist_and_stand_in_a_toctree(self) -> None:
+        roles = self.roles()
+        assert len(roles) >= 6, roles
+        for role in roles:
+            targets = re.findall(r":doc:`([^`]+)`", role)
+            assert targets, f"a role names no page: {role!r}"
+            assert len(targets) == len(set(targets)), f"a role names a page twice: {role!r}"
+            for target in targets:
+                assert (ROOT / "docs" / f"{target}.rst").is_file(), f"no page {target}"
+                assert target in self.listed(), f"{target} is in no toctree of the index"
+
+    def test_the_readme_links_each_page_the_index_lists(self) -> None:
+        """The README is all the index there is for whoever comes by the repository or the package's
+        page on PyPI: a page that it does not link, such a reader does not learn of."""
+        site = re.escape(DOCS_URL) + r"latest/([a-z0-9_/]+)\.html"
+        linked = set(re.findall(rf"\]\({site}", as_in_the_repository(README)))
+        assert linked, "the README links no page of the documentation, so this weighs nothing"
+        unlinked = sorted(self.listed() - linked)
+        assert not unlinked, f"the index lists these, and the README links none of them: {unlinked}"
+
+    def test_the_readme_s_table_says_what_an_editor_does_and_what_the_contracts_are_of(
+        self,
+    ) -> None:
+        """A file is checked as it is opened and saved, never as it is typed, which is when the
+        schema acts. The contracts are those of the files and of the data resolved from them."""
+        questions = {question for question, _ in re.findall(r"^\| (.+?) \| (.+) \|$", README, re.M)}
+        assert (
+            "having an editor check each file you open or save, with `ddd lsp` or the VS Code "
+            "extension, and complete what you type, with `$schema`"
+        ) in questions
+        assert (
+            "the exact form of the json files and of the data DDD resolves from them, and the "
+            "dictionary every backend reads"
+        ) in questions
+        assert (
+            "*data contracts*: the exact descriptions of the json documents that enter and leave "
+            "the tool, and of the resolved data that travels between the front end and the "
+            "backends."
+        ) in flattened(PAGES["docs/data_contracts.rst"])
+
+    def test_the_tutorial_leads_every_role_that_starts_with_a_description_or_a_build(self) -> None:
+        by_role = {role.split(":**", 1)[0].lstrip("*"): role for role in self.roles()}
+        assert ":doc:`getting_started`" in by_role["Describing a component"]
+        assert ":doc:`getting_started`" in by_role["Wiring DDD into a build"]
+        assert ":doc:`adopting`" in by_role["Adopting DDD on existing code"]
+
+    def test_where_to_go_next_keeps_its_four_pages_and_adds_three_after_them(
+        self,
+    ) -> None:
+        section = self.TUTORIAL.split("Where to go next\n----------------\n", 1)[1]
+        opened = re.findall(r"^:doc:`([^`]+)`", section, flags=re.MULTILINE)
+        assert opened == [
+            "concept",
+            "templates",
+            "file_formats/index",
+            "command_line_interface",
+            "build_integration",
+            "editor_integration",
+            "gui",
+        ]
+
+    def test_the_tutorial_says_what_comes_after_the_generated_files_and_links_each_step(
+        self,
+    ) -> None:
+        close = self.TUTORIAL.split("Where to go next", 1)[0].split("Put ``sint16`` back", 1)[1]
+        flat = flattened(close)
+        assert '``#include "Controller.h"``' in flat, "the project's c includes the header"
+        assert "the generated ``ddd_globals.c``" in flat, "the build compiles both"
+        assert "links them into the image" in flat
+        assert "``ddd generate a2l --image``" in flat, "the a2l takes its addresses from the image"
+        labels = {
+            label
+            for page in PAGES.values()
+            for label in re.findall(r"^\.\. _([^:]+):$", page, flags=re.MULTILINE)
+        }
+        linked = re.findall(r"<([a-z0-9-]+)>`", flat)
+        assert len(linked) == 3, linked
+        assert "a2l-addresses" in linked, linked
+        assert set(linked) <= labels, f"labels no page defines: {set(linked) - labels}"
+
+    def test_the_a2l_is_said_to_carry_the_image_s_addresses_only_on_the_option_that_asks(
+        self,
+    ) -> None:
+        close = flattened(self.TUTORIAL.split("Where to go next", 1)[0]).split(
+            "What comes after the generated files", 1
+        )[1]
+        build = flattened(
+            self.TUTORIAL.split("Where to go next", 1)[1].split(":doc:`build_integration`", 1)[1]
+        ).split(":doc:`editor_integration`", 1)[0]
+        for text in (close, build):
+            assert "``ADDRESSES_FROM_IMAGE``" in text, text
+            assert "``ADDRESS_MAP``" in text, text
+            assert "after the link" in text, text
+        assert "takes its addresses from that image" not in close
+        assert "the addresses of the linked image" not in build
+        assert "``0x00000000`` in every record" in close
+        assert "under ``ASAP2_VERSION``" in close
+        assert (
+            "Only given ``ADDRESSES_FROM_IMAGE`` or ``ADDRESS_MAP`` does the module write" in build
+        )
+        assert "and which write the a2l after the link" not in build
+        assert ".. _a2l-addresses:\n\nAddresses\n----" in PAGES[A2L_PAGE]
+
+
+class TestTheCThePagesShowBesideTheGeneratedFiles:
+    """The build page lists the c of one component of its example, and the types page the c that
+    reads a structure's members; both are held to the files they are about."""
+
+    BUILD = PAGES["docs/build_integration.rst"]
+    TYPES = PAGES["docs/file_formats/types.rst"]
+    EXAMPLE_SOURCE = ROOT / "examples" / "cmake" / "components" / "controller.c"
+    INCLUDE = ".. literalinclude:: ../examples/cmake/components/controller.c"
+    STRUCTURES = ROOT / "examples" / "structures"
+
+    def section(self) -> str:
+        """The prose the build page puts under the listing of the example's own c."""
+        heading = "The c beside the generated files\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"
+        text = self.BUILD.split(heading, 1)[1]
+        return text.split("What the template directory decides\n", 1)[0]
+
+    def test_the_build_page_includes_the_source_the_example_builds_by_literalinclude(self) -> None:
+        assert self.BUILD.count(self.INCLUDE) == 1
+        assert self.EXAMPLE_SOURCE.is_file()
+        assert "add_library(controller STATIC components/controller.c)" in self.BUILD
+        listing = (ROOT / "examples" / "cmake" / "CMakeLists.txt").read_text(encoding="utf-8")
+        assert "add_library(controller STATIC components/controller.c)" in listing
+
+    def test_it_stands_after_the_listing_that_builds_it_in_a_section_of_its_own(self) -> None:
+        listing = self.BUILD.index("add_library(controller STATIC components/controller.c)")
+        assert listing < self.BUILD.index(self.INCLUDE)
+        assert ".. _build-example-c:\n\nThe c beside the generated files\n" in self.BUILD
+        assert self.INCLUDE in self.section()
+
+    def test_the_prose_names_what_the_source_reads_and_writes_and_nothing_else(self) -> None:
+        prose = self.section().split(":caption: examples/cmake/components/controller.c", 1)[1]
+        named = set(re.findall(r"``([A-Za-z_]\w*)``", prose)) - {"controller_step"}
+        assert "defines one function of its own,\n``controller_step``" in prose
+        assert "void controller_step(void)\n{" in self.EXAMPLE_SOURCE.read_text(encoding="utf-8")
+        description = json.loads(
+            (ROOT / "examples" / "demo" / "components" / "controller.ddd.json").read_text(
+                encoding="utf-8"
+            )
+        )["component"]["interface"]
+        declared = {entry["definition"]["name"]: entry["definition"] for entry in description}
+        enumerators = {
+            enumerator["name"]
+            for definition in declared.values()
+            if definition.get("conversion", {}).get("kind") == "enum"
+            for enumerator in definition["conversion"]["enumerators"]
+        }
+        source = self.EXAMPLE_SOURCE.read_text(encoding="utf-8")
+        used = set(re.findall(r"\b[A-Za-z_]\w*\b", source)) & (set(declared) | enumerators)
+        assert used == named, (used, named)
+        assert {declared[name]["kind"] for name in named if name in declared} >= {
+            "map",
+            "curve",
+            "axis",
+            "parameter",
+        }
+        scopes = {entry["definition"]["name"]: entry["scope"] for entry in description}
+        assert {scopes[name] for name in named if name in scopes} >= {"input", "output"}
+        assert named & enumerators == {"STATE_ACTIVE"}
+
+    def test_the_section_opens_on_the_file_it_shows(self) -> None:
+        opening = self.section().split(self.INCLUDE, 1)[0]
+        assert opening.startswith("\nBelow is ``controller.c``") or opening.startswith(
+            "Below is ``controller.c``"
+        ), opening
+
+    def snippet(self) -> list[str]:
+        """The hand-written c the types page shows reading the members of ``Inlet``."""
+        blocks = [
+            block
+            for block in c_blocks("docs/file_formats/types.rst")
+            if block[0] == '#include "Monitoring.h"'
+        ]
+        assert len(blocks) == 1, blocks
+        return blocks[0]
+
+    def test_the_member_snippet_names_only_what_the_structures_example_declares(self) -> None:
+        def load(name: str) -> dict[str, Any]:
+            return json.loads((self.STRUCTURES / name).read_text(encoding="utf-8"))
+
+        types = {entry["name"]: entry for entry in load("types.ddd.json")["types"]}
+        monitoring = load("monitoring.ddd.json")["component"]
+        assert f'#include "{monitoring["name"]}.h"' == self.snippet()[0]
+        inlet = next(
+            entry["definition"]
+            for entry in monitoring["interface"]
+            if entry["definition"]["name"] == "Inlet"
+        )
+        text = "\n".join(self.snippet())
+        paths = re.findall(r"\bInlet(?:\.\w+)+", text)
+        assert len(paths) >= 3, paths
+        kinds: list[str] = []
+        for path in paths:
+            structure = types[inlet["typename"]]
+            for member in path.split(".")[1:]:
+                found = next(m for m in structure["members"] if m["name"] == member)
+                kinds.append(found["member"])
+                structure = types.get(found.get("typename", ""), {})
+        assert "bits" in kinds, "the snippet reads no bitfield"
+        assert any(path.startswith("Inlet.latest.") for path in paths)
+        assert any(path.startswith("Inlet.status.") for path in paths)
+        enumerators = {
+            enumerator["name"]
+            for entry in types.values()
+            for member in entry.get("members", [])
+            if member.get("conversion", {}).get("kind") == "enum"
+            for enumerator in member["conversion"]["enumerators"]
+        }
+        constants = set(re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", text))
+        assert constants == {"MODE_RUNNING"}
+        assert constants <= enumerators
+
+    def test_the_sentence_before_the_snippet_says_a_source_reaches_a_member_by_its_path(
+        self,
+    ) -> None:
+        before = flattened(
+            self.TYPES.split('.. code-block:: c\n\n   #include "Monitoring.h"', 1)[0]
+        )
+        sentence = before.rsplit("DDD_RETAIN const volatile SensorCal_t InletCal;", 1)[1]
+        assert "reaches each member by its access path, as ``Inlet.latest.value`` does" in sentence
+        assert "Inlet.latest.value" in "\n".join(self.snippet())
+        flattening = flattened(self.TYPES.split("Flattened into the a2l\n~~~", 1)[1])
+        assert "named by the c expression that reads that member" in flattening
+        assert "the a2l names the leaf by the same path" in sentence
+
+    def test_the_tutorial_links_the_section_that_lists_the_example_s_c(self) -> None:
+        close = PAGES["docs/getting_started.rst"].split("Where to go next", 1)[0]
+        assert "<build-example-c>" in flattened(close)
+
+
+class TestTheGlossaryHasTheWordsTheGuideUses:
+    """``LSP`` is a row of the acronyms table, and the words ``ddd gui`` and its refusals use are
+    rows of the concept page's vocabulary, each sending the reader to the guide."""
+
+    ACRONYMS = PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[0]
+    CONCEPT = PAGES["docs/concept.rst"]
+
+    @staticmethod
+    def rows(text: str) -> dict[str, str]:
+        """The rows of the first list table in ``text``, each term to its flattened meaning."""
+        cells = re.split(r"^   \* - ", text, flags=re.MULTILINE)[1:]
+        pairs = [cell.split("\n     - ", 1) for cell in cells]
+        return {term: flattened(meaning) for term, meaning in pairs}
+
+    def vocabulary(self) -> dict[str, str]:
+        section = self.CONCEPT.split("Vocabulary\n----------\n", 1)[1].split("\nscope\n-----", 1)[0]
+        return self.rows(section)
+
+    def test_lsp_is_a_row_of_the_acronyms_table_that_says_what_ddd_lsp_is(self) -> None:
+        meaning = self.rows(self.ACRONYMS)["LSP"]
+        assert meaning.startswith("Language Server Protocol")
+        assert "``ddd lsp``" in meaning
+        assert "reports the findings, and the editor draws each over the key it is about" in meaning
+        assert ":doc:`editor integration <editor_integration>`" in meaning
+        assert (ROOT / "docs" / "editor_integration.rst").is_file()
+
+    @pytest.mark.parametrize("word", ["plan", "revision", "stale", "Apply"])
+    def test_each_word_the_gui_uses_is_a_row_of_the_vocabulary_pointing_at_the_guide(
+        self, word: str
+    ) -> None:
+        assert ":doc:`gui`" in self.vocabulary()[word]
+
+    def test_apply_is_the_buttons_label_as_the_guide_writes_it(self) -> None:
+        meaning = self.vocabulary()["Apply"]
+        assert ":guilabel:`Apply to 1 file`" in meaning
+        assert "Apply to 1 file" in GUI_GUIDE
+        assert "Apply to {changes.length} file" in (
+            ROOT / "gui" / "src" / "components" / "VariablePanelView.tsx"
+        ).read_text(encoding="utf-8")
+
+    def test_stale_is_the_refusal_code_the_server_answers(self) -> None:
+        from ddd.editing import STALE
+
+        assert STALE == "stale"
+        assert "refused ``stale``" in GUI_GUIDE
+        assert self.vocabulary()["stale"].startswith("what a plan is refused as")
+
+
+class TestTheEditorsThatStartTheServerThemselves:
+    """4:M10. Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives
+    each a configuration: the command, and the name pattern of the files the server is sent. The
+    command is the parser's, the pattern is the extension's own selector, and a json document
+    that is no description is answered as the page says."""
+
+    SECTION = (
+        PAGES["docs/editor_integration.rst"]
+        .partition("Editors that start the server themselves\n-----")[2]
+        .split("\n.. _editor-", 1)[0]
+    )
+    """The section, from its title to the next label; empty where the page has none."""
+
+    def lua(self) -> str:
+        return "\n".join(code_blocks("docs/editor_integration.rst", "lua")[0])
+
+    def toml(self) -> dict[str, Any]:
+        return tomllib.loads("\n".join(code_blocks("docs/editor_integration.rst", "toml")[0]))
+
+    def elisp(self) -> str:
+        return "\n".join(code_blocks("docs/editor_integration.rst", "elisp")[0])
+
+    def test_the_command_each_names_is_a_subcommand_with_the_option_the_page_adds(self) -> None:
+        assert option_help("lsp", "-b")
+        said = flattened(self.SECTION)
+        assert "The command is ``ddd lsp``, with ``-b DIR`` after it" in said
+        assert "cmd = { 'ddd', 'lsp' }" in self.lua()
+        server = self.toml()["language-server"]["ddd"]
+        assert [server["command"], *server["args"]] == ["ddd", "lsp"]
+        assert '("ddd" "lsp")' in self.elisp()
+
+    def test_the_build_directories_it_names_are_the_ones_the_server_searches(self) -> None:
+        from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS
+
+        first, second, third = BUILD_DIRECTORY_PATTERNS
+        assert f"(``{first}``, ``{second}`` and ``{third}``)" in flattened(self.SECTION)
+
+    def test_the_suffix_each_pattern_spells_is_the_one_the_extension_sends(self) -> None:
+        source = (EXTENSION / "src" / "config.ts").read_text(encoding="utf-8")
+        suffix = re.search(r'const SUFFIX = "([^"]+)"', source)
+        assert suffix is not None and suffix.group(1) == ".ddd.json"
+        assert 'language: "json"' in source and 'scheme: "file"' in source
+        lua = re.search(r"pattern = \{ \['([^']+)'\] = '(\w+)' \}", self.lua())
+        assert lua is not None
+        regex = re.sub(r"%(.)", r"\\\1", lua.group(1))
+        glob = self.toml()["language"][0]["file-types"][0]["glob"]
+        elisp = re.search(r"auto-mode-alist '\(\"([^\"]+)\" \. (\S+)\)", self.elisp())
+        assert elisp is not None
+        # Elisp reads the string itself first: its doubled backslash is the regexp's one, and
+        # the regexp's end of string is its own spelling.
+        elisp_regex = elisp.group(1).replace("\\\\", "\\").replace("\\'", "$")
+        # Neovim anchors a pattern of ``vim.filetype.add`` at both ends, and matches one with no
+        # ``/`` against the file's name alone (``match_pattern``, ``runtime/lua/vim/filetype.lua``
+        # at v0.11.0): so the whole of the tail has to match.
+        for name in ("a.ddd.json", "dir/b.ddd.json", "c.d.ddd.json"):
+            assert re.fullmatch(regex, PurePosixPath(name).name), name
+            assert fnmatch.fnmatch(name, glob), name
+            assert re.search(elisp_regex, name), name
+        for name in ("package.json", "a.ddd.json.bak", "ddd.json", "a.dddxjson"):
+            assert not re.fullmatch(regex, PurePosixPath(name).name), name
+            assert not fnmatch.fnmatch(name, glob), name
+            assert not re.search(elisp_regex, name), name
+
+    def test_each_names_the_same_filetype_language_or_mode_at_both_ends(self) -> None:
+        lua = self.lua()
+        assert "= 'ddd' } })" in lua and "filetypes = { 'ddd' }" in lua
+        assert "vim.lsp.config['ddd']" in lua and "vim.lsp.enable('ddd')" in lua
+        assert "nvim_create_autocmd" not in lua and "syntax=" not in lua
+        toml = self.toml()
+        assert toml["language"][0]["name"] == "ddd"
+        assert "grammar" not in toml["language"][0]
+        assert toml["language"][0]["language-servers"] == ["ddd"] == list(toml["language-server"])
+        elisp = self.elisp()
+        assert "(define-derived-mode ddd-mode js-json-mode" in elisp
+        assert "'(ddd-mode . (" in elisp and "(add-hook 'ddd-mode-hook 'eglot-ensure)" in elisp
+
+    def test_a_json_document_that_is_no_description_is_answered_as_the_page_says(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import framed, sent
+        from ddd.lsp.server import Server
+
+        other = tmp_path / "package.json"
+        other.write_text('{"name": "x", "version": "1.0.0"}', encoding="utf-8")
+        stream = framed(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+            },
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": other.as_uri(),
+                        "languageId": "json",
+                        "version": 1,
+                        "text": other.read_text(encoding="utf-8"),
+                    }
+                },
+            },
+            {"jsonrpc": "2.0", "id": 2, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        )
+        written = io.BytesIO()
+        assert Server(stream, written, root=tmp_path).run() == 0
+        codes = [
+            finding["code"]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+            for finding in message["params"]["diagnostics"]
+        ]
+        assert codes == ["file-extension", "file-kind"]
+        said = flattened(self.SECTION)
+        assert "answered with two errors, ``file-extension`` and ``file-kind``" in said
+
+    def test_each_configuration_names_the_release_it_was_written_for(self) -> None:
+        said = flattened(self.SECTION)
+        assert "**Neovim**, written for 0.11, the release that added ``vim.lsp.config``" in said
+        assert "**Helix**, in ``languages.toml``, written for 24.03 and later" in said
+        assert "**Emacs**, in the init file, written for Emacs 29, the first to include" in said
+
+    def test_neovim_gets_the_syntax_of_json_from_a_file_named_for_the_filetype(self) -> None:
+        """The filetype's syntax is the file ``syntax/<filetype>.vim`` that loads json's, as
+        Neovim's own ``jsonc`` does (``runtime/syntax/jsonc.vim`` at v0.11.0), in the directory
+        that holds ``init.lua``; a ``FileType`` autocommand setting ``syntax`` is undone by the
+        one Neovim's own ``syntax.vim`` adds after it."""
+        filetype = re.search(r"\] = '(\w+)' \}", self.lua())
+        assert filetype is not None
+        blocks = code_blocks("docs/editor_integration.rst", "vim")
+        assert blocks == [["runtime! syntax/json.vim"]]
+        said = flattened(self.SECTION)
+        assert (
+            f"The syntax file is ``syntax/{filetype.group(1)}.vim`` in the directory that holds "
+            "``init.lua``, which is ``stdpath('config')``"
+        ) in said
+
+    def test_what_each_editor_does_with_the_colours_is_said(self) -> None:
+        said = flattened(self.SECTION)
+        assert "Neovim 0.11 ships no json parser for treesitter, so the new filetype has no" in said
+        assert (
+            "the syntax file given after the block gives it json's, and the ``register`` line "
+            "lets treesitter highlight a description as json where a json parser is installed "
+            "and treesitter's highlighting is started for the buffer"
+        ) in said
+        assert "Globs are checked against the full path before the extensions" in said
+        assert "It is not coloured under it" in said
+
+    def test_the_paragraph_before_the_section_points_at_it(self) -> None:
+        page = PAGES["docs/editor_integration.rst"]
+        assert ".. _editor-other-editors:\n\nEditors that start the server themselves" in page
+        assert ":ref:`their section <editor-other-editors>`" in flattened(page)
+        assert "\n.. _editor-vscode:\n\nVS Code\n-------\n" in page
+
+
+class TestWhenADescriptionShowsNoFinding:
+    """4:M10. The section that goes through what to look at when a description shows nothing:
+    each reason is the code's - the extension's trust capability, its start and its message, the
+    checks held back for a file read alone, the reasons a record is skipped, the plugins - and
+    the log it sends the reader to is the one the server writes to."""
+
+    PAGE = PAGES["docs/editor_integration.rst"]
+    SECTION = PAGE.partition("When a description shows no finding\n-----")[2]
+    """The section, to the end of the page; empty where the page has none."""
+
+    def said(self) -> str:
+        return flattened(self.SECTION)
+
+    def logged(self, root: Path, opened: Path | None = None) -> list[str]:
+        from conftest import sent
+        from ddd.lsp.server import Server
+
+        writer = io.BytesIO()
+        Server(io.BytesIO(), writer, root=root).refresh(opened or root / "p.ddd.json")
+        return [
+            message["params"]["message"]
+            for message in sent(writer)
+            if message.get("method") == "window/logMessage"
+        ]
+
+    def test_no_finding_is_drawn_while_the_reader_types(self, tmp_path: Path) -> None:
+        """The first case: a ``didChange`` draws nothing the open did not, and nothing on its own,
+        a change not saved being checked at the save. A change on disk that the editor reports
+        draws what the open does."""
+        from conftest import component, declare, framed, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        opened = tmp_path / "a.ddd.json"
+        document = {"uri": opened.as_uri(), "languageId": "json", "version": 1}
+        text = opened.read_text(encoding="utf-8")
+        start = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+        }
+        end = [
+            {"jsonrpc": "2.0", "id": 2, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        ]
+        opening = {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {"textDocument": {**document, "text": text}},
+        }
+        typing = {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": document["uri"], "version": 2},
+                "contentChanges": [{"text": text.replace('"X"', '"Y"')}],
+            },
+        }
+
+        def drawn(*messages: dict[str, Any]) -> list[Any]:
+            written = io.BytesIO()
+            assert Server(framed(start, *messages, *end), written, root=tmp_path).run() == 0
+            return [
+                message["params"]
+                for message in sent(written)
+                if message.get("method") == "textDocument/publishDiagnostics"
+            ]
+
+        changed = {
+            "jsonrpc": "2.0",
+            "method": "workspace/didChangeWatchedFiles",
+            "params": {"changes": [{"uri": document["uri"], "type": 2}]},
+        }
+        assert drawn(opening, typing) == drawn(opening) != []
+        assert drawn(typing) == []
+        assert drawn(changed) == drawn(opening)
+        said = self.said()
+        assert (
+            "The server checks each file as it is on disk, at an open, at a save and at a change "
+            "that came from elsewhere, and never while the reader types, so a finding about text "
+            "not yet saved is drawn at the save"
+        ) in said
+        assert "(:ref:`Diagnostics <editor-diagnostics>`)" in said
+        assert ".. _editor-diagnostics:\n\n**Diagnostics.**" in self.PAGE
+
+    def test_a_file_named_wrongly_is_checked_through_its_project_with_file_extension(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.json"),
+                "a.ddd.json": component("A", declare("output", "X")),
+                "b.json": component("B", declare("input", "X")),
+            },
+        )
+        written = io.BytesIO()
+        Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "p.ddd.json")
+        by_file = {
+            message["params"]["uri"]: [d["code"] for d in message["params"]["diagnostics"]]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+        }
+        assert "file-extension" in by_file[(tmp_path / "b.json").as_uri()]
+        said = self.said()
+        assert (
+            "a file of another name is not sent to the server when it is opened, so opening it "
+            "starts no check of it. A project's analysis does check every file its ``includes`` "
+            "list, open or not and whatever it is called, and draws one with the wrong suffix "
+            "with ``file-extension``"
+        ) in said
+        assert "is checked by nothing" not in said
+
+    def test_a_file_that_does_not_load_ends_the_analysis_of_its_project(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        def codes(*extra: str) -> dict[str, list[str]]:
+            files = {
+                "a.ddd.json": component("A", declare("output", "X", "uint8")),
+                "b.ddd.json": component("B", declare("input", "X", "uint16")),
+                "c.ddd.json": component(
+                    "C", declare("output", "Y", "uint99"), declare("output", "Z", "uint98")
+                ),
+            }
+            write_tree(tmp_path, {"p.ddd.json": project("P", *extra), **files})
+            written = io.BytesIO()
+            Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "p.ddd.json")
+            return {
+                message["params"]["uri"].rpartition("/")[2]: [
+                    d["code"] for d in message["params"]["diagnostics"]
+                ]
+                for message in sent(written)
+                if message.get("method") == "textDocument/publishDiagnostics"
+            }
+
+        whole = codes("a.ddd.json", "b.ddd.json")
+        assert any("definition-mismatch" in found for found in whole.values())
+        broken = codes("a.ddd.json", "b.ddd.json", "c.ddd.json")
+        assert not any("definition-mismatch" in found for found in broken.values())
+        assert broken["c.ddd.json"] == ["schema", "schema"]
+        said = self.said()
+        assert (
+            "A file of the project that does not load - a ``schema`` error in one - ends the "
+            "analysis of the project, so a disagreement between two other files of it is not "
+            "drawn"
+        ) in said
+        assert ".. _editor-a-file-that-does-not-load:\n\nA fix is offered only where" in self.PAGE
+        assert (
+            "Its findings are on the file that failed, which need not be the one on screen, and "
+            "VS Code lists them in its Problems view"
+        ) in said
+        assert "The one finding" not in said
+
+    def test_the_cases_are_a_list_to_go_through_not_every_case(self) -> None:
+        said = self.said()
+        assert "which are in the order to look at them" in said
+        assert "the list does not claim to hold every case" in said
+        order = [
+            said.index(f"**{case}.**")
+            for case in (
+                "A change is not saved",
+                "The server is not running",
+                "The file is not sent",
+                "The file is checked alone",
+                "A record was skipped",
+                "A file of the project does not load",
+                "A plugin raises",
+            )
+        ]
+        assert order == sorted(order)
+
+    def test_the_extension_declines_an_untrusted_workspace_and_starts_on_a_description(
+        self,
+    ) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert manifest["capabilities"]["untrustedWorkspaces"]["supported"] is False
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert "wanted(vscode.workspace.textDocuments, holdsADescription)" in source
+        said = self.said()
+        assert "VS Code runs it only in a trusted workspace, and declines *Restricted Mode*" in said
+        assert "starts the server once a description is open or the workspace holds one" in said
+
+    def test_the_message_it_names_is_the_one_the_extension_shows(self) -> None:
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert "set 'ddd.executable' to its full path" in source
+        assert "message naming ``ddd.executable``" in self.said()
+        assert (
+            "ddd.executable"
+            in json.loads((EXTENSION / "package.json").read_text())["contributes"]["configuration"][
+                "properties"
+            ]
+        )
+
+    def test_a_file_is_sent_only_when_it_is_a_json_description_read_from_a_file(self) -> None:
+        source = (EXTENSION / "src" / "config.ts").read_text(encoding="utf-8")
+        assert 'const SUFFIX = ".ddd.json"' in source
+        assert 'scheme: "file"' in source and 'language: "json"' in source
+        assert "Its name has to end in ``.ddd.json``" in self.said()
+        assert "a json document read from a file" in self.said()
+
+    def test_the_checks_held_back_for_a_file_read_alone_are_counted_as_the_checks_say(self) -> None:
+        counted = project_wide_counts(self.SECTION)
+        assert [spelled_number(word) for word in counted] == [len(project_wide_checks())]
+
+    def test_the_server_says_in_its_log_that_it_found_no_record(self, tmp_path: Path) -> None:
+        from conftest import project, write_tree
+
+        write_tree(tmp_path, {"p.ddd.json": project("P")})
+        lines = self.logged(tmp_path)
+        assert [line.partition(":")[0] for line in lines] == ["no ddd-build.json found"]
+        assert "Where the server found no record at all it says so in its log" in self.said()
+        assert option_help("lsp", "-b")
+        assert "``ddd.buildDirectories``" in self.said()
+        assert extension_setting("ddd.buildDirectories")
+
+    @pytest.mark.parametrize(
+        ("record", "reason", "ending"),
+        [
+            ({"format": 99}, "by a newer DDD", "this record is ignored"),
+            (
+                {"severity": ["no-such-check=ignore"]},
+                "unknown check 'no-such-check'",
+                "this record is ignored",
+            ),
+            ({"project": "p.ddd.json"}, "is a relative path", "this record is ignored"),
+            ({"project": "GONE"}, "firmware.elf: ", "no such file, so this project cannot be"),
+        ],
+        ids=["newer", "unknown-check", "relative", "missing-project"],
+    )
+    def test_each_record_the_page_says_is_skipped_is_said_in_the_log(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        record: dict[str, Any],
+        reason: str,
+        ending: str,
+    ) -> None:
+        from conftest import build_record, project, write_tree
+
+        write_tree(tmp_path, {"p.ddd.json": project("P")})
+        if record.get("project") == "GONE":
+            record = {"project": (tmp_path / "gone.ddd.json").as_posix()}
+        build_record(tmp_path, tmp_path / "p.ddd.json", **record)
+        monkeypatch.chdir(tmp_path)
+        lines = self.logged(tmp_path)
+        assert len(lines) == 1
+        assert reason in lines[0]
+        assert ending in lines[0]
+        if "ignored" in ending:
+            assert "this record is ignored, so the project it names is not analysed" in lines[0]
+        else:
+            assert lines[0].endswith("  <- no such file, so this project cannot be analysed")
+
+    def test_the_page_names_the_four_reasons_a_record_is_skipped(self) -> None:
+        said = self.said()
+        assert (
+            "A build record written by a newer DDD, one naming a check this release lacks, one "
+            "naming its project by a relative path, and one whose project file is missing from "
+            "the disk - as when a build inside a container wrote the project's path there - are "
+            'skipped, and the server gives the reason in its log: the first three end in "this '
+            'record is ignored, so the project it names is not analysed", and the last names the '
+            'image and the project and says "no such file, so this project cannot be analysed"'
+        ) in said
+
+    def test_the_plugin_findings_it_names_are_the_ones_the_loader_reports(self) -> None:
+        loader = (ROOT / "src" / "ddd" / "loading.py").read_text(encoding="utf-8")
+        assert '"plugin-skipped"' in loader and '"plugin-invalid"' in loader
+        assert "plugin-skipped" in option_help("lsp", "--no-plugins")
+        said = self.said()
+        assert "its description is drawn with ``plugin-invalid``" in said
+        assert "every plugin entry is drawn as ``plugin-skipped``, a warning" in said
+
+    def test_the_log_is_the_one_the_server_writes_and_the_channel_the_extension_names(
+        self,
+    ) -> None:
+        server = (ROOT / "src" / "ddd" / "lsp" / "server.py").read_text(encoding="utf-8")
+        assert 'notification("window/logMessage", {"type": 3, "message": message})' in server
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert 'new LanguageClient(SECTION, "DDD", server, options)' in source
+        said = self.said()
+        assert "* **VS Code:** the **DDD** output channel" in said
+        assert "``:log lsp``" not in said
+        for command in (
+            "``:checkhealth vim.lsp``",
+            "``vim.lsp.get_log_path()``",
+            "``vim.lsp.log.set_level('trace')``",
+            "``:log-open``",
+            "only when started with ``hx -v``",
+            "``M-x eglot-events-buffer``",
+            "``M-x eglot-stderr-buffer``",
+        ):
+            assert command in said
+        assert (
+            "A trace slows the editor down, and the report warns of any level below a warning's: "
+            "put the level back once the looking is done."
+        ) in said
+        assert "Neovim's documentation asks" not in said
+
+    def test_the_sentence_on_the_records_a_search_finds_points_at_the_log(self) -> None:
+        assert ".. _editor-server-log:\n\nWhere the server's log is\n" in self.PAGE
+        assert "(:ref:`where each editor shows them <editor-server-log>`)" in flattened(self.PAGE)
+
+
+class TestSpecListsWhatTheServerRenamesAndFixes:
+    """4:M11. Section 7.2 of the specification lists what the server offers: it renames a memory
+    section, a measurement raster and a unit as well as an object, a type and a constant, and an
+    ``unknown-unit`` is offered two fixes. What the list says is held here as the page says it; that
+    the server does each is held by running its functions, in ``tests/test_lsp.py``:
+
+    * a section renamed from its entry and from a definition, both ends together:
+      ``TestSectionsAndRasters.test_a_section_is_renameable_from_its_own_entry_and_from_a_use``;
+    * a raster renamed from its entry, a definition and a component's own default:
+      ``TestSectionsAndRasters.test_a_raster_is_renameable_from_its_own_entry_and_from_a_use``;
+    * a unit renamed onto one that exists, the two merged:
+      ``TestServer.test_renaming_onto_a_listed_unit_merges_the_two_spellings``;
+    * the two fixes of an ``unknown-unit``, in ``TestFixingAnUnknownUnit``:
+      ``test_an_unknown_unit_is_offered_the_vocabulary_and_each_close_spelling``.
+    """
+
+    SECTION = SPEC.partition("### 7.2 Editor integration")[2].partition("\n### 7.3")[0]
+    """Section 7.2; empty where the specification has none."""
+
+    def said(self) -> str:
+        return flattened(self.SECTION)
+
+    def test_it_names_the_three_renames_the_list_lacked(self) -> None:
+        said = self.said()
+        assert (
+            "renaming a memory section ([section 3.5](#35-memory-placement)) or a measurement "
+            "raster ([section 3.10](#310-measurement-rasters)) from its entry, from any "
+            "definition that names it or, for a raster, from a component's own default naming it, "
+            "which rewrites the entry and every one of those together"
+        ) in said
+        assert (
+            "renaming a unit from any place it is stated or from its entry in a units file, "
+            "which, onto a unit that already exists, merges the two rather than refusing the "
+            "collision"
+        ) in said
+
+    def test_it_names_both_fixes_of_an_unknown_unit(self) -> None:
+        assert (
+            "on an `unknown-unit`, a fix that adds the spelling to the vocabulary, and one for "
+            "each close spelling that renames the unit to it, which is the rename `F2` makes "
+            "from the unit"
+        ) in self.said()
+
+    def test_a_unit_rename_stops_for_a_file_that_did_not_load_and_not_for_one_with_an_error(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import answered, component, declare, project, session, write_tree
+        from ddd.lsp.server import Server
+        from ddd.ranges import Document
+
+        def answer(other: dict[str, Any]) -> dict[str, Any]:
+            write_tree(
+                tmp_path,
+                {
+                    "p.ddd.json": project("P", "units.ddd.json", "a.ddd.json", "e.ddd.json"),
+                    "units.ddd.json": {"units": ["rpm"]},
+                    "a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
+                    "e.ddd.json": other,
+                },
+            )
+            path = tmp_path / "a.ddd.json"
+            pointer = "component.interface[0].definition.unit"
+            position = Document(path.read_text(encoding="utf-8")).range_of(pointer)["start"]
+            rename = {
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "textDocument/rename",
+                "params": {
+                    "textDocument": {"uri": path.as_uri()},
+                    "position": position,
+                    "newName": "1/min",
+                },
+            }
+            written = io.BytesIO()
+            Server(session(rename), written, root=tmp_path).run()
+            (reply,) = answered(written)
+            return reply
+
+        loaded_with_an_error = component(
+            "E", declare("local", "Kept", extensions={"layout": {"key": 1}})
+        )
+        did_not_load = component("E", declare("output", "Gone", "uint99"))
+        assert "result" in answer(loaded_with_an_error)
+        assert "error" in answer(did_not_load)
+        said = self.said()
+        assert (
+            "A unit's rename is refused in this second state only while a file of the project did "
+            "not load at all: a file that loaded with an error is in the index, and does not stop "
+            "it"
+        ) in said
+
+
+class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
+    """4:I10, left by the cut of the README. The hover paragraph has a picture of one, computed
+    by the server's own code; a quick fix inserts a key as its declaration is written; and the
+    page's lines stay within its width."""
+
+    PAGE = PAGES["docs/editor_integration.rst"]
+
+    def shown(self) -> str:
+        """The text block that follows the sentence naming the hovered object, unindented."""
+        after = self.PAGE.partition("the server answers with this")[2]
+        block = after.partition(".. code-block:: text\n\n")[2]
+        lines = []
+        for line in block.splitlines():
+            if line and not line.startswith("   "):
+                break
+            lines.append(line[3:])
+        return "\n".join(lines).rstrip("\n")
+
+    def test_the_picture_is_the_hover_the_server_computes_for_the_object_it_names(self) -> None:
+        from ddd.analysis import analyze
+        from ddd.diagnostics import DiagnosticBag
+        from ddd.loading import load_workspace
+        from ddd.lsp.hover import describe
+
+        workspace = load_workspace(DEMO, DiagnosticBag())
+        assert workspace is not None
+        dictionary = analyze(workspace, DiagnosticBag())
+        computed = describe(dictionary, "CurveA")
+        assert computed is not None
+        assert self.shown() == computed
+        before = flattened(self.PAGE.partition("the server answers with this")[0])
+        assert "The server answers a hover in markdown, and the editor draws it." in before
+        assert (
+            "Over ``CurveA``, the curve of the Controller component of ``examples/demo``," in before
+        )
+        entry = dictionary.by_name["CurveA"]
+        assert entry.kind.value == "curve" and "| axis | `AxisA`" in computed
+
+    def test_a_key_is_inserted_as_the_declaration_receiving_it_is_written(self) -> None:
+        from ddd.editing import Operation, edit_text
+
+        text = '{\n  "a": {"name": "A"},\n  "b": {\n    "name": "B"\n  }\n}\n'
+        one = edit_text(text, [Operation("set", "a.unit", '"x"')])
+        assert '  "a": {"name": "A", "unit": "x"},\n' in one
+        several = edit_text(text, [Operation("set", "b.unit", '"x"')])
+        assert '    "name": "B",\n    "unit": "x"\n' in several
+        said = flattened(self.PAGE)
+        assert (
+            "gets it inserted on a line of its own where the declaration is written one member "
+            "per line, and on the line already there where it is written on one"
+        ) in said
+        assert "on one line or its own depending on how that file is written" not in said
+
+    def test_no_line_of_the_page_runs_past_its_width(self) -> None:
+        long = [
+            number for number, line in enumerate(self.PAGE.splitlines(), start=1) if len(line) > 100
+        ]
+        assert not long, f"lines past 100 columns: {long}"
+
+
+class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
+    """4:M4. A component read on its own is checked with ``--standalone``, the policy the check
+    reference gives for one: the component page shows that run over each component it checks
+    alone, and writes no override out by hand. Every run it shows is held to what ``ddd check``
+    prints, and the page says what the flag holds back, how one check is asked for again, where
+    all of them are named and what ``ddd generate``, which has no such flag, takes instead and
+    leaves out."""
+
+    PAGE: ClassVar[str] = "docs/file_formats/component.rst"
+    REFERENCE: ClassVar[str] = "docs/consistency_checks.rst"
+    TITLE: ClassVar[str] = "Checking a component on its own"
+    LABEL: ClassVar[str] = "checks-a-component-on-its-own"
+    CONTROLLER: ClassVar[str] = "examples/demo/components/controller.ddd.json"
+    PUMP: ClassVar[str] = "examples/vocabulary/pump.ddd.json"
+
+    def section(self) -> str:
+        return titled_section(PAGES[self.PAGE], self.TITLE)
+
+    def shown(self) -> dict[str, list[str]]:
+        """The runs the section shows, in its order: each command, and the lines under it."""
+        runs: dict[str, list[str]] = {}
+        for line in re.findall(r"^   (.+)$", self.section(), flags=re.M):
+            if line.startswith("$ "):
+                runs[line.removeprefix("$ ")] = []
+            else:
+                runs[list(runs)[-1]].append(line)
+        return runs
+
+    def test_the_section_checks_a_component_with_the_flag_and_writes_no_override(self) -> None:
+        assert list(self.shown()) == [
+            f"ddd check {self.CONTROLLER} --standalone",
+            f"ddd check {self.PUMP}",
+            f"ddd check {self.PUMP} --standalone",
+        ]
+
+    def test_each_run_prints_what_the_section_shows(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(ROOT)
+        for command, lines in self.shown().items():
+            main(command.split()[1:])
+            printed = capsys.readouterr()
+            assert lines == (printed.out + printed.err).splitlines(), command
+
+    def test_the_section_says_what_the_flag_holds_back_and_how_one_is_asked_for_again(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The two checks it names are among those the flag holds back, the one it asks for again
+        is then the only one filed, and of the references the flag holds back those to what the
+        file does not declare, and goes on checking those between the objects it does."""
+        said = flattened(self.section())
+        assert (
+            "The inputs of that component have no producer in such a run, by definition, and its "
+            "outputs have no reader, so check it with ``--standalone``:"
+        ) in said
+        assert (
+            "The flag holds back the checks that need every component of a project, "
+            "``missing-producer`` and ``unused-output`` among them, and a ``-W`` naming one of "
+            "them on the same run asks for it back: ``--standalone -W unused-output=warning`` "
+            "lists the outputs nobody reads."
+        ) in said
+        assert {"missing-producer", "unused-output"} < set(project_wide_checks())
+        monkeypatch.chdir(ROOT)
+        again = ["check", self.CONTROLLER, "--standalone", "-W", "unused-output=warning"]
+        assert main([*again, "--format", "json"]) == EXIT_OK
+        filed = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert {finding["check"] for finding in filed} == {"unused-output"}
+        assert "the references between the curves, maps and axes the file declares" in said
+        assert CHECKS["unknown-reference"].needs_every_component
+        assert not CHECKS["reference-kind"].needs_every_component
+
+    def test_the_section_says_what_ddd_generate_takes_instead(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (
+            "``ddd generate`` has no such flag. To generate from a component, ignore with ``-W`` "
+            "each check that stops the run and that ``--standalone`` would hold back: for the "
+            "controller, ``-W missing-producer=ignore`` is enough."
+        ) in flattened(self.section())
+        assert commands_with("--standalone") == ["check", "dump", "list"]
+        monkeypatch.chdir(ROOT)
+        generate = ["generate", "a2l", self.CONTROLLER, "-o", str(tmp_path / "gen")]
+        assert main(generate) == EXIT_FINDINGS
+        assert main([*generate, "-W", "missing-producer=ignore"]) == EXIT_OK
+
+    def test_a_generation_leaves_out_what_an_ignored_check_drops_and_says_so(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Over the pump. The checks to ignore are read off ``ddd check``: each error it files is
+        of one the flag holds back, and with those ignored the run writes every file, a variable
+        short."""
+        assert (
+            "A declaration dropped by a check ignored this way is in none of the files written, "
+            "and the run says so on an ``incomplete-project`` line."
+        ) in flattened(self.section())
+        monkeypatch.chdir(ROOT)
+        assert main(["check", self.PUMP, "--format", "json"]) == EXIT_FINDINGS
+        filed = json.loads(capsys.readouterr().out)["diagnostics"]
+        stopping = {finding["check"] for finding in filed if finding["severity"] == "error"}
+        assert stopping <= set(project_wide_checks())
+        output = tmp_path / "gen"
+        generate = ["generate", "all", self.PUMP, "-t", "examples/templates", "-o", str(output)]
+        assert main(generate) == EXIT_FINDINGS
+        assert not output.exists()
+        capsys.readouterr()
+        ignored = [word for check in sorted(stopping) for word in ("-W", f"{check}=ignore")]
+        assert main([*generate, *ignored]) == EXIT_OK
+        (said,) = (
+            line for line in capsys.readouterr().err.splitlines() if "[incomplete-project]" in line
+        )
+        assert "info[incomplete-project]: the declaration of 'PressureTrend' by" in said
+        written = {path.name: path.read_text(encoding="utf-8") for path in output.iterdir()}
+        assert {"Pump.h", "Pump.a2l", "ddd_globals.c"} <= set(written)
+        assert "TorqueLimit" in written["Pump.h"]
+        assert not [name for name, text in written.items() if "PressureTrend" in text]
+
+    def test_the_section_links_the_one_that_names_them_all(self) -> None:
+        linked = f":ref:`The check reference <{self.LABEL}>` names them all."
+        assert linked in flattened(self.section())
+        rule = "~" * len(self.TITLE)
+        assert f"\n.. _{self.LABEL}:\n\n{self.TITLE}\n{rule}\n" in PAGES[self.REFERENCE]
+
+    def test_the_variable_the_pump_s_run_does_not_count_is_the_one_the_section_names(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The flag alone is silent of it, and the check asked for again names it."""
+        said = flattened(self.section())
+        assert (
+            "That run counts three of the file's four variables. It leaves out "
+            "``PressureTrend``, which is dimensioned by the shared size: the file does not declare "
+            "that size, so the declaration is dropped from the dictionary. ``--standalone`` alone "
+            "does not say so; the same run with ``-W unknown-constant=warning`` names the variable."
+        ) in said
+        pump = json.loads((ROOT / self.PUMP).read_text(encoding="utf-8"))["component"]
+        declared = {entry["definition"]["name"] for entry in pump["interface"]}
+        assert len(declared) == 4
+        monkeypatch.chdir(ROOT)
+        assert main(["list", self.PUMP, "--standalone", "--format", "json"]) == EXIT_OK
+        listing = json.loads(capsys.readouterr().out)
+        listed = {variable["name"] for variable in listing["variables"]}
+        assert declared - listed == {"PressureTrend"}
+        assert listing["diagnostics"] == []
+        again = ["check", self.PUMP, "--standalone", "-W", "unknown-constant=warning"]
+        assert main([*again, "--format", "json"]) == EXIT_OK
+        (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert (finding["check"], finding["severity"]) == ("unknown-constant", "warning")
+        assert finding["message"].startswith("'PressureTrend' is dimensioned by 'TREND_SAMPLES'")
+
+
+class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
+    """4:M4. Two more pages speak of a component read on its own. The FAQ says which references
+    between objects are still checked there: those to an object of the file, for its kind. The
+    note of the artefacts page says that the check comes before a generation, which is relaxed
+    as well."""
+
+    CONTROLLER: ClassVar[str] = "examples/demo/components/controller.ddd.json"
+
+    def test_the_faq_says_which_references_are_still_checked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A curve over an axis no file declares, then one over a measurement of its own file."""
+        from conftest import component, declare, write_tree
+
+        assert (
+            "a reference to an object of the file that is of the wrong kind, such as a curve "
+            "whose axis is a measurement. A reference to an object the file does not declare is "
+            "held back too, since another component may declare it. This is the check worth "
+            "running in the component's own pipeline"
+        ) in flattened(PAGES["docs/faq.rst"])
+        monkeypatch.chdir(tmp_path)
+        for axis, status, filed in (
+            ("Elsewhere", EXIT_OK, []),
+            ("Level", EXIT_FINDINGS, ["reference-kind"]),
+        ):
+            level = declare("local", "Level", id="aaaaaaaaaaaa")
+            ratio = declare("local", "Ratio", kind="curve", axis=axis, id="bbbbbbbbbbbb")
+            write_tree(tmp_path, {"a.ddd.json": component("A", level, ratio)})
+            assert main(["check", "a.ddd.json", "--standalone", "--format", "json"]) == status
+            found = json.loads(capsys.readouterr().out)["diagnostics"]
+            assert [finding["check"] for finding in found] == filed, axis
+
+    def test_the_note_says_to_relax_the_generation_after_the_check_as_well(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (
+            "Check it with ``ddd check --standalone`` first. ``ddd generate`` takes no such flag, "
+            "so relax ``missing-producer`` for it as well, with ``-W missing-producer=ignore``: "
+            "the components producing the inputs are by definition not part of the file."
+        ) in flattened(PAGES["docs/generated_artefacts.rst"])
+        monkeypatch.chdir(ROOT)
+        assert main(["check", self.CONTROLLER, "--standalone"]) == EXIT_OK
+        output = tmp_path / "gen"
+        generate = ["generate", "all", self.CONTROLLER, "-t", "examples/templates"]
+        assert main([*generate, "-o", str(output)]) == EXIT_FINDINGS
+        assert not output.exists()
+        assert main([*generate, "-o", str(output), "-W", "missing-producer=ignore"]) == EXIT_OK
+        assert {"Controller.h", "Controller.a2l"} <= {path.name for path in output.iterdir()}
+
+
+class TestThePluginApiIsInTheListOfThePublicInterface:
+    """4:M13, decision 4.4. The plugin api is public, and the changelog's preamble, the one home
+    of the list of the tool's public interface, says so and says what the api is: the names a
+    plugin imports, what its hooks are handed and what it gives back. Each is held to the code
+    it names, and to what the plugins page and the worked example use, so that neither leans on
+    a name the list leaves out. The preamble sets the options of ``ddd gui`` apart, as the
+    specification does, and the README links the list and repeats no entry of it."""
+
+    PREAMBLE = flattened(CHANGELOG.split("\n## ", 1)[0])
+    PAGE: ClassVar[str] = "docs/plugins.rst"
+    EXAMPLE: ClassVar[str] = "examples/plugins/ddd_layout.py"
+    IMPORTED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "ddd.plugins": ("Plugin", "CheckContext", "CompareContext", "GenerateContext"),
+        "ddd.diagnostics": ("CheckInfo", "Severity", "Location"),
+        "ddd.backends": ("Backend", "GeneratedFile"),
+        "ddd.models": ("conversion_identity", "IdentityConversion"),
+    }
+    """What the preamble says a plugin imports, beside the dictionary and its records."""
+
+    ENTRIES: ClassVar[tuple[str, ...]] = (
+        "check identifiers",
+        "command names",
+        "json file formats",
+        "address map",
+        "`--renames`",
+        "`ddd-build.json`",
+        "`ddd_generate()`",
+        "`ddd_add_component()`",
+        "c template",
+        "plugin api",
+    )
+    """The entries of the list, each as the preamble writes it and the README must not."""
+
+    def records(self) -> set[str]:
+        """The classes of the dictionary its own page documents, the dictionary's among them."""
+        page = PAGES["docs/data_dictionary.rst"]
+        return set(re.findall(r"^\.\. autopydantic_model:: ddd\.ir\.(\w+)$", page, flags=re.M))
+
+    def opening(self, cell: str) -> set[str]:
+        """The fields a row of the page's table lists: what each of its clauses opens with, one
+        literal or two joined by ``and``."""
+        named: set[str] = set()
+        for clause in flattened(cell).strip().removeprefix("- ").split("; "):
+            literals = re.match(r"``[^`]+``(?: and ``[^`]+``)*", clause)
+            assert literals is not None, f"a clause that opens with no field: {clause}"
+            named |= set(re.findall(r"``(\w+)", literals.group()))
+        return named
+
+    def test_the_list_names_the_api(self) -> None:
+        assert (
+            "the plugin api, the `ddd_generate()` and `ddd_add_component()` signatures and the "
+            "names a c template renders from are the tool's public interface, and a release that "
+            "changes one of them says here what the migration costs."
+        ) in self.PREAMBLE
+        assert (
+            "The plugin api is what a plugin ([section 3.11](SPEC.md#311-plugins)) imports, is "
+            f"handed and gives back, as the [plugins page]({DOCS_URL}latest/plugins.html) teaches "
+            f"it and the worked example, `{self.EXAMPLE}`, uses it:"
+        ) in self.PREAMBLE
+        assert "\n### 3.11 Plugins\n" in SPEC
+        assert self.PAGE in PAGES
+        assert (ROOT / self.EXAMPLE).is_file()
+
+    def test_each_name_a_plugin_imports_is_the_module_s_it_is_given_with(self) -> None:
+        for module, names in self.IMPORTED.items():
+            *others, last = (f"`{name}`" for name in names)
+            listed = f"{', '.join(others)} and {last}" if others else last
+            assert f"{listed} from `{module}`" in self.PREAMBLE, module
+            missing = [name for name in names if not hasattr(importlib.import_module(module), name)]
+            assert not missing, f"{module} has no {missing}"
+        assert (
+            "`DataDictionary`, and the records `ddd.ir` defines for it, such as `ResolvedObject`, "
+            "from that module;"
+        ) in self.PREAMBLE
+        assert {"DataDictionary", "ResolvedObject"} < self.records()
+        assert self.records() == {
+            name
+            for name, value in vars(ir_module).items()
+            if inspect.isclass(value) and value.__module__ == "ddd.ir" and name[0] != "_"
+        }
+
+    def test_each_name_the_entry_on_the_models_says_stays_is_in_the_list(self) -> None:
+        """The entry on what ``ddd.models`` no longer exports tells the author of a plugin which
+        names stay, and the list is where a release says what stays. A conversion's two methods
+        are every conversion's."""
+        (entry,) = (
+            flattened(entry)
+            for entry in re.split(r"\n(?=\* )", CHANGELOG)
+            if entry.startswith("* **`ddd.models` no longer exports the conversion interface")
+        )
+        staying = re.search(r"((?:`\w+`(?:, | and ))+`\w+`) stay\.", entry)
+        assert staying is not None, "the entry no longer says which names stay"
+        names = re.findall(r"`(\w+)`", staying.group(1))
+        assert names == ["conversion_identity", "IdentityConversion", "to_physical", "describe"]
+        api = self.PREAMBLE.partition("The plugin api is what a plugin")[2]
+        assert not [name for name in names if f"`{name}`" not in api]
+        conversions = get_args(get_args(conversion_module.Conversion)[0])
+        assert conversion_module.IdentityConversion in conversions
+        for conversion in conversions:
+            assert callable(conversion.to_physical) and callable(conversion.describe), conversion
+
+    def test_the_page_s_plugin_and_the_example_import_no_name_beside_those(self) -> None:
+        shown = ["\n".join(block) for block in code_blocks(self.PAGE, "python")]
+        example = (ROOT / self.EXAMPLE).read_text(encoding="utf-8")
+        imported = {
+            (node.module, name.name)
+            for source in (*shown, example)
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom) and str(node.module).split(".")[0] == "ddd"
+            for name in node.names
+        }
+        listed = {(module, name) for module, names in self.IMPORTED.items() for name in names}
+        listed |= {("ddd.ir", record) for record in self.records()}
+        assert ("ddd.plugins", "Plugin") in imported
+        assert not imported - listed, "a plugin is shown to import what the list leaves out"
+
+    def test_a_hook_is_handed_the_fields_the_page_lists(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's table names each field of each context and no other, the bag has an
+        ``add``, and the fields of the dictionary and of its records are the keys of the one
+        ``ddd dump`` writes."""
+        assert (
+            "its hooks are handed contexts with the fields that page lists, among them the `bag`, "
+            "for its `add`, and a dictionary, whose fields are the keys of the dumped one; a "
+            "conversion in it also has a `to_physical` and a `describe`;"
+        ) in self.PREAMBLE
+        listed = dict(
+            re.findall(r"^   \* - ``(\w+Context)``\n((?:     .+\n)+)", PAGES[self.PAGE], flags=re.M)
+        )
+        contexts = [name for name in self.IMPORTED["ddd.plugins"] if name != "Plugin"]
+        assert list(listed) == contexts
+        for name in contexts:
+            fields = {field.name for field in dataclasses.fields(getattr(plugins_module, name))}
+            assert self.opening(listed[name]) == fields, name
+        assert callable(diagnostics_module.DiagnosticBag.add)
+        monkeypatch.chdir(ROOT)
+        assert main(["dump", "examples/demo/demo.ddd.json"]) == EXIT_OK
+        dumped = json.loads(capsys.readouterr().out)
+        assert set(dumped) == set(DataDictionary.model_fields)
+        records = {"objects": "ResolvedObject", "instances": "ResolvedInstance"}
+        for key, record in records.items():
+            assert record in self.records()
+            assert set(dumped[key][0]) == set(getattr(ir_module, record).model_fields), record
+
+    def test_a_plugin_gives_back_what_the_page_s_gives(self) -> None:
+        """The page's own ``PLUGIN`` states every field a ``Plugin`` has, and a backend is what
+        the protocol says: a name, and a ``generate``."""
+        assert (
+            "it gives back its `PLUGIN`, with the fields of a `Plugin`, the hooks among them, and "
+            "what its `backend` hook returns, with the `name` and the `generate` of a `Backend`."
+        ) in self.PREAMBLE
+        (shown,) = (
+            block for block in code_blocks(self.PAGE, "python") if "PLUGIN = Plugin(" in block
+        )
+        (made,) = (
+            node.value
+            for node in ast.parse("\n".join(shown)).body
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+        )
+        stated = {keyword.arg for keyword in made.keywords}
+        assert stated == {field.name for field in dataclasses.fields(plugins_module.Plugin)}
+        assert {"check", "compare", "backend"} < stated
+        assert set(Backend.__annotations__) == {"name"}
+        assert callable(Backend.generate)
+
+    def test_a_context_s_new_field_is_the_one_change_that_comes_with_no_migration(self) -> None:
+        assert (
+            "A field added to a context breaks no plugin, and need not be said here. Every other "
+            "name a plugin could import from `ddd` is DDD's own."
+        ) in self.PREAMBLE
+        assert (
+            "so that a field can be added without breaking a plugin written against the previous "
+            "version. Any other change to what a plugin imports, is handed or gives back comes "
+            "with an entry in the `changelog <https://github.com/Sauci/ddd/blob/master/"
+            "CHANGELOG.md>`_ that says what the migration costs; the head of that file lists what "
+            "this holds for."
+        ) in flattened(PAGES[self.PAGE])
+
+    def test_the_options_of_ddd_gui_are_set_apart(self) -> None:
+        assert (
+            "The options of `ddd gui` are set apart from those of the other commands: they are a "
+            "preview, as its screens and the api its page asks are, and can change from one "
+            "release to the next. [Section 7.4](SPEC.md#74-browser-interface) says what a project "
+            "may rely on from it."
+        ) in self.PREAMBLE
+        section = flattened(SPEC.split("\n### 7.4 Browser interface\n", 1)[1])
+        assert (
+            "This section states what a project may rely on from it. The rest - its screens, the "
+            "API its page asks and its options - is a preview"
+        ) in section
+
+    def test_the_readme_links_the_list_and_repeats_no_entry_of_it(self) -> None:
+        (paragraph,) = (
+            flattened(block) for block in README.split("\n\n") if "prints the release, and" in block
+        )
+        assert (
+            "The tool's public interface is listed at the [head of that file]"
+            "(https://github.com/Sauci/ddd/blob/master/CHANGELOG.md#changelog); the generated a2l "
+            "is ASAP2 1.6.1."
+        ) in paragraph
+        assert CHANGELOG.startswith("# Changelog\n")
+        for entry in self.ENTRIES:
+            assert entry in self.PREAMBLE, entry
+            assert entry not in paragraph, f"the README repeats the list's {entry}"
+
+
+class TestWhichCommandsRunThePluginsAProjectNames:
+    """The plugins page names the commands that run the plugins a project names, those that run
+    the one ``--plugin`` names, and those that run none. Each that ends by itself is run here
+    over a project whose plugin leaves a file beside it when it is imported, and so are a session
+    of ``ddd gui``, a comparison it makes and the language server over a file the project does not
+    include. What a cmake build imports is run in ``tests/test_cmake.py``
+    (``TestWhatAConfigureImports``); what the pages say of it is held here."""
+
+    PAGE: ClassVar[str] = flattened(PAGES["docs/plugins.rst"])
+
+    MARKING: ClassVar[str] = (
+        "from pathlib import Path\n\n"
+        "from ddd.plugins import Plugin\n\n"
+        'Path(__file__).with_name("imported").touch()\n'
+        'PLUGIN = Plugin(name="marking")\n'
+    )
+
+    RUNNING: ClassVar[tuple[str, ...]] = (
+        "check p.ddd.json",
+        "generate a2l p.ddd.json -o out",
+        "list p.ddd.json",
+        "dump p.ddd.json",
+        "sources p.ddd.json",
+        "artefacts p.ddd.json",
+        "check p.ddd.json --standalone",
+        "compare p.ddd.json a.ddd.json",
+        "compare a.ddd.json p.ddd.json",
+        "check a.ddd.json --standalone --baseline p.ddd.json",
+    )
+    """The runs that import the plugin ``p.ddd.json`` names, whichever side of them it is."""
+
+    NAMING: ClassVar[tuple[str, ...]] = (
+        "compare archived.json archived.json --plugin marking.py",
+        "schema component --plugin marking.py",
+        "checks --plugin marking.py",
+        "artefacts --plugin marking.py",
+    )
+    """The runs that import the plugin ``--plugin`` names, given no project that names it."""
+
+    OPENING: ClassVar[str] = (
+        "Naming a plugin runs it. ``--plugin`` names one too, and the commands that take it, "
+        "``ddd compare``, ``ddd schema``, ``ddd checks`` and ``ddd artefacts``, run that plugin. "
+    )
+    """What the page says of the option, before the commands that are given a project."""
+
+    NOT_RUNNING: ClassVar[tuple[str, ...]] = (
+        "id --assign p.ddd.json",
+        "build-info p.ddd.json -o out/ddd-build.json",
+        "check a.ddd.json",
+        "check a.ddd.json --standalone",
+        "generate a2l a.ddd.json -o out",
+        "list a.ddd.json",
+        "dump a.ddd.json",
+        "sources a.ddd.json",
+        "artefacts a.ddd.json",
+        "compare a.ddd.json a.ddd.json",
+    )
+    """The runs that import none: the two commands that load no project, and a component alone."""
+
+    OF_NO_PROJECT: ClassVar[set[str]] = {"schema", "checks", "cmake-dir", "templates-dir", "tool"}
+    """The commands given no project: the page names the two that take ``--plugin``, for that."""
+
+    def laid_out(self, base: Path) -> Path:
+        """A project naming the plugin, its one component, a dump of a project naming none, and
+        the file the plugin leaves."""
+        from conftest import component, declare, project, write_tree
+
+        (base / "marking.py").write_text(self.MARKING, encoding="utf-8")
+        write_tree(
+            base,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["marking.py"]),
+                "a.ddd.json": component("A", declare("local", "X", id="aaaaaaaaaaaa")),
+                "plain.ddd.json": project("P", "a.ddd.json"),
+            },
+        )
+        dump = ["dump", str(base / "plain.ddd.json"), "-o", str(base / "archived.json")]
+        assert main(dump) == EXIT_OK
+        return base / "imported"
+
+    @pytest.mark.parametrize(
+        ("arguments", "imports"),
+        [*((run, True) for run in (*RUNNING, *NAMING)), *((run, False) for run in NOT_RUNNING)],
+    )
+    def test_a_command_runs_them_or_not_as_the_page_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arguments: str, imports: bool
+    ) -> None:
+        imported = self.laid_out(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        assert main(arguments.split()) == EXIT_OK
+        assert imported.exists() is imports
+
+    def test_the_page_names_every_command_that_is_given_a_project(self) -> None:
+        for said in (
+            "``ddd check``, ``ddd generate``, ``ddd list``, ``ddd dump``, ``ddd sources`` and "
+            "``ddd artefacts`` run the plugins of the project they are given, and ``ddd "
+            "compare`` and ``ddd check --baseline`` those of each side given as a description.",
+            "``ddd gui`` runs the plugins of the project it opens and of a description it "
+            "compares that project with.",
+            "The language server runs those of every project it reads as files are opened, saved "
+            "or changed on disk, even where it reads one only to find out whether a file is part "
+            "of it;",
+            "``ddd id --assign`` and ``ddd build-info`` load no project, and so run none, and "
+            "neither does a run given a component file alone, with ``--standalone`` or without "
+            "it: a component names no plugin.",
+        ):
+            assert said in self.PAGE, said
+        assert "That is true of every ``ddd`` command on the project" not in self.PAGE
+        paragraphs = self.PAGE.partition(self.OPENING)[2].partition(
+            "The templates a run renders from are code in the same sense"
+        )[0]
+        named = set(re.findall(r"``ddd ([a-z-]+)", paragraphs))
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        assert named | self.OF_NO_PROJECT == set(commands.choices)
+        assert not named & self.OF_NO_PROJECT
+
+    def test_the_browser_interface_runs_those_of_what_it_opens_and_compares(
+        self, tmp_path: Path
+    ) -> None:
+        imported = self.laid_out(tmp_path)
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "plain.ddd.json")
+        assert session.revision is not None
+        assert not imported.exists()
+        compared(session.revision, tmp_path / "p.ddd.json", tmp_path, {})
+        assert imported.exists()
+        imported.unlink()
+        # A plugin is imported once in a process: the one of another tree is another module.
+        other = tmp_path / "other"
+        other.mkdir()
+        imported = self.laid_out(other)
+        gui_session.Session(other).open(other / "p.ddd.json")
+        assert imported.exists()
+
+    def test_the_page_opens_with_the_commands_that_take_a_plugin_by_option(self) -> None:
+        assert self.OPENING in self.PAGE
+        taking = commands_with("--plugin")
+        assert sorted(re.findall(r"``ddd ([a-z-]+)``", self.OPENING)) == taking
+        assert sorted(run.split()[0] for run in self.NAMING) == taking
+
+    def test_the_language_server_runs_those_of_a_project_the_opened_file_is_no_part_of(
+        self, tmp_path: Path
+    ) -> None:
+        """It reads the project to find that out, and analyses the file alone."""
+        from conftest import component, declare, sent, write_tree
+        from ddd.lsp.server import Server
+
+        imported = self.laid_out(tmp_path)
+        write_tree(tmp_path, {"b.ddd.json": component("B", declare("local", "Y"))})
+        written = io.BytesIO()
+        Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "b.ddd.json")
+        assert imported.exists()
+        assert [
+            message["params"]["uri"]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+        ] == [(tmp_path / "b.ddd.json").as_uri()]
+
+    def test_the_specification_names_the_two_commands_that_load_no_project(self) -> None:
+        assert (
+            "Naming a plugin runs its module: with each command that loads the project, and in "
+            "the language server whenever a file of the project is opened or saved, or checked "
+            "again after a change on disk, and whenever the server reads the project description "
+            "to find out whether it includes an opened file ([section 7.2]"
+            "(#72-editor-integration)). `ddd id --assign` and `ddd build-info` load no project, "
+            "so neither runs a plugin."
+        ) in flattened(SPEC)
+
+    def test_the_pages_say_which_calls_of_the_cmake_module_run_them_at_a_configure(self) -> None:
+        """What ``TestWhatAConfigureImports`` finds in ``tests/test_cmake.py``."""
+        assert (
+            "In a cmake build a project's plugins run when the build generates, and already when "
+            "it is configured where ``ddd_generate()`` is given the project's own file "
+            "(``PROJECT``) or a directory to write the schemas into (``SCHEMA_DIRECTORY``); see "
+            ":doc:`build_integration`."
+        ) in self.PAGE
+        (row,) = re.findall(
+            r"^   \* - ``PLUGINS <spec>\.\.\.``\n((?:     .+\n)+)",
+            PAGES["docs/build_integration.rst"],
+            flags=re.M,
+        )
+        assert (
+            "They are imported, and so run (see :doc:`plugins`), when the build generates. "
+            "**Where** ``SCHEMA_DIRECTORY`` **is given, each configure imports them too**, in the "
+            "step that writes the schemas. ``ddd sources`` reads a ``PROJECT`` file at each "
+            "configure, and that read imports the plugins the file names."
+        ) in flattened(row)
+
+
+class TestTheModelsThePageSaysAnArchiveFailsOrDiffersUnder:
+    """The plugins page gives the models whose dump does not read back as their block did: the
+    ones an archive of which is the plugin's usage error, and the ones it hands another value.
+    Each is run here as the settings of a plugin: over the project that states them, where a
+    hook is handed them in full, and over two dumps of it, where they are validated from the
+    block the dump carries. A serializer alone is no such model: one that writes a whole number
+    as text, which its field reads, hands back what was stated."""
+
+    PLUGIN: ClassVar[str] = """
+import datetime
+import enum
+
+from pydantic import BaseModel, Field, field_serializer, field_validator
+
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, CompareContext, Plugin
+
+
+class Colour(enum.Enum):
+    RED = "red"
+
+
+class S(BaseModel):
+    {model}
+
+
+def handed(context: CheckContext | CompareContext) -> None:
+    context.bag.add("tuning/handed", repr(context.settings))
+
+
+PLUGIN = Plugin(
+    name="tuning",
+    project_model=S,
+    checks=(CheckInfo("tuning/handed", Severity.INFO, "the settings a hook was handed"),),
+    check=handed,
+    compare=handed,
+)
+"""
+
+    class Case(NamedTuple):
+        said: str
+        """What the page says of the model."""
+
+        model: str
+        stated: dict[str, Any]
+        handed: str
+        """The settings a hook over the project is handed."""
+
+        archived: str | None
+        """The settings a hook over two dumps is handed, ``None`` where they are refused."""
+
+    CASES: ClassVar[dict[str, Case]] = {
+        "a field the dump leaves out": Case(
+            "one requiring a field its dump leaves out (``Field(exclude=True)``)",
+            "a: int = Field(exclude=True)",
+            {"a": 3},
+            "S(a=3)",
+            None,
+        ),
+        "a strict enum": Case(
+            "one with a ``strict`` enum or date, which the dump writes as a string",
+            "colour: Colour = Field(default=Colour.RED, strict=True)",
+            {},
+            "S(colour=<Colour.RED: 'red'>)",
+            None,
+        ),
+        "a strict date": Case(
+            "one with a ``strict`` enum or date, which the dump writes as a string",
+            "since: datetime.date = Field(default=datetime.date(2020, 1, 1), strict=True)",
+            {},
+            "S(since=datetime.date(2020, 1, 1))",
+            None,
+        ),
+        "a list joined into one string": Case(
+            "one whose serializer writes what its field refuses, such as a list joined into one "
+            "string",
+            "keys: list[int]\n\n"
+            '    @field_serializer("keys")\n'
+            "    def joined(self, keys: list[int]) -> str:\n"
+            '        return ",".join(str(key) for key in keys)',
+            {"keys": [1, 2]},
+            "S(keys=[1, 2])",
+            None,
+        ),
+        "a validator refusing what it hands back": Case(
+            "and one whose validator refuses what it hands back.",
+            "keys: list[str]\n\n"
+            '    @field_validator("keys", mode="before")\n'
+            "    @classmethod\n"
+            "    def split(cls, value: object) -> list[str]:\n"
+            "        if not isinstance(value, str):\n"
+            '            raise ValueError("the keys are one string")\n'
+            '        return value.split(",")',
+            {"keys": "a,b"},
+            "S(keys=['a', 'b'])",
+            None,
+        ),
+        "a validator doubling what it is given": Case(
+            "its validator changes what it is given and takes what it handed back",
+            "a: int\n\n"
+            '    @field_validator("a")\n'
+            "    @classmethod\n"
+            "    def twice(cls, value: int) -> int:\n"
+            "        return value * 2",
+            {"a": 5},
+            "S(a=10)",
+            "S(a=20)",
+        ),
+        "a serializer rounding a number": Case(
+            "or its serializer rounds a number - reads a value nobody stated, and fails nothing.",
+            "a: float\n\n"
+            '    @field_serializer("a")\n'
+            "    def rounded(self, a: float) -> float:\n"
+            "        return round(a, 1)",
+            {"a": 1.26},
+            "S(a=1.26)",
+            "S(a=1.3)",
+        ),
+        "a serializer writing a whole number as text": Case(
+            "",
+            'a: int\n\n    @field_serializer("a")\n'
+            "    def written(self, a: int) -> str:\n"
+            "        return str(a)",
+            {"a": 5},
+            "S(a=5)",
+            "S(a=5)",
+        ),
+    }
+    """Each example of the page, and last the serializer it does not give, whose dump reads back."""
+
+    @pytest.mark.parametrize("name", list(CASES))
+    def test_the_model_reads_its_own_dump_as_the_page_says(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        name: str,
+    ) -> None:
+        from conftest import component, declare, project, write_tree
+
+        case = self.CASES[name]
+        assert case.said in flattened(PAGES["docs/plugins.rst"])
+        source = self.PLUGIN.replace("{model}", case.model)
+        (tmp_path / "tuning.py").write_text(source, encoding="utf-8")
+        stated = {"tuning": case.stated}
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tuning.py"], extensions=stated),
+                "a.ddd.json": component("A", declare("local", "X", id="aaaaaaaaaaaa")),
+            },
+        )
+        monkeypatch.chdir(tmp_path)
+
+        def run(*arguments: str) -> tuple[int, list[str], str]:
+            """The exit status, the settings a hook said it was handed, and standard error."""
+            status = main([*arguments, "--format", "json"])
+            printed = capsys.readouterr()
+            filed = json.loads(printed.out)["diagnostics"] if printed.out else []
+            return status, [finding["message"] for finding in filed], printed.err
+
+        assert run("check", "p.ddd.json") == (EXIT_OK, [case.handed], "")
+        assert main(["dump", "p.ddd.json", "-o", "dump.json"]) == EXIT_OK
+        capsys.readouterr()
+        status, handed, said = run("compare", "dump.json", "dump.json", "--plugin", "tuning.py")
+        if case.archived is None:
+            assert status == EXIT_USAGE
+            assert said.startswith("ddd: the settings of plugin 'tuning' are invalid: ")
+        else:
+            assert (status, handed, said) == (EXIT_OK, [case.archived], "")
+
+
+class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
+    """4:M14. ``examples/README.md`` says which examples to begin with, and has a row for each
+    directory beside it, which says what the directory shows and links pages that use it.
+    ``gui/README.md`` says what that directory holds and where the page the package serves is
+    built to, and links the guide, and the sections of the developer page on building and on
+    checking that page. Both link the published site, as the README does, and every link names
+    a page ``docs/`` has."""
+
+    def readme(self, directory: str) -> str:
+        path = ROOT / directory / "README.md"
+        assert path.is_file(), f"{directory}/ has no README"
+        return path.read_text(encoding="utf-8")
+
+    def rows(self) -> dict[str, tuple[str, str]]:
+        """What the table says each directory shows, and its cell of the pages that use it."""
+        rows = re.findall(
+            r"^\| \[`([^`]+)`\]\(\1\) \| (.+) \| (.+) \|$", self.readme("examples"), flags=re.M
+        )
+        assert len(rows) == self.readme("examples").count("\n| [")
+        return {directory: (shown, pages) for directory, shown, pages in rows}
+
+    def linked(self, readme: str) -> dict[str, str]:
+        """The addresses a README defines, by the label its links name each by."""
+        return dict(re.findall(r"^\[([^\]]+)\]: (\S+)$", readme, flags=re.M))
+
+    def test_the_table_holds_each_directory_of_the_examples_once(self) -> None:
+        directories = sorted(path.name for path in (ROOT / "examples").iterdir() if path.is_dir())
+        assert len(directories) > 1
+        assert list(self.rows()) == directories
+        assert self.readme("examples").count("\n| [") == len(directories)
+
+    def test_it_says_above_the_table_which_examples_to_begin_with(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A run of each: the checks file nothing in the first, and something in the second."""
+        opening, table, _ = self.readme("examples").partition("\n| Directory |")
+        assert table
+        assert (
+            "Begin with [`demo`](demo), a whole project in which the checks find nothing, then "
+            "look at [`inconsistent`](inconsistent) to see what they report."
+        ) in flattened(opening)
+        monkeypatch.chdir(ROOT / "examples")
+        filed = []
+        for project in ("demo/demo.ddd.json", "inconsistent/project.ddd.json"):
+            main(["check", project, "--format", "json"])
+            filed.append(len(json.loads(capsys.readouterr().out)["diagnostics"]))
+        assert filed[0] == 0 < filed[1]
+
+    def test_each_row_links_pages_that_use_its_directory(self) -> None:
+        """One at the least, each by its title, and each a page of ``docs/`` that names the
+        directory. A row need not link them all, so a page that comes to name one asks for no
+        link here."""
+        readme = self.readme("examples")
+        assert "The table says what each directory shows, and links pages that use it." in readme
+        addresses = self.linked(readme)
+        followed = set()
+        for directory, (_, cell) in self.rows().items():
+            labels = re.findall(r"\[([^\]]+)\]", cell)
+            assert labels, f"the row of {directory} links no page"
+            assert cell == ", ".join(f"[{label}]" for label in labels)
+            for label in labels:
+                page = addresses[label].removeprefix(f"{DOCS_URL}latest/")
+                source = f"docs/{page.removesuffix('.html')}.rst"
+                assert source in PAGES, f"{label} is linked at {addresses[label]}"
+                assert f"\n{label}\n{'=' * len(label)}" in f"\n{PAGES[source]}", label
+                named = re.search(rf"examples/{directory}\b", PAGES[source])
+                assert named, f"{source} does not name examples/{directory}"
+            followed |= set(labels)
+        assert followed == set(addresses), "the README defines a link no row uses"
+
+    def described(self, directory: str, key: str) -> list[Any]:
+        """What the json files of an example state under a key, one entry for each file that
+        states it: a ``project``, a ``component``, its ``types``, its ``units``."""
+        read = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted((ROOT / "examples" / directory).rglob("*.ddd.json"))
+        ]
+        return [stated[key] for stated in read if key in stated]
+
+    def test_what_a_row_says_its_directory_shows_is_there(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        shows = {directory: shown for directory, (shown, _) in self.rows().items()}
+
+        assert "whose libraries are the components of `demo`" in shows["cmake"]
+        listing = (ROOT / "examples" / "cmake" / "CMakeLists.txt").read_text(encoding="utf-8")
+        demo = self.described("demo", "component")
+        assert 'set(descriptions "${CMAKE_CURRENT_SOURCE_DIR}/../demo")' in listing
+        assert len(re.findall(r"^ddd_add_component\(", listing, flags=re.M)) == len(demo)
+
+        assert "four components, one of them in a project it includes" in shows["demo"]
+        assert len(demo) == 4
+        assert len(self.described("demo", "project")) == 2
+        assert "with every kind of data object" in shows["demo"]
+        assert {
+            declaration["definition"]["kind"]
+            for component in demo
+            for declaration in component["interface"]
+        } == set(ObjectKind)
+
+        assert "a linked image for a Cortex-M4" in shows["firmware"]
+        assert (ROOT / "examples" / "firmware" / "firmware.elf").is_file()
+        assert "built for a Cortex-M4" in flattened(PAGES["docs/toolbox.rst"])
+
+        assert "broken on purpose" in shows["inconsistent"]
+        broken = ROOT / "examples" / "inconsistent" / "project.ddd.json"
+        assert main(["check", str(broken)]) == EXIT_FINDINGS
+        assert "error[" in capsys.readouterr().err
+
+        assert "names the plugin of `plugins` and states its blocks" in shows["layout"]
+        (layout,) = self.described("layout", "project")
+        assert layout["plugins"] == ["../plugins/ddd_layout.py"]
+        assert "layout" in layout["extensions"]
+
+        assert (
+            "`ddd_layout.py`, a plugin with checks, comparison rules and a generated file of its "
+            "own"
+        ) in shows["plugins"]
+        plugin = plugins_module.load_plugin("ddd_layout.py", ROOT / "examples" / "plugins")
+        assert plugin.check and plugin.compare and plugin.backend
+
+        for state in ("release", "v1.3", "work"):
+            assert f"(`{state}`)" in shows["pressure"]
+            assert (ROOT / "examples" / "pressure" / state / "pressure.ddd.json").is_file()
+
+        assert "structured datatypes, and with a type that a c header" in shows["structures"]
+        (types,) = self.described("structures", "types")
+        assert {"struct", "external"} <= {entry["type"] for entry in types}
+
+        assert "`ddd templates-dir` prints where they are" in shows["templates"]
+        assert example_template_directory() == ROOT / "examples" / "templates"
+
+        assert "units, memory sections, constants and measurement rasters" in shows["vocabulary"]
+        for key in ("units", "sections", "constants", "rasters"):
+            assert len(self.described("vocabulary", key)) == 1
+
+    def test_the_readme_of_ddd_gui_s_page_says_what_is_there_and_links_its_pages(self) -> None:
+        readme = self.readme("gui")
+        for directory in ("src", "e2e", "screenshots"):
+            assert f"`{directory}`" in readme
+            assert (ROOT / "gui" / directory).is_dir()
+        assert (
+            "It serves the page built from them, out of `src/ddd/gui/static`, which git does not "
+            "track." in flattened(readme)
+        )
+        config = (ROOT / "gui" / "vite.config.ts").read_text(encoding="utf-8")
+        assert 'outDir: "../src/ddd/gui/static",' in config
+        assert "into ``src/ddd/gui/static/``. git ignores the compiled pages" in (
+            flattened(PAGES[DEVELOPER])
+        )
+        developer = f"{DOCS_URL}latest/developer_documentation.html"
+        assert self.linked(readme) == {
+            "guide": f"{DOCS_URL}latest/gui.html",
+            "building": f"{developer}#building-the-pages",
+            "checking": f"{developer}#checking-the-pages",
+        }
+        assert "[The browser interface][guide]" in readme
+        assert GUI_GUIDE.startswith("The browser interface\n===")
+        for label, title in {
+            "building": "Building the pages",
+            "checking": "Checking the pages",
+        }.items():
+            assert f"[{title}][{label}]" in readme
+            assert f"\n{title}\n{'~' * len(title)}\n" in PAGES[DEVELOPER]
+
+
+class TestTheSecurityPageOpensWithTheReaderSSteps:
+    """4:M17. The security page opens with the steps its reader takes, each linked to the part of
+    the page that says why, and keeps its reference for the end: the sizes and the refusals,
+    whose numbers are held to the code in ``tests/test_gui_docs.py``, then every route. It also
+    says what a launch lands on, with a project and without one."""
+
+    PAGE: ClassVar[str] = PAGES["docs/gui_security.rst"]
+
+    STEPS: ClassVar[tuple[str, ...]] = (
+        "Open ``ddd gui`` in :ref:`a browser it protects <gui-security-browsers>`: Chrome 76, "
+        "Edge 79, Firefox 90 or Safari 16.4, or a later release of one of them.",
+        "To open the page by hand - ``ddd gui`` opens a browser on it unless it is given "
+        "``--no-browser`` or listens beyond this computer - paste the address it prints into the "
+        "browser's own address bar :ref:`rather than click it <gui-security-token>`.",
+        "Open ``ddd gui``'s pages from the address it prints, which :ref:`signs the browser in "
+        "<gui-security-localhost>`, or from the page itself, rather than from :ref:`a link "
+        "someone else wrote <gui-security-links>`.",
+        "In a container, publish the port :ref:`on the host's loopback alone "
+        "<gui-security-container>`.",
+        "Give ``ddd gui`` :ref:`a browser profile of its own <gui-security-same-port>`, above all "
+        "with a fixed ``--port``.",
+        "Restart ``ddd gui`` if its terminal says that :ref:`a launch code was presented again "
+        "<gui-security-launch>` and the browser it opened is signed out.",
+        "Expect :ref:`the plugins a project names <gui-security-project>` to run when it is "
+        "opened or compared against.",
+    )
+
+    PLACES: ClassVar[dict[str, str]] = {
+        "gui-security-browsers": "The browsers it protects\n----",
+        "gui-security-token": "**Whoever holds the token.**",
+        "gui-security-localhost": "**The address printed, opened as** ``localhost``.",
+        "gui-security-links": "In every browser, the gate lets through by design a navigation",
+        "gui-security-container": "Running it in a container\n----",
+        "gui-security-same-port": "**A server that used the same port before.**",
+        "gui-security-launch": "**The moment of launch.**",
+        "gui-security-project": "**The project the reader opens, and its plugins.**",
+    }
+    """What stands at each label the steps link, in the order they link it."""
+
+    def test_the_page_opens_with_the_steps_and_ends_with_the_reference(self) -> None:
+        sections = re.findall(r"^(.+)\n-{4,}$", self.PAGE, flags=re.M)
+        assert sections[0] == "What the reader does"
+        assert sections[-2:] == ["Sizes and refusals", "Every route"]
+
+    def test_each_step_links_the_part_of_the_page_that_says_why(self) -> None:
+        section = titled_section(self.PAGE, "What the reader does")
+        steps = [flattened(step).strip() for step in re.split(r"^\* ", section, flags=re.M)[1:]]
+        assert steps == list(self.STEPS)
+        for step in steps:
+            assert re.search(r":ref:`[^`<]+ <[a-z-]+>`", step), step
+        linked = re.findall(r":ref:`[^`<]+ <([a-z-]+)>`", " ".join(steps))
+        assert linked == list(self.PLACES)
+        for label, place in self.PLACES.items():
+            at = self.PAGE.split(f".. _{label}:\n\n")
+            assert len(at) == 2, f"{label} is on the page {len(at) - 1} times"
+            assert at[1].lstrip(" ").startswith(place), label
+
+    def test_the_first_step_names_the_releases_its_section_names(self) -> None:
+        section = flattened(titled_section(self.PAGE, "The browsers it protects"))
+        named, found, _ = section.partition(" and every later release do,")
+        release = r"(Chrome|Edge|Firefox|Safari) (\d+(?:\.\d+)?)"
+        assert found and len(re.findall(release, named)) == 4
+        assert re.findall(release, self.STEPS[0]) == re.findall(release, named)
+
+    def test_the_guide_says_when_no_browser_is_opened_as_the_second_step_does(self) -> None:
+        """Given ``--no-browser``, which ``TestTheBrowserDddGuiOpens`` runs, and listening beyond
+        this computer, which the server's own test runs with a browser asked for."""
+        guide = flattened(GUI_GUIDE)
+        assert "``--no-browser`` opens no browser and prints the address" in guide
+        assert "Listening beyond this computer, ``ddd gui`` opens no browser" in guide
+        tests = (ROOT / "tests" / "test_gui_server.py").read_text(encoding="utf-8")
+        _, _, beyond = tests.partition(
+            "def test_beyond_loopback_it_warns_once_and_opens_no_browser("
+        )
+        own = beyond.split("\n    def ", 1)[0]
+        assert "open_browser=True" in own
+        assert "assert opened == []" in own
+
+    def test_the_list_of_threats_links_the_sizes_and_the_refusals(self) -> None:
+        assert ".. _gui-security-refusals:\n\nSizes and refusals\n----" in self.PAGE
+        assert (
+            "* **Malformed input,** whoever sends it. What is refused, at what size and with "
+            "which status, is under :ref:`gui-security-refusals`, near the end of this page."
+        ) in flattened(titled_section(self.PAGE, "What it defends against"))
+
+    def test_a_lost_launch_is_told_from_the_page_each_launch_lands_on(self, tmp_path: Path) -> None:
+        """The project's page where ``ddd gui`` was given a project, and the start page where it
+        was given none: the server then names none, and the page, once signed in, goes to the
+        address of its start page."""
+        assert (
+            "the reader's own browser shows it is signed out instead of landing on the project, "
+            "or on the start page when ``ddd gui`` was given none, and presenting that same code "
+            "again prints one line on the terminal."
+        ) in flattened(self.PAGE)
+        started = gui_api.Api(gui_session.Session(tmp_path))
+        assert started.handle("GET", "/api/session", {}, None).body["project"] is None
+        signing_in = (GUI_SOURCE / "api" / "signIn.ts").read_text(encoding="utf-8")
+        assert 'return session.project === null ? "/" : "/project";' in signing_in
+        addresses = (GUI_SOURCE / "lib" / "route.ts").read_text(encoding="utf-8")
+        assert 'case "start":\n      return "/";' in addresses
+
+
+class TestTheNamingRuleOpensTheFormatsPage:
+    """4:M18. Whoever opens the page of the file formats reads the rule on a description's name
+    first, and then the check that reports a break of it. What the name is for is told once, in
+    the FAQ's first answer: the formats page and the tutorial, which state the rule, link it."""
+
+    STATING: ClassVar[dict[str, tuple[str, str]]] = {
+        "docs/file_formats/index.rst": (
+            "has to be named ``*.ddd.json``",
+            "the first answer of :doc:`the FAQ </faq>`",
+        ),
+        "docs/getting_started.rst": (
+            "must be named ``*.ddd.json``",
+            "The first answer of :doc:`the FAQ <faq>`",
+        ),
+    }
+    """Each page stating the rule beside the FAQ: the rule, and the link to the reason."""
+
+    @staticmethod
+    def paragraphs(page: str) -> list[str]:
+        return [flattened(text).strip() for text in re.split(r"\n\s*\n", PAGES[page])]
+
+    def test_the_page_opens_with_the_rule_and_the_check_that_reports_a_break_of_it(self) -> None:
+        title, opening, *_ = self.paragraphs("docs/file_formats/index.rst")
+        assert title.startswith("File formats ===")
+        rule, reported = opening.split(". ")[:2]
+        assert "has to be named ``*.ddd.json``" in rule
+        assert "is reported under the ``file-extension`` check" in reported
+
+    @pytest.mark.parametrize("page", sorted(STATING))
+    def test_a_page_stating_the_rule_links_the_reason(self, page: str) -> None:
+        rule, link = self.STATING[page]
+        stating = [text for text in self.paragraphs(page) if rule in text]
+        assert len(stating) == 1, f"{page} states the rule {len(stating)} times"
+        assert link in stating[0]
+
+    def test_one_answer_names_everyone_who_tells_a_description_by_its_name(self) -> None:
+        """The reason is who reads the name - a build script, a linter, an editor, a person - and
+        a second paragraph naming them would be a second telling to keep in step."""
+        told_by = [
+            page
+            for page in PAGES
+            for text in self.paragraphs(page)
+            if all(reader in text for reader in ("build script", "linter", "editor"))
+        ]
+        assert told_by == ["docs/faq.rst"]
+        first = PAGES["docs/faq.rst"].split("\n---", 2)[1]
+        assert "Because a description file has to be recognisable without being opened." in first
+
+
+class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
+    """4:M18. A reader that states a key of the producer's is refused under one of four checks,
+    and the key decides which. The check reference says that lowering ``consumer-storage`` leaves
+    the three others standing; a run shows as much of each of the four."""
+
+    REFUSED: ClassVar[dict[str, list[str]]] = {
+        "consumer-storage": ["init", "section"],
+        "consumer-raster": ["raster"],
+        "consumer-identity": ["id"],
+        "consumer-extension": ["extensions"],
+    }
+    """The keys each of the four refuses a reader."""
+
+    def claims(self, directory: Path) -> str:
+        """A project whose reader states every key the four refuse it, beside its producer."""
+        shared = _measurement(name="Speed", datatype="uint16")
+        claimed = {
+            "init": 3,
+            "section": ".bss.fast",
+            "raster": "10ms",
+            "id": "7h3c9a2kmnpr",
+            "extensions": {"layout": {"key": 1, "version": 1}},
+        }
+        written: dict[str, dict[str, Any]] = {
+            "writer": interface("Writer", ("output", {**shared, "id": "7h3c9a2kmnpq"})),
+            "reader": interface("Reader", ("input", {**shared, **claimed})),
+            "rasters": {"rasters": [{"raster": "10ms", "event": 1}]},
+            "sections": {
+                "sections": [{"section": ".bss.fast", "access": "read-write", "alignment": 4}]
+            },
+        }
+        for name, document in written.items():
+            (directory / f"{name}.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        shutil.copy(ROOT / "examples" / "plugins" / "ddd_layout.py", directory)
+        project = {
+            "name": "Claims",
+            "plugins": ["ddd_layout.py"],
+            "includes": [f"{name}.ddd.json" for name in written],
+        }
+        path = directory / "project.ddd.json"
+        path.write_text(json.dumps({"project": project}), encoding="utf-8")
+        return str(path)
+
+    @staticmethod
+    def reported(output: str, severity: str) -> dict[str, list[str]]:
+        """The keys a run reports at one severity under a check on a reader's keys, by the
+        check."""
+        found: dict[str, list[str]] = {}
+        finding = rf"\.definition\.(\w+): {severity}\[(consumer-\w+)\]"
+        for key, check in re.findall(finding, output):
+            found.setdefault(check, []).append(key)
+        return {check: sorted(keys) for check, keys in found.items()}
+
+    def test_the_row_says_it_of_the_three_rows_below_it(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``consumer-storage``")[1].split("\n   * - ")[0]
+        assert (
+            "This one and the three below are relaxed one by one: lowering it leaves a reader's "
+            "raster, ``id`` and ``extensions`` refused."
+        ) in flattened(row)
+        rows = re.findall(r"^   \* - ``([a-z-]+)``$", CONSISTENCY_CHECKS, flags=re.M)
+        at = rows.index("consumer-storage")
+        assert rows[at : at + 4] == list(self.REFUSED)
+
+    def test_a_reader_stating_every_key_is_refused_under_each(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", self.claims(tmp_path)]) == EXIT_FINDINGS
+        assert self.reported(capsys.readouterr().err, "error") == self.REFUSED
+
+    @pytest.mark.parametrize("severity", ["warning", "ignore"])
+    @pytest.mark.parametrize("relaxed", sorted(REFUSED))
+    def test_relaxing_one_leaves_the_three_others(
+        self, relaxed: str, severity: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """At either grade a project lowers one to: ``warning`` goes on saying the keys of the
+        one lowered, ``ignore`` says none of them, and the three others are errors as before."""
+        project = self.claims(tmp_path)
+        assert main(["check", project, "-W", f"{relaxed}={severity}"]) == EXIT_FINDINGS
+        output = capsys.readouterr().err
+        left = {check: keys for check, keys in self.REFUSED.items() if check != relaxed}
+        assert self.reported(output, "error") == left
+        lowered = {relaxed: self.REFUSED[relaxed]} if severity == "warning" else {}
+        assert self.reported(output, "warning") == lowered
+
+
+class TestAnInstanceGoesByTwoOtherNames:
+    """A reader meets a variable of a structure type as a *structured variable* on the pages and
+    in what ``ddd checks`` prints, and as a structured object in ``SPEC.md``. The vocabulary's row
+    of *instance* gives both, so that each can be looked up."""
+
+    def test_the_row_gives_the_word_of_the_checks_and_the_word_of_spec(self) -> None:
+        row = PAGES["docs/concept.rst"].split("\n   * - instance\n")[1].split("\n   * - ")[0]
+        assert (
+            "These pages and the checks also say *structured variable* for it, and ``SPEC.md``, "
+            "the specification, *structured object*: the three are one thing."
+        ) in flattened(row)
+        assert "a structured variable" in CHECKS["changed-interface"].description
+        term = next(line for line in SPEC.splitlines() if line.startswith("| **instance** |"))
+        assert "calls a structured object" in term
+
+
+class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
+    """4:M18. The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
+    list``, in the a2l and in an address map."""
+
+    def test_the_row_says_what_a_run_shows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Three members, one of them a bitfield and one kept out of the a2l: the list shows all
+        three, and the a2l holds the plain one alone, the only one whose address the run asks the
+        map for."""
+        row = PAGES["docs/concept.rst"].split("\n   * - leaf\n")[1].split("\n   * - ")[0]
+        for claim in (
+            "what appears in ``ddd list``, in the a2l and in an address map.",
+            "A ``bits`` member appears in the first alone",
+            "a member that an ``export: false`` keeps out of the a2l needs no address in the map "
+            "either",
+        ):
+            assert claim in flattened(row)
+        raw = {"member": "value", "datatype": "uint16", "conversion": {"kind": "identity"}}
+        members = [
+            {"name": "plain", **raw},
+            {"name": "kept", **raw, "a2l": {"export": False}},
+            {"name": "flag", **raw, "member": "bits", "bits": 3},
+        ]
+        variable = {"kind": "measurement", "name": "V", "typename": "S_t", "volatile": False}
+        interface = [{"scope": "output", "definition": variable}]
+        files = {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["t.ddd.json", "a.ddd.json"]}},
+            "t.ddd.json": {"types": [{"type": "struct", "name": "S_t", "members": members}]},
+            "a.ddd.json": {"component": {"name": "A", "interface": interface}},
+            "map.json": {"Other": 4096},
+        }
+        monkeypatch.chdir(write_tree(tmp_path, files))
+        assert main(["list", "p.ddd.json", "--format", "json"]) == EXIT_OK
+        listed = [entry["name"] for entry in json.loads(capsys.readouterr().out)["variables"]]
+        assert listed == ["V.flag", "V.kept", "V.plain"]
+        a2l = ["generate", "a2l", "p.ddd.json", "-o", ".", "--address-map", "map.json"]
+        assert main(a2l) == EXIT_OK
+        written = (tmp_path / "P.a2l").read_text(encoding="utf-8-sig")
+        assert re.findall(r"/begin MEASUREMENT (\S+)", written) == ["V.plain"]
+        assert "the address map has no entry for 'V.plain';" in capsys.readouterr().err
+
+
+class TestSpecSaysOfMakeAndOfAPullWhatTheirPagesSay:
+    """4:M18. SPEC says why the cmake module stamps its two steps under a Makefile generator, and
+    what a description changed behind the editor does to the findings on screen. A page says each
+    as well."""
+
+    def test_make_goes_by_the_times_of_the_files(self) -> None:
+        assert (
+            "Under a Makefile generator, which decides what to run by the files' times alone, "
+            "each of the two steps"
+        ) in flattened(SPEC)
+        page = flattened(PAGES["docs/build_integration.rst"])
+        assert "Make goes by the files' times alone" in page
+
+    def test_a_pull_that_mends_a_project_clears_its_findings(self) -> None:
+        said = (
+            "a pull that mends a project nobody has open clears its findings, whatever document "
+            "is open."
+        )
+        assert said in flattened(SPEC)
+        assert said in flattened(EDITOR_INTEGRATION)
+
+
+class TestTheFaqsRunsOverAFileUnderAnotherName:
+    """The FAQ's first answer runs ``ddd check`` twice over a file named ``sensor_hub.json``: it
+    is refused for its name, and read on once that check is relaxed. The file is the demo's
+    sensor hub, copied, as the answer says. The copy and both runs are made here, and each run
+    prints every line the page shows."""
+
+    SHIPPED = "examples/demo/components/sensor_hub.ddd.json"
+
+    def test_each_run_prints_what_the_page_shows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from test_transcripts import transcripts
+
+        page = ROOT / "docs" / "faq.rst"
+        shown = [t for t in transcripts(page) if "sensor_hub.json" in t.command]
+        assert len(shown) == 2, [t.command for t in shown]
+        assert all(t.illustrative for t in shown)
+        first = flattened(PAGES["docs/faq.rst"].split("\n---", 2)[1])
+        assert f"``sensor_hub.json`` here is a copy of the demo's ``{self.SHIPPED}``:" in first
+        shutil.copy(ROOT / self.SHIPPED, tmp_path / "sensor_hub.json")
+        monkeypatch.chdir(tmp_path)
+        statuses = []
+        for transcript in shown:
+            command = shlex.split(transcript.command.split(" #", 1)[0])
+            statuses.append(main(command[1:]))
+            printed = capsys.readouterr()
+            assert (printed.out + printed.err).splitlines() == transcript.shown, transcript.where
+        assert statuses == [EXIT_FINDINGS, EXIT_OK]
+
+
+class TestTheTemplatesPageOpensWithWhatAProjectDoes:
+    """4:M19. The templates page opens with how a project comes to have templates of its own. The
+    sections that say why, rather than what to do, stand together at its end, and the opening
+    says so."""
+
+    PAGE: ClassVar[str] = PAGES["docs/templates.rst"]
+
+    ARGUED: ClassVar[dict[str, str]] = {
+        "Why the templates belong to the project": "why the project writes the templates",
+        "The a2l file is not templated": "why it writes none for the a2l file",
+        "Why jinja2": "why they are jinja2",
+    }
+    """The sections that say why, in their order, each with what the opening calls it."""
+
+    def test_the_first_section_gets_a_project_started_and_the_last_ones_say_why(self) -> None:
+        """A section added under a title that begins with *Why* belongs with the last ones."""
+        titles = section_titles(self.PAGE)
+        argued = [title for title in titles if title in self.ARGUED or title.startswith("Why ")]
+        assert set(self.ARGUED) <= set(argued)
+        assert titles[0] == "Getting started"
+        assert titles[-len(argued) :] == argued
+
+    def test_the_opening_says_where_the_reasons_are(self) -> None:
+        """It links the first of the sections and names each, in the order they stand in."""
+        opening, _, _ = self.PAGE.partition("\nGetting started\n")
+        first, *_ = self.ARGUED
+        *told, last = self.ARGUED.values()
+        assert (
+            f"The reasons stand at the end of this page, from `{first}`_ on: {', '.join(told)}, "
+            f"and {last}."
+        ) in flattened(opening)
+
+    @pytest.mark.parametrize(
+        ("arguments", "project", "status"),
+        [
+            ("a2l", DEMO, EXIT_OK),
+            ("layout", ROOT / "examples" / "layout" / "project.ddd.json", EXIT_OK),
+            ("all --without c", DEMO, EXIT_OK),
+            ("c", DEMO, EXIT_USAGE),
+            ("all", DEMO, EXIT_USAGE),
+        ],
+    )
+    def test_a_run_takes_templates_where_it_renders_c(
+        self, tmp_path: Path, arguments: str, project: Path, status: int
+    ) -> None:
+        """``layout`` is the artefact of the example plugin. ``ddd generate c`` has the parser
+        refuse the run, whose exit is an exception."""
+        artefact, *options = arguments.split()
+        run = ["generate", artefact, str(project), "-o", str(tmp_path), *options]
+        try:
+            ended: object = main(run)
+        except SystemExit as stopped:
+            ended = stopped.code
+        assert ended == status
+        assert (
+            "A run that renders no c takes no templates: ``ddd generate a2l``, the run of a "
+            ":doc:`plugin's <plugins>` artefact alone, and ``ddd generate all --without c``."
+        ) in flattened(self.PAGE)
+
+    def test_the_section_on_a_template_being_code_opens_with_the_rule(self) -> None:
+        """What it says of the environment is held to the one the c backend renders in."""
+        section = flattened(titled_section(self.PAGE, "A template directory is code")).strip()
+        assert section.startswith(
+            "A template runs with the privileges of the run that renders it, because the "
+            "environment DDD renders in is an ordinary ``jinja2.Environment`` and not a sandboxed "
+            "one:"
+        )
+        assert type(make_environment(example_template_directory())) is jinja2.Environment
+
+    def test_a_sentence_that_points_at_a_place_points_the_right_way(self) -> None:
+        """The note on the examples' comments says *these examples*, and *Why jinja2* sends its
+        reader back to the section on a mistake in a template."""
+        shown = titled_section(self.PAGE, "The example templates")
+        assert "How these examples comment the generated code is not a recommendation." in shown
+        assert (
+            "Undefined values are strict, which is the subject of a section of its own above."
+        ) in flattened(titled_section(self.PAGE, "Why jinja2"))
+        titles = section_titles(self.PAGE)
+        assert titles.index("A mistake in a template stops the run") < titles.index("Why jinja2")
+
+
+class TestTheA2lFileHasAPageOfItsOwn:
+    """4:M19. The a2l has a reader of its own, and a page for that reader. The page of the
+    generated artefacts keeps a section titled *a2l*, so that an address ending in that anchor
+    leads on. The index sends whoever reads the a2l to the new page."""
+
+    ARTEFACTS: ClassVar[str] = PAGES["docs/generated_artefacts.rst"]
+    INDEX: ClassVar[str] = PAGES["docs/index.rst"]
+
+    def test_the_old_page_keeps_a_section_that_leads_to_the_new_one(self) -> None:
+        section = titled_section(self.ARTEFACTS, "a2l")
+        assert ":doc:`a2l`" in section
+        assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
+
+    def test_the_old_page_s_opening_leads_to_the_new_one(self) -> None:
+        """An address ending in an anchor the old page no longer has lands at its top."""
+        opening, found, _ = self.ARTEFACTS.partition("\nc code\n")
+        assert found and ":doc:`a2l`" in opening
+
+    def test_what_holds_for_both_artefacts_stands_beside_the_section_on_the_c_code(self) -> None:
+        """Not in it: whoever reads the a2l is sent to the old page for what is true of both."""
+        titles = section_titles(self.ARTEFACTS)
+        assert {"c code", "Regeneration is stable", "What a run owns"} <= set(titles)
+
+    def test_the_labels_other_pages_link_stand_on_the_new_page(self) -> None:
+        for label, title in {
+            "a2l-addresses": "Addresses",
+            "a2l-module-fragment": "What the a2l leaves to the project",
+        }.items():
+            standing = [page for page, text in PAGES.items() if f".. _{label}:\n" in text]
+            assert standing == [A2L_PAGE], label
+            assert f"\n.. _{label}:\n\n{title}\n{'-' * len(title)}\n" in PAGES[A2L_PAGE]
+
+    def test_the_index_s_line_for_the_a2l_s_reader_opens_with_the_page(self) -> None:
+        _, _, line = self.INDEX.partition("\n* **Reading the a2l from the calibration side:** ")
+        assert line.startswith(":doc:`a2l`, then ")
+        assert "\n   generated_artefacts\n   a2l\n" in self.INDEX
+
+    def test_the_page_says_whose_it_is_and_where_its_example_is_introduced(self) -> None:
+        opening = flattened(PAGES[A2L_PAGE].split("\n.. code-block::", 1)[0])
+        assert "for whoever reads that file from the calibration side" in opening
+        assert (
+            ":doc:`generated_artefacts` has the c code, and what holds for every file a run "
+            "writes. It also introduces the example, the demonstration project in "
+            "``examples/demo``;"
+        ) in opening
+        assert "the output of the demonstration project shipped in ``examples/demo``" in (
+            flattened(self.ARTEFACTS)
+        )
+
+    def test_the_rule_on_const_and_volatile_stands_before_what_was_measured(self) -> None:
+        """What each qualifier says, that the project picks, and only then the compilers' output."""
+        section = flattened(
+            titled_section(
+                self.ARTEFACTS,
+                "Calibration data is const, and volatile when a tool tunes it",
+                rule="~",
+            )
+        )
+        places = [
+            section.index(said)
+            for said in (
+                "is data the software reads and never writes, and it is generated ``const``",
+                "that is the question ``volatile`` answers.",
+                "DDD states no preference between the two answers",
+                "Where a calibration parameter lives is the project's to decide",
+                "Compiled with the gcc",
+            )
+        ]
+        assert places == sorted(places)
+
+    def test_the_developer_page_counts_the_files_that_spell_the_version(self) -> None:
+        """A release walks the files that section names. Every page that shows the tool's name
+        beside the number of this release, or the name of its wheel, is one of them, so a page
+        left behind at a bump is one too few. What an earlier DDD printed moves with no release,
+        and neither does the version of a development build: none of them is counted."""
+        spelling = re.compile(rf"\bddd(?: |_tool-){re.escape(__version__)}(?![\d.]*dev)")
+        quoting = {page for page, text in PAGES.items() if spelling.search(text)}
+        assert A2L_PAGE in quoting
+        said = flattened(PAGES[DEVELOPER])
+        assert (
+            "**The version is spelled in eleven files, and a test holds five of them together.**"
+        ) in said
+        _, found, rest = said.partition("The other six files spell it out as text")
+        assert found and len(quoting) == NUMBER_WORDS["six"]
+        listed, found, _ = rest.partition("Bumping the version means walking all eleven")
+        assert found and NUMBER_WORDS["eleven"] == NUMBER_WORDS["five"] + len(quoting)
+        for page in quoting:
+            name = "``README.md``" if page == "README.md" else f":doc:`{Path(page).stem}`"
+            assert name in listed, page
+        assert "in the eleven files listed above" in said
+
+
+class TestTheDeveloperPageKeepsPublishingForItsEnd:
+    """4:M19. A change needs the set-up, what it touches, the checks, the documentation's build
+    and, where it is one to ``ddd gui``, the section on the browser interface. The developer page
+    has all of that before anything on what ci runs or on how a release is published, and its
+    opening says what it starts and what it ends with."""
+
+    PAGE: ClassVar[str] = PAGES[DEVELOPER]
+
+    PUBLISHING: ClassVar[list[str]] = [
+        "Continuous integration",
+        "Publishing this documentation",
+        "Publishing a release",
+        "Delivering the editor extension",
+    ]
+    """The sections on what runs once a change is pushed, in their order."""
+
+    def test_nothing_on_ci_or_publishing_stands_before_the_browser_interface(self) -> None:
+        """The four close the page, and the three sections a change is checked with keep their
+        order, whatever else comes between. A section is on ci where its first paragraph names a
+        file of ``.github/workflows/``, so a new one is looked at under any title. The last of
+        the four names none there, and is held by its place."""
+        titles = section_titles(self.PAGE)
+        assert titles[-len(self.PUBLISHING) :] == self.PUBLISHING
+        checking = ["Running the checks", "Building this documentation", "The browser interface"]
+        assert [title for title in titles if title in checking] == checking
+        for title in titles[: titles.index("The browser interface")]:
+            opening = titled_section(self.PAGE, title).strip().split("\n\n", 1)[0]
+            assert ".github/workflows/" not in opening, title
+
+    def test_the_opening_says_what_the_page_starts_and_ends_with(self) -> None:
+        opening, _, _ = self.PAGE.partition("\nSetting up\n")
+        assert (
+            "It starts with what a first change needs: the set-up, and what each kind of change "
+            "has to touch. It ends with what happens once a change is pushed: what ci runs, how "
+            "the documentation and a release are published, and how the editor extension is "
+            "delivered."
+        ) in flattened(opening)
+        assert section_titles(self.PAGE)[:2] == ["Setting up", "What a change has to touch"]
+
+    def test_it_names_the_pages_that_hold_a_diagram_of_each_model(self) -> None:
+        """``docs/conf.py`` has one drawn for every model a page renders."""
+        settings = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        assert "\nautodoc_pydantic_model_erdantic_figure = True\n" in settings
+        section = flattened(titled_section(self.PAGE, "Building this documentation"))
+        said = re.search(r"entity relationship diagram of every model on (.+?), and", section)
+        assert said is not None
+        named = re.findall(r":doc:`[^`<]+<([^`>]+)>`", said.group(1))
+        rendering = re.compile(r"^\.\. autopydantic_model:: ", flags=re.M)
+        rendered = [Path(page).stem for page, text in PAGES.items() if rendering.search(text)]
+        assert sorted(named) == sorted(rendered)
+
+    def test_the_section_on_ci_names_the_one_that_lists_its_commands(self) -> None:
+        """The commands stand sections ahead of it, so it links them and points at nothing. They
+        are the ones its two jobs run."""
+        said = flattened(titled_section(self.PAGE, "Continuous integration")).strip()
+        assert said.startswith(
+            "``.github/workflows/ci.yml`` runs the commands listed under "
+            ":ref:`running-the-checks` - the suite with its coverage gate, ``ruff`` twice and "
+            "``mypy`` -"
+        )
+        assert "\n.. _running-the-checks:\n\nRunning the checks\n" in self.PAGE
+        listed = titled_section(self.PAGE, "Running the checks")
+        ran = re.findall(
+            r"^      - run: ((?:pytest|ruff|mypy).*)$",
+            job(CI_WORKFLOW, "test") + job(CI_WORKFLOW, "lint"),
+            flags=re.M,
+        )
+        assert ran == ["pytest", "ruff check .", "ruff format --check .", "mypy"]
+        for command in ran:
+            assert f"   python -m {command.replace(' --check', '')}" in listed, command
+
+
+class TestThePagesSayWhereTheSchemasAre:
+    """4:M19. The reference pages leave a model's json schema out, since it repeats that of every
+    model nested in it, and say where the schemas are: ``ddd schema`` prints them and
+    ``schemas/`` holds them. Unknown keys, what the reading of the json refuses and how the
+    schemas are published have one home, the page of the file formats, which the contracts page
+    links for each."""
+
+    CONTRACTS: ClassVar[str] = PAGES["docs/data_contracts.rst"]
+    FORMATS: ClassVar[str] = PAGES["docs/file_formats/index.rst"]
+
+    def test_no_page_says_a_json_schema_is_shown_on_it(self) -> None:
+        settings = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        shown = re.findall(r"^autodoc_pydantic_model_show_json = (\w+)$", settings, flags=re.M)
+        assert shown == ["False"]
+        for page, text in PAGES.items():
+            said = re.search(r"schema (?:is )?shown (?:below|here|with)", flattened(text))
+            assert said is None, f"{page} says: {said and said.group(0)}"
+
+    def test_a_link_into_the_repository_s_tree_names_a_directory_that_exists(self) -> None:
+        tree = re.compile(r"https://github\.com/Sauci/ddd/tree/master/([\w./-]+)")
+        linked = {page: tree.findall(text) for page, text in PAGES.items()}
+        assert "schemas" in linked["docs/data_contracts.rst"]
+        for page, directories in linked.items():
+            for directory in directories:
+                assert (ROOT / directory).is_dir(), f"{page} links {directory}"
+
+    def test_the_formats_page_says_a_file_may_name_its_schema_at_its_top_level(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Run over a project with a file of each kind: ``$schema`` beside the kind changes nothing
+        ``ddd check`` prints, though it names a file that is not there. Inside ``component`` it is
+        a key like any other DDD does not know."""
+        said = flattened(titled_section(self.FORMATS, "What kind of file this is"))
+        assert (
+            "A file has to carry exactly one of the seven. The one other key that may stand at "
+            "that level is ``$schema``, by which an editor finds the schema of the file: DDD "
+            "takes it there and ignores it (see :ref:`editor-schema`)."
+        ) in said
+        assert "\n.. _editor-schema:\n\nBinding a file to its schema\n" in EDITOR_INTEGRATION
+        bodies: dict[str, Any] = {kind: [] for kind in FILE_KINDS}
+        bodies["component"] = {"name": "A", "interface": []}
+        included = [f"{kind}.ddd.json" for kind in FILE_KINDS if kind != "project"]
+        bodies["project"] = {"name": "P", "includes": included}
+        plain = {f"{kind}.ddd.json": {kind: body} for kind, body in bodies.items()}
+        bound = {name: {"$schema": "none.json", **file} for name, file in plain.items()}
+        inside = {"inside.ddd.json": {"component": {"$schema": "none.json", "name": "A"}}}
+
+        def printed(files: dict[str, Any], root: str) -> list[str]:
+            return check_printed(tmp_path, files, root, monkeypatch, capsys)
+
+        assert printed(bound, "project.ddd.json") == printed(plain, "project.ddd.json")
+        refused = [line for line in printed(inside, "inside.ddd.json") if "$schema" in line]
+        assert refused == [
+            "inside.ddd.json#component.$schema: error[schema]: Extra inputs are not permitted "
+            '(got: "none.json")'
+        ]
+
+    def test_each_model_s_schema_stands_where_the_reference_says(self) -> None:
+        """``DataObject`` is what the six kinds of data object share. No file nests it, and the
+        schema of each kind holds every key of it."""
+        said = flattened(self.CONTRACTS)
+        assert (
+            "In the schema ``ddd schema`` prints for a kind of file, each model nested in that "
+            "file stands under its own name in ``$defs``."
+        ) in said
+        nested = {name for kind in published_kinds() for name in published(kind).get("$defs", {})}
+        files = {model.__name__ for model in schema_models().values()}
+        assert set(exported_models()) - nested - files == {"DataObject"}
+        assert (
+            "the schema of each, in the ``$defs`` of ``ddd schema component``, is nevertheless "
+            "the complete document a declaration of that kind is validated against."
+        ) in said
+        kinds = published("component")["$defs"]
+        shared = {field.alias or name for name, field in DataObject.model_fields.items()}
+        for kind in ("Measurement", "Parameter", "ValueBlock", "Axis", "Curve", "Map"):
+            assert shared <= set(kinds[kind]["properties"]), kind
+
+    @pytest.mark.parametrize(
+        ("title", "label", "home"),
+        [
+            ("Unknown fields are rejected", "unknown-keys", "Unknown keys are rejected"),
+            ("Numbers must be finite", "strict-json", "The json is read strictly"),
+            ("Publishing the schemas", "published-schemas", "The schema is published"),
+        ],
+    )
+    def test_the_contracts_page_sends_a_writer_of_files_to_the_formats_page(
+        self, title: str, label: str, home: str
+    ) -> None:
+        """What a writer needs of each is told once, and the runs are shown on that page."""
+        said = titled_section(self.CONTRACTS, title)
+        assert f":ref:`{label}`" in said
+        assert ".. code-block::" not in said, f"a run is shown under {title} as well"
+        assert f"\n.. _{label}:\n\n{home}\n{'-' * len(home)}\n" in self.FORMATS
+
+
+def list_table(text: str) -> list[list[str]]:
+    """The rows of the first list table in ``text``, its header row among them, each as its
+    cells, read across their lines. A blank line ends the options, and the next ends the table."""
+    _, found, body = text.partition("\n.. list-table::\n")
+    assert found, "no list table stands here"
+    rows = re.split(r"^   \* - ", body.split("\n\n", 2)[1], flags=re.M)[1:]
+    return [[flattened(cell).strip() for cell in row.split("\n     - ")] for row in rows]
+
+
+class TestWhoCanWriteAVariable:
+    """1:I1. The descriptions name one writer at most for each variable, and a component's header
+    holds the component's own declarations alone. Code that writes an input can still compile.
+    A table on the concept page says what the header allows for each kind of variable, and which
+    line to look for where the code goes past what was declared. No page promises more than that
+    table does."""
+
+    TITLE: ClassVar[str] = "Each component gets a header of its own declarations"
+
+    WRITTEN: ClassVar[str] = "a measurement, as ``output`` or ``local``"
+    READ: ClassVar[str] = "a measurement, as ``input``"
+    CALIBRATED: ClassVar[str] = "calibration data, in any scope"
+    UNDECLARED: ClassVar[str] = "nothing of that name"
+
+    TABLE: ClassVar[list[list[str]]] = [
+        ["what it declared", "its header allows", "the line to look for"],
+        [WRITTEN, "reading and writing", "none: the variable is its own"],
+        [READ, "reading and writing", "the write, or whatever takes its address"],
+        [
+            CALIBRATED,
+            "reading",
+            "* a cast, pointer or call argument that drops the ``const`` "
+            "* an ``extern`` written without it",
+        ],
+        [
+            UNDECLARED,
+            "nothing",
+            "* ``ddd_globals.h`` or another component's header, included in the source or in a "
+            "header of the project's own * an ``extern`` written by hand",
+        ],
+    ]
+
+    PROMISED: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:nobody|no one|no component|only its \w+) can write\b"
+        r"|\b(?:cannot|can not|never) writes? (?:a|any|another|the) variable\b"
+        r"|\bno way of naming\b|\bonly path that compiles\b"
+        r"|\bmatter of discipline\b|\bcan only reach a variable\b|\bvisibility catches\b"
+        r"|\baccess rules? (?:(?:is|are) enforced|becomes? physical)\b"
+        r"|\benforces? the (?:access|component interface) rules\b"
+        r"|\bout of the shared headers\b",
+        flags=re.I,
+    )
+    """That the generated c keeps a component off a variable, in the words the pages and the
+    specification had for it and in the next ones a writer would reach for. ``ddd_globals.h``, the
+    one header of every declaration, has the locals as well."""
+
+    def section(self) -> str:
+        return titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~")
+
+    @staticmethod
+    def declared(header: list[str]) -> dict[str, str]:
+        """Each variable a header declares, with its declaration, the comment after it left out."""
+        lines = [line.split(";")[0] for line in header if line.startswith("extern ")]
+        return {re.sub(r"\[.*", "", line).split()[-1]: line for line in lines}
+
+    @staticmethod
+    def interfaces() -> dict[str, dict[str, tuple[str, str]]]:
+        """What each component of the demo declares: the scope and the kind, by the name."""
+        files = sorted(DEMO.parent.rglob("*.ddd.json"))
+        documents = [json.loads(path.read_text(encoding="utf-8")) for path in files]
+        components = [document["component"] for document in documents if "component" in document]
+        return {
+            component["name"]: {
+                entry["definition"]["name"]: (entry["scope"], entry["definition"]["kind"])
+                for entry in component["interface"]
+            }
+            for component in components
+        }
+
+    def test_the_table_has_the_controller_s_three_cases(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """The demo's controller reads ``ValueA``, has a parameter of its own, and declares nothing
+        named ``BlockA``: its header declares the first without ``const``, the second with it, and
+        does not hold the third name."""
+        assert list_table(self.section()) == self.TABLE
+        header = runs["demo"]["Controller.h"]
+        assert self.declared(header)["ValueA"] == "extern uint8_t ValueA"
+        assert self.declared(header)["ParameterA"] == "extern const uint16_t ParameterA"
+        assert not [line for line in header if "BlockA" in line]
+        assert "BlockA" in self.declared(runs["demo"]["UserInterface.h"])
+        said = flattened(self.section())
+        assert (
+            "``BlockA`` belongs to the user interface, and the controller declares nothing of that "
+            "name: in a source that includes ``Controller.h`` alone it is an undeclared "
+            "identifier. What stops the controller from including ``UserInterface.h`` as well is a "
+            "convention rather than the compiler."
+        ) in said
+        assert "The controller's own header has no ``BlockA`` in it:" in said
+
+    def test_every_header_of_the_demo_allows_what_the_table_says(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """Of each variable of the project, in the header of each component. The headers agree on
+        every declaration, and ``ddd_globals.h`` has them all."""
+        allows = {declared: allowed for declared, allowed, _ in self.TABLE[1:]}
+        everything = self.declared(runs["demo"]["ddd_globals.h"])
+        interfaces = self.interfaces()
+        assert len(interfaces) == 4
+        rows = set()
+        for component, interface in interfaces.items():
+            header = self.declared(runs["demo"][f"{component}.h"])
+            assert header.items() <= everything.items()
+            for variable in everything:
+                scope, kind = interface.get(variable, (None, None))
+                if kind is None:
+                    row = self.UNDECLARED
+                elif kind != "measurement":
+                    row = self.CALIBRATED
+                else:
+                    row = self.READ if scope == "input" else self.WRITTEN
+                if variable not in header:
+                    allowed = "nothing"
+                elif " const " in header[variable]:
+                    allowed = "reading"
+                else:
+                    allowed = "reading and writing"
+                assert allows[row] == allowed, (component, variable)
+                rows.add(row)
+        assert rows == set(allows)
+        assert (
+            "An input is declared there exactly as its producer defines it, and calibration data "
+            "is ``const`` in every header: an assignment to the first compiles, and one to the "
+            "second does not."
+        ) in flattened(self.section())
+
+    def test_a_local_is_in_the_header_of_its_owner_and_in_no_other_component_s(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        interfaces = self.interfaces()
+        for owner, interface in interfaces.items():
+            locals_ = {variable for variable, (scope, _) in interface.items() if scope == "local"}
+            holding = {
+                component
+                for component in interfaces
+                if locals_ & set(self.declared(runs["demo"][f"{component}.h"]))
+            }
+            assert holding == {owner}
+        said = flattened(self.section())
+        assert (
+            "The generator carries two more rules in the same way. A component local variable is "
+            "defined in ``ddd_globals.c`` like any other,"
+        ) in said
+        assert "its declaration is in the header of its owner and in no other component's." in said
+        assert (
+            "The locals of ``UserInterface`` appear in this header and in no other component's, "
+            "which is what ``local`` means"
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        assert "and DDD keeps it out of every other component's header accordingly." in checks
+        assert (
+            "DDD keeps it out of every other component's header and out of the interface of the "
+            "project, so ``ComponentA`` may rename or delete it freely."
+        ) in checks
+
+    def test_the_section_says_the_compiler_holds_a_part_and_a_review_the_rest(self) -> None:
+        assert f"\n.. _who-can-write-a-variable:\n\n{self.TITLE}\n" in PAGES["docs/concept.rst"]
+        said = flattened(self.section()).strip()
+        assert said.startswith(
+            "A scope says what a component may do with a variable. The generated code carries part "
+            "of that rule to the compiler, and a review of the code has to hold the rest."
+        )
+        assert (
+            "What a component's header allows its code depends on how the component declared the "
+            "variable. Where the component's own code goes past that declaration, the last column "
+            "has the line to look for:"
+        ) in said
+        assert (
+            "An owner can also hand its variable to others: a function of another component that "
+            "``SensorHub`` calls with ``&ValueA`` can write the variable without naming it, and "
+            "the line to look for is that call."
+        ) in said
+        assert self.interfaces()["SensorHub"]["ValueA"] == ("output", "measurement")
+
+    def test_the_readme_opens_on_what_the_descriptions_and_the_headers_hold(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """One writer at most in the descriptions, and one definition of each variable in the c.
+        What that leaves for a review to find links the table. It can still compile, and need not:
+        of two inputs of the demo, the header declares the calibration data ``const``."""
+        opens = "Components are often written by different teams"
+        paragraphs = as_in_the_repository(README).split("\n\n")
+        [opening] = [part for part in paragraphs if part.startswith(opens)]
+        assert (
+            "DDD checks that the descriptions agree, with one writer at most for each variable, "
+            "and generates the c code: one definition of each, and a header per component with its "
+            "own declarations alone. Code that writes what its component only consumes can still "
+            "compile: finding it is for [a review of the code]"
+            f"({DOCS_URL}latest/concept.html#who-can-write-a-variable)."
+        ) in flattened(opening)
+        assert CHECKS["multiple-producers"].default_severity is Severity.ERROR
+        defined = [
+            re.sub(r"(?:\[| =|;).*", "", line).split()[-1]
+            for line in runs["demo"]["ddd_globals.c"]
+            if line.startswith("DDD_RETAIN ")
+        ]
+        assert sorted(defined) == sorted(self.declared(runs["demo"]["ddd_globals.h"]))
+        interfaces = self.interfaces()
+        for component, variable, declared in (
+            ("Controller", "ValueA", "extern uint8_t ValueA"),
+            ("UserInterface", "AxisA", "extern const uint16_t AxisA[6]"),
+        ):
+            assert interfaces[component][variable][0] == "input"
+            assert self.declared(runs["demo"][f"{component}.h"])[variable] == declared
+
+    def test_the_tutorial_opens_on_it_and_shows_it(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """Of its two components, the sensor hub's header lacks the controller's parameter, and the
+        controller's declares the temperature it only reads without a ``const``."""
+        hub, controller, everything = (
+            self.declared(runs["thermostat"][f"{header}.h"])
+            for header in ("SensorHub", "Controller", "ddd_globals")
+        )
+        assert set(hub) == {"CabinTemperature"}
+        assert set(controller) == set(everything) == {"CabinTemperature", "HeaterOnThreshold"}
+        assert controller["CabinTemperature"] == "extern volatile int16_t CabinTemperature"
+        lines = runs["thermostat"]["Controller.h"]
+        own = lines[lines.index("/* locals - owned exclusively by Controller */") :]
+        assert set(self.declared(own)) == {"HeaterOnThreshold"}
+        said = flattened(PAGES[GETTING_STARTED])
+        for claim in (
+            "checks that all components agree about every shared variable, with one writer at "
+            "most,",
+            "The c code defines each variable once and gives each component a header of its own "
+            "declarations alone. Code that writes a variable its component only consumes can still "
+            "compile: finding it is for :ref:`a review of the code <who-can-write-a-variable>`.",
+            "The scopes reach the code through the two component headers. ``SensorHub.h`` contains "
+            "the variable SensorHub owns and nothing else - SensorHub's sources include this one "
+            "header, so ``HeaterOnThreshold`` is an undeclared name in them:",
+            "The local parameter has a section of its own, in this header and in no other "
+            "component's:",
+            "so a write to a variable owned by somebody else is caught in review, not by the "
+            "compiler.",
+        ):
+            assert claim in said, claim
+
+    def test_no_page_has_the_generated_c_keep_a_component_off_a_variable(self) -> None:
+        """Nor the specification, which wins over the README where the two differ."""
+        read = {**PAGES, "SPEC.md": SPEC}
+        promised = {page: self.PROMISED.findall(flattened(text)) for page, text in read.items()}
+        assert not {page: said for page, said in promised.items() if said}
+
+    def test_the_specification_holds_the_descriptions_and_carries_the_scopes(self) -> None:
+        """Ownership, scope and agreement are checks of the descriptions. Of the generated c it
+        says why the declarations are split by component and the definitions are not."""
+        said = flattened(SPEC)
+        for claim in (
+            "In addition, it holds the descriptions to the component interface rules: ownership, "
+            "scope and agreement between the components that share the data.",
+            "So that each global data object has one definition, and each component the "
+            "declarations its description asks for, the global data objects **shall** be defined "
+            "and declared by code DDD renders rather than by hand.",
+            "The asymmetry is deliberate: splitting the declarations carries the scopes to the "
+            "compiler, because in a source that includes its own component's header alone a "
+            "reference to a global the component did not declare is an undeclared identifier, "
+            "whereas splitting the definitions would carry nothing, because after linking there "
+            "are only symbols. Three things argue for the single file instead.",
+        ):
+            assert claim in said, claim
+        for check in ("multiple-producers", "local-conflict", "definition-mismatch"):
+            assert CHECKS[check].default_severity is Severity.ERROR, check
+
+    def test_the_pages_that_show_a_header_agree_and_lead_to_the_table(self) -> None:
+        for page, claims in {
+            "docs/concept.rst": (
+                "DDD answers all three by turning the interface into an artefact",
+                "a second declared writer is a build error rather than a race nobody notices,",
+            ),
+            "docs/file_formats/component.rst": (
+                "DDD checks the first, and carries the second into the c code by what it puts into "
+                "which generated header.",
+                "Checks catch a wrong description; what a component's header leaves out lets the "
+                "compiler catch one kind of wrong code, the use of a name the component never "
+                "declared.",
+                "that includes this one header and nothing else cannot name a variable that "
+                "belongs to ``SensorHub`` and was not declared as one of its own inputs, since the "
+                "name is an undeclared identifier there, which the compiler refuses.",
+                "and the :ref:`concept page <who-can-write-a-variable>` says which line a reviewer "
+                "looks for.",
+            ),
+            ARTEFACTS_PAGE: (
+                "This is the file a component includes, and it is how the scopes reach its code.",
+                "is that a component does not *see* a variable it never declared: it includes its "
+                "own header and no other, the header declares the objects that component declared, "
+                "and a reference to any other global is an undeclared identifier that the compiler "
+                "rejects.",
+                "In a source that includes its own component's header and no other of the "
+                "generated ones, a variable the component never declared is an undeclared "
+                "identifier, and the compiler says so. A write to a measurement it declared as an "
+                "``input`` compiles there.",
+                "A write to a variable owned by somebody else is a matter for review, and "
+                ":ref:`the concept page <who-can-write-a-variable>` says which line to look for.",
+            ),
+        }.items():
+            for claim in claims:
+                assert claim in flattened(PAGES[page]), claim
+
+
+class TestTheFindingsTheConceptPageShowsOfTheInconsistentExample:
+    """The page shows a run with five, goes through the first two where it shows them, and says of
+    the other three where they are met again."""
+
+    def test_the_three_it_leaves_are_met_again_or_explained(self) -> None:
+        shown, _, after = PAGES["docs/concept.rst"].partition("\n   4 errors, 1 warning\n")
+        run = shown.split("$ ddd check examples/inconsistent/project.ddd.json")[1]
+        left = re.findall(r"(?:error|warning)\[([a-z-]+)\]", run)[2:]
+        assert left == ["missing-producer", "local-conflict", "unused-output"]
+        _, found, below = flattened(after).partition(
+            "The remaining three findings above belong to the scopes: ``missing-producer`` and "
+            "``local-conflict`` are met again below, and ``unused-output`` is an output that no "
+            "component declares as an ``input``."
+        )
+        assert found
+        assert [check for check in left if f"``{check}``" in below] == left[:2]
+
+
+class TestOneDefinitionInTheImage:
+    """1:M11. The descriptions give each variable one owner, and DDD defines it once. The linker
+    refuses a second definition where every unit is compiled with ``-fno-common``, and with
+    ``-fcommon`` merges one that has no initialiser into DDD's. The concept page says so in the
+    section on the owner, and what a run over the image adds; the adopting page has the cases, and
+    no page has the link refuse a second definition whatever the flags."""
+
+    TITLE: ClassVar[str] = "Exactly one component owns each variable"
+
+    REFUSED: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:second|duplicate|two) definitions?\b.*"
+        r"\b(?:fails? (?:at link time|to link)|not (?:even )?link|link(?:er)? re(?:fuses|jects))\b"
+    )
+    """That a second definition does not link, in one clause."""
+
+    def test_the_section_says_what_finds_a_second_definition(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """``ValueA`` is the demo's, defined once and one byte wide."""
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "One owner in the descriptions is not yet one definition in the image. DDD defines "
+            "each variable once and reads no c code, so stopping a second definition is left to "
+            "the linker. It refuses one where every unit is compiled with ``-fno-common``, as gcc "
+            "does by default since release 10 and clang since release 11: a ``uint8_t ValueA;`` "
+            "written by hand beside DDD's is then a multiple definition."
+        ) in said
+        assert (
+            "With ``-fcommon`` the same line links, and so does one of another type: having no "
+            "initialiser, it is merged into DDD's, and a unit that says ``uint32_t ValueA;`` goes "
+            "on to write four bytes where DDD's definition has one."
+        ) in said
+        lines = runs["demo"]["ddd_globals.c"]
+        assert [line for line in lines if re.search(r"\bValueA\b", line.split("/*")[0])] == [
+            "DDD_RETAIN uint8_t ValueA = 0U;"
+        ]
+
+    def test_a_run_over_the_image_tells_two_sizes_and_not_two_definitions_alike(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``units-disagree.elf`` is two units linked with ``-fcommon``. Both define
+        ``Disagree_Cal``, two bytes wide and four, and both ``Disagree_Agreed``, four bytes wide.
+        (That the unit needs its ``-g``, and what the link says of either, is the toolchain's to
+        show.)"""
+        from conftest import component, declare, project
+        from ddd.elf import open_image
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "``ddd generate a2l --image`` :ref:`reads the linked image <a2l-addresses>`, and "
+            "reports the two sizes as ``elf-mismatch`` where that unit was compiled with ``-g``. "
+            "A second ``uint8_t ValueA;`` agrees with DDD's, and neither that run nor the link "
+            "tells of it, unless the link is given ``-Wl,--warn-common``."
+        ) in said
+        assert "\n.. _a2l-addresses:\n\nAddresses\n---------\n" in PAGES[A2L_PAGE]
+        image = ROOT / "tests" / "fixtures" / "elf" / "units-disagree.elf"
+        units: dict[str, list[str]] = {}
+        for variable in open_image(image).variables:
+            units.setdefault(variable.name, []).append(variable.unit)
+        assert units["Disagree_Cal"] == units["Disagree_Agreed"] == ["disagree_a.c", "disagree_b.c"]
+        defined = (("Disagree_Cal", "uint16"), ("Disagree_Agreed", "uint32"))
+        described = component("C", *(declare("local", name, of) for name, of in defined))
+        write_tree(tmp_path, {"p.ddd.json": project("P", "c.ddd.json"), "c.ddd.json": described})
+        arguments = ["generate", "a2l", str(tmp_path / "p.ddd.json"), "-o", str(tmp_path / "gen")]
+        assert main([*arguments, "--image", str(image)]) == EXIT_OK
+        printed = capsys.readouterr().err.splitlines()
+        [finding] = [line for line in printed if "Disagree_" in line and "missing-id" not in line]
+        assert "warning[elf-mismatch]: 'Disagree_Cal' at " in finding
+        assert "as 2 bytes by 'disagree_a.c' and as 4 bytes by 'disagree_b.c'" in finding
+
+    def test_the_section_leads_to_the_cases_of_the_adopting_page(self) -> None:
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "The page on :ref:`adopting DDD <adopting-old-definitions>` goes through the cases."
+        ) in said
+        title = "The old definitions and declarations"
+        assert f"\n.. _adopting-old-definitions:\n\n{title}\n" in PAGES[ADOPTING]
+        cases = titled_section(PAGES[ADOPTING], title)
+        assert "``-fno-common``" in cases
+        assert "``-fcommon``" in cases
+
+    def test_two_more_pages_name_the_flag_or_the_merge_and_lead_to_the_section(self) -> None:
+        label = "one-component-owns-each-variable"
+        assert f"\n.. _{label}:\n\n{self.TITLE}\n" in PAGES["docs/concept.rst"]
+        assert (
+            "a duplicate definition elsewhere fails at link time where every unit is compiled with "
+            f"``-fno-common`` (:ref:`{label}`)."
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+        assert (
+            f"two definitions would not link, or would be :ref:`folded into one <{label}>`."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+
+    def test_no_page_has_the_link_refuse_one_whatever_the_flags(self) -> None:
+        refused = [
+            (page, clause)
+            for page, text in PAGES.items()
+            for clause in re.split(r"[.;]", flattened(text))
+            if self.REFUSED.search(clause)
+        ]
+        assert {ADOPTING, ARTEFACTS_PAGE, "docs/consistency_checks.rst"} <= dict(refused).keys()
+        for page, clause in refused:
+            either = re.search(r"``-fno-common``|\bmerges\b|\bfolded into one\b", clause)
+            assert either, f"{page}: {clause}"
+
+    def test_the_tutorial_claims_it_of_the_generated_file(self) -> None:
+        assert (
+            "it is generated rather than written by hand so that it defines no variable twice, and "
+            "none for the wrong team."
+        ) in flattened(PAGES[GETTING_STARTED])
+
+
+class TestWhatTheFrontEndKnowsOfTheFormats:
+    """1:M2. The front end writes neither c nor a2l, and knows what each can hold and what a
+    description asks of it. The concept page says so once, the data contracts and the developer
+    page lead to it, and no page has the front end know nothing of the two. Nor does one have a
+    backend know nothing of the other's format, or read alone what a description asks of it."""
+
+    TITLE: ClassVar[str] = "How the tool is put together"
+    LABEL: ClassVar[str] = "how-the-tool-is-put-together"
+
+    WEIGHING: ClassVar[tuple[str, ...]] = (
+        "reserved-identifier",
+        "a2l-keyword",
+        "name-collision",
+        "a2l-unrepresentable",
+        "init-invalid",
+    )
+    """The checks of the analysis that hold a name or a value against what a format keeps or
+    limits."""
+
+    IGNORANT: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:mentions?|names?|knows?) (?:of )?"
+        r"(?:neither (?:c\b|format\b|of (?:them|the two)\b)|no output format\b"
+        r"|nothing (?:about|of) (?:c|a2l|the a2l|either|the two|both|any output format)\b)"
+        r"|\b(?:models|loader|analysis|front end) (?:is|are|has|have|does|do) "
+        r"(?:never heard of|no idea of|unaware of|free of|not know)\b",
+        flags=re.I,
+    )
+    """That the front end has no idea of the two formats, in the words the pages had for it and in
+    the next ones a writer would reach for."""
+
+    APART: ClassVar[re.Pattern[str]] = re.compile(
+        r"\bhas never heard of\b|\bnever see each other\b"
+        r"|\bdoes not know (?:that (?:the )?(?:a2l|c) exists|what an? ``\w+`` is called)\b"
+        r"|\bwithout either of them knowing\b"
+        r"|\bonly (?:the a2l|the c|that) backend (?:reads|interprets)\b"
+        r"|\bnothing else (?:in DDD )?reads (?:it|them)\b",
+        flags=re.I,
+    )
+    """That one backend has no idea of the other's format, or that it alone reads what a
+    description asks of its own."""
+
+    def test_the_concept_page_says_what_it_knows_of_each(self) -> None:
+        page = PAGES["docs/concept.rst"]
+        assert f"\n.. _{self.LABEL}:\n\n{self.TITLE}\n" in page
+        section = titled_section(page, self.TITLE)
+        assert '   package "front end - writes no output format" as front_end {\n' in section
+        said = flattened(section)
+        for claim in (
+            "works out ownership, agreement and references - produces it, and writes neither c nor "
+            "a2l.",
+            "It knows enough of both to find in the descriptions what one of them could not hold: "
+            "the names each reserves, such as ``while`` in c and ``VERSION`` in the a2l; the "
+            "limits each sets, such as the three dimensions of ASAP2 1.6.1 and the range of a 32 "
+            "bit ``int`` in c; and how each is written where a description states a piece of it, "
+            "so that ``A &&`` is no ``condition`` and ``%8.3x`` no ``format``.",
+            "It also works out what a description asks of each: which objects the a2l describes "
+            "and in which ``format``, under which preprocessor ``condition`` the c defines one, "
+            "and which header declares an external type.",
+            "What a backend learns about a project comes in a single artefact, the **data "
+            "dictionary**.",
+            "The backends consume the dictionary, and never touch a description file, an include "
+            "or a check. The c backend spells the ``uint16_t`` and the include guards, the a2l "
+            "backend the ``UWORD`` and the ``COMPU_METHOD``, and neither imports the other.",
+        ):
+            assert claim in said, claim
+
+    def test_a_piece_of_either_is_held_to_how_the_format_is_written(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The two pieces the concept page names, read off it, are each a finding of the file that
+        states one; the same keys with a piece the format takes are none."""
+
+        def refused(condition: str, shown: str) -> list[str]:
+            document = interface("C", ("local", _measurement(a2l={"format": shown})))
+            document["component"]["interface"][0]["condition"] = condition
+            files = {"c.ddd.json": document}
+            printed = check_printed(tmp_path, files, "c.ddd.json", monkeypatch, capsys)
+            return [key for line in printed for key in re.findall(r"(\w+): error\[schema\]", line)]
+
+        [pieces] = re.findall(
+            r"so that ``([^`]+)`` is no ``condition`` and ``([^`]+)`` no ``format``\.",
+            flattened(PAGES["docs/concept.rst"]),
+        )
+        assert refused(*pieces) == ["condition", "format"]
+        assert refused("A && B", "%8.3") == []
+
+    def test_the_limits_the_pages_name_are_the_analysis_s(self) -> None:
+        """Read off the two pages that state them: how many dimensions, and how wide an int."""
+        least, largest = analysis_module._INT_MIN, analysis_module._INT_MAX
+        assert least == -largest - 1
+        for page, dimensions, width in (
+            (
+                "docs/concept.rst",
+                r"the (\w+) dimensions of ASAP2 1\.6\.1",
+                r"the range of a (\d+) bit ``int`` in c",
+            ),
+            (
+                DEVELOPER,
+                r"the (\w+) dimensions ``MATRIX_DIM`` holds in ASAP2 1\.6\.1",
+                r"the range of a c ``int`` on a (\d+) bit target",
+            ),
+        ):
+            said = flattened(PAGES[page])
+            most = [NUMBER_WORDS[word] for word in re.findall(dimensions, said)]
+            assert most == [analysis_module._A2L_MAX_DIMENSIONS], page
+            assert re.findall(width, said) == [str(largest.bit_length() + 1)], page
+
+    def weighed(
+        self,
+        directory: Path,
+        component: str,
+        names: tuple[str, str],
+        dimensions: int,
+        enumerator: int,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> set[str]:
+        """Which of the checks above ``ddd check`` files for a component of four variables."""
+        last = {"name": "MODE_LAST", "value": enumerator}
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": [last]}
+        variables = [
+            *(_measurement(name=name) for name in names),
+            _measurement(name="Cells", dimensions=[2] * dimensions),
+            _measurement(name="Mode", datatype="uint32", conversion=mode),
+        ]
+        files = {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["c.ddd.json"]}},
+            "c.ddd.json": interface(component, *(("local", variable) for variable in variables)),
+        }
+        directory.mkdir()
+        printed = check_printed(directory, files, "p.ddd.json", monkeypatch, capsys)
+        filed = {check for line in printed for check in re.findall(r"^\S+: \w+\[([\w-]+)\]", line)}
+        return filed & set(self.WEIGHING)
+
+    def test_the_names_and_the_limits_are_those_the_checks_hold_a_project_to(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``string.h`` is a header of the C library, and would be the component's own."""
+        most = analysis_module._A2L_MAX_DIMENSIONS
+        largest = analysis_module._INT_MAX
+        past = self.weighed(
+            tmp_path / "past",
+            "string",
+            ("while", "VERSION"),
+            most + 1,
+            largest + 1,
+            monkeypatch,
+            capsys,
+        )
+        assert past == set(self.WEIGHING)
+        held = self.weighed(
+            tmp_path / "held", "text", ("whilst", "Version"), most, largest, monkeypatch, capsys
+        )
+        assert held == set()
+
+    def test_the_dictionary_carries_what_a_description_asks_of_each(self) -> None:
+        assert {"condition", "a2l"} <= set(ir_module.ResolvedObject.model_fields)
+        asked = ir_module.ResolvedObject.model_fields["a2l"].annotation
+        assert asked is not None
+        assert {"export", "format"} <= set(asked.model_fields)
+        assert "header" in ResolvedMember.model_fields
+
+    def test_the_other_homes_say_it_shorter_and_lead_there(self) -> None:
+        assert (
+            "No backend imports the loader, the analysis or the other backend, and the analysis "
+            "writes neither format, though it knows :ref:`what each can hold "
+            f"<{self.LABEL}>`. What holds the chain together instead is a small set of *data "
+            "contracts*:"
+        ) in flattened(PAGES["docs/data_contracts.rst"])
+        assert (
+            "It writes neither c nor a2l, but knows what each can hold and what a description "
+            "asks of each - the only thing it hands to the backends is the dictionary."
+        ) in flattened(analysis_module.__doc__ or "")
+        opening = flattened(PAGES[DEVELOPER].split("\nSetting up\n", 1)[0])
+        assert (
+            "What the front end knows of the two formats is on the :ref:`concept page "
+            f"<{self.LABEL}>`."
+        ) in opening
+
+    def test_no_page_has_the_front_end_know_nothing_of_a_format(self) -> None:
+        texts = {**PAGES, "src/ddd/analysis.py": analysis_module.__doc__ or ""}
+        found = {page: self.IGNORANT.search(flattened(text)) for page, text in texts.items()}
+        assert not {page: said.group(0) for page, said in found.items() if said is not None}
+
+    def test_no_page_has_a_backend_know_nothing_of_the_other_s_format(self) -> None:
+        """Nor a published schema, which carries what the models say of themselves, nor the module
+        that says what a backend is."""
+        schemas = {
+            path.name: path.read_text(encoding="utf-8").replace("\\n", " ")
+            for path in (ROOT / "schemas").glob("*.json")
+        }
+        assert "ddd_dictionary.schema.json" in schemas
+        texts = {**PAGES, **schemas, "src/ddd/backends/base.py": backend_base.__doc__ or ""}
+        found = {page: self.APART.findall(flattened(text)) for page, text in texts.items()}
+        assert not {page: said for page, said in found.items() if said}
+
+    def test_the_dictionary_is_what_the_two_backends_have_in_common(self) -> None:
+        """The layer table, which a test holds to the imports, has neither import the other."""
+        assert (
+            "Neither of the two backends imports the other, and both consume the same :doc:`data "
+            "dictionary </data_dictionary>`."
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+        assert (
+            "It may know everything about its own output format, and it imports no other backend: "
+            "the dictionary is what the c and the a2l backend have in common."
+        ) in flattened(backend_base.__doc__ or "")
+        assert (
+            "without either of them working out who owns an object, or how a disagreement between "
+            "two components is settled."
+        ) in flattened(PAGES["docs/data_dictionary.rst"])
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        imports = {row[0]: row[2] for row in list_table(layers)}
+        assert imports["layer"] == "may import"
+        assert "``backend_a2l``" not in imports["``backend_c``"]
+        assert "``backend_c``" not in imports["``backend_a2l``"]
+
+    def test_the_dictionary_is_all_a_backend_is_told_and_not_all_it_imports(self) -> None:
+        """Both backends import the models as well, for the types and for how a number is written,
+        so neither home of the contract has the dictionary be the one thing the two sides share."""
+        page = flattened(PAGES["docs/data_dictionary.rst"])
+        module = flattened(ir_module.__doc__ or "")
+        assert (
+            "It is the contract between the checking front end of DDD and its output backends: all "
+            "that a backend is told about a project."
+        ) in page
+        for said in (page, module):
+            assert "consumes one. A backend therefore never reaches into the loader or" in said
+            assert (
+                "if it needs to know something about the project, that something is a field"
+            ) in said
+            assert "the only thing they share" not in said
+            assert "consumes one and nothing else" not in said
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        imports = {row[0]: set(re.findall(r"``(\w+)``", row[2])) for row in list_table(layers)}
+        for backend in ("``backend_c``", "``backend_a2l``"):
+            assert "models" in imports[backend]
+            assert not imports[backend] & {"loading", "analysis"}
+
+    def test_the_docstrings_of_the_lists_of_words_say_what_the_front_end_has(self) -> None:
+        """The front end has the a2l's words for the datatypes among those a name may not be, and
+        not which stands for which. Of c it has the two lists, and more: a ``condition`` is read
+        as a preprocessor reads an ``#if``."""
+        spelled = flattened(a2l_types_module.__doc__ or "")
+        assert (
+            "the core does not know which of these words stands for which datatype. It lists the "
+            "words alone, as ones a name may not be (:mod:`ddd.models.a2l_keywords`)."
+        ) in spelled
+        assert "does not know these names" not in spelled
+        assert all(map(a2l_keywords_module.is_a2l_keyword, a2l_types_module.A2L_TYPE.values()))
+        listed, keywords = (
+            flattened(module.__doc__ or "") for module in (reserved_module, a2l_keywords_module)
+        )
+        assert (
+            "The rest does read c where a description states a piece of it: "
+            ":mod:`ddd.models.component` reads a ``condition`` as a preprocessor reads an ``#if``."
+        ) in listed
+        assert (
+            "it is a module of :mod:`ddd.models` that spells out the words of an output format, "
+            "and the layering test names it:"
+        ) in keywords
+        for said in (listed, keywords):
+            assert "the one place in" not in said
+
+    def test_the_layer_table_has_no_part_of_the_front_end_ignorant_of_a_format(self) -> None:
+        """Its last column is what a layer does not know about: how either format is written, for
+        the models, the analysis and the two that ask the models about a name, and not the formats
+        themselves. Nor is a backend ignorant of the other's: the c one hands out a conversion's
+        coefficients in the order of the a2l, so its row names the a2l backend."""
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        rows = {row[0]: row[-1] for row in list_table(layers)}
+        assert rows["layer"] == "does not know about"
+        assert rows["``models``"] == "how anything is rendered, the loader"
+        assert rows["``analysis``"] == "how anything is rendered"
+        assert rows["``lsp``"] == "how anything is rendered, the browser interface"
+        asks = "how an editor or a browser asks for a change; how anything is rendered. "
+        assert rows["``edit``"].startswith(asks)
+        assert rows["``backend_c``"].startswith("the a2l backend, the loader, the checks")
+        assert rows["``backend_a2l``"] == "the c backend, the loader, the checks"
+        knowing = ("models", "diagnostics", "ir", "plugins", "loading", "analysis", "edit", "lsp")
+        for layer in (*knowing, "backend_c", "backend_a2l"):
+            said = set(re.split(r", |; |\. ", rows[f"``{layer}``"]))
+            assert not said & {"c", "a2l", "the a2l", "any output format"}, layer
+
+    def test_the_edit_layer_and_the_language_server_turn_away_a_name_c_keeps(self) -> None:
+        """A new component's name and a renamed variable's, which is what their rows say."""
+        index, rename_problem = navigation_module.Index(), navigation_module.rename_problem
+        with pytest.raises(PlanRefusalError, match=r"'while' .* reserved by c "):
+            file_plans_module._component_name("while", (), None)
+        assert file_plans_module._component_name("whilst", (), None) == "whilst"
+        assert "'while' is reserved by c " in (rename_problem(index, "while") or "")
+        assert rename_problem(index, "whilst") is None
+        assert (
+            "The edit layer and the language server ask the models about a new name as well, and "
+            "turn one away that c keeps."
+        ) in flattened(PAGES[DEVELOPER])
+
+    def test_the_developer_page_counts_and_names_the_checks_that_weigh_a_format(self) -> None:
+        said = flattened(PAGES[DEVELOPER])
+        note = re.search(
+            r"The rows of ``models``, ``analysis``, ``edit`` and ``lsp`` say \"how anything is "
+            r"rendered\" rather than .*?which is what the rows are about\.",
+            said,
+        )
+        assert note is not None
+        [word] = re.findall(
+            r"(\w+) of the checks of the analysis weigh a name or a number against what an output "
+            r"format can carry\.",
+            note[0],
+        )
+        assert NUMBER_WORDS[word] == len(self.WEIGHING)
+        assert re.findall(r"``([a-z0-9]+(?:-[a-z0-9]+)+)``", note[0]) == list(self.WEIGHING)
+        for claim in (
+            "``reserved-identifier`` and ``a2l-keyword`` refuse a name the c or the a2l keeps for "
+            "itself, and the models hold which names those are; ``name-collision`` refuses two "
+            "names that would be one in the generated c.",
+            "``a2l-unrepresentable`` and ``init-invalid`` compare with limits, so ``analysis.py`` "
+            "states the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c "
+            "``int`` on a 32 bit target, and says so in the findings it reports.",
+            "What none of the four knows is how a ``MATRIX_DIM`` or an ``int`` is written,",
+        ):
+            assert claim in note[0], claim
+
+    def test_the_pages_name_both_files_the_guard_leaves_out(self) -> None:
+        """The concept page by what is in them, and each spelling it gives is in one."""
+        source = (ROOT / "tests" / "test_backends.py").read_text(encoding="utf-8")
+        [left_out] = re.findall(r"if path\.name not in \{([^}]+)\}", source)
+        files = re.findall(r'"(\w+\.py)"', left_out)
+        said = flattened(PAGES[DEVELOPER])
+        assert (
+            "The two documented exceptions are ``src/ddd/models/reserved.py``, which lists the c "
+            "keywords, the names ``<stdint.h>`` claims and the names and headers of the C library, "
+            "and ``src/ddd/models/a2l_keywords.py``, which lists the keywords and enumeration "
+            "values of ASAP2 1.6.1: which names an output keeps for itself is a property of the "
+            "input format, because a project's names reach both outputs. Each is a file of its own "
+            "precisely so that the guard can stay strict about everything else."
+        ) in said
+        assert len(files) == NUMBER_WORDS["two"]
+        assert sorted(files) == ["a2l_keywords.py", "reserved.py"]
+        [spellings] = re.findall(
+            r"The suite also fails if a spelling that belongs to a single output format - (.*?) - "
+            r"appears in the file formats, outside the two files that list the names c and the a2l "
+            r"keep for themselves\.",
+            flattened(PAGES["docs/concept.rst"]),
+        )
+        models = ROOT / "src" / "ddd" / "models"
+        listed = "".join((models / file).read_text(encoding="utf-8") for file in files)
+        spelled = re.findall(r"``(\w+)``", spellings)
+        assert spelled == ["uint16_t", "UWORD", "AXIS_PTS"]
+        assert [word for word in spelled if word not in listed] == []
+
+    def test_the_checks_read_what_a_description_asks_of_the_a2l(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Two components disagreeing on a ``format``, a reader asking for one its producer does
+        not, and an object the a2l cannot hold, which is said of one that is exported alone. The
+        raster, beside the block, is held to the files that declare one and to who may state it.
+        So the pages and the models have the checks read the block as well as the backend."""
+
+        def filed(producer: dict[str, Any], consumer: dict[str, Any], **keys: Any) -> set[str]:
+            files = {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json", "b.ddd.json"]}},
+                "a.ddd.json": interface("A", ("output", _measurement(a2l=producer, **keys))),
+                "b.ddd.json": interface("B", ("input", _measurement(a2l=consumer, **keys))),
+            }
+            printed = check_printed(tmp_path, files, "p.ddd.json", monkeypatch, capsys)
+            found = {name for line in printed for name in re.findall(r": \w+\[([\w-]+)\]: ", line)}
+            return found - {"missing-id"}
+
+        assert filed({}, {}) == set()
+        assert filed({"format": "%8.3"}, {"format": "%6.2"}) == {"storage-mismatch"}
+        assert filed({}, {"format": "%6.2"}) == {"presentation-ignored"}
+        wide = {"dimensions": [2] * (analysis_module._A2L_MAX_DIMENSIONS + 1)}
+        kept_out = {"export": False}
+        assert filed({}, {}, **wide) == {"a2l-unrepresentable"}
+        assert filed(kept_out, kept_out, **wide) == set()
+        assert filed({}, {}, raster="10ms") == {"unknown-raster", "consumer-raster"}
+        page = flattened(PAGES["docs/file_formats/variable_definition.rst"])
+        both = "read by the checks as well as by the a2l backend."
+        assert f"Per object settings for the a2l, {both}" in page
+        assert "The checks read it before the a2l backend does," in page
+        asked = flattened(objects_module.A2lObjectOptions.__doc__ or "")
+        assert asked.startswith(f"What a declaration asks of the a2l, {both}")
+
+    def test_no_generated_c_depends_on_what_a_description_asks_of_the_a2l(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """One variable asking for all it can and one asking for nothing come out as the same c,
+        and the page and the models say so of the block and of the raster."""
+        from conftest import TEMPLATES
+
+        def generated(name: str, **keys: Any) -> dict[str, str]:
+            files = {
+                "p.ddd.json": {"project": {"name": "P", "includes": ["c.ddd.json", "r.ddd.json"]}},
+                "c.ddd.json": interface("C", ("local", _measurement(**keys))),
+                "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1}]},
+            }
+            tree = write_tree(tmp_path / name, files)
+            output = tree / "gen"
+            run = ["generate", "c", str(tree / "p.ddd.json"), "-o", str(output)]
+            assert main([*run, "-t", str(TEMPLATES)]) == EXIT_OK, capsys.readouterr().err
+            return {
+                path.name: path.read_text(encoding="utf-8")
+                for path in output.iterdir()
+                if path.suffix in (".c", ".h")
+            }
+
+        asked = {"export": False, "format": "%8.3", "display_identifier": "Shown"}
+        assert asked.keys() == objects_module.A2lObjectOptions.model_fields.keys()
+        silent = generated("silent")
+        assert "uint8_t V;" in silent["ddd_globals.c"]
+        assert generated("asking", a2l=asked, raster="10ms") == silent
+        page = PAGES["docs/file_formats/variable_definition.rst"]
+        stated = objects_module.DataObject.model_fields
+        claims = {
+            "No generated c depends on them. A string takes no ``format``.": page,
+            "and no generated c depends on it, so a project generating no a2l can leave it out "
+            "entirely.": page,
+            "No generated c depends on it, so a project that generates no a2l can leave it out "
+            "entirely.": stated["a2l"].description,
+            "At the top level rather than inside ``a2l``, although of the two outputs only the a2l "
+            "states it:": stated["raster"].description,
+            "What the producer's ``a2l`` block asks for, with ``export`` answered by every "
+            "declaration. No generated c depends on it.": (
+                ir_module.ResolvedObject.model_fields["a2l"].description
+            ),
+        }
+        missing = [claim for claim, said in claims.items() if claim not in flattened(said or "")]
+        assert not missing, missing
+
+
+def file_writes(source: str) -> list[str]:
+    """What in ``source`` can write, create, rename or remove a file: the modules and the
+    functions of DDD's that do, a path's own methods, and an ``open`` in any mode but reading.
+
+    A text has a ``replace`` as well, of two arguments where a path's takes one, and a path's
+    ``touch`` takes none.
+    """
+    writers = {"os", "shutil", "tempfile", "subprocess", "apply_changes", "restore", "assign"}
+    writers |= {"write_text", "write_bytes", "mkdir", "unlink", "rmdir", "rename", "chmod"}
+    writers |= {"symlink_to", "hardlink_to"}
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.alias):
+            found += {node.name, node.name.split(".")[0]} & writers
+        elif isinstance(node, ast.ImportFrom):
+            found += {(node.module or "").split(".")[0]} & writers
+        elif isinstance(node, ast.Attribute):
+            found += {node.attr} & writers
+        elif isinstance(node, ast.Call):
+            method = node.func.attr if isinstance(node.func, ast.Attribute) else None
+            if "open" in (method, getattr(node.func, "id", None)):
+                modes = [each.value for each in node.keywords if each.arg == "mode"]
+                modes += node.args[1 if method is None else 0 :][:1]
+                said = [each.value if isinstance(each, ast.Constant) else None for each in modes]
+                found += [] if set(said) <= {"r", "rb"} else ["open"]
+            elif (method, len(node.args)) in {("replace", 1), ("touch", 0)}:
+                found.append(str(method))
+    return found
+
+
+class TestTheProjectIsItsDescriptionFiles:
+    """1:M1. A principle of the concept page is on the tools that edit: what they change is the
+    files ``ddd check`` reads, and none behind its author's back. The page says where DDD runs
+    beside a build as well, and which parts stand on the front end beside the backends."""
+
+    TITLE: ClassVar[str] = "The project is its description files"
+    BUILD: ClassVar[str] = "Position in the build process"
+    PARTS: ClassVar[str] = "How the tool is put together"
+
+    def test_the_page_counts_its_principles(self) -> None:
+        """One of the subsections is no principle: it says how far the first one reaches."""
+        page = PAGES["docs/concept.rst"]
+        _, _, rest = page.partition("\nPrinciples\n----------\n")
+        text, _, _ = rest.partition("\nVocabulary\n----------\n")
+        titles = re.findall(r"^(\S.*)\n~+$", text, flags=re.M)
+        principles = [title for title in titles if title != "What is detected, and what is not"]
+        assert len(principles) == len(titles) - 1
+        said = flattened(text)
+        [word] = re.findall(r"(\w+) principles decide everything else in the tool\.", said)
+        assert NUMBER_WORDS[word.lower()] == len(principles)
+        assert principles[-1] == self.TITLE
+        assert '"where does ``ddd gui`` keep my project?" - are answered by one of them.' in said
+        [word] = re.findall(r"that difference is the (\w+) principle in code\.", flattened(page))
+        assert word == "fourth"
+        assert principles[3] == "DDD owns the data, the project owns the presentation"
+
+    def test_the_principle_says_what_the_two_tools_do_with_the_files(self) -> None:
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        for claim in (
+            "DDD helps to write the descriptions in an editor, through the language server "
+            "``ddd lsp`` (:doc:`editor_integration`), and in a browser, through ``ddd gui``, which "
+            "is a preview (:doc:`gui`). Neither keeps a project of its own, so there is nothing to "
+            "import, to export or to keep in step.",
+            "Both read what ``ddd check`` reads, and run its checks, with the severities of the "
+            "build where one names the project.",
+            "A change made with either is a change to the description files, in the layout each "
+            "has, so it is reviewed, merged and reverted like one typed by hand.",
+            "No description is written behind its author's back. The language server never writes "
+            "one: an edit goes to the editor, to be saved or undone there as any other.",
+            "``ddd gui`` says which files a change writes, shows the lines on request, and writes "
+            "them when the button of that change is pressed; where one of them was saved from "
+            "elsewhere since the change was planned, it writes none (:ref:`gui-guide-writes`).",
+        ):
+            assert claim in said, claim
+
+    def test_the_undo_ends_where_the_principle_says(self, tmp_path: Path) -> None:
+        """One change more than it holds leaves the first one standing; a project opened in
+        between leaves nothing to undo of the one gone back to; and a session is all that keeps
+        any of it, so the next server starts with none."""
+        from conftest import component, declare, project
+        from ddd.editing import FileChange, Operation
+        from ddd.loading import fingerprint
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        [held] = re.findall(
+            r"Its undo holds (\w+) changes, and is emptied when another project is opened and when "
+            r"the server stops\.",
+            said,
+        )
+        described = component("A", declare("output", "Speed", unit="rpm"))
+        trees = {f"{name}.ddd.json": project(name, "a.ddd.json") for name in ("P", "Q")}
+        write_tree(tmp_path, {**trees, "a.ddd.json": described})
+        file = tmp_path / "a.ddd.json"
+
+        def change(session: gui_session.Session, text: str) -> None:
+            key = "component.interface[0].definition.description"
+            operation = Operation("set", key, json.dumps(text))
+            changed = FileChange(file, fingerprint(file.read_bytes()), (operation,))
+            session.edit([changed], "the description of Speed")
+
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "P.ddd.json")
+        for count in range(gui_session.MAX_UNDO + 1):
+            change(session, f"change {count}")
+        undone = 0
+        while (top := session.undoable) is not None:
+            session.undo(top.at)
+            undone += 1
+        assert undone == spelled_number(held)
+        assert '"description": "change 0"' in file.read_text(encoding="utf-8")
+        change(session, "before the other project")
+        assert session.undoable is not None
+        for name in ("Q", "P"):
+            session.open(tmp_path / f"{name}.ddd.json")
+            assert session.undoable is None
+        change(session, "before the server stops")
+        assert session.undoable is not None
+        another = gui_session.Session(tmp_path)
+        another.open(tmp_path / "P.ddd.json")
+        assert another.undoable is None
+
+    def test_the_command_edits_the_files_listed_after_it_and_no_other(self, tmp_path: Path) -> None:
+        from conftest import component, declare
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "On the command line, ``ddd id --assign`` edits the description files listed after it: "
+            "each ``output`` or ``local`` declaration without an ``id`` gets one, and nothing else "
+            "changes (:doc:`command_line_interface`)."
+        ) in said
+        assert commands_with("--assign") == ["id"]
+        scopes = [scope.value for scope in component_module.Scope]
+        for name in ("given", "beside"):
+            described = component(name, *(declare(scope, f"{scope}_{name}") for scope in scopes))
+            write_tree(tmp_path, {f"{name}.ddd.json": described})
+        before = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
+        assert main(["id", "--assign", str(tmp_path / "given.ddd.json")]) == EXIT_OK
+        after = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
+        stamped = json.loads(after["given.ddd.json"])["component"]["interface"]
+        assert {entry["scope"] for entry in stamped if "id" in entry["definition"]} == {
+            "output",
+            "local",
+        }
+        after["given.ddd.json"] = re.sub(r'\n *"id": "\w+",', "", after["given.ddd.json"])
+        assert after == before
+
+    def test_the_language_server_opens_no_file_for_writing(self) -> None:
+        """The walk finds the writers of the engine and of ``ddd gui``, so it can see one."""
+        page = flattened(PAGES["docs/concept.rst"])
+        assert "The language server never writes one:" in page
+        package = ROOT / "src" / "ddd"
+        for writer in ("editing.py", "backends/base.py", "gui/session.py"):
+            assert file_writes((package / writer).read_text(encoding="utf-8")), writer
+        modules = sorted((package / "lsp").glob("*.py"))
+        assert len(modules) > 1
+        writes = {path.name: file_writes(path.read_text(encoding="utf-8")) for path in modules}
+        assert not {name: found for name, found in writes.items() if found}
+
+    def test_the_walk_tells_a_write_from_a_read(self) -> None:
+        for source in (
+            "path.write_text(text)",
+            "path.replace(target)",
+            "path.touch()",
+            "open(path, 'w')",
+            "open(path, mode)",
+            "path.open('ab')",
+            "path.open(mode='r+')",
+            "import os.path",
+            "from shutil import copyfile",
+            "from ddd.editing import apply_changes",
+            "editing.restore(files)",
+        ):
+            assert file_writes(source), source
+        for source in (
+            "open(path)",
+            "open(descriptor, 'rb', closefd=False)",
+            "path.open(encoding='utf-8')",
+            "text.replace('a', 'b')",
+            "reach.touch(files)",
+            "from ddd.editing import engine_edit",
+        ):
+            assert not file_writes(source), source
+
+    def test_the_section_on_the_build_says_where_else_it_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``from-elf`` prints, and leaves nothing in the directory it runs in."""
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.BUILD))
+        for claim in (
+            "A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks "
+            "there, as descriptions are opened, saved or changed on disk, what ``ddd check`` would "
+            "report (:doc:`editor_integration`).",
+            "``ddd gui`` serves a project to a browser until it is stopped (:doc:`gui`).",
+            "``ddd tool from-elf`` runs once, for a project whose variables are older than its "
+            "descriptions: it reads them out of a linked image and prints their declarations, for "
+            "the author to complete and paste into a component (:doc:`toolbox`).",
+        ):
+            assert claim in said, claim
+        monkeypatch.chdir(tmp_path)
+        image = ROOT / "examples" / "firmware" / "firmware.elf"
+        assert main(["tool", "from-elf", str(image), "Cal_Gain"]) == EXIT_OK
+        assert '"name": "Cal_Gain"' in capsys.readouterr().out
+        assert not list(tmp_path.iterdir())
+
+    def test_the_parts_beside_the_backends_are_said_and_drawn(self) -> None:
+        section = titled_section(PAGES["docs/concept.rst"], self.PARTS)
+        said = flattened(section)
+        for claim in (
+            "Four more parts stand on the front end, beside the backends. It imports none of them, "
+            "and none of them imports a backend.",
+            "The edit layer adds how a description file is changed: a value at a time, in the "
+            "layout the file has.",
+            "The language server adds the protocol an editor speaks, and which project an open "
+            "file belongs to.",
+            "The browser interface adds the web server, the pages and the undo.",
+            "The toolbox adds what a project had before its descriptions: it reads a linked image, "
+            "and has the front end check the declarations it makes of it.",
+        ):
+            assert claim in said, claim
+        _, _, drawn = section.split(".. uml::\n")
+        parts = re.findall(r'^   component "([\w ]+)\\n.*" as (\w+)$', drawn, flags=re.M)
+        assert [part for part, _ in parts] == [
+            "front end",
+            "edit layer",
+            "toolbox",
+            "language server",
+            "browser interface",
+        ]
+        edges = re.findall(r"^   (\w+) --> (\w+)(?:: (.+))?$", drawn, flags=re.M)
+        assert {end for start, end, _ in edges if start == "front_end"} == {n for _, n in parts[1:]}
+        assert ("lsp", "editor", "hands over the edit") in edges
+        writers = {(start, said) for start, end, said in edges if end == "files"}
+        assert writers == {("editor", "saves"), ("gui", "writes")}
+
+    def test_the_layers_of_those_parts_are_as_the_page_has_them(self) -> None:
+        """The layer table of the developer page, which ``tests/test_layers.py`` holds to every
+        import: the front end may import none of the four, and none of the four a backend."""
+        page = flattened(PAGES["docs/concept.rst"])
+        assert "It imports none of them, and none of them imports a backend." in page
+        rows = list_table(titled_section(PAGES[DEVELOPER], "Layers"))
+        allowed = {row[0].strip("`"): set(re.findall(r"``(\w+)``", row[2])) for row in rows}
+        parts = {"edit", "lsp", "gui", "toolbox"}
+        for layer in ("models", "loading", "analysis"):
+            assert not allowed[layer] & parts, layer
+        for layer in parts:
+            assert {"loading", "analysis"} <= allowed[layer], layer
+            assert not [name for name in allowed[layer] if name.startswith("backend")], layer

@@ -3,7 +3,7 @@
   "$defs": {
     "A2lObjectOptions": {
       "additionalProperties": false,
-      "description": "What a declaration asks of the a2l backend. Only that backend interprets it.\n\nNothing here changes the generated c or the meaning of the object; a project that\ngenerates no a2l can leave the whole block out.",
+      "description": "What a declaration asks of the a2l, read by the checks as well as by the a2l backend.\n\nNothing here changes the generated c or the meaning of the object; a project that\ngenerates no a2l can leave the whole block out.",
       "properties": {
         "export": {
           "anyOf": [

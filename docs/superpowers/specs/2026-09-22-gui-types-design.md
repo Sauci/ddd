@@ -1,5 +1,7 @@
 # Types in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` can settle what a variable's declarations disagree about, maintain the project's
 vocabulary, route every finding to the place it names and put any change back. It cannot open a
 types file. A project that declares `Temperature_t` - a datatype, a unit, a conversion and limits

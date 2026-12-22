@@ -4,11 +4,11 @@ Getting started
 DDD manages the **global variables** through which the components of an embedded software
 project talk to each other. Every component describes, in a small json file, the variables it
 produces, the variables it consumes and the variables it keeps to itself; DDD collects those
-descriptions, checks that all components agree about every shared variable, and generates the
-c code that allocates the data as well as the a2l file that measurement and calibration tools
-read. Because the definitions then come from a single place, the access rules stop being a
-matter of discipline: a component can only reach a variable that DDD put into the header
-generated for it.
+descriptions, checks that all components agree about every shared variable, with one writer at
+most, and generates the c code that allocates the data as well as the a2l file that measurement
+and calibration tools read. The c code defines each variable once and gives each component a
+header of its own declarations alone. Code that writes a variable its component only consumes
+can still compile: finding it is for :ref:`a review of the code <who-can-write-a-variable>`.
 
 This page installs the tool and walks through a complete two-component project, from the
 first json file to the generated sources and to the diagnostic you get when the two components
@@ -22,16 +22,44 @@ DDD is a python package and needs **python 3.12 or newer**; its runtime dependen
 pydantic, which parses and validates the description files, jinja2, which renders the
 generated artefacts, and pyelftools, which reads a linked ELF image for ``ddd tool from-elf``
 and for ``ddd generate`` given ``--image``. All three are installed with it, and nothing else is
-required - in particular no compiler, since DDD writes c code but never builds it.
+required - in particular no compiler, since DDD writes c code but never builds it. It runs on
+Windows and Linux - both are exercised by the ci on every change.
 
 .. code-block:: bash
 
-   pip install ddd-tool                              # from an index
-   pip install ./ddd_tool-0.11.0-py3-none-any.whl     # from a delivered wheel, no network
+   pip install ddd-tool                           # from the index
+   pip install ./ddd_tool-0.11.0-py3-none-any.whl  # a delivered wheel; requirements from the index
 
-The second form is the one to use behind a firewall or in an air-gapped build environment: the
-wheel carries everything DDD needs apart from those three, which have to be reachable in some
-form as well. Once the installation succeeded, the tool answers with the release it
+The second form is the one to use when the wheel is handed over rather than published: the
+wheel carries everything DDD needs apart from those three, and pip fetches those from the index
+unless they are installed already or offered to it as local files.
+
+Behind a firewall or in an air-gapped build environment, offer them as files. On a machine
+that reaches an index, download the three requirements, with what they need in turn, into a
+directory, and carry that directory over together with the wheel; there, install from the
+directory alone:
+
+.. code-block:: bash
+
+   pip download -d wheelhouse "pydantic>=2.7,<3" "jinja2>=3.1,<4" "pyelftools>=0.32,<1"
+   pip install --no-index --find-links wheelhouse ./ddd_tool-0.11.0-py3-none-any.whl
+
+``-d`` names the directory the downloads go to, ``--no-index`` has pip ignore the package index
+and look at the ``--find-links`` locations alone, and ``--find-links`` takes a local directory
+and looks in it for wheels and source archives. Download on a machine like the one that will
+install: pydantic depends on ``pydantic-core``, which comes as a compiled wheel for each
+platform and python version, and ``pip download`` picks the one that fits the machine it runs
+on. From another machine, say which one is meant: ``--platform`` takes the platform the wheels
+must be compatible with, ``--python-version`` the python version, and ``--implementation`` and
+``--abi`` the interpreter's implementation and abi. Given any of them, pip also wants
+``--only-binary=:all:``, which has it use no source archive:
+
+.. code-block:: bash
+
+   pip download -d wheelhouse --only-binary=:all: --platform win_amd64 --python-version 3.12 \
+       "pydantic>=2.7,<3" "jinja2>=3.1,<4" "pyelftools>=0.32,<1"
+
+Once the installation succeeded, the tool answers with the release it
 was built from, and that release is what the header of every generated file mentions:
 
 .. code-block:: text
@@ -54,9 +82,15 @@ Running from a source checkout
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The examples of this documentation live in the source distribution rather than in the wheel,
-and while evaluating the tool it is often convenient not to install it. From a checkout or an
-unpacked sdist, the package runs directly out of ``src``, once the runtime dependencies
-``requirements.txt`` lists are installed - which installs nothing of DDD itself:
+and while evaluating the tool it is often convenient not to install it. To follow along, clone
+the repository or unpack the sdist:
+
+.. code-block:: bash
+
+   git clone https://github.com/Sauci/ddd && cd ddd
+
+From a checkout or an unpacked sdist, the package runs directly out of ``src``, once the runtime
+dependencies ``requirements.txt`` lists are installed - which installs nothing of DDD itself:
 
 .. code-block:: text
 
@@ -129,10 +163,8 @@ checked or generated without it - and for one handed to ``ddd_generate`` as ``PR
 collected project names its plugins with ``PLUGINS`` instead.
 
 .. note::
-   Every file DDD reads must be named ``*.ddd.json``. In a repository already full of json,
-   that double extension says at a glance which files belong to DDD, and it lets a build
-   script, an editor or a linter match them with one pattern. A description file with another
-   name is reported under the ``file-extension`` check.
+   Every description file must be named ``*.ddd.json``: one with another name is reported
+   under the ``file-extension`` check. The first answer of :doc:`the FAQ <faq>` says why.
 
 The component that produces
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -408,7 +440,7 @@ the a2l is named by DDD itself, after the project:
 
 ``ddd_globals.c`` is the whole point of the exercise: it is where the global variables of the
 project physically live, grouped by the component that owns them, and it is generated rather
-than written by hand so that no variable can be defined twice or defined by the wrong team.
+than written by hand so that it defines no variable twice, and none for the wrong team.
 
 .. code-block:: c
 
@@ -453,10 +485,9 @@ than written by hand so that no variable can be defined twice or defined by the 
    /** Temperature measured in the cabin [degC] */
    DDD_RETAIN volatile int16_t CabinTemperature = 0;
 
-The two component headers are where the access rules become physical. ``SensorHub.h`` contains
-the variable SensorHub owns and nothing else - SensorHub's sources include this one header and
-have no way of naming ``HeaterOnThreshold``, because no declaration of it is on their include
-path:
+The scopes reach the code through the two component headers. ``SensorHub.h`` contains the
+variable SensorHub owns and nothing else - SensorHub's sources include this one header, so
+``HeaterOnThreshold`` is an undeclared name in them:
 
 .. code-block:: c
 
@@ -491,7 +522,8 @@ path:
 
 ``Controller.h`` describes the same variable from the consuming side, and says in a comment who
 produces it, so that a reader of the code knows where the value comes from without opening the
-description files. The local parameter appears in its own section, and only here:
+description files. The local parameter has a section of its own, in this header and in no other
+component's:
 
 .. code-block:: c
 
@@ -559,9 +591,9 @@ tool sees the physical values the description promised rather than raw counts:
    /end MEASUREMENT
 
 The address is ``0x00000000`` because it is not known before the link step. The ``SYMBOL_LINK``
-entry is always written, so that an address patcher can fill the addresses in after linking;
-alternatively, ``ddd generate a2l --image firmware.elf`` reads the real addresses out of the
-linked image's debug information, and ``--address-map addresses.json`` takes a symbol to
+entry names the variable's own symbol, so that an address patcher can fill the address in after
+linking; alternatively, ``ddd generate a2l --image firmware.elf`` reads the real addresses out
+of the linked image's debug information, and ``--address-map addresses.json`` takes a symbol to
 address map produced from the linker output, either writing the real addresses straight away.
 
 When the components disagree
@@ -626,6 +658,18 @@ Put ``sint16`` back and the project is clean again. That loop - describe, check,
 the whole daily workflow; everything else DDD offers is either a different question about the
 same descriptions or a way of hooking this loop into a build system.
 
+What comes after the generated files is the project's own c. A component's source includes its
+generated header - ``#include "Controller.h"`` - and names the variables in it as it names any
+others; that include is the whole of its contact with DDD, and :ref:`the build page
+<build-example-c>` lists a component of its example that does exactly that. The build then
+compiles those sources together with the generated ``ddd_globals.c``, which defines every
+variable, and links them into the image. The a2l carries that image's addresses only when the
+build is told to read them: with ``ADDRESSES_FROM_IMAGE`` (``ddd generate a2l --image`` on the
+command line) it is written after the link, out of the image, and with ``ADDRESS_MAP`` after the
+link too, out of a map the project extracts from the image. With neither it holds
+``0x00000000`` in every record, and says so under ``ASAP2_VERSION`` (:ref:`the a2l's addresses
+<a2l-addresses>`); how each option is set is on :ref:`the build page <build-a2l-addresses>`.
+
 Where to go next
 ----------------
 
@@ -649,3 +693,17 @@ page only mentioned in passing: ``--address-map``, the ``-W`` severity
 overrides, the machine readable ``--format json`` output for a ci job, and the commands that
 answer questions ``check`` does not - ``ddd compare`` for whether a delivery may replace its
 predecessor, and ``ddd dump`` for the resolved data dictionary itself.
+
+:doc:`build_integration` is the step this page stopped short of: ``ddd_add_component()`` and
+``ddd_generate()`` in a CMake project, which run the checks and the generation as part of the
+build and hand every component the headers it may include. Only given ``ADDRESSES_FROM_IMAGE``
+or ``ADDRESS_MAP`` does the module write the a2l after the link, with the addresses of the image
+or of a map.
+
+:doc:`editor_integration` brings the checks into an editor: ``ddd lsp``, a language server that
+reports the findings of the whole project over the key each is about, and the VS Code extension
+that starts it.
+
+:doc:`gui` is the guide to ``ddd gui``, the browser interface: the project drawn as a graph of
+its modules, its findings listed, and a change to the description files made on the page, with
+the files it writes named before they are written.

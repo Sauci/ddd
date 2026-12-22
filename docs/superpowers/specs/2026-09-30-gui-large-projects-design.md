@@ -1,7 +1,8 @@
 # Large projects in the GUI
 
 - **Part:** 17 of the GUI work, and the first of milestone 8
-- **Status:** design approved section by section; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Approved:** section by section
 - **Depends on:** part 16 (the Files tab, pull request #73) - master is merged into this branch once it
   lands, rather than this branch stacking on it
 

@@ -46,3 +46,16 @@
 .rst-versions .rst-other-versions dd a[aria-current] {
     font-weight: bold;
 }
+
+/* The theme keeps every cell of a table on one line, so that a table holding sentences is read by
+   scrolling it sideways, a line at a time. Cells wrap here, and the lines of a wrapped one stand
+   as far apart as lines that are read need to. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}
+
+html.writer-html5 .rst-content table.docutils td > p,
+html.writer-html5 .rst-content table.docutils th > p {
+    line-height: 1.3rem;
+}

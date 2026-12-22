@@ -1,12 +1,12 @@
 """What every backend is and what every backend gets.
 
 A backend turns a :class:`~ddd.ir.DataDictionary` into files. It may know everything about
-its own output format and nothing about the others: the c backend does not know that a2l
-exists, the a2l backend does not know what a ``uint16_t`` is called. Adding a third output -
-a header for another language, a csv, an ARXML - means adding a package next to them,
-exporting it from :mod:`ddd.backends`, registering the artefact in :mod:`ddd.cli` and naming
-it in the suites that enumerate the artefacts; "Adding an output format" in the developer
-documentation lists the steps. Neither existing backend is touched by any of them.
+its own output format, and it imports no other backend: the dictionary is what the c and the
+a2l backend have in common. Adding a third output - a header for another language, a csv, an
+ARXML - means adding a package next to them, exporting it from :mod:`ddd.backends`,
+registering the artefact in :mod:`ddd.cli` and naming it in the suites that enumerate the
+artefacts; "Adding an output format" in the developer documentation lists the steps. Neither
+existing backend is touched by any of them.
 """
 
 from __future__ import annotations

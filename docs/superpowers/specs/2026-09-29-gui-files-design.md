@@ -1,5 +1,7 @@
 # The project's files in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 > **As built.** This is the design as approved. Where the build departed from it, the plan's *Rulings taken* (`docs/superpowers/plans/2026-09-29-gui-files.md`) records it with its reason - above all §4's matching of findings "by `_identity`": a removal is judged by counting errors place by place over the findings as `ddd check` reports them, after a word-for-word pass, because a message names what else the project holds and moves with the order the project is read in. Two sentences false when written are corrected where they stand, each saying so.
 
 Part 16 of the browser interface, and the last of milestone 6: *"Shared project files: types and

@@ -9,12 +9,15 @@ warning: the file is still written, and the standard's letter is what it breaks.
 
 from __future__ import annotations
 
-import ast
 import re
 from pathlib import Path
 from typing import Any
 
 from conftest import (
+    A2L_WORDS_NOT_ASAP2S,
+    a2l_layout_words,
+    a2l_template_words,
+    a2l_writer_words,
     bits_member,
     checks,
     component,
@@ -28,10 +31,7 @@ from conftest import (
     types,
     value_member,
 )
-from ddd.backends import a2l as a2l_package
-from ddd.backends.a2l.model import _RecordLayoutBuilder
 from ddd.diagnostics import DiagnosticBag
-from ddd.models import Datatype, ObjectKind
 from ddd.models.a2l_keywords import A2L_KEYWORDS, IDENTITY_METHOD_PREFIX, is_a2l_keyword
 
 
@@ -65,15 +65,7 @@ class TestTheKeywordList:
 
     def test_it_holds_every_word_the_template_writes(self) -> None:
         """What DDD's own a2l spells in capitals is the format's, so it is in the list."""
-        source = (Path(a2l_package.__file__).parent / "templates" / "project.a2l.jinja").read_text(
-            encoding="utf-8"
-        )
-        source = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", " ", source)
-        source = re.sub(r'"[^"]*"', " ", source)
-        source = re.sub(r"/\*.*?\*/", " ", source, flags=re.DOTALL)
-        # the XCP block's words are the metalanguage's, not ASAP2's
-        source = re.sub(r"/begin IF_DATA.*?/end IF_DATA", " ", source, flags=re.DOTALL)
-        words = set(re.findall(r"\b[A-Z][A-Z0-9_]*\b", source))
+        words = a2l_template_words()
         assert words
         assert words - A2L_KEYWORDS == set()
 
@@ -113,41 +105,12 @@ class TestTheKeywordList:
     def test_it_holds_every_word_the_backend_writes_from_python(self) -> None:
         """The datatypes, the byte orders, the object and conversion types and the layouts'
         words, read off the string literals of the writer's own code (docstrings left out)."""
-        own = {
-            "ASAP2", "UTF", "NONE", "DEG", "MICRO", "OHM", "PCT",
-            "CM_", "CM_IDENT_", "CM_LIN_", "RL_", "RL_AXIS_", "RL_VALUES_", "VTAB_",
-            "NO_COMPU_METHOD", "NO_INPUT_QUANTITY",
-        }  # fmt: skip
-        words: set[str] = set()
-        for name in ("model", "types", "options", "backend"):
-            path = Path(a2l_package.__file__).parent / f"{name}.py"
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
-            for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Constant)
-                    and isinstance(node.value, str)
-                    and id(node) not in docstrings
-                ):
-                    words.update(re.findall(r"\b[A-Z][A-Z0-9_]*\b", node.value))
+        words = a2l_writer_words()
         assert {"UBYTE", "MSB_FIRST", "COM_AXIS", "RAT_FUNC", "VAL_BLK"} <= words
-        assert words - own - A2L_KEYWORDS == set()
+        assert words - A2L_WORDS_NOT_ASAP2S - A2L_KEYWORDS == set()
 
     def test_it_holds_every_word_a_record_layout_spells(self) -> None:
-        builder = _RecordLayoutBuilder()
-        for datatype in Datatype:
-            if datatype is Datatype.BOOLEAN:
-                continue
-            builder.values(datatype)
-            builder.axis(datatype)
-            for kind in (ObjectKind.CURVE, ObjectKind.MAP, ObjectKind.AXIS):
-                builder.counted(kind, datatype)
-        words = {
-            word
-            for layout in builder.layouts()
-            for entry in layout.entries
-            for word in re.findall(r"\b[A-Z][A-Z0-9_]*\b", entry)
-        }
+        words = a2l_layout_words()
         assert words
         assert words - A2L_KEYWORDS == set()
 

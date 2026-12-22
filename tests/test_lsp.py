@@ -82,7 +82,7 @@ from ddd.lsp.units import rename_unit, text_edits, unit_drift, vocabulary_projec
 from ddd.paths import told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.ranges import Document, differs_from_disk, read
-from test_plugins import SKIPPED, naming_the_marker, ran
+from test_plugins import MARKING_PLUGIN, SKIPPED, naming_the_marker, ran, write_plugin
 from test_variable_keys import edited
 
 
@@ -15226,3 +15226,70 @@ class TestAServerRunningNoPlugin:
                 for entry in message["params"]["diagnostics"]
             ]
             assert ("plugin-skipped" in codes) is not imported
+
+
+class TestAServerRunsThePluginsOfEveryProjectItReads:
+    """What the extension's README and the editor page's *What the server runs* tell a reader who
+    opens a repository: the server imports the plugins of each description it finds in the
+    directory of an opened file or above it, up to the workspace folder, even one that leaves the
+    file out, and those of each project a build record of the workspace names, even one the file
+    is no part of; and a description changing on disk is read the same way, with nothing open.
+
+    The control of each case is the same workspace with that description moved aside, or without
+    that record: the plugin it names is on disk all the same, and stays still."""
+
+    @staticmethod
+    def workspace(base: Path, *, case: str, linked: bool) -> tuple[Path, Path]:
+        """``sub/a.ddd.json`` in a project of ``sub`` that names no plugin, and a second project
+        that names the marking plugin and leaves that file out: a description at the root (in
+        ``side`` for the control), or a project elsewhere that a build record names (and none,
+        for the control). Returns the component and the directory whose plugin may have run."""
+        write_tree(
+            base,
+            {
+                "sub/p.ddd.json": project("Inner", "a.ddd.json"),
+                "sub/a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        if case == "a description above":
+            marked = base if linked else base / "side"
+            write_plugin(marked / "tools", "mark.py", MARKING_PLUGIN)
+            write_tree(
+                marked,
+                {
+                    "q.ddd.json": project("Outer", "other.ddd.json", plugins=["tools/mark.py"]),
+                    "other.ddd.json": component("O", declare("local", "Y")),
+                },
+            )
+        else:
+            marked = base / "elsewhere"
+            write_plugin(marked / "tools", "mark.py", MARKING_PLUGIN)
+            write_tree(
+                marked,
+                {
+                    "p.ddd.json": project("Far", "b.ddd.json", plugins=["tools/mark.py"]),
+                    "b.ddd.json": component("B", declare("local", "Z")),
+                },
+            )
+            if linked:
+                build_record(base, marked / "p.ddd.json")
+        return base / "sub" / "a.ddd.json", marked
+
+    @pytest.mark.parametrize("linked", [True, False])
+    @pytest.mark.parametrize("way", ["opened", "changed on disk with nothing open"])
+    @pytest.mark.parametrize("case", ["a description above", "a build record"])
+    def test_the_plugin_of_a_project_that_leaves_the_file_out_runs_only_when_it_is_reached(
+        self, tmp_path: Path, case: str, way: str, linked: bool
+    ) -> None:
+        component_file, marked = self.workspace(tmp_path, case=case, linked=linked)
+        message = (
+            TestAServerRunningNoPlugin.opened(component_file)
+            if way == "opened"
+            else {
+                "jsonrpc": "2.0",
+                "method": "workspace/didChangeWatchedFiles",
+                "params": {"changes": [{"uri": component_file.as_uri(), "type": 2}]},
+            }
+        )
+        Server(session(message, *END), io.BytesIO(), root=tmp_path, run_plugins=True).run()
+        assert ran(marked) is linked

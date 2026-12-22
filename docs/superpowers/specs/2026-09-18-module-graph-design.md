@@ -1,5 +1,7 @@
 # The module graph
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 The project screen of `ddd gui`: the components of a project as a canvas, the variables flowing
 between them as arrows, and a disagreement between a producer and a consumer as the colour of the
 arrow that carries it.

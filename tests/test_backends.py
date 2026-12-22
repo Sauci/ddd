@@ -19,7 +19,7 @@ from conftest import (
     project,
     render_files,
     run_analysis,
-    source_files,
+    source_names,
 )
 from ddd.backends import (
     MANIFEST_NAME,
@@ -231,7 +231,7 @@ def _private_names_reached(tree: ast.Module, where: str) -> list[str]:
 
 def _a_module(dotted: str) -> bool:
     """Whether ``dotted`` names a module or a package of ``ddd`` rather than a name inside one."""
-    return dotted in source_files()
+    return dotted in source_names()
 
 
 class TestLayering:

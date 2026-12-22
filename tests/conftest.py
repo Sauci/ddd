@@ -88,6 +88,13 @@ def source_files() -> dict[str, Path]:
     return files
 
 
+@functools.cache
+def source_names() -> frozenset[str]:
+    """The names of :func:`source_files`, read once: nothing a caller does changes what another
+    reads."""
+    return frozenset(source_files())
+
+
 def placement(image: Path, name: str) -> tuple[str, bool]:
     """The section the symbol table puts the variable ``name`` of an ELF image in, and whether
     that section is writable: what the toolchain that linked it decided, read with pyelftools

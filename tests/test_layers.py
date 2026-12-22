@@ -5,7 +5,10 @@ file holds it: one row for every module says which layer it belongs to, one row 
 says which layers it may import, and the walk below reads every import of every module - at the
 top of the file or deferred into a function, spelled absolute or relative, ``from ddd import x``
 where ``x`` is a module - and fails on one the table does not allow, leaving out only what sits
-under ``if TYPE_CHECKING:``, which nothing runs.
+under ``if TYPE_CHECKING:``, which nothing runs. Those it keeps in a list of their own, and a test
+holds the ones of the modules the layering was first guarded in - ``loading``, ``analysis``,
+``ir``, ``diagnostics``, ``elf``, ``addresses``, everything under ``backends/`` and under
+``toolbox/`` - to the same table as what runs; whether the whole table should read them is open.
 
 Two lists record what is wrong today and only ever shrink. :data:`RATCHET` holds the pairs of
 modules that import against the table, and :data:`CYCLES` the groups of modules that import one
@@ -270,15 +273,19 @@ counted: none. A group the walk finds fails the test, and the list does not grow
 class Walked:
     """What one module's source imports: the ``ddd`` modules it names, as ``(module, line)``
     pairs; the lines on which it names a ``ddd`` module that does not exist; and the lines on
-    which it loads a module by a name computed at run time."""
+    which it loads a module by a name computed at run time. ``for_the_checker`` holds the
+    ``(module, line)`` pairs of the imports under ``if TYPE_CHECKING:``, which nothing runs and
+    which ``imports`` leaves out."""
 
     imports: tuple[tuple[str, int], ...]
     unknown: tuple[int, ...]
     dynamic: tuple[int, ...]
+    for_the_checker: tuple[tuple[str, int], ...] = ()
 
 
 class _Walker(ast.NodeVisitor):
-    """Collects every import outside the body of an ``if TYPE_CHECKING:``, however deep."""
+    """Collects every import outside the body of an ``if TYPE_CHECKING:``, however deep, and
+    keeps those inside it in a list of their own."""
 
     def __init__(self, module: str, is_package: bool, known: Collection[str]) -> None:
         self.package = module if is_package else module.rpartition(".")[0]
@@ -286,6 +293,8 @@ class _Walker(ast.NodeVisitor):
         self.imports: list[tuple[str, int]] = []
         self.unknown: list[int] = []
         self.dynamic: list[int] = []
+        self.for_the_checker: list[tuple[str, int]] = []
+        self.checking = False
 
     def visit_If(self, node: ast.If) -> None:
         test = node.test
@@ -293,6 +302,10 @@ class _Walker(ast.NodeVisitor):
             isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
         ):
             # Only the body is for the type checker: its else branch runs.
+            was, self.checking = self.checking, True
+            for child in node.body:
+                self.visit(child)
+            self.checking = was
             for child in node.orelse:
                 self.visit(child)
         else:
@@ -311,7 +324,11 @@ class _Walker(ast.NodeVisitor):
             origin = node.module or ""
         # Binding a loader under another name hides the call from its spelling, so the
         # binding is the load.
-        if origin in LOADERS and any(alias.name in LOAD_NAMES for alias in node.names):
+        if (
+            not self.checking
+            and origin in LOADERS
+            and any(alias.name in LOAD_NAMES for alias in node.names)
+        ):
             self.dynamic.append(node.lineno)
         for alias in node.names:
             # `from ddd import backends` loads the module `ddd.backends`; a name that is not a
@@ -321,8 +338,9 @@ class _Walker(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         function = node.func
-        if (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES) or (
-            isinstance(function, ast.Name) and function.id in LOAD_NAMES
+        if not self.checking and (
+            (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES)
+            or (isinstance(function, ast.Name) and function.id in LOAD_NAMES)
         ):
             self.dynamic.append(node.lineno)
         self.generic_visit(node)
@@ -331,8 +349,8 @@ class _Walker(ast.NodeVisitor):
         if name != "ddd" and not name.startswith("ddd."):
             return
         if name in self.known:
-            self.imports.append((name, line))
-        else:
+            (self.for_the_checker if self.checking else self.imports).append((name, line))
+        elif not self.checking:
             self.unknown.append(line)
 
 
@@ -340,7 +358,12 @@ def walk(source: str, module: str, is_package: bool, known: Collection[str]) -> 
     """What ``source``, the text of the module ``module``, imports of the modules in ``known``."""
     walker = _Walker(module, is_package, known)
     walker.visit(ast.parse(source))
-    return Walked(tuple(walker.imports), tuple(walker.unknown), tuple(walker.dynamic))
+    return Walked(
+        tuple(walker.imports),
+        tuple(walker.unknown),
+        tuple(walker.dynamic),
+        tuple(walker.for_the_checker),
+    )
 
 
 @functools.cache
@@ -364,6 +387,38 @@ def pairs_against_the_table(walked: Mapping[str, Walked]) -> set[tuple[str, str]
         (module, imported)
         for module, found in walked.items()
         for imported, _ in found.imports
+        if imported != module and breaks_the_table(module, imported)
+    }
+
+
+HELD_FOR_THE_CHECKER: Final = frozenset(
+    {"ddd.loading", "ddd.analysis", "ddd.ir", "ddd.diagnostics", "ddd.elf", "ddd.addresses"}
+)
+"""The modules whose imports under ``if TYPE_CHECKING:`` keep to the table as well, beside the
+ones named by :func:`held_for_the_checker`: what the type checker reads of them is as much their
+layering as what runs. ``ddd.plugins`` is not among them: its rule is about what runs, and it
+names the ``Backend`` it needs for annotations."""
+
+
+def held_for_the_checker(module: str) -> bool:
+    """Whether the imports of ``module`` under ``if TYPE_CHECKING:`` are held to the table: the
+    modules of :data:`HELD_FOR_THE_CHECKER`, every module under ``backends/`` and every module
+    under ``toolbox/``."""
+    return (
+        module in HELD_FOR_THE_CHECKER
+        or module == "ddd.backends"
+        or module.startswith(("ddd.backends.", "ddd.toolbox"))
+    )
+
+
+def pairs_for_the_checker_against_the_table(walked: Mapping[str, Walked]) -> set[tuple[str, str]]:
+    """The ``(importer, imported)`` pairs, under ``if TYPE_CHECKING:``, of the modules
+    :func:`held_for_the_checker` names that :data:`LAYERS` does not allow."""
+    return {
+        (module, imported)
+        for module, found in walked.items()
+        if held_for_the_checker(module)
+        for imported, _ in found.for_the_checker
         if imported != module and breaks_the_table(module, imported)
     }
 
@@ -543,6 +598,23 @@ class TestTheWalkReadsEverySpelling:
         )
         assert self.targets(source) == []
 
+    def test_the_type_checking_block_is_kept_in_a_list_of_its_own(self) -> None:
+        source = (
+            "import ddd.names\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from ddd.backends import base\n"
+            "    import ddd.nowhere\n"
+            "    __import__('ddd.lsp')\n"
+            "else:\n"
+            "    import ddd.lsp.navigation\n"
+        )
+        walked = walk(source, "ddd.elf", False, KNOWN)
+        assert walked.imports == (("ddd.names", 1), ("ddd.lsp.navigation", 8))
+        assert walked.for_the_checker == (("ddd.backends.base", 4),)
+        assert walked.unknown == ()
+        assert walked.dynamic == ()
+
     def test_another_condition_is_not_the_type_checker(self) -> None:
         assert self.targets("import sys\nif sys.platform:\n    import ddd.names\n") == ["ddd.names"]
 
@@ -714,6 +786,42 @@ class TestTheTreeKeepsToTheTable:
         assert sorted(sorted(group) for group in found - CYCLES) == [], "a new cycle"
         assert sorted(sorted(group) for group in CYCLES - found) == [], "a cycle that is gone"
 
+    def test_what_the_type_checker_reads_keeps_to_the_table_where_it_was_held_to_it(self) -> None:
+        against = sorted(pairs_for_the_checker_against_the_table(walked_tree()))
+        assert not against, (
+            f"these modules import for the type checker against the table of layers in "
+            f"{Path(__file__).name}: {against}. What sits under ``if TYPE_CHECKING:`` is held "
+            "to the table in these modules as much as what runs"
+        )
+
+    def test_the_modules_held_for_the_type_checker_are_there(self) -> None:
+        assert set(walked_tree()) >= HELD_FOR_THE_CHECKER
+        held = sorted(name for name in walked_tree() if held_for_the_checker(name))
+        assert {"ddd.backends", "ddd.backends.base", "ddd.backends.c.model"} <= set(held)
+        assert {"ddd.toolbox", "ddd.toolbox.mapping"} <= set(held)
+        assert PLUGINS not in held
+
+    @pytest.mark.parametrize(
+        ("module", "imported", "found"),
+        [
+            ("ddd.elf", "ddd.ir", True),
+            ("ddd.addresses", "ddd.backends.a2l.types", True),
+            ("ddd.toolbox.mapping", "ddd.cli", True),
+            ("ddd.backends.c.model", "ddd.backends.a2l.model", True),
+            ("ddd.loading", "ddd.backends.base", True),
+            ("ddd.backends.base", "ddd.loading", True),
+            ("ddd.addresses", "ddd.elf", False),
+            ("ddd.plugins", "ddd.backends.base", False),
+        ],
+    )
+    def test_an_import_for_the_type_checker_against_the_table_is_found(
+        self, module: str, imported: str, found: bool
+    ) -> None:
+        walked = {module: Walked((), (), (), ((imported, 3),))}
+        assert pairs_for_the_checker_against_the_table(walked) == (
+            {(module, imported)} if found else set()
+        )
+
     def test_only_the_plugin_loader_loads_a_module_by_name(self) -> None:
         elsewhere = {
             name: found.dynamic
@@ -765,7 +873,8 @@ class _SuiteWalker(_Walker):
         super().visit_Call(node)
 
     def _note(self, name: str, line: int) -> None:
-        self.imports.append((name, line))
+        if not self.checking:
+            self.imports.append((name, line))
 
 
 def front_ends_tests_imported(source: str) -> set[str]:

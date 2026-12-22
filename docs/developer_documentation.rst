@@ -411,8 +411,11 @@ so DDD asserts it. ``tests/test_layers.py`` holds the layers as data: one row fo
 under ``src/ddd`` names the layer it belongs to, and one row for every layer names the layers
 it may import. A test reads every import of every module with ``ast`` - at the top of a file or
 deferred into a function, written absolute or relative, ``from ddd import backends`` where
-``backends`` is a module - and fails on one the table does not allow. Only what sits under
-``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
+``backends`` is a module - and fails on one the table does not allow. What sits under
+``if TYPE_CHECKING:`` is passed over, because nothing runs it; the walk keeps those imports in
+a list of their own, and a test of its own holds them to the same table in the modules that
+the rules below name, ``plugins.py`` aside. Whether the whole table should read them is left
+open. A module that has no row fails the
 test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
 time (``importlib.import_module``, ``__import__``) fails that walk as well, outside
 ``plugins.py``. Another test reads the table on this page and fails if a layer is missing,
@@ -431,7 +434,8 @@ imports ``tests/conftest.py`` in an interpreter of its own and fails if that loa
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
 ``tests/test_layers.py`` holds every import rule of the layered modules, as rows of the table
-above:
+above. All of them but the one for ``plugins.py`` read the imports under ``if TYPE_CHECKING:``
+as well as the ones that run; the rule for ``plugins.py`` is about what runs:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
@@ -452,8 +456,10 @@ above:
   is spelled by both of them, so a new datatype cannot be added to the contract while one
   output format silently has no name for it,
 * the discriminator tags the loader hides from diagnostics are derived from the unions, so a
-  new variant is not forgotten, and
-* no module reaches a private name of another, by an import, an attribute or ``getattr``.
+  new variant is not forgotten,
+* no module reaches a private name of another, by an import, an attribute or ``getattr``, and
+* the contract carries no presentation logic: how a finding is phrased belongs to the checker,
+  and ``src/ddd/models/objects.py`` names none of the functions that phrase one.
 
 A test in ``tests/test_backends.py`` reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,

@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -24,7 +24,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Templates" href="templates.html" />
+    <link rel="next" title="The a2l file" href="a2l.html" />
     <link rel="prev" title="Plugins" href="plugins.html" /> 
 </head>
 
@@ -51,6 +51,7 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
@@ -65,31 +66,20 @@
 <li class="toctree-l3"><a class="reference internal" href="#inputs-are-declared-as-they-are-defined">Inputs are declared as they are defined</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#conditional-declarations">Conditional declarations</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#calibration-data-is-const-and-volatile-when-a-tool-tunes-it">Calibration data is const, and volatile when a tool tunes it</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#regeneration-is-stable">Regeneration is stable</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#what-a-run-owns">What a run owns</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="#a2l">a2l</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#what-is-emitted-for-what">What is emitted for what</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#conversions-and-why-coeffs-looks-inverted">Conversions, and why <code class="docutils literal notranslate"><span class="pre">COEFFS</span></code> looks inverted</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#enumerations">Enumerations</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#strings">Strings</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#arrays-matrix-dim-and-the-reversed-index-order">Arrays, <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>, and the reversed index order</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#a-curve-a-map-and-their-shared-axes">A curve, a map and their shared axes</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#one-group-per-component">One group per component</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#addresses">Addresses</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#conditional-objects">Conditional objects</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#keeping-an-object-out-of-the-a2l">Keeping an object out of the a2l</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#what-the-a2l-leaves-to-the-project">What the a2l leaves to the project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#regeneration-is-stable">Regeneration is stable</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-a-run-owns">What a run owns</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a2l">a2l</a></li>
 </ul>
 </li>
-</ul>
-</li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -133,10 +123,9 @@ would produce code that compiles and links and is nevertheless wrong; <code clas
 that refusal where the checks ran - a file that cannot be read or does not fit its format
 leaves no dictionary to hand over - for the case where somebody needs to look at the output
 of a project that is still being assembled. What comes out is c code - the definition of every
-global variable and the declarations each component is allowed to see - and the a2l description that
-measurement and calibration tools read. The two backends never see each other: the c backend does
-not know that a2l exists, the a2l backend does not know what a <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code> is called, and both
-consume the same <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>.</p>
+global variable and the declarations each component is allowed to see - and the a2l description
+that measurement and calibration tools read, the subject of a page of its own, <a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>.
+Neither of the two backends imports the other, and both consume the same <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>.</p>
 <p>The two artefacts are not produced the same way, and that asymmetry is deliberate. How many c
 files there are, what they are called, which comment marker documents a variable and which
 include guard protects a header is a house style that follows from nothing in the data, so
@@ -220,16 +209,17 @@ second object. Software components are not meant to include it.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd_globals.c.jinja2</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code>, the single definition of every global variable of the project.
 Compile and link it exactly once; from that point on DDD owns the storage of every
-declared object and a duplicate definition elsewhere fails at link time. A project
+declared object and a duplicate definition elsewhere fails at link time where every
+unit is compiled with <code class="docutils literal notranslate"><span class="pre">-fno-common</span></code> (<a class="reference internal" href="concept.html#one-component-owns-each-variable"><span class="std std-ref">Exactly one component owns each variable</span></a>). A project
 that declares no object at all - an image whose components are not registered yet -
 gets a file carrying one typedef and no storage, because ISO C forbids a translation
-unit with nothing in it and the warning set below treats that as an error.</p></td>
+unit with nothing in it, which <code class="docutils literal notranslate"><span class="pre">-Wpedantic</span></code> with <code class="docutils literal notranslate"><span class="pre">-Werror</span></code> makes an error.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">{component}.h.jinja2</span></code></p></td>
 <td><p>One header per component - <code class="docutils literal notranslate"><span class="pre">Controller.h</span></code>, <code class="docutils literal notranslate"><span class="pre">SensorHub.h</span></code>, <code class="docutils literal notranslate"><span class="pre">UserInterface.h</span></code> and
 <code class="docutils literal notranslate"><span class="pre">EventLogger.h</span></code> for the demo - carrying the objects that component declared and
-nothing else. This is the file a component includes, and it is where the access rules
-are enforced.</p></td>
+nothing else. This is the file a component includes, and it is how the scopes reach
+its code.</p></td>
 </tr>
 </tbody>
 </table>
@@ -254,9 +244,10 @@ header otherwise can relax it with <code class="docutils literal notranslate"><s
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> accepts a single component description as well as a project. In that
 case the component name is used where a project name would be, so a component called
 <code class="docutils literal notranslate"><span class="pre">Controller</span></code> generates <code class="docutils literal notranslate"><span class="pre">Controller.h</span></code> next to the shared files and an a2l file called
-<code class="docutils literal notranslate"><span class="pre">Controller.a2l</span></code>. Check it with <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code> first, or relax
-<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> for the run, since the components producing the inputs are by
-definition not part of the file.</p>
+<code class="docutils literal notranslate"><span class="pre">Controller.a2l</span></code>. Check it with <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code> first. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> takes
+no such flag, so relax <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> for it as well, with
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code>: the components producing the inputs are by definition not
+part of the file.</p>
 </div>
 </section>
 <section id="the-type-header">
@@ -385,11 +376,10 @@ say the same thing at greater length.</p>
 <section id="access-rules-are-a-visibility-problem">
 <h3>Access rules are a visibility problem<a class="headerlink" href="#access-rules-are-a-visibility-problem" title="Link to this heading"></a></h3>
 <p>The point of rendering a header per component, rather than one for the whole project, is that
-a component cannot write a variable that belongs to somebody else. That is enforced by not
-letting it <em>see</em> the variable in the first place: a component includes its own header, the
-header declares the objects that component declared, and a reference to any other global is an
-undeclared identifier that the compiler rejects. The header of <code class="docutils literal notranslate"><span class="pre">UserInterface</span></code> looks like
-this:</p>
+a component does not <em>see</em> a variable it never declared: it includes its own header and no
+other, the header declares the objects that component declared, and a reference to any other
+global is an undeclared identifier that the compiler rejects. The header of <code class="docutils literal notranslate"><span class="pre">UserInterface</span></code>
+looks like this:</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/*</span>
 <span class="cm"> * Interface of software component 'UserInterface'.</span>
 <span class="cm"> *</span>
@@ -455,8 +445,8 @@ the <code class="docutils literal notranslate"><span class="pre">COMPONENT</span
 write its own is free to, as <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a> describes. Every input carries the name of the
 component that produces it as a trailing comment, which is the piece of information a
 developer reading unfamiliar code usually wants next: not only <em>what</em> the value is, but <em>who</em>
-is responsible for it. The locals of <code class="docutils literal notranslate"><span class="pre">UserInterface</span></code> appear in this header and in no other,
-which is exactly what <code class="docutils literal notranslate"><span class="pre">local</span></code> means - and it is worth stressing that <code class="docutils literal notranslate"><span class="pre">local</span></code> is a
+is responsible for it. The locals of <code class="docutils literal notranslate"><span class="pre">UserInterface</span></code> appear in this header and in no other
+component’s, which is what <code class="docutils literal notranslate"><span class="pre">local</span></code> means - and it is worth stressing that <code class="docutils literal notranslate"><span class="pre">local</span></code> is a
 statement about c visibility only. A local object still lives in the shared <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code>
 and still appears in the a2l, because a calibration engineer has to be able to tune <code class="docutils literal notranslate"><span class="pre">CurveB</span></code>
 whether or not another component may read it.</p>
@@ -475,14 +465,16 @@ usage needed to read what is in it, never a link edge.</p>
 </section>
 <section id="inputs-are-declared-as-they-are-defined">
 <h3>Inputs are declared as they are defined<a class="headerlink" href="#inputs-are-declared-as-they-are-defined" title="Link to this heading"></a></h3>
-<p>Visibility stops a component from touching a variable it never declared, but it does not
-stop it from writing to one it declared as an <code class="docutils literal notranslate"><span class="pre">input</span></code>. The generated headers do not try to:
-every declaration of an object carries the qualifiers its definition carries and no others,
-so a consumer sees <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">int16_t</span> <span class="pre">ValueF;</span></code> where <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> defines
-<code class="docutils literal notranslate"><span class="pre">int16_t</span> <span class="pre">ValueF</span> <span class="pre">=</span> <span class="pre">-400;</span></code>. A header that declared the input <code class="docutils literal notranslate"><span class="pre">const</span></code> instead would leave two
-declarations of one object that disagree about their qualifiers, which c leaves undefined, and
-an optimising compiler may then read the variable once where its producer writes it in
-between. A write to a variable owned by somebody else is a matter for review.</p>
+<p>In a source that includes its own component’s header and no other of the generated ones, a
+variable the component never declared is an undeclared identifier, and the compiler says so. A
+write to a measurement it declared as an <code class="docutils literal notranslate"><span class="pre">input</span></code> compiles there. The generated headers do
+not try to stop one: every declaration of an object carries the qualifiers its definition
+carries and no others, so a consumer sees <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">int16_t</span> <span class="pre">ValueF;</span></code> where <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code>
+defines <code class="docutils literal notranslate"><span class="pre">int16_t</span> <span class="pre">ValueF</span> <span class="pre">=</span> <span class="pre">-400;</span></code>. A header that declared the input <code class="docutils literal notranslate"><span class="pre">const</span></code> instead would
+leave two declarations of one object that disagree about their qualifiers, which c leaves
+undefined, and an optimising compiler may then read the variable once where its producer
+writes it in between. A write to a variable owned by somebody else is a matter for review, and
+<a class="reference internal" href="concept.html#who-can-write-a-variable"><span class="std std-ref">the concept page</span></a> says which line to look for.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Migrating from 0.11: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">c</span> <span class="pre">--const-inputs</span></code>, <code class="docutils literal notranslate"><span class="pre">CONST_INPUTS</span></code> of
@@ -556,6 +548,17 @@ one statement about the value. <code class="docutils literal notranslate"><span 
 for a value this translation unit may not write but that something else changes underneath
 it, and whether that something else is the producing component or the calibration tool
 connected to the running ecu makes no difference to the compiler.</p>
+<p>DDD states no preference between the two answers and reports nothing about the choice. There
+is nothing in a description it could derive one from - unlike the limits, which follow from
+the datatype and the conversion - and the two answers have different costs, of which only the
+project knows which it is paying. A project that tunes calibration data in a running ecu
+writes <code class="docutils literal notranslate"><span class="pre">true</span></code> and arranges the placement; a project that changes a constant by reflashing
+the image writes <code class="docutils literal notranslate"><span class="pre">false</span></code> and keeps its data in flash, where the <code class="docutils literal notranslate"><span class="pre">const</span></code> alone puts it.
+Both are ordinary, and DDD renders what the description says.</p>
+<p>Where a calibration parameter lives is the project’s to decide, by the <code class="docutils literal notranslate"><span class="pre">section</span></code> DDD writes
+and by the linker script, and a tool writes a parameter that stays in flash through an overlay
+or an emulation memory. A project that calibrates from RAM places the object there itself,
+with the startup copy that implies.</p>
 <p>The reason a tuned constant needs the <code class="docutils literal notranslate"><span class="pre">volatile</span></code> is that <code class="docutils literal notranslate"><span class="pre">const</span></code> is a promise the
 compiler is entitled to act on, and it does. Compiled with the gcc 12.2.0 of the project’s
 own container, <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">uint16_t</span> <span class="pre">Gain</span> <span class="pre">=</span> <span class="pre">3;</span></code> read by <code class="docutils literal notranslate"><span class="pre">apply(x)</span> <span class="pre">{</span> <span class="pre">return</span> <span class="pre">x</span> <span class="pre">*</span> <span class="pre">Gain;</span> <span class="pre">}</span></code> becomes
@@ -577,9 +580,9 @@ once into a ram copy at startup is no escape either: <code class="docutils liter
 <code class="docutils literal notranslate"><span class="pre">-O0</span></code>, <code class="docutils literal notranslate"><span class="pre">-O2</span></code> and <code class="docutils literal notranslate"><span class="pre">-Os</span></code>, for <code class="docutils literal notranslate"><span class="pre">const</span></code> and <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> alike, because both lie in
 <code class="docutils literal notranslate"><span class="pre">.rodata</span></code>. With the page made writable first (<code class="docutils literal notranslate"><span class="pre">mprotect</span></code>, as an overlay or an emulation
 memory makes it for a tool), a plain <code class="docutils literal notranslate"><span class="pre">const</span></code> object reads 3 and <code class="docutils literal notranslate"><span class="pre">apply(1)</span></code> returns 3 at all
-three levels, while memory holds 7 at <code class="docutils literal notranslate"><span class="pre">-O0</span></code> and still 3 at <code class="docutils literal notranslate"><span class="pre">-O2</span></code> and <code class="docutils literal notranslate"><span class="pre">-Os</span></code>. A <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> object reads 7 and <code class="docutils literal notranslate"><span class="pre">apply(1)</span></code> returns 7 at all
-three. What a particular target does with a store to flash is the target’s to say, and was not
-measured.</p>
+three levels, while memory holds 7 at <code class="docutils literal notranslate"><span class="pre">-O0</span></code> and still 3 at <code class="docutils literal notranslate"><span class="pre">-O2</span></code> and <code class="docutils literal notranslate"><span class="pre">-Os</span></code>. A
+<code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> object reads 7 and <code class="docutils literal notranslate"><span class="pre">apply(1)</span></code> returns 7 at all three. What a particular
+target does with a store to flash is the target’s to say, and was not measured.</p>
 <p>Where the object lies is a separate question, and <code class="docutils literal notranslate"><span class="pre">volatile</span></code> does not answer it:
 <code class="docutils literal notranslate"><span class="pre">volatile</span></code> does not move a value to RAM on any toolchain measured. The committed ELF images
 the test suite reads, built by gcc 14.2.0 (x86_64, i686, aarch64, powerpc and s390x),
@@ -590,42 +593,29 @@ section, as the plain <code class="docutils literal notranslate"><span class="pr
 the small objects of powerpc. Where the compiler
 places such an object depends on the target and on the compiler’s version, and no other
 version was measured: confirm it once on the toolchain a project ships with.</p>
-<p>Where a calibration parameter lives is the project’s to decide, by the <code class="docutils literal notranslate"><span class="pre">section</span></code> DDD writes
-and by the linker script, and a tool writes a parameter that stays in flash through an overlay
-or an emulation memory. A project that calibrates from RAM places the object there itself,
-with the startup copy that implies.</p>
-<p>DDD states no preference between the two answers and reports nothing about the choice. There
-is nothing in a description it could derive one from - unlike the limits, which follow from
-the datatype and the conversion - and the two answers have different costs, of which only the
-project knows which it is paying. A project that tunes calibration data in a running ecu
-writes <code class="docutils literal notranslate"><span class="pre">true</span></code> and arranges the placement; a project that changes a constant by reflashing
-the image writes <code class="docutils literal notranslate"><span class="pre">false</span></code> and keeps its data in flash, where the <code class="docutils literal notranslate"><span class="pre">const</span></code> alone puts it.
-Both are ordinary, and DDD renders what the description says.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Because the key is required and has no default, a description written before it existed
-gains it on every definition of every kind. There is no phase-in: an omitted <code class="docutils literal notranslate"><span class="pre">volatile</span></code>
-is reported by the <code class="docutils literal notranslate"><span class="pre">schema</span></code> check, one of the eight whose severity <code class="docutils literal notranslate"><span class="pre">-W</span></code> refuses to
-relax, so <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">schema=warning</span></code> does not buy a project the time to migrate one component
-at a time. Templates need no change at all, because no template spells a qualifier out:
-<code class="docutils literal notranslate"><span class="pre">.definition</span></code> and <code class="docutils literal notranslate"><span class="pre">.declaration()</span></code> compose it, and a template that lays a declaration
-out itself reads the two booleans behind it, as <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a> describes.</p>
+<p>A definition that leaves <code class="docutils literal notranslate"><span class="pre">volatile</span></code> out is refused as <code class="docutils literal notranslate"><span class="pre">schema</span></code> and does not load (see
+<a class="reference internal" href="consistency_checks.html"><span class="doc">Consistency checks</span></a>). No template has to spell a qualifier out: <code class="docutils literal notranslate"><span class="pre">.definition</span></code> and
+<code class="docutils literal notranslate"><span class="pre">.declaration()</span></code> compose <code class="docutils literal notranslate"><span class="pre">const</span></code> and <code class="docutils literal notranslate"><span class="pre">volatile</span></code>, and a template that lays a
+declaration out itself reads the two booleans behind them, as <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a> describes.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p><code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> propagates into the hand-written code that reads the object. Passing a
 <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> array to a helper declared to take a plain <code class="docutils literal notranslate"><span class="pre">const</span></code> pointer is
 <code class="docutils literal notranslate"><span class="pre">error:</span> <span class="pre">passing</span> <span class="pre">argument</span> <span class="pre">1</span> <span class="pre">of</span> <span class="pre">'sum'</span> <span class="pre">discards</span> <span class="pre">'volatile'</span> <span class="pre">qualifier</span>
-<span class="pre">[-Werror=discarded-qualifiers]</span></code>, and casting the qualifier away is refused in turn by
-<code class="docutils literal notranslate"><span class="pre">-Wcast-qual</span></code>, which the flag set above includes, so such a helper has to be re-typed
-rather than worked around. The qualifier also buys freshness at the price of coherence:
-the compiler has to re-read the object at every mention, so a set of parameters read at
-several points of one control step can straddle a calibration write and be half old and
-half new, and at <code class="docutils literal notranslate"><span class="pre">-O3</span></code> a loop over a <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> gain is not vectorised at all.</p>
+<span class="pre">[-Werror=discarded-qualifiers]</span></code>, and casting the qualifier away is refused in turn where
+<code class="docutils literal notranslate"><span class="pre">-Wcast-qual</span></code> is on, so such a helper has to be re-typed rather than worked around. The
+qualifier also buys freshness at the price of coherence: the compiler has to re-read the
+object at every mention, so a set of parameters read at several points of one control
+step can straddle a calibration write and be half old and half new, and at <code class="docutils literal notranslate"><span class="pre">-O3</span></code> a loop
+over a <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> gain is not vectorised at all.</p>
 </div>
 </section>
+</section>
 <section id="regeneration-is-stable">
-<h3>Regeneration is stable<a class="headerlink" href="#regeneration-is-stable" title="Link to this heading"></a></h3>
+<h2>Regeneration is stable<a class="headerlink" href="#regeneration-is-stable" title="Link to this heading"></a></h2>
 <p>Nothing DDD hands a template varies from run to run: there is no time stamp, no host name and
 no user name anywhere in the data model, so a project can write a banner that names the
 project, the description file it was generated from and the version of the tool, and be sure
@@ -705,17 +695,16 @@ would write build/gen/DemoDevice.a2l (created)
 <p>A run that does write writes every artefact or none. Each artefact the run has to write -
 an unchanged one is never touched, as above - is staged beside its target under the name
 <code class="docutils literal notranslate"><span class="pre">&lt;target&gt;.ddd-staging</span></code>, and only once every one of them is staged are they renamed into
-place, one after the other. A failure
-to write one - a disk that filled up, a directory that stopped being writable - therefore
-leaves the others as they were, except one the run had already renamed over a file that
-existed before it, which keeps its new content, and a fifo or a device it had already written
-through, which keeps what reached it; the failure names the artefact and is a usage error. The
-staging name is fixed rather than random so that a staging file a crashed run left behind is
-taken away rather than accumulated, and it is a name no artefact of a project would carry:
-<code class="docutils literal notranslate"><span class="pre">.tmp</span></code> is one people give real files. Since the name is DDD’s own, what stands there is
+place, one after the other. A failure to write one - a disk that filled up, a directory that
+stopped being writable - therefore leaves the others as they were, except one the run had already
+renamed over a file that existed before it, which keeps its new content, and a fifo or a device it
+had already written through, which keeps what reached it; the failure names the artefact and is a
+usage error. The staging name is fixed rather than random so that a staging file a crashed run
+left behind is taken away rather than accumulated, and it is a name no artefact of a project would
+carry: <code class="docutils literal notranslate"><span class="pre">.tmp</span></code> is one people give real files. Since the name is DDD’s own, what stands there is
 looked at first: a regular file or a symbolic link there is taken away, the link never followed,
-and the stage is made afresh, so that nothing is ever written through it; whatever else stands
-at that name - a directory - fails the run at once, naming the artefact.</p>
+and the stage is made afresh, so that nothing is ever written through it; whatever else stands at
+that name - a directory - fails the run at once, naming the artefact.</p>
 <p>A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy
 while the file it named keeps its old bytes. A file that is there keeps its mode, and its owner
@@ -731,16 +720,8 @@ All of this holds of every file written the way an artefact is: the <code class=
 and what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">-o</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">build-info</span> <span class="pre">-o</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span> <span class="pre">-o</span></code> write.</p>
 </section>
 <section id="what-a-run-owns">
-<span id="id1"></span><h3>What a run owns<a class="headerlink" href="#what-a-run-owns" title="Link to this heading"></a></h3>
-<p>A run writes what it renders, and what it renders follows from the descriptions - so a
-component that leaves a project simply stops being rendered. Its header used to stay where
-the last run had put it, on the include path of every component, and a translation unit went
-on compiling against the interface of a component the project no longer contains. The build
-did not clean that up either: the cmake module declares the per-component files of the
-components an image links, under the names it reads when the build is configured, and the
-file of a component that has left is one nothing declares any more (see
-<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
-<p>So <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> owns its output directory. It records the files it wrote there in
+<span id="id1"></span><h2>What a run owns<a class="headerlink" href="#what-a-run-owns" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> owns its output directory. It records the files it wrote there in
 <code class="docutils literal notranslate"><span class="pre">.ddd-manifest.json</span></code> beside them, and the next run removes the recorded files it no longer
 writes, saying so:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates  # after the component left
@@ -750,7 +731,14 @@ wrote       build/gen/ddd_globals.c (updated)
 removed     build/gen/EventLogger.h
 </pre></div>
 </div>
-<p>Two rules bound what that can reach. <strong>Only files DDD itself wrote are ever removed</strong>: a file
+<p>A header left behind would do harm. What a run writes follows from the descriptions, so the
+header of a component that leaves the project is written no more, and as long as it stayed there,
+on the include path of every component, a translation unit would go on compiling against the
+interface of a component the project no longer contains. The build cannot take it away: the cmake
+module declares the per-component files of the components an image links, under the names it
+reads when the build is configured, and the file of a component that has left is one nothing
+declares any more (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
+<p>Two rules bound what a run can remove. <strong>Only files DDD itself wrote are ever removed</strong>: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD’s, and stays however stale it looks. The manifest also
 records a digest of the bytes each file was written with, and a file it names that no longer
@@ -810,760 +798,12 @@ one no later run removes. The cmake module never starts its two runs at once: th
 after the link waits for the image, which is built from what the generation before the link
 wrote (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
 </section>
-</section>
 <section id="a2l">
 <h2>a2l<a class="headerlink" href="#a2l" title="Link to this heading"></a></h2>
-<p>The second artefact is the ASAM MCD-2 MC description, better known by the extension of its
-files, and it is what lets a measurement and calibration tool display and tune the data of a
-running target. DDD writes <strong>ASAP2 1.6.1</strong> and says so on the second line of the file:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/* DemoDevice.a2l - generated from 'DemoDevice' by ddd 0.11.0. DO NOT EDIT. */
-ASAP2_VERSION 1 61
-/* written with no address source: every address below is 0x00000000 */
-
-/begin PROJECT DemoDevice "Demonstration project showing every kind of data object"
-
-  /begin HEADER "Demonstration project showing every kind of data object"
-    PROJECT_NO DemoDevice
-    VERSION "generated by ddd 0.11.0"
-  /end HEADER
-
-  /begin MODULE DemoDevice "Demonstration project showing every kind of data object"
-
-    /begin MOD_COMMON "global variables of DemoDevice"
-      BYTE_ORDER MSB_LAST
-      ALIGNMENT_BYTE 1
-      ALIGNMENT_WORD 2
-      ALIGNMENT_LONG 4
-      ALIGNMENT_INT64 8
-      ALIGNMENT_FLOAT32_IEEE 4
-      ALIGNMENT_FLOAT64_IEEE 8
-    /end MOD_COMMON
-</pre></div>
-</div>
-<p>Before that first line the file carries a UTF-8 byte order mark, which is the only encoding
-declaration ASAP2 1.6.1 has: section 1.5 of the standard tells a reader to detect the encoding
-from such a mark and to fall back to ISO-8859-1 where there is none, and the <code class="docutils literal notranslate"><span class="pre">ENCODING</span></code>
-keyword that would state it in words arrives only with 1.7. Without it a unit as ordinary as
-<code class="docutils literal notranslate"><span class="pre">°C</span></code>, written as the utf-8 DDD writes everywhere, reaches a calibration tool as <code class="docutils literal notranslate"><span class="pre">Â°C</span></code> or
-stops its parser. The a2l is the one generated file that carries a mark; the c sources and the
-dumped dictionary stay utf-8 without one, because a compiler and a json reader already know
-what they are reading.</p>
-<p>The whole project becomes a single <code class="docutils literal notranslate"><span class="pre">MODULE</span></code> named after the project, which is the right
-granularity here: a module is what a calibration tool connects to, and the components of the
-image are one target, not several. <code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> follows <code class="docutils literal notranslate"><span class="pre">--byte-order</span></code>, which writes
-<code class="docutils literal notranslate"><span class="pre">MSB_LAST</span></code> for <code class="docutils literal notranslate"><span class="pre">little</span></code> (the default) and <code class="docutils literal notranslate"><span class="pre">MSB_FIRST</span></code> for <code class="docutils literal notranslate"><span class="pre">big</span></code>; a run that gives
-neither the option nor an image says at <code class="docutils literal notranslate"><span class="pre">info</span></code>, as <code class="docutils literal notranslate"><span class="pre">byte-order-defaulted</span></code>, that it
-assumed little endian (cmake’s <code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> is the same choice). The alignment values are
-the natural alignment of each width by default, which is what a compiler targeting a modern
-core does unless it is told to pack. With <code class="docutils literal notranslate"><span class="pre">--image</span></code> the 64 bit ones come from the image’s
-machine: <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_INT64</span></code> and <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_FLOAT64_IEEE</span></code> are 4 for an i386 image, which
-aligns a 64 bit scalar to 4. For a machine and ABI the tool holds no alignment rule for, the
-defaults stand. The a2l is written by the <code class="docutils literal notranslate"><span class="pre">a2l</span></code> and <code class="docutils literal notranslate"><span class="pre">all</span></code> artefacts, and
-it is named after the project, so <code class="docutils literal notranslate"><span class="pre">DemoDevice</span></code> produces <code class="docutils literal notranslate"><span class="pre">DemoDevice.a2l</span></code>.</p>
-<p>A project that declares a <a class="reference internal" href="file_formats/constants.html"><span class="doc">constant vocabulary</span></a> gets a
-<code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> after the <code class="docutils literal notranslate"><span class="pre">MOD_COMMON</span></code>, stating one <code class="docutils literal notranslate"><span class="pre">SYSTEM_CONSTANT</span></code> per declared constant
-in name order, both halves quoted as the format wants them; a project that declares none
-gets no empty block. The records themselves still spell every size as a resolved number,
-because a <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> accepts no symbol where it expects a count - the <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> is
-where a downstream tool finds the name and the value it stands for:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MOD_PAR "named constants of PumpDevice"
-  SYSTEM_CONSTANT "PRESSURE_CELLS" "8"
-  SYSTEM_CONSTANT "TREND_SAMPLES" "16"
-/end MOD_PAR
-</pre></div>
-</div>
-<section id="what-is-emitted-for-what">
-<h3>What is emitted for what<a class="headerlink" href="#what-is-emitted-for-what" title="Link to this heading"></a></h3>
-<p>Every object that ends up in the file - which is every object of the project unless its
-description asks otherwise, see <a class="reference internal" href="#keeping-an-object-out-of-the-a2l">Keeping an object out of the a2l</a> - becomes exactly one
-record, and the kind of the object decides which. Two structure members are the exception
-and produce no record at all: a <code class="docutils literal notranslate"><span class="pre">bits</span></code> member, which waits for a build that can report
-where its bits sit, and a member of an <a class="reference internal" href="file_formats/types.html"><span class="doc">external type</span></a>, because
-the format cannot describe storage whose layout DDD does not know; neither appears in any
-<code class="docutils literal notranslate"><span class="pre">GROUP</span></code> either.</p>
-<table class="docutils align-default">
-<colgroup>
-<col style="width: 30.0%" />
-<col style="width: 70.0%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"><p>record</p></th>
-<th class="head"><p>emitted for</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">measurement</span></code>; a string one as the byte array it is, with an <code class="docutils literal notranslate"><span class="pre">ANNOTATION</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">VALUE</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">parameter</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">VAL_BLK</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">value_block</span></code> that is not a string</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">ASCII</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">value_block</span></code> under a string conversion, with a <code class="docutils literal notranslate"><span class="pre">NUMBER</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">CURVE</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">curve</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">MAP</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">map</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code></p></td>
-<td><p>every <code class="docutils literal notranslate"><span class="pre">axis</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RECORD_LAYOUT</span></code></p></td>
-<td><p>one per datatype and storage category actually used</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code></p></td>
-<td><p>one per distinct combination of conversion, unit <strong>and</strong> display format</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_VTAB</span></code></p></td>
-<td><p>one per enum conversion a record in the file refers to</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GROUP</span></code></p></td>
-<td><p>one per component that exports at least one object</p></td>
-</tr>
-</tbody>
-</table>
-<p>The record layouts and the compu methods are shared rather than repeated per object, because
-they describe <em>how</em> a value is stored and scaled rather than <em>which</em> value it is, and two
-objects that agree on both have no reason to carry two copies. The eight calibration objects
-of the demo share five record layouts, and its twenty-three objects share eight compu methods:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin RECORD_LAYOUT RL_AXIS_UWORD
-  AXIS_PTS_X 1 UWORD INDEX_INCR DIRECT
-/end RECORD_LAYOUT
-
-/begin RECORD_LAYOUT RL_VALUES_SBYTE
-  FNC_VALUES 1 SBYTE ROW_DIR DIRECT
-/end RECORD_LAYOUT
-</pre></div>
-</div>
-<p>An axis deposits its break points with <code class="docutils literal notranslate"><span class="pre">AXIS_PTS_X</span> <span class="pre">...</span> <span class="pre">INDEX_INCR</span></code>, meaning the points are
-stored in increasing index order, one after the other; a parameter, value block, curve or map
-deposits its values with <code class="docutils literal notranslate"><span class="pre">FNC_VALUES</span> <span class="pre">...</span> <span class="pre">ROW_DIR</span></code>, meaning row wise, which is how c lays
-out a multidimensional array. Both use <code class="docutils literal notranslate"><span class="pre">DIRECT</span></code> addressing, since the generated c
-declaration is the array itself and not a pointer to it.</p>
-<p>A curve, map or axis whose <code class="docutils literal notranslate"><span class="pre">point_counts</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">leading</span></code> deposits differently: one
-<code class="docutils literal notranslate"><span class="pre">NO_AXIS_PTS_X</span></code> (and, for a map, <code class="docutils literal notranslate"><span class="pre">NO_AXIS_PTS_Y</span></code>) ahead of the data, each in the object’s
-own datatype, in a layout of its own -</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin RECORD_LAYOUT RL_MAP_COUNTED_ULONG
-  NO_AXIS_PTS_X 1 ULONG
-  NO_AXIS_PTS_Y 2 ULONG
-  FNC_VALUES 3 ULONG ROW_DIR DIRECT
-/end RECORD_LAYOUT
-</pre></div>
-</div>
-<p>matching the c declaration that puts the counts first. No <code class="docutils literal notranslate"><span class="pre">STATIC_RECORD_LAYOUT</span></code> is written:
-without it, a tool that lets an engineer remove points compacts the data behind the new count,
-which is what a routine computing <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">*</span> <span class="pre">nx</span> <span class="pre">+</span> <span class="pre">x</span></code> from the stored count expects, and
-<code class="docutils literal notranslate"><span class="pre">STATIC_RECORD_LAYOUT</span></code> would say the shape never changes. A curve or map that references its
-axis with <code class="docutils literal notranslate"><span class="pre">COM_AXIS</span></code> still carries its own <code class="docutils literal notranslate"><span class="pre">NO_AXIS_PTS_X</span></code>, one for its axis’ points -
-redundant with the axis’ own count, but the image stores it, and the only other truthful
-description of those bytes would be <code class="docutils literal notranslate"><span class="pre">RESERVED</span></code>. An object that never states the key, or
-states <code class="docutils literal notranslate"><span class="pre">none</span></code>, keeps the plain <code class="docutils literal notranslate"><span class="pre">RL_VALUES_&lt;T&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">RL_AXIS_&lt;T&gt;</span></code> unchanged.</p>
-<p>The records share a skeleton. A measurement is written as its name, its long identifier, the
-a2l datatype, the compu method, a resolution and an accuracy field, and the lower and upper
-physical limits:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT ValueF "Signed measurement with a fixed point conversion"
-  SWORD CM_LIN_DEGC 0 0 -40 150
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "ValueF" 0
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>The long identifier is the <code class="docutils literal notranslate"><span class="pre">description</span></code> of the object, falling back to its name when there
-is none, so the free text written once in the json is what the calibration engineer reads in
-the tool. Resolution and accuracy are written as <code class="docutils literal notranslate"><span class="pre">0</span></code> because DDD describes the conversion
-exactly and has nothing approximate to declare. The limits are the physical <code class="docutils literal notranslate"><span class="pre">limits</span></code> of the
-object, either as the description gave them or derived from the datatype and the conversion
-when it did not - <code class="docutils literal notranslate"><span class="pre">ValueF</span></code> is an <code class="docutils literal notranslate"><span class="pre">sint16</span></code> scaled by <code class="docutils literal notranslate"><span class="pre">0.1</span></code>, and the description restricts
-it to -40 .. 150 degC. A measurement with <code class="docutils literal notranslate"><span class="pre">dimensions</span></code> also carries a <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> - the
-demo’s array measurement is written as</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT ValueB "Array measurement with four elements"
-  UWORD CM_LIN_V 0 0 0 65.535
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "ValueB" 0
-  MATRIX_DIM 4 1 1
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>and a <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> or a <code class="docutils literal notranslate"><span class="pre">DISPLAY_IDENTIFIER</span></code> is appended in the same way when the
-description asks for one under its <code class="docutils literal notranslate"><span class="pre">a2l</span></code> key.</p>
-<p>Last inside the record comes the DAQ event, written for a measurement whose
-<a class="reference internal" href="file_formats/rasters.html"><span class="doc">raster</span></a> resolves to one - its own <code class="docutils literal notranslate"><span class="pre">raster</span></code> key, or the default
-its producing component states. The demo declares none, so this example comes from
-<code class="docutils literal notranslate"><span class="pre">examples/vocabulary</span></code>, whose <code class="docutils literal notranslate"><span class="pre">PumpSpeed</span></code> names the <code class="docutils literal notranslate"><span class="pre">1ms</span></code> raster that the project’s
-rasters file put on event channel 0:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT PumpSpeed "Measured pump speed, written by the speed capture interrupt"
-  UWORD CM_IDENT_RPM 0 0 0 65535
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "PumpSpeed" 0
-  /begin IF_DATA XCP
-    /begin DAQ_EVENT VARIABLE
-      /begin DEFAULT_EVENT_LIST
-        EVENT 0
-      /end DEFAULT_EVENT_LIST
-    /end DAQ_EVENT
-  /end IF_DATA
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>The block names the event <em>channel number</em> and not the raster, because that is what an a2l
-refers to an event by; the module level <code class="docutils literal notranslate"><span class="pre">DAQ</span></code> list that gives the channels their names
-describes the target’s XCP implementation rather than its data, and comes from whatever
-configures the stack. It is a <code class="docutils literal notranslate"><span class="pre">DEFAULT_EVENT_LIST</span></code> rather than a fixed one, so the raster
-is the event a calibration tool preselects and not the only one it will accept. A
-measurement that resolves to no raster - and every measurement of a project that declares
-none - carries no <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> block at all, exactly as before rasters existed.</p>
-</section>
-<section id="conversions-and-why-coeffs-looks-inverted">
-<h3>Conversions, and why <code class="docutils literal notranslate"><span class="pre">COEFFS</span></code> looks inverted<a class="headerlink" href="#conversions-and-why-coeffs-looks-inverted" title="Link to this heading"></a></h3>
-<p>A <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> is created per distinct combination of conversion, unit and display
-format. The unit is part of the key because two objects scaled by the same factor but
-measured in different units are not the same conversion to a calibration tool - one displays
-<code class="docutils literal notranslate"><span class="pre">Hz</span></code> and the other <code class="docutils literal notranslate"><span class="pre">%</span></code>:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin COMPU_METHOD CM_LIN_HZ "phys = raw * 0.25 + 0"
-  RAT_FUNC "%8.3" "Hz"
-  COEFFS 0 1 0 0 0 0.25
-/end COMPU_METHOD
-
-/begin COMPU_METHOD CM_LIN_PCT "phys = raw * 0.5 + 0"
-  RAT_FUNC "%8.3" "%"
-  COEFFS 0 1 0 0 0 0.5
-/end COMPU_METHOD
-</pre></div>
-</div>
-<p>The generated names are derived from the conversion and the unit, so <code class="docutils literal notranslate"><span class="pre">CM_LIN_HZ</span></code> is
-readable in a tool rather than being a serial number, and a unit that is not a valid
-identifier is transliterated - <code class="docutils literal notranslate"><span class="pre">%</span></code> becomes <code class="docutils literal notranslate"><span class="pre">PCT</span></code>, <code class="docutils literal notranslate"><span class="pre">m/s^2</span></code> becomes <code class="docutils literal notranslate"><span class="pre">M_PER_S2</span></code>. When two
-different conversions share a unit, the second one gets a numeric suffix; the demo carries
-both <code class="docutils literal notranslate"><span class="pre">CM_LIN_PCT</span></code> (factor 0.5) and <code class="docutils literal notranslate"><span class="pre">CM_LIN_PCT_2</span></code> (factor 0.1). The unsuffixed name goes
-to the object whose record the file writes first: the measurements, then the axes, then the
-other calibration objects, curves and maps among them, each in the dictionary’s order, with the members of structures after the plain
-objects of their kind. A measurement that comes before an axis in the file therefore keeps the
-plain name, whatever the axis’s curve is called. The display format is the
-third part of the key, because a method carries exactly one: it is derived from the datatype
-and the conversion - <code class="docutils literal notranslate"><span class="pre">%8.0</span></code> where every physical value is whole, <code class="docutils literal notranslate"><span class="pre">%8.3</span></code> otherwise - so an
-integer and a float object scaled the same way in the same unit get a method each, with the
-same coefficients and the suffix telling them apart.</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">COEFFS</span></code> line is the part that surprises everybody who reads an a2l for the first time.
-A description says <code class="docutils literal notranslate"><span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;linear&quot;,</span> <span class="pre">&quot;factor&quot;:</span> <span class="pre">0.25,</span> <span class="pre">&quot;offset&quot;:</span> <span class="pre">0.0}</span></code>, which means
-<code class="docutils literal notranslate"><span class="pre">physical</span> <span class="pre">=</span> <span class="pre">raw</span> <span class="pre">*</span> <span class="pre">factor</span> <span class="pre">+</span> <span class="pre">offset</span></code>, and yet the coefficients written out are
-<code class="docutils literal notranslate"><span class="pre">0</span> <span class="pre">1</span> <span class="pre">0</span> <span class="pre">0</span> <span class="pre">0</span> <span class="pre">0.25</span></code>. The reason is that <code class="docutils literal notranslate"><span class="pre">RAT_FUNC</span></code> describes the conversion in the <em>other</em>
-direction.</p>
-<p>Writing <code class="docutils literal notranslate"><span class="pre">RAT_FUNC</span></code> for a linear conversion is a choice. The standard (ASAP2 1.6.1, the
-<code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> record) says to use the conversion type <code class="docutils literal notranslate"><span class="pre">LINEAR</span></code> for linear functions, and
-<code class="docutils literal notranslate"><span class="pre">COEFFS_LINEAR</span> <span class="pre">a</span> <span class="pre">b</span></code> states <code class="docutils literal notranslate"><span class="pre">physical</span> <span class="pre">=</span> <span class="pre">a</span> <span class="pre">*</span> <span class="pre">raw</span> <span class="pre">+</span> <span class="pre">b</span></code>, the description’s own direction,
-which would leave nothing to explain here. DDD writes <code class="docutils literal notranslate"><span class="pre">RAT_FUNC</span></code> anyway and keeps
-doing so: a file written by an earlier version keeps the
-type of its methods, and the choice is not an option of the tool.</p>
-<p>Its six coefficients <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">b</span> <span class="pre">c</span> <span class="pre">d</span> <span class="pre">e</span> <span class="pre">f</span></code> define</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>raw = (a * phys^2 + b * phys + c) / (d * phys^2 + e * phys + f)
-</pre></div>
-</div>
-<p>which is the formula a calibration tool needs when the user types a physical value and the
-tool has to work out the bit pattern to write into the target. Substituting the linear case
-<code class="docutils literal notranslate"><span class="pre">phys</span> <span class="pre">=</span> <span class="pre">raw</span> <span class="pre">*</span> <span class="pre">factor</span> <span class="pre">+</span> <span class="pre">offset</span></code>, and therefore <code class="docutils literal notranslate"><span class="pre">raw</span> <span class="pre">=</span> <span class="pre">(phys</span> <span class="pre">-</span> <span class="pre">offset)</span> <span class="pre">/</span> <span class="pre">factor</span></code>, gives
-<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">=</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">-offset</span></code>, <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">=</span> <span class="pre">factor</span></code> - so the factor
-appears in the denominator slot and the offset appears negated. A conversion with a non-zero
-offset makes that visible: <code class="docutils literal notranslate"><span class="pre">{&quot;factor&quot;:</span> <span class="pre">0.25,</span> <span class="pre">&quot;offset&quot;:</span> <span class="pre">-40.0}</span></code> becomes</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin COMPU_METHOD CM_LIN_DEGC "phys = raw * 0.25 + -40"
-  RAT_FUNC "%8.3" "degC"
-  COEFFS 0 1 40 0 0 0.25
-/end COMPU_METHOD
-</pre></div>
-</div>
-<p>which is why the description string of the record spells the forward formula out: the
-<code class="docutils literal notranslate"><span class="pre">COEFFS</span></code> line is correct but unreadable, and the human reading the file should not have to
-invert a rational function in their head to find out that the raw value 0 means -40 degC.</p>
-<p>An identity conversion becomes an <code class="docutils literal notranslate"><span class="pre">IDENTICAL</span></code> compu method carrying the unit, and an
-identity conversion on an object that has no unit either becomes no compu method at all - the
-literal keyword <code class="docutils literal notranslate"><span class="pre">NO_COMPU_METHOD</span></code>, since there is nothing to convert and nothing to
-display:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin COMPU_METHOD CM_IDENT_DEGC "physical value in degC"
-  IDENTICAL "%8.3" "degC"
-/end COMPU_METHOD
-
-/begin MEASUREMENT ValueI "Bit coded measurement written by the user interface"
-  ULONG NO_COMPU_METHOD 0 0 0 4294967295
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "ValueI" 0
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>The display format of a generated compu method is <code class="docutils literal notranslate"><span class="pre">%8.0</span></code> when both the datatype and the
-conversion are integral and <code class="docutils literal notranslate"><span class="pre">%8.3</span></code> otherwise. That is a default rather than a claim about
-the value: no decimals on a plain counter avoids a column of <code class="docutils literal notranslate"><span class="pre">.000</span></code>, and three decimals on
-a value scaled by 0.25 or 0.001 shows something rather than rounding it to nothing. Where it
-matters, say so per object with <code class="docutils literal notranslate"><span class="pre">&quot;a2l&quot;:</span> <span class="pre">{&quot;format&quot;:</span> <span class="pre">&quot;...&quot;}</span></code>, which adds a <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> line to
-that record and overrides the compu method for it.</p>
-</section>
-<section id="enumerations">
-<h3>Enumerations<a class="headerlink" href="#enumerations" title="Link to this heading"></a></h3>
-<p>An enum conversion becomes a verbal table, so that the calibration tool shows
-<code class="docutils literal notranslate"><span class="pre">STATE_DEGRADED</span></code> where the target holds a 3. The table is a <code class="docutils literal notranslate"><span class="pre">COMPU_VTAB</span></code>, referenced by a
-<code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> of type <code class="docutils literal notranslate"><span class="pre">TAB_VERB</span></code>, and it pairs each raw value with the name of its
-enumerator - the same names that became the members of <code class="docutils literal notranslate"><span class="pre">StateA_t</span></code> in the generated c code,
-so that the identifier the c code uses and the text the calibration tool displays are one and
-the same string:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin COMPU_VTAB VTAB_StateA_t "values of StateA_t" TAB_VERB 5
-  0 "STATE_OFF"
-  1 "STATE_INIT"
-  2 "STATE_ACTIVE"
-  3 "STATE_DEGRADED"
-  15 "STATE_FAULT"
-/end COMPU_VTAB
-
-/begin COMPU_METHOD CM_StateA_t "verbal conversion for StateA_t"
-  TAB_VERB "%8.0" ""
-  COMPU_TAB_REF VTAB_StateA_t
-/end COMPU_METHOD
-
-/begin MEASUREMENT StateA "Measurement with a verbal conversion table"
-  UBYTE CM_StateA_t 0 0 0 15
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "StateA" 0
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>The table is written once per enum name rather than once per object, which is the direct
-consequence of <code class="docutils literal notranslate"><span class="pre">enum-conflict</span></code> being an error: because the project cannot contain two
-different definitions of <code class="docutils literal notranslate"><span class="pre">StateA_t</span></code>, one table can serve every object that uses it. The
-upper limit of <code class="docutils literal notranslate"><span class="pre">StateA</span></code> is 15 rather than 255, because the limits of an enum-converted
-object default to the range its enumerators actually span, and offering the calibration
-engineer values that mean nothing is worse than offering too few.</p>
-</section>
-<section id="strings">
-<h3>Strings<a class="headerlink" href="#strings" title="Link to this heading"></a></h3>
-<p>A string conversion becomes one of two records, and which one depends on the kind rather than
-on anything about the text itself: a value block becomes a <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> of type
-<code class="docutils literal notranslate"><span class="pre">ASCII</span></code>, and a measurement stays the byte array it is, with an <code class="docutils literal notranslate"><span class="pre">ANNOTATION</span></code> saying why -
-no version of ASAP2 has a string measurement. Both records, and the reasoning behind them, are
-on the <a class="reference internal" href="file_formats/conversions.html"><span class="doc">conversions page</span></a>.</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin CHARACTERISTIC SoftwareLabel "Software label of the controller, as text"
-  ASCII 0x00000000 RL_VALUES_UBYTE 0 NO_COMPU_METHOD 0 255
-  SYMBOL_LINK "SoftwareLabel" 0
-  NUMBER 16
-/end CHARACTERISTIC
-</pre></div>
-</div>
-</section>
-<section id="arrays-matrix-dim-and-the-reversed-index-order">
-<h3>Arrays, <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>, and the reversed index order<a class="headerlink" href="#arrays-matrix-dim-and-the-reversed-index-order" title="Link to this heading"></a></h3>
-<p>An array shaped measurement or value block gets a <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>, and this is the one place
-where the a2l does not simply repeat what the c declaration says. <strong>ASAP2 lists the fastest
-running index first, c declares it last.</strong> A declaration of</p>
-<div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="kt">uint8_t</span><span class="w"> </span><span class="n">Table</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">3</span><span class="p">];</span>
-</pre></div>
-</div>
-<p>is two rows of three elements: the second subscript is the one that walks over consecutive
-addresses, so it is the fastest running index, and it is written last in c. ASAP2 wants the
-dimensions in the opposite order, so DDD reverses them:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT Table "Two rows of three columns"
-  UBYTE NO_COMPU_METHOD 0 0 0 255
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "Table" 0
-  MATRIX_DIM 3 2 1
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>Emitting <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">3</span> <span class="pre">1</span></code> instead would describe a transposed object, and the failure mode of that
-mistake is nasty: the file parses, the tool connects, the display fills with plausible
-numbers, and every element but the diagonal ones is read from the wrong address. This is
-worth internalising when comparing a generated a2l against a hand-written one, because a
-hand-written file that was never validated against a transposed table is exactly where the
-discrepancy tends to hide.</p>
-<p><code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> in 1.6.1 carries exactly three values, so a one dimensional array is padded
-with ones - the demo’s <code class="docutils literal notranslate"><span class="pre">ValueB[4]</span></code> becomes <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span> <span class="pre">4</span> <span class="pre">1</span> <span class="pre">1</span></code>. An object with more than
-three dimensions cannot be expressed at all in this version. DDD writes all of its dimensions
-anyway, which is what ASAP2 1.7 expects and what a 1.7 reader will understand, and reports
-the situation rather than silently truncating:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all cube.ddd.json -o build/gen -t templates -W unused-output=ignore
-cube.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: 'Cube' has 4 dimensions, but the MATRIX_DIM of ASAP2 1.6.1 carries 3; the extra dimensions are written out and only a 1.7 reader understands them
-&lt;project&gt;: info[byte-order-defaulted]: no --byte-order and no --image was given, so the a2l states MSB_LAST, little endian, as a default; a big endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in cmake), and an image states its own
-1 warning, 1 info
-wrote       build/gen/ddd_globals.c (created)
-...
-</pre></div>
-</div>
-<p>The record that comes out of it carries all four dimensions, again reversed, which is what a
-1.7 reader expects and more than a 1.6.1 reader is specified to handle:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT Cube "Cube"
-  UBYTE NO_COMPU_METHOD 0 0 0 255
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "Cube" 0
-  MATRIX_DIM 5 4 3 2
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>Of the characteristics, only a value block carries a <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>. A curve and a map do
-not, because their shape follows from the axes they refer to and the number of points is
-already stated in each <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code>; writing it a second time would create a second place
-for the same fact to be wrong. A parameter is a scalar and has no shape to describe.</p>
-</section>
-<section id="a-curve-a-map-and-their-shared-axes">
-<h3>A curve, a map and their shared axes<a class="headerlink" href="#a-curve-a-map-and-their-shared-axes" title="Link to this heading"></a></h3>
-<p>An axis becomes an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> record, which is an object in its own right: it has an
-address, break points stored in the target, and its own conversion and limits. The
-<code class="docutils literal notranslate"><span class="pre">input</span></code> of the axis - the measurement whose value selects the position along it - becomes
-the input quantity of the record:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin AXIS_PTS AxisA "Shared axis indexed by ValueE"
-  0x00000000 ValueE RL_AXIS_UWORD 0 CM_LIN_HZ 6 0 8000
-  SYMBOL_LINK "AxisA" 0
-/end AXIS_PTS
-</pre></div>
-</div>
-<p>The fields after the name and the long identifier are the address, the input quantity, the
-record layout the points are deposited in, a maximum difference of <code class="docutils literal notranslate"><span class="pre">0</span></code>, the compu method,
-the maximum number of axis points, and the physical limits. The maximum is the <code class="docutils literal notranslate"><span class="pre">size</span></code> the
-description gave, because the array generated for the axis is exactly that long and there is
-no room for a calibration tool to add a point. An axis whose description gives no <code class="docutils literal notranslate"><span class="pre">input</span></code>
-gets the keyword <code class="docutils literal notranslate"><span class="pre">NO_INPUT_QUANTITY</span></code> instead of a name, and so does one whose <code class="docutils literal notranslate"><span class="pre">input</span></code>
-names something the dictionary being written does not carry - which the checks leave in no
-project DDD resolves itself, only in a dictionary read back from a dump or written by another
-producer, where a name no record answers to would make the whole module invalid.</p>
-<p>A curve or a map then refers to that axis instead of carrying its own copy of the break
-points. The reference is an <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> of attribute <code class="docutils literal notranslate"><span class="pre">COM_AXIS</span></code> - a <em>common</em> axis, one
-shared between several characteristics - plus an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS_REF</span></code> naming the record above:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin CHARACTERISTIC CurveA "Calibratable curve over AxisA"
-  CURVE 0x00000000 RL_VALUES_UWORD 0 CM_LIN_MS 0 655.35
-  SYMBOL_LINK "CurveA" 0
-  /begin AXIS_DESCR
-    COM_AXIS ValueE CM_LIN_HZ 6 0 8000
-    AXIS_PTS_REF AxisA
-  /end AXIS_DESCR
-/end CHARACTERISTIC
-
-/begin CHARACTERISTIC MapA "Calibratable map over AxisA and AxisB"
-  MAP 0x00000000 RL_VALUES_SBYTE 0 CM_LIN_PCT -64 63.5
-  SYMBOL_LINK "MapA" 0
-  /begin AXIS_DESCR
-    COM_AXIS ValueE CM_LIN_HZ 6 0 8000
-    AXIS_PTS_REF AxisA
-  /end AXIS_DESCR
-  /begin AXIS_DESCR
-    COM_AXIS ValueA CM_LIN_PCT 4 0 100
-    AXIS_PTS_REF AxisB
-  /end AXIS_DESCR
-/end CHARACTERISTIC
-</pre></div>
-</div>
-<p>The shared axis is the point of the exercise: <code class="docutils literal notranslate"><span class="pre">CurveA</span></code> and <code class="docutils literal notranslate"><span class="pre">CurveB</span></code> are declared by
-different components and both refer to <code class="docutils literal notranslate"><span class="pre">AxisA</span></code>, so the six break points exist once in the
-target and recalibrating them moves both curves at the same time, which is what a shared
-break point set is supposed to mean. For a map the <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> records appear in x, y
-order, which pairs with the c declaration <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">int8_t</span> <span class="pre">MapA[4][6]</span></code> - six columns along the
-x axis, four rows along the y axis, deposited <code class="docutils literal notranslate"><span class="pre">ROW_DIR</span></code>.</p>
-<p>An axis and the measurement named by its <code class="docutils literal notranslate"><span class="pre">input</span></code> are one quantity, and the a2l writes the
-conversion of each: ASAP2 1.6.1 expects them to lead to the same result. Two units that differ,
-an axis in <code class="docutils literal notranslate"><span class="pre">Hz</span></code> over a measurement in <code class="docutils literal notranslate"><span class="pre">rpm</span></code>, are reported as <code class="docutils literal notranslate"><span class="pre">input-mismatch</span></code>, a warning
-that names both conversions where they differ besides the units; one unit over two datatypes
-is no finding.</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>A referenced object is <strong>always</strong> exported, whatever its description says. An
-<code class="docutils literal notranslate"><span class="pre">AXIS_PTS_REF</span></code> pointing at an axis that was kept out of the file, or an input quantity
-naming a measurement that was, is a dangling reference, and a dangling reference does not
-make the file smaller - it makes it invalid, and a calibration tool will refuse the whole
-module rather than the one record. DDD therefore starts from the objects marked for export
-and pulls in whatever they point at, transitively: a curve pulls its axis, and the axis
-pulls the measurement it is indexed by. In the following description, <code class="docutils literal notranslate"><span class="pre">Speed</span></code> and
-<code class="docutils literal notranslate"><span class="pre">SpeedAxis</span></code> are both marked <code class="docutils literal notranslate"><span class="pre">{&quot;export&quot;:</span> <span class="pre">false}</span></code> and both appear in the a2l anyway,
-because <code class="docutils literal notranslate"><span class="pre">Fuel</span></code> needs them:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT Speed "Speed"
-  UWORD CM_IDENT_HZ 0 0 0 65535
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "Speed" 0
-/end MEASUREMENT
-
-/begin AXIS_PTS SpeedAxis "SpeedAxis"
-  0x00000000 Speed RL_AXIS_UWORD 0 CM_IDENT_HZ 3 0 65535
-  SYMBOL_LINK "SpeedAxis" 0
-/end AXIS_PTS
-
-/begin CHARACTERISTIC Fuel "Fuel"
-  CURVE 0x00000000 RL_VALUES_UBYTE 0 NO_COMPU_METHOD 0 255
-  SYMBOL_LINK "Fuel" 0
-  /begin AXIS_DESCR
-    COM_AXIS Speed CM_IDENT_HZ 3 0 65535
-    AXIS_PTS_REF SpeedAxis
-  /end AXIS_DESCR
-/end CHARACTERISTIC
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">{&quot;export&quot;:</span> <span class="pre">false}</span></code> is therefore a request rather than an instruction, and it is honoured
-exactly when honouring it leaves a valid file behind. It never affects the c code: an
-object kept out of the a2l is still defined and still declared everywhere the c templates
-put it.</p>
-</div>
-</section>
-<section id="one-group-per-component">
-<h3>One group per component<a class="headerlink" href="#one-group-per-component" title="Link to this heading"></a></h3>
-<p>The component structure of the project is not something the c code can carry - after
-compilation and linking there are only symbols - but it is exactly the structure a
-calibration engineer wants to navigate by, so it is preserved in the a2l as one <code class="docutils literal notranslate"><span class="pre">GROUP</span></code> per
-component that exports at least one object, listing the objects that component declared:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin GROUP SensorHub "Produces the raw input values of the device"
-  ROOT
-  /begin REF_MEASUREMENT
-    ValueA
-    ValueB
-    ValueC
-    FlagA
-    Diagnosis.faults
-  /end REF_MEASUREMENT
-/end GROUP
-</pre></div>
-</div>
-<p>The groups are <code class="docutils literal notranslate"><span class="pre">ROOT</span></code> groups, because DDD does not currently express the sub project
-nesting of the description files as nested groups - <code class="docutils literal notranslate"><span class="pre">EventLogger</span></code> is reached through a sub
-project of its own and still appears as a root group next to the others. A group lists what
-its component <em>declared</em>, in any scope, so an object read by three components appears in
-three groups; that is intentional, since the engineer looking at <code class="docutils literal notranslate"><span class="pre">SensorHub</span></code> wants to see
-the values it consumes as well as the ones it produces. A component that exports no object at
-all produces no group rather than an empty one.</p>
-</section>
-<section id="addresses">
-<h3>Addresses<a class="headerlink" href="#addresses" title="Link to this heading"></a></h3>
-<p>The address of an object is not known until the linker has run, and DDD generates the c code
-<em>before</em> that. Every record therefore carries <code class="docutils literal notranslate"><span class="pre">0x00000000</span></code> unless it is told better:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT ValueE "Measurement used as the input quantity of AxisA"
-  UWORD CM_LIN_HZ 0 0 0 8000
-  ECU_ADDRESS 0x00000000
-  SYMBOL_LINK "ValueE" 0
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>Where that zero appears depends on the record, which is a wrinkle of the format rather than
-of DDD: a <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code> carries its address in a keyed <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> line, while an
-<code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> and a <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> carry it as the first positional field of the record,
-right after the long identifier. Both are shown in the excerpts below. A file written with no
-address source - no <code class="docutils literal notranslate"><span class="pre">--image</span></code> and no <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> with an entry, the two described
-below - says so on the line under its <code class="docutils literal notranslate"><span class="pre">ASAP2_VERSION</span></code>, as the head of the file above does,
-since no <code class="docutils literal notranslate"><span class="pre">address-missing</span></code> can: there is nothing to miss.</p>
-<p>Three mechanisms exist to fix that up, and DDD offers all three because projects are split
-between them. The first is <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code>, which names the linker symbol the record lies in,
-with the offset from it, and is emitted for <strong>every</strong> object, always, whether or not an address
-is known. A variable that is not a member names itself at offset 0; a structure member names the
-variable and its own offset when <code class="docutils literal notranslate"><span class="pre">--image</span></code> placed it, and its path at offset 0 before the link
-or with a map, which is a path no linker map can answer. It is what an a2l
-address patcher - a tool that reads the map file or the debug information of the linked image
-and rewrites the <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> fields - matches on, so a build that patches its a2l after
-linking needs no configuration on the DDD side at all.</p>
-<p>The second is <code class="docutils literal notranslate"><span class="pre">--image</span></code>, which lets DDD read the addresses out of the linked image itself:
-an ELF image with DWARF debug information, in which every object the a2l carries is found by
-its name and every structure member by its access path, at the offset the compiler gave it.
-The a2l takes the byte order the image states, and an object the image does not place keeps
-address 0 and is reported, as <code class="docutils literal notranslate"><span class="pre">address-missing</span></code>, with why: no variable of that name, or a
-member the image’s type does not have. An image linked position independent (<code class="docutils literal notranslate"><span class="pre">-pie</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">-static-pie</span></code>, which a hosted toolchain’s default often is) holds offsets from where it loads, not
-the addresses of a run: the a2l states them as they are, which is right for a project that adds
-its load base itself, and the run says so at <code class="docutils literal notranslate"><span class="pre">info</span></code>, as <code class="docutils literal notranslate"><span class="pre">image-load-relative</span></code>. The image is
-also held to the description: each variable it places is compared with its object on the size and
-encoding of an element, its shape and the qualifiers its kind carries (<code class="docutils literal notranslate"><span class="pre">const</span></code> on everything but
-a measurement, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> where the description says so), and a variable that differs is a
-warning, <code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>, naming what the description states and what the image holds. A type
-is compared by what it resolves to, so a <code class="docutils literal notranslate"><span class="pre">UWORD</span></code> defined as <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code> agrees with a
-<code class="docutils literal notranslate"><span class="pre">uint16</span></code> and a <code class="docutils literal notranslate"><span class="pre">uint32_t</span></code> does not. A consumer’s <code class="docutils literal notranslate"><span class="pre">extern</span></code> that leaves out a qualifier of
-its kind is a warning too, where the compiler records the declaration in the debug information,
-which gcc does for a variable a unit reads and clang does not. An image
-whose debug information is split into <code class="docutils literal notranslate"><span class="pre">.dwo</span></code> files (<code class="docutils literal notranslate"><span class="pre">-gsplit-dwarf</span></code>) places nothing, the
-files being the ones the reader does not read, and one built with <code class="docutils literal notranslate"><span class="pre">-g1</span></code>, which keeps the
-variables and no types, places the objects and not a member. An object that states a condition is the exception, and
-is left out of the a2l (<a class="reference internal" href="#conditional-objects">Conditional objects</a>). Nothing has to be
-extracted, and no member offset worked out by hand.</p>
-<p>The third is <code class="docutils literal notranslate"><span class="pre">--address-map</span></code>, for an image without debug information: DDD does the
-substitution itself, out of a file the build writes. It takes a flat json object mapping
-symbol names to addresses, written either as decimal numbers or as hexadecimal strings,
-whichever the tool producing it finds easier:</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"ValueE"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0x20000100"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"AxisA"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0x08004000"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"ParameterA"</span><span class="p">:</span><span class="w"> </span><span class="mi">134234128</span>
-<span class="p">}</span>
-</pre></div>
-</div>
-<p>A string address is written in decimal, or in hexadecimal behind a <code class="docutils literal notranslate"><span class="pre">0x</span></code> prefix, and in
-neither case anything else: the file is machine written and read by nobody, so a spelling
-nothing produces on purpose - a digit separator, a leading <code class="docutils literal notranslate"><span class="pre">+</span></code>, digits of another script -
-is refused rather than guessed at. A symbol the file states twice is refused as well, instead
-of the second address quietly winning, because two addresses for one symbol mean the map was
-merged from two sources or written twice. The file may carry a byte order mark, as every
-other file DDD reads may. It has to be UTF-8 text, and the one thing that is not is what Windows
-PowerShell’s <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> writes, which is UTF-16: the run refuses it, naming the file, and the remedy
-is to write the map another way. A map nested far deeper than any map is, or holding a number of
-more digits than python converts (4300 by default), is refused naming the file as well.</p>
-<p>Writing that file is the project’s step: DDD ships no extractor and runs no toolchain tool,
-so the map comes from whatever reads the linked image - <code class="docutils literal notranslate"><span class="pre">nm</span></code>, the map file, the debug
-information. <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a> shows one worked way of doing it, as a post-build step
-of the image.</p>
-<p>Running the generator a second time with that map produces the same a2l with the addresses
-filled in:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT ValueE "Measurement used as the input quantity of AxisA"
-  UWORD CM_LIN_HZ 0 0 0 8000
-  ECU_ADDRESS 0x20000100
-  SYMBOL_LINK "ValueE" 0
-/end MEASUREMENT
-
-/begin AXIS_PTS AxisA "Shared axis indexed by ValueE"
-  0x08004000 ValueE RL_AXIS_UWORD 0 CM_LIN_HZ 6 0 8000
-  SYMBOL_LINK "AxisA" 0
-/end AXIS_PTS
-
-/begin CHARACTERISTIC ParameterA "Single calibratable constant"
-  VALUE 0x08004010 RL_VALUES_UWORD 0 CM_LIN_HZ 500 1500
-  SYMBOL_LINK "ParameterA" 0
-/end CHARACTERISTIC
-</pre></div>
-</div>
-<p>This is why DDD is normally run twice per build: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">all</span></code> before compiling, to
-produce the c code and an a2l with zero addresses, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span></code> after linking,
-with the image or the map extracted from the linker output, to produce the a2l that ships.
-<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a> makes that second run one step of a single build, reading either. The
-artefact name says what the second run is there for: it renders no c - it takes no template
-directory either - so it cannot invalidate the build it was produced from.</p>
-<p>A symbol the map does not mention keeps address 0, and the run says so: the
-<code class="docutils literal notranslate"><span class="pre">address-missing</span></code> warning names the objects the map left out, once, and the a2l is written
-all the same. A conditional object the map does not mention is not one of them: see
-<a class="reference internal" href="#conditional-objects">Conditional objects</a> below. It is a warning rather than an error because a map produced from a linker
-output legitimately contains only the objects that ended up in the image, and it is a
-warning a post-link build can promote: under <code class="docutils literal notranslate"><span class="pre">--strict</span></code> (the <code class="docutils literal notranslate"><span class="pre">STRICT</span></code> option of <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code>) it is an
-error, nothing is written, and the map has to be completed or the check relaxed with
-<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">address-missing=ignore</span></code>. An address outside the range an a2l can hold, on the other
-hand, is refused before anything is written. With <code class="docutils literal notranslate"><span class="pre">bad.json</span></code> holding</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="w"> </span><span class="nt">"ValueE"</span><span class="p">:</span><span class="w"> </span><span class="mi">8589934591</span><span class="w"> </span><span class="p">}</span>
-</pre></div>
-</div>
-<p>the run stops at the map:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates --address-map bad.json
-ddd: bad.json: address of 'ValueE' is 8589934591, outside the range 0 .. 0xFFFFFFFF that an a2l address can hold
-$ echo $?
-2
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> is an unsigned 32 bit field. A negative value would render as <code class="docutils literal notranslate"><span class="pre">0x-0000010</span></code>
-and a wider one as a 33 bit literal, and either makes the whole file unreadable - so the
-range is checked when the map is read, where the offending symbol can still be named, rather
-than at formatting time where it could not. The exit code is 2, the one that means the tool
-was asked to do something it cannot do, as opposed to 1, which means the project has
-findings.</p>
-</section>
-<section id="conditional-objects">
-<h3>Conditional objects<a class="headerlink" href="#conditional-objects" title="Link to this heading"></a></h3>
-<p>a2l has no notion of preprocessor conditions. There is no way to say “this measurement exists
-only when <code class="docutils literal notranslate"><span class="pre">FEATURE_X</span></code> is defined”, and no way for a calibration tool to find out what was
-defined when the image was built. DDD states the condition in a comment above the record:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/* only present in the build when: defined(FEATURE_X) */
-/begin MEASUREMENT ValueG "Measurement that only exists when FEATURE_X is defined"
-  UWORD CM_LIN_V 0 0 0 5
-  ECU_ADDRESS 0x20000104
-  SYMBOL_LINK "ValueG" 0
-/end MEASUREMENT
-</pre></div>
-</div>
-<p>Whether the record is there at all depends on what DDD is told about the build. Without an
-image or a map it cannot tell, and writes every conditional object, as it writes every
-address, as 0. Given an image (<code class="docutils literal notranslate"><span class="pre">--image</span></code>) or a map with entries (<code class="docutils literal notranslate"><span class="pre">--address-map</span></code>) that
-places the object, the build held it and the record is written, at its address. Given an image
-that defines no variable of its name, with no symbol of it either, or a map that names neither
-the object nor any member of it, the build was made without the feature: the object is left
-out of the a2l, and the run says so at <code class="docutils literal notranslate"><span class="pre">info</span></code>, naming the object and the condition, as
-<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>firmware.elf: info[condition-left-out]: the image has no address for 'ValueG', which is only present in the build when 'defined(FEATURE_X)'; it is left out of the a2l
-    note: the image's debug information holds no variable named 'ValueG'
-</pre></div>
-</div>
-<p>An a2l that kept the record at address 0 would describe storage the image does not hold, and
-a calibration tool would read and write at 0. Nothing is lost by leaving it out, since the
-a2l is generated again, after the link, for each build; and the finding keeps the omission
-visible, so that a record missing from the file is never mistaken for one that was not
-declared. Only absence counts. An image that holds the variable and cannot place it - as a
-<code class="docutils literal notranslate"><span class="pre">static</span></code>, from a unit built without <code class="docutils literal notranslate"><span class="pre">-g</span></code>, at several addresses, with a member the C
-lacks, or discarded by the linker - has a defect to show, and a map that names a structure
-by its own name, as a symbol lister writes it, holds it: those stay <code class="docutils literal notranslate"><span class="pre">address-missing</span></code> for
-what they do not place. So does an object that states no condition, a hole in the map being a
-hole, so that <code class="docutils literal notranslate"><span class="pre">--strict</span></code> still stops a build for it.</p>
-<p>Leaving an object out cannot leave a record naming it behind. A curve or a map over an axis
-that was left out cannot be described without it and goes with it, which the build holds:
-the run names it, as a <code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code> warning, since the a2l lacks what the build holds and
-a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> build stops for it, whatever is done to <code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code>. An axis indexed by a measurement that
-was left out is written without an input quantity. A project should not rely on that: an object
-that refers to another one under a condition it does not share is reported by
-<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> as <code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code>, since a build without the condition holds the one and
-not the other.</p>
-</section>
-<section id="keeping-an-object-out-of-the-a2l">
-<h3>Keeping an object out of the a2l<a class="headerlink" href="#keeping-an-object-out-of-the-a2l" title="Link to this heading"></a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;a2l&quot;:</span> <span class="pre">{&quot;export&quot;:</span> <span class="pre">false}</span></code> on a definition keeps it out of the file, subject to the
-reference rule above. The demo uses it twice, on scratch data that a calibration tool has no
-business displaying:</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ValueD"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"measurement"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Component local measurement, kept out of the a2l"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uint16"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"identity"</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">],</span>
-<span class="w">    </span><span class="nt">"a2l"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"export"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="nt">"volatile"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</pre></div>
-</div>
-<p>Note that <code class="docutils literal notranslate"><span class="pre">scope</span></code> has nothing to do with it. A <code class="docutils literal notranslate"><span class="pre">local</span></code> object is still exported: locality
-is a statement about which c file may see the declaration, and a calibration engineer needs
-to reach the parameters of a component whether or not another component may read them. Of the
-demo’s calibration objects, <code class="docutils literal notranslate"><span class="pre">ParameterA</span></code>, <code class="docutils literal notranslate"><span class="pre">AxisB</span></code>, <code class="docutils literal notranslate"><span class="pre">CurveA</span></code>, <code class="docutils literal notranslate"><span class="pre">MapA</span></code>, <code class="docutils literal notranslate"><span class="pre">CurveB</span></code> and
-<code class="docutils literal notranslate"><span class="pre">BlockA</span></code> are all declared <code class="docutils literal notranslate"><span class="pre">local</span></code> and all appear in <code class="docutils literal notranslate"><span class="pre">DemoDevice.a2l</span></code>.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>A change to what the a2l says about an object is not invisible to
-<a class="reference internal" href="comparing_deliveries.html"><span class="doc">ddd compare</span></a>: the <code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code> check reports it as a
-warning when a candidate delivery is measured against an archived baseline, because a
-calibration file prepared against the previous a2l may no longer apply cleanly.</p>
-</div>
-</section>
-<section id="what-the-a2l-leaves-to-the-project">
-<span id="a2l-module-fragment"></span><h3>What the a2l leaves to the project<a class="headerlink" href="#what-the-a2l-leaves-to-the-project" title="Link to this heading"></a></h3>
-<p>DDD writes what the data dictionary holds, and nothing about the target that reads the file.
-The <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> blocks it writes on a measurement are described by an <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, the ASAM MCD-2
-MC metalanguage, which ASAP2 asks the file to carry; the module’s own <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> - the protocol
-layer, the transport and the <code class="docutils literal notranslate"><span class="pre">DAQ</span></code> list of the XCP stack - is the stack’s; and what lets a tool
-trust that this file belongs to this image, an <code class="docutils literal notranslate"><span class="pre">EPK</span></code> with its <code class="docutils literal notranslate"><span class="pre">ADDR_EPK</span></code>, and the
-<code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> of each memory the target has, are the target’s as well. None of it is
-modelled. A project that needs any of it names a text file with <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">A2L_MODULE_FRAGMENT</span></code> in cmake, and the a2l holds that file once, unchanged, as the first thing
-inside the <code class="docutils literal notranslate"><span class="pre">MODULE</span></code>:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ddd generate a2l project.ddd.json -o gen --a2l-module-fragment module.a2l
-</pre></div>
-</div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>  /begin MODULE DemoDevice "..."
-/begin A2ML
-  ...
-/end A2ML
-
-    /begin MOD_COMMON "global variables of DemoDevice"
-    ...
-</pre></div>
-</div>
-<p>The text is pasted as it is - not indented, not checked and not reordered - with a final
-newline added if the file has none. It comes before every <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> of the file, so a reader
-that parses an <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> by the metalanguage has met the metalanguage first. DDD does not read
-the fragment’s keywords, with one exception: a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> may appear once in a module, and
-<code class="docutils literal notranslate"><span class="pre">EPK</span></code>, <code class="docutils literal notranslate"><span class="pre">ADDR_EPK</span></code> and <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> live inside it. DDD writes a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> of its own
-wherever the project declares a <a class="reference internal" href="file_formats/constants.html"><span class="doc">named constant</span></a>, for its
-<code class="docutils literal notranslate"><span class="pre">SYSTEM_CONSTANT</span></code>s, so a fragment holding one beside a named constant is a usage error naming
-the fragment. In a project that declares no constant the fragment’s <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> is the module’s.
-A project with named constants therefore cannot carry an <code class="docutils literal notranslate"><span class="pre">EPK</span></code> through the fragment.</p>
-<p>A fragment that cannot be read, or is not UTF-8 text, is refused naming the file, as an address
-map is. In cmake the file is an input of whichever step writes the a2l, the run before the link
-or the one after it, so an edit to it writes the a2l again; it is the a2l’s alone, and is
-refused beside <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code> or <code class="docutils literal notranslate"><span class="pre">--without</span> <span class="pre">a2l</span></code>.</p>
-</section>
+<p>The second artefact is the a2l, the ASAM MCD-2 MC description that lets a measurement and
+calibration tool display and tune the data of a running target. It has a page of its own,
+<a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>, which says which record each object becomes, where the addresses come from and what
+the file leaves to the project.</p>
 </section>
 </section>
 
@@ -1572,7 +812,7 @@ refused beside <code class="docutils literal notranslate"><span class="pre">NO_A
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="plugins.html" class="btn btn-neutral float-left" title="Plugins" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="templates.html" class="btn btn-neutral float-right" title="Templates" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="a2l.html" class="btn btn-neutral float-right" title="The a2l file" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

@@ -10,7 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../../../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../../../_static/ddd-favicon.svg"/>
@@ -48,17 +48,20 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -400,7 +403,7 @@
 <div class="viewcode-block" id="A2lObjectOptions">
 <a class="viewcode-back" href="../../../data_contracts.html#ddd.models.A2lObjectOptions">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">A2lObjectOptions</span><span class="p">(</span><span class="n">_Frozen</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""What a declaration asks of the a2l backend. Only that backend interprets it.</span>
+<span class="w">    </span><span class="sd">"""What a declaration asks of the a2l, read by the checks as well as by the a2l backend.</span>
 
 <span class="sd">    Nothing here changes the generated c or the meaning of the object; a project that</span>
 <span class="sd">    generates no a2l can leave the whole block out.</span>
@@ -780,9 +783,9 @@
 <span class="sd">    default applies; left out there too, the a2l describes the object without saying which</span>
 <span class="sd">    daq event carries it, and the calibration tool decides.</span>
 
-<span class="sd">    At the top level rather than inside ``a2l``, although only that backend reads it today:</span>
-<span class="sd">    which task updates a value is an engineering claim about the data, the way ``section``</span>
-<span class="sd">    is, and not a presentation choice.</span>
+<span class="sd">    At the top level rather than inside ``a2l``, although of the two outputs only the a2l</span>
+<span class="sd">    states it: which task updates a value is an engineering claim about the data, the way</span>
+<span class="sd">    ``section`` is, and not a presentation choice.</span>
 
 <span class="sd">    Spelled the way a declaration spells it - printable ASCII, no space, at most eight</span>
 <span class="sd">    characters - so a name no rasters file could ever declare is refused where it is</span>
@@ -829,7 +832,7 @@
     <span class="n">a2l</span><span class="p">:</span> <span class="n">A2lObjectOptions</span> <span class="o">=</span> <span class="n">A2lObjectOptions</span><span class="p">()</span>
 <span class="w">    </span><span class="sd">"""What this object asks of the a2l file: whether to export it, how to display it.</span>
 
-<span class="sd">    Only the a2l backend reads it, so a project that generates no a2l can leave it out</span>
+<span class="sd">    No generated c depends on it, so a project that generates no a2l can leave it out</span>
 <span class="sd">    entirely.</span>
 <span class="sd">    """</span>
 
@@ -856,10 +859,12 @@
 
 <span class="sd">    There is no default because there is no answer DDD could derive - unlike ``limits``, which</span>
 <span class="sd">    follow from the datatype and the conversion. The two answers have different costs and only</span>
-<span class="sd">    the project knows which it is paying: ``true`` keeps a value tunable and, on a typical</span>
-<span class="sd">    toolchain, moves a calibration object out of read-only memory; ``false`` keeps it in flash</span>
-<span class="sd">    and lets the optimiser cache it. Saying nothing would pick one of them silently, and the</span>
-<span class="sd">    one it picked would be wrong roughly as often as not.</span>
+<span class="sd">    the project knows which it is paying: ``true`` keeps a value tunable while the software</span>
+<span class="sd">    runs, at the price of a load for every read, and ``false`` lets the compiler keep what it</span>
+<span class="sd">    has read, or fold the initialiser into the code. Saying nothing would pick one of them</span>
+<span class="sd">    silently, and the one it picked would be wrong roughly as often as not. Neither answer</span>
+<span class="sd">    places the object: where a calibration object lives is the project's to decide, by its</span>
+<span class="sd">    ``section`` and by the linker script.</span>
 <span class="sd">    """</span>
 
     <span class="n">kind</span><span class="p">:</span> <span class="n">ObjectKind</span>

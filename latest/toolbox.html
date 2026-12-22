@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -51,12 +51,14 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">The toolbox</a><ul>
@@ -74,6 +76,7 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -117,7 +120,8 @@ are commands under <code class="docutils literal notranslate"><span class="pre">
 <section id="from-an-elf-image">
 <h2>From an ELF image<a class="headerlink" href="#from-an-elf-image" title="Link to this heading"></a></h2>
 <p>A project that adopts DDD rarely starts from nothing: its variables already exist, in C,
-compiled into an image. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> reads a linked ELF image and its DWARF debug
+compiled into an image, and <a class="reference internal" href="adopting.html"><span class="doc">Adopting DDD in an existing project</span></a> gives the order in which they move onto DDD and
+what DDD cannot state of them. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> reads a linked ELF image and its DWARF debug
 information, and prints the DDD declaration of every C variable it is asked for - as far as
 the image states it, and checked by DDD itself before it is printed, the way
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code> checks a component. It needs an image built with debug information
@@ -173,6 +177,10 @@ $ echo $?
 datatype is the one the image states, never the one its C spelling suggests elsewhere.
 <code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">input</span></code> prints the same entries as a consumer states them, without the initial value
 and the section; <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">FILE</span></code> writes them into a file instead of standard output.</p>
+<p><code class="docutils literal notranslate"><span class="pre">--format</span></code> changes the form of the findings, text or json, and not the declarations, which are
+json either way. The findings go to standard error in both, so that standard output carries the
+declarations alone, as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>’s carries the dictionary. In json the findings are a
+single <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code> document on standard error, which given <code class="docutils literal notranslate"><span class="pre">-o</span></code> names the file written.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Cal_Gain</span></code> states no <code class="docutils literal notranslate"><span class="pre">conversion</span></code>, and that is deliberate. Whether a raw value is the
 physical one is a claim about the data, not something a variable’s type says, and DDD asks its
 author to state it (<a class="reference internal" href="faq.html"><span class="doc">FAQ</span></a>): pasted as it is, the entry is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error until it

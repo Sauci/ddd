@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -51,6 +51,7 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Consistency checks</a><ul>
@@ -78,11 +79,13 @@
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -237,6 +240,8 @@ ddd<span class="w"> </span>check<span class="w"> </span>project.ddd.json<span cl
 ddd<span class="w"> </span>check<span class="w"> </span>project.ddd.json<span class="w"> </span>--strict
 </pre></div>
 </div>
+<p>A project being migrated onto DDD relaxes some checks on the way: <a class="reference internal" href="adopting.html"><span class="doc">Adopting DDD in an existing project</span></a> says which,
+and what relaxing <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> does to its build.</p>
 <p>The four levels are:</p>
 <dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">error</span></code></dt><dd><p>The finding fails the run: the exit code becomes 1, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> writes nothing.</p>
@@ -282,7 +287,7 @@ which it loaded to analyse it. Where a plugin the run names was skipped (<code c
 which checks it registers is not known, and an override naming a plugin’s check is accepted
 unverified.</p>
 <section id="checking-a-component-on-its-own">
-<h3>Checking a component on its own<a class="headerlink" href="#checking-a-component-on-its-own" title="Link to this heading"></a></h3>
+<span id="checks-a-component-on-its-own"></span><h3>Checking a component on its own<a class="headerlink" href="#checking-a-component-on-its-own" title="Link to this heading"></a></h3>
 <p>Checking a single component before it is integrated is the one case where a relaxed policy is
 the normal thing to do, because the components producing its inputs and consuming its outputs -
 and the files declaring the types, units, sections, constants and rasters it names - are by
@@ -356,18 +361,25 @@ told about a tree rather than a file: the entry that goes too deep is not follow
 the finding is reported as, so relaxing it would hide the absence rather than allow it. The
 other two report that a project names a plugin that cannot be found, or that is not well
 formed - a project cannot be interpreted without the plugins it names, for the same reason.</p>
-<p>The same reasoning explains why the nine other checks reported while the files are read <em>are</em>
-relaxable. <code class="docutils literal notranslate"><span class="pre">file-extension</span></code>, <code class="docutils literal notranslate"><span class="pre">include-empty</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-component</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-type</span></code>,
-<code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-raster</span></code> and
-<code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code> all complain about a file tree DDD read perfectly well, it just does not
-like the shape of what it found: a description named <code class="docutils literal notranslate"><span class="pre">foo.json</span></code> instead of <code class="docutils literal notranslate"><span class="pre">foo.ddd.json</span></code>
-is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
-whose file’s path sorts first by code point stands, the earlier of two in one file, whichever
-is read first, and the other is read and dropped, the finding naming what went; and a block for
-a plugin the project does not load is kept as written. (<code class="docutils literal notranslate"><span class="pre">duplicate-declaration</span></code>,
-<code class="docutils literal notranslate"><span class="pre">duplicate-id</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-event</span></code> are named alike but belong to the interface checks
-below, which need the assembled project.)</p>
+<p>The same reasoning explains why every other check reported while the files are read <em>is</em>
+relaxable. DDD read the file tree perfectly well, it just has something to say about what it
+found there:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">file-extension</span></code>: a description named <code class="docutils literal notranslate"><span class="pre">foo.json</span></code> instead of <code class="docutils literal notranslate"><span class="pre">foo.ddd.json</span></code> is fully
+understood.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">include-empty</span></code>: an include pattern that is legitimately empty in one variant of a project is
+a normal thing to allow.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">duplicate-component</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-type</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code>,
+<code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-raster</span></code>: of two declarations of one name, the one whose
+file’s path sorts first by code point stands, the earlier of two in one file, whichever is read
+first, and the other is read and dropped, the finding naming what went.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code>: where one of those checks is set to <code class="docutils literal notranslate"><span class="pre">ignore</span></code>, this one names what went.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code>: a block for a plugin the project does not load is kept as written.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code>: the run was asked, with <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, to do without the plugin.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code>: a types, units, constants, sections or rasters file may declare nothing.</p></li>
+</ul>
+<p>(<code class="docutils literal notranslate"><span class="pre">duplicate-declaration</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-id</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-event</span></code> are named alike but belong to
+the interface checks below, which need the assembled project.)</p>
 <p>Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
 lost if a typo in a build script quietly disabled a rule:</p>
@@ -386,14 +398,17 @@ ddd: unknown severity 'fatal' for check 'unused-output', expected one of error, 
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>As long as anything reported while the files are read stands as an error - one of the eight
-above, or one of the nine relaxable ones beside them - the interface checks do not run at
-all: the project has not been assembled, so there is nothing to compare. On a project that
-is broken in both ways the findings therefore arrive in two waves - repair the file tree,
-and the interface findings appear on the next run. Relaxing whichever check fired is the
-other way through: <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">file-extension=warning</span></code> or <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">duplicate-unit=warning</span></code> lets the
-second wave arrive immediately, while a fixed check leaves repairing the tree as the only
-way. This is why <code class="docutils literal notranslate"><span class="pre">consumer-extension</span></code>, which speaks about a plugin’s block on a
-declaration, is never seen while <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code> is an error on the same block.</p>
+above, or one of the relaxable ones beside them - the interface checks do not run at all:
+the project has not been assembled, so there is nothing to compare. On a project that is
+broken in both ways the findings therefore arrive in two waves - repair the file tree, and
+the interface findings appear on the next run. This is why <code class="docutils literal notranslate"><span class="pre">consumer-extension</span></code>, which
+speaks about a plugin’s block on a declaration, is never seen while <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code> is
+an error on the same block.</p>
+<p>Relaxing whichever check fired is the other way through: <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">file-extension=warning</span></code> or
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">duplicate-unit=warning</span></code> lets the second wave arrive immediately, while a fixed check
+leaves repairing the tree as the only way. Under <code class="docutils literal notranslate"><span class="pre">--strict</span></code> a warning is an error as well,
+so there it takes <code class="docutils literal notranslate"><span class="pre">info</span></code> or <code class="docutils literal notranslate"><span class="pre">ignore</span></code>: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--no-plugins</span> <span class="pre">--strict</span></code> reports the
+plugins it skipped and no interface finding, until <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">plugin-skipped=info</span></code> lets them by.</p>
 </div>
 </section>
 </section>
@@ -506,14 +521,14 @@ like <code class="docutils literal notranslate"><span class="pre">unit16</span><
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code></p></td>
 <td><p>error</p></td>
-<td><p>a unit is declared more than once, in one file or across files. The vocabulary is a set of spellings, so a
-second entry is either a copy that will drift or a disagreement about the description,
-and neither is worth keeping quiet.</p></td>
+<td><p>a unit is declared more than once, in one file or across files. The vocabulary is a set of
+spellings, so a second entry is either a copy that will drift or a disagreement about the
+description, and neither is worth keeping quiet.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code></p></td>
 <td><p>error</p></td>
-<td><p>a memory section is declared more than once, in one file or across files: either a copy that will drift or
-a disagreement about its properties, and neither is worth keeping quiet.</p></td>
+<td><p>a memory section is declared more than once, in one file or across files: either a copy that
+will drift or a disagreement about its properties, and neither is worth keeping quiet.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code></p></td>
 <td><p>error</p></td>
@@ -731,37 +746,35 @@ as, and which memory it lives in, is decided by the component that produces it, 
 component that only reads it is claiming storage it does not own - which is a
 different thing from the disagreements above, and is reported where the claim is
 written rather than where it is overruled. Relaxable, so a project migrating existing
-descriptions can lower it while the <code class="docutils literal notranslate"><span class="pre">init</span></code> and <code class="docutils literal notranslate"><span class="pre">section</span></code> keys are removed.</p></td>
+descriptions can lower it while the <code class="docutils literal notranslate"><span class="pre">init</span></code> and <code class="docutils literal notranslate"><span class="pre">section</span></code> keys are removed. This one
+and the three below are relaxed one by one: lowering it leaves a reader’s raster, <code class="docutils literal notranslate"><span class="pre">id</span></code>
+and <code class="docutils literal notranslate"><span class="pre">extensions</span></code> refused.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">consumer-raster</span></code></p></td>
 <td><p>error</p></td>
 <td><p>an <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration states a measurement raster (see the
 <a class="reference internal" href="file_formats/rasters.html"><span class="doc">rasters file</span></a>). Which event updates a variable is
 decided by the component that produces it, exactly as <code class="docutils literal notranslate"><span class="pre">init</span></code> and <code class="docutils literal notranslate"><span class="pre">section</span></code> are,
-so a reader stating one is claiming an authority it does not have. Kept a separate
-identifier from <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, whose published description says storage,
-which a raster is not.</p></td>
+so a reader stating one is claiming an authority it does not have.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">consumer-identity</span></code></p></td>
 <td><p>error</p></td>
 <td><p>an <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration states an <code class="docutils literal notranslate"><span class="pre">id</span></code>. Which earlier delivery a variable continues
 is decided by the component that produces it, exactly as <code class="docutils literal notranslate"><span class="pre">init</span></code> and <code class="docutils literal notranslate"><span class="pre">section</span></code> are,
-so a reader stating one is claiming an identity it does not have. Kept a separate
-identifier from <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, whose published description says storage, which
-an identity is not.</p></td>
+so a reader stating one is claiming an identity it does not have.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">consumer-extension</span></code></p></td>
 <td><p>error</p></td>
 <td><p>an <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration states an <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block. What a plugin knows about a
 variable is decided by the component that produces it, exactly as <code class="docutils literal notranslate"><span class="pre">init</span></code>,
 <code class="docutils literal notranslate"><span class="pre">section</span></code> and <code class="docutils literal notranslate"><span class="pre">id</span></code> are, so a reader stating a block is claiming something it does
-not own. Kept a separate identifier from <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, whose published
-description says storage, which a block is not.</p></td>
+not own.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">multiple-producers</span></code></p></td>
 <td><p>error</p></td>
 <td><p>a variable is declared <code class="docutils literal notranslate"><span class="pre">output</span></code> by more than one component. Exactly one component owns
-the storage of a variable; two definitions would not even link.</p></td>
+the storage of a variable; two definitions would not link, or would be <a class="reference internal" href="concept.html#one-component-owns-each-variable"><span class="std std-ref">folded into
+one</span></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing-producer</span></code></p></td>
 <td><p>error</p></td>
@@ -778,9 +791,9 @@ it.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">local-conflict</span></code></p></td>
 <td><p>error</p></td>
 <td><p>a variable declared <code class="docutils literal notranslate"><span class="pre">local</span></code> by one component is also declared by another. <code class="docutils literal notranslate"><span class="pre">local</span></code> is
-a promise that the variable is nobody else’s business, and DDD keeps it out of the
-shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-curve, map or axis that another component produces and that names it as its <code class="docutils literal notranslate"><span class="pre">axis</span></code>,
+a promise that the variable is nobody else’s business, and DDD keeps it out of every other
+component’s header accordingly. A reference is a use of it as much as a declaration is, so
+a curve, map or axis that another component produces and that names it as its <code class="docutils literal notranslate"><span class="pre">axis</span></code>,
 <code class="docutils literal notranslate"><span class="pre">x_axis</span></code>, <code class="docutils literal notranslate"><span class="pre">y_axis</span></code> or <code class="docutils literal notranslate"><span class="pre">input</span></code> is the same conflict, reported at the reference, and
 the object is not dropped. A curve another component only reads, which names the axis of
 the component that produces it, is no conflict, or it could have no reader.</p></td>
@@ -960,18 +973,19 @@ since its record is a measurement or a characteristic as the variable holding it
 The limits are those of table 5 of ASAP2 1.6.1: a string, which is a description of an
 object, a member, a component or the project (written on <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>, <code class="docutils literal notranslate"><span class="pre">HEADER</span></code> and
 <code class="docutils literal notranslate"><span class="pre">MODULE</span></code>), a unit (237 characters at most under an identity conversion, whose
-method describes itself as <code class="docutils literal notranslate"><span class="pre">physical</span> <span class="pre">value</span> <span class="pre">in</span></code> and the unit), or the <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code> of a record before the image names the
-variable, is at most 255 characters (<code class="docutils literal notranslate"><span class="pre">MAX_STRING</span></code>); a record’s name is at most 1024
-(<code class="docutils literal notranslate"><span class="pre">MAX_IDENT</span></code>); and a part of that name is at most 128 (<code class="docutils literal notranslate"><span class="pre">MAX_PARTIAL_IDENT</span></code>), an
-array index counted within it, so an array of structures named with the full 128
-characters passes it. The file is written whole. A string or the name of a member is the finding of the
-file that states it, once. It fires for what the descriptions send to the a2l: it skips what
-the a2l keeps out and holds what the closure over references brings in, so an object kept
-out of the a2l on its own, or a member, is skipped unless an exported object names it, an
-axis under an exported curve or a measurement an exported axis names as its <code class="docutils literal notranslate"><span class="pre">input</span></code>. It
-reads neither the image nor the map, so an object a run drops because its
-build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) is reported all the same, and stops a
-<code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run.</p></td>
+method describes itself as <code class="docutils literal notranslate"><span class="pre">physical</span> <span class="pre">value</span> <span class="pre">in</span></code> and the unit), or the <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code> of a
+record before the image names the variable, is at most 255 characters (<code class="docutils literal notranslate"><span class="pre">MAX_STRING</span></code>); a
+record’s name is at most 1024 (<code class="docutils literal notranslate"><span class="pre">MAX_IDENT</span></code>); and a part of that name is at most 128
+(<code class="docutils literal notranslate"><span class="pre">MAX_PARTIAL_IDENT</span></code>), an array index counted within it, so an array of structures named
+with the full 128 characters passes it. The file is written whole. A string or the name of a
+member is the finding of the file that states it, once. It fires for what the descriptions
+send to the a2l: it skips what the a2l keeps out and holds what the closure over references
+brings in, so an object kept out of the a2l on its own is skipped unless an exported object
+names it, an axis under an exported curve or a measurement an exported axis names as its
+<code class="docutils literal notranslate"><span class="pre">input</span></code>, while a member that states <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> is always skipped, since nothing
+names a member from outside. It reads neither the image nor the map, so an object a run drops
+because its build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) is reported all the same, and
+stops a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">input-mismatch</span></code></p></td>
 <td><p>warning</p></td>
@@ -987,9 +1001,9 @@ means the two to differ relaxes it with <code class="docutils literal notranslat
 <td><p>warning</p></td>
 <td><p>a curve or a map stores its point counts one way and one of its axes the other. The a2l
 describes each as resolved; the interpolation routine is unlikely to read both. Only a
-table and an axis that each have a producer in the run are compared, so a component
-checked alone is not told that a producer it was not shown disagrees with it: what it
-reads from another component resolves to the default because nothing in the run
+curve or a map and an axis that each have a producer in the run are compared, so a
+component checked alone is not told that a producer it was not shown disagrees with it:
+what it reads from another component resolves to the default because nothing in the run
 states another.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code></p></td>
@@ -1033,7 +1047,8 @@ consumer does through a component header, is held to the qualifiers of the kind 
 and the finding names the unit: a header that leaves out <code class="docutils literal notranslate"><span class="pre">volatile</span></code> lets that unit’s
 compiler read the variable once, and one that adds <code class="docutils literal notranslate"><span class="pre">const</span></code> leaves two declarations
 of an object c leaves undefined; every difference is judged as the definition’s is.
-Only declarations the image’s debug information states are seen, which gcc writes for a variable a unit reads and clang does not.</p></td>
+Only declarations the image’s debug information states are seen, which gcc writes for a
+variable a unit reads and clang does not.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1160,31 +1175,36 @@ counts changed, or the value of a constant, or the layout a released structure f
 bitfield’s width, the type a structured variable names, or the members of that structure
 in order, each with what it holds and its dimensions, nested and external ones included,
 an external one by its header too, save a member added at the end of it when the variable
-is no array, or volatile turned on for an object a component reads or an output of a component read alone. Turned on, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> is the interface of an object a reader was
-compiled against: a reader built without the qualifier reaches it through an lvalue that
-is not volatile, which C leaves undefined, and the finding is not repeated as
-<code class="docutils literal notranslate"><span class="pre">changed-storage</span></code>. Scaling compares an enum by its name and
-its ordered enumerators, whose descriptions are documentation and are not compared.</p></td>
+is no array, or volatile turned on for an object a component reads or an output of a
+component read alone. Turned on, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> is the interface of an object a reader was
+compiled against: a reader built without the qualifier reaches it through an lvalue that is
+not volatile, which C leaves undefined, and the finding is not repeated as
+<code class="docutils literal notranslate"><span class="pre">changed-storage</span></code>. Scaling compares an enum by its name and its ordered enumerators, whose
+descriptions are documentation and are not compared.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code></p></td>
 <td><p>error</p></td>
-<td><p>an object of the baseline that a component read, or an output of a component read alone, is offered under a different name. A reader may be a binary compiled against
-the baseline’s headers, and it looks for a spelling that is gone. A structured variable’s rename is said under each leaf’s path,
-and each leaf answers for its variable’s readers. <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">renamed-object</span></code> relaxes the
-warning an unread object’s rename is, and does not reach this error.</p></td>
+<td><p>an object of the baseline that a component read, or an output of a component read alone, is
+offered under a different name. A reader may be a binary compiled against the baseline’s
+headers, and it looks for a spelling that is gone. A structured variable’s rename is said
+under each leaf’s path, and each leaf answers for its variable’s readers.
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">renamed-object</span></code> relaxes the warning an unread object’s rename is, and does not reach
+this error.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">narrowed-condition</span></code></p></td>
 <td><p>error</p></td>
-<td><p>the preprocessor condition of an object a component reads, or of any output of a component read alone, was added or replaced, so a reader compiled against the baseline does not
-link in a build where the new condition is false. DDD cannot weigh one condition against another and takes a replacement as the
-builds the object is present in changing. A <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition</span></code> relaxation does not
-reach it.</p></td>
+<td><p>the preprocessor condition of an object a component reads, or of any output of a component
+read alone, was added or replaced, so a reader compiled against the baseline does not link in
+a build where the new condition is false. DDD cannot weigh one condition against another and
+takes a replacement as the builds the object is present in changing. A
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition</span></code> relaxation does not reach it.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reused-name</span></code></p></td>
 <td><p>error</p></td>
 <td><p>a name of the baseline now belongs to a different object: the object that carried it
 was renamed or removed, and a new one took the spelling. Nothing about the delivery
-looks broken, and a dataset or a recording keyed by the name binds to the wrong storage.</p></td>
+looks broken, and a dataset or a recording keyed by the name binds to the wrong storage. A
+project that reuses names deliberately can relax it with <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">reused-name=warning</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-constant</span></code></p></td>
 <td><p>error</p></td>
@@ -1195,8 +1215,8 @@ reader compiled against the baseline’s headers names.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">renamed-object</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object of the baseline is offered under a different name and no component read it;
-its <code class="docutils literal notranslate"><span class="pre">id</span></code> is what says so. The interface comparison still runs across the pair, and <code class="docutils literal notranslate"><span class="pre">--renames</span></code> writes the
-old and the new spelling out, for migrating datasets and recordings.</p></td>
+its <code class="docutils literal notranslate"><span class="pre">id</span></code> is what says so. The interface comparison still runs across the pair, and
+<code class="docutils literal notranslate"><span class="pre">--renames</span></code> writes the old and the new spelling out, for migrating datasets and recordings.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-unused-object</span></code></p></td>
 <td><p>warning</p></td>
@@ -1236,9 +1256,9 @@ instead.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">widened-limits</span></code></p></td>
 <td><p>warning</p></td>
-<td><p>the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may meet a value it
-was not written for. The ends are weighed
-as <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code> weighs them.</p></td>
+<td><p>the physical limits of a measurement a component reads, or of an output measurement of a
+component read alone, got wider, so a reader sized for the range of the baseline may meet a
+value it was not written for. The ends are weighed as <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code> weighs them.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed-owner</span></code></p></td>
 <td><p>warning</p></td>
@@ -1278,7 +1298,9 @@ can be disturbed by.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">narrowed-read-limits</span></code></p></td>
 <td><p>info</p></td>
-<td><p>the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for.</p></td>
+<td><p>the physical limits of a measurement a component reads, or of an output measurement of a
+component read alone, got tighter: a reader still gets values inside the range it was written
+for.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-input</span></code></p></td>
 <td><p>info</p></td>
@@ -1323,24 +1345,19 @@ consumer that ask for different display formats,</p>
 </div>
 <p>A consumer that merely leaves the <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block or one of its keys out is not asking for
 anything and is not reported; only two stated values can disagree.</p>
-<p>Two other properties used to be settled this way, and left in opposite directions.</p>
-<p><code class="docutils literal notranslate"><span class="pre">init</span></code> is not a losing opinion but a claim over storage the component does not own: reading
-a variable gives it no say in what the variable starts as. A consumer stating one is refused
-outright, as <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, where the claim is written rather than where it is
-overruled.</p>
-<p><code class="docutils literal notranslate"><span class="pre">volatile</span></code> went the other way and became interface. It reaches every consumer’s own header
-as a type qualifier - <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">volatile</span> <span class="pre">uint16_t</span> <span class="pre">ValueA</span></code> - and that is what tells that
-component’s code not to cache the value and not to expect two reads to agree. Every
-declaration of the variable therefore has to say the same thing, and a disagreement is a
-<code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> error. There is no leaving it out, either: unlike <code class="docutils literal notranslate"><span class="pre">limits</span></code>, which
-DDD derives when a declaration omits them, there is nothing here to derive, so the key is
-required on every definition of every kind and a definition without it does not load at all.
-That is reported as <code class="docutils literal notranslate"><span class="pre">schema</span></code>, one of the eight checks whose severity cannot be relaxed,
-which is why a project adopting this version of DDD adds the key everywhere in one go rather
-than phasing it in.</p>
+<p>A consumer stating <code class="docutils literal notranslate"><span class="pre">init</span></code> is refused as <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, where the claim is written.
+Reading a variable gives a component no say in what the variable starts as, so its <code class="docutils literal notranslate"><span class="pre">init</span></code> is
+not a losing opinion but a claim over storage it does not own.</p>
+<p>Two declarations that state <code class="docutils literal notranslate"><span class="pre">volatile</span></code> differently are a <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> error. The
+qualifier reaches every consumer’s own header - <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">volatile</span> <span class="pre">uint16_t</span> <span class="pre">ValueA</span></code> - and that
+is what tells that component’s code not to cache the value and not to expect two reads to
+agree. The key is required on every definition of every kind: unlike <code class="docutils literal notranslate"><span class="pre">limits</span></code>, which DDD
+derives when a declaration omits them, there is nothing here to derive. A definition without it
+does not load, and is reported as <code class="docutils literal notranslate"><span class="pre">schema</span></code>, one of the eight checks whose severity no <code class="docutils literal notranslate"><span class="pre">-W</span></code>
+can change.</p>
 <p><code class="docutils literal notranslate"><span class="pre">export</span></code> is not compared at all. Which signals a calibration engineer needs to see is not the
 producer’s to decide alone, so any component may ask for an object to reach the a2l and asking
-wins over declining - see <a class="reference internal" href="file_formats/component.html"><span class="doc">the component file format</span></a>.</p>
+wins over declining - see <a class="reference internal" href="file_formats/variable_definition.html#who-asks-for-an-export"><span class="std std-ref">Who asks for an export</span></a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>When <em>no</em> component produces a variable - which is reported on its own as
@@ -1407,19 +1424,20 @@ mistake would surface at link time as an undefined reference, several minutes an
 build later. Either a component declares it as <code class="docutils literal notranslate"><span class="pre">output</span></code>, or the read is stale and the
 declaration goes.</p>
 <p><strong>local-conflict.</strong> <code class="docutils literal notranslate"><span class="pre">Scratch</span></code> is <code class="docutils literal notranslate"><span class="pre">local</span></code> to <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code>, which is a promise that no
-other component depends on it: DDD keeps it out of the shared headers and out of the interface
-of the project, so <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code> may rename or delete it freely. <code class="docutils literal notranslate"><span class="pre">ComponentC</span></code> reading it
-breaks that promise. Referring to it breaks the promise just as surely: a curve of
+other component depends on it: DDD keeps it out of every other component’s header and out of the
+interface of the project, so <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code> may rename or delete it freely. <code class="docutils literal notranslate"><span class="pre">ComponentC</span></code> reading
+it breaks that promise. Referring to it breaks the promise just as surely: a curve of
 <code class="docutils literal notranslate"><span class="pre">ComponentC</span></code> interpolated over an axis <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code> declared <code class="docutils literal notranslate"><span class="pre">local</span></code> would reach the a2l
 bound to that private axis, so a reference to another component’s <code class="docutils literal notranslate"><span class="pre">local</span></code> variable - as an
 <code class="docutils literal notranslate"><span class="pre">axis</span></code>, an <code class="docutils literal notranslate"><span class="pre">x_axis</span></code>, a <code class="docutils literal notranslate"><span class="pre">y_axis</span></code> or the <code class="docutils literal notranslate"><span class="pre">input</span></code> of an axis - is the same finding,
 reported where the reference is written rather than at a declaration. Either the variable is
 genuinely shared, in which case <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code> declares it as <code class="docutils literal notranslate"><span class="pre">output</span></code>, or it is not, in which
 case <code class="docutils literal notranslate"><span class="pre">ComponentC</span></code> has to do without.</p>
-<p><strong>unused-output.</strong> <code class="docutils literal notranslate"><span class="pre">UnusedSignal</span></code> is written and read by nobody. Only a warning, because a
-value may legitimately exist for measurement alone, and because the consumer may be a component
-that is not integrated yet. If it is measurement only, declaring it <code class="docutils literal notranslate"><span class="pre">local</span></code> says so and
-removes the warning; if a consumer was forgotten, this is the reminder.</p>
+<p><strong>unused-output.</strong> <code class="docutils literal notranslate"><span class="pre">ComponentA</span></code> writes <code class="docutils literal notranslate"><span class="pre">UnusedSignal</span></code> and no component declares it as
+<code class="docutils literal notranslate"><span class="pre">input</span></code>. Only a warning, because a value may legitimately exist for measurement alone, and
+because the consumer may be a component that is not integrated yet. If it is measurement only,
+declaring it <code class="docutils literal notranslate"><span class="pre">local</span></code> says so and removes the warning; if a consumer was forgotten, this is the
+reminder.</p>
 <p>With all five addressed - <code class="docutils literal notranslate"><span class="pre">ComponentB</span></code> reading <code class="docutils literal notranslate"><span class="pre">SharedValue</span></code> instead of writing it,
 <code class="docutils literal notranslate"><span class="pre">ComponentC</span></code> adopting the producer’s datatype and conversion, dropping its read of <code class="docutils literal notranslate"><span class="pre">Scratch</span></code>
 and reading <code class="docutils literal notranslate"><span class="pre">UnusedSignal</span></code> instead of the <code class="docutils literal notranslate"><span class="pre">MissingValue</span></code> nobody produces - the same command
@@ -1514,11 +1532,15 @@ document begins:</p>
 <p>Every finding carries the information the text form carries, in fields that are stable:
 <code class="docutils literal notranslate"><span class="pre">check</span></code> is the identifier, <code class="docutils literal notranslate"><span class="pre">severity</span></code> is the severity the finding was <em>reported with</em> once
 the policy had been applied, and <code class="docutils literal notranslate"><span class="pre">location</span></code> is an absolute, forward-slashed path together
-with the json pointer and, where the finding has one, a line and a column. The notes of a
-finding have the same shape as the finding itself. The <code class="docutils literal notranslate"><span class="pre">summary</span></code> object closes the document
-with the counts a dashboard usually wants; a check set to <code class="docutils literal notranslate"><span class="pre">ignore</span></code> contributes to none of
-them. The exit code is unaffected by <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code>, so a job can consume the document and
-still let the code decide the verdict.</p>
+with the json pointer and, where the finding has one, a line and a column. Each of a finding’s
+<code class="docutils literal notranslate"><span class="pre">notes</span></code> holds a <code class="docutils literal notranslate"><span class="pre">message</span></code> and a <code class="docutils literal notranslate"><span class="pre">location</span></code>, and no identifier or severity of its own. No
+field is left out for want of a value: a <code class="docutils literal notranslate"><span class="pre">pointer</span></code>, a <code class="docutils literal notranslate"><span class="pre">line</span></code> or a <code class="docutils literal notranslate"><span class="pre">column</span></code> that is not
+known is <code class="docutils literal notranslate"><span class="pre">null</span></code>, and so is the whole <code class="docutils literal notranslate"><span class="pre">location</span></code> where there is no place to give, as for a
+note that only explains, or for a finding about the project as a whole, which the text form
+prints at <code class="docutils literal notranslate"><span class="pre">&lt;project&gt;</span></code>. The <code class="docutils literal notranslate"><span class="pre">summary</span></code> object closes the document with the counts a dashboard
+usually wants; a check set to <code class="docutils literal notranslate"><span class="pre">ignore</span></code> contributes to none of them. The exit code is unaffected
+by <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code>, so a job can consume the document and still let the code decide the
+verdict.</p>
 <p>Finally, the registry itself is machine readable, which is how a build script can confirm that
 the identifiers it pins still exist after a DDD upgrade, instead of discovering it through a
 usage error:</p>

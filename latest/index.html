@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -50,17 +50,20 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -102,6 +105,24 @@
 component declares the variables it produces and consumes in a small json file; DDD checks
 that all components agree, generates the c code that allocates the data, and generates the
 ASAP2 (a2l) description that measurement and calibration tools read.</p>
+<p class="rubric">Where to start</p>
+<p>Each line is one kind of reader, with the pages that serve them in the order to read them.</p>
+<ul class="simple">
+<li><p><strong>Describing a component:</strong> <a class="reference internal" href="getting_started.html"><span class="doc">Getting started</span></a>, <a class="reference internal" href="concept.html"><span class="doc">Concept</span></a>, <a class="reference internal" href="file_formats/index.html"><span class="doc">File formats</span></a>,
+then <a class="reference internal" href="consistency_checks.html"><span class="doc">Consistency checks</span></a> for what DDD reports about the result.</p></li>
+<li><p><strong>Wiring DDD into a build:</strong> <a class="reference internal" href="getting_started.html"><span class="doc">Getting started</span></a>, <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a>,
+<a class="reference internal" href="generated_artefacts.html"><span class="doc">Generated artefacts</span></a>, <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>, then <a class="reference internal" href="command_line_interface.html"><span class="doc">Command line interface</span></a>.</p></li>
+<li><p><strong>Adopting DDD on existing code:</strong> <a class="reference internal" href="adopting.html"><span class="doc">Adopting DDD in an existing project</span></a>, then <a class="reference internal" href="toolbox.html"><span class="doc">The toolbox</span></a> and
+<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>.</p></li>
+<li><p><strong>Reading the a2l from the calibration side:</strong> <a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>, then <a class="reference internal" href="file_formats/index.html"><span class="doc">File formats</span></a> for
+what a description says about each object, and <a class="reference internal" href="acronyms.html"><span class="doc">Acronyms</span></a> for its keywords.</p></li>
+<li><p><strong>Comparing deliveries:</strong> <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a>, then <a class="reference internal" href="command_line_interface.html"><span class="doc">Command line interface</span></a>.</p></li>
+<li><p><strong>Editing in an editor:</strong> <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>.</p></li>
+<li><p><strong>Editing in the browser:</strong> <a class="reference internal" href="gui.html"><span class="doc">The browser interface</span></a>, then <a class="reference internal" href="gui_security.html"><span class="doc">GUI security</span></a>.</p></li>
+<li><p><strong>Extending DDD with a plugin or a template:</strong> <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>, <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a>, then
+<a class="reference internal" href="data_dictionary.html"><span class="doc">Data dictionary</span></a>.</p></li>
+<li><p><strong>Changing DDD itself:</strong> <a class="reference internal" href="developer_documentation.html"><span class="doc">Developer documentation</span></a>, then <a class="reference internal" href="data_contracts.html"><span class="doc">Data contracts</span></a>.</p></li>
+</ul>
 <div class="toctree-wrapper compound">
 <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul>
@@ -110,6 +131,17 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <li class="toctree-l2"><a class="reference internal" href="getting_started.html#your-first-project">Your first project</a></li>
 <li class="toctree-l2"><a class="reference internal" href="getting_started.html#when-the-components-disagree">When the components disagree</a></li>
 <li class="toctree-l2"><a class="reference internal" href="getting_started.html#where-to-go-next">Where to go next</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#what-ddd-takes-over">What DDD takes over</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#an-order-of-work">An order of work</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#the-old-definitions-and-declarations">The old definitions and declarations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#one-component-at-a-time">One component at a time</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#a-reader-whose-writer-stays-old-code">A reader whose writer stays old code</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#the-a2l-kept-by-hand">The a2l kept by hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#the-first-baseline">The first baseline</a></li>
+<li class="toctree-l2"><a class="reference internal" href="adopting.html#what-ddd-cannot-state">What DDD cannot state</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a><ul>
@@ -123,6 +155,7 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="file_formats/index.html#what-kind-of-file-this-is">What kind of file this is</a></li>
 <li class="toctree-l2"><a class="reference internal" href="file_formats/index.html#unknown-keys-are-rejected">Unknown keys are rejected</a></li>
+<li class="toctree-l2"><a class="reference internal" href="file_formats/index.html#the-json-is-read-strictly">The json is read strictly</a></li>
 <li class="toctree-l2"><a class="reference internal" href="file_formats/index.html#the-schema-is-published">The schema is published</a></li>
 </ul>
 </li>
@@ -159,22 +192,38 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="generated_artefacts.html#c-code">c code</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated_artefacts.html#regeneration-is-stable">Regeneration is stable</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generated_artefacts.html#what-a-run-owns">What a run owns</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generated_artefacts.html#a2l">a2l</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#what-is-emitted-for-what">What is emitted for what</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#conversions-and-why-coeffs-looks-inverted">Conversions, and why <code class="docutils literal notranslate"><span class="pre">COEFFS</span></code> looks inverted</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#enumerations">Enumerations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#strings">Strings</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#arrays-matrix-dim-and-the-reversed-index-order">Arrays, <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>, and the reversed index order</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#a-curve-a-map-and-their-shared-axes">A curve, a map and their shared axes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#one-group-per-component">One group per component</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#addresses">Addresses</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#conditional-objects">Conditional objects</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#keeping-an-object-out-of-the-a2l">Keeping an object out of the a2l</a></li>
+<li class="toctree-l2"><a class="reference internal" href="a2l.html#what-the-a2l-leaves-to-the-project">What the a2l leaves to the project</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#why-the-templates-belong-to-the-project">Why the templates belong to the project</a></li>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#the-a2l-file-is-not-templated">The a2l file is not templated</a></li>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#why-jinja2">Why jinja2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#getting-started">Getting started</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#a-template-directory-is-code">A template directory is code</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#how-the-template-directory-is-read">How the template directory is read</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#what-a-template-receives">What a template receives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#helpers-and-what-a-subdirectory-is-for">Helpers, and what a subdirectory is for</a></li>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#a-mistake-in-a-template-stops-the-run">A mistake in a template stops the run</a></li>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#how-the-files-reach-the-disk">How the files reach the disk</a></li>
-<li class="toctree-l2"><a class="reference internal" href="templates.html#getting-started">Getting started</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#the-example-templates">The example templates</a></li>
 <li class="toctree-l2"><a class="reference internal" href="templates.html#a-link-may-drop-a-definition">A link may drop a definition</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#a-mistake-in-a-template-stops-the-run">A mistake in a template stops the run</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#how-the-files-reach-the-disk">How the files reach the disk</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#why-the-templates-belong-to-the-project">Why the templates belong to the project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#the-a2l-file-is-not-templated">The a2l file is not templated</a></li>
+<li class="toctree-l2"><a class="reference internal" href="templates.html#why-jinja2">Why jinja2</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a><ul>
@@ -193,6 +242,7 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="build_integration.html#cmake">cmake</a></li>
+<li class="toctree-l2"><a class="reference internal" href="build_integration.html#without-cmake">Without CMake</a></li>
 <li class="toctree-l2"><a class="reference internal" href="build_integration.html#docker">docker</a></li>
 <li class="toctree-l2"><a class="reference internal" href="build_integration.html#pre-commit">pre-commit</a></li>
 </ul>
@@ -201,16 +251,33 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <li class="toctree-l2"><a class="reference internal" href="editor_integration.html#what-the-server-offers">What the server offers</a></li>
 <li class="toctree-l2"><a class="reference internal" href="editor_integration.html#which-project-a-file-belongs-to">Which project a file belongs to</a></li>
 <li class="toctree-l2"><a class="reference internal" href="editor_integration.html#what-the-server-runs">What the server runs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="editor_integration.html#binding-a-file-to-its-schema">Binding a file to its schema</a></li>
 <li class="toctree-l2"><a class="reference internal" href="editor_integration.html#vs-code">VS Code</a></li>
+<li class="toctree-l2"><a class="reference internal" href="editor_integration.html#editors-that-start-the-server-themselves">Editors that start the server themselves</a></li>
+<li class="toctree-l2"><a class="reference internal" href="editor_integration.html#when-a-description-shows-no-finding">When a description shows no finding</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#what-it-is-for">What it is for</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#starting-it">Starting it</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#finding-your-way">Finding your way</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#a-tour-by-task">A tour by task</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#the-tabs">The tabs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#what-it-writes-and-when">What it writes, and when</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#working-beside-an-editor-and-a-build">Working beside an editor and a build</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#what-it-cannot-do">What it cannot do</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui.html#what-each-screen-does-in-detail">What each screen does, in detail</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="gui_security.html#what-the-reader-does">What the reader does</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#what-it-defends-against">What it defends against</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#what-it-trusts">What it trusts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#the-browsers-it-protects">The browsers it protects</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#running-it-in-a-container">Running it in a container</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#what-it-does-not-defend-against">What it does not defend against</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#reporting-a-vulnerability">Reporting a vulnerability</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui_security.html#sizes-and-refusals">Sizes and refusals</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gui_security.html#every-route">Every route</a></li>
 </ul>
 </li>
@@ -238,6 +305,8 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="developer_documentation.html">Developer documentation</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#setting-up">Setting up</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#what-a-change-has-to-touch">What a change has to touch</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#layers">Layers</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#the-split-is-enforced-by-a-test">The split is enforced by a test</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#what-a-backend-is">What a backend is</a></li>
@@ -247,12 +316,13 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#the-elf-fixtures">The ELF fixtures</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#the-address-fixtures">The address fixtures</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#running-the-checks">Running the checks</a></li>
-<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#continuous-integration">Continuous integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#building-this-documentation">Building this documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#the-browser-interface">The browser interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#building-the-editor-extension">Building the editor extension</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#continuous-integration">Continuous integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#publishing-this-documentation">Publishing this documentation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#publishing-a-release">Publishing a release</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#delivering-the-editor-extension">Delivering the editor extension</a></li>
-<li class="toctree-l2"><a class="reference internal" href="developer_documentation.html#the-browser-interface">The browser interface</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="faq.html">FAQ</a><ul>
@@ -277,6 +347,7 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <li class="toctree-l2"><a class="reference internal" href="faq.html#how-large-may-an-array-be">How large may an array be?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="faq.html#how-do-i-generate-for-two-images-built-from-the-same-components">How do I generate for two images built from the same components?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="faq.html#why-does-regenerating-not-retrigger-my-build">Why does regenerating not retrigger my build?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="faq.html#what-do-i-do-after-upgrading-ddd">What do I do after upgrading DDD?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="acronyms.html">Acronyms</a><ul>
@@ -291,7 +362,6 @@ ASAP2 (a2l) description that measurement and calibration tools read.</p>
 <h1>Indices and tables<a class="headerlink" href="#indices-and-tables" title="Link to this heading"></a></h1>
 <ul class="simple">
 <li><p><a class="reference internal" href="genindex.html"><span class="std std-ref">Index</span></a></p></li>
-<li><p><a class="reference internal" href="py-modindex.html"><span class="std std-ref">Module Index</span></a></p></li>
 <li><p><a class="reference internal" href="search.html"><span class="std std-ref">Search Page</span></a></p></li>
 </ul>
 </section>

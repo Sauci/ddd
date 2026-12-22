@@ -132,8 +132,8 @@ rather than ignored.
        text; see :doc:`conversions`.
    * - ``a2l``
      - export
-     - Per object settings for the a2l backend, and nothing else reads them. A string takes
-       no ``format``.
+     - Per object settings for the a2l, read by the checks as well as by the a2l backend. No
+       generated c depends on them. A string takes no ``format``.
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
@@ -367,8 +367,9 @@ the software will silently wrap. Limits are also checked for being the right way
 The a2l block
 ~~~~~~~~~~~~~
 
-The ``a2l`` object holds what one object asks of the a2l backend. Nothing else in DDD reads
-it, and a project generating no a2l can ignore it entirely.
+The ``a2l`` object holds what one object asks of the a2l. The checks read it before the a2l
+backend does, and no generated c depends on it, so a project generating no a2l can leave it out
+entirely.
 
 .. list-table::
    :header-rows: 1
@@ -439,9 +440,9 @@ object nobody says anything about is exported. Two consumers can never conflict 
 there is no finding for a disagreement, and the verdict does not depend on which components an
 image happens to link.
 
-This is also what makes the key safe to leave out. A dictionary written before the key existed,
-or handed over by a third party with no ``a2l`` block at all, exports its objects the way it
-always did rather than quietly emptying the a2l file.
+This is also what makes the key safe to leave out: a description with no ``a2l`` block at all,
+such as a third party may hand over, exports its objects rather than quietly emptying the a2l
+file.
 
 .. warning::
    ``export: false`` on an **axis** that a curve or a map refers to is overruled. The
@@ -476,10 +477,10 @@ the cases ``volatile`` is for; what the division is about is which kind the *sof
 
 Whether the software has to notice a write from outside is the other question, and the one
 ``volatile`` answers; where the object lies is not, since ``volatile`` does not move a value
-to RAM on any toolchain measured. ``const`` says who writes the object from inside the software, ``volatile`` says
-whether anything writes it from outside, and the two are independent: a parameter that a tool
-is meant to tune while the ecu runs is ``const volatile``, and a parameter that is only ever
-changed between builds is plain ``const`` and stays in flash.
+to RAM on any toolchain measured. ``const`` says who writes the object from inside the
+software, ``volatile`` says whether anything writes it from outside, and the two are
+independent: a parameter that a tool is meant to tune while the ecu runs is
+``const volatile``, and one that is only ever changed between builds is plain ``const``.
 
 .. list-table::
    :header-rows: 1
@@ -494,7 +495,7 @@ changed between builds is plain ``const`` and stays in flash.
      - writable variable
      - ``MEASUREMENT``
    * - ``parameter``
-     - -
+     - none
      - ``const`` scalar, ``const volatile`` where stated
      - ``CHARACTERISTIC ... VALUE``
    * - ``value_block``
@@ -595,9 +596,9 @@ somebody outside the program can change it. Say ``false`` and the compiler is fr
 the initialiser into the code that reads the value wherever it can see it - at ``-O0`` as
 well, since that is the front end substituting a value it knows rather than the optimiser at
 work - so a tool writing a new value through the object's address changes memory the software
-has stopped reading. Say
-``true`` and every read is a load from the address, at the price of the object leaving read
-only memory.
+has stopped reading. Say ``true`` and every read is a load from the address. Neither answer says
+where the object lives: that is the project's to decide, by its ``section`` and by the linker
+script.
 
 .. code-block:: json
 

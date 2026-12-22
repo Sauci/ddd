@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -25,7 +25,7 @@
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="Command line interface" href="command_line_interface.html" />
-    <link rel="prev" title="Generated artefacts" href="generated_artefacts.html" /> 
+    <link rel="prev" title="The a2l file" href="a2l.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -51,16 +51,16 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Templates</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#why-the-templates-belong-to-the-project">Why the templates belong to the project</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#the-a2l-file-is-not-templated">The a2l file is not templated</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#why-jinja2">Why jinja2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting started</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#a-template-directory-is-code">A template directory is code</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#how-the-template-directory-is-read">How the template directory is read</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#what-a-template-receives">What a template receives</a><ul>
@@ -70,17 +70,20 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#helpers-and-what-a-subdirectory-is-for">Helpers, and what a subdirectory is for</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#a-mistake-in-a-template-stops-the-run">A mistake in a template stops the run</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#how-the-files-reach-the-disk">How the files reach the disk</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting started</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#the-example-templates">The example templates</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#a-link-may-drop-a-definition">A link may drop a definition</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-mistake-in-a-template-stops-the-run">A mistake in a template stops the run</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-the-files-reach-the-disk">How the files reach the disk</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#why-the-templates-belong-to-the-project">Why the templates belong to the project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-a2l-file-is-not-templated">The a2l file is not templated</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#why-jinja2">Why jinja2</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -121,78 +124,52 @@
 <p>The c code DDD generates is rendered from templates the <em>project</em> provides. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span>
 <span class="pre">c</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">all</span></code> therefore take a required <code class="docutils literal notranslate"><span class="pre">-t/--template-dir</span></code>: there is no
 built-in default and there is no fallback, so a run that leaves the option out is a usage
-mistake rather than a run that silently produces somebody else’s idea of c code. Only <code class="docutils literal notranslate"><span class="pre">ddd</span>
-<span class="pre">generate</span> <span class="pre">a2l</span></code> goes without, because it renders no c at all.</p>
+mistake rather than a run that silently produces somebody else’s idea of c code. A run that
+renders no c takes no templates: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span></code>, the run of a <a class="reference internal" href="plugins.html"><span class="doc">plugin’s</span></a> artefact alone, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">all</span> <span class="pre">--without</span> <span class="pre">c</span></code>.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen
 ddd: the c sources are part of this run, so -t/--template-dir is required
 </pre></div>
 </div>
-<section id="why-the-templates-belong-to-the-project">
-<h2>Why the templates belong to the project<a class="headerlink" href="#why-the-templates-belong-to-the-project" title="Link to this heading"></a></h2>
-<p>What a variable is called, what type it has, which component owns it and which components
-read it - all of that follows from the description files, and DDD resolves and checks it.
-None of what a c file <em>looks like</em> follows from it. Whether the file opens with a banner and
-what that banner says, what a comment above a declaration looks like, whether the
-include guard is <code class="docutils literal notranslate"><span class="pre">DDD_GLOBALS_H</span></code> or a name your coding standard derives from the module
-number, whether the file is called <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> or <code class="docutils literal notranslate"><span class="pre">proj_data.c</span></code>, in which order the
-sections appear, how deep the indentation is - every one of those is a house style, settled
-per project, usually by a coding standard that is older than DDD and applies to the
-hand-written code as well.</p>
-<p>A generator that decided them would impose the habits of the project it was first written
-for on every project after it. The consequence is familiar: either the generated files are
-patched after each run, which makes regeneration unsafe, or the generator grows one option
-per habit until it carries a flag for the guard, one for the comment style, one for the
-banner text and one for each file name. DDD instead supplies the resolved data and lets the
-project write the file, so a project that wants a particular documentation convention writes
-it, a project that wants its MISRA deviation record above every <code class="docutils literal notranslate"><span class="pre">volatile</span></code> writes that, and
-neither has to argue
-with the tool or with the other.</p>
-<p>What stays with DDD is everything that is not a matter of taste: reading and validating the
-descriptions, resolving producers against consumers, computing shapes and limits, ordering
-the objects so that a diff stays readable, and defusing any text that ends up inside a
-comment. The templates only spell out the result. This is also why there is no option for
-naming the generated files: a project renames one by renaming its template, which is one
-mechanism instead of a second one bolted on top of it.</p>
-</section>
-<section id="the-a2l-file-is-not-templated">
-<h2>The a2l file is not templated<a class="headerlink" href="#the-a2l-file-is-not-templated" title="Link to this heading"></a></h2>
-<p>Only the c backend takes a template directory. The a2l generator is internal and has no
-template option at all, because the structure of an ASAP2 file is dictated by ASAM rather
-than by a project: its readers are measurement and calibration tools that implement the
-standard, and a house style in that file is not a preference, it is a file the tool refuses.
-The distinction is the whole argument on this page in one line - the c code is read by your
-developers, so your project decides how it reads; the a2l file is read by a program, so the
-standard decides. What the standard leaves to the target - the <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, an <code class="docutils literal notranslate"><span class="pre">EPK</span></code>, a
-<code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> - is a text file of the project’s own, pasted at the head of the module by
-<code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code>; see <a class="reference internal" href="generated_artefacts.html#a2l-module-fragment"><span class="std std-ref">the a2l’s module fragment</span></a>. See
-<a class="reference internal" href="generated_artefacts.html"><span class="doc">generated artefacts</span></a> for what the a2l backend produces.</p>
-</section>
-<section id="why-jinja2">
-<h2>Why jinja2<a class="headerlink" href="#why-jinja2" title="Link to this heading"></a></h2>
-<p>The templates are <a class="reference external" href="https://jinja.palletsprojects.com/">jinja2</a> templates. It is the
-template engine most people who will edit them have already met, it is documented well
-enough that nobody has to read DDD’s source to use it, and it is text-oriented rather than
-markup-oriented: a template is the c file you want, with holes in it, which is what makes a
-template reviewable by the same people who review the c code.</p>
-<p>The environment DDD renders in is set up for source files rather than for web pages.
-Autoescaping is off, since escaping html entities into c would corrupt it; <code class="docutils literal notranslate"><span class="pre">trim_blocks</span></code>
-and <code class="docutils literal notranslate"><span class="pre">lstrip_blocks</span></code> are on, so a <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">for</span> <span class="pre">%}</span></code> on a line of its own does not leave a blank
-line and an indented <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">if</span> <span class="pre">%}</span></code> does not leave its indentation behind; the trailing newline
-of a template is kept, and a rendered file that does not end in one gets one added.
-Undefined values are strict, which is the subject of a section of its own below.</p>
+<p>The reasons stand at the end of this page, from <a class="reference internal" href="#why-the-templates-belong-to-the-project">Why the templates belong to the project</a> on:
+why the project writes the templates, why it writes none for the a2l file, and why they are
+jinja2.</p>
+<section id="getting-started">
+<h2>Getting started<a class="headerlink" href="#getting-started" title="Link to this heading"></a></h2>
+<p>Start from the example templates rather than from an empty directory. They are shipped with
+the tool, and their location is printed by the tool itself rather than guessed, because a
+project may be built against several installations:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd templates-dir
+/home/you/ddd/examples/templates
+</pre></div>
+</div>
+<p>That is what a source checkout answers; an installed wheel answers with the copy inside the
+package - <code class="docutils literal notranslate"><span class="pre">/home/you/.venv/lib/python3.13/site-packages/ddd/templates</span></code>.</p>
+<p>Copy that directory into the project, next to the description files or wherever the coding
+standard says generated-code templates live, and check it in - it is source code of the
+project now:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cp<span class="w"> </span>-r<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>ddd<span class="w"> </span>templates-dir<span class="k">)</span><span class="s2">"</span><span class="w"> </span>tools/ddd_templates
+ddd<span class="w"> </span>generate<span class="w"> </span>all<span class="w"> </span>project.ddd.json<span class="w"> </span>-o<span class="w"> </span>build/gen<span class="w"> </span>-t<span class="w"> </span>tools/ddd_templates
+</pre></div>
+</div>
+<p>Then adapt. Rename a template to rename the file it produces, edit the banner, change the
+comment markers, replace <code class="docutils literal notranslate"><span class="pre">model.guard(...)</span></code> with whatever your standard asks for, delete a
+template whose output the project does not want and add one for output it does. Nothing
+refers back to the copy that was taken: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">templates-dir</span></code> is a starting point, never a
+fallback. In a cmake build the directory is passed to <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code> as its required
+<code class="docutils literal notranslate"><span class="pre">TEMPLATE_DIRECTORY</span></code>; see <a class="reference internal" href="build_integration.html"><span class="doc">build integration</span></a>.</p>
 </section>
 <section id="a-template-directory-is-code">
 <h2>A template directory is code<a class="headerlink" href="#a-template-directory-is-code" title="Link to this heading"></a></h2>
-<p>That environment is an ordinary <code class="docutils literal notranslate"><span class="pre">jinja2.Environment</span></code> and not a sandboxed one, so a template
-runs with the privileges of the run that renders it: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">c</span> <span class="pre">-t</span> <span class="pre">tools/templates</span></code> is
-running what is in <code class="docutils literal notranslate"><span class="pre">tools/templates</span></code>, exactly as naming a <a class="reference internal" href="plugins.html"><span class="doc">plugin</span></a> runs the
-plugin’s module. The plugin rule is easy to accept - a plugin is obviously python - and this
-one is easy to miss, because a template reads as data: it is the c file you want with holes
-in it, and the holes are expressions the engine evaluates. Both are the same bargain, and it
-is the ordinary one for a build: the templates of a repository are as much part of what
-<code class="docutils literal notranslate"><span class="pre">cmake</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span></code> or a ci job executes as its scripts are. Review a template directory the
-way you review a plugin, point <code class="docutils literal notranslate"><span class="pre">-t</span></code> at one you would run a build out of, and treat a
-template arriving from elsewhere as you would treat a patch.</p>
+<p>A template runs with the privileges of the run that renders it, because the environment DDD
+renders in is an ordinary <code class="docutils literal notranslate"><span class="pre">jinja2.Environment</span></code> and not a sandboxed one:
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">c</span> <span class="pre">-t</span> <span class="pre">tools/templates</span></code> is running what is in <code class="docutils literal notranslate"><span class="pre">tools/templates</span></code>, exactly as
+naming a <a class="reference internal" href="plugins.html"><span class="doc">plugin</span></a> runs the plugin’s module. The plugin rule is easy to accept -
+a plugin is obviously python - and this one is easy to miss, because a template reads as data:
+it is the c file you want with holes in it, and the holes are expressions the engine evaluates.
+Both are the same bargain, and it is the ordinary one for a build: the templates of a
+repository are as much part of what <code class="docutils literal notranslate"><span class="pre">cmake</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span></code> or a ci job executes as its scripts
+are. Review a template directory the way you review a plugin, point <code class="docutils literal notranslate"><span class="pre">-t</span></code> at one you would run
+a build out of, and treat a template arriving from elsewhere as you would treat a patch.</p>
 </section>
 <section id="how-the-template-directory-is-read">
 <h2>How the template directory is read<a class="headerlink" href="#how-the-template-directory-is-read" title="Link to this heading"></a></h2>
@@ -397,8 +374,8 @@ a leading digit is prefixed, and <code class="docutils literal notranslate"><spa
 Offered rather than imposed - a template that has its own convention writes it out.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">model.options</span></code></p></td>
-<td><p>What the command line let the caller decide, which for the c backend is nothing:
-everything that used to be an option is now a property of the template you write.</p></td>
+<td><p>The options of the c backend, of which there are none: what the generated c looks like
+is a property of the template you write.</p></td>
 </tr>
 </tbody>
 </table>
@@ -532,16 +509,14 @@ the number itself does not, which no check of the descriptions can see. The name
 double underscore because DDD refuses one, as a rule of its own rather than of c, in every name
 the generated c declares for a project - a variable, a type, a constant, an enumerator, a
 member - so none of those can be one of the macros; the values are parenthesised so that a
-negative offset cannot join the sign in front of it. The names are
-sound C, which reserves a name that begins with two underscores, or with one and a capital
-letter, but not one that holds two further in. C++ reserves that too, so a C++ unit including
-the header meets <code class="docutils literal notranslate"><span class="pre">Speed__FACTOR</span></code> as a name reserved to the implementation; a project whose
-readers are C++ renames the macros in the two lines of the <code class="docutils literal notranslate"><span class="pre">scale</span></code> macro of
-<code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code> that spell them. The example
-writes nothing for any other kind of conversion: an <code class="docutils literal notranslate"><span class="pre">identity</span></code> and a <code class="docutils literal notranslate"><span class="pre">string</span></code> have no
-scale, and the <code class="docutils literal notranslate"><span class="pre">typedef</span> <span class="pre">enum</span></code> of an <code class="docutils literal notranslate"><span class="pre">enum</span></code> is already in the types header. A project whose
-templates were copied before this one keeps the headers it had, and gains the macros by
-copying the two lines and the macro of <code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code>.</p>
+negative offset cannot join the sign in front of it. The names are sound C, which reserves a name
+that begins with two underscores, or with one and a capital letter, but not one that holds two
+further in. C++ reserves that too, so a C++ unit including the header meets <code class="docutils literal notranslate"><span class="pre">Speed__FACTOR</span></code> as
+a name reserved to the implementation; a project whose readers are C++ renames the macros in the
+two lines of the <code class="docutils literal notranslate"><span class="pre">scale</span></code> macro of <code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code> that spell them. The example writes
+nothing for any other kind of conversion: an <code class="docutils literal notranslate"><span class="pre">identity</span></code> and a <code class="docutils literal notranslate"><span class="pre">string</span></code> have no scale, and the
+<code class="docutils literal notranslate"><span class="pre">typedef</span> <span class="pre">enum</span></code> of an <code class="docutils literal notranslate"><span class="pre">enum</span></code> is already in the types header. A project whose copied templates
+do not write the macros gains them by copying the two lines and the macro of <code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code>.</p>
 </section>
 <section id="a-component-header">
 <h3>A component header<a class="headerlink" href="#a-component-header" title="Link to this heading"></a></h3>
@@ -561,7 +536,7 @@ underscores after it: <code class="docutils literal notranslate"><span class="pr
 <code class="docutils literal notranslate"><span class="pre">_valve_</span></code>. No guard holds a double underscore, which C++ reserves wherever it stands: a
 run of underscores inside the name becomes one, which keeps two guards apart because DDD
 refuses a double underscore in a component’s name - <code class="docutils literal notranslate"><span class="pre">Valve__Hub</span></code> would take the guard of
-<code class="docutils literal notranslate"><span class="pre">Valve_Hub</span></code>. Every other name keeps the guard it had.</p>
+<code class="docutils literal notranslate"><span class="pre">Valve_Hub</span></code>. The guard of any other name is <code class="docutils literal notranslate"><span class="pre">DDD_COMPONENT_&lt;NAME&gt;_H</span></code>, as <code class="docutils literal notranslate"><span class="pre">Controller</span></code>’s is.</p>
 <p>Each entry of the three lists is a declaration rather than a bare object, because the same
 variable is declared differently in different headers:</p>
 <table class="docutils align-default">
@@ -612,73 +587,6 @@ template a context of its own, in which those names do not exist.</p>
 be imported and included. Only the top level is scanned, so a project is free to keep
 fragments, per-target variants or a vendor’s original copies below the directory without
 each of them turning into a generated file it has to explain.</p>
-</section>
-<section id="a-mistake-in-a-template-stops-the-run">
-<h2>A mistake in a template stops the run<a class="headerlink" href="#a-mistake-in-a-template-stops-the-run" title="Link to this heading"></a></h2>
-<p>Undefined names are strict. Reading an attribute that does not exist - <code class="docutils literal notranslate"><span class="pre">model.grops</span></code> for
-<code class="docutils literal notranslate"><span class="pre">model.groups</span></code>, <code class="docutils literal notranslate"><span class="pre">variable.commment</span></code> for <code class="docutils literal notranslate"><span class="pre">variable.comment</span></code> - raises instead of
-rendering as an empty string, and the run ends with one line naming the template, the line
-and the attribute, and exit status 2 - a usage error, since the template is the caller’s:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ddd: cannot render template 'ddd_globals.c.jinja2', line 14: 'ddd.backends.c.model.CodeModel object' has no attribute 'grops'
-</pre></div>
-</div>
-<p>This is worth the noise. The alternative, which is jinja2’s default, is that the typo
-produces nothing at all: the loop body disappears, the file is generated, the build succeeds,
-and a variable is missing from a header that everybody trusts. A failure at generation time
-is read by the person who just edited the template; a variable silently missing from an
-interface is found much later by somebody else.</p>
-</section>
-<section id="how-the-files-reach-the-disk">
-<h2>How the files reach the disk<a class="headerlink" href="#how-the-files-reach-the-disk" title="Link to this heading"></a></h2>
-<p>Every generated file is written as utf-8 with LF line endings and no byte order mark, on every
-platform. Descriptions carry units and prose in any language, so utf-8 is the only sane
-choice, and fixed line endings mean that a file generated on Windows and the same file
-generated in a linux container are byte for byte identical - which matters as soon as
-generated code is compared across machines or checked in. The one exception is not a
-template’s to make: the a2l, which no template renders, opens with a byte order mark, because
-its own format has no other way of stating an encoding
-(<a class="reference internal" href="generated_artefacts.html"><span class="doc">Generated artefacts</span></a>).</p>
-<p>A file whose content has not changed is left untouched rather than rewritten, so its
-timestamp does not move and the compilation of everything that includes it is not triggered
-again. Regenerating a project that has not changed therefore reports:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates
-&lt;project&gt;: info[byte-order-defaulted]: no --byte-order and no --image was given, so the a2l states MSB_LAST, little endian, as a default; a big endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in cmake), and an image states its own
-1 info
-unchanged   build/gen/ddd_globals.c
-unchanged   build/gen/ddd_globals.h
-unchanged   build/gen/ddd_types.h
-unchanged   build/gen/Controller.h
-unchanged   build/gen/SensorHub.h
-unchanged   build/gen/UserInterface.h
-unchanged   build/gen/EventLogger.h
-unchanged   build/gen/DemoDevice.a2l
-</pre></div>
-</div>
-</section>
-<section id="getting-started">
-<h2>Getting started<a class="headerlink" href="#getting-started" title="Link to this heading"></a></h2>
-<p>Start from the example templates rather than from an empty directory. They are shipped with
-the tool, and their location is printed by the tool itself rather than guessed, because a
-project may be built against several installations:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd templates-dir
-/home/you/ddd/examples/templates
-</pre></div>
-</div>
-<p>That is what a source checkout answers; an installed wheel answers with the copy inside the
-package - <code class="docutils literal notranslate"><span class="pre">/home/you/.venv/lib/python3.13/site-packages/ddd/templates</span></code>.</p>
-<p>Copy that directory into the project, next to the description files or wherever the coding
-standard says generated-code templates live, and check it in - it is source code of the
-project now:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cp<span class="w"> </span>-r<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>ddd<span class="w"> </span>templates-dir<span class="k">)</span><span class="s2">"</span><span class="w"> </span>tools/ddd_templates
-ddd<span class="w"> </span>generate<span class="w"> </span>all<span class="w"> </span>project.ddd.json<span class="w"> </span>-o<span class="w"> </span>build/gen<span class="w"> </span>-t<span class="w"> </span>tools/ddd_templates
-</pre></div>
-</div>
-<p>Then adapt. Rename a template to rename the file it produces, edit the banner, change the
-comment markers, replace <code class="docutils literal notranslate"><span class="pre">model.guard(...)</span></code> with whatever your standard asks for, delete a
-template whose output the project does not want and add one for output it does. Nothing
-refers back to the copy that was taken: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">templates-dir</span></code> is a starting point, never a
-fallback. In a cmake build the directory is passed to <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code> as its required
-<code class="docutils literal notranslate"><span class="pre">TEMPLATE_DIRECTORY</span></code>; see <a class="reference internal" href="build_integration.html"><span class="doc">build integration</span></a>.</p>
 </section>
 <section id="the-example-templates">
 <h2>The example templates<a class="headerlink" href="#the-example-templates" title="Link to this heading"></a></h2>
@@ -960,6 +868,13 @@ fallback. In a cmake build the directory is passed to <code class="docutils lite
 </pre></div>
 </div>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>How these examples comment the generated code is not a recommendation. A different
+documentation convention, a MISRA deviation record, a traceability tag or no comment at
+all is exactly the kind of decision the
+templates exist to leave to the project.</p>
+</div>
 </section>
 <section id="a-link-may-drop-a-definition">
 <h2>A link may drop a definition<a class="headerlink" href="#a-link-may-drop-a-definition" title="Link to this heading"></a></h2>
@@ -968,8 +883,8 @@ archive’s selective pull, but not out of the linker’s collection of sections
 <code class="docutils literal notranslate"><span class="pre">--gc-sections</span></code> drops a definition no code references, with or without <code class="docutils literal notranslate"><span class="pre">-fdata-sections</span></code>,
 and an object nobody but the calibration tool reads goes with it: the a2l then
 carries its object at address 0 or, given the image with <code class="docutils literal notranslate"><span class="pre">--image</span></code>, reports it
-<code class="docutils literal notranslate"><span class="pre">address-missing</span></code>. Linking the demo this way gave the same result on this host with
-<code class="docutils literal notranslate"><span class="pre">-fdata-sections</span></code> and without it.</p>
+<code class="docutils literal notranslate"><span class="pre">address-missing</span></code>. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
+result with <code class="docutils literal notranslate"><span class="pre">-fdata-sections</span></code> and without it.</p>
 <p>The example template <code class="docutils literal notranslate"><span class="pre">ddd_globals.c.jinja2</span></code> puts <code class="docutils literal notranslate"><span class="pre">DDD_RETAIN</span></code> before every definition, and
 it is empty unless the project defines it, so that the c is what it was without it. On ELF a
 project that links with <code class="docutils literal notranslate"><span class="pre">--gc-sections</span></code> defines it as <code class="docutils literal notranslate"><span class="pre">__attribute__((used,</span> <span class="pre">retain))</span></code>, which
@@ -980,13 +895,101 @@ binutils that keeps such a section, and the definition goes on the compiler’s 
 does not keep a definition there, and a reference to the object from code that is linked, or a
 linker script that keeps the section, does. A project that writes its own definition template
 spells the same thing in it.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>How these examples comment the generated code is not a recommendation. A different
-documentation convention, a MISRA deviation record, a traceability tag or no comment at
-all is exactly the kind of decision the
-templates exist to leave to the project.</p>
+</section>
+<section id="a-mistake-in-a-template-stops-the-run">
+<h2>A mistake in a template stops the run<a class="headerlink" href="#a-mistake-in-a-template-stops-the-run" title="Link to this heading"></a></h2>
+<p>Undefined names are strict. Reading an attribute that does not exist - <code class="docutils literal notranslate"><span class="pre">model.grops</span></code> for
+<code class="docutils literal notranslate"><span class="pre">model.groups</span></code>, <code class="docutils literal notranslate"><span class="pre">variable.commment</span></code> for <code class="docutils literal notranslate"><span class="pre">variable.comment</span></code> - raises instead of
+rendering as an empty string, and the run ends with one line naming the template, the line
+and the attribute, and exit status 2 - a usage error, since the template is the caller’s:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ddd: cannot render template 'ddd_globals.c.jinja2', line 14: 'ddd.backends.c.model.CodeModel object' has no attribute 'grops'
+</pre></div>
 </div>
+<p>This is worth the noise. The alternative, which is jinja2’s default, is that the typo
+produces nothing at all: the loop body disappears, the file is generated, the build succeeds,
+and a variable is missing from a header that everybody trusts. A failure at generation time
+is read by the person who just edited the template; a variable silently missing from an
+interface is found much later by somebody else.</p>
+</section>
+<section id="how-the-files-reach-the-disk">
+<h2>How the files reach the disk<a class="headerlink" href="#how-the-files-reach-the-disk" title="Link to this heading"></a></h2>
+<p>Every generated file is written as utf-8 with LF line endings and no byte order mark, on every
+platform. Descriptions carry units and prose in any language, so utf-8 is the only sane
+choice, and fixed line endings mean that a file generated on Windows and the same file
+generated in a linux container are byte for byte identical - which matters as soon as
+generated code is compared across machines or checked in. The one exception is the a2l, which
+DDD renders from a template of its own, and which opens with a byte order mark, because its
+format has no other way of stating an encoding (<a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>).</p>
+<p>A file whose content has not changed is left untouched rather than rewritten, so its
+timestamp does not move and the compilation of everything that includes it is not triggered
+again. Regenerating a project that has not changed therefore reports:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates
+&lt;project&gt;: info[byte-order-defaulted]: no --byte-order and no --image was given, so the a2l states MSB_LAST, little endian, as a default; a big endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in cmake), and an image states its own
+1 info
+unchanged   build/gen/ddd_globals.c
+unchanged   build/gen/ddd_globals.h
+unchanged   build/gen/ddd_types.h
+unchanged   build/gen/Controller.h
+unchanged   build/gen/SensorHub.h
+unchanged   build/gen/UserInterface.h
+unchanged   build/gen/EventLogger.h
+unchanged   build/gen/DemoDevice.a2l
+</pre></div>
+</div>
+</section>
+<section id="why-the-templates-belong-to-the-project">
+<h2>Why the templates belong to the project<a class="headerlink" href="#why-the-templates-belong-to-the-project" title="Link to this heading"></a></h2>
+<p>What a variable is called, what type it has, which component owns it and which components
+read it - all of that follows from the description files, and DDD resolves and checks it.
+None of what a c file <em>looks like</em> follows from it. Whether the file opens with a banner and
+what that banner says, what a comment above a declaration looks like, whether the
+include guard is <code class="docutils literal notranslate"><span class="pre">DDD_GLOBALS_H</span></code> or a name your coding standard derives from the module
+number, whether the file is called <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> or <code class="docutils literal notranslate"><span class="pre">proj_data.c</span></code>, in which order the
+sections appear, how deep the indentation is - every one of those is a house style, settled
+per project, usually by a coding standard that is older than DDD and applies to the
+hand-written code as well.</p>
+<p>A generator that decided them would impose the habits of the project it was first written
+for on every project after it. The consequence is familiar: either the generated files are
+patched after each run, which makes regeneration unsafe, or the generator grows one option
+per habit until it carries a flag for the guard, one for the comment style, one for the
+banner text and one for each file name. DDD instead supplies the resolved data and lets the
+project write the file, so a project that wants a particular documentation convention writes
+it, a project that wants its MISRA deviation record above every <code class="docutils literal notranslate"><span class="pre">volatile</span></code> writes that, and
+neither has to argue
+with the tool or with the other.</p>
+<p>What stays with DDD is everything that is not a matter of taste: reading and validating the
+descriptions, resolving producers against consumers, computing shapes and limits, ordering
+the objects so that a diff stays readable, and defusing any text that ends up inside a
+comment. The templates only spell out the result. This is also why there is no option for
+naming the generated files: a project renames one by renaming its template, which is one
+mechanism instead of a second one bolted on top of it.</p>
+</section>
+<section id="the-a2l-file-is-not-templated">
+<h2>The a2l file is not templated<a class="headerlink" href="#the-a2l-file-is-not-templated" title="Link to this heading"></a></h2>
+<p>Only the c backend takes a template directory. The a2l generator is internal and has no
+template option at all, because the structure of an ASAP2 file is dictated by ASAM rather
+than by a project: its readers are measurement and calibration tools that implement the
+standard, and a house style in that file is not a preference, it is a file the tool refuses.
+The distinction is the whole argument on this page in one line - the c code is read by your
+developers, so your project decides how it reads; the a2l file is read by a program, so the
+standard decides. What the standard leaves to the target - the <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, an <code class="docutils literal notranslate"><span class="pre">EPK</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> - is a text file of the project’s own, pasted at the head of the module by
+<code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code>; see <a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">the a2l’s module fragment</span></a>. See
+<a class="reference internal" href="a2l.html"><span class="doc">the a2l file</span></a> for what the a2l backend produces.</p>
+</section>
+<section id="why-jinja2">
+<h2>Why jinja2<a class="headerlink" href="#why-jinja2" title="Link to this heading"></a></h2>
+<p>The templates are <a class="reference external" href="https://jinja.palletsprojects.com/">jinja2</a> templates. It is the
+template engine most people who will edit them have already met, it is documented well
+enough that nobody has to read DDD’s source to use it, and it is text-oriented rather than
+markup-oriented: a template is the c file you want, with holes in it, which is what makes a
+template reviewable by the same people who review the c code.</p>
+<p>The environment DDD renders in is set up for source files rather than for web pages.
+Autoescaping is off, since escaping html entities into c would corrupt it; <code class="docutils literal notranslate"><span class="pre">trim_blocks</span></code>
+and <code class="docutils literal notranslate"><span class="pre">lstrip_blocks</span></code> are on, so a <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">for</span> <span class="pre">%}</span></code> on a line of its own does not leave a blank
+line and an indented <code class="docutils literal notranslate"><span class="pre">{%</span> <span class="pre">if</span> <span class="pre">%}</span></code> does not leave its indentation behind; the trailing newline
+of a template is kept, and a rendered file that does not end in one gets one added.
+Undefined values are strict, which is the subject of a section of its own above.</p>
 </section>
 </section>
 
@@ -994,7 +997,7 @@ templates exist to leave to the project.</p>
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="generated_artefacts.html" class="btn btn-neutral float-left" title="Generated artefacts" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="a2l.html" class="btn btn-neutral float-left" title="The a2l file" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="command_line_interface.html" class="btn btn-neutral float-right" title="Command line interface" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

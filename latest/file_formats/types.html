@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../_static/ddd-favicon.svg"/>
@@ -51,10 +51,12 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../concept.html">Concept</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">File formats</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="index.html#what-kind-of-file-this-is">What kind of file this is</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#unknown-keys-are-rejected">Unknown keys are rejected</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#the-json-is-read-strictly">The json is read strictly</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="index.html#the-schema-is-published">The schema is published</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html#what-the-schema-carries">What the schema carries</a></li>
 </ul>
@@ -65,11 +67,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -305,9 +309,9 @@ left out.</p></td>
 </tr>
 </tbody>
 </table>
-<p>A scalar type is agreement by naming rather than by copying. Three components consuming an
-engine speed each used to write out the datatype, the unit, the scaling and the limits, and
-DDD’s job was to notice when one of the three was wrong. If all three say <code class="docutils literal notranslate"><span class="pre">Speed_t</span></code> instead,
+<p>A scalar type is agreement by naming rather than by copying. Without one, three components
+consuming an engine speed each write out the datatype, the unit, the scaling and the limits,
+and DDD’s job is to notice when one of the three is wrong. If all three say <code class="docutils literal notranslate"><span class="pre">Speed_t</span></code> instead,
 there is nothing left for them to disagree about - which is a check turned into a construction,
 and the reason the four keys above are exactly the ones a scalar type fixes. It is also a
 check given up: with one description there is no second one for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> to find
@@ -383,22 +387,25 @@ question of whether the answer is shared: a unit written on a member says it for
 that structure, and a <code class="docutils literal notranslate"><span class="pre">Temperature_t</span></code> says it once for everything in the project that names
 it. The <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block sits on the member rather than on the structure because that is the
 granularity the file ends up with - keeping one member out of the a2l, or giving one member a
-display format, is a decision about that member alone. On a member that names a structure the
-block shapes every record below it: <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> keeps the whole subtree out of the a2l in
-every instance of the type, and nothing deeper brings a leaf back, an inner <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">true</span></code>
-included; <code class="docutils literal notranslate"><span class="pre">format</span></code> reaches each leaf below it, but not a string; and a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code> stands for
-that member’s own segment of the path of each record below it, so <code class="docutils literal notranslate"><span class="pre">V[1].j.b</span></code> with <code class="docutils literal notranslate"><span class="pre">j</span></code> displayed
-<code class="docutils literal notranslate"><span class="pre">J</span></code> is displayed <code class="docutils literal notranslate"><span class="pre">V[1].J.b</span></code>, and the identifiers of several members compose:
-<code class="docutils literal notranslate"><span class="pre">V.J[0].Inner.x</span></code> for <code class="docutils literal notranslate"><span class="pre">j</span></code> displayed <code class="docutils literal notranslate"><span class="pre">J</span></code> and <code class="docutils literal notranslate"><span class="pre">n</span></code> below it <code class="docutils literal notranslate"><span class="pre">Inner</span></code>. A deeper member that states
-its own <code class="docutils literal notranslate"><span class="pre">format</span></code> wins for its own subtree. A leaf’s own <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code>, on a member that
-names no structure, is written as stated and not composed into a path, so the elements of an array of
-structures share it. Each identifier a member states is held as a name is, at the member that states
-it: <code class="docutils literal notranslate"><span class="pre">a2l-keyword</span></code> for a keyword, and <code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code> past <code class="docutils literal notranslate"><span class="pre">MAX_PARTIAL_IDENT</span></code>, or, for the
-composed identifier, past <code class="docutils literal notranslate"><span class="pre">MAX_IDENT</span></code>. Two members displayed alike give records alike, and DDD does
-not warn of it, as it does not of two leaves so displayed. A member
-under a string conversion, its
-own or its type’s, is a <code class="docutils literal notranslate"><span class="pre">value</span></code> member of exactly one dimension, and states no unit, limits
-or format, as a definition would not.</p>
+display format, is a decision about that member alone. A member that holds a value, a <code class="docutils literal notranslate"><span class="pre">bits</span></code>
+one among them, is a <em>leaf</em> of every structure it sits in, directly or further down, and a
+member of an external type is none. On a member that names a structure the <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block shapes
+every record below it: <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> keeps the whole subtree out of the a2l in every
+instance of the type, and nothing deeper brings a leaf back, an inner <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">true</span></code>
+included; <code class="docutils literal notranslate"><span class="pre">format</span></code> reaches each leaf below it, but not a string; and a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code>
+stands for that member’s own segment of the path of each record below it, so <code class="docutils literal notranslate"><span class="pre">V[1].j.b</span></code> with
+<code class="docutils literal notranslate"><span class="pre">j</span></code> displayed <code class="docutils literal notranslate"><span class="pre">J</span></code> is displayed <code class="docutils literal notranslate"><span class="pre">V[1].J.b</span></code>, and the identifiers of several members
+compose: <code class="docutils literal notranslate"><span class="pre">V.J[0].Inner.x</span></code> for <code class="docutils literal notranslate"><span class="pre">j</span></code> displayed <code class="docutils literal notranslate"><span class="pre">J</span></code> and <code class="docutils literal notranslate"><span class="pre">n</span></code> below it <code class="docutils literal notranslate"><span class="pre">Inner</span></code>. A deeper
+member that states its own <code class="docutils literal notranslate"><span class="pre">format</span></code> wins for its own subtree. A leaf’s own
+<code class="docutils literal notranslate"><span class="pre">display_identifier</span></code>, on a member that names no structure, is written as stated and not
+composed into a path, so the elements of an array of structures share it. Each identifier a
+member states is held as a name is, at the member that states it: <code class="docutils literal notranslate"><span class="pre">a2l-keyword</span></code> for a
+keyword, and <code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code> past <code class="docutils literal notranslate"><span class="pre">MAX_PARTIAL_IDENT</span></code>, or, for the composed
+identifier, past <code class="docutils literal notranslate"><span class="pre">MAX_IDENT</span></code>. A member kept out of the a2l by <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code>, or below a
+member that is, is held for none of them. Two members displayed alike give records alike, and
+DDD does not warn of it, as it does not of two leaves so displayed. A member under a string
+conversion, its own or its type’s, is a <code class="docutils literal notranslate"><span class="pre">value</span></code> member of exactly one dimension, and states
+no unit, limits or format, as a definition would not.</p>
 <section id="what-a-member-does-not-say">
 <h3>What a member does not say<a class="headerlink" href="#what-a-member-does-not-say" title="Link to this heading"></a></h3>
 <p>A member states no <code class="docutils literal notranslate"><span class="pre">kind</span></code>, and that is the scope of <code class="docutils literal notranslate"><span class="pre">const</span></code> rather than an oversight.
@@ -535,8 +542,8 @@ included, so a generator consuming the dump never has to resolve the name a seco
 <section id="a-variable-of-a-declared-type">
 <h2>A variable of a declared type<a class="headerlink" href="#a-variable-of-a-declared-type" title="Link to this heading"></a></h2>
 <p>A component declares a structured variable by naming the structure: <code class="docutils literal notranslate"><span class="pre">typename</span></code> where a plain
-declaration states its <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, and everything else about the declaration is what it
-always was - the scope, the kind, the description, <code class="docutils literal notranslate"><span class="pre">volatile</span></code>:</p>
+declaration states its <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, and the scope, the kind, the description and <code class="docutils literal notranslate"><span class="pre">volatile</span></code>
+as in any other declaration:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"output"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -586,6 +593,22 @@ the declaration rather than to the members:</p>
 <span class="n">DDD_RETAIN</span><span class="w"> </span><span class="k">volatile</span><span class="w"> </span><span class="n">Sensor_t</span><span class="w"> </span><span class="n">Inlet</span><span class="p">;</span>
 <span class="cm">/** What the calibration tool may change about the inlet sensor */</span>
 <span class="n">DDD_RETAIN</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">volatile</span><span class="w"> </span><span class="n">SensorCal_t</span><span class="w"> </span><span class="n">InletCal</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>A source reaches each member by its access path, as <code class="docutils literal notranslate"><span class="pre">Inlet.latest.value</span></code> does below, and the
+a2l names the leaf by the same path (see <em>Flattened into the a2l</em> below). This source is written by
+hand, not generated. It reads a member of <code class="docutils literal notranslate"><span class="pre">latest</span></code> and, of <code class="docutils literal notranslate"><span class="pre">status</span></code>, a bitfield and an
+enumerator of the conversion of <code class="docutils literal notranslate"><span class="pre">mode</span></code>; it builds against what <code class="docutils literal notranslate"><span class="pre">examples/structures</span></code>
+generates:</p>
+<div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cp">#include</span><span class="w"> </span><span class="cpf">"Monitoring.h"</span>
+
+<span class="kt">uint16_t</span><span class="w"> </span><span class="nf">monitoring_reading</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">Inlet</span><span class="p">.</span><span class="n">status</span><span class="p">.</span><span class="n">ready</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">Inlet</span><span class="p">.</span><span class="n">status</span><span class="p">.</span><span class="n">mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">MODE_RUNNING</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">Inlet</span><span class="p">.</span><span class="n">latest</span><span class="p">.</span><span class="n">value</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="kt">uint16_t</span><span class="p">)</span><span class="n">Inlet</span><span class="p">.</span><span class="n">status</span><span class="p">.</span><span class="n">faultCount</span><span class="p">;</span>
+<span class="p">}</span>
 </pre></div>
 </div>
 <section id="flattened-into-the-a2l">
@@ -650,8 +673,8 @@ describe storage whose layout DDD does not know.</p>
 </section>
 <section id="checks-over-the-types">
 <h2>Checks over the types<a class="headerlink" href="#checks-over-the-types" title="Link to this heading"></a></h2>
-<p>Four findings are specific to these files, and two that already existed now reach type names as
-well. All six are errors.</p>
+<p>Four of the checks below are about types alone, and <code class="docutils literal notranslate"><span class="pre">reserved-identifier</span></code> and
+<code class="docutils literal notranslate"><span class="pre">name-collision</span></code> hold the names of variables and enums as well. All six are errors by default.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 22.0%" />
@@ -691,8 +714,8 @@ remove.</p></td>
 <td><p>a type name is a c keyword, is declared by one of the headers the generated code
 includes, starts with two underscores or with one underscore and a capital letter, or
 holds a double underscore, which DDD keeps for the names it generates. A structure
-becomes a typedef in <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code>, at file scope, so the rule that already applied to
-variable and enum names applies to it unchanged: a name starting with an underscore, or
+becomes a typedef in <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code>, at file scope, so the rule on the names of
+variables and enums applies to it unchanged: a name starting with an underscore, or
 a name of the C library such as <code class="docutils literal notranslate"><span class="pre">time</span></code>, is refused too. A scalar type is no typedef,
 so it is held to the rest alone. An external type’s name is refused only as a keyword,
 its header declaring it.</p></td>
@@ -731,10 +754,11 @@ types.ddd.json#types[64]: error[schema]: structure 'T65_t' nests 65 levels deep;
 rather than one per level, and a declaration naming any of them is dropped exactly as one
 naming a recursive structure is.</p>
 <p>A structure carries at most 100 000 leaves, and a variable that is an array of structures the
-same in total - its elements times the leaves of one - because the dictionary and the a2l carry
-an entry for every leaf; a wider structure is <code class="docutils literal notranslate"><span class="pre">schema</span></code> at the innermost type already
-over the limit, a wider array is <code class="docutils literal notranslate"><span class="pre">schema</span></code> at the <code class="docutils literal notranslate"><span class="pre">dimensions</span></code> of the declaration, and both
-are dropped the way a chain too deep is.</p>
+same in total - its elements times the leaves of one - because each is an entry of the
+dictionary, and a record of the a2l too unless the a2l cannot describe it, as it cannot a <code class="docutils literal notranslate"><span class="pre">bits</span></code>
+member; a wider structure is <code class="docutils literal notranslate"><span class="pre">schema</span></code> at the innermost type already over the limit, a wider array
+is <code class="docutils literal notranslate"><span class="pre">schema</span></code> at the <code class="docutils literal notranslate"><span class="pre">dimensions</span></code> of the declaration, and both are dropped the way a chain too
+deep is.</p>
 <p>A member’s own shape is held to the caps of a declaration’s - at most 64 dimensions and
 10 000 000 elements - counted over the member alone and not over the variables of its
 structure. A longer or a larger one is <code class="docutils literal notranslate"><span class="pre">schema</span></code> at the member’s <code class="docutils literal notranslate"><span class="pre">dimensions</span></code>, whether or

@@ -4,87 +4,63 @@ Templates
 The c code DDD generates is rendered from templates the *project* provides. ``ddd generate
 c`` and ``ddd generate all`` therefore take a required ``-t/--template-dir``: there is no
 built-in default and there is no fallback, so a run that leaves the option out is a usage
-mistake rather than a run that silently produces somebody else's idea of c code. Only ``ddd
-generate a2l`` goes without, because it renders no c at all.
+mistake rather than a run that silently produces somebody else's idea of c code. A run that
+renders no c takes no templates: ``ddd generate a2l``, the run of a :doc:`plugin's
+<plugins>` artefact alone, and ``ddd generate all --without c``.
 
 .. code-block:: text
 
    $ ddd generate all examples/demo/demo.ddd.json -o build/gen
    ddd: the c sources are part of this run, so -t/--template-dir is required
 
-Why the templates belong to the project
----------------------------------------
+The reasons stand at the end of this page, from `Why the templates belong to the project`_ on:
+why the project writes the templates, why it writes none for the a2l file, and why they are
+jinja2.
 
-What a variable is called, what type it has, which component owns it and which components
-read it - all of that follows from the description files, and DDD resolves and checks it.
-None of what a c file *looks like* follows from it. Whether the file opens with a banner and
-what that banner says, what a comment above a declaration looks like, whether the
-include guard is ``DDD_GLOBALS_H`` or a name your coding standard derives from the module
-number, whether the file is called ``ddd_globals.c`` or ``proj_data.c``, in which order the
-sections appear, how deep the indentation is - every one of those is a house style, settled
-per project, usually by a coding standard that is older than DDD and applies to the
-hand-written code as well.
+Getting started
+---------------
 
-A generator that decided them would impose the habits of the project it was first written
-for on every project after it. The consequence is familiar: either the generated files are
-patched after each run, which makes regeneration unsafe, or the generator grows one option
-per habit until it carries a flag for the guard, one for the comment style, one for the
-banner text and one for each file name. DDD instead supplies the resolved data and lets the
-project write the file, so a project that wants a particular documentation convention writes
-it, a project that wants its MISRA deviation record above every ``volatile`` writes that, and
-neither has to argue
-with the tool or with the other.
+Start from the example templates rather than from an empty directory. They are shipped with
+the tool, and their location is printed by the tool itself rather than guessed, because a
+project may be built against several installations:
 
-What stays with DDD is everything that is not a matter of taste: reading and validating the
-descriptions, resolving producers against consumers, computing shapes and limits, ordering
-the objects so that a diff stays readable, and defusing any text that ends up inside a
-comment. The templates only spell out the result. This is also why there is no option for
-naming the generated files: a project renames one by renaming its template, which is one
-mechanism instead of a second one bolted on top of it.
+.. code-block:: text
 
-The a2l file is not templated
------------------------------
+   $ ddd templates-dir
+   /home/you/ddd/examples/templates
 
-Only the c backend takes a template directory. The a2l generator is internal and has no
-template option at all, because the structure of an ASAP2 file is dictated by ASAM rather
-than by a project: its readers are measurement and calibration tools that implement the
-standard, and a house style in that file is not a preference, it is a file the tool refuses.
-The distinction is the whole argument on this page in one line - the c code is read by your
-developers, so your project decides how it reads; the a2l file is read by a program, so the
-standard decides. What the standard leaves to the target - the ``A2ML``, an ``EPK``, a
-``MEMORY_SEGMENT`` - is a text file of the project's own, pasted at the head of the module by
-``--a2l-module-fragment``; see :ref:`the a2l's module fragment <a2l-module-fragment>`. See
-:doc:`generated artefacts <generated_artefacts>` for what the a2l backend produces.
+That is what a source checkout answers; an installed wheel answers with the copy inside the
+package - ``/home/you/.venv/lib/python3.13/site-packages/ddd/templates``.
 
-Why jinja2
-----------
+Copy that directory into the project, next to the description files or wherever the coding
+standard says generated-code templates live, and check it in - it is source code of the
+project now:
 
-The templates are `jinja2 <https://jinja.palletsprojects.com/>`_ templates. It is the
-template engine most people who will edit them have already met, it is documented well
-enough that nobody has to read DDD's source to use it, and it is text-oriented rather than
-markup-oriented: a template is the c file you want, with holes in it, which is what makes a
-template reviewable by the same people who review the c code.
+.. code-block:: bash
 
-The environment DDD renders in is set up for source files rather than for web pages.
-Autoescaping is off, since escaping html entities into c would corrupt it; ``trim_blocks``
-and ``lstrip_blocks`` are on, so a ``{% for %}`` on a line of its own does not leave a blank
-line and an indented ``{% if %}`` does not leave its indentation behind; the trailing newline
-of a template is kept, and a rendered file that does not end in one gets one added.
-Undefined values are strict, which is the subject of a section of its own below.
+   cp -r "$(ddd templates-dir)" tools/ddd_templates
+   ddd generate all project.ddd.json -o build/gen -t tools/ddd_templates
+
+Then adapt. Rename a template to rename the file it produces, edit the banner, change the
+comment markers, replace ``model.guard(...)`` with whatever your standard asks for, delete a
+template whose output the project does not want and add one for output it does. Nothing
+refers back to the copy that was taken: ``ddd templates-dir`` is a starting point, never a
+fallback. In a cmake build the directory is passed to ``ddd_generate`` as its required
+``TEMPLATE_DIRECTORY``; see :doc:`build integration <build_integration>`.
 
 A template directory is code
 ----------------------------
 
-That environment is an ordinary ``jinja2.Environment`` and not a sandboxed one, so a template
-runs with the privileges of the run that renders it: ``ddd generate c -t tools/templates`` is
-running what is in ``tools/templates``, exactly as naming a :doc:`plugin <plugins>` runs the
-plugin's module. The plugin rule is easy to accept - a plugin is obviously python - and this
-one is easy to miss, because a template reads as data: it is the c file you want with holes
-in it, and the holes are expressions the engine evaluates. Both are the same bargain, and it
-is the ordinary one for a build: the templates of a repository are as much part of what
-``cmake``, ``make`` or a ci job executes as its scripts are. Review a template directory the
-way you review a plugin, point ``-t`` at one you would run a build out of, and treat a
-template arriving from elsewhere as you would treat a patch.
+A template runs with the privileges of the run that renders it, because the environment DDD
+renders in is an ordinary ``jinja2.Environment`` and not a sandboxed one:
+``ddd generate c -t tools/templates`` is running what is in ``tools/templates``, exactly as
+naming a :doc:`plugin <plugins>` runs the plugin's module. The plugin rule is easy to accept -
+a plugin is obviously python - and this one is easy to miss, because a template reads as data:
+it is the c file you want with holes in it, and the holes are expressions the engine evaluates.
+Both are the same bargain, and it is the ordinary one for a build: the templates of a
+repository are as much part of what ``cmake``, ``make`` or a ci job executes as its scripts
+are. Review a template directory the way you review a plugin, point ``-t`` at one you would run
+a build out of, and treat a template arriving from elsewhere as you would treat a patch.
 
 How the template directory is read
 ----------------------------------
@@ -270,8 +246,8 @@ The model
        a leading digit is prefixed, and ``_H`` is appended.
        Offered rather than imposed - a template that has its own convention writes it out.
    * - ``model.options``
-     - What the command line let the caller decide, which for the c backend is nothing:
-       everything that used to be an option is now a property of the template you write.
+     - The options of the c backend, of which there are none: what the generated c looks like
+       is a property of the template you write.
 
 The two groupings answer two different questions, which is why both exist. ``model.groups``
 is about *ownership* and drives the file that allocates the memory; ``model.headers`` is
@@ -390,16 +366,14 @@ the number itself does not, which no check of the descriptions can see. The name
 double underscore because DDD refuses one, as a rule of its own rather than of c, in every name
 the generated c declares for a project - a variable, a type, a constant, an enumerator, a
 member - so none of those can be one of the macros; the values are parenthesised so that a
-negative offset cannot join the sign in front of it. The names are
-sound C, which reserves a name that begins with two underscores, or with one and a capital
-letter, but not one that holds two further in. C++ reserves that too, so a C++ unit including
-the header meets ``Speed__FACTOR`` as a name reserved to the implementation; a project whose
-readers are C++ renames the macros in the two lines of the ``scale`` macro of
-``_macros.jinja2`` that spell them. The example
-writes nothing for any other kind of conversion: an ``identity`` and a ``string`` have no
-scale, and the ``typedef enum`` of an ``enum`` is already in the types header. A project whose
-templates were copied before this one keeps the headers it had, and gains the macros by
-copying the two lines and the macro of ``_macros.jinja2``.
+negative offset cannot join the sign in front of it. The names are sound C, which reserves a name
+that begins with two underscores, or with one and a capital letter, but not one that holds two
+further in. C++ reserves that too, so a C++ unit including the header meets ``Speed__FACTOR`` as
+a name reserved to the implementation; a project whose readers are C++ renames the macros in the
+two lines of the ``scale`` macro of ``_macros.jinja2`` that spell them. The example writes
+nothing for any other kind of conversion: an ``identity`` and a ``string`` have no scale, and the
+``typedef enum`` of an ``enum`` is already in the types header. A project whose copied templates
+do not write the macros gains them by copying the two lines and the macro of ``_macros.jinja2``.
 
 A component header
 ~~~~~~~~~~~~~~~~~~
@@ -422,7 +396,7 @@ underscores after it: ``DDD_COMPONENTS_TRAILING_VALVE_H`` for ``Valve_``,
 ``_valve_``. No guard holds a double underscore, which C++ reserves wherever it stands: a
 run of underscores inside the name becomes one, which keeps two guards apart because DDD
 refuses a double underscore in a component's name - ``Valve__Hub`` would take the guard of
-``Valve_Hub``. Every other name keeps the guard it had.
+``Valve_Hub``. The guard of any other name is ``DDD_COMPONENT_<NAME>_H``, as ``Controller``'s is.
 
 Each entry of the three lists is a declaration rather than a bare object, because the same
 variable is declared differently in different headers:
@@ -470,6 +444,57 @@ be imported and included. Only the top level is scanned, so a project is free to
 fragments, per-target variants or a vendor's original copies below the directory without
 each of them turning into a generated file it has to explain.
 
+The example templates
+---------------------
+
+.. literalinclude:: ../examples/templates/_macros.jinja2
+   :language: jinja
+   :caption: _macros.jinja2 - the shared banner, imported by every other template
+
+.. literalinclude:: ../examples/templates/ddd_types.h.jinja2
+   :language: jinja
+   :caption: ddd_types.h.jinja2 - the standard includes, the constants, the enum and structure typedefs
+
+.. literalinclude:: ../examples/templates/ddd_globals.c.jinja2
+   :language: jinja
+   :caption: ddd_globals.c.jinja2 - the single definition of every global variable
+
+.. literalinclude:: ../examples/templates/ddd_globals.h.jinja2
+   :language: jinja
+   :caption: ddd_globals.h.jinja2 - the declarations that definition file is compiled against
+
+.. literalinclude:: ../examples/templates/{component}.h.jinja2
+   :language: jinja
+   :caption: {component}.h.jinja2 - the interface header, rendered once per component
+
+.. note::
+   How these examples comment the generated code is not a recommendation. A different
+   documentation convention, a MISRA deviation record, a traceability tag or no comment at
+   all is exactly the kind of decision the
+   templates exist to leave to the project.
+
+A link may drop a definition
+----------------------------
+
+Compiling the definitions as one unit and linking it into the image keeps them out of an
+archive's selective pull, but not out of the linker's collection of sections. A link with
+``--gc-sections`` drops a definition no code references, with or without ``-fdata-sections``,
+and an object nobody but the calibration tool reads goes with it: the a2l then
+carries its object at address 0 or, given the image with ``--image``, reports it
+``address-missing``. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
+result with ``-fdata-sections`` and without it.
+
+The example template ``ddd_globals.c.jinja2`` puts ``DDD_RETAIN`` before every definition, and
+it is empty unless the project defines it, so that the c is what it was without it. On ELF a
+project that links with ``--gc-sections`` defines it as ``__attribute__((used, retain))``, which
+with gcc 15.2.0, binutils 2.46 and ``-fdata-sections`` kept every object of the demo where the
+empty macro kept none, and ``used`` alone kept none; it needs a gcc that knows ``retain`` and a
+binutils that keeps such a section, and the definition goes on the compiler's command line
+(``-D``) or in a header the build includes first. On PE gcc ignores ``retain``, so the macro
+does not keep a definition there, and a reference to the object from code that is linked, or a
+linker script that keeps the section, does. A project that writes its own definition template
+spells the same thing in it.
+
 A mistake in a template stops the run
 -------------------------------------
 
@@ -495,10 +520,9 @@ Every generated file is written as utf-8 with LF line endings and no byte order 
 platform. Descriptions carry units and prose in any language, so utf-8 is the only sane
 choice, and fixed line endings mean that a file generated on Windows and the same file
 generated in a linux container are byte for byte identical - which matters as soon as
-generated code is compared across machines or checked in. The one exception is not a
-template's to make: the a2l, which no template renders, opens with a byte order mark, because
-its own format has no other way of stating an encoding
-(:doc:`generated_artefacts`).
+generated code is compared across machines or checked in. The one exception is the a2l, which
+DDD renders from a template of its own, and which opens with a byte order mark, because its
+format has no other way of stating an encoding (:doc:`a2l`).
 
 A file whose content has not changed is left untouched rather than rewritten, so its
 timestamp does not move and the compilation of everything that includes it is not triggered
@@ -518,84 +542,62 @@ again. Regenerating a project that has not changed therefore reports:
    unchanged   build/gen/EventLogger.h
    unchanged   build/gen/DemoDevice.a2l
 
-Getting started
----------------
+Why the templates belong to the project
+---------------------------------------
 
-Start from the example templates rather than from an empty directory. They are shipped with
-the tool, and their location is printed by the tool itself rather than guessed, because a
-project may be built against several installations:
+What a variable is called, what type it has, which component owns it and which components
+read it - all of that follows from the description files, and DDD resolves and checks it.
+None of what a c file *looks like* follows from it. Whether the file opens with a banner and
+what that banner says, what a comment above a declaration looks like, whether the
+include guard is ``DDD_GLOBALS_H`` or a name your coding standard derives from the module
+number, whether the file is called ``ddd_globals.c`` or ``proj_data.c``, in which order the
+sections appear, how deep the indentation is - every one of those is a house style, settled
+per project, usually by a coding standard that is older than DDD and applies to the
+hand-written code as well.
 
-.. code-block:: text
+A generator that decided them would impose the habits of the project it was first written
+for on every project after it. The consequence is familiar: either the generated files are
+patched after each run, which makes regeneration unsafe, or the generator grows one option
+per habit until it carries a flag for the guard, one for the comment style, one for the
+banner text and one for each file name. DDD instead supplies the resolved data and lets the
+project write the file, so a project that wants a particular documentation convention writes
+it, a project that wants its MISRA deviation record above every ``volatile`` writes that, and
+neither has to argue
+with the tool or with the other.
 
-   $ ddd templates-dir
-   /home/you/ddd/examples/templates
+What stays with DDD is everything that is not a matter of taste: reading and validating the
+descriptions, resolving producers against consumers, computing shapes and limits, ordering
+the objects so that a diff stays readable, and defusing any text that ends up inside a
+comment. The templates only spell out the result. This is also why there is no option for
+naming the generated files: a project renames one by renaming its template, which is one
+mechanism instead of a second one bolted on top of it.
 
-That is what a source checkout answers; an installed wheel answers with the copy inside the
-package - ``/home/you/.venv/lib/python3.13/site-packages/ddd/templates``.
+The a2l file is not templated
+-----------------------------
 
-Copy that directory into the project, next to the description files or wherever the coding
-standard says generated-code templates live, and check it in - it is source code of the
-project now:
+Only the c backend takes a template directory. The a2l generator is internal and has no
+template option at all, because the structure of an ASAP2 file is dictated by ASAM rather
+than by a project: its readers are measurement and calibration tools that implement the
+standard, and a house style in that file is not a preference, it is a file the tool refuses.
+The distinction is the whole argument on this page in one line - the c code is read by your
+developers, so your project decides how it reads; the a2l file is read by a program, so the
+standard decides. What the standard leaves to the target - the ``A2ML``, an ``EPK``, a
+``MEMORY_SEGMENT`` - is a text file of the project's own, pasted at the head of the module by
+``--a2l-module-fragment``; see :ref:`the a2l's module fragment <a2l-module-fragment>`. See
+:doc:`the a2l file <a2l>` for what the a2l backend produces.
 
-.. code-block:: bash
+Why jinja2
+----------
 
-   cp -r "$(ddd templates-dir)" tools/ddd_templates
-   ddd generate all project.ddd.json -o build/gen -t tools/ddd_templates
+The templates are `jinja2 <https://jinja.palletsprojects.com/>`_ templates. It is the
+template engine most people who will edit them have already met, it is documented well
+enough that nobody has to read DDD's source to use it, and it is text-oriented rather than
+markup-oriented: a template is the c file you want, with holes in it, which is what makes a
+template reviewable by the same people who review the c code.
 
-Then adapt. Rename a template to rename the file it produces, edit the banner, change the
-comment markers, replace ``model.guard(...)`` with whatever your standard asks for, delete a
-template whose output the project does not want and add one for output it does. Nothing
-refers back to the copy that was taken: ``ddd templates-dir`` is a starting point, never a
-fallback. In a cmake build the directory is passed to ``ddd_generate`` as its required
-``TEMPLATE_DIRECTORY``; see :doc:`build integration <build_integration>`.
-
-The example templates
----------------------
-
-.. literalinclude:: ../examples/templates/_macros.jinja2
-   :language: jinja
-   :caption: _macros.jinja2 - the shared banner, imported by every other template
-
-.. literalinclude:: ../examples/templates/ddd_types.h.jinja2
-   :language: jinja
-   :caption: ddd_types.h.jinja2 - the standard includes, the constants, the enum and structure typedefs
-
-.. literalinclude:: ../examples/templates/ddd_globals.c.jinja2
-   :language: jinja
-   :caption: ddd_globals.c.jinja2 - the single definition of every global variable
-
-.. literalinclude:: ../examples/templates/ddd_globals.h.jinja2
-   :language: jinja
-   :caption: ddd_globals.h.jinja2 - the declarations that definition file is compiled against
-
-.. literalinclude:: ../examples/templates/{component}.h.jinja2
-   :language: jinja
-   :caption: {component}.h.jinja2 - the interface header, rendered once per component
-
-A link may drop a definition
-----------------------------
-
-Compiling the definitions as one unit and linking it into the image keeps them out of an
-archive's selective pull, but not out of the linker's collection of sections. A link with
-``--gc-sections`` drops a definition no code references, with or without ``-fdata-sections``,
-and an object nobody but the calibration tool reads goes with it: the a2l then
-carries its object at address 0 or, given the image with ``--image``, reports it
-``address-missing``. Linking the demo this way gave the same result on this host with
-``-fdata-sections`` and without it.
-
-The example template ``ddd_globals.c.jinja2`` puts ``DDD_RETAIN`` before every definition, and
-it is empty unless the project defines it, so that the c is what it was without it. On ELF a
-project that links with ``--gc-sections`` defines it as ``__attribute__((used, retain))``, which
-with gcc 15.2.0, binutils 2.46 and ``-fdata-sections`` kept every object of the demo where the
-empty macro kept none, and ``used`` alone kept none; it needs a gcc that knows ``retain`` and a
-binutils that keeps such a section, and the definition goes on the compiler's command line
-(``-D``) or in a header the build includes first. On PE gcc ignores ``retain``, so the macro
-does not keep a definition there, and a reference to the object from code that is linked, or a
-linker script that keeps the section, does. A project that writes its own definition template
-spells the same thing in it.
-
-.. note::
-   How these examples comment the generated code is not a recommendation. A different
-   documentation convention, a MISRA deviation record, a traceability tag or no comment at
-   all is exactly the kind of decision the
-   templates exist to leave to the project.
+The environment DDD renders in is set up for source files rather than for web pages.
+Autoescaping is off, since escaping html entities into c would corrupt it; ``trim_blocks``
+and ``lstrip_blocks`` are on, so a ``{% for %}`` on a line of its own does not leave a blank
+line and an indented ``{% if %}`` does not leave its indentation behind; the trailing newline
+of a template is kept, and a rendered file that does not end in one gets one added.
+Undefined values are strict, which is the subject of a section of its own above.

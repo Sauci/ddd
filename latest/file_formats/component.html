@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../_static/ddd-favicon.svg"/>
@@ -51,10 +51,12 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../concept.html">Concept</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">File formats</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="index.html#what-kind-of-file-this-is">What kind of file this is</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#unknown-keys-are-rejected">Unknown keys are rejected</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#the-json-is-read-strictly">The json is read strictly</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="index.html#the-schema-is-published">The schema is published</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html#what-the-schema-carries">What the schema carries</a></li>
 </ul>
@@ -65,11 +67,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -278,8 +282,8 @@ dupdecl.ddd.json#component.interface[0].definition.name: info[missing-id]: 'V' h
 <section id="scope">
 <h2>scope<a class="headerlink" href="#scope" title="Link to this heading"></a></h2>
 <p>The scope is what turns a set of variable descriptions into an interface with rules. It says
-who owns a variable and who may see it, and DDD enforces both - the first through its checks,
-the second through what it puts into which generated header.</p>
+who owns a variable and who may see it. DDD checks the first, and carries the second into the
+c code by what it puts into which generated header.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 15.0%" />
@@ -329,12 +333,13 @@ examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unuse
 </div>
 <section id="what-the-scope-does-to-the-generated-code">
 <h3>What the scope does to the generated code<a class="headerlink" href="#what-the-scope-does-to-the-generated-code" title="Link to this heading"></a></h3>
-<p>Checks catch a wrong description; visibility catches wrong code. Every variable of the project
-is defined exactly once, in the definition file, but each component gets a header containing
-only what <em>it</em> declared, grouped by scope and annotated with who produces what. Those files
-are the project’s own templates rendered - the example ones call them <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> and
-<code class="docutils literal notranslate"><span class="pre">&lt;Component&gt;.h</span></code>, and <a class="reference internal" href="../templates.html"><span class="doc">templates</span></a> explains how a project changes that. This
-is <code class="docutils literal notranslate"><span class="pre">Controller.h</span></code> from the demo, shortened to the parts that matter:</p>
+<p>Checks catch a wrong description; what a component’s header leaves out lets the compiler catch
+one kind of wrong code, the use of a name the component never declared. Every variable of the
+project is defined exactly once, in the definition file, but each component gets a header
+containing only what <em>it</em> declared, grouped by scope and annotated with who produces what. Those
+files are the project’s own templates rendered - the example ones call them <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code>
+and <code class="docutils literal notranslate"><span class="pre">&lt;Component&gt;.h</span></code>, and <a class="reference internal" href="../templates.html"><span class="doc">templates</span></a> explains how a project changes that.
+This is <code class="docutils literal notranslate"><span class="pre">Controller.h</span></code> from the demo, shortened to the parts that matter:</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/* outputs - written by Controller, read by other components */</span>
 <span class="cm">/** Measurement used as the input quantity of AxisA [Hz] */</span>
 <span class="k">extern</span><span class="w"> </span><span class="k">volatile</span><span class="w"> </span><span class="kt">uint16_t</span><span class="w"> </span><span class="n">ValueE</span><span class="p">;</span>
@@ -369,14 +374,14 @@ consumer whose header declared them plain would be free to read them once and ke
 also <code class="docutils literal notranslate"><span class="pre">volatile</span></code> only because every calibration object of the demo states
 <code class="docutils literal notranslate"><span class="pre">&quot;volatile&quot;:</span> <span class="pre">false</span></code>; a project whose tool retunes a running ecu states <code class="docutils literal notranslate"><span class="pre">true</span></code> and reads
 <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">const</span> <span class="pre">volatile</span> <span class="pre">uint16_t</span> <span class="pre">ParameterA;</span></code> here instead.</p>
-<p>A source file of <code class="docutils literal notranslate"><span class="pre">Controller</span></code> includes this one header and nothing else, so it simply has no
-way of naming a variable that belongs to <code class="docutils literal notranslate"><span class="pre">SensorHub</span></code> and was not declared as one of its own
-inputs - the access rule is enforced by the compiler rather than by review. Reading a foreign
-input is possible by construction, since that is what an input is; <em>writing</em> one still
-compiles here, because the declaration is not <code class="docutils literal notranslate"><span class="pre">const</span></code>: a header that declared an input
-<code class="docutils literal notranslate"><span class="pre">const</span></code> while the definition is not would leave two declarations of one object that c leaves
-undefined, so a write to a foreign input is a matter for review. The whole picture is on the
-<a class="reference internal" href="../generated_artefacts.html"><span class="doc">generated artefacts</span></a> page.</p>
+<p>A source file of <code class="docutils literal notranslate"><span class="pre">Controller</span></code> that includes this one header and nothing else cannot name a
+variable that belongs to <code class="docutils literal notranslate"><span class="pre">SensorHub</span></code> and was not declared as one of its own inputs, since the
+name is an undeclared identifier there, which the compiler refuses. Reading a foreign input is
+possible by construction, since that is what an input is; <em>writing</em> one still compiles here,
+because the declaration is not <code class="docutils literal notranslate"><span class="pre">const</span></code>: a header that declared an input <code class="docutils literal notranslate"><span class="pre">const</span></code> while the
+definition is not would leave two declarations of one object that c leaves undefined, so a write
+to a foreign input is a matter for review. The whole picture is on the <a class="reference internal" href="../generated_artefacts.html"><span class="doc">generated artefacts</span></a> page, and the <a class="reference internal" href="../concept.html#who-can-write-a-variable"><span class="std std-ref">concept page</span></a> says which
+line a reviewer looks for.</p>
 </section>
 </section>
 <section id="condition">
@@ -411,10 +416,10 @@ comment on the <code class="docutils literal notranslate"><span class="pre">#end
 <span class="cp">#endif </span><span class="cm">/* defined(FEATURE_X) */</span>
 </pre></div>
 </div>
-<p>a2l has no notion of preprocessor conditions - the file describes one built image, and DDD
-generates it before the build has happened. The object is therefore exported anyway, with the
-condition written above it as a comment, so that a calibration engineer who cannot find the
-symbol in the image knows immediately why:</p>
+<p>a2l has no notion of preprocessor conditions: the file describes one built image. Before the link,
+with neither that image nor an address map with an entry to go by, DDD cannot tell whether the build
+will hold the object. It writes the record all the same, with the condition above it as a comment,
+so that a calibration engineer who cannot find the symbol in the image knows immediately why:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/* only present in the build when: defined(FEATURE_X) */
 /begin MEASUREMENT ValueG "Measurement that only exists when FEATURE_X is defined"
   UWORD CM_LIN_V 0 0 0 5
@@ -423,6 +428,9 @@ symbol in the image knows immediately why:</p>
 /end MEASUREMENT
 </pre></div>
 </div>
+<p>Given the linked image, or a map with an entry, DDD leaves such an object out of the a2l where the
+build holds nothing of it, and says so as <code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>: see
+<a class="reference internal" href="../a2l.html#a2l-conditional-objects"><span class="std std-ref">Conditional objects</span></a>.</p>
 <section id="one-expression-and-nothing-else">
 <h3>One expression, and nothing else<a class="headerlink" href="#one-expression-and-nothing-else" title="Link to this heading"></a></h3>
 <p>A condition has to be a <strong>single</strong> preprocessor expression. Surrounding whitespace is
@@ -442,8 +450,8 @@ would let a description file put arbitrary preprocessor directives - an <code cl
 <code class="docutils literal notranslate"><span class="pre">#include</span></code>, a redefinition of a macro from a different component - inside the guarded region
 of a file that team never sees. A comment marker would close the trailing
 <code class="docutils literal notranslate"><span class="pre">#endif</span> <span class="pre">/*</span> <span class="pre">...</span> <span class="pre">*/</span></code> early and leave whatever followed it as live code. A backslash at the end
-splices the line the generator writes next into the <code class="docutils literal notranslate"><span class="pre">#if</span></code> itself, so <code class="docutils literal notranslate"><span class="pre">defined(FEAT_X)</span> <span class="pre">\</span></code>
-turned the declaration below it into part of the condition, and the compiler stopped there.
+would splice the line the generator writes next into the <code class="docutils literal notranslate"><span class="pre">#if</span></code> itself: the declaration below
+<code class="docutils literal notranslate"><span class="pre">defined(FEAT_X)</span> <span class="pre">\</span></code> would be part of the condition, and the compiler would stop there.
 <code class="docutils literal notranslate"><span class="pre">??/</span></code> is the same backslash to a compiler that reads trigraphs, as one does under
 <code class="docutils literal notranslate"><span class="pre">-std=c11</span></code>, which replaces it before it joins any lines.
 None of them is something the author of one component should be able to do to everybody
@@ -591,23 +599,23 @@ shared.ddd.json#types[0]: error[duplicate-type]: type 'Torque_t' is already decl
 <h2>Checking a component on its own<a class="headerlink" href="#checking-a-component-on-its-own" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> accept a component file directly, which is what lets a team
 check its own description before integrating it into a project. The inputs of that component
-have no producer in such a run, by definition, so silence the check that would otherwise
-dominate the output:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/demo/components/controller.ddd.json -W missing-producer=ignore
-examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
-examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
-examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
-examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
-examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
-examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
-6 warnings
+have no producer in such a run, by definition, and its outputs have no reader, so check it with
+<code class="docutils literal notranslate"><span class="pre">--standalone</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/demo/components/controller.ddd.json --standalone
+ok: 14 variables in 1 component are consistent
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">unused-output</span></code> is the mirror image of the same situation and can be silenced the same way;
-it is a warning, so the run still exits zero. Everything else applies unchanged: the schema,
-the reserved identifiers, the references between curves, maps and axes, the initial values
-against the datatypes and against the shapes. What cannot be checked this way is precisely
-what the project is for - whether the other components agree.</p>
+<p>The flag holds back the checks that need every component of a project, <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> and
+<code class="docutils literal notranslate"><span class="pre">unused-output</span></code> among them, and a <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming one of them on the same run asks for it back:
+<code class="docutils literal notranslate"><span class="pre">--standalone</span> <span class="pre">-W</span> <span class="pre">unused-output=warning</span></code> lists the outputs nobody reads. <a class="reference internal" href="../consistency_checks.html#checks-a-component-on-its-own"><span class="std std-ref">The check
+reference</span></a> names them all. Everything else applies unchanged:
+the schema, the reserved identifiers, the references between the curves, maps and axes the file
+declares, the initial values against the datatypes and against the shapes. What cannot be
+checked this way is precisely what the project is for - whether the other components agree.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> has no such flag. To generate from a component, ignore with <code class="docutils literal notranslate"><span class="pre">-W</span></code> each check
+that stops the run and that <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> would hold back: for the controller,
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code> is enough. A declaration dropped by a check ignored this way is
+in none of the files written, and the run says so on an <code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code> line.</p>
 <p>The types and constants the component declares inline resolve in such a run, which is the
 practical payoff of the co-location: a self-contained library file answers <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> and
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> on its own, and only the references that genuinely live elsewhere stay open.
@@ -622,11 +630,14 @@ examples/vocabulary/pump.ddd.json#component.interface[3].definition.section: err
 examples/vocabulary/pump.ddd.json#component.raster: error[unknown-raster]: component 'Pump' measures in '10ms', which is not a raster any file of this project declares
 6 errors
 
-$ ddd check examples/vocabulary/pump.ddd.json -W unknown-section=ignore -W unknown-constant=ignore -W unknown-raster=ignore
-examples/vocabulary/pump.ddd.json#component.interface[2].definition.dimensions[0]: info[incomplete-project]: the declaration of 'PressureTrend' by component 'Pump' is not in the data dictionary: the unknown-constant that says why is not reported, so nothing reading the dictionary - the listing, the dump, every backend - carries it either
-1 info
+$ ddd check examples/vocabulary/pump.ddd.json --standalone
+ok: 3 variables in 1 component are consistent
 </pre></div>
 </div>
+<p>That run counts three of the file’s four variables. It leaves out <code class="docutils literal notranslate"><span class="pre">PressureTrend</span></code>, which is
+dimensioned by the shared size: the file does not declare that size, so the declaration is
+dropped from the dictionary. <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> alone does not say so; the same run with
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unknown-constant=warning</span></code> names the variable.</p>
 </section>
 </section>
 

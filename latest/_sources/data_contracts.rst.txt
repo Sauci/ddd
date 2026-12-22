@@ -3,11 +3,11 @@ Data contracts
 
 DDD is a chain of parts that hand data to one another: the loader reads the description
 files from disk, the analysis resolves and checks what was read, and the backends turn the
-result into c code and into a2l. Those parts share no domain logic at all - the c backend
-has never heard of a2l, the analysis has never heard of either, and none of them reaches
-into the loader. What holds the chain together instead is a small set of *data contracts*:
-the exact descriptions of the json documents that enter and leave the tool, and of the
-resolved data that travels between the front end and the backends.
+result into c code and into a2l. No backend imports the loader, the analysis or the other
+backend, and the analysis writes neither format, though it knows :ref:`what each can hold
+<how-the-tool-is-put-together>`. What holds the chain together instead is a small set of
+*data contracts*: the exact descriptions of the json documents that enter and leave the tool,
+and of the resolved data that travels between the front end and the backends.
 
 Every contract is described exactly once, as a pydantic model in the ``ddd.models`` package,
 and that one description is shared by every producer and every consumer of the data. The
@@ -103,20 +103,10 @@ itself, so downgrading the finding would only delay the failure.
 Unknown fields are rejected
 ---------------------------
 
-Every model refuses keys it does not know. A key DDD silently ignored would be worse than
-one it refuses, because the author would go on believing the field had an effect: a mistyped
-``dimension`` instead of ``dimensions`` does not produce a smaller array, it produces a
-scalar, and neither the generated code nor the a2l would ever hint at why.
-
-.. code-block:: text
-
-   $ ddd check mistyped.ddd.json  # a declaration spelling 'dimension' for 'dimensions'
-   mistyped.ddd.json#component.interface[0].definition.dimension: error[schema]: Extra inputs are not permitted (got: [4])
-   1 error
-
-The same rule applies at the top level of a file: a document naming none of the seven
-description kinds - ``project``, ``component``, ``types``, ``units``, ``sections``,
-``constants``, ``rasters`` - or several of them at once, is refused rather than guessed at.
+Every model refuses keys it does not know, and a document naming none of the seven
+description kinds at its top level, or several of them at once, is refused rather than guessed
+at. The section :ref:`unknown-keys`, under :doc:`file formats <file_formats/index>`, says what a
+key ignored in silence would cost, and shows what a run prints instead.
 
 Identifiers are constrained
 ---------------------------
@@ -145,31 +135,12 @@ written rather than by a compiler, in a generated header.
 Numbers must be finite
 ----------------------
 
-Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
-in a plugin's ``extensions`` block - is refused if it is infinite or NaN. Neither survives
-the trip to an output, since there is no c literal and no a2l number for either, and NaN is
-actively dangerous on the way there: every comparison against it is false, so a NaN limit
-passes every range check in silence instead of failing one. Python's json reader accepts
+Every number DDD reads is refused if it is infinite or NaN. Python's json reader accepts
 ``NaN``, ``Infinity`` and ``-Infinity`` even though json itself does not, so the loader refuses
-them explicitly, where they are written, before pydantic ever sees the document:
-
-.. code-block:: text
-
-   $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
-   infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
-   1 error
-
-A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
-reader takes it for infinity: it is refused where it is written all the same, as ``schema``. No
-model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
-before the plugin's model does, which would take infinity as a ``float`` and leave the
-dictionary to write it as ``null``. A whole number in a block is held to 64 bits as well, as
-every integer a description states is.
-
-Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
-only then as a float, because the range of a 64 bit datatype does not survive a float, and a
-limit rendered as 18446744073709551616 - one more than ``uint64`` can hold - is a value the
-calibration tool would refuse.
+them explicitly, where they are written, before pydantic ever sees the document. The section
+:ref:`strict-json`, under :doc:`file formats <file_formats/index>`, has the reasons, what becomes
+of a literal such as ``1e400`` and of a number in a plugin's ``extensions`` block, and how a
+whole number is kept whole.
 
 Nothing changes behind a caller's back
 --------------------------------------
@@ -186,40 +157,27 @@ Publishing the schemas
 ----------------------
 
 Because the contracts are pydantic models, their json schema is derived mechanically -
-including the field documentation and the rejection of unknown properties - and
-``ddd schema`` prints it:
-
-.. code-block:: bash
-
-   ddd schema project
-   ddd schema component
-   ddd schema types
-   ddd schema units
-   ddd schema sections
-   ddd schema rasters
-   ddd schema constants
-   ddd schema dictionary
-   ddd schema all -o schemas
-   ddd schema component -o .vscode/ddd_component.schema.json
-
-Pointing an editor at those files gives the whole team the validation and the hover
-documentation of the contract while a description file is being written, which is where a
-typo is cheapest to fix. Writing them out with ``-o`` keeps the line endings exactly as
-generated, so a schema checked in from Windows does not differ from the same schema checked
-in from linux.
+including the field documentation and the rejection of unknown properties. ``ddd schema``
+prints it, and the files of `schemas/ <https://github.com/Sauci/ddd/tree/master/schemas>`_ hold
+what it prints, one for each kind of file and one for the data dictionary. The section
+:ref:`published-schemas`, under :doc:`file formats <file_formats/index>`, has the command for
+each, and says what a schema carries and where it and the loader differ.
 
 Reference
 ---------
 
-The following is generated from the contracts themselves. Each model carries three things,
-which answer three different questions. The **field list** says what may be written and what
-it means. The **json schema** says exactly what a validator will accept - the precise
-pattern, length and range every field is held to - and is the fragment an editor uses. The
-**entity relationship diagram** says how the models fit together, which neither of the other
-two shows: that a ``Declaration`` holds exactly one of the six kinds of data object, and that
+The following is generated from the contracts themselves. Each model carries two things,
+which answer two different questions. The **field list** says what may be written and what
+it means. The **entity relationship diagram** says how the models fit together, which the list
+does not show: that a ``Declaration`` holds exactly one of the six kinds of data object, and that
 the same ``Limits`` and ``A2lObjectOptions`` hang off every one of them. Where a field carries
 an alias, the alias is the key that belongs in the json file - ``$schema``, not
 ``schema_reference``.
+
+The **json schema** says exactly what a validator will accept - the precise pattern, length and
+range every field is held to - and is the fragment an editor uses. It is not repeated here. In
+the schema ``ddd schema`` prints for a kind of file, each model nested in that file stands under
+its own name in ``$defs``.
 
 .. Models whose pattern docutils would read as a reference switch the rendered constraint
    list off. The constraint would be written into the page as
@@ -227,8 +185,8 @@ an alias, the alias is the key that belongs in the json file - ``$schema``, not
    that do not exist ('A-Za-z_' is a valid reference name followed by an underscore), and
    the documentation is built with warnings as errors. A linker section name does the same
    through its own character class; a pattern with no such token - a raster name's
-   ``^[\x21-\x7e]+$`` - renders as it is. The same information is in the json schema shown
-   below each model.
+   ``^[\x21-\x7e]+$`` - renders as it is. The same information is in the json schema, which
+   ``ddd schema`` prints and ``schemas/`` holds.
 
 Project description
 ~~~~~~~~~~~~~~~~~~~
@@ -280,13 +238,13 @@ other. A defaulted discriminator would leave a bare definition matching more tha
 in the published schema, which an editor validating the file reports as an ambiguity; stating
 it keeps the schema and the loader in agreement. :class:`ddd.models.DataObject` holds what all six
 kinds have in common, and the six models after it document only what their own kind adds;
-the json schema shown with each of them is nevertheless the complete document a declaration
-of that kind is validated against. ``volatile`` is one of the common fields, and one of the five
-an author always has to write - the others are ``name``, ``kind``, the storage (exactly one of
-``datatype`` and ``typename``) and, whenever ``datatype`` is the one stated, ``conversion``. It
-carries no
-default because there is no answer DDD could derive from the rest of the description, so a
-definition that leaves it out is a ``schema`` finding like any other missing field.
+the schema of each, in the ``$defs`` of ``ddd schema component``, is nevertheless the complete
+document a declaration of that kind is validated against. ``volatile`` is one of the common
+fields, and one of the five an author always has to write - the others are ``name``, ``kind``,
+the storage (exactly one of ``datatype`` and ``typename``) and, whenever ``datatype`` is the one
+stated, ``conversion``. It carries no default because there is no answer DDD could derive from
+the rest of the description, so a definition that leaves it out is a ``schema`` finding like any
+other missing field.
 
 .. autopydantic_model:: ddd.models.DataObject
    :field-show-constraints: False

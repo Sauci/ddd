@@ -10,7 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../../_static/ddd-favicon.svg"/>
@@ -48,17 +48,20 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -99,8 +102,8 @@
 
 <span class="sd">Everything before this module - loading, resolving, checking - produces a</span>
 <span class="sd">:class:`DataDictionary`. Everything after it - the c backend, the a2l backend, whatever</span>
-<span class="sd">comes next - consumes one and nothing else. A backend therefore never reaches into the</span>
-<span class="sd">loader or the analysis; if it needs to know something, that something is a field here.</span>
+<span class="sd">comes next - consumes one. A backend therefore never reaches into the loader or the</span>
+<span class="sd">analysis; if it needs to know something about the project, that something is a field here.</span>
 
 <span class="sd">The contract is a pydantic model rather than a plain dataclass on purpose:</span>
 
@@ -357,7 +360,8 @@
 <span class="w">    </span><span class="sd">"""Owned exclusively by ``owner``; no other component may declare it."""</span>
 
     <span class="n">a2l</span><span class="p">:</span> <span class="n">A2lObjectOptions</span> <span class="o">=</span> <span class="n">A2lObjectOptions</span><span class="p">()</span>
-<span class="w">    </span><span class="sd">"""What the author asked for in the ``a2l`` block. Only the a2l backend interprets it."""</span>
+<span class="w">    </span><span class="sd">"""What the producer's ``a2l`` block asks for, with ``export`` answered by every declaration.</span>
+<span class="sd">    No generated c depends on it."""</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_calibration</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>

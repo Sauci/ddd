@@ -1,0 +1,448 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adopting DDD in an existing project &mdash; DDD documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
+
+  
+    <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=f3b36f1a"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/js/versions.js?v=a915def3"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Concept" href="concept.html" />
+    <link rel="prev" title="Getting started" href="getting_started.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            DDD
+              <img src="_static/ddd-logo-dark.svg" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Adopting DDD in an existing project</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-ddd-takes-over">What DDD takes over</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#an-order-of-work">An order of work</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-old-definitions-and-declarations">The old definitions and declarations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#one-component-at-a-time">One component at a time</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-reader-whose-writer-stays-old-code">A reader whose writer stays old code</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-a2l-kept-by-hand">The a2l kept by hand</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-first-baseline">The first baseline</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-ddd-cannot-state">What DDD cannot state</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
+<li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
+<li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
+<li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
+<li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
+<li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="data_contracts.html">Data contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_dictionary.html">Data dictionary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer_documentation.html">Developer documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acronyms.html">Acronyms</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">DDD</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Adopting DDD in an existing project</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/adopting.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="adopting-ddd-in-an-existing-project">
+<h1>Adopting DDD in an existing project<a class="headerlink" href="#adopting-ddd-in-an-existing-project" title="Link to this heading"></a></h1>
+<p>Many projects meet DDD with their code already written. Their global variables are defined in
+C files, declared again wherever they are read, often as an <code class="docutils literal notranslate"><span class="pre">extern</span></code> line next to the code
+reading them, and described to the calibration tool by an a2l somebody keeps up to date by hand.
+This page is for such a project. It gives an order in which to move onto DDD, says what becomes
+of the definitions, the declarations and the a2l along the way, and states plainly what DDD
+cannot do for it.</p>
+<p>The example is a project of two pieces of code: <code class="docutils literal notranslate"><span class="pre">speed.c</span></code> defines <code class="docutils literal notranslate"><span class="pre">VehicleSpeed</span></code> and writes
+it, and the dashboard reads it. The dashboard, the reader, is described first, and
+<a class="reference internal" href="#a-reader-whose-writer-stays-old-code">A reader whose writer stays old code</a> says what that order costs. Its description is
+<code class="docutils literal notranslate"><span class="pre">components/dashboard.ddd.json</span></code>, which the project file <code class="docutils literal notranslate"><span class="pre">project.ddd.json</span></code> includes with the
+pattern <code class="docutils literal notranslate"><span class="pre">components/*.ddd.json</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"component"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Dashboard"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Shows the speed on the cluster"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"interface"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"input"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"measurement"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"VehicleSpeed"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Speed of the vehicle"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uint16"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"km/h"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"linear"</span><span class="p">,</span><span class="w"> </span><span class="nt">"factor"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.01</span><span class="p">,</span><span class="w"> </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="w"> </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">"volatile"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<section id="what-ddd-takes-over">
+<h2>What DDD takes over<a class="headerlink" href="#what-ddd-takes-over" title="Link to this heading"></a></h2>
+<p>Three things pass from the old code to DDD, one object at a time, as the objects are described:</p>
+<ul class="simple">
+<li><p>every <strong>definition</strong>. DDD writes all the definitions of a project into one file,
+<code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> with the example templates, so a definition the old code keeps for an object
+that is now described is a second one;</p></li>
+<li><p>the <strong>declarations</strong> a component’s code reads the objects through. A component includes the
+header generated for it, which declares what its description declares;</p></li>
+<li><p>the <strong>a2l</strong>, which DDD writes whole from the descriptions.</p></li>
+</ul>
+<p>The code reading and writing the variables stays as it is, apart from two edits for each object:
+its definition goes, and the <code class="docutils literal notranslate"><span class="pre">extern</span></code> lines that declared it give way to the generated header.</p>
+</section>
+<section id="an-order-of-work">
+<h2>An order of work<a class="headerlink" href="#an-order-of-work" title="Link to this heading"></a></h2>
+<ol class="arabic simple">
+<li><p><strong>Name the files.</strong> Each description is named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>. A file of another name that
+the project includes is <code class="docutils literal notranslate"><span class="pre">file-extension</span></code>, an error, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> stop on an error met while the files are read, before they analyse the
+project: one misnamed file hides every other file’s <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, <code class="docutils literal notranslate"><span class="pre">unused-output</span></code>
+and the like. A file the includes do not take is not read, and nothing says so. This page’s
+pattern, <code class="docutils literal notranslate"><span class="pre">components/*.ddd.json</span></code>, leaves out a writer described in
+<code class="docutils literal notranslate"><span class="pre">components/speed_sensor.json</span></code>, and the dashboard reading what it writes is
+<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>. Until every file is renamed, the includes name, beside the pattern, each
+one that keeps its old name, <code class="docutils literal notranslate"><span class="pre">components/speed_sensor.json</span></code> here, and
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">file-extension=warning</span></code> lets the run go on to check them. A pattern taking either name,
+<code class="docutils literal notranslate"><span class="pre">components/*.json</span></code>, would also read whatever else in that directory ends in <code class="docutils literal notranslate"><span class="pre">.json</span></code>, and
+a file there that holds no description is <code class="docutils literal notranslate"><span class="pre">file-kind</span></code>, an error whose severity no <code class="docutils literal notranslate"><span class="pre">-W</span></code>
+changes. <code class="docutils literal notranslate"><span class="pre">ddd_add_component</span></code> of the cmake module does not take a misnamed file: it refuses
+one named otherwise when the build is configured.</p></li>
+<li><p><strong>Read the first declarations off the image.</strong> <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> reads a linked image
+built with <code class="docutils literal notranslate"><span class="pre">-g</span></code> and prints the declaration of each variable it is asked for, as far as the
+image states it, and <code class="docutils literal notranslate"><span class="pre">--scope</span> <span class="pre">input</span></code> prints the declarations as a reader states them. An
+image states no unit, no description and no conversion but an enum’s, and the author adds
+them; <a class="reference internal" href="toolbox.html"><span class="doc">The toolbox</span></a> says what the tool reads, and what it refuses.</p></li>
+<li><p><strong>Settle the units.</strong> A project that lists its units in a units file has every unit a
+description states checked against it, and one that no units file lists is
+<code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code>, an error. <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unknown-unit=warning</span></code> lets the descriptions be written while
+the spellings are agreed on (<a class="reference internal" href="file_formats/units.html"><span class="doc">Unit vocabulary</span></a>).</p></li>
+<li><p><strong>Describe the writers first.</strong> An output that no component reads is <code class="docutils literal notranslate"><span class="pre">unused-output</span></code>, a
+warning, while a reader of an object no description produces is <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, an
+error that stops <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> alike. Describing each object’s writer
+before its first reader is the order in which no check has to be relaxed, warnings aside.</p></li>
+<li><p><strong>Register each description with the build.</strong> The cmake module’s <code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code>
+registers a component’s descriptions on its target, and <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code>, in the
+<code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> that defines the image, generates the code of the image from the
+descriptions of the components it links and compiles the definition file into it
+(<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p></li>
+<li><p><strong>Generate, and delete the old definitions in the same change.</strong> The definitions DDD writes
+replace them, as the next section shows.</p></li>
+<li><p><strong>Include the generated headers.</strong> A component’s code includes its header, <code class="docutils literal notranslate"><span class="pre">Dashboard.h</span></code> for
+the component <code class="docutils literal notranslate"><span class="pre">Dashboard</span></code>, in place of its own <code class="docutils literal notranslate"><span class="pre">extern</span></code> lines.</p></li>
+<li><p><strong>Take the first baseline,</strong> once, so that every delivery after it can be compared with it
+(<a class="reference internal" href="#the-first-baseline">The first baseline</a>).</p></li>
+</ol>
+</section>
+<section id="the-old-definitions-and-declarations">
+<span id="adopting-old-definitions"></span><h2>The old definitions and declarations<a class="headerlink" href="#the-old-definitions-and-declarations" title="Link to this heading"></a></h2>
+<p>Once a component is described, DDD defines each object it produces or keeps to itself, and the
+old definition of each has to go in the same change. Left where it was, it is a second definition
+of the symbol, which the link refuses with gcc 12’s default, <code class="docutils literal notranslate"><span class="pre">-fno-common</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ gcc -o vehicle ddd_globals.o dashboard.o speed.o main.o  # gcc 12.2, GNU ld 2.40
+/usr/bin/ld: speed.o:(.bss+0x0): multiple definition of `VehicleSpeed'; ddd_globals.o:(.bss+0x0): first defined here
+collect2: error: ld returned 1 exit status
+</pre></div>
+</div>
+<p>Built with <code class="docutils literal notranslate"><span class="pre">-fcommon</span></code>, the same link can succeed. Under it, gcc 12.2 emits an uninitialised
+definition that is neither placed in a section nor marked <code class="docutils literal notranslate"><span class="pre">retain</span></code> as a common symbol, and the
+linker folds a common symbol into any other definition of its name: one variable results, and
+where both state the same type nothing tells that two sources defined it, unless the link is
+given <code class="docutils literal notranslate"><span class="pre">-Wl,--warn-common</span></code>. DDD’s definition of an object stating neither <code class="docutils literal notranslate"><span class="pre">init</span></code> nor
+<code class="docutils literal notranslate"><span class="pre">section</span></code> is such a one while <code class="docutils literal notranslate"><span class="pre">DDD_RETAIN</span></code> is left empty. Placed in a section, or retained
+by <code class="docutils literal notranslate"><span class="pre">DDD_RETAIN</span></code> defined as the example template advises for a link with <code class="docutils literal notranslate"><span class="pre">--gc-sections</span></code>, it
+is not, and beside an old definition with an initialiser the link is refused under <code class="docutils literal notranslate"><span class="pre">-fcommon</span></code>
+as well, as it is for two definitions that both have an initialiser. When DDD’s definition of a
+<code class="docutils literal notranslate"><span class="pre">const</span></code> parameter is merged with an old definition that has an initialiser, that initialiser
+is what code reads at run time, and no description states it.</p>
+<p>An <code class="docutils literal notranslate"><span class="pre">extern</span></code> the old code keeps meets the generated declaration only in a unit that includes the
+generated header, and there one stating other qualifiers or another type is a compile error. In a
+unit of its own, nothing at compile or link time compares it: a reader declaring
+<code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">uint16_t</span> <span class="pre">VehicleSpeed;</span></code>, without the <code class="docutils literal notranslate"><span class="pre">volatile</span></code> the description states, compiles and
+links, and so does one declaring it a <code class="docutils literal notranslate"><span class="pre">uint32_t</span></code>. Where gcc built the image with <code class="docutils literal notranslate"><span class="pre">-g</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> reads the declarations its debug information records, and names
+each unit whose declaration states other qualifiers than the description, <code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>, a
+warning; a declaration of another type with the same qualifiers is not reported. A unit that
+includes the generated header in place of its <code class="docutils literal notranslate"><span class="pre">extern</span></code> is left with the declaration the
+description states.</p>
+</section>
+<section id="one-component-at-a-time">
+<h2>One component at a time<a class="headerlink" href="#one-component-at-a-time" title="Link to this heading"></a></h2>
+<p>A project can move onto DDD one component at a time, repeating steps 1 to 7 of the order of work
+above for each: the first baseline, step 8, is taken once, and every later delivery is compared
+with it. While a description is being written,
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">components/dashboard.ddd.json</span> <span class="pre">--standalone</span></code> checks it on its own, holding back the
+checks that need the rest of the project, <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> among them; the <code class="docutils literal notranslate"><span class="pre">&lt;target&gt;.ddd</span></code>
+target the cmake module creates for a registered component runs that check
+(<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>). Then the project checks it with the others.</p>
+<p>A component producing an object takes over its definition. The old definition goes, and the
+readers that are still old code go on reading the object through their own <code class="docutils literal notranslate"><span class="pre">extern</span></code> lines,
+which the definition DDD writes satisfies at the link. A writer described after its readers has to
+state each object as they do: a reader stating <code class="docutils literal notranslate"><span class="pre">volatile</span></code> beside a writer that does not is
+<code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code>, an error.</p>
+<p>A component reading an object that old code defines is where DDD stops.</p>
+</section>
+<section id="a-reader-whose-writer-stays-old-code">
+<h2>A reader whose writer stays old code<a class="headerlink" href="#a-reader-whose-writer-stays-old-code" title="Link to this heading"></a></h2>
+<p>DDD cannot state that an object is defined by code it does not write. No scope, key or option
+says so. A component’s description produces an object or keeps it to itself, and DDD defines it;
+or it reads the object, and another description has to produce it. A reader described before its
+writer is stopped by the check:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check project.ddd.json  # the dashboard described, the code writing VehicleSpeed not
+components/dashboard.ddd.json#component.interface[0]: error[missing-producer]: 'VehicleSpeed' is read by component 'Dashboard' but no component declares it as output
+1 error
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> stops on the same error and writes nothing. There are two ways on from there.</p>
+<p><strong>Describe the code that writes it.</strong> The code writing <code class="docutils literal notranslate"><span class="pre">VehicleSpeed</span></code> gets a description, as
+the component it is or as one standing for the old code, declaring the object as an output; its
+old definition is deleted, and it includes its generated header. Nothing is relaxed and nothing
+is left out, and the object is the project’s like any other.</p>
+<p><strong>Keep the old definition.</strong> Relax the check, and leave the object out of the definitions.
+Relaxed, DDD still writes the object, into a final group called <code class="docutils literal notranslate"><span class="pre">&lt;unresolved&gt;</span></code>, and the
+example templates define it there, as <code class="docutils literal notranslate"><span class="pre">DDD_RETAIN</span> <span class="pre">volatile</span> <span class="pre">uint16_t</span> <span class="pre">VehicleSpeed;</span></code>. The run
+takes them from <code class="docutils literal notranslate"><span class="pre">templates</span></code>, a copy of the directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">templates-dir</span></code> prints:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate c project.ddd.json -o gen -t templates -W missing-producer=info  # as above
+components/dashboard.ddd.json#component.interface[0]: info[missing-producer]: 'VehicleSpeed' is read by component 'Dashboard' but no component declares it as output
+1 info
+wrote       gen/ddd_globals.c (created)
+wrote       gen/ddd_globals.h (created)
+wrote       gen/ddd_types.h (created)
+wrote       gen/Dashboard.h (created)
+</pre></div>
+</div>
+<p>Beside the old definition, DDD’s is the multiple definition shown above, or one symbol with it
+where <code class="docutils literal notranslate"><span class="pre">-fcommon</span></code> merges the two, as <a class="reference internal" href="#the-old-definitions-and-declarations">The old definitions and declarations</a> says. A project’s
+own definition template can leave the group out by its name; in the loop over the groups of the
+example template, that is:</p>
+<div class="highlight-jinja notranslate"><div class="highlight"><pre><span></span><span class="cp">{%</span> <span class="k">for</span> <span class="nv">group</span> <span class="k">in</span> <span class="nv">model.groups</span> <span class="k">if</span> <span class="nv">group.name</span> <span class="o">!=</span> <span class="s2">"&lt;unresolved&gt;"</span> <span class="cp">%}</span>
+</pre></div>
+</div>
+<p>The definition file then defines nothing for the object, the old definition is its only one, and
+the image links and reads what the old code writes. What remains is everything else DDD writes
+of the object. The headers still declare it, <code class="docutils literal notranslate"><span class="pre">Dashboard.h</span></code> as
+<code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">volatile</span> <span class="pre">uint16_t</span> <span class="pre">VehicleSpeed;</span>&#160; <span class="pre">/*</span> <span class="pre">produced</span> <span class="pre">by</span> <span class="pre">&lt;unresolved&gt;</span> <span class="pre">*/</span></code>, and the a2l still
+describes it. Given <code class="docutils literal notranslate"><span class="pre">--image</span></code>, the a2l takes the address of the old definition, and holds that
+definition to the description: one without the <code class="docutils literal notranslate"><span class="pre">volatile</span></code> the description states is
+<code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>. The image is also where DDD checks that some code defines what the group leaves
+out: an object the image has no address for is <code class="docutils literal notranslate"><span class="pre">address-missing</span></code>, a warning, and reaches the
+a2l at address 0. At the link, an object no code defines is an undefined reference where code
+reads it, and the repository’s compile service (<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>), whose symbol check
+reads the objects of the generated sources alone, reports every object of the group as declared
+by DDD and not defined.</p>
+<p>The relaxation is <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=info</span></code> rather than <code class="docutils literal notranslate"><span class="pre">ignore</span></code>: an info names every such
+object in every run and fails nothing, <code class="docutils literal notranslate"><span class="pre">--strict</span></code> included, since that turns warnings alone
+into errors, while <code class="docutils literal notranslate"><span class="pre">ignore</span></code> names none. A build through the cmake module gives it as
+<code class="docutils literal notranslate"><span class="pre">SEVERITY</span> <span class="pre">missing-producer=info</span></code> of <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code>, beside the template directory as
+<code class="docutils literal notranslate"><span class="pre">TEMPLATE_DIRECTORY</span></code>.</p>
+</section>
+<section id="the-a2l-kept-by-hand">
+<h2>The a2l kept by hand<a class="headerlink" href="#the-a2l-kept-by-hand" title="Link to this heading"></a></h2>
+<p>DDD writes the a2l from the descriptions. A variable becomes one record named after it,
+<code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span> <span class="pre">VehicleSpeed</span></code> here, and a structured variable one record for each of its leaves,
+named by its access path (<a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>). DDD reads nothing of the a2l a project kept by hand: no
+command imports its records, merges them into the file DDD writes or compares the two, and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> takes a dictionary or a description on either side. What the old file says of
+the target rather than of the variables - the <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, the module’s <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code>, an <code class="docutils literal notranslate"><span class="pre">EPK</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> - DDD does not model, and it moves into a module fragment the a2l holds
+unchanged (<a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">What the a2l leaves to the project</span></a>). A project declaring a named constant cannot carry a
+<code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> through the fragment, and so no <code class="docutils literal notranslate"><span class="pre">EPK</span></code> and no <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code>.</p>
+<p>Two things a record of the old file may state about how a variable is shown have keys in a
+description: the <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block of a definition states the name a calibration tool shows,
+<code class="docutils literal notranslate"><span class="pre">display_identifier</span></code>, and the display format, <code class="docutils literal notranslate"><span class="pre">format</span></code>, which the a2l writes as
+<code class="docutils literal notranslate"><span class="pre">DISPLAY_IDENTIFIER</span></code> and <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code>. They are the producer’s to state, and a reader’s reach the
+a2l only while no description produces the object. <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> in the same block keeps an
+object out of the a2l, unless another declaration of it states <code class="docutils literal notranslate"><span class="pre">true</span></code>
+(<a class="reference internal" href="file_formats/variable_definition.html#who-asks-for-an-export"><span class="std std-ref">Who asks for an export</span></a>).</p>
+<p>A calibration dataset written against the old file, or a recording, is keyed by the names of its
+records. Where those were the variables’ names, the file DDD writes has records of the same
+names. Whether each of them also states what the old record stated - its datatype, its
+conversion, its limits - is for the project to compare, with its own tools, since DDD has nothing
+to compare the first file with. DDD’s comparison starts at the first baseline.</p>
+</section>
+<section id="the-first-baseline">
+<h2>The first baseline<a class="headerlink" href="#the-first-baseline" title="Link to this heading"></a></h2>
+<p>Once DDD generates a delivery, every later one can be compared with it. Each output and local
+first gets an identity, so that a rename is reported as a rename, and then the dictionary is
+archived:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ddd<span class="w"> </span>id<span class="w"> </span>--assign<span class="w"> </span>components/*.ddd.json
+ddd<span class="w"> </span>dump<span class="w"> </span>project.ddd.json<span class="w"> </span>-o<span class="w"> </span>baseline.json<span class="w"> </span>-W<span class="w"> </span>missing-producer<span class="o">=</span>info
+</pre></div>
+</div>
+<p>A later delivery is held to the baseline by <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">baseline.json</span> <span class="pre">project.ddd.json</span></code>, or
+in the gate by <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">project.ddd.json</span> <span class="pre">--baseline</span> <span class="pre">baseline.json</span></code>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> each report what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reports of the
+project and exit with 1 on an error, so a project keeping an old definition gives
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=info</span></code> to each command on this page that reads the project,
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, for as long as it keeps the
+definition: given to the dump alone, it leaves both comparisons failing on <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>.
+An object described since is <code class="docutils literal notranslate"><span class="pre">added-object</span></code>, an info. An object that no component produced in
+the baseline and one produces now - an object of the old code, once its writer is described - is
+<code class="docutils literal notranslate"><span class="pre">changed-owner</span></code>, a warning. Given <code class="docutils literal notranslate"><span class="pre">--renames</span></code> and a file, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> writes there the old
+and the new name of each renamed object, which is what a dataset keyed by the old names is
+migrated with; <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a> is the guide.</p>
+</section>
+<section id="what-ddd-cannot-state">
+<h2>What DDD cannot state<a class="headerlink" href="#what-ddd-cannot-state" title="Link to this heading"></a></h2>
+<p>These are the limits an existing project meets.</p>
+<ul class="simple">
+<li><p>An object defined by code DDD does not write. A reader of one is <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, and the
+two ways on are the ones above.</p></li>
+<li><p>An object both the software and the calibration tool write. Calibration data is generated
+<code class="docutils literal notranslate"><span class="pre">const</span></code>, so a value the software writes itself, a learned one say, is a <code class="docutils literal notranslate"><span class="pre">measurement</span></code>, and
+the a2l DDD writes declares no measurement writable: it writes no <code class="docutils literal notranslate"><span class="pre">READ_WRITE</span></code>
+(<a class="reference internal" href="acronyms.html"><span class="doc">Acronyms</span></a>).</p></li>
+<li><p>An object with two writers. A second component declaring it as an output is
+<code class="docutils literal notranslate"><span class="pre">multiple-producers</span></code>, an error, and so it is where the two are variants of one build, their
+declarations under exclusive conditions such as <code class="docutils literal notranslate"><span class="pre">defined(VARIANT_A)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">defined(VARIANT_B)</span></code>. DDD holds the object to one of the two writers, picked by component
+name and not by the order of the includes: the writer whose name comes first in ASCII order,
+in which capital letters precede lower-case ones. It warns of every declaration whose
+condition differs from that writer’s, the second writer’s and that of a reader stating none:
+<code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code>, a warning. With <code class="docutils literal notranslate"><span class="pre">multiple-producers</span></code> relaxed to a warning, the
+definition file defines the object under that writer’s condition alone, and the build of the
+other variant fails to link where its code uses the object.</p></li>
+<li><p>Two instances of one component. A second description of a component’s name is
+<code class="docutils literal notranslate"><span class="pre">duplicate-component</span></code>, an error, and two components producing objects of one name are
+<code class="docutils literal notranslate"><span class="pre">multiple-producers</span></code>: each instance needs a description, a component name and object names
+of its own.</p></li>
+<li><p>Two objects of one name. A <code class="docutils literal notranslate"><span class="pre">local</span></code> object is defined in the definition file like any other,
+with external linkage, so two components declaring a local of one name are <code class="docutils literal notranslate"><span class="pre">local-conflict</span></code>,
+an error, where the old code could keep a <code class="docutils literal notranslate"><span class="pre">static</span></code> of that name in each of two files.</p></li>
+<li><p>The initial value of a structured object. An <code class="docutils literal notranslate"><span class="pre">init</span></code> on one is <code class="docutils literal notranslate"><span class="pre">type-kind</span></code>, an error, and
+one written member by member, as an object, is <code class="docutils literal notranslate"><span class="pre">schema</span></code>, an error; DDD defines a structured
+object with no initialiser. The code that starts a structured <code class="docutils literal notranslate"><span class="pre">measurement</span></code> sets the values
+its old initialiser gave it. A structured <code class="docutils literal notranslate"><span class="pre">parameter</span></code>, the one kind of calibration data a
+structure can be, is defined <code class="docutils literal notranslate"><span class="pre">const</span></code>, as <code class="docutils literal notranslate"><span class="pre">DDD_RETAIN</span> <span class="pre">const</span> <span class="pre">Filter_t</span> <span class="pre">SpeedFilter;</span></code> with
+the example templates, so code writing it does not compile; where its old definition held
+values, nothing DDD writes holds them, and no description can state them.</p></li>
+<li><p>An axis whose input is one member of a structure or one element of an array. An axis names
+the measurement indexing it, <code class="docutils literal notranslate"><span class="pre">input</span></code>: an access path such as <code class="docutils literal notranslate"><span class="pre">Wheel.speed</span></code> or
+<code class="docutils literal notranslate"><span class="pre">WheelSpeeds[1]</span></code> is not a name, and is <code class="docutils literal notranslate"><span class="pre">schema</span></code>, an error, and a structured or an array
+measurement named whole is <code class="docutils literal notranslate"><span class="pre">reference-kind</span></code>, an error.</p></li>
+<li><p>A curve with axis points of its own. A curve names the axis it is interpolated over, <code class="docutils literal notranslate"><span class="pre">axis</span></code>,
+which is an object of its own, of kind <code class="docutils literal notranslate"><span class="pre">axis</span></code>: the curve’s record in the a2l describes its
+axis as a <code class="docutils literal notranslate"><span class="pre">COM_AXIS</span></code>, with an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS_REF</span></code> naming that object. A curve without one is
+<code class="docutils literal notranslate"><span class="pre">schema</span></code>, an error.</p></li>
+<li><p>A variable of a type DDD has no description for: a pointer, a union or an <code class="docutils literal notranslate"><span class="pre">_Atomic</span></code> type,
+which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> refuses as <code class="docutils literal notranslate"><span class="pre">elf-type-unsupported</span></code> (<a class="reference internal" href="toolbox.html"><span class="doc">The toolbox</span></a> lists the
+others), and a whole variable of an external type, which only a structure member may name
+(<code class="docutils literal notranslate"><span class="pre">type-kind</span></code>).</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="getting_started.html" class="btn btn-neutral float-left" title="Getting started" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="concept.html" class="btn btn-neutral float-right" title="Concept" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Killian Daly.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  
+<div class="rst-versions" data-toggle="rst-versions" role="note" aria-label="Versions"
+     data-root="./../" hidden>
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    <span class="fa fa-book">&nbsp;DDD</span>
+    v: <span data-ddd-current></span>
+    <span class="fa fa-caret-down"></span>
+  </span>
+  <div class="rst-other-versions">
+    <dl>
+      <dt>Versions</dt>
+      <dd data-ddd-versions></dd>
+    </dl>
+  </div>
+</div><script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

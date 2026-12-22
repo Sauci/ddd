@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -24,7 +24,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Concept" href="concept.html" />
+    <link rel="next" title="Adopting DDD in an existing project" href="adopting.html" />
     <link rel="prev" title="DDD documentation" href="index.html" /> 
 </head>
 
@@ -69,17 +69,20 @@
 <li class="toctree-l2"><a class="reference internal" href="#where-to-go-next">Where to go next</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -120,11 +123,11 @@
 <p>DDD manages the <strong>global variables</strong> through which the components of an embedded software
 project talk to each other. Every component describes, in a small json file, the variables it
 produces, the variables it consumes and the variables it keeps to itself; DDD collects those
-descriptions, checks that all components agree about every shared variable, and generates the
-c code that allocates the data as well as the a2l file that measurement and calibration tools
-read. Because the definitions then come from a single place, the access rules stop being a
-matter of discipline: a component can only reach a variable that DDD put into the header
-generated for it.</p>
+descriptions, checks that all components agree about every shared variable, with one writer at
+most, and generates the c code that allocates the data as well as the a2l file that measurement
+and calibration tools read. The c code defines each variable once and gives each component a
+header of its own declarations alone. Code that writes a variable its component only consumes
+can still compile: finding it is for <a class="reference internal" href="concept.html#who-can-write-a-variable"><span class="std std-ref">a review of the code</span></a>.</p>
 <p>This page installs the tool and walks through a complete two-component project, from the
 first json file to the generated sources and to the diagnostic you get when the two components
 disagree. Everything shown here is the actual output of the tool; typing along takes about ten
@@ -135,14 +138,37 @@ minutes and needs nothing but python.</p>
 pydantic, which parses and validates the description files, jinja2, which renders the
 generated artefacts, and pyelftools, which reads a linked ELF image for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code>
 and for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> given <code class="docutils literal notranslate"><span class="pre">--image</span></code>. All three are installed with it, and nothing else is
-required - in particular no compiler, since DDD writes c code but never builds it.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>ddd-tool<span class="w">                              </span><span class="c1"># from an index</span>
-pip<span class="w"> </span>install<span class="w"> </span>./ddd_tool-0.11.0-py3-none-any.whl<span class="w">     </span><span class="c1"># from a delivered wheel, no network</span>
+required - in particular no compiler, since DDD writes c code but never builds it. It runs on
+Windows and Linux - both are exercised by the ci on every change.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>ddd-tool<span class="w">                           </span><span class="c1"># from the index</span>
+pip<span class="w"> </span>install<span class="w"> </span>./ddd_tool-0.11.0-py3-none-any.whl<span class="w">  </span><span class="c1"># a delivered wheel; requirements from the index</span>
 </pre></div>
 </div>
-<p>The second form is the one to use behind a firewall or in an air-gapped build environment: the
-wheel carries everything DDD needs apart from those three, which have to be reachable in some
-form as well. Once the installation succeeded, the tool answers with the release it
+<p>The second form is the one to use when the wheel is handed over rather than published: the
+wheel carries everything DDD needs apart from those three, and pip fetches those from the index
+unless they are installed already or offered to it as local files.</p>
+<p>Behind a firewall or in an air-gapped build environment, offer them as files. On a machine
+that reaches an index, download the three requirements, with what they need in turn, into a
+directory, and carry that directory over together with the wheel; there, install from the
+directory alone:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>download<span class="w"> </span>-d<span class="w"> </span>wheelhouse<span class="w"> </span><span class="s2">"pydantic&gt;=2.7,&lt;3"</span><span class="w"> </span><span class="s2">"jinja2&gt;=3.1,&lt;4"</span><span class="w"> </span><span class="s2">"pyelftools&gt;=0.32,&lt;1"</span>
+pip<span class="w"> </span>install<span class="w"> </span>--no-index<span class="w"> </span>--find-links<span class="w"> </span>wheelhouse<span class="w"> </span>./ddd_tool-0.11.0-py3-none-any.whl
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">-d</span></code> names the directory the downloads go to, <code class="docutils literal notranslate"><span class="pre">--no-index</span></code> has pip ignore the package index
+and look at the <code class="docutils literal notranslate"><span class="pre">--find-links</span></code> locations alone, and <code class="docutils literal notranslate"><span class="pre">--find-links</span></code> takes a local directory
+and looks in it for wheels and source archives. Download on a machine like the one that will
+install: pydantic depends on <code class="docutils literal notranslate"><span class="pre">pydantic-core</span></code>, which comes as a compiled wheel for each
+platform and python version, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">download</span></code> picks the one that fits the machine it runs
+on. From another machine, say which one is meant: <code class="docutils literal notranslate"><span class="pre">--platform</span></code> takes the platform the wheels
+must be compatible with, <code class="docutils literal notranslate"><span class="pre">--python-version</span></code> the python version, and <code class="docutils literal notranslate"><span class="pre">--implementation</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--abi</span></code> the interpreter’s implementation and abi. Given any of them, pip also wants
+<code class="docutils literal notranslate"><span class="pre">--only-binary=:all:</span></code>, which has it use no source archive:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>download<span class="w"> </span>-d<span class="w"> </span>wheelhouse<span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span>--platform<span class="w"> </span>win_amd64<span class="w"> </span>--python-version<span class="w"> </span><span class="m">3</span>.12<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="s2">"pydantic&gt;=2.7,&lt;3"</span><span class="w"> </span><span class="s2">"jinja2&gt;=3.1,&lt;4"</span><span class="w"> </span><span class="s2">"pyelftools&gt;=0.32,&lt;1"</span>
+</pre></div>
+</div>
+<p>Once the installation succeeded, the tool answers with the release it
 was built from, and that release is what the header of every generated file mentions:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd --version
 ddd 0.11.0
@@ -162,9 +188,13 @@ documentation ever refers to <code class="docutils literal notranslate"><span cl
 <section id="running-from-a-source-checkout">
 <h3>Running from a source checkout<a class="headerlink" href="#running-from-a-source-checkout" title="Link to this heading"></a></h3>
 <p>The examples of this documentation live in the source distribution rather than in the wheel,
-and while evaluating the tool it is often convenient not to install it. From a checkout or an
-unpacked sdist, the package runs directly out of <code class="docutils literal notranslate"><span class="pre">src</span></code>, once the runtime dependencies
-<code class="docutils literal notranslate"><span class="pre">requirements.txt</span></code> lists are installed - which installs nothing of DDD itself:</p>
+and while evaluating the tool it is often convenient not to install it. To follow along, clone
+the repository or unpack the sdist:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Sauci/ddd<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>ddd
+</pre></div>
+</div>
+<p>From a checkout or an unpacked sdist, the package runs directly out of <code class="docutils literal notranslate"><span class="pre">src</span></code>, once the runtime
+dependencies <code class="docutils literal notranslate"><span class="pre">requirements.txt</span></code> lists are installed - which installs nothing of DDD itself:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ pip install -r requirements.txt  # pydantic, jinja2 and pyelftools
 $ PYTHONPATH=src python -m ddd --version  # from a checkout of the sources
 ddd 0.11.0
@@ -227,10 +257,8 @@ checked or generated without it - and for one handed to <code class="docutils li
 collected project names its plugins with <code class="docutils literal notranslate"><span class="pre">PLUGINS</span></code> instead.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Every file DDD reads must be named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>. In a repository already full of json,
-that double extension says at a glance which files belong to DDD, and it lets a build
-script, an editor or a linter match them with one pattern. A description file with another
-name is reported under the <code class="docutils literal notranslate"><span class="pre">file-extension</span></code> check.</p>
+<p>Every description file must be named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>: one with another name is reported
+under the <code class="docutils literal notranslate"><span class="pre">file-extension</span></code> check. The first answer of <a class="reference internal" href="faq.html"><span class="doc">the FAQ</span></a> says why.</p>
 </div>
 </section>
 <section id="the-component-that-produces">
@@ -489,7 +517,7 @@ structure. The thermostat declares none of those, so its copy is the one include
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code> is the whole point of the exercise: it is where the global variables of the
 project physically live, grouped by the component that owns them, and it is generated rather
-than written by hand so that no variable can be defined twice or defined by the wrong team.</p>
+than written by hand so that it defines no variable twice, and none for the wrong team.</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/*</span>
 <span class="cm"> * ddd_globals.c</span>
 <span class="cm"> *</span>
@@ -532,10 +560,9 @@ than written by hand so that no variable can be defined twice or defined by the 
 <span class="n">DDD_RETAIN</span><span class="w"> </span><span class="k">volatile</span><span class="w"> </span><span class="kt">int16_t</span><span class="w"> </span><span class="n">CabinTemperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
 </pre></div>
 </div>
-<p>The two component headers are where the access rules become physical. <code class="docutils literal notranslate"><span class="pre">SensorHub.h</span></code> contains
-the variable SensorHub owns and nothing else - SensorHub’s sources include this one header and
-have no way of naming <code class="docutils literal notranslate"><span class="pre">HeaterOnThreshold</span></code>, because no declaration of it is on their include
-path:</p>
+<p>The scopes reach the code through the two component headers. <code class="docutils literal notranslate"><span class="pre">SensorHub.h</span></code> contains the
+variable SensorHub owns and nothing else - SensorHub’s sources include this one header, so
+<code class="docutils literal notranslate"><span class="pre">HeaterOnThreshold</span></code> is an undeclared name in them:</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/*</span>
 <span class="cm"> * SensorHub.h</span>
 <span class="cm"> *</span>
@@ -568,7 +595,8 @@ path:</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">Controller.h</span></code> describes the same variable from the consuming side, and says in a comment who
 produces it, so that a reader of the code knows where the value comes from without opening the
-description files. The local parameter appears in its own section, and only here:</p>
+description files. The local parameter has a section of its own, in this header and in no other
+component’s:</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/*</span>
 <span class="cm"> * Controller.h</span>
 <span class="cm"> *</span>
@@ -630,9 +658,9 @@ tool sees the physical values the description promised rather than raw counts:</
 </pre></div>
 </div>
 <p>The address is <code class="docutils literal notranslate"><span class="pre">0x00000000</span></code> because it is not known before the link step. The <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code>
-entry is always written, so that an address patcher can fill the addresses in after linking;
-alternatively, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span> <span class="pre">firmware.elf</span></code> reads the real addresses out of the
-linked image’s debug information, and <code class="docutils literal notranslate"><span class="pre">--address-map</span> <span class="pre">addresses.json</span></code> takes a symbol to
+entry names the variable’s own symbol, so that an address patcher can fill the address in after
+linking; alternatively, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span> <span class="pre">firmware.elf</span></code> reads the real addresses out
+of the linked image’s debug information, and <code class="docutils literal notranslate"><span class="pre">--address-map</span> <span class="pre">addresses.json</span></code> takes a symbol to
 address map produced from the linker output, either writing the real addresses straight away.</p>
 </section>
 </section>
@@ -690,6 +718,15 @@ that a pipeline which ignores it has to say so explicitly.</p>
 <p>Put <code class="docutils literal notranslate"><span class="pre">sint16</span></code> back and the project is clean again. That loop - describe, check, generate - is
 the whole daily workflow; everything else DDD offers is either a different question about the
 same descriptions or a way of hooking this loop into a build system.</p>
+<p>What comes after the generated files is the project’s own c. A component’s source includes its
+generated header - <code class="docutils literal notranslate"><span class="pre">#include</span> <span class="pre">&quot;Controller.h&quot;</span></code> - and names the variables in it as it names any
+others; that include is the whole of its contact with DDD, and <a class="reference internal" href="build_integration.html#build-example-c"><span class="std std-ref">the build page</span></a> lists a component of its example that does exactly that. The build then
+compiles those sources together with the generated <code class="docutils literal notranslate"><span class="pre">ddd_globals.c</span></code>, which defines every
+variable, and links them into the image. The a2l carries that image’s addresses only when the
+build is told to read them: with <code class="docutils literal notranslate"><span class="pre">ADDRESSES_FROM_IMAGE</span></code> (<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> on the
+command line) it is written after the link, out of the image, and with <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> after the
+link too, out of a map the project extracts from the image. With neither it holds
+<code class="docutils literal notranslate"><span class="pre">0x00000000</span></code> in every record, and says so under <code class="docutils literal notranslate"><span class="pre">ASAP2_VERSION</span></code> (<a class="reference internal" href="a2l.html#a2l-addresses"><span class="std std-ref">the a2l’s addresses</span></a>); how each option is set is on <a class="reference internal" href="build_integration.html#build-a2l-addresses"><span class="std std-ref">the build page</span></a>.</p>
 </section>
 <section id="where-to-go-next">
 <h2>Where to go next<a class="headerlink" href="#where-to-go-next" title="Link to this heading"></a></h2>
@@ -710,6 +747,17 @@ page only mentioned in passing: <code class="docutils literal notranslate"><span
 overrides, the machine readable <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> output for a ci job, and the commands that
 answer questions <code class="docutils literal notranslate"><span class="pre">check</span></code> does not - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> for whether a delivery may replace its
 predecessor, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> for the resolved data dictionary itself.</p>
+<p><a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a> is the step this page stopped short of: <code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> in a CMake project, which run the checks and the generation as part of the
+build and hand every component the headers it may include. Only given <code class="docutils literal notranslate"><span class="pre">ADDRESSES_FROM_IMAGE</span></code>
+or <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> does the module write the a2l after the link, with the addresses of the image
+or of a map.</p>
+<p><a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a> brings the checks into an editor: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, a language server that
+reports the findings of the whole project over the key each is about, and the VS Code extension
+that starts it.</p>
+<p><a class="reference internal" href="gui.html"><span class="doc">The browser interface</span></a> is the guide to <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, the browser interface: the project drawn as a graph of
+its modules, its findings listed, and a change to the description files made on the page, with
+the files it writes named before they are written.</p>
 </section>
 </section>
 
@@ -718,7 +766,7 @@ predecessor, and <code class="docutils literal notranslate"><span class="pre">dd
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="index.html" class="btn btn-neutral float-left" title="DDD documentation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="concept.html" class="btn btn-neutral float-right" title="Concept" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="adopting.html" class="btn btn-neutral float-right" title="Adopting DDD in an existing project" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

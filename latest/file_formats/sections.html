@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../_static/ddd-favicon.svg"/>
@@ -51,10 +51,12 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../concept.html">Concept</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">File formats</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="index.html#what-kind-of-file-this-is">What kind of file this is</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#unknown-keys-are-rejected">Unknown keys are rejected</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#the-json-is-read-strictly">The json is read strictly</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="index.html#the-schema-is-published">The schema is published</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html#what-the-schema-carries">What the schema carries</a></li>
 </ul>
@@ -65,11 +67,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -212,12 +216,13 @@ the GCC attribute, with the attribute between the declarator and the initialiser
 </div>
 <p>Templates also receive the placed objects grouped per section under <code class="docutils literal notranslate"><span class="pre">model.sections</span></code>,
 ordered strictest alignment first with names breaking ties, so that a project wanting
-padding-minimal layout can emit each section’s data in that order. Describing the layout in
-the a2l with <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> is planned: a segment’s address and size exist only after
-linking, so they will arrive with the address information rather than being restated in the
-vocabulary - the linker script already owns them, and a copy would drift. The <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code>
-block that will carry them already exists for the
-<a class="reference internal" href="constants.html"><span class="doc">constant vocabulary</span></a>.</p>
+padding-minimal layout can emit each section’s data in that order. DDD does not describe the
+layout in the a2l: it writes no <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code>, and a segment’s address and size exist
+only after linking, so the vocabulary does not restate them - the linker script owns them,
+and a copy would drift. A project that wants its segments in the a2l states them in its
+<a class="reference internal" href="../a2l.html#a2l-module-fragment"><span class="std std-ref">module fragment</span></a>, inside a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code>, and DDD pastes the
+fragment unchanged. DDD writes a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> of its own beside a <a class="reference internal" href="constants.html"><span class="doc">named constant</span></a>, and a fragment holding one there is refused, so a project declaring a named
+constant cannot carry a <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> through the fragment.</p>
 </section>
 
 

@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -25,7 +25,7 @@
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="Data contracts" href="data_contracts.html" />
-    <link rel="prev" title="Editor integration" href="editor_integration.html" /> 
+    <link rel="prev" title="The browser interface" href="gui.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -51,24 +51,29 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">GUI security</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-the-reader-does">What the reader does</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#what-it-defends-against">What it defends against</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#what-it-trusts">What it trusts</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#the-browsers-it-protects">The browsers it protects</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#running-it-in-a-container">Running it in a container</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#what-it-does-not-defend-against">What it does not defend against</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#reporting-a-vulnerability">Reporting a vulnerability</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#sizes-and-refusals">Sizes and refusals</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#every-route">Every route</a></li>
 </ul>
 </li>
@@ -112,6 +117,29 @@
 computer by default. This page is the threat model its security review settled on: who
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> is built to keep out, who it trusts instead because the alternative costs more
 than it is worth, and what is deliberately left open.</p>
+<section id="what-the-reader-does">
+<h2>What the reader does<a class="headerlink" href="#what-the-reader-does" title="Link to this heading"></a></h2>
+<p>Each of these links the part of this page that says why.</p>
+<ul class="simple">
+<li><p>Open <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> in <a class="reference internal" href="#gui-security-browsers"><span class="std std-ref">a browser it protects</span></a>: Chrome 76,
+Edge 79, Firefox 90 or Safari 16.4, or a later release of one of them.</p></li>
+<li><p>To open the page by hand - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> opens a browser on it unless it is given
+<code class="docutils literal notranslate"><span class="pre">--no-browser</span></code> or listens beyond this computer - paste the address it prints into the
+browser’s own address bar <a class="reference internal" href="#gui-security-token"><span class="std std-ref">rather than click it</span></a>.</p></li>
+<li><p>Open <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s pages from the address it prints, which
+<a class="reference internal" href="#gui-security-localhost"><span class="std std-ref">signs the browser in</span></a>, or from the page itself, rather than
+from <a class="reference internal" href="#gui-security-links"><span class="std std-ref">a link someone else wrote</span></a>.</p></li>
+<li><p>In a container, publish the port
+<a class="reference internal" href="#gui-security-container"><span class="std std-ref">on the host’s loopback alone</span></a>.</p></li>
+<li><p>Give <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> <a class="reference internal" href="#gui-security-same-port"><span class="std std-ref">a browser profile of its own</span></a>, above all
+with a fixed <code class="docutils literal notranslate"><span class="pre">--port</span></code>.</p></li>
+<li><p>Restart <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> if its terminal says that
+<a class="reference internal" href="#gui-security-launch"><span class="std std-ref">a launch code was presented again</span></a> and the browser it opened
+is signed out.</p></li>
+<li><p>Expect <a class="reference internal" href="#gui-security-project"><span class="std std-ref">the plugins a project names</span></a> to run when it is opened
+or compared against.</p></li>
+</ul>
+</section>
 <section id="what-it-defends-against">
 <h2>What it defends against<a class="headerlink" href="#what-it-defends-against" title="Link to this heading"></a></h2>
 <ul class="simple">
@@ -142,7 +170,7 @@ another origin never reaches. A server that used the <em>same</em> port before i
 case, under <em>What it does not defend against</em>: the browser counts it as this very origin.</p></li>
 <li><p><strong>Any other local process or user that reaches the port without the token.</strong> Past the
 check above, every request to the API still needs the token as <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span></code>,
-which no cookie carries any more, and one that writes a file of the open project, or opens a
+which no cookie carries, and one that writes a file of the open project, or opens a
 project, needs this server’s own <code class="docutils literal notranslate"><span class="pre">Origin</span></code> and a json body besides. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/undo</span></code>, an
 undo’s preview, writes nothing and needs the token alone, but takes the edit it previews off
 the undo stack where a file of that edit is gone or holds other bytes than it left: an edit no
@@ -150,78 +178,9 @@ undo could put back. The token is minted fresh each run and compared in constant
 never placed on a command line, where any local user could read it - the browser <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>
 opens for the reader is launched on a one-time code instead, good for sixty seconds or one
 use, whichever comes first.</p></li>
-<li><p><strong>Malformed input, from anyone, including the reader’s own browser.</strong> No malformed
-input - in a route’s query, in a request’s body, or in a page’s own path - is answered
-<code class="docutils literal notranslate"><span class="pre">500</span></code>, and no request this server reads in full is left hanging: each is answered with
-a status and a sentence. (A request that stops arriving partway through - its headers, or
-a <code class="docutils literal notranslate"><span class="pre">POST</span></code>’s promised body, once the server has begun to read it - is closed unanswered
-when its connection has been idle thirty seconds.) In a route’s query or body, a path
-holding a NUL character or a lone surrogate, a number many thousands of digits long, and
-a network or device path such as <code class="docutils literal notranslate"><span class="pre">\\server\share</span></code> that does not name a path under a
-directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves are each refused with a plain <code class="docutils literal notranslate"><span class="pre">400</span></code>, <code class="docutils literal notranslate"><span class="pre">404</span></code> or <code class="docutils literal notranslate"><span class="pre">409</span></code>,
-and so is json nested more than 64 levels deep or holding a number too large to be
-finite, such as <code class="docutils literal notranslate"><span class="pre">1e999</span></code>, in a query or as the value an edit writes - except a number
-this server’s own long poll reads as “wait for a later version”: there, anything that is
-not a clean number is treated as none given, and answered at once rather than refused.
-Such a network or device path is refused before anything resolves it, and so is one
-holding a dot segment. On Windows, so is a path holding a name Windows keeps for a device
-(below) as any of its names, refused <code class="docutils literal notranslate"><span class="pre">400</span></code>: resolving it would ask Windows about every
-directory along it, and Windows opens the device for such a name in whatever directory it
-is written. A path through a loop of links, which python 3.12 cannot resolve, is answered
-as one naming no file <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> can read, on every python. A file an edit would create
-is refused <code class="docutils literal notranslate"><span class="pre">409</span></code> before anything looks its name up, let alone writes the file, and so
-is <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/files-plan</span></code>’s plan of one, where the name is longer than 234 bytes, holds
-a character Windows keeps out of a file’s name - a control character, or one of
-<code class="docutils literal notranslate"><span class="pre">&lt;</span> <span class="pre">&gt;</span> <span class="pre">:</span> <span class="pre">&quot;</span> <span class="pre">/</span> <span class="pre">\</span> <span class="pre">|</span> <span class="pre">?</span> <span class="pre">*</span></code> - ends in a dot or a space, which Windows drops from a file’s name,
-or is one Windows keeps for a device (below), on every system - on Windows, an edit
-naming a device’s file is refused <code class="docutils literal notranslate"><span class="pre">400</span></code> before that, as any path naming a device is:
-the file is staged under its name, a dot, eight hexadecimal digits of its own and
-<code class="docutils literal notranslate"><span class="pre">.ddd-staging</span></code> first, ext4 takes a name of at most 255 bytes and NTFS one of at most 255
-UTF-16 units, which a name of 255 bytes never exceeds, and Windows opens the device in the
-place of a file named like it. An answer
-carrying json nested more than 99 levels deep - a file’s contents, or a part of the
-project’s dictionary, each array, object and value in it counted - is refused <code class="docutils literal notranslate"><span class="pre">409</span></code>
-instead of sent, by whatever route would send it: 99 levels are the most its serializer
-writes on Windows, and so the bound on every system. Two of these refusals name the file
-to blame: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/file</span></code>’s, of a file nested more than 99 levels deep, and
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/dictionary</span></code>’s, of the file stating an extension block nested more than 96
-levels deep, or 98 among the project’s own settings. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/component</span></code> reads a
-component’s file as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/file</span></code> reads it, and refuses a file nested more than 99
-levels deep in the same words. Any other answer too deep is refused without naming one. A
-<code class="docutils literal notranslate"><span class="pre">POST</span></code> whose <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> is no length is refused
-<code class="docutils literal notranslate"><span class="pre">400</span></code>, and one promising more than 1,048,576 bytes <code class="docutils literal notranslate"><span class="pre">413</span></code>, however many digits it
-is written with, short of a header line too long to be read at all (below). Such a
-refusal closes its connection behind the answer, reading and throwing away what still
-arrives until the client closes, two seconds pass, or 1,048,576 bytes are read,
-whichever is first: closing with bytes still unread resets a connection on Windows,
-which can erase the refusal before the browser reads it. That close follows an answer
-already given, unlike the thirty seconds above, which follows none at all.
-<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> alone may promise more, up to 8,388,608 bytes, since an Apply posts
-every change of its plan - up to 4,725,352 bytes to rename a unit across a generated
-project of 100,000 declarations, measured over each of the generator’s four shapes and
-its densities of findings, the chain shape’s the most - but only once it has shown the
-token and this server’s own origin: refused before that, it is read and drained as any
-other <code class="docutils literal notranslate"><span class="pre">POST</span></code> is.
-<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code>, which anyone who reaches the port may send without the token, takes at
-most 1,024 bytes - a sign-in body is a few dozen - and a longer one is refused <code class="docutils literal notranslate"><span class="pre">413</span></code>
-before it is parsed, so no json parser ever runs on a body large or deep enough to
-trouble one. A page’s own path is never resolved: it is read as plain names under the
-compiled pages, and a name holding a NUL character, a backslash or a colon, or a dot
-segment, names no file and is never looked up, so neither a network path nor a
-<code class="docutils literal notranslate"><span class="pre">\\.\</span></code> device path can be spelled in one. A name Windows keeps for a device names no
-file either, on any system, and is never looked up: <code class="docutils literal notranslate"><span class="pre">CON</span></code>, <code class="docutils literal notranslate"><span class="pre">PRN</span></code>, <code class="docutils literal notranslate"><span class="pre">AUX</span></code> or
-<code class="docutils literal notranslate"><span class="pre">NUL</span></code>, or <code class="docutils literal notranslate"><span class="pre">COM</span></code> or <code class="docutils literal notranslate"><span class="pre">LPT</span></code> followed by a digit from <code class="docutils literal notranslate"><span class="pre">0</span></code> to <code class="docutils literal notranslate"><span class="pre">9</span></code> or a
-superscript <code class="docutils literal notranslate"><span class="pre">¹</span></code>, <code class="docutils literal notranslate"><span class="pre">²</span></code> or <code class="docutils literal notranslate"><span class="pre">³</span></code>, in any case and whatever extension it carries, or a
-colon and what follows it. So are <code class="docutils literal notranslate"><span class="pre">CONIN$</span></code> and <code class="docutils literal notranslate"><span class="pre">CONOUT$</span></code>, the console’s own input
-and output. A path naming no file is answered the page itself, as any other unknown
-page address is. The standard library itself refuses three shapes before this server
-sees them at all: a request line over 65,536 bytes answers <code class="docutils literal notranslate"><span class="pre">414</span></code>, and a header line
-over 65,536 bytes, or a request carrying 100 header lines or more - the blank line
-that ends them counted - answers <code class="docutils literal notranslate"><span class="pre">431</span></code>; ninety-nine is the most <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> ever
-reads. Each of the standard library’s refusals closes its connection behind the answer
-as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s own do, reading and throwing away what still arrives first, so that the
-close is no reset to erase the answer.</p></li>
-<li><p><strong>The address printed, opened as</strong> <code class="docutils literal notranslate"><span class="pre">localhost</span></code>. When it listens on loopback, as it
+<li><p><strong>Malformed input,</strong> whoever sends it. What is refused, at what size and with which
+status, is under <a class="reference internal" href="#gui-security-refusals"><span class="std std-ref">Sizes and refusals</span></a>, near the end of this page.</p></li>
+<li><p id="gui-security-localhost"><strong>The address printed, opened as</strong> <code class="docutils literal notranslate"><span class="pre">localhost</span></code>. When it listens on loopback, as it
 does by default, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> listens on <code class="docutils literal notranslate"><span class="pre">[::1]</span></code> too, on the very same port, and answers
 there as it answers on <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>: <code class="docutils literal notranslate"><span class="pre">localhost</span></code> is <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> itself, whichever of
 the two a browser tries, signed out until the address it printed is opened there. No
@@ -229,15 +188,17 @@ other program can listen on <code class="docutils literal notranslate"><span cla
 addresses exclusively (<code class="docutils literal notranslate"><span class="pre">SO_EXCLUSIVEADDRUSE</span></code>). A fixed <code class="docutils literal notranslate"><span class="pre">--port</span></code> another program
 already listens on at <code class="docutils literal notranslate"><span class="pre">[::1]</span></code> is refused before <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> starts, naming the port;
 left to the system, <code class="docutils literal notranslate"><span class="pre">--port</span> <span class="pre">0</span></code> tries another port instead. None of this is tested on
-macOS.</p></li>
+macOS.</p>
+</li>
 </ul>
 </section>
 <section id="what-it-trusts">
 <h2>What it trusts<a class="headerlink" href="#what-it-trusts" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p><strong>The project the reader opens, and its plugins.</strong> They run when the project is
+<li><p id="gui-security-project"><strong>The project the reader opens, and its plugins.</strong> They run when the project is
 analysed, exactly as they run under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> runs the code a project
-names, as <code class="docutils literal notranslate"><span class="pre">make</span></code> runs the recipes a Makefile names. Opening a project here is running it.</p></li>
+names, as <code class="docutils literal notranslate"><span class="pre">make</span></code> runs the recipes a Makefile names. Opening a project here is running it.</p>
+</li>
 <li><p><strong>A baseline the reader compares against, and its plugins.</strong> They run exactly as they
 run under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>.</p></li>
 <li><p><strong>The directory</strong> <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> <strong>was started in.</strong> The project’s own files may name files
@@ -246,7 +207,7 @@ Its build records are read as well, for the projects the start page offers and f
 project is generated: a record’s <code class="docutils literal notranslate"><span class="pre">project</span></code> is read only under the rule a request’s path
 meets, and only as a file named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>, and a record naming anything else is read
 as no record.</p></li>
-<li><p><strong>Whoever holds the token.</strong> It is code execution as the reader: whoever holds it acts on
+<li><p id="gui-security-token"><strong>Whoever holds the token.</strong> It is code execution as the reader: whoever holds it acts on
 the project’s descriptions as the reader does, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> runs the plugins they name,
 as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> does. Whoever started <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> holds it, and so does anyone its terminal
 shows it to. The printed address is for pasting into a browser’s own address bar; clicked in
@@ -258,7 +219,8 @@ descriptions already name: the open project’s, and those of a project the star
 or a baseline under the directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> was started in, which the page may open or
 compare against. A description that does not load runs none of the plugins it names,
 whichever way an edit leaves it. A process already running as this same user is outside
-what this page defends: it reads these files and runs this code with no token at all.</p></li>
+what this page defends: it reads these files and runs this code with no token at all.</p>
+</li>
 <li><p><strong>The page’s own origin.</strong> The token is kept in its <code class="docutils literal notranslate"><span class="pre">localStorage</span></code>, readable only by
 script running in this origin; the content security policy runs no script but one served
 from this origin and each script the page itself holds inline - today one, which asks once
@@ -276,10 +238,10 @@ plugins: opening a project, comparing against one, an edit or an undo - each re-
 afterwards - and a plan whose judgement re-analyses the project with its includes changed.</p>
 </section>
 <section id="the-browsers-it-protects">
-<h2>The browsers it protects<a class="headerlink" href="#the-browsers-it-protects" title="Link to this heading"></a></h2>
+<span id="gui-security-browsers"></span><h2>The browsers it protects<a class="headerlink" href="#the-browsers-it-protects" title="Link to this heading"></a></h2>
 <p>The gate above - the check of <code class="docutils literal notranslate"><span class="pre">Sec-Fetch-Site</span></code> and <code class="docutils literal notranslate"><span class="pre">Origin</span></code> - depends on the browser
-sending <code class="docutils literal notranslate"><span class="pre">Sec-Fetch-Site</span></code>. Chrome 76, Firefox 90, Safari 16.4 and every later release do,
-on every request; the last of them, Safari 16.4, shipped in March 2023.</p>
+sending <code class="docutils literal notranslate"><span class="pre">Sec-Fetch-Site</span></code>. Chrome 76, Edge 79, Firefox 90, Safari 16.4 and every later
+release do, on every request; the last of them, Safari 16.4, shipped in March 2023.</p>
 <p>An older browser sends neither header on a plain request - a navigation, or a request
 with no <code class="docutils literal notranslate"><span class="pre">Origin</span></code>, such as an image - so the gate lets it through. Sent to the API, it
 carries no credential either: the token is in this page’s own <code class="docutils literal notranslate"><span class="pre">localStorage</span></code>, which a
@@ -293,18 +255,17 @@ that taking it out of the includes is planned when asked, until the reader press
 the plan, which then re-analyses the project, running its plugins. Nothing is written
 without the reader’s own click, and nothing that runs plugins is asked on arrival. Use
 one of the browsers above.</p>
-<p>In every browser, the gate lets through by design a navigation marked
+<p id="gui-security-links">In every browser, the gate lets through by design a navigation marked
 <code class="docutils literal notranslate"><span class="pre">Sec-Fetch-Site:</span> <span class="pre">none</span></code>, which a browser sends for a navigation it begins itself - an
 address typed, or chosen from a bookmark - and for one a redirect continues from such a
 beginning, whatever site the address typed or chosen was; an older browser marks such a
 navigation with nothing. Either way it lands, signed in, on the page its last address names,
-just as above. The two a browser begins itself landed so when the token was a cookie as
-well: a <code class="docutils literal notranslate"><span class="pre">SameSite=Strict</span></code> cookie rode them. Open <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s pages from the address it
-prints, or from the page itself, rather than from a link someone else wrote, or an address
-that sends the browser on to it.</p>
+just as above. Open <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s pages from the address it prints, or from the page
+itself, rather than from a link someone else wrote, or an address that sends the browser
+on to it.</p>
 </section>
 <section id="running-it-in-a-container">
-<h2>Running it in a container<a class="headerlink" href="#running-it-in-a-container" title="Link to this heading"></a></h2>
+<span id="gui-security-container"></span><h2>Running it in a container<a class="headerlink" href="#running-it-in-a-container" title="Link to this heading"></a></h2>
 <p>Publish the port on the host’s loopback alone, never wider: <code class="docutils literal notranslate"><span class="pre">-p</span> <span class="pre">127.0.0.1:8123:8123</span></code>. A
 different number on the host side would misdirect the <code class="docutils literal notranslate"><span class="pre">Host</span></code> header <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> checks,
 answered <code class="docutils literal notranslate"><span class="pre">421</span></code>. Published beyond the host’s own loopback, the token in the printed
@@ -326,7 +287,7 @@ second whether the page is still there, and gives its slot back once it is not -
 or its tab closed. A browser never comes near that limit by itself - six connections to
 one host, across every tab - so this is a risk from another local process or user, not
 from ordinary use.</p></li>
-<li><p><strong>The moment of launch.</strong> <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/open</span></code> answers the page itself and spends nothing, so
+<li><p id="gui-security-launch"><strong>The moment of launch.</strong> <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/open</span></code> answers the page itself and spends nothing, so
 a browser’s prefetch of the launch address cannot spend the code; the page then posts
 the code, or the token from a pasted address, to <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code> and keeps the token it
 is answered. The browser is handed a one-time code instead of the long-lived token, so
@@ -343,18 +304,20 @@ for the rest of the run, which a program of another user did not hold before. A 
 already running as this same user is outside what this page defends, as <em>Whoever holds the
 token</em> says; the race is where any other local user’s program reaches the same ground. Two
 things show this happened: the reader’s own browser shows it is signed out instead of
-landing on the project, and presenting that same code again prints one line on the
-terminal. The line says that nothing more is needed only if the browser <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> opened
-is signed in, and that if it says it is signed out, the reader is to stop <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>,
-start it again and open the address it prints then: this run’s address, opened since, does
-not take the token back. A restart mints a new code and a new token, and so takes the token
-from the winner. The same two signs also follow an innocent cause: the first <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code>
-reaches the server and spends the code, but its answer is lost on the way back, so the page
-sends the same code once more; the server refuses it as already spent, and the terminal
-prints the very same line - no other process involved. Either way, the browser <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>
-opened says it is signed out, and the advice is the same: restart <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>. A code that
-expired unused signed nobody in, and prints nothing.</p></li>
-<li><p><strong>A server that used the same port before.</strong> The page’s origin is its address and port,
+landing on the project, or on the start page when <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> was given none, and
+presenting that same code again prints one line on the terminal. The line says that
+nothing more is needed only if the browser <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> opened is signed in, and that if it
+says it is signed out, the reader is to stop <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, start it again and open the
+address it prints then: this run’s address, opened since, does not take the token back. A
+restart mints a new code and a new token, and so takes the token from the winner. The same
+two signs also follow an innocent cause: the first <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code> reaches the server and
+spends the code, but its answer is lost on the way back, so the page sends the same code
+once more; the server refuses it as already spent, and the terminal prints the very same
+line - no other process involved. Either way, the browser <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> opened says it is
+signed out, and the advice is the same: restart <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>. A code that expired unused
+signed nobody in, and prints nothing.</p>
+</li>
+<li><p id="gui-security-same-port"><strong>A server that used the same port before.</strong> The page’s origin is its address and port,
 and the browser keeps what a server on them left behind into any later run on that port.
 Unless <code class="docutils literal notranslate"><span class="pre">--port</span></code> names one, the system picks a port that is free when <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>
 starts, which an earlier server may still have used; a fixed <code class="docutils literal notranslate"><span class="pre">--port</span></code>, as a container
@@ -366,7 +329,9 @@ long <code class="docutils literal notranslate"><span class="pre">max-age</span>
 serves names that path, because the content security policy admits any script from this
 origin and cannot tell one the browser cached from one <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> served. Either one can
 take the token. Open <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> in a browser profile of its own, one nothing else is
-browsed in, above all with a fixed <code class="docutils literal notranslate"><span class="pre">--port</span></code>.</p></li>
+browsed in, above all with a fixed <code class="docutils literal notranslate"><span class="pre">--port</span></code>. <a class="reference internal" href="gui.html#gui-guide-starting"><span class="std std-ref">Starting it</span></a> says how to choose the
+browser, with <code class="docutils literal notranslate"><span class="pre">--no-browser</span></code> or with <code class="docutils literal notranslate"><span class="pre">BROWSER</span></code>.</p>
+</li>
 <li><p><strong>Beyond loopback, as in a container.</strong> There <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> listens on
 <code class="docutils literal notranslate"><span class="pre">--host</span> <span class="pre">0.0.0.0</span></code>, published on the host’s <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> alone, as <em>Running it in a
 container</em> above describes, and not on <code class="docutils literal notranslate"><span class="pre">[::1]</span></code>, which it listens on only when it
@@ -381,6 +346,77 @@ or, in a container, the host’s own. Nothing here signs or encrypts what crosse
 <h2>Reporting a vulnerability<a class="headerlink" href="#reporting-a-vulnerability" title="Link to this heading"></a></h2>
 <p>See <a class="reference external" href="https://github.com/Sauci/ddd/blob/master/SECURITY.md">SECURITY.md</a>, at the root of
 the repository, to report a vulnerability privately.</p>
+</section>
+<section id="sizes-and-refusals">
+<span id="gui-security-refusals"></span><h2>Sizes and refusals<a class="headerlink" href="#sizes-and-refusals" title="Link to this heading"></a></h2>
+<p><strong>Malformed input, from anyone, including the reader’s own browser.</strong> No malformed input -
+in a route’s query, in a request’s body, or in a page’s own path - is answered <code class="docutils literal notranslate"><span class="pre">500</span></code>, and
+no request this server reads in full is left hanging: each is answered with a status and a
+sentence. (A request that stops arriving partway through - its headers, or a <code class="docutils literal notranslate"><span class="pre">POST</span></code>’s
+promised body, once the server has begun to read it - is closed unanswered when its
+connection has been idle thirty seconds.)</p>
+<p>In a route’s query or body, a path holding a NUL character or a lone surrogate, a number
+many thousands of digits long, and a network or device path such as <code class="docutils literal notranslate"><span class="pre">\\server\share</span></code> that
+does not name a path under a directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves are each refused with a plain
+<code class="docutils literal notranslate"><span class="pre">400</span></code>, <code class="docutils literal notranslate"><span class="pre">404</span></code> or <code class="docutils literal notranslate"><span class="pre">409</span></code>, and so is json nested more than 64 levels deep or holding a
+number too large to be finite, such as <code class="docutils literal notranslate"><span class="pre">1e999</span></code>, in a query or as the value an edit
+writes - except a number this server’s own long poll reads as “wait for a later version”:
+there, anything that is not a clean number is treated as none given, and answered at once
+rather than refused. Such a network or device path is refused before anything resolves it,
+and so is one holding a dot segment. On Windows, so is a path holding a name Windows keeps
+for a device (below) as any of its names, refused <code class="docutils literal notranslate"><span class="pre">400</span></code>: resolving it would ask Windows
+about every directory along it, and Windows opens the device for such a name in whatever
+directory it is written. A path through a loop of links, which python 3.12 cannot resolve,
+is answered as one naming no file <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> can read, on every python.</p>
+<p>A file an edit would create is refused <code class="docutils literal notranslate"><span class="pre">409</span></code> before anything looks its name up, let alone
+writes the file, and so is <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/files-plan</span></code>’s plan of one, where the name is longer
+than 234 bytes, holds a character Windows keeps out of a file’s name - a control character,
+or one of <code class="docutils literal notranslate"><span class="pre">&lt;</span> <span class="pre">&gt;</span> <span class="pre">:</span> <span class="pre">&quot;</span> <span class="pre">/</span> <span class="pre">\</span> <span class="pre">|</span> <span class="pre">?</span> <span class="pre">*</span></code> - ends in a dot or a space, which Windows drops from a
+file’s name, or is one Windows keeps for a device (below), on every system - on Windows, an
+edit naming a device’s file is refused <code class="docutils literal notranslate"><span class="pre">400</span></code> before that, as any path naming a device is:
+the file is staged under its name, a dot, eight hexadecimal digits of its own and
+<code class="docutils literal notranslate"><span class="pre">.ddd-staging</span></code> first, ext4 takes a name of at most 255 bytes and NTFS one of at most 255
+UTF-16 units, which a name of 255 bytes never exceeds, and Windows opens the device in the
+place of a file named like it.</p>
+<p>An answer carrying json nested more than 99 levels deep - a file’s contents, or a part of
+the project’s dictionary, each array, object and value in it counted - is refused <code class="docutils literal notranslate"><span class="pre">409</span></code>
+instead of sent, by whatever route would send it: 99 levels are the most its serializer
+writes on Windows, and so the bound on every system. Two of these refusals name the file to
+blame: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/file</span></code>’s, of a file nested more than 99 levels deep, and
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/dictionary</span></code>’s, of the file stating an extension block nested more than 96 levels
+deep, or 98 among the project’s own settings. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/component</span></code> reads a component’s
+file as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/file</span></code> reads it, and refuses a file nested more than 99 levels deep in
+the same words. Any other answer too deep is refused without naming one.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">POST</span></code> whose <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> is no length is refused <code class="docutils literal notranslate"><span class="pre">400</span></code>, and one promising more
+than 1,048,576 bytes <code class="docutils literal notranslate"><span class="pre">413</span></code>, however many digits it is written with, short of a header line
+too long to be read at all (below). Such a refusal closes its connection behind the answer,
+reading and throwing away what still arrives until the client closes, two seconds pass, or
+1,048,576 bytes are read, whichever is first: closing with bytes still unread resets a
+connection on Windows, which can erase the refusal before the browser reads it. That close
+follows an answer already given, unlike the thirty seconds above, which follows none at all.</p>
+<p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> alone may promise more, up to 8,388,608 bytes, since an Apply posts every
+change of its plan - up to 4,725,352 bytes to rename a unit across a generated project of
+100,000 declarations, measured over each of the generator’s four shapes and its densities of
+findings, the chain shape’s the most - but only once it has shown the token and this
+server’s own origin: refused before that, it is read and drained as any other <code class="docutils literal notranslate"><span class="pre">POST</span></code> is.</p>
+<p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code>, which anyone who reaches the port may send without the token, takes at most
+1,024 bytes - a sign-in body is a few dozen - and a longer one is refused <code class="docutils literal notranslate"><span class="pre">413</span></code> before it
+is parsed, so no json parser ever runs on a body large or deep enough to trouble one.</p>
+<p>A page’s own path is never resolved: it is read as plain names under the compiled pages, and
+a name holding a NUL character, a backslash or a colon, or a dot segment, names no file and
+is never looked up, so neither a network path nor a <code class="docutils literal notranslate"><span class="pre">\\.\</span></code> device path can be spelled in
+one. A name Windows keeps for a device names no file either, on any system, and is never
+looked up: <code class="docutils literal notranslate"><span class="pre">CON</span></code>, <code class="docutils literal notranslate"><span class="pre">PRN</span></code>, <code class="docutils literal notranslate"><span class="pre">AUX</span></code> or <code class="docutils literal notranslate"><span class="pre">NUL</span></code>, or <code class="docutils literal notranslate"><span class="pre">COM</span></code> or <code class="docutils literal notranslate"><span class="pre">LPT</span></code> followed by a digit
+from <code class="docutils literal notranslate"><span class="pre">0</span></code> to <code class="docutils literal notranslate"><span class="pre">9</span></code> or a superscript <code class="docutils literal notranslate"><span class="pre">¹</span></code>, <code class="docutils literal notranslate"><span class="pre">²</span></code> or <code class="docutils literal notranslate"><span class="pre">³</span></code>, in any case and whatever
+extension it carries, or a colon and what follows it. So are <code class="docutils literal notranslate"><span class="pre">CONIN$</span></code> and <code class="docutils literal notranslate"><span class="pre">CONOUT$</span></code>, the
+console’s own input and output. A path naming no file is answered the page itself, as any
+other unknown page address is.</p>
+<p>The standard library itself refuses three shapes before this server sees them at all: a
+request line over 65,536 bytes answers <code class="docutils literal notranslate"><span class="pre">414</span></code>, and a header line over 65,536 bytes, or a
+request carrying 100 header lines or more - the blank line that ends them counted - answers
+<code class="docutils literal notranslate"><span class="pre">431</span></code>; ninety-nine is the most <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> ever reads. Each of the standard library’s
+refusals closes its connection behind the answer as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s own do, reading and
+throwing away what still arrives first, so that the close is no reset to erase the answer.</p>
 </section>
 <section id="every-route">
 <h2>Every route<a class="headerlink" href="#every-route" title="Link to this heading"></a></h2>
@@ -699,7 +735,7 @@ pages need none either; every route below needs the token as a header.</p>
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="editor_integration.html" class="btn btn-neutral float-left" title="Editor integration" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="gui.html" class="btn btn-neutral float-left" title="The browser interface" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="data_contracts.html" class="btn btn-neutral float-right" title="Data contracts" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

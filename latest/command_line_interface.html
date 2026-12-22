@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -51,12 +51,14 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Command line interface</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#the-commands">The commands</a></li>
@@ -71,6 +73,7 @@
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -110,11 +113,12 @@
 <h1>Command line interface<a class="headerlink" href="#command-line-interface" title="Link to this heading"></a></h1>
 <p>DDD is a plain command line tool: it reads json files, writes files or a report, and exits,
 and everything a build or a delivery needs from it happens in one such run. That is what
-makes it usable from wherever the build already lives - a makefile, a cmake project (see
-<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>), a batch file on an engineer’s machine, or a ci job that never sees
-a terminal. Two commands do not exit: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, the language server an editor keeps running
-(see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>), and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, the preview of a browser interface, which
-serves until it is interrupted. Two files are left behind for the tool’s own use: the
+makes it usable from wherever the build already lives - a makefile (see
+<a class="reference internal" href="build_integration.html#build-without-cmake"><span class="std std-ref">Without CMake</span></a>), a cmake project (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>), a batch file on an
+engineer’s machine, or a ci job that never sees a terminal. Two commands do not exit: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>,
+the language server an editor keeps running (see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>), and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, the
+preview of a browser interface, which serves until it is interrupted. Two files are left behind
+for the tool’s own use: the
 <code class="docutils literal notranslate"><span class="pre">.ddd-manifest.json</span></code> that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> keeps in its output directory, the record of the
 files it wrote there, by which the next run takes back those it no longer writes (see
 <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>), and the <code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">build-info</span></code> writes for the
@@ -143,8 +147,11 @@ it is.</p>
 <code class="docutils literal notranslate"><span class="pre">artefacts</span></code>, <code class="docutils literal notranslate"><span class="pre">checks</span></code> and <code class="docutils literal notranslate"><span class="pre">tool</span></code>. That leaves out <code class="docutils literal notranslate"><span class="pre">schema</span></code> and <code class="docutils literal notranslate"><span class="pre">build-info</span></code>, whose
 output is json already, <code class="docutils literal notranslate"><span class="pre">lsp</span></code>, which speaks json-rpc, <code class="docutils literal notranslate"><span class="pre">gui</span></code>, which serves pages to a
 browser, <code class="docutils literal notranslate"><span class="pre">cmake-dir</span></code> and <code class="docutils literal notranslate"><span class="pre">templates-dir</span></code>, which print one path, and <code class="docutils literal notranslate"><span class="pre">id</span></code>, which reports
-the files it skipped and one total rather than findings. In json the diagnostics become part
-of the document the command prints, next to whatever else it has to report:</p>
+the files it skipped and one total rather than findings. One of the nine, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code>, has no
+diagnostics, since it lists the checks and runs none. The others make theirs part of the json
+document they print, next to whatever else they have to report, except <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code>, which write them to standard error. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> prints them beside
+the files it wrote:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates --byte-order little --format json
 {
   "diagnostics": [],
@@ -171,11 +178,12 @@ of the document the command prints, next to whatever else it has to report:</p>
 }
 </pre></div>
 </div>
-<p>The one exception is <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>, whose standard output is itself the payload: there the json
-diagnostics go to standard error, so that both formats leave the dictionary alone. Given
-<code class="docutils literal notranslate"><span class="pre">-o</span></code>, the dictionary goes into that file instead and standard output stays empty; the
-diagnostics stay where they were, and in json they name the file written, with its status,
-under the same <code class="docutils literal notranslate"><span class="pre">generated</span></code> key <code class="docutils literal notranslate"><span class="pre">generate</span></code> uses:</p>
+<p>The two exceptions are <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code>, whose standard output is itself
+the payload, the dictionary or the declarations: there the json diagnostics go to standard
+error, so that both formats leave the payload alone. Given <code class="docutils literal notranslate"><span class="pre">-o</span></code>, the payload goes into that
+file instead and standard output stays empty; the diagnostics stay where they were, and in
+json they name the file written, with its status, under the same <code class="docutils literal notranslate"><span class="pre">generated</span></code> key
+<code class="docutils literal notranslate"><span class="pre">generate</span></code> uses:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd dump examples/demo/demo.ddd.json -o build/dump/demo.json --format json
 {
   "diagnostics": [],
@@ -261,7 +269,9 @@ carrying <code class="docutils literal notranslate"><span class="pre">check</spa
 <code class="docutils literal notranslate"><span class="pre">needs_every_component</span></code> and <code class="docutils literal notranslate"><span class="pre">comparison</span></code> - the last three being the facts the text format
 marks with <code class="docutils literal notranslate"><span class="pre">(fixed)</span></code>, <code class="docutils literal notranslate"><span class="pre">(project)</span></code> and <code class="docutils literal notranslate"><span class="pre">(comparison)</span></code>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span> <span class="pre">--format</span> <span class="pre">json</span></code>
 carries its listing as <code class="docutils literal notranslate"><span class="pre">sources</span></code>, described with the command further down this page.</p>
-<p>The exit code is the same everywhere, which lets a build system treat DDD like a compiler:</p>
+<p>The exit code is the same for every command that does its work and ends, which lets a build
+system treat DDD like a compiler. The two commands that keep running, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, end otherwise, as the paragraph after the table says. The codes of the others are:</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 10.0%" />
@@ -274,7 +284,8 @@ carries its listing as <code class="docutils literal notranslate"><span class="p
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
-<td><p>the command did what it was asked and found nothing worth reporting.</p></td>
+<td><p>the command did what it was asked. The warnings and the information it may have reported
+do not fail it; <code class="docutils literal notranslate"><span class="pre">--strict</span></code> makes an error of every warning.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
 <td><p>findings: at least one diagnostic of severity <code class="docutils literal notranslate"><span class="pre">error</span></code> survived the severity policy.
@@ -319,6 +330,15 @@ not read a run somebody stopped as a project with errors. The run prints one lin
 </tr>
 </tbody>
 </table>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves until it is interrupted, so Ctrl-C is how it normally ends, and it ends at <code class="docutils literal notranslate"><span class="pre">0</span></code>
+there, without the <code class="docutils literal notranslate"><span class="pre">ddd:</span> <span class="pre">interrupted</span></code> line; an interrupt while it opens its project, before it
+serves, ends the run at <code class="docutils literal notranslate"><span class="pre">130</span></code> with that line, as it ends every command. What it refuses before it
+serves ends at <code class="docutils literal notranslate"><span class="pre">2</span></code> as any usage error does: a <code class="docutils literal notranslate"><span class="pre">-b</span></code> that names no directory, a project that names
+no file, a <code class="docutils literal notranslate"><span class="pre">--host</span></code> it cannot serve, a port it cannot bind (see <a class="reference internal" href="gui.html"><span class="doc">The browser interface</span></a>). <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code> ends when
+its client ends the session, at <code class="docutils literal notranslate"><span class="pre">0</span></code> when <code class="docutils literal notranslate"><span class="pre">exit</span></code> follows <code class="docutils literal notranslate"><span class="pre">shutdown</span></code> or when its input ends, and
+at <code class="docutils literal notranslate"><span class="pre">1</span></code> when <code class="docutils literal notranslate"><span class="pre">exit</span></code> comes without <code class="docutils literal notranslate"><span class="pre">shutdown</span></code> or when what it reads cannot be read as the
+protocol, which it says on one line of standard error (see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>). It catches no
+interrupt: one that reaches it ends the run at <code class="docutils literal notranslate"><span class="pre">130</span></code>, as for any other command.</p>
 <p>A reader that stops reading is not an error either, and it takes nothing of the verdict with
 it. Whether the reader of standard output stops early - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">project.ddd.json</span> <span class="pre">--format</span>
 <span class="pre">json</span> <span class="pre">|</span> <span class="pre">head</span> <span class="pre">-1</span></code> - or is gone before the first line, the run ends at the code it would have
@@ -404,20 +424,21 @@ something DDD can guess; <code class="docutils literal notranslate"><span class=
 <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code> belong to the a2l. <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span> <span class="pre">FILE</span></code> pastes that
 text file, unchanged, at the head of the a2l’s <code class="docutils literal notranslate"><span class="pre">MODULE</span></code> - the <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, a module level
 <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code>, and in a project that declares no named constant the <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> carrying
-<code class="docutils literal notranslate"><span class="pre">EPK</span></code> and <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> (<a class="reference internal" href="generated_artefacts.html#a2l-module-fragment"><span class="std std-ref">What the a2l leaves to the project</span></a>); a file that cannot be read or
-is not UTF-8 is refused naming it, and so is a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> beside a named constant. <code class="docutils literal notranslate"><span class="pre">--image</span></code> reads every address the a2l carries out of a linked ELF image’s
-DWARF - an object by its name, a structure member by its access path - and the a2l takes
-the image’s byte order, so a <code class="docutils literal notranslate"><span class="pre">--byte-order</span></code> contradicting it is refused, as is
-<code class="docutils literal notranslate"><span class="pre">--image</span></code> beside <code class="docutils literal notranslate"><span class="pre">--address-map</span></code>; what the image cannot place keeps address 0 and is
-reported as <code class="docutils literal notranslate"><span class="pre">address-missing</span></code>, each reason a note. It reads the images <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span>
-<span class="pre">from-elf</span></code> reads, and refuses the others in the same words.
+<code class="docutils literal notranslate"><span class="pre">EPK</span></code> and <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> (<a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">What the a2l leaves to the project</span></a>); a file that cannot be read or
+is not UTF-8 is refused naming it, and so is a <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> beside a named constant.
+<code class="docutils literal notranslate"><span class="pre">--image</span></code> reads every address the a2l carries out of a linked ELF image’s DWARF - an object
+by its name, a structure member by its access path - and the a2l takes the image’s byte
+order, so a <code class="docutils literal notranslate"><span class="pre">--byte-order</span></code> contradicting it is refused, as is <code class="docutils literal notranslate"><span class="pre">--image</span></code> beside
+<code class="docutils literal notranslate"><span class="pre">--address-map</span></code>; what the image cannot place keeps address 0 and is reported as
+<code class="docutils literal notranslate"><span class="pre">address-missing</span></code>, each reason a note. It reads the images <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> reads, and
+refuses the others in the same words.
 <code class="docutils literal notranslate"><span class="pre">all</span></code> alone takes <code class="docutils literal notranslate"><span class="pre">--without</span> <span class="pre">c</span></code> or <code class="docutils literal notranslate"><span class="pre">--without</span> <span class="pre">a2l</span></code>, repeatable, which leaves that
 built-in artefact out while still producing the plugins’ - the run a build wants when
 the a2l is written later, once the addresses are known. Naming <code class="docutils literal notranslate"><span class="pre">c</span></code> instead is not the
 same thing: it produces no plugin artefact at all, and says nothing about it.
 Subtracting an artefact takes its options with it, so <code class="docutils literal notranslate"><span class="pre">--without</span> <span class="pre">a2l</span></code> beside an
-<code class="docutils literal notranslate"><span class="pre">--address-map</span></code> or <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code> is refused rather than quietly ignored, and a run that has subtracted
-the c neither wants nor accepts <code class="docutils literal notranslate"><span class="pre">-t</span></code>.
+<code class="docutils literal notranslate"><span class="pre">--address-map</span></code> or <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code> is refused rather than quietly ignored, and a
+run that has subtracted the c neither wants nor accepts <code class="docutils literal notranslate"><span class="pre">-t</span></code>.
 <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> reports what would be written without writing anything, <code class="docutils literal notranslate"><span class="pre">--force</span></code>
 generates in spite of the errors of the analysis; a file that cannot be read or does
 not fit its format leaves no dictionary, and nothing to generate. Every artefact also
@@ -453,24 +474,25 @@ leaves the file as it was. <code class="docutils literal notranslate"><span clas
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span> <span class="pre">FILE...</span></code></p></td>
 <td><p>write an <code class="docutils literal notranslate"><span class="pre">id</span></code> into every producing declaration of the given description files that
-has none, as one added line each, right after the declaration’s <code class="docutils literal notranslate"><span class="pre">name</span></code>: the file keeps
-its byte order mark, its line endings, its formatting and its mode, and the new text is
-staged beside it, under a name of its own, and renamed onto it - onto the file a
-symbolic link names, which stays a link - so a run that dies leaves a hand-authored
-description as it was. A declaration that has one is left alone, so a second run changes
-nothing. A file that is read-only where it has an id to write into it, or that is not
-json as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads it - one that spells a key twice in an object, or holds
-<code class="docutils literal notranslate"><span class="pre">NaN</span></code> - is reported and left as it is, and the others are stamped, each with the reason
-it was skipped: <code class="docutils literal notranslate"><span class="pre">does</span> <span class="pre">not</span> <span class="pre">exist</span></code> for a file that is missing, the loader’s own for a
+has none, right after the declaration’s <code class="docutils literal notranslate"><span class="pre">name</span></code>: on a line of its own, or inside the
+line of a declaration written on one. The file keeps its byte order mark, its line
+endings, its formatting and its mode, and the new text is staged beside it, under a
+name of its own, and renamed onto it - onto the file a symbolic link names, which
+stays a link - so a run that dies leaves a hand-authored description as it was. A
+declaration that has one is left alone, so a second run changes nothing. A file that
+is read-only where it has an id to write into it, or that is not json as
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads it - one that spells a key twice in an object, or holds <code class="docutils literal notranslate"><span class="pre">NaN</span></code> -
+is reported and left as it is, and the others are stamped, each with the reason it
+was skipped: <code class="docutils literal notranslate"><span class="pre">does</span> <span class="pre">not</span> <span class="pre">exist</span></code> for a file that is missing, the loader’s own for a
 file that is not read as json, <code class="docutils literal notranslate"><span class="pre">changed</span> <span class="pre">while</span> <span class="pre">it</span> <span class="pre">was</span> <span class="pre">being</span> <span class="pre">stamped</span></code> for one saved
 while the command was at it, and <code class="docutils literal notranslate"><span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">written</span></code> for the others, so that a
-read-only file is reported where it has an id to write into it,
-and a read-only file with nothing to stamp is left alone, the run exiting <code class="docutils literal notranslate"><span class="pre">0</span></code>. An
-argument naming no file but holding one of <code class="docutils literal notranslate"><span class="pre">*</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> and <code class="docutils literal notranslate"><span class="pre">[</span></code> is read as a pattern,
-against the directory the run started in, as <code class="docutils literal notranslate"><span class="pre">cmd</span></code> and PowerShell, which leave it
-unexpanded, need it to be: its matches are sorted, <code class="docutils literal notranslate"><span class="pre">**</span></code> is read as an <code class="docutils literal notranslate"><span class="pre">includes</span></code>
-entry reads it, and a pattern matching no file is reported as such, the run exiting
-<code class="docutils literal notranslate"><span class="pre">1</span></code>. The identity is what lets <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> report a rename as a rename, and what
+read-only file is reported where it has an id to write into it, and a read-only file
+with nothing to stamp is left alone, the run exiting <code class="docutils literal notranslate"><span class="pre">0</span></code>. An argument naming no
+file but holding one of <code class="docutils literal notranslate"><span class="pre">*</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> and <code class="docutils literal notranslate"><span class="pre">[</span></code> is read as a pattern, against the
+directory the run started in, as <code class="docutils literal notranslate"><span class="pre">cmd</span></code> and PowerShell, which leave it unexpanded,
+need it to be: its matches are sorted, <code class="docutils literal notranslate"><span class="pre">**</span></code> is read as an <code class="docutils literal notranslate"><span class="pre">includes</span></code> entry reads
+it, and a pattern matching no file is reported as such, the run exiting <code class="docutils literal notranslate"><span class="pre">1</span></code>. The
+identity is what lets <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> report a rename as a rename, and what
 <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> asks for.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">KIND</span></code></p></td>
@@ -496,8 +518,8 @@ from the plugin alone - <code class="docutils literal notranslate"><span class="
 provides no backend is no artefact of its own; it is named in a note rather than left
 out in silence, which would read as the plugin having failed to load. Such a plugin is
 not idle: the block it contributes is part of the vocabulary a project’s own templates
-read, and those are rendered by <code class="docutils literal notranslate"><span class="pre">c</span></code>. With <code class="docutils literal notranslate"><span class="pre">--plugin</span></code> and no file it answers the same question for a
-build that has not assembled its project description yet.</p></td>
+read, and those are rendered by <code class="docutils literal notranslate"><span class="pre">c</span></code>. With <code class="docutils literal notranslate"><span class="pre">--plugin</span></code> and no file it answers the same
+question for a build that has not assembled its project description yet.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code></p></td>
 <td><p>run the language server, speaking the Language Server Protocol on stdin and stdout,
@@ -506,621 +528,12 @@ so an editor reports the checks while a description file is being written; see
 projects name, at any read the server makes.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span> <span class="pre">[PROJECT]</span></code></p></td>
-<td><p>preview: serve a browser interface over one project’s description files, on this
-computer by default, and open the browser on it. The project opens on a graph
-of its modules - its components, and each description of it but its own whose text
-does not parse, which no reading tells from one, named by its file and drawn as not
-loaded - an arrow per pair coloured by the worst disagreement between
-them, laid out in a worker rather than on the page’s own thread, falling back to
-ranks alone when the layout overflows its own stack on a chain too long for it -
-<code class="docutils literal notranslate"><span class="pre">Laid</span> <span class="pre">out</span> <span class="pre">in</span> <span class="pre">ranks</span> <span class="pre">only:</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">is</span> <span class="pre">too</span> <span class="pre">large</span> <span class="pre">for</span> <span class="pre">the</span> <span class="pre">full</span> <span class="pre">layout.</span></code> -
-with the component table, a Units tab - listing the project’s units and
-maintaining its vocabulary - a Findings tab of every finding, worst first, and a
-Compare tab asking whether the open project can replace a baseline delivery the
-reader names, one tab away. The Findings and Compare tabs list a disagreement on each
-file it concerns, as the component table counts it on each, and the line above each of
-the three tables counts it once, as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> do. A variable’s
-panel shows every key its declarations
-share, says which of them they disagree about, and settles one on every declaration
-at once. Limits that no declaration states are written on the producer - on each of
-two, where two produce the variable - its readers leaving them to it as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>
-reads them; a variable no declaration produces is refused them, since none is the one
-to state them. A declaration naming a type and one spelling what that type fixes agree,
-as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads them: the <code class="docutils literal notranslate"><span class="pre">typename</span></code> row disagrees only where two declarations
-name different types, and a unit of no text beside none is no disagreement. A
-<code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> finding carries that settlement as a button of
-its own, one per disagreeing key, reaching every declaration that disagrees, not only the
-one the finding names. Opened on a consumer it takes the producing component’s
-value; opened on the producer’s own row, where the same disagreement is filed a
-second time, it sends that value outward - never a direction the reader chooses.
-That value may be silence: a producer stating no unit where its readers state
-one is settled by taking it out of all of them, from either row.
-Nothing is offered where the variable has no single producer - several components
-writing it, or none, leaves no owner to take a direction from; the variable’s own
-panel, one click from the finding, still settles any value the reader chooses. A key is
-offered only where one change settles it for every declaration: never <code class="docutils literal notranslate"><span class="pre">kind</span></code>, the one
-key no edit may carry between declarations, and not a key some declaration could neither
-take nor drop - one its named type fixes, one its kind does not allow, or the
-<code class="docutils literal notranslate"><span class="pre">datatype</span></code>, <code class="docutils literal notranslate"><span class="pre">conversion</span></code> or <code class="docutils literal notranslate"><span class="pre">typename</span></code> its own storage is made of. Nor is a button
-the cause of a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error that the declaration and the type it names can say, which
-no severity turns down: the writer’s <code class="docutils literal notranslate"><span class="pre">float32</span></code> is not offered under a reader’s
-enumeration, nor a unit beside a string, nor a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under a factor of two where the
-declaration states no limits, nor a dimension taken out of a declaration naming a string
-type, because the file that writes it would not load. What takes more of the project -
-the leaves of a structure, a map’s axes, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> - is reported by the
-next analysis, as it is for a change made by hand. The panel, whose reader chose the
-value, previews such a change all the same: a sentence above Apply names each
-declaration that would not load and why, in the words <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> files it in, and
-Apply writes it. A component’s page
-adds a declaration to its interface - a variable
-already declared, carrying the producer’s keys where there is one and the
-project’s own where there is not, or a new object of one of six kinds - and
-takes one away. A variable another component declares <code class="docutils literal notranslate"><span class="pre">local</span></code> is not offered: no
-other component may declare it in any scope, and writing the declaration would be a
-<code class="docutils literal notranslate"><span class="pre">local-conflict</span></code>; its name typed in as a new object’s all the same is refused,
-naming the component that keeps it. A component’s page also holds the description
-of that component’s own declaration of the variable, in the variable’s panel, as a text
-field: a description is the declaration’s and not a key the declarations share,
-two components describing one variable in their own words. It is planned,
-previewed, applied and undone as any key the panel writes is - one <code class="docutils literal notranslate"><span class="pre">set</span></code> at the
-declaration’s <code class="docutils literal notranslate"><span class="pre">description</span></code>, in its file alone - and emptying the field takes
-the key away, the default being the empty text. The panel of the project screen,
-where no component is in view, offers none. The panel says what it does not do:
-renaming the variable and changing its scope are done in its file, in the editor.
-A component’s table is the rows <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/component</span></code> answers for its file, one for each
-declaration of its interface, each worked out by the code that already answers it: its
-Shape column spells the shape - the dimensions, each as the Types tab spells a member’s,
-the kind’s own word for a curve, a map or an axis, <code class="docutils literal notranslate"><span class="pre">scalar</span></code> for a number of no
-dimensions, which is a declaration stating its own datatype or naming a scalar type - and
-its Unit column reads the unit the declaration means, its own or the one a type it names
-fixes, as its panel does. The Shape text is a button to the declaration’s page wherever
-the server draws a grid of it, and plain text where it refuses one. The page shows its
-values as a grid, laid against its axes’ breakpoints or plain indices and named with the
-axis on each edge, in physical or in raw by a toggle. The grid has a column for each its
-shape has, and a row for each: a breakpoint only labels its column, so the columns
-past an axis’s last breakpoint are drawn unlabelled and a breakpoint past the shape
-labels none. A cell the file does not state - past the end of a short <code class="docutils literal notranslate"><span class="pre">init</span></code>, or
-any cell of a declaration stating none - is drawn hollow, empty under a dashed
-border, its name saying it is not stated; typed into, it is planned as any cell is,
-the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> written where the array lacks it, and the preview shows what is
-written. A scalar, a number of no dimensions, reads <code class="docutils literal notranslate"><span class="pre">scalar</span></code> there and opens the same page
-as a grid of one cell, its <code class="docutils literal notranslate"><span class="pre">init</span></code>: the cell reads 3200 in raw and 800 in
-physical for <code class="docutils literal notranslate"><span class="pre">ParameterA</span></code> of <code class="docutils literal notranslate"><span class="pre">examples/demo</span></code>, a value typed into it is one
-<code class="docutils literal notranslate"><span class="pre">set</span></code> at the declaration’s own <code class="docutils literal notranslate"><span class="pre">init</span></code> - added, and shown as a line of the
-preview, where the file states none - and nothing is drawn of one point, nor a
-table pasted into it. The button is offered where the server’s values route answers
-the declaration with a grid that has a cell to draw, and the table asks it. A
-declaration a file initialises with text, whether a number of no dimensions or a block
-of them, has no cell for a value, and nor has a declaration of no shape initialised
-with a list: the Shape column offers no button for either, for a reader of such a
-variable as for its producer. It offers none for any row while the project does not
-resolve, whether a file does not parse or a datatype is one the schema refuses, nor
-for a declaration with an <code class="docutils literal notranslate"><span class="pre">init</span></code> its shape cannot hold, nor for one the analysis
-dropped - a dimension naming a constant nothing declares, or a curve over an axis it
-dropped - nor for a reader of any of them. A variable produced in more than one place
-keeps its button at each producer and at a reader, and opens its page; an edit of it
-alone is refused. A grid holding a whole number the page cannot show exactly, at
-or past 2^53, still opens its page, which says why it draws none. A declaration naming
-a type is offered the page as soon as the table is read, the project’s types not waited
-for: a scalar naming a scalar type reads <code class="docutils literal notranslate"><span class="pre">scalar</span></code> and a value block naming it keeps
-its dimensions. No button is offered either where the server refuses the grid: a declaration
-naming a structure or an external type, whose values are its members’ or the target’s, a
-shape of more than two dimensions, or a curve, a map or an axis naming a structure. A row
-whose shape the table cannot read has no button either, the shape being its label.
-Asked for the values of a name the project does declare and holds no grid of - a
-structured variable, whose values are its members’, or an object the analysis
-dropped, or a curve over an axis it dropped - <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/values</span></code> is refused
-<code class="docutils literal notranslate"><span class="pre">invalid</span></code> and says why, naming the finding that dropped it, and never that
-the project declares no such name, which it says only of a name nothing declares.
-Cells typed into are held together, each showing what was typed into it, and
-previewed as one change - in a sentence naming how many elements it sets, the first
-five of them and what each is set to, then how many more, and the producing
-file it lands in - that one Apply writes, like every other change here, and one undo
-puts back. Each cell typed is written where it stands, the rest of the file staying as
-it was, its spellings and its layout too, where the file writes its <code class="docutils literal notranslate"><span class="pre">init</span></code> out far
-enough to hold them; where it states one value for every cell, states none, or writes
-too short an array, the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> is written instead - the cells typed set in it,
-every other holding the value the file states for it, or zero - and the preview shows
-it. A cell keeps the reading it was typed in: turned from physical to raw, the grid
-shows the count it sets. A cell typed back to its file’s value - a <code class="docutils literal notranslate"><span class="pre">float32</span></code>’s to the
-same float32 - drops out of the change, and a cell the page refuses holds Apply back for
-them all, named in the sentence. A plan whose edit would leave its file as it was, every
-byte the same - a table pasted over the values the file spells, a description typed as
-it stands - is no change, and is offered as none. The sentence and Apply stay at the
-foot of the window while they are offered, however tall the grid. A table copied from a
-spreadsheet is pasted anywhere in the grid to replace every value of the object at
-once - the object’s own shape, or exactly one row and one column larger for the header
-pasted along with it - previewed and undone the same way, in place of any cells typed
-before it, as a cell typed after it takes the table’s place. Its header is discarded
-unread, and the preview’s sentence says that the first row and column pasted are taken
-for a header and not written: a table of that size is read so whatever it holds, and one
-whose header names a different axis is caught by that preview, not by the paste itself.
-One value pasted into a cell - a single cell of text, a trailing line break aside - is
-no table: it sets that cell as if typed into it, held with the cells typed before it;
-anything more, pasted into a cell or anywhere else in the grid, is a table. A paste of
-no text at all - nothing, or an image alone - changes nothing: the cell it is pasted
-into keeps what was typed there, as any text field keeps its text. A table past
-about 10,000 counts is not one <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> takes: one whose counts outgrow the address a
-request carries - past about 8,000 counts of five digits each - is refused as it is
-pasted, before anything is asked of the server, in a sentence naming the object and
-saying to set its values cell by cell, or in its file in an editor. Any other plan whose
-request would outgrow that address is refused the same way, naming its route.
-Every field
-of the page reads a number the same way, in decimal notation: an optional sign, digits
-with an optional fraction or a fraction alone, and an optional exponent, the white
-space around it ignored. A number written in hexadecimal, binary or octal, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code>,
-<code class="docutils literal notranslate"><span class="pre">NaN</span></code> and digits parted by underscores are refused in one sentence, the same in every
-field, and nothing is asked of the server for them - but a size and a dimension, which
-may name a constant, read <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> as names, as they read any name. A
-comma is a decimal point where it cannot group thousands - after a first group of 0 or
-of more than three digits, or before anything but exactly three digits - and groups
-thousands where it cannot be a decimal point, two of them or a point after it; text
-holding both has its decimal point last, so <code class="docutils literal notranslate"><span class="pre">1.234,5</span></code> and <code class="docutils literal notranslate"><span class="pre">1,234.5</span></code> both read
-1234.5. Values read
-together - a block pasted, the cells typed into a grid, a range’s two fields - read a
-comma that could be either as the others show theirs, where they all show one reading:
-<code class="docutils literal notranslate"><span class="pre">0,5</span></code> makes <code class="docutils literal notranslate"><span class="pre">1,250</span></code> beside it one and a quarter, and <code class="docutils literal notranslate"><span class="pre">1,234,567</span></code> makes <code class="docutils literal notranslate"><span class="pre">1,500</span></code>
-beside it fifteen hundred. A block pasted whose values show both readings is refused,
-in a sentence saying what it mixes, and so is one whose decimal comma stands beside a
-point that is the decimal point; cells typed are each read as they are written. A comma
-that could be either, <code class="docutils literal notranslate"><span class="pre">1,200</span></code>, is refused with the choice of what it means one press
-away where nothing else decides it, the same for a cell typed into and for a block
-pasted, and an answer given stands, whatever is typed after it. Only the grid offers
-that choice: a range’s two fields, a size, a dimension, a constant’s value, a section’s
-alignment and a raster’s event refuse such a comma in the same sentence, and a range’s
-sentence names the field it is about. A boolean takes 0 and 1 alone, in physical as in
-raw. An axis whose points rise, each above the one before it - a cell the file does not
-state counting as the zero the startup code makes of it - keeps them rising where its
-storage holds every one of them: a cell typed, the cells typed together or a table
-pasted that would leave them not rising is refused, in the sentence <code class="docutils literal notranslate"><span class="pre">init-invalid</span></code>
-reports such points in. An axis whose points do not rise, or one holding a point its
-storage does not hold, is mended a cell at a time, whatever each cell leaves. The page
-holds a number as a double, which past 2^53 no longer holds every whole number, so a
-cell of an integer datatype refuses a number past 2^53 either side of zero, however it
-is spelled, where it is typed or pasted in raw, and a fraction the double would drop
-with it; in physical it refuses a value whose raw count lies past 2^53. A float’s cell
-takes every number as the double it is, but none past what its float holds, nor one
-rounding to zero in it; typed or pasted in raw into a <code class="docutils literal notranslate"><span class="pre">float32</span></code> cell, a number is
-planned as the float32 it rounds to, so C’s <code class="docutils literal notranslate"><span class="pre">3.4028235e38</span></code> is FLT_MAX’s own double. A
-physical value comes to its raw count exactly, worked out on
-the decimals typed and the conversion’s own: a whole datatype’s count is the nearest
-one, an exact half going to the even count, either side of zero, as <code class="docutils literal notranslate"><span class="pre">round_physical</span></code>
-rounds; a float’s is the float its datatype stores nearest, spelled as briefly as it
-reads back, so 0.3 at a factor of 0.1 is 3. FLT_MAX, either side of zero, is its own
-double, 3.4028234663852886e+38, planned so and shown so in raw: its briefest spelling,
-3.4028235e+38, is a double past it, which the server and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> refuse a
-<code class="docutils literal notranslate"><span class="pre">float32</span></code>. A float’s value is written as a float, its whole numbers too, and a
-boolean’s as <code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code>. Physical shows a whole datatype’s raw count as the
-exact product, the count times the factor plus the offset, and a float’s as the shortest
-decimal whose plan comes to that same float - a <code class="docutils literal notranslate"><span class="pre">float32</span></code>’s being the float32 its
-file’s number rounds to, which raw shows the same way, so a <code class="docutils literal notranslate"><span class="pre">float32</span></code> its file spells
-<code class="docutils literal notranslate"><span class="pre">0.10000000149011612</span></code> reads 0.1 - never cut at twelve significant digits and never
-with the tail of the double arithmetic: 255 counts of 0.03 read 7.65, and a float64 of
-1234567890123 reads so. A grid
-holding a whole number
-past 2^53, among its values or its axis’s breakpoints, or one at 2^53 in a <code class="docutils literal notranslate"><span class="pre">uint64</span></code>
-or <code class="docutils literal notranslate"><span class="pre">sint64</span></code>, says it cannot show it rather than draw another number. A <code class="docutils literal notranslate"><span class="pre">uint64</span></code> or
-<code class="docutils literal notranslate"><span class="pre">sint64</span></code> value that large is set in the file; from the page neither takes a whole
-number at 2^53 or past it, as a value or as a limit, however it is written - the server
-refuses a bound at or past 2^53 for either, written in digits or as a float. The two
-fields a variable’s or a type’s range is typed into show a bound past 2^53 in its file’s
-own digits, and read a bound as a cell of the datatype the declarations state reads a
-number: a float’s as the double it is, written as a float, and any other’s refused past
-2^53 however it is spelled, and wherever the double would send another number than the
-one typed. A bound is sent in the digits it was typed in, <code class="docutils literal notranslate"><span class="pre">1e3</span></code> as <code class="docutils literal notranslate"><span class="pre">1e3</span></code> and
-<code class="docutils literal notranslate"><span class="pre">12.50</span></code> as <code class="docutils literal notranslate"><span class="pre">12.50</span></code>, a float’s given a point where it was typed whole. Under
-the grid, the object’s values are drawn as a picture too: a marker at each point
-and a line joining them where a row holds more than one, laid against its axis’s
-own breakpoints - unevenly spaced, exactly as those breakpoints are - or over
-plain indices where it has no axis, or one stating fewer breakpoints than the shape
-has columns, its ticks then reading the indices too, and no axis named under them,
-with its declared limits ruled across it wherever they fall inside the drawn range. It
-follows the same toggle, offers no control of its own, changes nothing, and is drawn
-under a read-only grid exactly as under a writable one. It
-draws what the file states, as the cells do: a scalar’s one value draws none, and
-nor does a grid whose file states nothing, every cell of it hollow.
-The toggle always rescales to its own range: for a positive conversion the same
-numbers in a different unit draw the very same picture, only the readings along
-its edges changing; a negative one - legal here - mirrors the curve instead of
-leaving it alone. A Types tab lists the types the project declares, with
-what each fixes and what names it;
-what a scalar type fixes is changed there, and renaming a type rewrites every
-declaration and member naming it in one edit, but an external type is refused,
-its name being the one the header defining it spells. A value the type’s entry
-would not load with - a datatype that is none, a maximum below its minimum, a
-factor of 0 - is refused there before it is planned, in the words <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>
-files it in, since a types file that does not load takes every type it declares
-with it. A type saved since the analysis, and still json, is answered as it is saved until
-the next analysis files what is wrong with it: a member without its <code class="docutils literal notranslate"><span class="pre">name</span></code>, or whose
-<code class="docutils literal notranslate"><span class="pre">bits</span></code> is no integer, is listed with the keys that read and the others empty, and an
-external’s header that is no text is none, where the panel would otherwise be an internal
-error. A type <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> refuses already is not refused again for it: a change
-that leaves that refusal as it was is planned, the value a row holds among them,
-and so is one that mends it. A type a second file declares again is the first’s, as
-a repeated entry of a shared file is: the repetition is listed on its panel and
-counted on its row at both places it is filed.
-Every change is written into the files in their own layout and checked
-the way <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> checks them. A change is refused as a whole, every file
-left as it was, where a file it changes was saved from elsewhere since it was
-planned - all but a save landing in the instant between the last look at the file
-and its rename, which is still written over - or is read-only, on every system
-alike, and where a file cannot be written the ones already written are put back,
-the sentence naming any that cannot be. Each file’s new bytes are synced to the disk
-before they are renamed onto it, where the file system has a sync to offer, so that
-on a journaling file system a power cut leaves a file as it was or as the change
-made it, and not empty. A refusal is what a change is made all at once against: a server
-stopped while it writes, by a closed terminal or a <code class="docutils literal notranslate"><span class="pre">kill</span></code>, can leave some of
-the files renamed as the change made them, the others as they were and, beside
-them, the <code class="docutils literal notranslate"><span class="pre">.ddd-staging</span></code> files it was writing, and the next <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> has
-nothing of it to undo. A change applied here can be undone while the server
-runs, from a button beside the project’s name naming what it would put back:
-the files are shown first, the lines on request, and a file that changed on
-disk since is named and left alone: that change can no longer be put back, so it
-leaves the list, and the one before it is offered in its place. A change whose
-file cannot be read or written stays, to be put back once it can be. The list of
-what can be undone lives in the running server and ends with it.
-The Compare tab’s baseline is a dumped dictionary, or a project or component
-description, at a path under the directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> was started in, refused, and
-told why, when it is outside that directory, unreadable, not valid json, a
-description or a dictionary this DDD could not read, or json that is neither. Its
-verdict is the one <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> exits on, and the project’s own errors count in it
-as the baseline’s and the comparison’s do, so that a project the Findings tab shows
-errors on cannot replace a baseline; the answer says how many errors the project has of
-its own. While <code class="docutils literal notranslate"><span class="pre">plugin-changed</span></code> stands as an error, as it does by default, it is one of
-them, so the verdict is a refusal until the server is restarted or the plugin’s file holds
-the bytes it was imported from again, where <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>, which imports every plugin
-afresh, never files it. A finding that names a place in
-this project leads there, as on the Findings tab: a plugin’s comparison rule files at
-the declaration it is about. The comparison’s own findings name the whole delivery
-rather than a place in one file, and the baseline’s own, marked <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">baseline:</span></code>,
-name a place in the baseline’s files rather than in this project’s - for those the
-panel says so rather than offering to go anywhere. The renames the comparison finds
-are drawn here as a
-table, exactly what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--renames</span></code> would write to a file, and are not
-written from this tab.
-A Shared files tab lists what the project declares in its shared files: every constant,
-from a constants file or a component’s own list, every memory section, declared in a
-sections file and nowhere else, and every measurement raster, declared in a rasters file
-and nowhere else. A row says which vocabulary an entry belongs to, what it states - a
-constant its value, a section the access the running software has to it and the alignment
-it guarantees, a raster its event and its cycle, stated together as <code class="docutils literal notranslate"><span class="pre">event</span> <span class="pre">1,</span> <span class="pre">10ms</span></code> or
-as <code class="docutils literal notranslate"><span class="pre">event</span> <span class="pre">2</span></code> alone where it states none - and what names it. What an entry states is
-changed there: a constant’s value and its description, a section’s access, its alignment
-and its description, a raster’s event, its cycle and its description. Renaming one
-rewrites every place naming it in one edit - for a constant every shape spelling it
-and its word in every <code class="docutils literal notranslate"><span class="pre">condition</span></code> spelling it; for a section its own entry and
-every definition placing data in it; for a raster its own entry, every definition
-measured in it and a component’s own default naming it for everything it produces -
-since a rename reaching the entry alone would leave those definitions, or that
-default, naming a section or a raster nothing declares. A section’s
-name is judged as the linker string it is rather than as a c identifier, which is why a
-leading dot is an ordinary spelling; a name outside the letters, digits, <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">_</span></code> and
-<code class="docutils literal notranslate"><span class="pre">$</span></code> that spelling allows is refused, being one whose file would then not load, and so
-is a name the project already declares as a section, for a rename and for a new entry
-alike, because each entry carries its own access and alignment and merging two would move
-data into memory with different properties. A raster’s name is judged as the short name
-of an XCP event it is, rather than as a c identifier either: a name outside the printable
-ASCII, with no space, that a short name allows, or one longer than the eight characters
-the a2l field holds, is refused, being one whose file would then not load, and so is a
-name the project already declares as a raster - <code class="docutils literal notranslate"><span class="pre">'10ms'</span> <span class="pre">is</span> <span class="pre">already</span> <span class="pre">a</span> <span class="pre">raster</span> <span class="pre">this</span> <span class="pre">project</span>
-<span class="pre">declares</span></code> - for a rename and for a new entry alike, because each entry carries its own
-event and cycle and merging two would sample one signal on another’s channel. One of the
-three is declared there too, writing <code class="docutils literal notranslate"><span class="pre">constants.ddd.json</span></code>, <code class="docutils literal notranslate"><span class="pre">sections.ddd.json</span></code> or
-<code class="docutils literal notranslate"><span class="pre">rasters.ddd.json</span></code> beside the project description and adding it to <code class="docutils literal notranslate"><span class="pre">includes</span></code> where
-the project has no file of that kind - refused instead of written while a file the
-project includes could not be read at all, since one of those may be the file the new one
-would be a second of. A section is declared with both an access and an alignment, the
-format defaulting neither: an entry missing one is an entry whose file would not load.
-What each may say is the model’s rule rather than the interface’s, and a refusal names it
-- the access is one of two words, the alignment a power of two written as a whole number.
-A raster is declared with an event alone, the format defaulting its cycle and its
-description both: a raster whose cycle is left unstated is not cyclic - crank
-synchronous, on change, on demand - a real kind of raster and not an omission. A refusal
-names what either may say - the event a channel number from 0 to 65535 written without a
-decimal point, the cycle a count of 1 to 255 times a decade from 1ns to 1s written as one
-string. Making a raster that is already declared acyclic is not something the tab does:
-a raster states no cycle by leaving the key out of its entry, and an emptied Cycle field
-asks for the empty string instead, which is no period and is refused as one. An event
-another raster already states is refused too, naming which
-one - <code class="docutils literal notranslate"><span class="pre">event</span> <span class="pre">1</span> <span class="pre">is</span> <span class="pre">already</span> <span class="pre">claimed</span> <span class="pre">by</span> <span class="pre">raster</span> <span class="pre">'10ms'</span></code> - whether it is being declared or
-changed: an event is a property of the target’s XCP configuration, distinct across the
-project, so not free for a second raster to claim. Removing one is refused while anything
-still names it - a shape or a <code class="docutils literal notranslate"><span class="pre">condition</span></code> spelling it, for a constant; a
-definition placing data there, for a section; a definition measured in it or a
-component’s own default naming it, for a raster, its own refusal counting every
-shape rather than naming one: <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">shapes</span> <span class="pre">name</span> <span class="pre">10ms,</span> <span class="pre">so</span> <span class="pre">it</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">removed.</span></code>
-The last one a file declares is removed like any other, leaving a file that
-declares nothing, which loads and is reported as <code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code>; the last constant
-a component declares takes the component’s <code class="docutils literal notranslate"><span class="pre">constants</span></code> key with it, since a component
-that publishes none leaves the key out. A constant value no shape can use is reported
-there by <code class="docutils literal notranslate"><span class="pre">dimension-value</span></code> rather than refused: the interface does not invent a rule
-the format itself does not have. A finding
-naming a constant, a section or a raster leads to the tab, a name no file declares
-landing on the form that declares it. An entry repeating a name declared before it,
-which the analysis leaves out, is that name’s: the repetition, filed at the entry and
-again at the first, is listed on that name’s panel and counted on its row at both, as
-the Units tab lists a unit listed twice.
-A file an <code class="docutils literal notranslate"><span class="pre">includes</span></code> entry names by a plain path that no file answers is listed in
-<code class="docutils literal notranslate"><span class="pre">State.files</span></code> as a file of no kind that did not load, and the description holding the
-entry, which parsed and matched its shape, as one that did: a refusal naming the files that
-did not load names the missing file, never the description, and the finding stays filed
-at the entry, in the description. An entry that is a pattern naming several files does not
-say which of them could not be read, and its error stays the description’s.
-A Files tab lists the root project’s own <code class="docutils literal notranslate"><span class="pre">includes</span></code>, one row per entry in the
-description’s own order - a pattern’s own row followed immediately by every file it
-matched, indented beneath it - each named as the description spells it, or, for one
-of a pattern’s files, by its path relative to the project’s own directory, or by its
-base name where it lies outside that directory. A row’s Kind is read off the same
-<code class="docutils literal notranslate"><span class="pre">State.files</span></code> every other tab reads, and its Findings column counts what is filed
-on its file there, and on an entry’s own row what is filed on the entry itself as
-well: a pattern’s own row adds up every file it matched, and a row naming nothing
-has only its entry’s. Its State is read off <code class="docutils literal notranslate"><span class="pre">State.files</span></code> where the row’s file is
-there - blank for a file that loaded, <code class="docutils literal notranslate"><span class="pre">did</span> <span class="pre">not</span> <span class="pre">load</span></code> for one that did not - and off
-the entry where it is not: blank for a pattern’s own row, <code class="docutils literal notranslate"><span class="pre">names</span> <span class="pre">no</span> <span class="pre">file</span></code> for an
-entry naming nothing at all, a plain path to no file or a pattern matching none, and
-<code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">read</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">last</span> <span class="pre">analysis</span></code> for a file an entry names that the revision the
-page holds has not read. Among the causes of that last: the root’s own schema failing
-before its includes are read, a plugin’s model raising while the project is read, a
-pattern matching a file created since, or an entry the description gained since: the
-row a New file or an Add makes is drawn once the edit answers, from the plan applied,
-before the tab’s own next list of its entries carries it, and reads <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">read</span> <span class="pre">by</span> <span class="pre">the</span>
-<span class="pre">last</span> <span class="pre">analysis</span></code> until the analysis after it, which is what the next list of entries
-then reads instead. The rows of the entries a Remove takes out go the same way, once
-the edit answers and before the next list of entries leaves them out too; a pattern
-keeping the file in keeps its own row, and the file’s beneath it. New file, Add a
-file and Remove are its three actions, the first two above the table and the third
-opened by selecting a row. New file takes a
-kind - <code class="docutils literal notranslate"><span class="pre">component</span></code>, <code class="docutils literal notranslate"><span class="pre">types</span></code>, <code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">constants</span></code>, <code class="docutils literal notranslate"><span class="pre">sections</span></code> or
-<code class="docutils literal notranslate"><span class="pre">rasters</span></code>, offered as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/files</span></code> sends the list, the page keeping no copy of
-its own - and a name, creating the file beside the project description, written in the
-newline and the indentation the description is written in, and adding it
-to the includes in the same edit: a vocabulary file declares nothing and a component
-takes a second name of its own, while a units file is the exception, listing every
-unit the project states where no file of its tree is a units file already, so the one
-click cannot fail a passing project with <code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code> at once, and created empty
-where a sub-project’s own units file has opted the whole tree in already. Add a file
-takes a path, written from the project description’s own directory or absolute,
-appended to the includes with <code class="docutils literal notranslate"><span class="pre">/</span></code> for every separator and relative to that
-directory, since an entry naming a file absolutely or with a backslash names it on one
-machine only, and previews the errors the analysis
-counts it bringing rather than refusing for them: it informs rather than refuses.
-Remove offers to take every entry of the selected row’s own key out of the includes -
-the files stay on disk - refused where the analysis counts an error more at some place
-than the project has there now, naming the first and how many. Both count place by
-place, so an error that takes the place of another of its check at a place within a
-file is not counted: Add’s preview can leave it out, and a removal can let it through,
-but never in a project with no errors. On a whole file, or on no place at all, the two
-are told apart by their words as well, and such an error is counted. An allowed
-removal a pattern still keeps in the project all the same says so, naming the pattern.
-Each is refused in the server’s own words. New file: a kind it does not create - <code class="docutils literal notranslate"><span class="pre">no</span>
-<span class="pre">file</span> <span class="pre">of</span> <span class="pre">kind</span> <span class="pre">'project'</span> <span class="pre">can</span> <span class="pre">be</span> <span class="pre">created</span> <span class="pre">here;</span> <span class="pre">the</span> <span class="pre">kinds</span> <span class="pre">that</span>
-<span class="pre">can</span> <span class="pre">are</span> <span class="pre">component,</span> <span class="pre">types,</span> <span class="pre">units,</span> <span class="pre">constants,</span> <span class="pre">sections</span> <span class="pre">and</span> <span class="pre">rasters</span></code>; a name outside
-what a file may be called - <code class="docutils literal notranslate"><span class="pre">'a.b'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">new</span> <span class="pre">file:</span> <span class="pre">a</span> <span class="pre">name</span> <span class="pre">is</span> <span class="pre">one</span> <span class="pre">or</span> <span class="pre">more</span>
-<span class="pre">of</span> <span class="pre">the</span> <span class="pre">letters</span> <span class="pre">a</span> <span class="pre">to</span> <span class="pre">z</span> <span class="pre">and</span> <span class="pre">A</span> <span class="pre">to</span> <span class="pre">Z,</span> <span class="pre">the</span> <span class="pre">digits</span> <span class="pre">0</span> <span class="pre">to</span> <span class="pre">9,</span> <span class="pre">'_'</span> <span class="pre">and</span> <span class="pre">'-',</span> <span class="pre">and</span> <span class="pre">.ddd.json</span> <span class="pre">is</span>
-<span class="pre">added</span> <span class="pre">to</span> <span class="pre">it</span></code>; a file of that name there already, naming both - <code class="docutils literal notranslate"><span class="pre">units.ddd.json</span>
-<span class="pre">is</span> <span class="pre">there</span> <span class="pre">already,</span> <span class="pre">beside</span> <span class="pre">project.ddd.json</span></code>; a component with no second name - <code class="docutils literal notranslate"><span class="pre">a</span>
-<span class="pre">new</span> <span class="pre">component</span> <span class="pre">needs</span> <span class="pre">a</span> <span class="pre">name,</span> <span class="pre">besides</span> <span class="pre">its</span> <span class="pre">file's</span></code>; one no c identifier - <code class="docutils literal notranslate"><span class="pre">'2Motor'</span>
-<span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">not</span> <span class="pre">being</span> <span class="pre">a</span> <span class="pre">usable</span> <span class="pre">c</span> <span class="pre">identifier</span></code>; one c or a generated
-header reserves - <code class="docutils literal notranslate"><span class="pre">'int'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">being</span> <span class="pre">reserved</span> <span class="pre">by</span> <span class="pre">c</span> <span class="pre">or</span> <span class="pre">by</span> <span class="pre">a</span>
-<span class="pre">header</span> <span class="pre">DDD</span> <span class="pre">generates</span></code>; one holding a double underscore, which DDD keeps for itself -
-<code class="docutils literal notranslate"><span class="pre">'Pump__x'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">holding</span> <span class="pre">a</span> <span class="pre">double</span> <span class="pre">underscore,</span> <span class="pre">which</span> <span class="pre">DDD</span> <span class="pre">keeps</span> <span class="pre">for</span>
-<span class="pre">the</span> <span class="pre">names</span> <span class="pre">it</span> <span class="pre">generates</span></code>; one whose header would take the place of the C library’s -
-<code class="docutils literal notranslate"><span class="pre">'Signal'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component:</span> <span class="pre">its</span> <span class="pre">header,</span> <span class="pre">Signal.h,</span> <span class="pre">would</span> <span class="pre">take</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">C</span>
-<span class="pre">library's</span> <span class="pre">&lt;signal.h&gt;,</span> <span class="pre">wherever</span> <span class="pre">a</span> <span class="pre">generated</span> <span class="pre">header</span> <span class="pre">comes</span> <span class="pre">first</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">include</span> <span class="pre">path</span> <span class="pre">or</span> <span class="pre">the</span>
-<span class="pre">file</span> <span class="pre">system</span> <span class="pre">compares</span> <span class="pre">without</span> <span class="pre">regard</span> <span class="pre">to</span> <span class="pre">case</span></code> - or of the header an external type of the
-project is included from, where the project loaded - <code class="docutils literal notranslate"><span class="pre">'driver'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component:</span>
-<span class="pre">its</span> <span class="pre">header,</span> <span class="pre">driver.h,</span> <span class="pre">would</span> <span class="pre">take</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">driver.h,</span> <span class="pre">the</span> <span class="pre">header</span> <span class="pre">the</span> <span class="pre">external</span> <span class="pre">type</span>
-<span class="pre">'Drv_t'</span> <span class="pre">is</span> <span class="pre">included</span> <span class="pre">from</span></code>; one Windows keeps for a device - <code class="docutils literal notranslate"><span class="pre">'Con'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span>
-<span class="pre">component:</span> <span class="pre">Windows</span> <span class="pre">reads</span> <span class="pre">the</span> <span class="pre">name</span> <span class="pre">as</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">CON,</span> <span class="pre">which</span> <span class="pre">it</span> <span class="pre">would</span> <span class="pre">open</span> <span class="pre">instead</span> <span class="pre">of</span> <span class="pre">the</span>
-<span class="pre">header's</span> <span class="pre">file</span></code>; and one taken already, naming the component that has it
-- <code class="docutils literal notranslate"><span class="pre">this</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">a</span> <span class="pre">component</span> <span class="pre">called</span> <span class="pre">'Pump'</span> <span class="pre">already</span></code> - or naming it and the
-case-folded spelling offered - <code class="docutils literal notranslate"><span class="pre">this</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">a</span> <span class="pre">component</span> <span class="pre">called</span> <span class="pre">'Pump'</span> <span class="pre">already,</span>
-<span class="pre">and</span> <span class="pre">'pump'</span> <span class="pre">differs</span> <span class="pre">from</span> <span class="pre">it</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">upper</span> <span class="pre">and</span> <span class="pre">lower</span> <span class="pre">case,</span> <span class="pre">so</span> <span class="pre">the</span> <span class="pre">two</span> <span class="pre">would</span> <span class="pre">ask</span> <span class="pre">for</span>
-<span class="pre">the</span> <span class="pre">same</span> <span class="pre">generated</span> <span class="pre">header</span></code>. A first units file is refused too, where a file of the
-project did not load - <code class="docutils literal notranslate"><span class="pre">b.ddd.json</span> <span class="pre">did</span> <span class="pre">not</span> <span class="pre">load,</span> <span class="pre">so</span> <span class="pre">a</span> <span class="pre">first</span> <span class="pre">units</span> <span class="pre">file</span> <span class="pre">could</span> <span class="pre">not</span>
-<span class="pre">list</span> <span class="pre">every</span> <span class="pre">unit</span> <span class="pre">in</span> <span class="pre">use</span></code>. Add a file: a path lying outside what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves,
-naming the path and the directories served - <code class="docutils literal notranslate"><span class="pre">../outside.ddd.json</span> <span class="pre">lies</span> <span class="pre">outside</span>
-<span class="pre">what</span> <span class="pre">ddd</span> <span class="pre">gui</span> <span class="pre">serves,</span> <span class="pre">/home/you/project;</span> <span class="pre">start</span> <span class="pre">it</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">directory</span> <span class="pre">holding</span> <span class="pre">this</span> <span class="pre">file</span>
-<span class="pre">to</span> <span class="pre">add</span> <span class="pre">it</span> <span class="pre">here</span></code>; one naming no file - <code class="docutils literal notranslate"><span class="pre">missing.ddd.json</span> <span class="pre">names</span> <span class="pre">no</span> <span class="pre">file;</span> <span class="pre">a</span> <span class="pre">file</span> <span class="pre">not</span>
-<span class="pre">there</span> <span class="pre">yet</span> <span class="pre">is</span> <span class="pre">created,</span> <span class="pre">not</span> <span class="pre">added</span></code>; the project’s own description - <code class="docutils literal notranslate"><span class="pre">p.ddd.json</span> <span class="pre">is</span>
-<span class="pre">this</span> <span class="pre">project's</span> <span class="pre">own</span> <span class="pre">description,</span> <span class="pre">which</span> <span class="pre">it</span> <span class="pre">cannot</span> <span class="pre">include</span></code>; on Windows, a file on
-another drive than the description, which no entry can name - <code class="docutils literal notranslate"><span class="pre">D:/x/b.ddd.json</span> <span class="pre">is</span> <span class="pre">on</span>
-<span class="pre">another</span> <span class="pre">drive</span> <span class="pre">than</span> <span class="pre">p.ddd.json,</span> <span class="pre">so</span> <span class="pre">no</span> <span class="pre">entry</span> <span class="pre">can</span> <span class="pre">name</span> <span class="pre">it</span></code>; a file the project has
-already, naming the entry - <code class="docutils literal notranslate"><span class="pre">./a.ddd.json</span> <span class="pre">is</span> <span class="pre">part</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">project</span> <span class="pre">already,</span> <span class="pre">as</span> <span class="pre">the</span>
-<span class="pre">entry</span> <span class="pre">'a.ddd.json'</span></code> - or naming the pattern that brings it in - <code class="docutils literal notranslate"><span class="pre">lib/l.ddd.json</span> <span class="pre">is</span>
-<span class="pre">part</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">project</span> <span class="pre">already:</span> <span class="pre">the</span> <span class="pre">pattern</span> <span class="pre">'lib/*.ddd.json'</span> <span class="pre">brings</span> <span class="pre">it</span> <span class="pre">in</span></code>; a python
-file - <code class="docutils literal notranslate"><span class="pre">tool.py</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">python</span> <span class="pre">file,</span> <span class="pre">which</span> <span class="pre">a</span> <span class="pre">project</span> <span class="pre">names</span> <span class="pre">among</span> <span class="pre">its</span> <span class="pre">plugins</span> <span class="pre">rather</span>
-<span class="pre">than</span> <span class="pre">its</span> <span class="pre">includes</span></code>; and one no kind the loader recognises at all - <code class="docutils literal notranslate"><span class="pre">notes.json</span>
-<span class="pre">is</span> <span class="pre">no</span> <span class="pre">kind</span> <span class="pre">of</span> <span class="pre">file</span> <span class="pre">a</span> <span class="pre">project</span> <span class="pre">includes:</span> <span class="pre">it</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">json,</span> <span class="pre">or</span> <span class="pre">its</span> <span class="pre">top</span> <span class="pre">level</span>
-<span class="pre">holds</span> <span class="pre">none</span> <span class="pre">of</span> <span class="pre">project,</span> <span class="pre">component,</span> <span class="pre">types,</span> <span class="pre">units,</span> <span class="pre">sections,</span> <span class="pre">constants</span> <span class="pre">and</span> <span class="pre">rasters</span></code>.
-Remove: a file only a pattern brings in, naming it - <code class="docutils literal notranslate"><span class="pre">a.ddd.json</span> <span class="pre">has</span> <span class="pre">no</span> <span class="pre">entry</span> <span class="pre">of</span>
-<span class="pre">its</span> <span class="pre">own:</span> <span class="pre">the</span> <span class="pre">pattern</span> <span class="pre">'lib/*.ddd.json'</span> <span class="pre">brings</span> <span class="pre">it</span> <span class="pre">in,</span> <span class="pre">and</span> <span class="pre">only</span> <span class="pre">the</span> <span class="pre">whole</span> <span class="pre">pattern</span>
-<span class="pre">can</span> <span class="pre">be</span> <span class="pre">removed</span></code>; a path no entry or pattern reaches - <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">entry</span> <span class="pre">of</span> <span class="pre">p.ddd.json's</span>
-<span class="pre">includes</span> <span class="pre">names</span> <span class="pre">other.ddd.json,</span> <span class="pre">and</span> <span class="pre">none</span> <span class="pre">of</span> <span class="pre">its</span> <span class="pre">patterns</span> <span class="pre">matches</span> <span class="pre">it</span></code>; and, where
-the analysis counts more errors at their places without it, naming the first and
-how many - <code class="docutils literal notranslate"><span class="pre">removing</span> <span class="pre">constants.ddd.json</span> <span class="pre">would</span> <span class="pre">leave</span> <span class="pre">one</span> <span class="pre">error</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">the</span>
-<span class="pre">project</span> <span class="pre">has</span> <span class="pre">now</span> <span class="pre">at</span> <span class="pre">its</span> <span class="pre">place,</span> <span class="pre">in</span> <span class="pre">pump.ddd.json:</span> <span class="pre">'PressureTrend'</span> <span class="pre">is</span> <span class="pre">dimensioned</span> <span class="pre">by</span>
-<span class="pre">'TREND_SAMPLES',</span> <span class="pre">which</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">constant</span> <span class="pre">any</span> <span class="pre">file</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">project</span> <span class="pre">declares</span></code> for
-one, and, for several, <code class="docutils literal notranslate"><span class="pre">removing</span> <span class="pre">sections.ddd.json</span> <span class="pre">would</span> <span class="pre">leave</span> <span class="pre">3</span> <span class="pre">errors</span> <span class="pre">more</span> <span class="pre">than</span>
-<span class="pre">the</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">now</span> <span class="pre">at</span> <span class="pre">their</span> <span class="pre">places,</span> <span class="pre">the</span> <span class="pre">first</span> <span class="pre">in</span> <span class="pre">pump.ddd.json:</span> <span class="pre">'PumpSpeed'</span> <span class="pre">is</span>
-<span class="pre">placed</span> <span class="pre">in</span> <span class="pre">'.fast_ram',</span> <span class="pre">which</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">section</span> <span class="pre">any</span> <span class="pre">file</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">project</span> <span class="pre">declares</span></code>.
-Adding and removing alike are refused <code class="docutils literal notranslate"><span class="pre">stale</span></code> sooner than judged where a file
-changed since the project was analysed, naming every one changed - <code class="docutils literal notranslate"><span class="pre">pump.ddd.json,</span>
-<span class="pre">rasters.ddd.json</span> <span class="pre">changed</span> <span class="pre">since</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">was</span> <span class="pre">analysed,</span> <span class="pre">so</span> <span class="pre">the</span> <span class="pre">change</span> <span class="pre">cannot</span> <span class="pre">be</span>
-<span class="pre">judged</span> <span class="pre">until</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">is</span> <span class="pre">analysed</span> <span class="pre">again</span></code> - or a pattern reaches a file created
-since, naming every one that appeared - <code class="docutils literal notranslate"><span class="pre">new.ddd.json</span> <span class="pre">appeared</span> <span class="pre">since</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">was</span>
-<span class="pre">analysed,</span> <span class="pre">so</span> <span class="pre">the</span> <span class="pre">change</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">judged</span> <span class="pre">until</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">is</span> <span class="pre">analysed</span> <span class="pre">again</span></code> - and
-are allowed unjudged instead of refused, with the same reason stated rather than a
-verdict, where the project’s own last analysis did not run to its end at all - <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">every</span>
-<span class="pre">analysis</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">project</span> <span class="pre">ran</span> <span class="pre">to</span> <span class="pre">its</span> <span class="pre">end,</span> <span class="pre">so</span> <span class="pre">what</span> <span class="pre">removing</span> <span class="pre">lib/b.ddd.json</span> <span class="pre">leaves</span>
-<span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">judged</span></code>, adding answered the same way about what it would bring.
-What the page reads and writes is bounded by the directory <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> was started in,
-and by the project’s own where a project elsewhere was named on the command line. A file
-the project includes from outside those is read by <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> like any other and named
-by the findings on it, but is not opened, edited or drawn into a preview here: the
-refusal names the directories served, and starting <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> in one that holds them all
-opens them together.
-A project a build generates is changed in its components alone. Without <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> writes the project description into its output directory, beside the
-<code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> naming it, out of what <code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code> registers on what the
-image links, and writes it again at every configure: an entry added or taken out here
-would be undone then, and a file created beside it would no longer be included, and be
-deleted with the build tree. So nothing under that build tree is written - the nearest
-directory at or above the record holding a <code class="docutils literal notranslate"><span class="pre">CMakeCache.txt</span></code>, or the output directory
-alone where none does, or where that cache’s source tree lies under it, as an in-source
-build’s does. New file, Add a file, Remove, adopting a unit vocabulary, a first
-constants, sections or rasters file, and any change of a file lying under the tree are
-each refused, in the server’s own words - <code class="docutils literal notranslate"><span class="pre">Fw.ddd.json</span> <span class="pre">is</span> <span class="pre">generated</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">build</span> <span class="pre">of</span> <span class="pre">fw</span>
-<span class="pre">at</span> <span class="pre">every</span> <span class="pre">configure,</span> <span class="pre">so</span> <span class="pre">which</span> <span class="pre">files</span> <span class="pre">belong</span> <span class="pre">to</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">ddd_add_component's</span> <span class="pre">to</span> <span class="pre">say,</span> <span class="pre">and</span>
-<span class="pre">nothing</span> <span class="pre">under</span> <span class="pre">/home/you/project/build</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">from</span> <span class="pre">here</span></code> - the first file lying under
-the tree named instead where the change leaves the description alone - <code class="docutils literal notranslate"><span class="pre">gen.ddd.json</span>
-<span class="pre">lies</span> <span class="pre">under</span> <span class="pre">/home/you/project/build,</span> <span class="pre">where</span> <span class="pre">Fw.ddd.json</span> <span class="pre">is</span> <span class="pre">generated</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">build</span> <span class="pre">of</span> <span class="pre">fw</span> <span class="pre">at</span>
-<span class="pre">every</span> <span class="pre">configure:</span> <span class="pre">which</span> <span class="pre">files</span> <span class="pre">belong</span> <span class="pre">to</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">ddd_add_component's</span> <span class="pre">to</span> <span class="pre">say,</span> <span class="pre">and</span> <span class="pre">nothing</span>
-<span class="pre">there</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">from</span> <span class="pre">here</span></code> - and a new file offered in the source tree instead, beside
-the first description the build collects from it that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves and that has a
-<code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> beside it, with the line that registers it there: <code class="docutils literal notranslate"><span class="pre">;</span> <span class="pre">create</span>
-<span class="pre">newcomp.ddd.json</span> <span class="pre">beside</span> <span class="pre">/home/you/project/src/pump/pump.ddd.json</span> <span class="pre">instead,</span> <span class="pre">and</span> <span class="pre">add</span>
-<span class="pre">ddd_add_component(&lt;target&gt;</span> <span class="pre">JSON</span> <span class="pre">newcomp.ddd.json)</span> <span class="pre">to</span> <span class="pre">the</span> <span class="pre">CMakeLists.txt</span> <span class="pre">there,</span> <span class="pre">replacing</span>
-<span class="pre">&lt;target&gt;</span> <span class="pre">with</span> <span class="pre">your</span> <span class="pre">component's</span> <span class="pre">target</span></code> - and an existing description added with Add a
-file offered the same line, in the <code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> beside it, where it lies outside
-the build tree: <code class="docutils literal notranslate"><span class="pre">;</span> <span class="pre">add</span> <span class="pre">ddd_add_component(&lt;target&gt;</span> <span class="pre">JSON</span> <span class="pre">spare.ddd.json)</span> <span class="pre">to</span> <span class="pre">the</span>
-<span class="pre">CMakeLists.txt</span> <span class="pre">beside</span> <span class="pre">/home/you/project/src/spare/spare.ddd.json</span> <span class="pre">instead,</span> <span class="pre">replacing</span>
-<span class="pre">&lt;target&gt;</span> <span class="pre">with</span> <span class="pre">your</span> <span class="pre">component's</span> <span class="pre">target</span></code>. The record beside the description is what says
-so, read for the project it names whatever its format and its severities, and whether or
-not <code class="docutils literal notranslate"><span class="pre">-b</span></code> names the build directory. A project given to <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> with
-<code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> is edited as any other where its record says so, <code class="docutils literal notranslate"><span class="pre">&quot;origin&quot;:</span> <span class="pre">&quot;given&quot;</span></code>, whether
-the record lies in the build tree or, where <code class="docutils literal notranslate"><span class="pre">OUTPUT_DIRECTORY</span></code> is the description’s own
-directory, beside it. Any other record beside a description makes it a generated one,
-one without the key included, as every record is that a module wrote before the key
-existed: a project given with such a record beside it stays refused until the build is
-configured again, and the module writes the key. A record there that does not read as
-one, a write of it cut short among them, says nothing either way, and the description is
-refused until the record reads, the refusal naming it - <code class="docutils literal notranslate"><span class="pre">Fw.ddd.json</span> <span class="pre">may</span> <span class="pre">be</span> <span class="pre">generated</span>
-<span class="pre">by</span> <span class="pre">a</span> <span class="pre">build:</span> <span class="pre">the</span> <span class="pre">build</span> <span class="pre">record</span> <span class="pre">beside</span> <span class="pre">it,</span> <span class="pre">/home/you/project/build/ddd/fw/ddd-build.json,</span>
-<span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">one,</span> <span class="pre">so</span> <span class="pre">nothing</span> <span class="pre">under</span> <span class="pre">/home/you/project/build</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">from</span> <span class="pre">here</span>
-<span class="pre">until</span> <span class="pre">it</span> <span class="pre">does</span></code>.
-A pattern of <code class="docutils literal notranslate"><span class="pre">includes</span></code> is watched in each directory it expands in, and a <code class="docutils literal notranslate"><span class="pre">**</span></code>
-expands in every directory it walks, hidden ones among them: at a project’s root, as in
-<code class="docutils literal notranslate"><span class="pre">**/*.ddd.json</span></code>, it watches the checkout’s <code class="docutils literal notranslate"><span class="pre">.git</span></code>, its <code class="docutils literal notranslate"><span class="pre">node_modules</span></code> and its build
-trees, so committing, checking out, installing a package or building there asks for an
-analysis - no plan or edit is refused for it - and every directory under that root is
-looked at each time the server looks for changes on disk, as each file an analysis
-reads is.
-A plugin named by its path that changed since the server imported it is reported with
-<code class="docutils literal notranslate"><span class="pre">plugin-changed</span></code> on its file, an error by default: a module is imported once per
-process, so the server goes on running the old code until it is restarted. A module a
-plugin imports is not watched, and a plugin named as a module is not compared, so editing
-either takes a restart unsaid.
-Large projects stay responsive. An edit is answered once its files are written, before
-it is analysed, and the change shows where it was made; its findings follow once the
-project has been analysed again, the heading saying <code class="docutils literal notranslate"><span class="pre">Updating</span> <span class="pre">the</span> <span class="pre">findings…</span></code> until
-then, and every panel listing findings saying so too, in its own place. A request
-answered while an analysis runs shares one interpreter with it. Measured on a
-developer’s desktop over a generated project of 100,000 declarations, each asked
-halfway through an analysis: the state of a revision just analysed was answered in
-0.19 to 0.61 s, while the Files tab, which lists every file its patterns reach on disk
-at each request, and the panel of a unit every component states, which reads each file
-stating it, each took about two seconds; and an analysis took 5.1 to 6.0 s beside a
-page of findings asked every tenth of a second, as scrolling the Findings tab asks
-them, against 3.8 to 4.5 s alone. Asked the same way on the same desktop, over
-generated projects of 100,000 declarations in the mixed, large and many shapes, clean
-and findings-heavy, each held in memory, a variable’s plan was answered in 43 to 493 ms,
-within the second a panel has, and an edit in 121 to 940 ms, past the half second an
-Apply has to show its change in four of the seven runs, at 540 to 940 ms, and in one run
-at 35,000 declarations, at 547 ms. A plan stays well within a second where the file it
-changes is large, the lines it shows read off the places its edit replaces rather than
-found by comparing the whole file: with no analysis running, the plan of a variable
-declared in one or two of a generated project’s largest components took 34 to 72 ms at
-35,000 declarations, each component holding 1,168 of them over 16,359 to 16,943 lines,
-and 97 to 213 ms at 100,000, each holding 3,334 over 46,683 to 48,350 lines. A change
-reaching every component takes longer: renaming the unit stated in the most files took
-1.2 to 1.3 s to plan at 35,000 declarations and 3.5 to 4.1 s at 100,000, and 2.2 to
-2.4 s and 6.6 to 7.3 s to apply, the project held in memory, where no write waits for a
-disk.
-The server stopping is reported only once an ask that failed outright - its connection
-refused or reset, never a slow answer alone, which nothing here times out - is asked
-again and fails the same way, not after the first failure by itself.
-A plan that would change a file an edit wrote since the revision it is judged
-against was analysed is refused until that edit’s own analysis has landed, naming
-the file - <code class="docutils literal notranslate"><span class="pre">an</span> <span class="pre">edit</span> <span class="pre">that</span> <span class="pre">wrote</span> <span class="pre">pump.ddd.json</span> <span class="pre">has</span> <span class="pre">not</span> <span class="pre">been</span> <span class="pre">analysed</span> <span class="pre">yet,</span> <span class="pre">so</span> <span class="pre">this</span>
-<span class="pre">change</span> <span class="pre">can</span> <span class="pre">be</span> <span class="pre">planned</span> <span class="pre">once</span> <span class="pre">it</span> <span class="pre">has</span></code> - and so is a plan refused for a place that
-moved, below, where it reads a file such an edit wrote, whichever file the place is
-in, rather than refused <code class="docutils literal notranslate"><span class="pre">stale</span></code>. Renaming, describing or taking out a unit,
-changing or renaming a type, changing, renaming or taking out a constant, a section
-or a raster, setting an object’s values, reading a variable into a component and
-describing a declaration are refused <code class="docutils literal notranslate"><span class="pre">stale</span></code> where a file no longer holds, at a
-place the plan points at, what the analysis found there - the file saved from
-elsewhere since, an entry or a declaration put in above or taken out - until the
-project is analysed again, naming
-the file - <code class="docutils literal notranslate"><span class="pre">units.ddd.json</span> <span class="pre">changed</span> <span class="pre">since</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">was</span> <span class="pre">analysed,</span> <span class="pre">so</span> <span class="pre">renaming</span>
-<span class="pre">'rpm'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">planned</span> <span class="pre">until</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">is</span> <span class="pre">analysed</span> <span class="pre">again</span></code> - rather than made
-where another now stands. While a file of the project did not load, a plan that
-renames a type, a constant, a section, a raster or a unit, takes out a constant,
-a section, a raster, a unit or a declaration, or settles a key on every
-declaration of a variable, is refused <code class="docutils literal notranslate"><span class="pre">unreadable</span></code>, naming each file that did
-not, two of one name by as much of their paths as tells them apart - <code class="docutils literal notranslate"><span class="pre">b.ddd.json</span>
-<span class="pre">did</span> <span class="pre">not</span> <span class="pre">load,</span> <span class="pre">so</span> <span class="pre">renaming</span> <span class="pre">'Speed_t'</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">reach</span> <span class="pre">every</span> <span class="pre">place</span> <span class="pre">that</span> <span class="pre">names</span> <span class="pre">it</span></code> -
-rather than made over the files that did, which would leave the
-old name in the one that did not, or take out what it still names. So is a plan that
-declares an object, or reads a variable, as an output or a local, which a file that
-did not load may produce or declare already; and one that writes into the file that
-did not load, whatever its scope, is refused naming that file alone - <code class="docutils literal notranslate"><span class="pre">b.ddd.json</span> <span class="pre">did</span>
-<span class="pre">not</span> <span class="pre">load,</span> <span class="pre">so</span> <span class="pre">what</span> <span class="pre">it</span> <span class="pre">declares</span> <span class="pre">is</span> <span class="pre">unknown</span> <span class="pre">and</span> <span class="pre">nothing</span> <span class="pre">can</span> <span class="pre">be</span> <span class="pre">declared</span> <span class="pre">in</span> <span class="pre">it</span></code>. One that
-declares or reads an input into a file that loaded is answered. A plan for a name only
-such a file declares says what its panel says, that no file that loaded declares it
-and which did not load, and not that no file declares it. Opening a project answers at
-once with its name, read from its description as it stands and kept in the heading until
-another project is opened, in that page or another: the server has one project open at a
-time, and every page names the new one from then on, by its description’s file until the
-server has said its name; until the first analysis lands, <code class="docutils literal notranslate"><span class="pre">Analysing</span> <span class="pre">the</span> <span class="pre">project…</span></code>
-stands where the tab’s own content goes, and nothing does once one has failed or <code class="docutils literal notranslate"><span class="pre">ddd</span>
-<span class="pre">gui</span></code> has stopped, which a banner under the masthead says, and every answer needing a
-revision is refused, in the same words - <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">open</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">not</span> <span class="pre">been</span> <span class="pre">analysed</span> <span class="pre">yet</span></code>.
-An analysis that raises - a plugin failing while the project is read, say - is printed
-in the terminal <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> runs in, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui:</span> <span class="pre">analysing</span> <span class="pre">the</span> <span class="pre">project</span> <span class="pre">failed:</span></code> and its
-reason, and the state the page reads carries the same reason until an analysis succeeds:
-the revision before it stands meanwhile, or none, and the next poll asks for another
-analysis. A panel’s own plan request goes out at once the first time a field asks for
-one; typed text asks again only after a pause in the reader’s typing; a pick from a
-list, or Enter, always goes out at once, first time or later. The Findings tab asks for
-its findings a page at a time as the reader scrolls it, rather than every one at once,
-and every long table - the component table, the Types, Units, Shared files, Files and
-Compare tabs’ own, a component’s own declarations, a unit’s own places and a variable’s
-keys - draws only the rows in view, in a box of its own. The component table, a
-component’s own declarations, a unit’s own places and the Findings tab each take a
-filter, which leaves the rows holding the text typed, whatever its case - a component by
-its name or its file, a declaration by its name, a place by its name or its file’s, and
-a finding, asked of the server, by its check, its words or its file’s name as the File
-column draws it - by its own name, and by as much of its path as tells it apart from
-another file of that name - and says how many rows it leaves of how many. A text that is
-a whole name the File column draws leaves that file’s findings, and of every other file
-only those whose check or words hold it, where part of a name is found wherever it
-stands. The Findings tab’s File column, a plan’s consequence and the lines a change
-prints name two files of one name in different folders by as much of their paths as
-tells them apart. The masthead goes to a variable by a part of its name, listing at most
-fifty of the names holding it, and opens its panel on the page of the component
-producing it, or of the first declaring it where none does.
-A build record this DDD cannot use - written by a newer DDD, or naming a check this one
-has not got - applies its severities to no analysis: the start page lists it with its
-reason, as the language server logs one, the state the page reads carries it beside the
-open project’s revision, and the terminal is told of it once, and again whenever its
-reason changes - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui:</span> <span class="pre">/home/you/project/build/ddd/fw/ddd-build.json:</span> <span class="pre">written</span> <span class="pre">in</span>
-<span class="pre">format</span> <span class="pre">3</span> <span class="pre">by</span> <span class="pre">a</span> <span class="pre">newer</span> <span class="pre">DDD,</span> <span class="pre">and</span> <span class="pre">this</span> <span class="pre">one</span> <span class="pre">understands</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">format</span> <span class="pre">2;</span> <span class="pre">this</span> <span class="pre">record</span> <span class="pre">is</span>
-<span class="pre">ignored,</span> <span class="pre">so</span> <span class="pre">its</span> <span class="pre">severities</span> <span class="pre">apply</span> <span class="pre">to</span> <span class="pre">no</span> <span class="pre">analysis</span></code>.
-Every page of the open project, a component’s among them, says under its masthead why
-the last analysis failed, and, while <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> runs, that it tries again about every
-second until one succeeds; the files that did not load, each named as a refusal names it
-and leading to the Findings tab filtered by the name its File column draws it by, where
-the finding saying why is listed - past four, three of them and a count of the rest,
-which leads to the Files tab; and each build record this DDD cannot use, by its path
-from the project’s directory, with its reason.
-While a file did not load, the Graph’s line on a project with no dictionary names it as
-the cause.
-<code class="docutils literal notranslate"><span class="pre">-b</span> <span class="pre">DIR</span></code> names a build directory as for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, <code class="docutils literal notranslate"><span class="pre">--host</span> <span class="pre">0.0.0.0</span></code>
-listens beyond this computer for a container, <code class="docutils literal notranslate"><span class="pre">--port</span> <span class="pre">N</span></code> fixes the port and
-<code class="docutils literal notranslate"><span class="pre">--no-browser</span></code> only prints the address. <code class="docutils literal notranslate"><span class="pre">--host</span></code> takes that address, the
-default <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> or a name resolving to either, and refuses any other. It
-serves until interrupted, and its options are not yet part of the stable interface.</p></td>
+<td><p>preview: serve a browser interface over one project’s description files, on this computer
+by default, and open the browser on it; <a class="reference internal" href="gui.html"><span class="doc">The browser interface</span></a> is its guide. <code class="docutils literal notranslate"><span class="pre">-b</span> <span class="pre">DIR</span></code> names a build
+directory as for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, <code class="docutils literal notranslate"><span class="pre">--host</span></code> takes the default <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>, <code class="docutils literal notranslate"><span class="pre">0.0.0.0</span></code> or a
+name resolving to either, and refuses any other, <code class="docutils literal notranslate"><span class="pre">--port</span> <span class="pre">N</span></code> fixes the port and
+<code class="docutils literal notranslate"><span class="pre">--no-browser</span></code> only prints the address. It serves until interrupted, which ends it at
+exit code <code class="docutils literal notranslate"><span class="pre">0</span></code>, and its options are not yet part of the stable interface.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">build-info</span> <span class="pre">FILE</span> <span class="pre">-o</span> <span class="pre">FILE</span></code></p></td>
 <td><p>record which project description a build runs DDD on, whether it was given to the build
@@ -1161,9 +574,9 @@ component long before an integrator ever sees it. With <code class="docutils lit
 component with its predecessor, and what it can know is what one file shows: an output a
 component drops, renames, puts under a new condition or turns <code class="docutils literal notranslate"><span class="pre">volatile</span></code> fails that gate,
 whoever reads it, and the limits of a measurement it widens are warned of, while an input it
-stops reading does not fail it. That holds when the baseline is the component file itself; an archived dump
-of a component carries no mark of how it was read, and <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a> says what
-that costs.
+stops reading does not fail it. That holds when the baseline is the component file itself; an
+archived dump of a component carries no mark of how it was read, and <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a>
+says what that costs.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> takes no <code class="docutils literal notranslate"><span class="pre">--standalone</span></code>: generating from a component is generating the c
 and the a2l of a project of one, and the inputs nobody produces there are errors that stop
 the run. A supplier who wants the files anyway asks for them with <code class="docutils literal notranslate"><span class="pre">--force</span></code>, which the errors of

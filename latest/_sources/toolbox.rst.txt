@@ -9,7 +9,8 @@ From an ELF image
 -----------------
 
 A project that adopts DDD rarely starts from nothing: its variables already exist, in C,
-compiled into an image. ``ddd tool from-elf`` reads a linked ELF image and its DWARF debug
+compiled into an image, and :doc:`adopting` gives the order in which they move onto DDD and
+what DDD cannot state of them. ``ddd tool from-elf`` reads a linked ELF image and its DWARF debug
 information, and prints the DDD declaration of every C variable it is asked for - as far as
 the image states it, and checked by DDD itself before it is printed, the way
 ``ddd check --standalone`` checks a component. It needs an image built with debug information
@@ -68,6 +69,11 @@ Cortex-M4:
 datatype is the one the image states, never the one its C spelling suggests elsewhere.
 ``--scope input`` prints the same entries as a consumer states them, without the initial value
 and the section; ``-o FILE`` writes them into a file instead of standard output.
+
+``--format`` changes the form of the findings, text or json, and not the declarations, which are
+json either way. The findings go to standard error in both, so that standard output carries the
+declarations alone, as ``ddd dump``'s carries the dictionary. In json the findings are a
+single ``diagnostics`` document on standard error, which given ``-o`` names the file written.
 
 ``Cal_Gain`` states no ``conversion``, and that is deliberate. Whether a raw value is the
 physical one is a claim about the data, not something a variable's type says, and DDD asks its

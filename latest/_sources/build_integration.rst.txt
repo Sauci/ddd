@@ -6,7 +6,9 @@ same way the compiler is. The generated globals have to be regenerated whenever 
 changes its declarations, the check has to fail the build rather than a review, and the a2l
 that goes out with an image has to be the one generated from the components that image
 actually links. Two integrations are shipped for that: a cmake module that turns the whole
-workflow into two calls, and a docker image that proves the generated c really compiles.
+workflow into two calls, and a docker image that proves the generated c really compiles. A
+build that CMake does not drive runs the commands itself, and :ref:`its section
+<build-without-cmake>` gives a makefile that does.
 
 cmake
 -----
@@ -125,6 +127,8 @@ Neither does a file the build has yet to write into the build tree; the first bu
 it there configures again by itself and reads its kind (see *The targets it creates* below),
 so a vocabulary the build writes is checked in context from then on.
 
+.. _build-generating-an-image:
+
 Generating an image
 ~~~~~~~~~~~~~~~~~~~
 
@@ -232,6 +236,27 @@ The project description that ties the collected components together is written i
 directory as ``<NAME>.ddd.json``. It is an ordinary project file, so what an image was
 generated from can be read afterwards, and checked, dumped or compared like any other.
 
+.. _build-example-c:
+
+The c beside the generated files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Below is ``controller.c``, one of the sources of the example above. The example builds it with
+the headers ``ddd_generate()`` generates for it:
+
+.. literalinclude:: ../examples/cmake/components/controller.c
+   :language: c
+   :caption: examples/cmake/components/controller.c
+
+It includes ``Controller.h`` and nothing else, and defines one function of its own,
+``controller_step``. Each variable it uses, and the enum constant, comes from that header. It reads
+an input, ``ValueA``, and writes the outputs ``ValueE``, ``ValueF`` and ``StateA``. It writes the
+local ``ValueH`` from a cell of a map, ``MapA``, an element of a curve, ``CurveA``, an element of an
+axis, ``AxisA``, and a parameter, ``ParameterA``. The constant ``STATE_ACTIVE`` is an enumerator of
+the conversion of ``StateA``: it comes from ``ddd_types.h``, which ``Controller.h`` includes, so the
+component needs no header of its own for it. The variables hold raw values, whose conversions are
+what the a2l tells a calibration tool, and this source applies none of them.
+
 What the template directory decides
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -276,9 +301,10 @@ calling ``ddd_generate()`` has to have C enabled by the time it is done - by
 ``project(<name> LANGUAGES C CXX)``, by an ``enable_language(C)`` in a directory above it
 before it is added, or by one in it, before or after the call - since the object library
 compiling those files is built there. One that has not is refused, naming the ``.c`` files, the
-directory and the two ways to enable it: ``project(<name> LANGUAGES CXX)`` was left to CMake,
-which cannot tell the linker language of that library and names it alone, and C enabled in a
-sibling directory alone stopped CMake on a variable of its own that the directory lacks.
+directory and the two ways to enable it. CMake's own errors would name none of them: after
+``project(<name> LANGUAGES CXX)`` it cannot tell the linker language of that library and names
+it alone, and with C enabled in a sibling directory alone it stops on a variable of its own
+that the directory lacks.
 
 Collection follows the link graph
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -306,15 +332,16 @@ A hand written project description
 
 A project that already maintains its own project description - because it is also built with
 another build system, because it deliberately lists more than the image links, or because it
-carries project-level ``extensions``, the one key the generated description does not - passes
-it with ``PROJECT <file>``. That mode needs neither cmake 3.30 (3.20, the module's own floor,
-is enough) nor ``ddd_add_component``, and the
-a2l and the dictionary are then named after the project name inside the description, so a
+states ``extensions`` or ``point_counts``, the two keys of a project that the generated
+description lacks - passes it with ``PROJECT <file>``. (``point_counts`` alone is no reason to
+write one: in a collected build each component states its own, for what it defines.) That mode
+needs neither cmake 3.30 (3.20, the module's own floor, is enough) nor ``ddd_add_component``, and
+the a2l and the dictionary are then named after the project name inside the description, so a
 ``NAME`` given as well is ignored with a status message. Without ``ddd_add_component`` nothing
-hands a component ``<stem>_ddd_headers`` either - that is done for the components registered -
-so a component that includes a generated header links it itself, ``target_link_libraries(
-sensor_hub PRIVATE firmware_ddd_headers)`` for the image ``firmware.elf``, or fails to compile
-for want of the header.
+hands a component ``<stem>_ddd_headers`` either - that is done for the components registered - so
+a component that includes a generated header links it itself, ``target_link_libraries(sensor_hub
+PRIVATE firmware_ddd_headers)`` for the image ``firmware.elf``, or fails to compile for want of
+the header.
 
 A hand written project pulls its components in through ``includes``, possibly with wildcards,
 so the project file alone would be a wholly insufficient dependency. The module therefore asks
@@ -400,14 +427,13 @@ this file is written. A severity that names no known check is refused here, whic
 deliberate choice to fail the configure step where the typo is rather than the build step
 where it would land.
 
-The file is not named ``*.ddd.json``: that extension means "a DDD description file", the
-``file-extension`` check enforces it, and this is a document *about* a project rather than one.
+The record is a document *about* a project rather than a description of one, so it is not named
+``*.ddd.json``, as every :doc:`description file <file_formats/index>` is.
 
-The build watches whether it is there, all the same. It and the collected project description
-are what the configure writes into the output directory, and no step of the build writes
-them again, so a deleted output directory stopped a Ninja build on the description, missing
-and with no rule to make it, until somebody configured by hand. A build that finds the record
-gone now configures again first, which writes both back, and then generates the rest.
+A build that finds the record gone, as after the output directory was deleted, configures again
+first, and then generates the rest. The record and the collected project description are what the
+configure writes into that directory, and no step of the build writes either, so it takes a
+configure to bring them back.
 
 The targets it creates
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -544,10 +570,10 @@ once that directory is done, on a target the image linked in time, naming it as 
 late.
 
 Declaring the headers is what makes the build after a change right under Ninja, which looks at
-the files a build reads before it runs anything: a header no step declares was looked at
-before the generation rewrote it, so the build after a datatype change compiled the components
-reading it against the old header and linked them with the new globals, and only the build
-after that one compiled them again. A declared header is looked at again once the generation
+the files a build reads before it runs anything. It would look at a header no step declares
+before the generation rewrites it, so the build after a datatype change would keep the components
+reading it compiled against the old header and link them with the new globals, and only the build
+after that one would compile them again. A declared header is looked at again once the generation
 has run, and since an unchanged file is left untouched, the components whose header changed
 are recompiled and no others.
 
@@ -564,15 +590,16 @@ leaves the dictionary as it was, and reaches the component a build late all the 
 Makefile generator the build after either is right. A clean leaves a plugin's files,
 ``ninja -t clean`` and ``make clean`` alike.
 
-A Makefile generator is supported as well, and looks at no file again once a step has run. A
-run that changed nothing left the first file of the generation older than the description
-that ran it, so every build after ran the whole analysis again, and CMake touched every other
-file of the step after each run - ``ddd_types.h`` among them, which every component header
-includes, so every component compiled again. Under a Makefile generator each of the module's
-two steps - the generation, and the a2l's after the link - has a stamp in the output directory
-for its one output, ``ddd-generation.stamp`` and ``ddd-a2l.stamp``, touched by every run that
-succeeds: a run that changed nothing leaves the build after it nothing to do, and the
-components whose header changed are recompiled and no others, as under Ninja.
+A Makefile generator is supported as well. Under one, each of the module's two steps - the
+generation, and the a2l's after the link - has a stamp in the output directory for its one
+output, ``ddd-generation.stamp`` and ``ddd-a2l.stamp``, touched by every run that succeeds: a
+run that changed nothing leaves the build after it nothing to do, and the components whose
+header changed are recompiled and no others, as under Ninja. Make goes by the files' times
+alone, so without the stamps a run that changed nothing would leave the first file of the
+generation older than the description that ran it, and every build after would run the whole
+analysis again; and a run that changed that file would have CMake touch every other file of the
+step - ``ddd_types.h`` among them, which every component header includes - so that every
+component would compile again.
 
 Make knows a file only as the output of a rule, so each file a step of the project may read by
 its path - the a2l, the dictionary and the files the template names give away - is the output of
@@ -586,17 +613,16 @@ rule there either: a step reading one depends on ``<stem>_ddd_generation``
 
 A file deleted from the output directory by hand is not written again under make until the
 step runs for another reason - an edit, a clean - and every build reading the file stops on it
-until then: ``ddd_types.h``, ``ddd_globals.h``, the definitions, the dictionary and the a2l
-here, as a ``{component}`` header did before. Delete ``ddd-generation.stamp``, or
-``ddd-a2l.stamp``, beside it, or run ``make clean``, and the next build writes it again. A
-deleted output directory is noticed without either (see *What the build tells an editor*
-above).
+until then: ``ddd_types.h``, ``ddd_globals.h``, a ``{component}`` header, the definitions, the
+dictionary and the a2l alike. Delete ``ddd-generation.stamp``, or ``ddd-a2l.stamp``, beside it,
+or run ``make clean``, and the next build writes it again. A deleted output directory is
+noticed without either (see *What the build tells an editor* above).
 
 The names are read at configure time, so a component renamed in its description needs a
 reconfigure: until then its header is not declared under the new name, so under Ninja the
 generation runs at every build for the header of the old one, which it no longer writes, and a
-change of the new one reaches the components reading it a build late, as an undeclared header
-did (above). With ``PROJECT`` the configure runs again by itself, every file of the project
+change of the new one reaches the components reading it a build late, as an undeclared header's
+does (above). With ``PROJECT`` the configure runs again by itself, every file of the project
 being one of its dependencies. A registered description whose json does not parse when the
 build is configured names no component, and is a dependency of the configure until it does, so
 the build after its repair configures again. One generated into the build tree later names its
@@ -668,10 +694,10 @@ Options
        are written into the ``plugins`` of the generated project description in this order,
        the schemas are closed over them, and a path among them is a dependency of the
        generation. Refused together with ``PROJECT``, whose file names its own.
-       **Configuring imports them**, as any ``ddd`` command over the project does (see
-       :doc:`plugins`): the module runs when ``cmake`` runs, not only when the build
-       generates. The same is true of the plugins a ``PROJECT`` file names, which the
-       configure-time ``ddd sources`` reads it to find.
+       They are imported, and so run (see :doc:`plugins`), when the build generates. **Where**
+       ``SCHEMA_DIRECTORY`` **is given, each configure imports them too**, in the step that
+       writes the schemas. ``ddd sources`` reads a ``PROJECT`` file at each configure, and that
+       read imports the plugins the file names.
    * - ``NAME <name>``
      - project name, and therefore the name of the a2l file and of the dictionary beside it.
        Defaults to the image name without its extension, with anything that is not a c
@@ -712,7 +738,7 @@ Options
        image's debug information, so that one build gives the complete a2l: the run before the
        link leaves the a2l out, as ``NO_A2L`` does, and ``<stem>_ddd_a2l``, built by default,
        writes it after the link - again whenever the image relinks or a description changes,
-       and never otherwise. ``DDD_A2L`` names it as before, and ``STRICT``,
+       and never otherwise. ``DDD_A2L`` names it here too, and ``STRICT``,
        ``SEVERITY`` and ``BYTE_ORDER`` apply to it. The image has to be ELF with DWARF, built
        with ``-g`` and without ``-flto``. Refused together with ``ADDRESS_MAP`` or ``NO_A2L``.
    * - ``BYTE_ORDER little|big``
@@ -749,20 +775,18 @@ Options
      - do not hand ``<stem>_ddd_headers``, and the compile usage it carries, to the
        registered components.
 
-A keyword given no value is a fatal error naming it, in both calls. ``ADDRESS_MAP
-${DDD_MAP}`` with ``DDD_MAP`` unset or empty - the ordinary CMake mistake - reads to
-``cmake_parse_arguments()`` exactly like a keyword nobody gave, so it used to be dropped in
-silence: the a2l came out with every address ``0x00000000``, no map was seeded and none was a
-dependency, and the map below was never read.  ``PROJECT`` without a value fell into
-the collected mode and generated out of the link graph instead of out of the file the caller
-meant.
-The quoted form, ``ADDRESS_MAP "${DDD_MAP}"``, which every recipe on this page writes, is
-refused the same way: a keyword followed by an empty argument has no value either, from CMake
-3.20 on. So is an empty argument among a keyword's values, wherever it is, in either call and
-for every keyword taking several: ``SEVERITY "unused-output=info" "${RAISE}"`` with ``RAISE``
-mistyped would otherwise drop out of the list without a word and leave the policy weaker than
-the call says. The error names the keyword, saying that it was given an empty value among its
-values.
+A keyword given no value is a fatal error naming it, in both calls. ``ADDRESS_MAP ${DDD_MAP}``
+with ``DDD_MAP`` unset or empty, the ordinary CMake mistake, is one, and so is the quoted form
+every recipe on this page writes, ``ADDRESS_MAP "${DDD_MAP}"``, from CMake 3.20 on, the oldest
+release the module takes. Without the error either would read as a keyword nobody gave: the a2l
+would be written before the link, with every address ``0x00000000``, and ``PROJECT`` would
+generate out of the link graph instead of out of the file the caller meant.
+
+An empty argument among a keyword's values is refused as well, wherever it is, in either call
+and for every keyword taking several: ``SEVERITY "unused-output=info" "${RAISE}"`` with
+``RAISE`` mistyped would otherwise drop out of the list without a word and leave the policy
+weaker than the call says. The error names the keyword, and says whether it was given no value
+or an empty value among its values.
 
 ``NO_PROPAGATE_HEADERS`` is the option a project building **several** images from the same
 components cannot avoid. A component's interface header is generated for one link closure, so
@@ -774,6 +798,8 @@ step with a fatal error. Such a project gives ``NO_PROPAGATE_HEADERS`` to **both
 the wanted ``<stem>_ddd_headers`` into each component explicitly - opting out of only one of
 the two would leave the same ambiguity in place, because the automatic set still reaches every
 registered component rather than only the ones that image links.
+
+.. _build-a2l-addresses:
 
 The a2l's addresses
 ~~~~~~~~~~~~~~~~~~~
@@ -853,8 +879,8 @@ Where the address map comes from
 ``ADDRESS_MAP`` names a file; writing it is the project's step. DDD ships no extractor and
 runs no toolchain tool of its own, and the generation before the link reads no build output at
 all, which is what lets it run before anything has been compiled; with a map, reading the
-linked image is left to the build. What it needs is the json :doc:`generated_artefacts`
-describes, one flat object of symbol to address; where that comes from is the project's
+linked image is left to the build. What it needs is the json described under
+:ref:`a2l-addresses`, one flat object of symbol to address; where that comes from is the project's
 business, so a toolchain without ``nm`` costs nothing but the recipe below.
 
 The step belongs after the link, so it is a ``POST_BUILD`` command on the image, writing into
@@ -903,10 +929,10 @@ before the link leaves the a2l out, and ``<stem>_ddd_a2l``, built by default, ru
 generate a2l --address-map`` once the image is linked. A ``POST_BUILD`` command runs as part of
 the link, before anything that depends on the image, so the step reads the map this very link
 extracted, and the first build of a clean tree gives the a2l of the image it linked. Read
-before the link, the map was the one the link before had extracted: the a2l held the addresses
-of the image before this one, every one of them 0 on a first build, and under ``STRICT`` an
-object new to a description, which that map could not name, stopped every build before the
-link that would have named it. The step runs again whenever the image relinks, the map changes
+before the link, the map would be the one the link before had extracted: the a2l would hold the
+addresses of the image before this one, every one of them 0 on a first build, and under ``STRICT``
+an object new to a description, which that map could not name, would stop every build before the
+link that would name it. The step runs again whenever the image relinks, the map changes
 or a description does - a map written by hand, or by a step that does not run as part of the
 link, has to be written before it runs - and it writes the a2l into the directory the
 generation before the link wrote, taking none of its files back (:ref:`what-a-run-owns`). The
@@ -926,6 +952,137 @@ project runs into first: a 64 bit image is based above 4 GB, and no a2l can desc
 entry for a symbol DDD does not know is neither weighed that way nor written anywhere, so
 listing the whole image does no harm; those entries are named in the note under
 ``address-missing``, where a stale or renamed symbol is read beside the object it belongs to.
+
+.. _build-without-cmake:
+
+Without CMake
+-------------
+
+A build that CMake does not drive - a makefile, an IDE's own project, a CMake older than the
+module asks for - runs the commands itself, and needs nothing of the module for it. What the
+module does with them, a build of its own does in the same order (the commands are those of
+:doc:`command_line_interface`, *The commands* and *The sources of a project*):
+
+#. ``ddd sources`` lists the files the generation is made from: the project description, every
+   file it includes and the module of every plugin it names. A rule that generates takes the
+   list as its inputs, since the components are named by the project and never on the command
+   line.
+#. ``ddd generate c`` renders the definitions and the headers, and ``ddd check`` is part of it;
+   a ``check`` target of its own gives a ci job the verdict alone.
+#. The ``.c`` files DDD wrote are compiled as objects and linked into the image, never
+   archived in a static library, which would leave out a member that no other object references.
+   Every component includes the header written for it and finds it on one include path, the
+   generation's output directory; the directory of a vendor header that an external type names
+   is the build's to add, as the one of ``examples/demo`` is here.
+#. ``ddd generate a2l --image`` writes the a2l out of the linked image, once it is linked.
+#. ``ddd build-info`` writes the ``ddd-build.json`` that the language server reads, beside the
+   generated files, so that an editor reports what the build reports (see *What the build tells
+   an editor*).
+
+The makefile below builds ``examples/cmake``'s own sources - ``main.c`` and ``components/*.c`` -
+against ``examples/demo`` and ``examples/templates``, as the cmake example does, and is the one the
+test suite runs: ``make`` generates, compiles, links and writes the a2l, the ``make`` after a build
+from scratch has nothing to do, and one after an edit of a description generates again and compiles
+what the change reaches. It is written for GNU make, and for ``mingw32-make`` on Windows, and sits
+beside ``main.c``, where ``../demo`` and ``../templates`` are the ``examples`` directories of the
+same names:
+
+.. code-block:: text
+
+   # GNU make, or mingw32-make on Windows. Run in this directory: make
+   # A recipe line starts with > here, since this page cannot carry the tab make asks for.
+   .RECIPEPREFIX = >
+   .NOTPARALLEL:
+   DDD       ?= ddd
+   CC        = gcc
+   PROJECT   := ../demo/demo.ddd.json
+   TEMPLATES := ../templates
+   GEN       := build/gen
+   IMAGE     := build/firmware.elf
+   SOURCES   := main.c $(wildcard components/*.c)
+   OBJECTS   := $(addprefix build/,$(notdir $(SOURCES:.c=.o))) build/ddd_globals.o
+   CFLAGS    += -g -std=c11 -Wall -Wextra -Wpedantic -Werror -I$(GEN) -I../demo/include -MMD -MP
+   vpath %.c components
+
+   # What the steps are made from: the project and every file it includes, and the templates.
+   DESCRIPTIONS := $(shell $(DDD) sources $(PROJECT))
+   TEMPLATE_FILES := $(wildcard $(TEMPLATES)/*.jinja2)
+
+   all: $(GEN)/DemoDevice.a2l $(GEN)/ddd-build.json
+
+   check:
+   > $(DDD) check $(PROJECT)
+
+   # The first run: the definitions and the headers, before anything is compiled.
+   $(GEN)/ddd_globals.c: $(DESCRIPTIONS) $(TEMPLATE_FILES)
+   > $(DDD) generate c $(PROJECT) -o $(GEN) -t $(TEMPLATES)
+
+   # The generated sources are compiled as objects and linked, never archived: a library leaves out
+   # a member no other object references, and the definitions are such members.
+   build/%.o: %.c | $(GEN)/ddd_globals.c
+   > $(CC) $(CFLAGS) -c $< -o $@
+
+   build/ddd_globals.o: $(GEN)/ddd_globals.c
+   > $(CC) $(CFLAGS) -c $< -o $@
+
+   $(IMAGE): $(OBJECTS)
+   > $(CC) $(OBJECTS) -o $@
+
+   # The second run: the addresses are the linked image's, so the a2l is written after the link.
+   $(GEN)/DemoDevice.a2l: $(IMAGE) $(DESCRIPTIONS)
+   > $(DDD) generate a2l $(PROJECT) -o $(GEN) --image $(IMAGE)
+
+   # What the editor's language server reads to apply the build's severities.
+   $(GEN)/ddd-build.json: | $(GEN)/ddd_globals.c
+   > $(DDD) build-info $(PROJECT) -o $@ --origin given --image firmware.elf
+
+   -include $(OBJECTS:.o=.d)
+   .PHONY: all check
+
+The recipe lines start with ``>``, which ``.RECIPEPREFIX`` makes the prefix of a recipe, as GNU make
+reads it from 3.82 on: the tab that make asks for does not survive a page. To copy the rules into a
+makefile whose recipes start with a tab, leave the ``.RECIPEPREFIX`` line out and put a tab where
+each ``>`` stands. ``DDD`` and ``CC`` are the commands run, and ``DESCRIPTIONS`` is where ``ddd
+sources`` comes in, with its paths written with forward slashes on Windows as well, as the command
+page says (see :doc:`command_line_interface`, *The sources of a project*). The generation reads the
+templates as well and the a2l does not, as in the module, where the templates are the c's inputs
+alone. ``-MMD -MP`` has the compiler write the headers each object read, so that a generated header
+that changes recompiles the objects that include it and no others, and the first generation precedes
+every compilation through the bar in the pattern rule, which orders without asking for a rebuild.
+
+``.NOTPARALLEL:`` has make run one rule at a time whatever ``-j`` asks for. The headers the
+generation writes are the outputs of no rule, so under ``-j`` make looks at a header's time
+before the generation has finished, leaves an object whose header has just changed as it was, and
+the image links the stale object: the change arrives a build late, as that of an undeclared header
+does under Ninja (see *The targets it creates*). The makefile gives up what compiling side by side
+would save a large build, and every build gets the objects its headers ask for.
+
+The a2l step needs a linked ELF image whose DWARF describes the variables, as it does under
+``ADDRESSES_FROM_IMAGE`` (see *The a2l's addresses*): the ``-g`` in ``CFLAGS`` is that, and a
+toolchain that links PE, as MinGW's does, has the step stop after the link, on the image, in the ELF
+reader's own words, as it does for any image that is not ELF. A position independent image, a Linux
+gcc's default, states offsets from where it loads, which DDD notes at ``info``.
+
+.. _build-without-cmake-costs:
+
+The makefile is looser than the module, whose stamps end each cost below (see *The targets it
+creates*). DDD writes no file whose content would not change, so a step runs at each ``make`` for as
+long as the target of its rule is older than what the step reads. ``generate c`` is such a step
+after an edit that changes none of what it writes, one of the project's own ``description`` for
+instance: it runs at each ``make`` until the generation rewrites ``ddd_globals.c``. ``generate a2l``
+is one after a relink that leaves every variable where it was, as after a touch of ``main.c``: it
+runs at each ``make`` until the a2l changes. Three things no rule sees: a description file dropped
+from the project, which leaves nothing newer than the outputs, so that its header and its entries in
+the a2l stand; a template in a subdirectory of the template directory, which the module collects
+recursively and ``wildcard`` does not; and a new release of DDD, since no rule names the tool.
+Removing ``build/gen/ddd_globals.c``, the file the rule names, has the next ``make`` start over: it
+generates again, which takes back what the project no longer has, and compiles, links and writes the
+a2l after it. It mends a generated file deleted by hand as well, which is otherwise not written
+again and has ``make`` stop on the compiler's message that it is missing. The record is written
+once, since nothing in it comes from what the project holds: delete ``build/gen/ddd-build.json``
+after changing the options its line passes. ``ddd generate c`` writes no plugin's artefact: a
+project whose plugins write one has the generation's rule run ``ddd generate all`` instead, and a
+rule that reads such a file comes after the generation.
 
 docker
 ------

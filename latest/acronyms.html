@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -50,17 +50,20 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -220,71 +223,77 @@ the integer types - <code class="docutils literal notranslate"><span class="pre"
 templates render.</p></td>
 </tr>
 <tr class="row-even"><td><p>json</p></td>
-<td><p>JavaScript Object Notation, the format of every file DDD reads: the project and
-component descriptions, the address map, the archived
-dictionary used as a comparison baseline, and the machine readable diagnostics.</p></td>
+<td><p>JavaScript Object Notation, the format of the description files and of other things DDD reads
+or writes, among them the address map, the dictionary <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> archives, the
+<code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> of a build and the report of a run given <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p>MCD-2 MC</p></td>
+<tr class="row-odd"><td><p>LSP</p></td>
+<td><p>Language Server Protocol, the protocol an editor speaks to a language server. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code> is
+DDD’s: the server runs the loader and the analysis that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> runs and reports the
+findings, and the editor draws each over the key it is about. See
+<a class="reference internal" href="editor_integration.html"><span class="doc">editor integration</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p>MCD-2 MC</p></td>
 <td><p>Measurement, Calibration and Diagnostics, part 2, Measurement and Calibration: the
 formal ASAM name of the format everybody calls a2l.</p></td>
 </tr>
-<tr class="row-even"><td><p>MISRA</p></td>
+<tr class="row-odd"><td><p>MISRA</p></td>
 <td><p>The guidelines of the Motor Industry Software Reliability Association for c in safety
 related software. DDD takes no position on them: a project that needs a deviation
 record above every <code class="docutils literal notranslate"><span class="pre">volatile</span></code> object writes one in its own template.</p></td>
 </tr>
-<tr class="row-odd"><td><p>MSVC</p></td>
+<tr class="row-even"><td><p>MSVC</p></td>
 <td><p>The Microsoft Visual C++ compiler. Named on the <a class="reference internal" href="build_integration.html"><span class="doc">build integration</span></a> page, whose recipes guard a compiler flag with <code class="docutils literal notranslate"><span class="pre">if(NOT</span> <span class="pre">MSVC)</span></code>
 because its command line spells warnings differently.</p></td>
 </tr>
-<tr class="row-even"><td><p>NaN</p></td>
+<tr class="row-odd"><td><p>NaN</p></td>
 <td><p>Not a number, the IEEE 754 value that is equal to nothing including itself. A limit or
 an initial value may not be one: every comparison against it is false, so it would pass
 every range check in silence, and no output format can carry it.</p></td>
 </tr>
-<tr class="row-odd"><td><p>NVM</p></td>
+<tr class="row-even"><td><p>NVM</p></td>
 <td><p>Non-volatile memory, storage that survives a power cycle. One of the kinds of memory a
 declared <a class="reference internal" href="file_formats/sections.html"><span class="doc">section</span></a> stands for; DDD carries the section
 name and the linker decides what it means.</p></td>
 </tr>
-<tr class="row-even"><td><p>OIDC</p></td>
+<tr class="row-odd"><td><p>OIDC</p></td>
 <td><p>OpenID Connect, the protocol behind trusted publishing: GitHub mints a short lived
 token for the publishing job and the package index decides whether the claims in it
 match a publisher somebody registered, so no API token is stored in the repository.</p></td>
 </tr>
-<tr class="row-odd"><td><p>PEP</p></td>
+<tr class="row-even"><td><p>PEP</p></td>
 <td><p>Python Enhancement Proposal. PEP 440 says what a version of a python package may be,
 which is why the development builds on TestPyPI cannot carry their commit in theirs.</p></td>
 </tr>
-<tr class="row-even"><td><p>PIE</p></td>
+<tr class="row-odd"><td><p>PIE</p></td>
 <td><p>Position independent executable, an image linked to load at an address the loader chooses
 (<code class="docutils literal notranslate"><span class="pre">-pie</span></code>, or <code class="docutils literal notranslate"><span class="pre">-static-pie</span></code>), whose ELF type is <code class="docutils literal notranslate"><span class="pre">ET_DYN</span></code>. The addresses in it are
 offsets from where it loads, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> states as they are and
 says so, as <code class="docutils literal notranslate"><span class="pre">image-load-relative</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p>RAM</p></td>
+<tr class="row-even"><td><p>RAM</p></td>
 <td><p>Random access memory, the volatile storage a measurement normally lives in. Named in
 the <a class="reference internal" href="consistency_checks.html"><span class="doc">checks</span></a> for what a section usually stands for.</p></td>
 </tr>
-<tr class="row-even"><td><p>ROM</p></td>
+<tr class="row-odd"><td><p>ROM</p></td>
 <td><p>Read-only memory, the storage a calibration value normally lives in - often behind an
 emulation overlay so that a calibration tool can write it. Another of the kinds of
 memory a declared section stands for.</p></td>
 </tr>
-<tr class="row-odd"><td><p>UTF-16</p></td>
+<tr class="row-even"><td><p>UTF-16</p></td>
 <td><p>The two byte Unicode encoding Windows PowerShell 5.1 re-encodes redirected output in,
 which is why <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">-o</span> <span class="pre">FILE</span></code> writes the file itself rather than leaving the bytes
 to the shell: a dictionary redirected with <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> there cannot be read back.</p></td>
 </tr>
-<tr class="row-even"><td><p>VSIX</p></td>
+<tr class="row-odd"><td><p>VSIX</p></td>
 <td><p>The package format of a Visual Studio Code extension. The <code class="docutils literal notranslate"><span class="pre">ddd-&lt;version&gt;.vsix</span></code>
 attached to each GitHub release is the whole of how the editor extension is delivered.</p></td>
 </tr>
-<tr class="row-odd"><td><p>WSL</p></td>
+<tr class="row-even"><td><p>WSL</p></td>
 <td><p>The Windows Subsystem for Linux, where docker speaks linux containers on a Windows
 machine. It is where the compose services of this repository are run from.</p></td>
 </tr>
-<tr class="row-even"><td><p>XCP</p></td>
+<tr class="row-odd"><td><p>XCP</p></td>
 <td><p>Universal Measurement and Calibration Protocol, the successor of CCP. An exported
 measurement with a <a class="reference internal" href="file_formats/rasters.html"><span class="doc">raster</span></a> reaches the generated a2l with
 an <code class="docutils literal notranslate"><span class="pre">IF_DATA</span> <span class="pre">XCP</span></code> block naming its DAQ event; the rest of the protocol - the event
@@ -295,10 +304,14 @@ configuration, <code class="docutils literal notranslate"><span class="pre">PROT
 </section>
 <section id="a2l-keywords">
 <h2>a2l keywords<a class="headerlink" href="#a2l-keywords" title="Link to this heading"></a></h2>
-<p>These are the keywords that appear in the files DDD generates, and therefore in the
-<a class="reference internal" href="generated_artefacts.html"><span class="doc">generated artefacts</span></a> chapter and in the <a class="reference internal" href="faq.html"><span class="doc">faq</span></a>. They
-are listed here in the order in which they build on each other rather than alphabetically, so
-that the table can be read as a description of one file.</p>
+<p>These are the keywords that appear in the files DDD generates, and therefore in the chapter on
+<a class="reference internal" href="a2l.html"><span class="doc">the a2l file</span></a> and in the <a class="reference internal" href="faq.html"><span class="doc">faq</span></a>. They are listed here in the order in
+which they build on each other rather than alphabetically, so that the table can be read as a
+description of one file. A row is headed by a word of the file and names the words of its own
+block that need no row of their own; the datatypes, ten words, stand together in the row of
+<code class="docutils literal notranslate"><span class="pre">UBYTE</span></code>. Three rows, <code class="docutils literal notranslate"><span class="pre">A2ML</span></code>, <code class="docutils literal notranslate"><span class="pre">EPK</span></code> and <code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code>, are for words DDD never writes:
+the <a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">module fragment</span></a> of a project may, and a reader of that
+fragment meets them.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 20.0%" />
@@ -314,10 +327,43 @@ that the table can be read as a description of one file.</p>
 <td><p>Version of the format the file is written in. DDD writes <code class="docutils literal notranslate"><span class="pre">ASAP2_VERSION</span> <span class="pre">1</span> <span class="pre">61</span></code> and
 the version is not selectable.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MOD_COMMON</span></code></p></td>
-<td><p>Module wide defaults: the alignment of each datatype and the byte order, which
-<code class="docutils literal notranslate"><span class="pre">--byte-order</span></code> selects and which appears as <code class="docutils literal notranslate"><span class="pre">MSB_LAST</span></code> for little endian targets
-and <code class="docutils literal notranslate"><span class="pre">MSB_FIRST</span></code> for big endian ones.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">PROJECT</span></code></p></td>
+<td><p>The block that holds the whole file, but for what stands before it: a comment saying what
+generated the file, the <code class="docutils literal notranslate"><span class="pre">ASAP2_VERSION</span></code> line and, where the run had no source of addresses,
+a second comment saying so. It is named after the project and carries its description.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">HEADER</span></code></p></td>
+<td><p>The block that says what the file is: its <code class="docutils literal notranslate"><span class="pre">PROJECT_NO</span></code> is the project’s name, and its
+<code class="docutils literal notranslate"><span class="pre">VERSION</span></code> reads <code class="docutils literal notranslate"><span class="pre">generated</span> <span class="pre">by</span> <span class="pre">ddd</span></code> and the version of the tool that wrote the file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MODULE</span></code></p></td>
+<td><p>The block that holds what a calibration tool reads, written once and named after the
+project. The project’s <a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">module fragment</span></a>, if it names one,
+is pasted at its head.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MOD_COMMON</span></code></p></td>
+<td><p>Module wide defaults: the byte order and the alignment of each datatype. The
+<code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> appears as <code class="docutils literal notranslate"><span class="pre">MSB_LAST</span></code> for little endian targets and <code class="docutils literal notranslate"><span class="pre">MSB_FIRST</span></code> for
+big endian ones. With <code class="docutils literal notranslate"><span class="pre">--image</span></code> it is the image’s own, and a <code class="docutils literal notranslate"><span class="pre">--byte-order</span></code> saying
+otherwise is refused; without an image it is the option’s, and little endian where
+neither is given. The alignments are <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_BYTE</span></code>, <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_WORD</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ALIGNMENT_LONG</span></code>, <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_INT64</span></code>, <code class="docutils literal notranslate"><span class="pre">ALIGNMENT_FLOAT32_IEEE</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ALIGNMENT_FLOAT64_IEEE</span></code>: 1, 2, 4, 8, 4 and 8 bytes, where the two of 8 are
+narrower only if the image’s ABI aligns a 64 bit scalar to less.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code></p></td>
+<td><p>The module’s parameter block, of which a module has one. DDD writes it for a project’s
+named constants, one <code class="docutils literal notranslate"><span class="pre">SYSTEM_CONSTANT</span></code> each, and only for a project that has some; a
+fragment may hold the block only where the project declares none.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">EPK</span></code></p></td>
+<td><p>The identifier of the software version a tool uses to tell that an a2l belongs to an
+image, with its <code class="docutils literal notranslate"><span class="pre">ADDR_EPK</span></code>. It lives inside <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code>. DDD writes neither; they go in
+the module fragment.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code></p></td>
+<td><p>A memory region of the target, as a calibration tool sees it, inside <code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code> as well.
+Not written by DDD; it goes in the module fragment.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code></p></td>
 <td><p>One quantity the software writes and the calibration tool measures. Every object of
@@ -327,32 +373,43 @@ measurement does it through the address rather than through the a2l.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code></p></td>
 <td><p>One quantity the calibration tool may write, because the software never does.
-Parameters, value blocks, curves and maps all become one, distinguished by their type
-field: <code class="docutils literal notranslate"><span class="pre">VALUE</span></code>, <code class="docutils literal notranslate"><span class="pre">VAL_BLK</span></code>, <code class="docutils literal notranslate"><span class="pre">CURVE</span></code> and <code class="docutils literal notranslate"><span class="pre">MAP</span></code>.</p></td>
+Parameters, value blocks, curves, maps and string parameters all become one,
+distinguished by their type field: <code class="docutils literal notranslate"><span class="pre">VALUE</span></code>, <code class="docutils literal notranslate"><span class="pre">VAL_BLK</span></code>, <code class="docutils literal notranslate"><span class="pre">CURVE</span></code>, <code class="docutils literal notranslate"><span class="pre">MAP</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ASCII</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">VAL_BLK</span></code></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> type of an array of calibration values - a value block, in the
 vocabulary of the description files.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ASCII</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> type of a string parameter. Its length in bytes is the record’s
+<code class="docutils literal notranslate"><span class="pre">NUMBER</span></code>, which stands where an array has its <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code>: the two are never
+written together.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code></p></td>
 <td><p>The break points of a shared axis, stored once as a record of their own so that every
 curve and map over the same axis can point at them instead of repeating them.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code></p></td>
 <td><p>The description, inside a curve or a map, of one of its axes: which attribute it has,
 which quantity indexes it, how many points it holds and within which limits.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">COM_AXIS</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">COM_AXIS</span></code></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> attribute meaning <em>common axis</em>: the break points are not stored
 inside this characteristic but in a separate <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> record. It is the only
 attribute DDD emits, because an axis in a DDD description is always a data object in
 its own right.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS_REF</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS_REF</span></code></p></td>
 <td><p>The reference from an <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> to the <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> holding its break points.
 Because a reference that resolves to nothing makes the whole file invalid, an axis
 pointed at by an exported object is always exported too, whatever its <code class="docutils literal notranslate"><span class="pre">export</span></code>
 setting says.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NO_INPUT_QUANTITY</span></code></p></td>
+<td><p>The placeholder written in place of the measurement that indexes an axis, when the axis
+names none or names one the file does not carry. It is written in the <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> and in
+the <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> that points at it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RECORD_LAYOUT</span></code></p></td>
 <td><p>How the bytes of an object are laid out in memory. DDD emits one per datatype and
@@ -364,45 +421,92 @@ the generated names read <code class="docutils literal notranslate"><span class=
 stored row wise. It is what makes the a2l agree with the c declaration <code class="docutils literal notranslate"><span class="pre">[y][x]</span></code>, in
 which the x index runs fastest.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FNC_VALUES</span></code></p></td>
+<td><p>The entry of a <code class="docutils literal notranslate"><span class="pre">RECORD_LAYOUT</span></code> that places the values of a parameter, value block,
+curve or map: its position in the layout, the datatype and the index mode <code class="docutils literal notranslate"><span class="pre">ROW_DIR</span></code>,
+then the addressing mode <code class="docutils literal notranslate"><span class="pre">DIRECT</span></code>, which says that the bytes lie at the address
+itself and not behind a pointer to them.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AXIS_PTS_X</span></code></p></td>
+<td><p>The entry that places the break points of an axis. Its index mode is <code class="docutils literal notranslate"><span class="pre">INDEX_INCR</span></code>, the
+points stored one after the other in increasing index order, and its addressing mode is
+<code class="docutils literal notranslate"><span class="pre">DIRECT</span></code> as well.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NO_AXIS_PTS_X</span></code></p></td>
+<td><p>The entry that places the count of points ahead of the data, in the object’s own
+datatype, and so does <code class="docutils literal notranslate"><span class="pre">NO_AXIS_PTS_Y</span></code> for the second axis of a map. Written for a curve,
+map or axis whose <code class="docutils literal notranslate"><span class="pre">point_counts</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">leading</span></code>, in a layout that all the
+objects of one kind and one datatype keeping their counts share, apart from the layout
+of those that keep none.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">UBYTE</span></code></p></td>
+<td><p>The datatype names of the format: <code class="docutils literal notranslate"><span class="pre">UBYTE</span></code> and <code class="docutils literal notranslate"><span class="pre">SBYTE</span></code>, <code class="docutils literal notranslate"><span class="pre">UWORD</span></code> and <code class="docutils literal notranslate"><span class="pre">SWORD</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ULONG</span></code> and <code class="docutils literal notranslate"><span class="pre">SLONG</span></code>, <code class="docutils literal notranslate"><span class="pre">A_UINT64</span></code> and <code class="docutils literal notranslate"><span class="pre">A_INT64</span></code> for the unsigned and the signed
+integers of 8, 16, 32 and 64 bits, and <code class="docutils literal notranslate"><span class="pre">FLOAT32_IEEE</span></code> and <code class="docutils literal notranslate"><span class="pre">FLOAT64_IEEE</span></code>. A boolean
+is a <code class="docutils literal notranslate"><span class="pre">UBYTE</span></code>. A <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code> states its datatype on its own line; the line of an
+<code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> or of a <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> names a <code class="docutils literal notranslate"><span class="pre">RECORD_LAYOUT</span></code> instead, and the entries
+of that layout state it.</p></td>
+</tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code></p></td>
 <td><p>The rule that converts a raw value into a physical one, together with the unit and the
 display format. DDD emits one per distinct conversion, unit and display format and
 shares it, so two objects scaled the same way in the same unit, and displayed with the
 same format, refer to the same method.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RAT_FUNC</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IDENTICAL</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> type of an identity conversion that has a unit: the raw value is
+already the physical one, and the method only carries the unit and the display format.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RAT_FUNC</span></code></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> type used for a linear conversion. Its <code class="docutils literal notranslate"><span class="pre">COEFFS</span> <span class="pre">a</span> <span class="pre">b</span> <span class="pre">c</span> <span class="pre">d</span> <span class="pre">e</span> <span class="pre">f</span></code>
 describe <code class="docutils literal notranslate"><span class="pre">raw</span> <span class="pre">=</span> <span class="pre">(a*phys^2</span> <span class="pre">+</span> <span class="pre">b*phys</span> <span class="pre">+</span> <span class="pre">c)</span> <span class="pre">/</span> <span class="pre">(d*phys^2</span> <span class="pre">+</span> <span class="pre">e*phys</span> <span class="pre">+</span> <span class="pre">f)</span></code>, so
 <code class="docutils literal notranslate"><span class="pre">phys</span> <span class="pre">=</span> <span class="pre">raw</span> <span class="pre">*</span> <span class="pre">factor</span> <span class="pre">+</span> <span class="pre">offset</span></code> is written as <code class="docutils literal notranslate"><span class="pre">COEFFS</span> <span class="pre">0</span> <span class="pre">1</span> <span class="pre">-offset</span> <span class="pre">0</span> <span class="pre">0</span> <span class="pre">factor</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TAB_VERB</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TAB_VERB</span></code></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> type used for an enumeration: the conversion is a verbal table,
 named through a <code class="docutils literal notranslate"><span class="pre">COMPU_TAB_REF</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_VTAB</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_VTAB</span></code></p></td>
 <td><p>That verbal table itself - the list of raw values and the text shown for each of them.
 DDD emits one per enum conversion, filled with the enumerator names, so that a
 calibration tool displays <code class="docutils literal notranslate"><span class="pre">STATE_FAULT</span></code> where the software stores <code class="docutils literal notranslate"><span class="pre">15</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NO_COMPU_METHOD</span></code></p></td>
-<td><p>The placeholder written instead of a method name for an object that has neither a
-conversion nor a unit, and whose raw value is therefore already the physical one.</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NO_COMPU_METHOD</span></code></p></td>
+<td><p>The placeholder written instead of a method name for an object whose conversion is the
+identity and which has no unit, so that its raw value is already the physical one, and
+for a string, whatever else it states.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code></p></td>
 <td><p>The dimensions of an array, fastest index first - the reverse of the c declaration
 order. Version 1.6.1 carries exactly three, so an array of eight elements is written
 <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span> <span class="pre">8</span> <span class="pre">1</span> <span class="pre">1</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code></p></td>
 <td><p>The address of an object in the target, as it appears on a <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code>. A
 <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> and an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> carry the same value as their address field
 instead. It is <code class="docutils literal notranslate"><span class="pre">0x00000000</span></code> until the linked image (<code class="docutils literal notranslate"><span class="pre">--image</span></code>) or an address map supplies the
 real one.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code></p></td>
-<td><p>The name of the symbol an object corresponds to in the linked software, plus an offset.
-DDD always writes it, so that an address patcher can fill the addresses in after the
-link even when neither an image nor an address map was given.</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code></p></td>
+<td><p>The name of a symbol of the linked software, and the offset from it at which the object
+lies. DDD always writes it. An object that is not a member of a structure names itself at
+offset 0, so that an address patcher can fill its address in after the link even when
+neither an image nor an address map was given; what a member names is on <a class="reference internal" href="a2l.html#a2l-addresses"><span class="std std-ref">the page
+on the a2l</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FORMAT</span></code></p></td>
+<td><p>The display format of one record, written on a <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code>, an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> or a
+<code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> only where the object’s <code class="docutils literal notranslate"><span class="pre">a2l.format</span></code> states one, and then in
+preference to the format of its <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DISPLAY_IDENTIFIER</span></code></p></td>
+<td><p>The name a calibration tool shows for a record instead of its own, written on the same
+three records only where the object’s <code class="docutils literal notranslate"><span class="pre">a2l.display_identifier</span></code> states one.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ANNOTATION</span></code></p></td>
+<td><p>A note in the record, with an <code class="docutils literal notranslate"><span class="pre">ANNOTATION_LABEL</span></code> and an <code class="docutils literal notranslate"><span class="pre">ANNOTATION_TEXT</span></code>. DDD
+writes one kind: on the <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code> of a string, saying how many bytes of text the
+record is, because the format has no string measurement and the tool shows the bytes.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code></p></td>
 <td><p>An interface specific block, whose content is defined by the interface it names rather
@@ -428,26 +532,15 @@ block, which describes the target’s XCP implementation and which DDD does not 
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">A2ML</span></code></p></td>
 <td><p>The ASAM MCD-2 MC metalanguage, in which the parameters of an <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> are described. DDD
 writes none: a project that needs one gives it in the
-<a class="reference internal" href="generated_artefacts.html#a2l-module-fragment"><span class="std std-ref">module fragment</span></a>.</p></td>
+<a class="reference internal" href="a2l.html#a2l-module-fragment"><span class="std std-ref">module fragment</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MOD_PAR</span></code></p></td>
-<td><p>The module’s parameter block, of which a module has one: <code class="docutils literal notranslate"><span class="pre">EPK</span></code>, <code class="docutils literal notranslate"><span class="pre">ADDR_EPK</span></code> and
-<code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code> live inside it, and so do the <code class="docutils literal notranslate"><span class="pre">SYSTEM_CONSTANT</span></code>s DDD writes for a
-project’s named constants. A fragment may hold it only where the project declares none.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">EPK</span></code></p></td>
-<td><p>The identifier of the software version a tool uses to tell that an a2l belongs to an
-image, with its <code class="docutils literal notranslate"><span class="pre">ADDR_EPK</span></code>. DDD writes neither; they go in the module fragment.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MEMORY_SEGMENT</span></code></p></td>
-<td><p>A memory region of the target, as a calibration tool sees it. Not written by DDD; it goes in
-the module fragment.</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GROUP</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GROUP</span></code></p></td>
 <td><p>A named collection of measurements and characteristics, used to organise the objects
 in the calibration tool. DDD emits one per component that exports at least one object,
 containing exactly the objects that component declares and that are present in the
-file.</p></td>
+file. Each is marked <code class="docutils literal notranslate"><span class="pre">ROOT</span></code>, a group of the top of the tool’s tree, and lists its
+measurements in a <code class="docutils literal notranslate"><span class="pre">REF_MEASUREMENT</span></code> and every other object, an axis too, in a
+<code class="docutils literal notranslate"><span class="pre">REF_CHARACTERISTIC</span></code>, either left out when the component has none of them.</p></td>
 </tr>
 </tbody>
 </table>

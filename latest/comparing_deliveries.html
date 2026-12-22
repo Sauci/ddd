@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="_static/ddd-favicon.svg"/>
@@ -51,6 +51,7 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concept.html">Concept</a></li>
 <li class="toctree-l1"><a class="reference internal" href="file_formats/index.html">File formats</a></li>
 <li class="toctree-l1"><a class="reference internal" href="consistency_checks.html">Consistency checks</a></li>
@@ -79,11 +80,13 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -287,37 +290,41 @@ of the third element of an array of them, so that every entry has an id of its o
 </div>
 <p>sorted by the new name, and written whether or not the comparison found errors, since a
 delivery that cannot be accepted still needs its renames listed so that whoever fixes it knows
-what moved. This is what a calibration dataset, a recorded measurement or a test script keyed
-by the old spelling is migrated with.</p>
+what moved. This is what a calibration dataset, a recorded measurement, a test script or a
+requirement document keyed by the old spelling is migrated with, so that a migration tool does
+not have to parse the findings.</p>
 <p>The comparison itself reports <code class="docutils literal notranslate"><span class="pre">renamed-object</span></code> for each pair it finds this way, or
 <code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code>, an error, for a pair whose object a component reads, and the
 ordinary interface comparison still runs across the pair, so a rename that also changed the
 object is no longer invisible. The rename’s pair of ids runs the other way from the removals’:
 <code class="docutils literal notranslate"><span class="pre">renamed-object</span></code> keeps the plain id for the unread rename, since a relaxation of it that a
-project already gives must not reach the rename of an object a component reads. And where a spelling freed by a rename has been claimed by a
-different object in the same delivery, it reports <code class="docutils literal notranslate"><span class="pre">reused-name</span></code> instead - the failure that
-binds an old dataset to new storage without anything about the delivery looking broken.</p>
+project already gives must not reach the rename of an object a component reads. And where a spelling
+freed by a rename has been claimed by a different object in the same delivery, it reports
+<code class="docutils literal notranslate"><span class="pre">reused-name</span></code> instead - the failure that binds an old dataset to new storage without anything
+about the delivery looking broken.</p>
 <p>A structured variable renamed with its <code class="docutils literal notranslate"><span class="pre">id</span></code> kept is each leaf’s <code class="docutils literal notranslate"><span class="pre">renamed-object</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code> where a component reads the variable, and nothing more for the display identifiers a member composes, <code class="docutils literal notranslate"><span class="pre">V.J.b</span></code> becoming <code class="docutils literal notranslate"><span class="pre">W.J.b</span></code>, since the
-instance’s name at their head is the rename told again; an identifier that changed in any other
-way, or one a leaf’s own member states, is still <code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code> where a component reads the variable, and nothing more for the display
+identifiers a member composes, <code class="docutils literal notranslate"><span class="pre">V.J.b</span></code> becoming <code class="docutils literal notranslate"><span class="pre">W.J.b</span></code>, since the instance’s name at their head
+is the rename told again; an identifier that changed in any other way, or one a leaf’s own member
+states, is still <code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code>.</p>
 <p>A structured variable of a structure that holds members of external types alone, at any depth,
-has no leaf, because DDD cannot see into storage its own types do not describe, and so nothing says its removal, its
-rename or its reuse: the variable is reported as an object is, at the variable. Dropped, it is
-<code class="docutils literal notranslate"><span class="pre">removed-object</span></code> where a component read it and <code class="docutils literal notranslate"><span class="pre">removed-unused-object</span></code> where none did, and a
-baseline that is a component file read alone grades it by its scope, as it does an object; renamed
-with its <code class="docutils literal notranslate"><span class="pre">id</span></code> kept, it is <code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code> or <code class="docutils literal notranslate"><span class="pre">renamed-object</span></code>, and <code class="docutils literal notranslate"><span class="pre">renames.json</span></code>
-lists it under its own id; another <code class="docutils literal notranslate"><span class="pre">id</span></code> under its name is <code class="docutils literal notranslate"><span class="pre">reused-name</span></code>; and one that arrived
-is <code class="docutils literal notranslate"><span class="pre">added-object</span></code>. A variable that has leaves is not said a second time at the variable.</p>
+has no leaf, because DDD cannot see into storage its own types do not describe, and so nothing says
+its removal, its rename or its reuse: the variable is reported as an object is, at the variable.
+Dropped, it is <code class="docutils literal notranslate"><span class="pre">removed-object</span></code> where a component read it and <code class="docutils literal notranslate"><span class="pre">removed-unused-object</span></code> where none
+did, and a baseline that is a component file read alone grades it by its scope, as it does an
+object; renamed with its <code class="docutils literal notranslate"><span class="pre">id</span></code> kept, it is <code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code> or <code class="docutils literal notranslate"><span class="pre">renamed-object</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">renames.json</span></code> lists it under its own id; another <code class="docutils literal notranslate"><span class="pre">id</span></code> under its name is <code class="docutils literal notranslate"><span class="pre">reused-name</span></code>; and
+one that arrived is <code class="docutils literal notranslate"><span class="pre">added-object</span></code>. A variable that has leaves is not said a second time at the
+variable.</p>
 </section>
 <section id="the-comparison-checks">
 <h2>The comparison checks<a class="headerlink" href="#the-comparison-checks" title="Link to this heading"></a></h2>
 <p>Every difference between the two dictionaries is graded by what it costs the people who
 already depend on the baseline. An error means their software is now wrong, whether or not it
-still compiles; a warning means behaviour or tooling changes but no consumer becomes wrong;
-information means the candidate offers something the baseline did not. The identifiers below
-are the same kind of stable identifier as the consistency checks, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> prints
-them together with everything else.</p>
+still compiles; a warning means behaviour or tooling changes and no consumer is certain to
+become wrong, though under <code class="docutils literal notranslate"><span class="pre">widened-limits</span></code> one can; information means a change that harms
+nobody relying on the baseline. The identifiers below are the same kind of stable identifier as
+the consistency checks, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> prints them together with everything else.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 12.0%" />
@@ -344,19 +351,22 @@ counts changed, or the value of a constant, or the layout a released structure f
 bitfield’s width, the type a structured variable names, or the members of that structure
 in order, each with what it holds and its dimensions, nested and external ones included,
 an external one by its header too, save a member added at the end of it when the variable
-is no array, or volatile turned on for an object a component reads or an output of a component read alone</p></td>
+is no array, or volatile turned on for an object a component reads or an output of a
+component read alone</p></td>
 </tr>
 <tr class="row-even"><td><p>error</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">renamed-read-object</span></code></p></td>
-<td><p>an object of the baseline that a component read, or an output of a component read alone, is offered under a different name, so a reader compiled against the baseline
-looks for a spelling that is gone; its <code class="docutils literal notranslate"><span class="pre">id</span></code> says so. A <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">renamed-object</span></code> relaxation does not
-reach it</p></td>
+<td><p>an object of the baseline that a component read, or an output of a component read alone, is
+offered under a different name, so a reader compiled against the baseline looks for a
+spelling that is gone; its <code class="docutils literal notranslate"><span class="pre">id</span></code> says so. A <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">renamed-object</span></code> relaxation does not reach
+it</p></td>
 </tr>
 <tr class="row-odd"><td><p>error</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">narrowed-condition</span></code></p></td>
-<td><p>the preprocessor condition of an object a component reads, or of any output of a component read alone, was added or replaced, so a reader compiled against the baseline does not
-link in a build where the new condition is false; a <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition</span></code>
-relaxation does not reach it</p></td>
+<td><p>the preprocessor condition of an object a component reads, or of any output of a component
+read alone, was added or replaced, so a reader compiled against the baseline does not link in
+a build where the new condition is false; a <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition</span></code> relaxation does not
+reach it</p></td>
 </tr>
 <tr class="row-even"><td><p>error</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">reused-name</span></code></p></td>
@@ -379,7 +389,8 @@ leaf included</p></td>
 <tr class="row-even"><td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">changed-storage</span></code></p></td>
 <td><p>the initial value, volatility, memory section or measurement raster of an object changed,
-or the event or cycle of a raster; volatile turned on for an object a component reads or an output of a component read alone is changed-interface instead</p></td>
+or the event or cycle of a raster; volatile turned on for an object a component reads or an
+output of a component read alone is changed-interface instead</p></td>
 </tr>
 <tr class="row-odd"><td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code></p></td>
@@ -389,8 +400,9 @@ measurement a component reads, or on an output measurement of a component read a
 </tr>
 <tr class="row-even"><td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">widened-limits</span></code></p></td>
-<td><p>the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got wider, so a reader sized for the baseline’s range may meet a value it was
-not written for</p></td>
+<td><p>the physical limits of a measurement a component reads, or of an output measurement of a
+component read alone, got wider, so a reader sized for the baseline’s range may meet a value
+it was not written for</p></td>
 </tr>
 <tr class="row-odd"><td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">changed-owner</span></code></p></td>
@@ -427,7 +439,9 @@ one skipped</p></td>
 </tr>
 <tr class="row-even"><td><p>info</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">narrowed-read-limits</span></code></p></td>
-<td><p>the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for</p></td>
+<td><p>the physical limits of a measurement a component reads, or of an output measurement of a
+component read alone, got tighter: a reader still gets values inside the range it was written
+for</p></td>
 </tr>
 <tr class="row-odd"><td><p>info</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">removed-input</span></code></p></td>
@@ -436,6 +450,10 @@ nobody</p></td>
 </tr>
 </tbody>
 </table>
+<p>A comparison reports one consistency check besides, <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, an error: a component of
+the candidate still reads an object that none of its components writes any more. Its row is in
+<a class="reference internal" href="consistency_checks.html"><span class="doc">Consistency checks</span></a>, and <em>The baseline’s warnings are not findings of this run</em>, below, says
+which candidates the comparison reports it of.</p>
 <p><code class="docutils literal notranslate"><span class="pre">changed-interface</span></code> is one check rather than a dozen because the properties it covers -
 kind, datatype, unit, conversion, shape, the axes an object refers to, whether it is
 component local, and the layout a structure fixed for its consumers - are the properties a
@@ -460,45 +478,45 @@ value every reader takes out of the word, and widened it moves every member afte
 structured variable’s layout is read from the dictionary’s <code class="docutils literal notranslate"><span class="pre">types</span></code>: the members of its
 structure in order, a nested structure expanded into its own members whatever it is called,
 an external member by its type’s name, its header and its dimensions, and every dimension by
-its spelling and its value. A member inserted, removed, renamed or swapped with another leaves such a
-reader reading a member other than the one it was built to read, while every member the two
-deliveries share still compares identical to the byte - same path, same datatype, same
-conversion, same limits - and so may a nested structure that grew or was rearranged, a nested
-array that changed size, or an external member of another type, header or dimension. Each is
-reported once, at every variable whose layout it changed, naming the structure and where the
-two layouts part; a structure in no variable’s layout changes nothing anybody reads, and is
-not compared. One change alone keeps every member where a reader of the previous delivery looks
-for it: a member added after every member of the structure of a single variable, which is
-the addition of its leaves and no more. Added to the structure of an array of structures, it
-moves every element after the first, and added to a structure nested in another, it is that
-structure grown, so neither is an addition alone. And a structured variable is compared as a
-variable, not only through its members: its <code class="docutils literal notranslate"><span class="pre">type</span></code> is what every consumer’s header
-declares, so renaming <code class="docutils literal notranslate"><span class="pre">Sensor_t</span></code> to <code class="docutils literal notranslate"><span class="pre">Sensor2_t</span></code> with the members untouched is a changed
-interface, while a structure nested in it is reached through the member that holds it, so
-renaming that one with its layout kept changes nothing. Its <code class="docutils literal notranslate"><span class="pre">kind</span></code> is the variable’s as well:
-a measurement turned into a parameter is one edit of one declaration, and the declaration in
-every reader’s header gains a <code class="docutils literal notranslate"><span class="pre">const</span></code>, so it is one <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code> at the variable and
+its spelling and its value. A member inserted, removed, renamed or swapped with another leaves such
+a reader reading a member other than the one it was built to read, while every member the two
+deliveries share still compares identical to the byte - same path, same datatype, same conversion,
+same limits - and so may a nested structure that grew or was rearranged, a nested array that changed
+size, or an external member of another type, header or dimension. Each is reported once, at every
+variable whose layout it changed, naming the structure and where the two layouts part; a structure
+in no variable’s layout changes nothing anybody reads, and is not compared. One change alone keeps
+every member where a reader of the previous delivery looks for it: a member added after every member
+of the structure of a single variable, which is the addition of its leaves and no more. Added to the
+structure of an array of structures, it moves every element after the first, and added to a
+structure nested in another, it is that structure grown, so neither is an addition alone. And a
+structured variable is compared as a variable, not only through its members: its <code class="docutils literal notranslate"><span class="pre">type</span></code> is what
+every consumer’s header declares, so renaming <code class="docutils literal notranslate"><span class="pre">Sensor_t</span></code> to <code class="docutils literal notranslate"><span class="pre">Sensor2_t</span></code> with the members
+untouched is a changed interface, while a structure nested in it is reached through the member that
+holds it, so renaming that one with its layout kept changes nothing. Its <code class="docutils literal notranslate"><span class="pre">kind</span></code> is the variable’s
+as well: a measurement turned into a parameter is one edit of one declaration, and the declaration
+in every reader’s header gains a <code class="docutils literal notranslate"><span class="pre">const</span></code>, so it is one <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code> at the variable and
 not one per member, a structure of external members included.</p>
 <p>The vocabularies an object reaches the outputs through are compared as entries too, by name,
 because a change in one of them changes what a reader or a measuring tool is given while every
 object still compares identical to the byte. Every constant reaches the generated header as a
 macro and the a2l as a <code class="docutils literal notranslate"><span class="pre">SYSTEM_CONSTANT</span></code>, whether or not an object is dimensioned by it, so a
-constant whose value changed is <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code>, said at the constant; a gain used by no
-object is the case that was silent. An object the constant dimensions says its own shape at the
+constant whose value changed is <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code>, said at the constant, be it the size of an
+object or a gain that none uses. An object the constant dimensions says its own shape at the
 object as well, because the macro and the size are two facts and neither stands for the other. A
 constant that is gone is <code class="docutils literal notranslate"><span class="pre">removed-constant</span></code>, an error, because a reader that uses the macro no
 longer builds, and a constant that arrived is <code class="docutils literal notranslate"><span class="pre">added-constant</span></code>, an information, as an object
 that arrived is. A constant that was renamed is two findings, <code class="docutils literal notranslate"><span class="pre">removed-constant</span></code> for the old name
-and <code class="docutils literal notranslate"><span class="pre">added-constant</span></code> for the new one, because a constant has no <code class="docutils literal notranslate"><span class="pre">id</span></code> to pair a rename by. A baseline archived before dictionary format 4 recorded no
-constants, so against one none is compared. A raster whose event number or cycle changed is <code class="docutils literal notranslate"><span class="pre">changed-storage</span></code>, said at the
-raster: every <code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> that names it carries the event, and it is the event a measuring tool
-receives the value in. The cycle compares as the period it resolves to, so <code class="docutils literal notranslate"><span class="pre">10ms</span></code> respelled
-<code class="docutils literal notranslate"><span class="pre">10000us</span></code> is no change. A raster that came or went says nothing, because an object that names it
-says its own change of raster. The header of an external type is part of the layout above: the
-generated header includes it, so a member of the same type from another header is another
-definition to a reader compiled against the first, and it is the variable’s one
-<code class="docutils literal notranslate"><span class="pre">changed-interface</span></code>. The sections a project declares are not yet compared, because the data
-dictionary does not carry them; a change of a section’s access or alignment waits for it to.</p>
+and <code class="docutils literal notranslate"><span class="pre">added-constant</span></code> for the new one, because a constant has no <code class="docutils literal notranslate"><span class="pre">id</span></code> to pair a rename by. A
+baseline archived before dictionary format 4 recorded no constants, so against one none is compared.
+A raster whose event number or cycle changed is <code class="docutils literal notranslate"><span class="pre">changed-storage</span></code>, said at the raster: every
+<code class="docutils literal notranslate"><span class="pre">IF_DATA</span></code> that names it carries the event, and it is the event a measuring tool receives the value
+in. The cycle compares as the period it resolves to, so <code class="docutils literal notranslate"><span class="pre">10ms</span></code> respelled <code class="docutils literal notranslate"><span class="pre">10000us</span></code> is no change.
+A raster that came or went says nothing, because an object that names it says its own change of
+raster. The header of an external type is part of the layout above: the generated header includes
+it, so a member of the same type from another header is another definition to a reader compiled
+against the first, and it is the variable’s one <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code>. The sections a project
+declares are not yet compared, because the data dictionary does not carry them; a change of a
+section’s access or alignment waits for it to.</p>
 <p>A reader may be a binary compiled against the previous headers, and two edits cost it more
 than they cost the people who keep an object nobody reads. Turning <code class="docutils literal notranslate"><span class="pre">volatile</span></code> on is a
 changed interface for an object a component reads: a reader built without the qualifier now
@@ -520,40 +538,40 @@ the readers. A condition going away puts the object in every build and stays
 <code class="docutils literal notranslate"><span class="pre">changed-condition</span></code>, a warning, as does any change of a condition on an object nobody reads.
 <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition=ignore</span></code> relaxes the warning only, and does not reach this error.</p>
 <p><code class="docutils literal notranslate"><span class="pre">changed-storage</span></code> covers the four properties of an object that change how it behaves rather than
-what it means, and the event and cycle of a raster: the initial value, <code class="docutils literal notranslate"><span class="pre">volatile</span></code>, the memory <code class="docutils literal notranslate"><span class="pre">section</span></code> and the measurement
-<code class="docutils literal notranslate"><span class="pre">raster</span></code>; a variable that moved from the 100 ms event to the 1 ms one changes the a2l a
-calibration engineer works with while invalidating nobody’s code. An initial value compares
-as the bytes it produces and not as it was spelled - DDD offers <code class="docutils literal notranslate"><span class="pre">7</span></code> on a <code class="docutils literal notranslate"><span class="pre">uint8[4]</span></code> and
-<code class="docutils literal notranslate"><span class="pre">[7,</span> <span class="pre">7,</span> <span class="pre">7,</span> <span class="pre">7]</span></code> as two spellings of one array, and a string’s text as the character codes it
-stands for - so a delivery that respells one without moving a byte still replaces its
-predecessor. A scalar is the array it fills only when every element of the array holds it, so
-two tables that differ in any element - a square map and its transpose - are two initial
-values, and the finding names the first index they part at, in the order c lays the elements
-out. <code class="docutils literal notranslate"><span class="pre">-0.0</span></code> is not <code class="docutils literal notranslate"><span class="pre">0.0</span></code>, since the sign bit is a stored byte, and changing one into the
-other is a change of the initial value; in an integer datatype <code class="docutils literal notranslate"><span class="pre">-0</span></code> is <code class="docutils literal notranslate"><span class="pre">0</span></code>. An object stating
-no initial value stores zeros, so adding <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">0]</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> to one that had none moves no
-byte and is no change, in either direction. Where two of them do differ, the finding spells both the way the file spells
-them, cut short past a few elements when the array is long, and names the first index they
-part at. On a structured variable those three properties are the variable’s own, its members
-having no volatility, section or raster of their own, and are reported at the variable, once,
-as its producer and its condition are; what a member answers for is its own datatype,
-meaning, shape, bit width and a2l entry. A member’s own change is reported at every path that
-reaches it - an edit of one member of a structure that two arrays of a thousand hold is told at
-each element - and the paths are in the order <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> gives them, an index counted as a number,
-<code class="docutils literal notranslate"><span class="pre">[2]</span></code> before <code class="docutils literal notranslate"><span class="pre">[10]</span></code>, as are the removals, the additions and the entries of <code class="docutils literal notranslate"><span class="pre">renames.json</span></code>.</p>
+what it means, and the event and cycle of a raster: the initial value, <code class="docutils literal notranslate"><span class="pre">volatile</span></code>, the memory
+<code class="docutils literal notranslate"><span class="pre">section</span></code> and the measurement <code class="docutils literal notranslate"><span class="pre">raster</span></code>; a variable that moved from the 100 ms event to the 1 ms
+one changes the a2l a calibration engineer works with while invalidating nobody’s code. An initial
+value compares as the bytes it produces and not as it was spelled - DDD offers <code class="docutils literal notranslate"><span class="pre">7</span></code> on a
+<code class="docutils literal notranslate"><span class="pre">uint8[4]</span></code> and <code class="docutils literal notranslate"><span class="pre">[7,</span> <span class="pre">7,</span> <span class="pre">7,</span> <span class="pre">7]</span></code> as two spellings of one array, and a string’s text as the
+character codes it stands for - so a delivery that respells one without moving a byte still replaces
+its predecessor. A scalar is the array it fills only when every element of the array holds it, so
+two tables that differ in any element - a square map and its transpose - are two initial values, and
+the finding names the first index they part at, in the order c lays the elements out. <code class="docutils literal notranslate"><span class="pre">-0.0</span></code> is
+not <code class="docutils literal notranslate"><span class="pre">0.0</span></code>, since the sign bit is a stored byte, and changing one into the other is a change of the
+initial value; in an integer datatype <code class="docutils literal notranslate"><span class="pre">-0</span></code> is <code class="docutils literal notranslate"><span class="pre">0</span></code>. An object stating no initial value stores
+zeros, so adding <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">0]</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> to one that had none moves no byte and is no change, in
+either direction. Where two of them do differ, the finding spells both the way the file spells them,
+cut short past a few elements when the array is long, and names the first index they part at. On a
+structured variable those three properties are the variable’s own, its members having no volatility,
+section or raster of their own, and are reported at the variable, once, as its producer and its
+condition are; what a member answers for is its own datatype, meaning, shape, bit width and a2l
+entry. A member’s own change is reported at every path that reaches it - an edit of one member of a
+structure that two arrays of a thousand hold is told at each element - and the paths are in the
+order <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> gives them, an index counted as a number, <code class="docutils literal notranslate"><span class="pre">[2]</span></code> before <code class="docutils literal notranslate"><span class="pre">[10]</span></code>, as are the
+removals, the additions and the entries of <code class="docutils literal notranslate"><span class="pre">renames.json</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code> covers the export flag, the display format and the display identifier, which
 move labels around in a calibration tool without touching the software.</p>
 <p><code class="docutils literal notranslate"><span class="pre">volatile</span></code> is graded differently here than it is <em>inside</em> a project, where it is interface
 and a disagreement is a <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> error - see <a class="reference internal" href="consistency_checks.html"><span class="doc">Consistency checks</span></a>. The
 difference is who is left describing the object wrongly. Inside one project two components are
 compiled together against one address, so one of them is compiled against an assumption that
-does not hold. Between two deliveries there is only one answer at a time, but a reader may be a binary
-compiled against the previous headers and never regenerated, which is why turning
-<code class="docutils literal notranslate"><span class="pre">volatile</span></code> on is an error for an object a component reads, as above; what changed for an
-object nobody reads is how it behaves. On a calibration object, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> losing
-its <code class="docutils literal notranslate"><span class="pre">true</span></code> is more than a change of behaviour in the abstract: the compiler is then entitled
-to fold the value it was built with into the code that reads it, so the parameter keeps its
-address and its a2l entry but stops being tunable while the software runs.</p>
+does not hold. Between two deliveries there is only one answer at a time, but a reader may be a
+binary compiled against the previous headers and never regenerated, which is why turning
+<code class="docutils literal notranslate"><span class="pre">volatile</span></code> on is an error for an object a component reads, as above; what changed for an object
+nobody reads is how it behaves. On a calibration object, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> losing its <code class="docutils literal notranslate"><span class="pre">true</span></code> is more
+than a change of behaviour in the abstract: the compiler is then entitled to fold the value it was
+built with into the code that reads it, so the parameter keeps its address and its a2l entry but
+stops being tunable while the software runs.</p>
 <p>Two removals are distinguished because they cost different things. An object that a component
 read cannot simply disappear: the baseline names the components that read it, so DDD knows
 that the software which was built against it no longer builds, and that is an error. An
@@ -721,7 +739,7 @@ still gets values inside the range it was written for. Adding <code class="docut
 information as well, since nothing that worked against the baseline can be disturbed by an
 object it never knew about.</p>
 <p>The last line names the two <strong>files</strong>, not the two projects, because two deliveries of one
-project share its name and naming the projects would print the same word twice.</p>
+project share its name.</p>
 </section>
 <section id="an-object-that-nobody-read">
 <h3>An object that nobody read<a class="headerlink" href="#an-object-that-nobody-read" title="Link to this heading"></a></h3>
@@ -884,8 +902,8 @@ this run’s business. Reported here they would be attributed to the candidate, 
 appear twice whenever both sides are the same tree, and a clean delivery could be failed
 because of the state of its predecessor.</p>
 <p>Its warnings and infos are therefore collected in a bag of their own and dropped. Here is an
-older working tree - the 1.3 delivery, shipped as <code class="docutils literal notranslate"><span class="pre">examples/pressure/v1.3</span></code> - whose
-<code class="docutils literal notranslate"><span class="pre">ValveDuty</span></code> was read by nobody:</p>
+older working tree - the 1.3 delivery, shipped as <code class="docutils literal notranslate"><span class="pre">examples/pressure/v1.3</span></code> - in which no
+component declares <code class="docutils literal notranslate"><span class="pre">ValveDuty</span></code> as <code class="docutils literal notranslate"><span class="pre">input</span></code>:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/pressure/v1.3/pressure.ddd.json
 examples/pressure/v1.3/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValveDuty' is written by component 'Controller' but declared as input by nobody
 1 warning
@@ -900,9 +918,9 @@ examples/pressure/release/pressure.ddd.json can replace examples/pressure/v1.3/p
 one project carry one project name - and, as here, one file name too, so where the two file
 names are the same it spells the paths out as they were typed.</p>
 <p>This run’s <code class="docutils literal notranslate"><span class="pre">-W</span></code> reaches it in one direction only. A promotion does not:
-<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unused-output=error</span></code> is a run asking to be told about <em>its own</em> unread outputs, and applied
-to the baseline as well it promoted the <code class="docutils literal notranslate"><span class="pre">ValveDuty</span></code> above into an error about a delivery
-that went out long ago, carried it over and refused a verdict. <code class="docutils literal notranslate"><span class="pre">--strict</span></code> does not reach it
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unused-output=error</span></code> is a run asking to be told about <em>its own</em> unread outputs, and applied to
+the baseline as well it would promote the <code class="docutils literal notranslate"><span class="pre">ValveDuty</span></code> above into an error about a delivery that
+went out long ago, carry it over and make the verdict a refusal. <code class="docutils literal notranslate"><span class="pre">--strict</span></code> does not reach it
 either. A relaxation does: <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code> is a project deciding it can live with
 an input nobody produces, and that is as true of the trunk it is compared against as of the working
 tree, so a project that builds with it can compare its branch against its trunk, as
@@ -940,11 +958,11 @@ made, the errors are reported beside it and the verdict is a refusal, whether th
 dump or a description.
 A candidate given as a description is analysed all the same, and all its
 findings and its renames are reported - a broken baseline withholds nothing of the candidate’s,
-as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> never withheld it. A baseline that could not be read at all, as in the
-missing-file example above, is carried over in the same way, but has no dictionary to compare
-with: no verdict is printed and no renames file is written, while the candidate’s own findings are
-still reported. A promotion of this run does not make one of them an error, and a <code class="docutils literal notranslate"><span class="pre">-W</span></code> that
-relaxes the check relaxes it. The one exception is the <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code> of a run given
+under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> as under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>. A baseline that could not be read at all,
+as in the missing-file example above, is carried over in the same way, but has no dictionary to
+compare with: no verdict is printed and no renames file is written, while the candidate’s own
+findings are still reported. A promotion of this run does not make one of them an error, and a
+<code class="docutils literal notranslate"><span class="pre">-W</span></code> that relaxes the check relaxes it. The one exception is the <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code> of a run given
 <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, carried and prefixed alike but graded as the run grades its own findings,
 since that the baseline’s plugin did not run is the run’s doing. A baseline that is to be
 compared against has to be one that checks clean of errors on its own, under the project’s own
@@ -953,21 +971,21 @@ policy.</p>
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its
 producer while a component still reads it is <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, an error, as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> says
 of the same description, and so it cannot replace the baseline that had a producer for it; it is
-said in place of that pair’s <code class="docutils literal notranslate"><span class="pre">changed-owner</span></code>, being the one fact, and <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code>
-relaxes it as it relaxes the check. An object with no producer on both sides is no change the
-comparison makes - two dumps of one component read alone hold its inputs so, and the dictionary
-carries no mark of which a dump is - and an input that arrived with no producer is an
-<code class="docutils literal notranslate"><span class="pre">added-object</span></code> and no more. A candidate given as a description has it said by its analysis, with no
-<code class="docutils literal notranslate"><span class="pre">changed-owner</span></code> beside it. The one exception is the floor of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code>, which
-silences that analysis for what a component read alone was never shown and does not reach a producer
-the baseline had: the comparison then says it, once, as an error whatever the floor says, which is
-what makes a component that turns an output into an input fail that gate, and a project’s own
-<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code> still silences it.</p>
+said in place of that pair’s <code class="docutils literal notranslate"><span class="pre">changed-owner</span></code>, being the one fact, and
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code> relaxes it as it relaxes the check. An object with no producer on
+both sides is no change the comparison makes - two dumps of one component read alone hold its inputs
+so, and the dictionary carries no mark of which a dump is - and an input that arrived with no
+producer is an <code class="docutils literal notranslate"><span class="pre">added-object</span></code> and no more. A candidate given as a description has it said by its
+analysis, with no <code class="docutils literal notranslate"><span class="pre">changed-owner</span></code> beside it. The one exception is the floor of
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code>, which silences that analysis for what a component read alone was never
+shown and does not reach a producer the baseline had: the comparison then says it, once, as an error
+whatever the floor says, which is what makes a component that turns an output into an input fail
+that gate, and a project’s own <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">missing-producer=ignore</span></code> still silences it.</p>
 <p>One pair gets one verdict, whoever asks. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> and the Compare
 tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> ask the same function, and the delivery cannot replace the baseline when any
 finding of the run is an error, whether it is the candidate’s own, one carried over from the
-baseline, or the comparison’s. The tab counts the open project’s own errors in its verdict as the commands do,
-and its answer says how many the project has of its own.</p>
+baseline, or the comparison’s. The tab counts the open project’s own errors in its verdict as the
+commands do, and its answer says how many the project has of its own.</p>
 </section>
 <section id="in-a-build-pipeline">
 <h2>In a build pipeline<a class="headerlink" href="#in-a-build-pipeline" title="Link to this heading"></a></h2>
@@ -988,8 +1006,9 @@ pressure.ddd.json cannot replace PressureLoop-1.4.0.json
 </pre></div>
 </div>
 <p>A pipeline that treats the comparison as a release gate rather than as a report runs it with
-<code class="docutils literal notranslate"><span class="pre">--strict</span></code>, which turns every warning into an error, so that a widened measurement, a narrowed limit of calibration data, a changed
-owner or a moved a2l entry also has to be acknowledged before the delivery goes out.</p>
+<code class="docutils literal notranslate"><span class="pre">--strict</span></code>, which turns every warning into an error, so that a widened measurement, a narrowed
+limit of calibration data, a changed owner or a moved a2l entry also has to be acknowledged before
+the delivery goes out.</p>
 <p>The remaining piece is discipline about the archive itself. The dump has to be produced from
 the same sources that produced the binary, stored with it, and named after the release, so
 that the question “which delivery is this candidate replacing” has a file as its answer rather

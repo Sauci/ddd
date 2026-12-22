@@ -21,11 +21,12 @@ a single pattern, and it is the same pattern a project uses to collect its membe
 ``"includes": ["components/*.ddd.json"]`` picks up every component of a directory and nothing
 else, which is only safe because nothing else can be a description file.
 
-A file with any other name is reported as ``file-extension``, an error by default:
+A file with any other name is reported as ``file-extension``, an error by default.
+``sensor_hub.json`` here is a copy of the demo's ``examples/demo/components/sensor_hub.ddd.json``:
 
 .. code-block:: text
 
-   $ ddd check sensor_hub.json
+   $ ddd check sensor_hub.json  # the demo's sensor hub, copied under that name
    sensor_hub.json: error[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
    1 error
 
@@ -34,7 +35,7 @@ continues into the interface checks as usual:
 
 .. code-block:: text
 
-   $ ddd check sensor_hub.json -W file-extension=warning
+   $ ddd check sensor_hub.json -W file-extension=warning  # the same file
    sensor_hub.json: warning[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
    sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but declared as input by nobody
    sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but declared as input by nobody
@@ -85,11 +86,12 @@ a file that is not there. Holding those back is what makes the result meaningful
 
 What remains is everything a component can get wrong on its own: reserved and colliding
 identifiers, initial values that do not fit their datatype, limits outside the range the
-datatype can represent, references to axes that do not exist or are of the wrong
-kind. That is the check worth running in the component's own
-pipeline, and the cmake integration wires exactly this invocation, ``ddd check --standalone``,
-into the ``<target>.ddd`` target it creates for every registered component (see
-:doc:`build integration </build_integration>`).
+datatype can represent, a reference to an object of the file that is of the wrong kind, such
+as a curve whose axis is a measurement. A reference to an object the file does not declare is
+held back too, since another component may declare it. This is the check worth running in the
+component's own pipeline, and the cmake integration wires exactly this invocation,
+``ddd check --standalone``, into the ``<target>.ddd`` target it creates for every registered
+component (see :doc:`build integration </build_integration>`).
 
 What is the difference between ``ddd check`` and ``ddd compare``?
 -----------------------------------------------------------------
@@ -828,3 +830,44 @@ out what a change would do to the generated tree before letting it happen.
    tool, so a banner that prints it - as the example templates do - makes an upgrade rewrite
    the whole generated tree and retrigger the build. Both are deliberate: a new template and a
    new generator are changes to the sources of the image.
+
+What do I do after upgrading DDD?
+---------------------------------
+
+Read what the release asks of a project first: each release's entry in the `changelog
+<https://github.com/Sauci/ddd/blob/master/CHANGELOG.md>`_ says what its changes cost, and an
+upgrade across several releases reads all of theirs. Then, in this order:
+
+#. **Install it, and ask it which release it is.** ``pip install -U ddd-tool`` replaces the
+   package in place, and ``ddd --version`` answers with the release the commands that follow run
+   (see :doc:`getting_started`).
+#. **Give a cmake build the module of the same release.** The module refuses a tool of another
+   release than its own, and names both, so a build that finds it with ``ddd cmake-dir`` has the
+   module of the installed release already, and a project that copied ``Ddd.cmake`` into its
+   tree takes the new copy from ``ddd cmake-dir`` (see :doc:`build_integration`).
+#. **Compare the project's copy of the templates with the release's.** Nothing refers back to
+   the copy that was taken, so nothing tells a project what a newer release added to the
+   examples. Compare the project's directory with what ``ddd templates-dir`` of the new release
+   holds - ``diff -r templates "$(ddd templates-dir)"``, for instance - and carry over what the
+   project wants. A copy taken before a release added a feature renders none of it: the
+   ``section`` attribute that the example ``ddd_globals.c.jinja2`` writes, for one, is the
+   template's, so a copy that predates it places no variable in its section (see
+   :doc:`templates`).
+#. **Check the project.** ``ddd check`` runs the checks of the new release, which may report what
+   the old one did not; a check identifier a severity override names is never taken away, and
+   ``ddd checks`` lists what the release has (see :doc:`consistency_checks`).
+#. **Write committed schemas again.** A schema describes the DDD that wrote it, so ``ddd schema
+   all -o schemas`` is run again for the ones kept in the repository, and the ones a build writes
+   with ``SCHEMA_DIRECTORY`` are rewritten when it is configured (see :doc:`editor_integration`).
+#. **Reinstall the editor extension.** The extension and the python package share a version
+   number, and the extension does not update by itself when the package does: install the
+   ``.vsix`` of the same release and run **DDD: Restart Language Server** (see
+   :doc:`editor_integration`).
+#. **Expect the generated files to be written again.** A banner that prints the version, as
+   the example templates' does, changes every generated file with it, and the build that follows
+   compiles them all (see *Why does regenerating not retrigger my build?* above). That is the
+   cmake module's build, whose generation depends on the tool's executable. A build of your own
+   decides it for itself: the makefile of :ref:`the section for one <build-without-cmake>` has no
+   rule that names the tool, so a new release leaves its generated files alone until an input is
+   edited or ``build/gen/ddd_globals.c`` is removed (see :ref:`what that makefile costs
+   <build-without-cmake-costs>`).

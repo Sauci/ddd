@@ -11,7 +11,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
       <link rel="stylesheet" type="text/css" href="../_static/autodoc_pydantic.css" />
-      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=0cdf4ff8" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=a9ad836e" />
 
   
     <link rel="shortcut icon" href="../_static/ddd-favicon.svg"/>
@@ -51,10 +51,12 @@
               <p class="caption" role="heading"><span class="caption-text">Using DDD</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../adopting.html">Adopting DDD in an existing project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../concept.html">Concept</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">File formats</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="index.html#what-kind-of-file-this-is">What kind of file this is</a></li>
 <li class="toctree-l2"><a class="reference internal" href="index.html#unknown-keys-are-rejected">Unknown keys are rejected</a></li>
+<li class="toctree-l2"><a class="reference internal" href="index.html#the-json-is-read-strictly">The json is read strictly</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="index.html#the-schema-is-published">The schema is published</a><ul class="current">
 <li class="toctree-l3 current"><a class="reference internal" href="index.html#what-the-schema-carries">What the schema carries</a></li>
 </ul>
@@ -65,11 +67,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../comparing_deliveries.html">Comparing deliveries</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../plugins.html">Plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../generated_artefacts.html">Generated artefacts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../a2l.html">The a2l file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../templates.html">Templates</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../command_line_interface.html">Command line interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../toolbox.html">The toolbox</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../build_integration.html">Build integration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../editor_integration.html">Editor integration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gui.html">The browser interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../gui_security.html">GUI security</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
@@ -254,8 +258,8 @@ text; see <a class="reference internal" href="conversions.html"><span class="doc
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">a2l</span></code></p></td>
 <td><p>export</p></td>
-<td><p>Per object settings for the a2l backend, and nothing else reads them. A string takes
-no <code class="docutils literal notranslate"><span class="pre">format</span></code>.</p></td>
+<td><p>Per object settings for the a2l, read by the checks as well as by the a2l backend. No
+generated c depends on them. A string takes no <code class="docutils literal notranslate"><span class="pre">format</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extensions</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{}</span></code></p></td>
@@ -490,8 +494,9 @@ misc.ddd.json#component.interface[0].definition.limits: error[schema]: min (10) 
 </section>
 <section id="the-a2l-block">
 <h3>The a2l block<a class="headerlink" href="#the-a2l-block" title="Link to this heading"></a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">a2l</span></code> object holds what one object asks of the a2l backend. Nothing else in DDD reads
-it, and a project generating no a2l can ignore it entirely.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">a2l</span></code> object holds what one object asks of the a2l. The checks read it before the a2l
+backend does, and no generated c depends on it, so a project generating no a2l can leave it out
+entirely.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 22.0%" />
@@ -564,9 +569,9 @@ anything says <code class="docutils literal notranslate"><span class="pre">false
 object nobody says anything about is exported. Two consumers can never conflict over it, so
 there is no finding for a disagreement, and the verdict does not depend on which components an
 image happens to link.</p>
-<p>This is also what makes the key safe to leave out. A dictionary written before the key existed,
-or handed over by a third party with no <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block at all, exports its objects the way it
-always did rather than quietly emptying the a2l file.</p>
+<p>This is also what makes the key safe to leave out: a description with no <code class="docutils literal notranslate"><span class="pre">a2l</span></code> block at all,
+such as a third party may hand over, exports its objects rather than quietly emptying the a2l
+file.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p><code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> on an <strong>axis</strong> that a curve or a map refers to is overruled. The
@@ -598,10 +603,10 @@ a measurement through its address as well, and a measurement it is meant to poke
 the cases <code class="docutils literal notranslate"><span class="pre">volatile</span></code> is for; what the division is about is which kind the <em>software</em> writes.</p>
 <p>Whether the software has to notice a write from outside is the other question, and the one
 <code class="docutils literal notranslate"><span class="pre">volatile</span></code> answers; where the object lies is not, since <code class="docutils literal notranslate"><span class="pre">volatile</span></code> does not move a value
-to RAM on any toolchain measured. <code class="docutils literal notranslate"><span class="pre">const</span></code> says who writes the object from inside the software, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> says
-whether anything writes it from outside, and the two are independent: a parameter that a tool
-is meant to tune while the ecu runs is <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code>, and a parameter that is only ever
-changed between builds is plain <code class="docutils literal notranslate"><span class="pre">const</span></code> and stays in flash.</p>
+to RAM on any toolchain measured. <code class="docutils literal notranslate"><span class="pre">const</span></code> says who writes the object from inside the
+software, <code class="docutils literal notranslate"><span class="pre">volatile</span></code> says whether anything writes it from outside, and the two are
+independent: a parameter that a tool is meant to tune while the ecu runs is
+<code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code>, and one that is only ever changed between builds is plain <code class="docutils literal notranslate"><span class="pre">const</span></code>.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 18.0%" />
@@ -623,10 +628,7 @@ changed between builds is plain <code class="docutils literal notranslate"><span
 <td><p><code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parameter</span></code></p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
+<td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">const</span></code> scalar, <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">volatile</span></code> where stated</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span> <span class="pre">...</span> <span class="pre">VALUE</span></code></p></td>
 </tr>
@@ -725,9 +727,9 @@ somebody outside the program can change it. Say <code class="docutils literal no
 the initialiser into the code that reads the value wherever it can see it - at <code class="docutils literal notranslate"><span class="pre">-O0</span></code> as
 well, since that is the front end substituting a value it knows rather than the optimiser at
 work - so a tool writing a new value through the object’s address changes memory the software
-has stopped reading. Say
-<code class="docutils literal notranslate"><span class="pre">true</span></code> and every read is a load from the address, at the price of the object leaving read
-only memory.</p>
+has stopped reading. Say <code class="docutils literal notranslate"><span class="pre">true</span></code> and every read is a load from the address. Neither answer says
+where the object lives: that is the project’s to decide, by its <code class="docutils literal notranslate"><span class="pre">section</span></code> and by the linker
+script.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>

@@ -31172,20 +31172,38 @@ class TestNoTestNamesTheFindingOfAReview:
 
     A label is a number of one or two digits, a colon, and a letter and number (``C``, ``I`` or
     ``M``) - or a plan's letter ``P`` or ``B``, a number, an optional letter of the part, a hyphen
-    and a number. Anything else with such a shape that a file really holds is told apart by
-    what stands around it, never by a list of lines.
+    and a number. A colon may follow a label where a clause ends, but not a word after that
+    colon. Anything else with such a shape that a file really holds is told apart by what stands
+    around it, never by a list of lines.
     """
 
     LABEL = re.compile(
-        r"(?<![\w.:])\d{1,2}:[CIM]\d{1,3}(?![\w:])|(?<![\w-])[PB]\d{1,2}[a-z]?-\d{1,3}(?![\w-])"
+        r"(?<![\w.:])\d{1,2}:[CIM]\d{1,3}(?!\w|:\w)|(?<![\w-])[PB]\d{1,2}[a-z]?-\d{1,3}(?![\w-])"
     )
+
+    @staticmethod
+    def walked(top: Path) -> list[Path]:
+        """Every file below ``top``, but those in a ``__pycache__`` or in a directory whose name
+        starts with a dot."""
+        return sorted(
+            path
+            for path in top.rglob("*")
+            if path.is_file()
+            and not any(
+                part == "__pycache__" or part.startswith(".")
+                for part in path.relative_to(top).parts[:-1]
+            )
+        )
 
     @classmethod
     def labelled_in(cls, path: Path) -> list[str]:
-        """The ``line: label`` of each label of ``path``."""
+        """The ``line: label`` of each label of ``path``: none of a file holding a NUL byte, which
+        is no text, and a byte no UTF-8 spells read as the mark that stands in for it."""
+        data = path.read_bytes()
+        lines = [] if b"\0" in data else data.decode("utf-8", errors="replace").splitlines()
         return [
             f"{number}: {match.group(0)}"
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            for number, line in enumerate(lines, 1)
             for match in cls.LABEL.finditer(line)
         ]
 
@@ -31199,8 +31217,9 @@ class TestNoTestNamesTheFindingOfAReview:
         ]
 
     def test_no_file_of_the_tests_or_the_journeys_carries_one(self) -> None:
-        files = sorted(Path(__file__).resolve().parent.glob("*.py"))
-        files += sorted((ROOT / "gui" / "e2e").glob("*.ts"))
+        """Every file :meth:`walked` below ``tests`` and ``gui/e2e`` is read, whatever its kind,
+        the fixtures among them."""
+        files = self.walked(ROOT / "tests") + self.walked(ROOT / "gui" / "e2e")
         assert len(files) > 100
         assert self.labelled(files) == []
 
@@ -31210,6 +31229,7 @@ class TestNoTestNamesTheFindingOfAReview:
             f"alpha {7}:M{15}",
             f'"""{13}:I{2}. Said."""',
             f"# P{19}b-{24} and B{9}-{37}",
+            f"as {16}:C{1}: said",
         )
         looks_alike = (
             "at 12:30 and 10:15:45, a ratio of 3:2, and 1:1",
@@ -31223,4 +31243,5 @@ class TestNoTestNamesTheFindingOfAReview:
             f"2: {13}:I{2}",
             f"3: P{19}b-{24}",
             f"3: B{9}-{37}",
+            f"4: {16}:C{1}",
         ]

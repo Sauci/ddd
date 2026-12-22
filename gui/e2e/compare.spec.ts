@@ -622,9 +622,12 @@ test("a finding's panel closes by itself once a comparison no longer reports the
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
   await expect(panel).toHaveCount(0);
-  // And without a word: the sentence the Findings tab shows where the finding it had open went is
-  // nowhere on this page.
-  await expect(page.getByText("This finding is no longer reported.")).toHaveCount(0);
+  // And without a word: no banner at all, whatever it would say, and the sentence the Findings tab
+  // shows where the finding it had open went is nowhere on this page.
+  const banners = page.locator(".banner");
+  const gone = page.getByText("This finding is no longer reported.");
+  await expect(banners).toHaveCount(0);
+  await expect(gone).toHaveCount(0);
 
   // Widened again, the very same finding comes back - a finding's key is its severity, check,
   // pointer and message - and its panel does not: nobody asked for it.
@@ -634,6 +637,9 @@ test("a finding's panel closes by itself once a comparison no longer reports the
   });
   await expect(row).toBeVisible();
   await expect(panel).toHaveCount(0);
+  // Nor since: no word of the panel that closed has come in the meantime.
+  await expect(banners).toHaveCount(0);
+  await expect(gone).toHaveCount(0);
 });
 
 test("a baseline refused, and then made, is asked for again by the same press", async ({

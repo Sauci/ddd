@@ -11371,8 +11371,8 @@ class TestWhatTheArtefactsAndTheConceptPageNoLongerOverstate:
         assert "the preview of each says so" not in self.CONCEPT
 
 
-class TestWhatTheReleaseNoteSaysOfBranchFive:
-    """Three claims of the unreleased entries, each held to what a run showed: what a baseline
+class TestThreeClaimsOfTheReleaseNoteSayWhatARunShows:
+    """Three claims of the unreleased entries, each held to what a run shows: what a baseline
     0.11.0 archived meets, which cmake step prints ``byte-order-defaulted``, and the fields and
     figures the a2l's entries name."""
 
@@ -11464,11 +11464,11 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
         assert "is taken for `alignment_cap`." not in entry
 
 
-class TestWhatTheReleaseNoteSaysOfBranchSix:
-    """The migrations of how a delivery is judged that the branch's entries owe a reader: a
+class TestTheReleaseNoteSaysHowADeliveryIsJudged:
+    """The migrations of how a delivery is judged that the unreleased entries owe a reader: a
     nested array whose size is spelled another way, a component read alone whose outputs are
-    graded as read and which `ddd check --baseline` now reads under the floor too, and where a
-    file holding only a name is refused and as what."""
+    graded as read and which `ddd check --baseline` reads under the floor too, and where a file
+    holding only a name is refused and as what."""
 
     TEXT = flattened(CHANGELOG)
 
@@ -21348,7 +21348,7 @@ class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
         assert "though a template renders" not in said
 
 
-class TestTheSmallSentencesOfPass7:
+class TestSmallSentencesSayWhatTheCodeDoesInEveryHome:
     """Small sentences, a member stating ``export: false`` among them: each says what the code does,
     in every home that has it."""
 
@@ -21454,9 +21454,9 @@ class TestADoubleStarNamesDirectoriesAlone:
         assert "one absolute path per line, sorted by code point and without duplicates" in page
 
 
-class TestTheSmallSentencesOfPass18:
-    """Each sentence of the dictionary's contract and of the analysis says what the code does, and a
-    parameter only passed on is gone."""
+class TestTheDictionarysContractAndTheAnalysisSayWhatTheCodeDoes:
+    """Each sentence of the dictionary's contract and of the analysis says what the code does, and
+    the walk of a structure takes no parameter it would only pass on."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -21521,7 +21521,7 @@ class TestTheSmallSentencesOfPass18:
         ) in source
         assert "leaving it to whoever states it" not in source
 
-    def test_the_walk_of_a_structure_takes_no_reference_it_only_passed_on(self) -> None:
+    def test_the_walk_of_a_structure_takes_no_reference_to_pass_on(self) -> None:
         assert "reference" not in inspect.signature(_Analysis._flatten).parameters
 
 
@@ -25233,7 +25233,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         ) in flattened(CHANGELOG.split("\n## ", 1)[0])
 
 
-class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
+class TestWhatElseTheDeveloperPageHolds:
     """What the developer page holds besides: the sentence on what the documentation test asserts,
     the counts of the transcripts, the replies that carry a finding's route, who reads what a key
     offers, the clause on a unit, the lines over 100 columns and the machine named twice."""

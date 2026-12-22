@@ -73,7 +73,7 @@ class TestWhatATypeFixes:
         assert settled_at(built, a, "Speed", "datatype", '"uint16"', {}) is None
 
     def test_a_key_the_type_states_cannot_be_removed_here(self, tmp_path: Path) -> None:
-        # How a removal that settled nothing used to be offered: `a` states no `unit` of its own,
+        # A removal that settles nothing is not offered: `a` states no `unit` of its own,
         # so removing the unit "everywhere" left `a` still meaning rpm and the mismatch standing.
         built, a, _ = drifted(tmp_path)
         refused = settled_at(built, a, "Speed", "unit", None, {})
@@ -418,7 +418,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_whole_number_past_pythons_digits_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """6:M3. Python's words for it were advice to raise its bound."""
+        """Python's words for it were advice to raise its bound."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
@@ -427,7 +427,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_byte_order_mark_the_value_begins_with_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """6:M3. Python's words for it were advice on the codec to decode with."""
+        """Python's words for it were advice on the codec to decode with."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = MARK + '{"min": 0, "max": 5}'
@@ -435,7 +435,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
 
     def test_a_lone_surrogate_is_said_in_the_loaders_words(self, tmp_path: Path) -> None:
-        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        """A unit holding half of a surrogate pair alone, which no file
         holds."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})

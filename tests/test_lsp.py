@@ -465,7 +465,7 @@ class TestDiscovery:
     def test_a_relative_configured_directory_is_read_against_the_root(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """10:M10. Read against the directory the process runs in, it named the build of none of
+        """Read against the directory the process runs in, it named the build of none of
         the workspace folders but the one an editor started the server in."""
         record = build_record(tmp_path / "folder", tmp_path / "folder" / "p.ddd.json")
         (tmp_path / "elsewhere").mkdir()
@@ -842,7 +842,7 @@ class TestDiagnostics:
     def test_a_project_file_no_build_claims_is_checked_as_the_project_it_is(self) -> None:
         """The standalone policy is for "a component read alone"; a project file is not one.
 
-        Nothing includes a project file, so the search above it finds nothing and it used to
+        Nothing includes a project file, so the search above it finds nothing and it must not
         fall through to the policy that silences the nine checks the project is the only thing
         able to answer - in the state every unconfigured checkout is in.
         """
@@ -1003,7 +1003,7 @@ class TestDiagnostics:
         self, tmp_path: Path
     ) -> None:
         """``sys.exit()`` in a hook is not a ``PluginError`` by itself - only wrapped as one at
-        the ``_call`` boundary - so before that wrapping this used to propagate out of
+        the ``_call`` boundary - so were it not wrapped, this would propagate out of
         ``collect`` as a bare ``SystemExit`` and end the server process. The project promises
         findings and never an exception; this project file opened with no build claiming it is
         exactly what an editor hands the server on the first keystroke of a new file."""
@@ -1910,8 +1910,8 @@ class TestHover:
         inside that name lives in another file, and what each member *means* - the unit and
         the limits the project worked out - is in neither.
 
-        It used to answer nothing at all: a structured variable is not among the objects, and
-        that is the only place the hover looked.
+        It answers something: a structured variable is not among the objects, yet
+        the hover does not look only there.
         """
         from ddd.lsp.hover import describe
 
@@ -2047,7 +2047,7 @@ class TestHover:
     def test_an_enumeration_s_limits_are_not_said_to_be_the_datatype_s_range(
         self, tmp_path: Path
     ) -> None:
-        """10:M12. A ``uint8`` enumeration of 0 and 1 reads ``0 .. 1``, the span of its table:
+        """A ``uint8`` enumeration of 0 and 1 reads ``0 .. 1``, the span of its table:
         that is the range the conversion covers, which is not the range of the datatype."""
         from ddd.lsp.hover import describe
 
@@ -2381,7 +2381,7 @@ class TestHover:
         assert describe(dictionary, "State").endswith("init `14`")
 
     def test_a_reading_past_the_largest_float_is_said_in_words(self, tmp_path: Path) -> None:
-        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        """A ``float64`` in degF holds 1e308, which stated limits let it state, and whose
         reading is no number: the hover says so in the tool's words, never python's ``inf``."""
         from ddd.lsp.hover import describe
 
@@ -3286,7 +3286,7 @@ class TestSectionsAndRasters:
         problem = rename_problem(built, "20ms", "raster")
         assert problem is not None
         # Not just `"20ms" in problem`: that also holds of the c-identifier refusal `"20ms"`
-        # drew before this arm existed, so it would pass without the arm this test is for.
+        # draws without this arm, so it would pass without the arm this test is for.
         assert "is already a raster this project declares" in problem
 
     def test_a_raster_name_longer_than_the_model_allows_is_refused(self, tmp_path: Path) -> None:
@@ -3310,7 +3310,7 @@ class TestSectionsAndRasters:
         """The length is not why: ``10 ms`` is five characters, well inside the limit. A
         short-circuiting ``or`` records one branch for the whole ``if``, not one per operand, so
         a case only the pattern half refuses is the one thing that proves it runs at all -
-        nothing here was refused for its length alone before this test existed."""
+        nothing else here is refused for its length alone."""
         from ddd.lsp.navigation import rename_problem
 
         built, _ = built_of(tmp_path)
@@ -3340,7 +3340,7 @@ class TestSectionsAndRasters:
 
 
 class TestARasterNameIsWrittenAsJson:
-    """10:I9. A raster's name is any printable ASCII but a space, a quote and a backslash among
+    """A raster's name is any printable ASCII but a space, a quote and a backslash among
     it, and the rename wrote it raw between the quotes: a quote ended the string, so no file it
     rewrote parsed, and a backslash began an escape, so the name read back was another. It is
     written as json spells it now, and read back it is the name typed."""
@@ -3378,7 +3378,7 @@ UNDER_A_CONDITION: Final = {
         "W", declare("output", "Big", dimensions=["CELLS"], condition="CELLS > 2")
     ),
 }
-"""10:I10's trigger: ``Big`` sized by ``CELLS`` and declared only where ``CELLS > 2``, beside a
+"""``Big`` sized by ``CELLS`` and declared only where ``CELLS > 2``, beside a
 second constant, ``ROWS``, that a condition may spell as well."""
 
 
@@ -3388,7 +3388,7 @@ def sized_under(condition: str) -> dict[str, Any]:
 
 
 class TestAConditionSpellingAConstant:
-    """10:I10. The shipped templates define each constant as a macro in the types header, so a
+    """The shipped templates define each constant as a macro in the types header, so a
     ``condition`` may spell one, and ``#if`` reads a name nothing defines as 0: a rename that left
     the condition spelling the old name compiled the object out, with every check clean. The index
     records the word apart from the shapes, and the rename rewrites that word, and no other."""
@@ -3777,7 +3777,7 @@ def documents_built(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) 
 
 
 class TestAUnitPlanRendersInLinearTime:
-    """10:M11. A unit's plan was rendered as text edits by making its operations one after another,
+    """A unit's plan was rendered as text edits by making its operations one after another,
     a document built of the whole file after each: a rename over one file stating the unit 1,000
     times built 1,000 documents of it, and answered four times slower for each doubling, and a code
     action at an unknown unit rendered each rename it offered so. A batch of sets none of which can
@@ -4111,7 +4111,7 @@ class TestPropagating:
         assert [entry["code"] for entry in action["diagnostics"]] == ["definition-mismatch"]
 
     def test_an_action_carries_the_findings_it_settles_and_no_others(self, tmp_path: Path) -> None:
-        """10:M12. One action settles one key, so of the findings a client sends on a
+        """One action settles one key, so of the findings a client sends on a
         declaration it carries the ones naming that key alone: a finding naming two keys is
         settled by neither fix, and one naming none this server knows is carried as ever."""
         from ddd.lsp.edits import actions
@@ -4645,7 +4645,7 @@ class TestPropagating:
             # this reads as a consumer, which is offered somebody else's answer first.
             "Take the conversion the other declarations of 'Speed' state",
             # And taken only. Sending this declaration's silence out - "Remove the conversion
-            # from 2 other declarations of 'Speed'" - is no longer offered: `b` and `c` each
+            # from 2 other declarations of 'Speed'" - is not offered: `b` and `c` each
             # state a `datatype`, which comes with its conversion, so the removal would leave
             # both files refused with "a 'datatype' comes with a 'conversion'".
         ]
@@ -4674,7 +4674,7 @@ class TestPropagating:
     def test_no_action_offers_to_rewrite_a_value_that_already_means_the_same(
         self, tmp_path: Path
     ) -> None:
-        """`ddd gui` has compared meaning since part 3; the editor now does too, so a lightbulb
+        """`ddd gui` compares meaning, and the editor does too, so no lightbulb is offered
         that rewrote a line to the value it already had is gone."""
         offered, _ = self.offer(
             tmp_path,
@@ -5684,8 +5684,8 @@ class TestServer:
         """A squiggle that disappears when the reader opens another file is worse than none.
 
         The component was reached through the project above it and reported everything; the
-        project file, reached as a root, used to be read under the policy for a lone
-        component, so the second refresh republished the same files without the two checks the
+        project file, reached as a root, is not read under the policy for a lone
+        component, or the second refresh would republish the same files without the two checks the
         project exists to answer.
 
         One check per document, driven message by message: opened together, the two are one
@@ -5711,7 +5711,7 @@ class TestServer:
     def test_opening_a_document_deeper_than_the_scanner_walks_does_not_end_the_server(
         self, tmp_path: Path
     ) -> None:
-        """A document python can read and the span scanner cannot used to end the server on
+        """A document python can read and the span scanner cannot does not end the server on
         the first didOpen, before any publication and before the shutdown answer."""
         deep = tmp_path / "deep.ddd.json"
         deep.write_text("[" * 600 + "]" * 600, encoding="utf-8")
@@ -5729,8 +5729,8 @@ class TestServer:
         """One badly shaped message is not the end of the conversation, framing or not.
 
         The loop already survives a body that is not a request. A body that *is* one, framed
-        correctly, and simply missing the ``params`` an editor always sends used to raise a
-        KeyError straight out of the loop - so a client with one bug took every DDD finding
+        correctly, and simply missing the ``params`` an editor always sends raises no
+        KeyError out of the loop - which would let a client with one bug take every DDD finding
         off the screen until somebody restarted the server.
         """
         writer = io.BytesIO()
@@ -5759,10 +5759,10 @@ class TestServer:
     def test_repeating_a_request_does_no_more_reading_than_asking_once(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A hover is a keypress, and it used to rescan the build tree and reload every project.
+        """A hover is a keypress, and it rescans no build tree and reloads no project.
 
-        Worse, it did so several times over: the external type lookup and the resolution each
-        walked the projects from scratch. Nothing on disk can have changed between two hovers -
+        Worse, it would do so several times over: the external type lookup and the resolution each
+        would walk the projects from scratch. Nothing on disk can have changed between two hovers -
         the server reads files at open and at save and says so in its capabilities - so the
         second one is entitled to the first one's answer.
         """
@@ -6165,7 +6165,7 @@ class TestServer:
         assert self.hovered(tmp_path, consumer, "component.name") is None
 
     def test_hover_works_from_any_key_of_a_declaration(self, tmp_path: Path) -> None:
-        """Not only from the name, which is what asking on a datatype used to give: nothing."""
+        """Not only from the name: asking on a datatype answers too."""
         consumer = self.shared_workspace(tmp_path)
         result = self.hovered(tmp_path, consumer, "component.interface[0].definition.datatype")
         assert "**Shared**" in result["contents"]["value"]
@@ -7164,7 +7164,7 @@ class TestServer:
         assert [main(["check", image]) for image in checked] == [EXIT_OK] * 3, "half renamed"
 
     def test_a_condition_two_images_share_has_its_word_rewritten_once(self, tmp_path: Path) -> None:
-        """10:I10 through F2, from the constants file: the writer guarding ``Big`` with
+        """From the constants file: the writer guarding ``Big`` with
         ``CELLS > 2`` is in both images, so each image's edits rewrite the condition's word at the
         same place, and the answer carries it once - twice, a client writes the longer name over
         the start of itself. Both images check clean before and after, as they did with the
@@ -7523,7 +7523,7 @@ class TestServer:
         assert list(action["edit"]["changes"]) == [(tmp_path / "b.ddd.json").as_uri()]
 
     def test_a_body_that_is_not_json_does_not_end_the_conversation(self, tmp_path: Path) -> None:
-        """One malformed frame used to kill the server; now it is one refusal on the wire,
+        """One malformed frame kills no server: it is one refusal on the wire,
         and the hover that follows it is answered as if nothing had happened."""
         consumer = self.shared_workspace(tmp_path)
         position = Document(consumer.read_text(encoding="utf-8")).range_of(
@@ -8110,7 +8110,7 @@ class TestServer:
         self, tmp_path: Path, pointer: str, name: str
     ) -> None:
         """A file that is on screen and not on disk is read by no project, so there is nothing
-        to plan: the rename used to be answered with no edit at all, which a client applies
+        to plan: the rename is not answered with no edit at all, which a client applies
         without a word."""
         write_tree(tmp_path, {"new.ddd.json": component("N", declare("input", "X", unit="rpm"))})
         new = tmp_path / "new.ddd.json"
@@ -8467,7 +8467,7 @@ class TestServer:
     def test_an_edit_reaching_two_files_asks_the_client_to_confirm_it(
         self, tmp_path: Path, answer: str
     ) -> None:
-        """10:I11. A client applies a code action's edit and saves every file it touches, so
+        """A client applies a code action's edit and saves every file it touches, so
         an edit across files is marked for the preview, and every edit of it names the mark."""
         got = self.edit_answers(tmp_path, self.ANNOUNCED, 3)
         edit = got[answer]
@@ -8648,7 +8648,7 @@ class TestServer:
 
     def alone(self, tmp_path: Path) -> Path:
         """A reader no record claims, no description includes and no project holds, beside a
-        writer of its input that it knows nothing of: 10:I5's trigger, one folder with no project
+        writer of its input that it knows nothing of: one folder with no project
         file and no record. It states a variable, a type, a constant, a section, a raster, a unit
         and a local (:attr:`RENAMES`, and the local at interface 2)."""
         write_tree(
@@ -9238,7 +9238,7 @@ def one_line(document: dict[str, Any]) -> str:
 
 
 class TestAnEditCarriesTheFilesOwnNewline:
-    """10:M12 and B9-37. The server reads a closed file through universal newlines, so an edit it
+    """The server reads a closed file through universal newlines, so an edit it
     builds says ``\\n`` wherever its text has a line to end; a client writing it into a file of
     ``\\r\\n`` or bare ``\\r`` mixes. Every edit carries the newline of the file it is made
     in, and the fix giving an object an id writes what ``ddd id`` writes."""
@@ -10200,7 +10200,7 @@ class TestAFixThatWouldNotLoad:
     ) -> None:
         """The buffer is read as python reads json, which takes a key typed twice and keeps the
         last; the value an action would spread is its text, and the loader refuses that text as
-        ``json-syntax``. What the server used to do about it was exit: it answers, leaves that
+        ``json-syntax``. The server does not exit: it answers, leaves that
         action out, and the next request is read."""
         files = {
             "w.ddd.json": component(
@@ -10272,7 +10272,7 @@ readers state two units between them, and the writer's silence is neither."""
 
 
 class TestAKeyATypeStates:
-    """10:I8. A declaration naming a declared type states, as the checks read it, every key the
+    """A declaration naming a declared type states, as the checks read it, every key the
     type fixes, though its file holds none of them: a writer naming a type gives its reader the
     type's unit, and no fix takes a key out of the declarations around a type stating it, which
     would go on stating it whatever the others lose."""
@@ -10583,7 +10583,7 @@ of ``V`` names ``Other`` there now."""
 
 
 class TestAFixUnderAMovedBuffer:
-    """10:M2. A quick fix whose edit would leave out a declaration a buffer has moved - the
+    """A quick fix whose edit would leave out a declaration a buffer has moved - the
     pointer the index found naming another object there now - is not offered, rather than
     performed in part: the fixes taking another declaration's answer withhold so already, and a
     rename beside it is refused. Asked at every move of the caret, the fix is not refused with an
@@ -10673,7 +10673,7 @@ TYPED_PER_IMAGE: Final = {
 
 
 class TestAFixInTwoImages:
-    """10:M3. A component linked into two images is in two projects, each of which offered its
+    """A component linked into two images is in two projects, each of which offered its
     fixes: every fix offered twice, both copies preferred, where the two images offer it alike, and
     a fix sending a writer's answer out offered once per image under one title, each reaching
     that image's reader and none reaching both. A fix is offered once now, a value sent out reaching
@@ -11320,7 +11320,7 @@ def renamed_at(root: Path, path: Path, pointer: str, name: str, *before: dict[st
 
 
 class TestAnExternalTypeIsNotRenamed:
-    """10:M9. An external type names a c type the header beside it defines, and its name is that
+    """An external type names a c type the header beside it defines, and its name is that
     header's, not the project's: renamed, the header went on defining the old name, the generated
     types header spelled the new one, and the build stopped at the first compile, while ``ddd
     check`` said nothing. A rename of one is refused, from its entry or from any ``typename``
@@ -11552,7 +11552,7 @@ class TestAUnitPlanTheEngineCannotMakeInAText:
 class TestMessagesTheClientGetsWrong:
     """Somebody else's bytes, in the shapes a client actually sends them wrong.
 
-    None of these is a defect in the checks, and every one of them used to end the
+    None of these is a defect in the checks, and every one of them would end the
     conversation - which costs the reader every DDD finding on screen until the client gives
     up restarting the server.
     """
@@ -11687,7 +11687,7 @@ def a_null_in(path: Path) -> str:
 
 
 class TestAMalformedFieldIsRefused:
-    """10:M1. Every field the server reads from a request's params is refused with the
+    """Every field the server reads from a request's params is refused with the
     invalid-parameters error naming it, where it is not the shape the protocol gives it, and the
     session goes on: a request sent wrong is the client's mistake, answered as one.
 
@@ -11845,8 +11845,8 @@ class TestAMalformedFieldIsRefused:
         position: dict[str, Any],
         message: str,
     ) -> None:
-        """A line before the first ended a hover with ``IndexError``, every request at a position
-        reading it the same way; a character before the first was read as the line's start."""
+        """A line before the first ends no hover with ``IndexError``, nor any request at a position;
+        a character before the first is the line's start."""
         write_tree(tmp_path, {"a.ddd.json": component("A", declare("local", "V"))})
         request = self.positioned(method, tmp_path / "a.ddd.json", position, newName="W")
         assert self.refused(tmp_path, capsys, request) == error(7, INVALID_PARAMS, message)
@@ -12289,7 +12289,7 @@ class TestTheLifecycle:
 
 
 class TestADefectInAnsweringOneMessage:
-    """10:I13 and decision 10.1: a defect in answering one message costs that answer, not the
+    """A defect in answering one message costs that answer, not the
     session.
 
     The front end reports through findings rather than raising, but what translates them is code
@@ -12378,7 +12378,7 @@ class TestADefectInAnsweringOneMessage:
 
 
 class TestHoversThatEndedTheSession:
-    """10:I13: hovers that raised out of the session, each now answered with what the object is.
+    """Hovers that raised out of the session, each now answered with what the object is.
 
     Asked through a session, as a client asks: each of these ended it.
     """
@@ -12478,7 +12478,7 @@ class TestWhatTheServerSaysAboutARecord:
     def test_the_log_says_a_file_under_a_project_is_checked_through_it(
         self, tmp_path: Path
     ) -> None:
-        """The line used to say every file is checked on its own, which denies exactly the
+        """The line does not say every file is checked on its own, which would deny exactly the
         findings the next message publishes: a component under a project file is checked
         through that project, record or no record."""
         write_tree(
@@ -12867,12 +12867,12 @@ class TestAWatchedFileChanging:
 
 
 class TestWhatNoRunReportsOnLeavesTheScreen:
-    """10:I1's converse. A check withdraws the findings of a file its run reported on, and keeps
+    """A check withdraws the findings of a file its run reported on, and keeps
     those of a file no run of it looked at; but a file a run reported on before, which no run
-    reports on now - a component taken out of its project's ``includes`` - kept its findings for
-    the session, though ``ddd check`` no longer reports them. And a description a pull rewrote, in
-    a project no open document belongs to, was not checked again while a document of another
-    project was open, so its findings went on describing it as it was.
+    reports on now - a component taken out of its project's ``includes`` - keeps no findings for
+    the session once ``ddd check`` no longer reports them. And a description a pull rewrites, in
+    a project no open document belongs to, is checked again while a document of another
+    project is open, so its findings do not go on describing it as it was.
 
     Each message is handled on its own, one check per message that marks a document, and the
     findings are read as the last word published for each file."""
@@ -13002,7 +13002,9 @@ class TestWhatNoRunReportsOnLeavesTheScreen:
         assert server._handle(holding(p1, p1.read_text(encoding="utf-8")))
         assert server._handle(closing(p1))
         assert server._handle(holding(p2, p2.read_text(encoding="utf-8")))
-        assert "definition-mismatch" in self.last_codes(writer, a1), "kept, as 10:I1 asks"
+        assert "definition-mismatch" in self.last_codes(writer, a1), (
+            "kept, as a check that does not report on it asks"
+        )
         write_tree(
             tmp_path, {"one/b1.ddd.json": component("R", declare("input", "Speed", unit="rpm"))}
         )
@@ -13149,7 +13151,7 @@ class Typing(Arrivals):
 
 
 class TestDocumentsMarkedTogetherAreCheckedTogether:
-    """10:I12: the documents that messages queued together mark are checked together, each
+    """The documents that messages queued together mark are checked together, each
     project once.
 
     A save reaches the server twice, as a ``didSave`` and as the watch event the extension sends
@@ -13390,8 +13392,9 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
         assert taken == [len(opening), len(opening) + 2]
 
     def test_a_check_withdraws_only_the_files_it_reported_on(self, tmp_path: Path) -> None:
-        """10:I1's rule holds for a check of what arrived together: opening a file of another
-        project keeps this one's findings."""
+        """The rule that a check withdraws only the findings of the files it reported on holds for a
+        check of what arrived together: opening a file of another project keeps this one's
+        findings."""
         write_tree(
             tmp_path,
             {
@@ -13414,7 +13417,7 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
     def test_a_defect_in_a_check_costs_that_check_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Answered as a defect in a notification is (10:I13): with nothing, and its trace on
+        """Answered as a defect in a notification is: with nothing, and its trace on
         stderr, naming the messages that marked the documents. The next message is handled, and
         the documents are not checked again for it."""
         tabs = self.tabs(tmp_path)
@@ -13719,7 +13722,7 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
 
 
 class TestAHoverResolvesOncePerCheck:
-    """10:I12: the dictionary a hover answers from is kept per description until what was read
+    """The dictionary a hover answers from is kept per description until what was read
     from disk is dropped, where every hover resolved the whole project again."""
 
     def workspace(self, tmp_path: Path, *extra: str) -> Path:
@@ -13899,7 +13902,7 @@ class TestAHoverResolvesOncePerCheck:
 
 
 class TestAHoverSpeaksForEveryProjectHoldingTheDocument:
-    """10:M4. Who writes a variable and who reads it is said for every project holding the document,
+    """Who writes a variable and who reads it is said for every project holding the document,
     each component named once. Said from the first project alone, a writer linked into two images
     was read by the first image's reader, while find references listed the second's too, and of two
     writers the hover named one. Where it says that nothing produces the variable, or that nobody
@@ -14203,7 +14206,7 @@ class TestAHoverSpeaksForEveryProjectHoldingTheDocument:
 
 
 class TestOneSpellingPerFile:
-    """10:M5. A file the client opens through a junction or a link has two spellings: the one the
+    """A file the client opens through a junction or a link has two spellings: the one the
     client opened it under, and the one the loader resolves it to, under which the server publishes
     it until the client opens it. Its findings go out under one of them at a time, the other's
     withdrawn when they move, and an open document is the declaration the index found there
@@ -14310,7 +14313,7 @@ class TestOneSpellingPerFile:
 
 
 class TestAFindingIsDrawnInTheBuffer:
-    """10:M6. The findings are the disk's, and an open document's are drawn in the text the client
+    """The findings are the disk's, and an open document's are drawn in the text the client
     holds for it. Drawn at the disk's places in a buffer with lines typed above them, unsaved, the
     squiggles landed on other keys - after a save of another file, and at the open of a buffer the
     client restored unsaved. A key the buffer no longer holds is drawn over the nearest key around
@@ -14607,7 +14610,7 @@ def codes(writer: io.BytesIO, path: Path) -> list[str]:
 
 
 class TestTheServerRegistersTheWatcher:
-    """10:M8, decision 10.6. The watcher was the extension's, so a client launching the server
+    """The watcher was the extension's, so a client launching the server
     itself - Neovim, Helix, Emacs - heard of no file changed behind the editor, and the extension's
     watched the descriptions alone: a configure that rewrote only a build record left the old
     severities on screen until the next save. The server asks the client to watch both, where the
@@ -14669,7 +14672,7 @@ class TestTheServerRegistersTheWatcher:
 
 
 class TestAnAnswerFromTheClient:
-    """10:M8. A message carrying an ``id`` and no ``method`` is the client's answer to a request of
+    """A message carrying an ``id`` and no ``method`` is the client's answer to a request of
     the server's - its registration of the watcher - and is answered nothing. It was answered as a
     request naming no method: an error in the client's log about a message it had sent right."""
 
@@ -14738,11 +14741,11 @@ class TestAnAnswerFromTheClient:
 
 
 class TestABuildRecordChangingOnDisk:
-    """10:M8, B9-30. A build record is watched as the descriptions are, and its change is a change
+    """A build record is watched as the descriptions are, and its change is a change
     of which projects there are and of their severities: what was found is forgotten, and what is
     open is checked again, or what is on screen where nothing is open. A record is never checked
-    as a description: reached as one, it was read as a component and given a finding of its own,
-    and so was any json of another name."""
+    as a description: reached as one, it would be read as a component and given a finding of its
+    own, and so would any json of another name."""
 
     def workspace(self, tmp_path: Path, *severities: str) -> tuple[Path, Path]:
         """``r`` stating another unit than ``w``, which writes ``V``: a ``definition-mismatch``,
@@ -14845,7 +14848,7 @@ class TestABuildRecordChangingOnDisk:
 
 
 class TestFoldersAddedAndRemovedLater:
-    """10:M10. The workspace folders are the client's, and it adds and removes them while the
+    """The workspace folders are the client's, and it adds and removes them while the
     session runs. A folder added was not followed: a document in it was checked as one outside
     every folder, on its own, where named at ``initialize`` its project was found above it. A
     folder removed is answered as if it had never been named: what was published under it alone is
@@ -15069,7 +15072,7 @@ class TestFoldersAddedAndRemovedLater:
 
 
 class TestARelativeBuildDirectoryIsReadInEachFolder:
-    """10:M10, B9-33. A relative ``-b`` was read against the server's working directory, which
+    """A relative ``-b`` was read against the server's working directory, which
     VS Code makes its first workspace folder: the build of every other folder, and of a folder
     added later, went unfound, and an editor started elsewhere found none. It is read against each
     workspace folder, and a record two folders reach is counted once."""
@@ -15154,7 +15157,7 @@ class TestARelativeBuildDirectoryIsReadInEachFolder:
 
 
 class TestAServerRunningNoPlugin:
-    """1:I15. ``ddd lsp --no-plugins`` imports no plugin a description names at any read the
+    """``ddd lsp --no-plugins`` imports no plugin a description names at any read the
     server makes - a build's project, a description above an opened file, the file itself, what a
     question reads and what a refresh reads again - and publishes each entry naming one as
     ``plugin-skipped``. Each test that says a plugin did not run says, with them, that it did."""

@@ -3777,9 +3777,9 @@ def documents_built(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) 
 
 class TestAUnitPlanRendersInLinearTime:
     """A unit's plan is rendered as text edits without making its operations one after another,
-    a document built of the whole file after each: that would build 1,000 documents for a rename over one
-    file stating the unit 1,000 times, answer four times slower for each doubling, and render each
-    rename a code action at an unknown unit offers so. A batch of sets none of which can
+    a document built of the whole file after each: that would build 1,000 documents for a rename
+    over one file stating the unit 1,000 times, answer four times slower for each doubling, and
+    render each rename a code action at an unknown unit offers so. A batch of sets none of which can
     depend on another is made against the text as it was read, as the edit engine makes it for
     ``ddd gui``, and read back once per file as it reads it; the vocabulary's removals are still
     made in turn. Pinned by the documents built, the same for a plan of N statings and of 4N, and

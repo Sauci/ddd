@@ -22321,9 +22321,10 @@ class TestTheGuideToTheBrowserInterface:
         refused past the power of two ``EXACT`` sets, and in the sentence the field says. The
         fraction's sentence is a text of the page and the power is the page's constant; what the
         field does with a bound is held by Vitest's describe "boundRead"
-        (``gui/src/lib/objectValues.test.ts``), and by its describes "a range read by its
-        datatype, as a cell of it reads a number", which holds the refusal, and "a range typed
-        into two fields" (``gui/src/lib/variableKeys.test.ts``)."""
+        (``gui/src/lib/objectValues.test.ts``), and by three of
+        ``gui/src/lib/variableKeys.test.ts``: "a range read by its datatype, as a cell of it
+        reads a number" and "a limit a double cannot hold", which hold the refusal, and "a range
+        typed into two fields"."""
         said = flattened(GUI_GUIDE)
         assert "and where it has a fraction the page cannot hold exactly" in said
         assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())

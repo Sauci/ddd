@@ -458,8 +458,9 @@ as well as the ones that run; the rule for ``plugins.py`` is about what runs:
 * the discriminator tags the loader hides from diagnostics are derived from the unions, so a
   new variant is not forgotten,
 * no module reaches a private name of another, by an import, an attribute or ``getattr``, and
-* the contract carries no presentation logic: how a finding is phrased belongs to the checker,
-  and ``src/ddd/models/objects.py`` names none of the functions that phrase one.
+* how a finding is phrased belongs to the checker, and a test holds that
+  ``src/ddd/models/objects.py`` has none of the three names it lists - ``describe_field``,
+  ``interface_signature``, ``storage_signature`` - which is all it reads of the contract.
 
 A test in ``tests/test_backends.py`` reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,

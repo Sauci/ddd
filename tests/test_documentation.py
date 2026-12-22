@@ -24438,36 +24438,64 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert self.makes_a_link(source) is seen
 
     @staticmethod
-    def e2e_makes_a_link(source: str) -> bool:
-        """Whether a journey file's ``source`` calls ``symlinkSync`` or ``symlink`` (the second by
-        the name it is imported under as well) for a link other than a junction, the one kind
-        Windows lets any account make: a call whose third argument is ``"junction"`` is not
-        counted."""
+    def code_of(source: str) -> str:
+        """``source`` with each comment blanked and the inside of each string turned to ``_``,
+        every character kept where it stood, so that what is left is what a scan for a call may
+        read. A backslash in a string escapes the character after it, a quote included."""
+        blanked = list(source)
+        i = 0
+        while i < len(source):
+            if source.startswith("//", i) or source.startswith("/*", i):
+                line = source.startswith("//", i)
+                end = source.find("\n" if line else "*/", i + 2)
+                end = len(source) if end < 0 else end + (0 if line else 2)
+                fill, first, i = " ", i, end
+            elif source[i] in "\"'`":
+                quote, end = source[i], i + 1
+                while end < len(source) and source[end] != quote:
+                    end += 2 if source[end] == "\\" else 1
+                fill, first, i = "_", i + 1, end + 1
+                end = min(end, len(source))
+            else:
+                i += 1
+                continue
+            for at in range(first, end):
+                if source[at] != "\n":
+                    blanked[at] = fill
+        return "".join(blanked)
+
+    @classmethod
+    def e2e_links(cls, source: str) -> list[str]:
+        """The third argument of each call a journey file's ``source`` makes to ``symlinkSync`` or
+        ``symlink`` - by the name it is imported or destructured under as well, and as an optional
+        call - the kind of link it makes, ``""`` where it gives none. A comment or a string that
+        mentions a call makes none."""
+        code = cls.code_of(source)
         names = {"symlinkSync", "symlink"} | set(
-            re.findall(r"\bsymlink(?:Sync)?\s+as\s+(\w+)", source)
+            re.findall(r"\bsymlink(?:Sync)?\s*(?:\bas\b|:)\s*(\w+)", code)
         )
-        for found in re.finditer(r"\b(?:" + "|".join(sorted(names)) + r")\s*\(", source):
-            depth, quote, arguments, current = 1, "", [], ""
-            for character in source[found.end() :]:
-                if quote:
-                    quote = "" if character == quote else quote
-                elif character in "\"'`":
-                    quote = character
-                elif character in "([{":
+        calls = r"\b(?:" + "|".join(sorted(names)) + r")\s*(?:\?\.)?\s*\("
+        kinds = []
+        for found in re.finditer(calls, code):
+            depth, start, spans = 1, found.end(), []
+            for at in range(found.end(), len(code)):
+                if code[at] in "([{":
                     depth += 1
-                elif character in ")]}":
+                elif code[at] in ")]}":
                     depth -= 1
-                    if depth == 0:
-                        break
-                if depth == 1 and character == "," and not quote:
-                    arguments.append(current.strip())
-                    current = ""
-                else:
-                    current += character
-            arguments.append(current.strip())
-            if "".join(arguments[2:3]).strip().rstrip(",") not in ('"junction"', "'junction'"):
-                return True
-        return False
+                if depth == 0 or (depth == 1 and code[at] == ","):
+                    spans.append((start, at))
+                    start = at + 1
+                if depth == 0:
+                    break
+            kinds.append(source[spans[2][0] : spans[2][1]].strip() if len(spans) > 2 else "")
+        return kinds
+
+    @classmethod
+    def e2e_makes_a_link(cls, source: str) -> bool:
+        """Whether a journey file makes a link other than a junction, the one kind Windows lets
+        any account make: a call whose third argument is ``"junction"`` is not counted."""
+        return any(kind not in ('"junction"', "'junction'") for kind in cls.e2e_links(source))
 
     @pytest.mark.parametrize(
         ("source", "seen"),
@@ -24481,6 +24509,15 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             ('symlinkSync(real, join(dir, "link"), "junction");\n', False),
             ('symlinkSync(\n  real,\n  join(dir, "a, b"),\n  "junction",\n);\n', False),
             ('import { symlinkSync } from "node:fs";\n', False),
+            ("const { symlinkSync: link } = fs;\nlink(a, b);\n", True),
+            ('symlinkSync?.(a, b, "file");\n', True),
+            ("fs.symlinkSync?.(a, b);\n", True),
+            ("// a call of symlink(a, b) is made elsewhere\n", False),
+            ("/* symlinkSync(a, b) */\nconst x = 1;\n", False),
+            ('const said = "symlinkSync(a, b)";\n', False),
+            ('const said = "a \\" symlink(a, b)";\n', False),
+            ("// a symlink as link, said in a comment\nlink(a, b);\n", False),
+            ('symlinkSync(real, "a\\"b, c", "junction");\n', False),
         ],
         ids=[
             "bare",
@@ -24492,6 +24529,15 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             "junction",
             "junction-multiline",
             "imported-alone",
+            "destructured",
+            "optional",
+            "optional-member",
+            "line-comment",
+            "block-comment",
+            "string",
+            "escaped-quote",
+            "comment-saying-as",
+            "junction-with-escaped-quote",
         ],
     )
     def test_what_the_scan_takes_for_the_making_of_a_link_by_a_journey(
@@ -24530,6 +24576,18 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         journeys = self.journeys_that_link()
         assert "start.spec.ts" in journeys, journeys
         assert "files.spec.ts" not in journeys
+        # What the page says of files.spec.ts is that its link is a junction: its one call asks for
+        # one, which is held by reading the call and not by its absence from the list above.
+        files = (ROOT / "gui" / "e2e" / "files.spec.ts").read_text(encoding="utf-8")
+        assert self.e2e_links(files) == ['"junction"']
+        assert "a junction, which ``gui/e2e/files.spec.ts`` makes, asks for none" in said
+        # And where a reader of the journeys looks: the paragraph that calls a stock Windows a
+        # place to run them says the one journey that links fails without the privilege.
+        assert (
+            "is a supported place to run them, except that the one journey of "
+            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails without the privilege to "
+            "create one, which the bullet on it under Setting up names"
+        ) in flattened(self.PAGE)
         for name in journeys:
             assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"
         conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")

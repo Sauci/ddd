@@ -57,8 +57,9 @@ function contrast(foreground: string, ground: string): number {
  * ground starts at the element. The ground is each background up the ancestors laid over the one
  * beneath it, up to the first opaque one or the page's white. The stroke and the outline are
  * drawn at the product of the opacities of the elements from the element itself up to, and not
- * including, the one whose background is the nearest of the ground, and a ground that is itself
- * drawn at an opacity below 1 is refused, as it fades with what is drawn over it. A colour that is
+ * including, the one whose background is the nearest of the ground, and a ground is refused where
+ * that element, or any element above it, is drawn at an opacity below 1: it fades with what is
+ * drawn over it, whatever element the fading is on. A colour that is
  * not `rgb()` or `rgba()` is left as it is, for `contrast` to refuse. */
 function drawnBy(page: Page, selector: string) {
   return page.locator(selector).evaluateAll((nodes, selector) => {
@@ -92,8 +93,10 @@ function drawnBy(page: Page, selector: string) {
       for (let at: Element | null = node; at !== null && at !== behind; at = at.parentElement) {
         opacity *= Number.parseFloat(getComputedStyle(at).opacity);
       }
-      if (behind !== null && Number.parseFloat(getComputedStyle(behind).opacity) < 1) {
-        throw new Error(`${selector} stands on a ground drawn at an opacity below 1`);
+      for (let at: Element | null = behind; at !== null; at = at.parentElement) {
+        if (Number.parseFloat(getComputedStyle(at).opacity) < 1) {
+          throw new Error(`${selector} stands on a ground drawn at an opacity below 1`);
+        }
       }
       let ground = [255, 255, 255];
       for (const [r = 0, g = 0, b = 0, alpha = 1] of layers.reverse()) {

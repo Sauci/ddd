@@ -8402,6 +8402,49 @@ class TestTheDevelopmentBuild:
         with pytest.raises(ValueError, match="names no Homepage"):
             dev_version.stamp(tree, "57", COMMIT)
 
+    def test_a_package_stating_no_version_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """There is nothing to number the build after, and the other two files are left as they
+        were."""
+        package = tree / "src" / "ddd" / "__init__.py"
+        text = package.read_text(encoding="utf-8").replace("__version__ =", "__release__ =")
+        package.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(ValueError, match="states no __version__ to number a development"):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
+
+    def test_a_spelling_stated_on_two_lines_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """A pattern that matches two lines does not say which one is the version."""
+        module = tree / "cmake" / "Ddd.cmake"
+        line = f'set(DDD_MODULE_VERSION "{RELEASE}")'
+        text = module.read_text(encoding="utf-8").replace(line, f"{line}\n{line}")
+        module.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(ValueError, match=r"Ddd\.cmake: 2 lines match"):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
+
+    def test_a_project_that_does_not_read_back_as_stamped_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """The version line the stamp rewrites is another table's, and the project's own, spelled
+        in single quotes, is left as it was: the table would publish the old version."""
+        project = tree / "pyproject.toml"
+        text = project.read_text(encoding="utf-8")
+        text = text.replace(f'version = "{RELEASE}"', f"version = '{RELEASE}'", 1)
+        text += f'\n[tool.elsewhere]\nversion = "{RELEASE}"\n'
+        project.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(
+            ValueError, match=re.escape("does not read back as 1.2.4.dev57, built from ")
+        ):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
+
     @pytest.mark.parametrize(
         ("run", "commit"),
         [("", COMMIT), ("5a", COMMIT), ("-1", COMMIT), ("57", COMMIT[:7]), ("57", "")],
@@ -9861,6 +9904,59 @@ server.serve_forever()
 """A ``ddd gui`` that signs a reader in the way it once did: the address it prints redirects to
 its page with a cookie, and the page answers only with that cookie."""
 
+PRINTING = """\
+import http.server
+import signal
+import socket
+import sys
+import time
+
+mode, page, record = sys.argv[1:4]
+PAGE = open(page, "rb").read()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if mode == "refusing":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *arguments):
+        pass
+
+
+def say(address):
+    open(record, "w").write(address)
+    print(f"ddd gui (preview) serving {address}", flush=True)
+
+
+if mode == "elsewhere":
+    print("starting up", flush=True)
+    print("why", file=sys.stderr, flush=True)
+    time.sleep(60)
+elif mode == "not-listening":
+    idle = socket.socket()
+    idle.bind(("127.0.0.1", 0))
+    port = idle.getsockname()[1]
+    idle.close()
+    say(f"http://127.0.0.1:{port}/")
+    time.sleep(60)
+else:
+    if mode == "stubborn":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    say(f"http://127.0.0.1:{server.server_port}/")
+    server.serve_forever()
+"""
+"""A ``ddd gui`` that prints what its mode says: another line than its address and a word on
+standard error (``elsewhere``); an address nothing listens at (``not-listening``); an address
+answered with an error (``refusing``); one answered with the page, that does not stop when asked
+to (``stubborn``). Each records the address it prints in the file its third argument names."""
+
 
 class TestTheReleaseInstallsWhatItUploads:
     """20:M4. Publish's one look at the wheel it uploads was a listing of its names for
@@ -10012,6 +10108,110 @@ class TestTheReleaseInstallsWhatItUploads:
             "the wheel carries no ddd/cmake/Ddd.cmake",
             "the wheel carries no ddd/gui/static/index.html, so ddd gui has nothing to serve",
         ]
+
+    @pytest.mark.parametrize(
+        "names", [[], ["a.dist-info/METADATA", "b.dist-info/METADATA"]], ids=["none", "two"]
+    )
+    def test_a_wheel_without_exactly_one_metadata_file_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], names: list[str]
+    ) -> None:
+        wheel = tmp_path / f"ddd_tool-{__version__}-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("ddd/templates/c.jinja2", b"")
+            archive.writestr("deep/c.dist-info/METADATA", b"Version: 1\n")
+            for name in names:
+                archive.writestr(name, f"Version: {__version__}\n")
+        assert installed_wheel.main([wheel.as_posix(), __version__, *BROKEN]) == 1
+        assert capsys.readouterr().out == (
+            f"::error::{wheel.as_posix()} cannot be read as a wheel: {wheel.name} holds "
+            f"{len(names)} METADATA files, and a wheel one\n"
+        )
+
+    def test_a_wheel_whose_metadata_states_no_version_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        wheel = tmp_path / f"ddd_tool-{__version__}-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("ddd_tool.dist-info/METADATA", "Metadata-Version: 2.4\nName: ddd\n")
+        assert installed_wheel.main([wheel.as_posix(), __version__, *BROKEN]) == 1
+        assert capsys.readouterr().out == (
+            f"::error::{wheel.as_posix()} cannot be read as a wheel: the metadata of "
+            f"{wheel.name} states no version\n"
+        )
+
+    def test_a_ddd_that_does_not_start_is_refused_for_each_command_saying_why(
+        self, tmp_path: Path
+    ) -> None:
+        """A program the system cannot run, as an installation that left no ``ddd`` behind."""
+        absent = [str(tmp_path / "no-such-ddd")]
+        found = installed_wheel.problems(self.wheel(tmp_path), __version__, absent)
+        assert len(found) == 4, found
+        for problem, command in zip(
+            found, ("--version", "templates-dir", "cmake-dir", "gui"), strict=True
+        ):
+            assert problem.startswith(f"ddd {command} cannot be run: "), problem
+
+    def test_a_ddd_that_does_not_end_is_given_up_on_at_the_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+        hanging = [sys.executable, "-c", "import time; time.sleep(60)"]
+        said, why = installed_wheel.answer(hanging, tmp_path, "--version")
+        assert said is None
+        assert why.startswith("ddd --version cannot be run: ")
+        assert "timed out after 1" in why
+
+    @staticmethod
+    def gui_printing(tmp_path: Path, mode: str) -> list[str]:
+        """A ``ddd`` whose ``gui`` is :data:`PRINTING`, run in ``mode``, and what it records."""
+        page = tmp_path / "index.html"
+        page.write_bytes(INDEX)
+        return [sys.executable, "-c", PRINTING, mode, str(page), str(tmp_path / "address")]
+
+    def test_a_gui_printing_another_line_where_its_address_is_to_be_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        found = installed_wheel.served(self.gui_printing(tmp_path, "elsewhere"), tmp_path, INDEX)
+        assert found == ["ddd gui printed 'starting up' where its address was to be, saying 'why'"]
+
+    @pytest.mark.parametrize("mode", ["not-listening", "refusing"])
+    def test_a_gui_that_does_not_answer_at_the_address_it_printed_is_refused(
+        self, tmp_path: Path, mode: str
+    ) -> None:
+        (found,) = installed_wheel.served(self.gui_printing(tmp_path, mode), tmp_path, INDEX)
+        assert found.startswith("ddd gui does not answer at the address it printed: "), found
+
+    def test_a_gui_that_does_not_stop_when_asked_is_killed_once_the_limit_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One that ignores the request to stop serves the page all the same, and is not left
+        running behind the step."""
+        monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+        found = installed_wheel.served(self.gui_printing(tmp_path, "stubborn"), tmp_path, INDEX)
+        assert found == []
+        address = (tmp_path / "address").read_text(encoding="utf-8")
+        with pytest.raises(OSError):
+            installed_wheel.fetched(address)
+
+    @pytest.mark.parametrize(
+        ("script", "arguments", "said"),
+        [
+            ("installed_wheel.py", [], "usage: installed_wheel.py <wheel>"),
+            ("dev_version.py", ["x"], "usage: dev_version.py stamp"),
+        ],
+    )
+    def test_a_release_tool_run_as_a_script_answers_a_wrong_call_with_its_usage(
+        self, script: str, arguments: list[str], said: str
+    ) -> None:
+        """As the workflows run them, by path and apart from every module around them."""
+        ran = subprocess.run(
+            [sys.executable, "-I", str(ROOT / "tools" / script), *arguments],
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert (ran.returncode, ran.stdout) == (2, "")
+        assert ran.stderr.startswith(said), ran.stderr
 
     def test_each_problem_is_an_error_of_the_step_on_a_line_of_its_own(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

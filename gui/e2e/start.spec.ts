@@ -76,7 +76,10 @@ async function answeredOnce(
  * (`routesLeftOut`): `undrawnSentence`'s line (lib/undrawn.ts), the page's own words and then the
  * message of what was thrown, a property `kind` read of `undefined`. The browser's words for that
  * differ from one browser to the next, so they are not written here: the same read is made in the
- * page, and the line is compared with the message the browser gives for it, whole. */
+ * page, and the line is compared with the message the browser gives for it, whole. That the two
+ * reads give the same words holds of V8, which Chromium and Edge run: it names only the property
+ * read, where an engine naming the expression read would give other words for the bundle's read
+ * than for this one. */
 async function undrawnLine(page: Page): Promise<string> {
   const message = await page.evaluate(() => {
     try {

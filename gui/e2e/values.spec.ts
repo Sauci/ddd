@@ -2334,7 +2334,7 @@ test("a block of values pasted that the server fails on says so in its words, ke
   ).toBeVisible();
   const apply = replacing.getByRole("button", { name: "Apply to 1 file" });
   await expect(apply).toBeEnabled();
-  // Registered once the plan is drawn: `/api/value-plan`, which draws it, goes through either way.
+  // Registered once the plan is drawn: `GET /api/values-plan`, which draws it, goes through either way.
   const failed = await failing(page, "/api/edit", "http");
   await apply.click();
 

@@ -30285,25 +30285,29 @@ class TestTheJourneysAreRunAsThePageSays:
         """The calls of ``fill``, of ``clear`` - which is ``fill("")`` - and of a select-all
         pressed by hand (``Control+a``, ``Meta+a``, ``ControlOrMeta+a``), which is how a text is
         replaced without the helper, that a journey of ``text`` makes on a chooser, one entry for
-        each: a locator made by ``getByRole("combobox", ...)`` and held under a name, with a type
-        or none, the name then called directly or through a chain, broken over lines or not
-        (``kind.first().fill(``, ``kind.nth(1).clear(``), or the chain of the role itself. A name
-        stands for a locator within the journey that makes it, so ``text`` is cut at each
-        ``test(``, and at each function a file declares at its left edge, and a name is looked
-        for in the piece that holds it.
+        each: a locator made by ``getByRole("combobox", ...)`` and held under a name, with no type
+        or one of a single word (``kind: Locator``), the name then called directly or through a
+        chain, broken over lines or not (``kind.first().fill(``, ``kind.nth(1).clear(``), or the
+        chain of the role itself. A name stands for a locator within the journey that makes it, so
+        ``text`` is cut at each ``test(``, and at each function a file declares at its left edge,
+        and a name is looked for in the piece that holds it.
 
         What it cannot see: a chooser handed to a function, one found by its label, a second name
-        for the same locator, a locator that a helper builds and returns, a step of a chain whose
-        argument holds parentheses of its own, and a name given its value anywhere apart from
-        where it is declared, in a hook or on a later line. A plain input whose name a chooser
-        also uses within one journey is read as a chooser: it fails closed."""
+        for the same locator, a locator that a helper builds and returns, a name's type of more
+        than one word (``Locator | undefined``), a step of a name's chain whose argument holds
+        parentheses of its own, a name given its value anywhere apart from where it is declared,
+        in a hook or on a later line, and what the page's own keyboard (``page.keyboard``) sends
+        to the chooser that has the focus: a select-all, or ``insertText``, which gives the field a
+        whole text at once, as ``fill`` does. A plain input whose name a chooser also uses within
+        one journey is read as a chooser: it fails closed."""
         pieces = re.split(r"(?m)^(?=\s*test(?:\.\w+)?\(|(?:export )?(?:async )?function )", text)
         acts = r"(?:fill\(|clear\(|press\(\s*[\"'](?:Control|Meta|ControlOrMeta)\+[aA][\"'])"
         call = r"(?:\s*\.\w+\([^()]*\))*\s*\." + acts
         found: list[str] = []
         for piece in pieces:
             for name in re.findall(
-                r"\b(?:const|let)\s+(\w+)(?:\s*:\s*\w+)?\s*=\s*[^;]*getByRole\(\s*\"combobox\"[^;]*;",
+                r"\b(?:const|let)\s+(\w+)(?:\s*:\s*\w+)?\s*=\s*"
+                r"[^;]*getByRole\(\s*\"combobox\"[^;]*;",
                 piece,
             ):
                 found.extend(m.group(0) for m in re.finditer(rf"\b{name}{call}", piece))
@@ -30316,14 +30320,15 @@ class TestTheJourneysAreRunAsThePageSays:
     def test_a_chooser_is_typed_into_by_keys_alone(self) -> None:
         # A chooser is a ComboBox, whose field has the role combobox; a plain input has the role
         # textbox and keeps ``fill`` and ``clear``. A locator made by the first role and then
-        # filled, cleared or emptied by a select-all of the journey's own is a chooser filled.
+        # filled or cleared, or whose text a select-all of the journey's own marks for the next
+        # key to replace, is a chooser filled.
         filled = {
             path.name: self.choosers_filled(path.read_text(encoding="utf-8"))
             for path in sorted((self.GUI / "e2e").glob("*.ts"))
         }
         assert {name: found for name, found in filled.items() if found} == {}
-        # The reading itself: a chooser filled, cleared or select-all'd is found, directly, through
-        # a chain and through one broken over lines, with its name typed or not, within the
+        # The reading itself: a chooser filled, cleared or given a select-all is found, directly,
+        # through a chain and through one broken over lines, with its name typed or not, within the
         # journey that makes its locator and nowhere else, and a plain input, or a chooser typed
         # into, is not.
         journeys = (

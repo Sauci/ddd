@@ -205,7 +205,7 @@ export function renameValueA(directory: string, name: string): void {
 /** `text` typed into a chooser (a ComboBox: a unit, a kind, a datatype, an axis, "Go to a
  * variable") key by key, as a reader types it: a click into the field, the field emptied by keys
  * if it holds something - select all, then Backspace - and each key of `text` pressed in turn. The
- *  * list is left open, as the keys leave it. `.fill()` hands the field its whole text in one input
+ * list is left open, as the keys leave it. `.fill()` hands the field its whole text in one input
  * event, and the list answers that event alone; `.clear()` is `.fill("")`, which presses one key,
  * Delete, once a script has marked the text, and never the select-all or the Backspace a reader
  * uses. Keys bring what they do not: whatever the field does with each key as it goes down, and

@@ -836,7 +836,7 @@ class TestOpening:
             "from ddd.diagnostics import Severity\n"
             "from ddd.plugins import CheckContext, Plugin\n\n\n"
             "def check(context: CheckContext) -> None:\n"
-            '    context.bag.add("schema", "refused", severity=Severity.WARNING)\n\n\n'
+            '    context.bag.add("schema", "not accepted", severity=Severity.WARNING)\n\n\n'
             'PLUGIN = Plugin(name="plug", checks=(), check=check)\n'
         )
         write_tree(tmp_path, {"p.ddd.json": project("P", plugins=["plug.py"]), "plug.py": plugin})

@@ -3716,6 +3716,9 @@ from ddd.gui import server
 
 print(ddd.__file__, flush=True)
 server.static_directory = lambda: Path(sys.argv[1])
+# Python leaves SIGINT ignored where the parent ignored it, as a job a shell starts without job
+# control does; the handler a terminal's Ctrl+C reaches is its own.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 def interrupt() -> None:
@@ -3728,8 +3731,9 @@ sys.exit(main(["gui", sys.argv[2], "--no-browser"]))
 """
 """``ddd gui`` on the main thread of a process of its own, over the project ``sys.argv[2]``
 with no browser, and over the pages ``sys.argv[1]`` in place of the compiled ones, which the
-suite runs without. It prints the file of the ``ddd`` it imported, and once its standard input
-ends, another of its threads raises ``SIGINT`` in it."""
+suite runs without. It prints the file of the ``ddd`` it imported, takes Python's own handler of
+``SIGINT`` whatever its parent ignores, and once its standard input ends, another of its threads
+raises ``SIGINT`` in it."""
 
 
 class TestRunning:

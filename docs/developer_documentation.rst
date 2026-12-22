@@ -1471,12 +1471,15 @@ Every journey that sets a cell of a grid types into it key by key, as a reader t
 ``pressSequentially`` (``typed``, in ``gui/e2e/values.spec.ts``): a cell handles keys itself, and
 ``fill`` puts the whole text in at once, past whatever the field does with a key. A chooser, a
 ComboBox, such as a unit, a variable's kind, its datatype or "Go to a variable", handles keys too:
-it opens its list on one and narrows it, and answers each key as it goes down. A journey types into
-one by keys alone: with ``typedIntoChooser`` (``gui/e2e/demo.ts``) where the text replaces the
-field's, which clicks into the field, empties it by keys if it holds something, presses each key
-of the text in turn and leaves the list open, and with ``pressSequentially`` alone where the keys
-add to what the field holds, an empty field included. It never uses ``fill`` or ``clear`` on a
-chooser, which a plain input keeps.
+it answers each key as the key goes down. Given a whole text in one input event, as ``fill`` gives
+it, it opens and narrows its list once, on that text alone; keys make it answer each shorter text
+first. A journey types into one by keys alone: with ``typedIntoChooser`` (``gui/e2e/demo.ts``) where
+the text replaces the field's, which clicks into the field, empties it by keys if it holds
+something, presses each key of the text in turn and leaves the list open; with ``pressSequentially``
+alone where the keys add to what the field holds, an empty field included; or with the page's own
+keyboard (``page.keyboard``) into the chooser that has the focus. It never uses ``fill`` or
+``clear`` on a chooser, nor a select-all pressed by hand: a plain input keeps ``fill`` and
+``clear``.
 
 Building the pages
 ~~~~~~~~~~~~~~~~~~

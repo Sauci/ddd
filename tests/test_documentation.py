@@ -24529,13 +24529,16 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
                 "editing",
                 "TestWritingFiles",
                 "test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages",
-                "(path.parent / (path.name + STAGING_SUFFIX)).write_bytes(",
+                (
+                    "(path.parent / (path.name + STAGING_SUFFIX)).write_bytes(",
+                    'monkeypatch.setattr(editing, "_keep_access", another_writer_stages)',
+                ),
             ),
             (
                 "lsp",
                 "TestServer",
                 "test_a_rename_from_a_reader_reaches_the_other_images_reader",
-                '"reader_two.ddd.json"',
+                ('"reader_two.ddd.json"',),
             ),
         ):
             assert f"``{cls}::{test}`` of ``tests/test_{suite}.py``" in touches
@@ -24544,7 +24547,8 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             assert held is not None, f"tests/test_{suite}.py has no class {cls}"
             body = re.search(rf"(?ms)^    def {test}\(.*?(?=^    def |\Z)", held.group(0))
             assert body is not None, f"{cls} defines no {test}"
-            assert brings in body.group(0), f"{test} no longer brings its second actor"
+            for token in brings:
+                assert token in body.group(0), f"{test} no longer brings its second actor"
         title = (
             "a declaration made from a file that changed on disk is refused, and made from the "
             "plan offered under the sentence once the page has caught up"
@@ -30278,25 +30282,29 @@ class TestTheJourneysAreRunAsThePageSays:
 
     @staticmethod
     def choosers_filled(text: str) -> list[str]:
-        """The calls of ``fill`` and of ``clear`` - which is ``fill("")`` - that a journey of
-        ``text`` makes on a chooser, one entry for each: a locator made by
-        ``getByRole("combobox", ...)`` and held under a name, the name then called with ``fill``
-        or ``clear`` directly or through a chain (``kind.first().fill(``,
-        ``kind.nth(1).clear(``), or the chain of the role itself. A name stands for a locator
-        within the journey that makes it, so ``text`` is cut at each ``test(``, and at each
-        function a file declares at its left edge, and a name is looked for in the piece that
-        holds it.
+        """The calls of ``fill``, of ``clear`` - which is ``fill("")`` - and of a select-all
+        pressed by hand (``Control+a``, ``Meta+a``, ``ControlOrMeta+a``), which is how a text is
+        replaced without the helper, that a journey of ``text`` makes on a chooser, one entry for
+        each: a locator made by ``getByRole("combobox", ...)`` and held under a name, with a type
+        or none, the name then called directly or through a chain, broken over lines or not
+        (``kind.first().fill(``, ``kind.nth(1).clear(``), or the chain of the role itself. A name
+        stands for a locator within the journey that makes it, so ``text`` is cut at each
+        ``test(``, and at each function a file declares at its left edge, and a name is looked
+        for in the piece that holds it.
 
-        What it cannot see: a chooser handed to a function, one found by its label, a name set
-        in a hook rather than where it is declared, a second name for the same locator, and a
-        locator that a helper builds and returns. A plain input whose name a chooser also uses
-        within one journey is read as a chooser: it fails closed."""
+        What it cannot see: a chooser handed to a function, one found by its label, a second name
+        for the same locator, a locator that a helper builds and returns, a step of a chain whose
+        argument holds parentheses of its own, and a name given its value anywhere apart from
+        where it is declared, in a hook or on a later line. A plain input whose name a chooser
+        also uses within one journey is read as a chooser: it fails closed."""
         pieces = re.split(r"(?m)^(?=\s*test(?:\.\w+)?\(|(?:export )?(?:async )?function )", text)
-        call = r"(?:\.\w+\([^()]*\))*\.(?:fill|clear)\("
+        acts = r"(?:fill\(|clear\(|press\(\s*[\"'](?:Control|Meta|ControlOrMeta)\+[aA][\"'])"
+        call = r"(?:\s*\.\w+\([^()]*\))*\s*\." + acts
         found: list[str] = []
         for piece in pieces:
             for name in re.findall(
-                r"\b(?:const|let)\s+(\w+)\s*=\s*[^;]*getByRole\(\s*\"combobox\"[^;]*;", piece
+                r"\b(?:const|let)\s+(\w+)(?:\s*:\s*\w+)?\s*=\s*[^;]*getByRole\(\s*\"combobox\"[^;]*;",
+                piece,
             ):
                 found.extend(m.group(0) for m in re.finditer(rf"\b{name}{call}", piece))
             found.extend(
@@ -30308,26 +30316,32 @@ class TestTheJourneysAreRunAsThePageSays:
     def test_a_chooser_is_typed_into_by_keys_alone(self) -> None:
         # A chooser is a ComboBox, whose field has the role combobox; a plain input has the role
         # textbox and keeps ``fill`` and ``clear``. A locator made by the first role and then
-        # filled or cleared is a chooser filled.
+        # filled, cleared or emptied by a select-all of the journey's own is a chooser filled.
         filled = {
             path.name: self.choosers_filled(path.read_text(encoding="utf-8"))
             for path in sorted((self.GUI / "e2e").glob("*.ts"))
         }
         assert {name: found for name, found in filled.items() if found} == {}
-        # The reading itself: a chooser filled or cleared is found, directly and through a chain,
-        # within the journey that makes its locator and nowhere else, and a plain input, or a
-        # chooser typed into, is not.
+        # The reading itself: a chooser filled, cleared or select-all'd is found, directly, through
+        # a chain and through one broken over lines, with its name typed or not, within the
+        # journey that makes its locator and nowhere else, and a plain input, or a chooser typed
+        # into, is not.
         journeys = (
             'test("one", async ({ page }) => {\n'
             '  const kind = page.getByRole("combobox", { name: "Kind" });\n'
             '  await kind.fill("component");\n'
             '  await kind.first().fill("component");\n'
             "  await kind.nth(1).clear();\n"
+            "  await kind\n"
+            "    .first()\n"
+            "    .clear();\n"
+            '  await kind.press("Control+a");\n'
             "});\n"
             'test("two", async ({ page }) => {\n'
             '  const kind = page.getByRole("textbox", { name: "Kind" });\n'
             '  await kind.fill("component");\n'
             "  await kind.clear();\n"
+            '  await kind.press("Control+a");\n'
             "});\n"
             'test("three", async ({ page }) => {\n'
             '  await page.getByRole("combobox", { name: "Unit" })\n'
@@ -30335,12 +30349,18 @@ class TestTheJourneysAreRunAsThePageSays:
             '  const picker = page.getByRole("combobox", { name: "Unit" });\n'
             '  await typedIntoChooser(picker, "rpm");\n'
             '  await picker.pressSequentially("rpm");\n'
+            '  let rename: Locator = unit.getByRole("combobox", { name: "Rename ms to" });\n'
+            '  await rename.press("ControlOrMeta+a");\n'
+            '  await rename.press("Backspace");\n'
             "});\n"
         )
         assert self.choosers_filled(journeys) == [
             "kind.fill(",
             "kind.first().fill(",
             "kind.nth(1).clear(",
+            "kind\n    .first()\n    .clear(",
+            'kind.press("Control+a"',
+            'rename.press("ControlOrMeta+a"',
             'getByRole("combobox", { name: "Unit" })\n    .fill(',
         ]
         # The helper the page names types key by key, after emptying the field by keys, and
@@ -30353,14 +30373,18 @@ class TestTheJourneysAreRunAsThePageSays:
         assert ".fill(" not in helper.group(0)
         assert ".clear(" not in helper.group(0)
         assert (
-            "A chooser, a ComboBox, such as a unit, a variable's kind, its datatype or \"Go to a "
-            'variable", handles keys too: it opens its list on one and narrows it, and answers '
-            "each key as it goes down. A journey types into one by keys alone: with "
-            "``typedIntoChooser`` (``gui/e2e/demo.ts``) where the text replaces the field's, "
-            "which clicks into the field, empties it by keys if it holds something, presses each "
-            "key of the text in turn and leaves the list open, and with ``pressSequentially`` "
-            "alone where the keys add to what the field holds, an empty field included. It never "
-            "uses ``fill`` or ``clear`` on a chooser, which a plain input keeps."
+            "A chooser, a ComboBox, such as a unit, a variable's kind, its datatype or \"Go "
+            'to a variable", handles keys too: it answers each key as the key goes down. '
+            "Given a whole text in one input event, as ``fill`` gives it, it opens and "
+            "narrows its list once, on that text alone; keys make it answer each shorter "
+            "text first. A journey types into one by keys alone: with ``typedIntoChooser`` "
+            "(``gui/e2e/demo.ts``) where the text replaces the field's, which clicks into "
+            "the field, empties it by keys if it holds something, presses each key of the "
+            "text in turn and leaves the list open; with ``pressSequentially`` alone where "
+            "the keys add to what the field holds, an empty field included; or with the "
+            "page's own keyboard (``page.keyboard``) into the chooser that has the focus. "
+            "It never uses ``fill`` or ``clear`` on a chooser, nor a select-all pressed by "
+            "hand: a plain input keeps ``fill`` and ``clear``."
         ) in flattened(PAGES[DEVELOPER])
 
 

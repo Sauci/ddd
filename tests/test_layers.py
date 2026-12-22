@@ -6,9 +6,9 @@ says which layers it may import, and the walk below reads every import of every 
 top of the file or deferred into a function, spelled absolute or relative, ``from ddd import x``
 where ``x`` is a module - and fails on one the table does not allow, leaving out only what sits
 under ``if TYPE_CHECKING:``, which nothing runs. Those it keeps in a list of their own, and a test
-holds the ones of the modules the layering was first guarded in - ``loading``, ``analysis``,
-``ir``, ``diagnostics``, ``elf``, ``addresses``, everything under ``backends/`` and under
-``toolbox/`` - to the same table as what runs; whether the whole table should read them is open.
+holds the ones of ``loading``, ``analysis``, ``ir``, ``diagnostics``, ``elf``, ``addresses``,
+everything under ``backends/`` and everything under ``toolbox/`` to the same table as what runs;
+in the other modules what sits under ``if TYPE_CHECKING:`` is not read.
 
 Two lists record what is wrong today and only ever shrink. :data:`RATCHET` holds the pairs of
 modules that import against the table, and :data:`CYCLES` the groups of modules that import one
@@ -395,9 +395,8 @@ HELD_FOR_THE_CHECKER: Final = frozenset(
     {"ddd.loading", "ddd.analysis", "ddd.ir", "ddd.diagnostics", "ddd.elf", "ddd.addresses"}
 )
 """The modules whose imports under ``if TYPE_CHECKING:`` keep to the table as well, beside the
-ones named by :func:`held_for_the_checker`: what the type checker reads of them is as much their
-layering as what runs. ``ddd.plugins`` is not among them: its rule is about what runs, and it
-names the ``Backend`` it needs for annotations."""
+ones :func:`held_for_the_checker` names. ``ddd.plugins`` is not among them: its rule is about
+what runs, and it names the ``Backend`` it needs for annotations."""
 
 
 def held_for_the_checker(module: str) -> bool:
@@ -407,7 +406,8 @@ def held_for_the_checker(module: str) -> bool:
     return (
         module in HELD_FOR_THE_CHECKER
         or module == "ddd.backends"
-        or module.startswith(("ddd.backends.", "ddd.toolbox"))
+        or module == "ddd.toolbox"
+        or module.startswith(("ddd.backends.", "ddd.toolbox."))
     )
 
 
@@ -786,7 +786,9 @@ class TestTheTreeKeepsToTheTable:
         assert sorted(sorted(group) for group in found - CYCLES) == [], "a new cycle"
         assert sorted(sorted(group) for group in CYCLES - found) == [], "a cycle that is gone"
 
-    def test_what_the_type_checker_reads_keeps_to_the_table_where_it_was_held_to_it(self) -> None:
+    def test_what_the_type_checker_reads_keeps_to_the_table_in_the_modules_that_name_it(
+        self,
+    ) -> None:
         against = sorted(pairs_for_the_checker_against_the_table(walked_tree()))
         assert not against, (
             f"these modules import for the type checker against the table of layers in "
@@ -800,6 +802,8 @@ class TestTheTreeKeepsToTheTable:
         assert {"ddd.backends", "ddd.backends.base", "ddd.backends.c.model"} <= set(held)
         assert {"ddd.toolbox", "ddd.toolbox.mapping"} <= set(held)
         assert PLUGINS not in held
+        assert not held_for_the_checker("ddd.toolboxes")
+        assert not held_for_the_checker("ddd.backendsx")
 
     @pytest.mark.parametrize(
         ("module", "imported", "found"),

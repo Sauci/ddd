@@ -414,8 +414,8 @@ deferred into a function, written absolute or relative, ``from ddd import backen
 ``backends`` is a module - and fails on one the table does not allow. What sits under
 ``if TYPE_CHECKING:`` is passed over, because nothing runs it; the walk keeps those imports in
 a list of their own, and a test of its own holds them to the same table in the modules that
-the rules below name, ``plugins.py`` aside. Whether the whole table should read them is left
-open. A module that has no row fails the
+the rules below name, ``plugins.py`` aside; in the other modules, what sits under
+``if TYPE_CHECKING:`` is not read. A module that has no row fails the
 test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
 time (``importlib.import_module``, ``__import__``) fails that walk as well, outside
 ``plugins.py``. Another test reads the table on this page and fails if a layer is missing,

@@ -316,9 +316,10 @@ class TestRanges:
     ) -> None:
         """VS Code sends ``file:///c%3A/...``: a lower-case drive with the colon escaped.
 
-        ``url2pathname`` looks for a literal colon before it unquotes, so the escaped one was
-        read as no drive at all, and the path came back relative - ``/c:/git/x`` - which names
-        no file and cannot be turned back into a uri. The server died on the first didOpen.
+        ``url2pathname`` looks for a literal colon before it unquotes, so that colon is restored
+        first: read escaped, it would be no drive at all, and the path would come back relative -
+        ``/c:/git/x`` - naming no file and not to be turned back into a uri, and the server would
+        die on the first didOpen.
         """
         literal = escaped.replace("%3A", ":")
         decoded = uri_to_path(f"file:///{escaped}/git/x/a.ddd.json")
@@ -1297,9 +1298,9 @@ class TestTheProjectIsReadOnce:
         assert seen.count(tmp_path / "project.ddd.json") == 1, seen
 
     def test_a_project_whose_read_reported_an_error_is_not_analysed(self, tmp_path: Path) -> None:
-        """The guard the second phase has always had, now that the read it guards is the one
-        the search did: there is no point resolving references between files that could not
-        all be read, and the reader's own finding is what says so."""
+        """The guard of the second phase, over the read the search did: there is no point resolving
+        references between files that could not all be read, and the reader's own finding is what
+        says so."""
         write_tree(
             tmp_path,
             {
@@ -3143,9 +3144,9 @@ CALIB_TWICE = {
 
 
 class TestSectionsAndRasters:
-    """The index learns the two vocabularies the loader always collected: a definition placing
-    data in a section, or updated on a raster, now leads somewhere - and both are renameable
-    like the four kinds the index already knew."""
+    """The index records the two vocabularies the loader collects: a definition placing data in a
+    section, or updated on a raster, leads somewhere, and both are renameable like the four other
+    kinds the index records."""
 
     def test_a_section_is_indexed_with_every_definition_placing_data_in_it(
         self, tmp_path: Path
@@ -4985,11 +4986,11 @@ class TestPropagating:
         )
 
     def test_assigning_the_value_already_stated_changes_nothing(self) -> None:
-        """`_assign`'s own guarantee, kept for its own sake now that every caller happens to
-        check it first: `_adopt` only calls where the target states nothing, `_from_producer`
-        only where the two values differ, and `_propagate` only for a site `settle` already
-        found to disagree. Asked to write what a declaration already states, there is still
-        nothing for `_assign` itself to do."""
+        """`_assign`'s own guarantee, kept for its own sake though every caller checks it first:
+        `_adopt` only calls where the target states nothing, `_from_producer` only where the two
+        values differ, and `_propagate` only for a site `settle` already found to disagree. Asked to
+        write what a declaration already states, there is still nothing for `_assign` itself to
+        do."""
         from ddd.lsp.edits import _assign
 
         document = Document(
@@ -6267,9 +6268,9 @@ class TestServer:
     def test_a_rename_is_refused_while_a_file_of_the_project_did_not_load(
         self, tmp_path: Path
     ) -> None:
-        """Indexed as if the dropped file had never declared anything, the rename rewrote the
-        rest of the project around it and left the producer holding the old name - the
-        half-renamed project the drift refusal already exists to prevent."""
+        """Indexed as if the dropped file had never declared anything, the rename would rewrite the
+        rest of the project around it and leave the producer holding the old name - the half-renamed
+        project the drift refusal exists to prevent."""
         consumer = self.half_read_workspace(tmp_path)
         writer = io.BytesIO()
         Server(
@@ -7584,7 +7585,8 @@ class TestServer:
         assert answer["error"]["code"] == METHOD_NOT_FOUND
 
     def test_a_notification_it_does_not_know_is_simply_ignored(self, tmp_path: Path) -> None:
-        """``didClose`` is now one the server knows; ``willSave`` still is not."""
+        """``textDocument/willSave`` is a notification the server does not know, unlike
+        ``didClose``: it is answered with nothing."""
         writer = io.BytesIO()
         Server(
             session({"jsonrpc": "2.0", "method": "textDocument/willSave", "params": {}}),
@@ -8679,9 +8681,10 @@ class TestServer:
     def test_with_no_project_known_every_rename_but_a_locals_is_refused(
         self, tmp_path: Path, pointer: str, name: str
     ) -> None:
-        """F2 on an input, a type, a constant, a section, a raster or a unit of a component read
-        on its own rewrote that one file and said nothing, while its writer, a file away, kept the
-        old name. A unit is planned elsewhere (``_rename_unit``) and is refused the same."""
+        """F2 on an input, a type, a constant, a section, a raster or a unit of a component read on
+        its own is refused: answered, it would rewrite that one file and say nothing, while its
+        writer, a file away, keeps the old name. A unit is planned elsewhere (``_rename_unit``) and
+        is refused the same."""
         reader = self.alone(tmp_path)
         answer = self.answer_to(tmp_path, self.rename_request(reader, pointer, name))
         assert answer["error"] == {"code": REQUEST_FAILED, "message": self.NO_PROJECT}
@@ -11351,8 +11354,9 @@ class TestAnExternalTypeIsNotRenamed:
     def test_an_external_type_is_refused_whatever_it_would_be_renamed_onto(
         self, tmp_path: Path, name: str
     ) -> None:
-        """Asked before the new name is judged, since no new name would do: refused for the name
-        it would take, the rename sent the reader to try another, which the type then refused."""
+        """Asked before the new name is judged, since no new name would do: refused for the name it
+        would take, the rename would send the reader to try another, which the type would then
+        refuse."""
         root = self.structures(tmp_path)
         types_file = root / "types.ddd.json"
         answer = renamed_at(root, types_file, "types[1].name", name)
@@ -11423,12 +11427,12 @@ class TestAUnitPlanTheEngineCannotMakeInAText:
     """Renaming ``rpm`` onto ``RPM`` where a units file lists both is a merge, which takes the
     entries of ``rpm`` out one after the other, each at the pointer the index found. In a text
     spelling one of those pointers as a key, the unit is still there as the parse reads it, so the
-    rename was planned; the engine took the member out with the entry, across the list's end, and
-    then found nothing at the next one. Its refusal ended Rename Symbol in an error answer, and the
-    whole lightbulb with it, since a quick fix renaming a unit is planned as Rename Symbol plans
-    it. The rename is refused instead, and its fix not offered, as for any text the index no
-    longer describes: an open document that differs from its file, or a file changed on disk since
-    it was read."""
+    rename can be planned: the engine would take the member out with the entry, across the list's
+    end, and then find nothing at the next one, and its refusal would end Rename Symbol in an error
+    answer, and the whole lightbulb with it, since a quick fix renaming a unit is planned as Rename
+    Symbol plans it. The rename is refused instead, and its fix not offered, as for any text the
+    index no longer describes: an open document that differs from its file, or a file changed on
+    disk since it was read."""
 
     def single(self, tmp_path: Path) -> Path:
         """One project stating ``rpm`` in ``a.ddd.json`` and listing it twice, beside ``RPM``, in
@@ -11490,8 +11494,8 @@ class TestAUnitPlanTheEngineCannotMakeInAText:
     ) -> None:
         """The same text, and a rename onto a spelling no entry lists: a plan of sets at the
         entries, which the engine makes at once and reads back, and so refuses. Sent as the edits
-        were made, the new name was written over the value of the key that spells the pointer of
-        the third entry, and the list was left as it was."""
+        are made, the new name would be written over the value of the key that spells the pointer of
+        the third entry, and the list left as it was."""
         a = self.single(tmp_path)
         server = Server(io.BytesIO(), io.BytesIO(), root=tmp_path)
         assert server._handle({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}})
@@ -11805,8 +11809,8 @@ class TestAMalformedFieldIsRefused:
         start: dict[str, Any],
         message: str,
     ) -> None:
-        """A range's start is named as the start it is, where a refusal named it
-        ``params.range.line``, which no client sends."""
+        """A range's start is named as the start it is, ``params.range.start``: a refusal naming
+        ``params.range.line`` would name a field no client sends."""
         request = self.code_action(tmp_path / "a.ddd.json", range={"start": start, "end": self.AT})
         assert self.refused(tmp_path, capsys, request) == error(7, INVALID_PARAMS, message)
 
@@ -12415,8 +12419,8 @@ class TestHoversThatEndedTheSession:
 
     def test_an_init_that_states_no_value_draws_nothing(self, tmp_path: Path) -> None:
         """A parameter whose ``init`` is ``[]``, which the checks report as ``init-invalid``: a
-        scalar has no dimension to take the width of a row from, so the rows were cut at a width
-        of nothing. There is nothing to draw, and nothing is drawn."""
+        scalar has no dimension to take the width of a row from, and rows cut at a width of nothing
+        would raise. There is nothing to draw, and nothing is drawn."""
         described = self.hovered(
             tmp_path, declare("output", "K", "uint8", kind="parameter", init=[])
         )
@@ -12424,8 +12428,8 @@ class TestHoversThatEndedTheSession:
         assert described.endswith("| volatile | no |")
 
     def test_an_axis_whose_init_states_no_point_has_no_span(self, tmp_path: Path) -> None:
-        """The same init on an axis, met from the curve it gives a shape: the span of its points
-        was asked of no points."""
+        """The same init on an axis, met from the curve it gives a shape: asked of no points, the
+        span of its points would raise. The axis is named, with no span."""
         described = self.hovered(
             tmp_path,
             declare("output", "X", "uint8", kind="axis", size=2, init=[]),
@@ -12437,8 +12441,8 @@ class TestHoversThatEndedTheSession:
         self, tmp_path: Path
     ) -> None:
         """A valid project whose init runs from ``-1.7e308`` to ``1.7e308``: both are doubles and
-        the distance between them is not, so the span was infinite and the highest value's
-        position was NaN. Each bar is drawn where it falls."""
+        the distance between them is not, so taken whole, the span would be infinite and the highest
+        value's position NaN. Each bar is drawn where it falls."""
         described = self.hovered(
             tmp_path,
             declare(
@@ -12501,7 +12505,7 @@ class TestWhatTheServerSaysAboutARecord:
         ]
         assert "no ddd-build.json found" in said
         assert "a project" in said
-        # The very finding the old wording said would not be reported.
+        # The very finding a line saying every file is checked on its own would deny.
         assert [
             entry["code"] for entry in published(writer)[(tmp_path / "a.ddd.json").as_uri()]
         ] == ["missing-producer"]
@@ -12547,11 +12551,12 @@ class TestWhatTheServerSaysAboutARecord:
 
 
 class TestHoveringOnADeclaredType:
-    """The type's own entry, which until now answered only for an external type.
+    """The type's own entry describes it, a declared type's as an external type's.
 
-    A reader in a types file gets the same nothing for every name they point at, while the
-    identical name pointed at from a component describes the variable that names it. Both
-    positions are about the type; one of them has no variable to describe instead.
+    The identical name pointed at from a component describes the variable that names it; both
+    positions are about the type, and one of them has no variable to describe instead. Answered only
+    for an external type, a reader in a types file would get the same nothing for every name they
+    point at.
     """
 
     def workspace(self, tmp_path: Path) -> list[Any]:
@@ -12661,8 +12666,8 @@ class TestHoveringOnADeclaredType:
     def test_a_typename_inside_a_types_file_describes_the_type_it_names(
         self, tmp_path: Path
     ) -> None:
-        """The member says ``"typename": "Temperature_t"`` and the type is declared six lines
-        above it; there is no variable here for the old answer to describe instead."""
+        """The member says ``"typename": "Temperature_t"`` and the type is declared six lines above
+        it; there is no variable here to describe instead."""
         rendered = self.hovered(tmp_path, "t.ddd.json", "types[1].members[0].typename")["contents"][
             "value"
         ]
@@ -14796,9 +14801,9 @@ class TestABuildRecordChangingOnDisk:
         }
 
     def test_with_nothing_open_what_is_on_screen_is_checked_again(self, tmp_path: Path) -> None:
-        """The record deleted, with ``r`` closed and its findings on screen: they are the build's
-        no longer, and ``r`` is checked through the project above it, under the default severities.
-        Checked from the record's path, nothing was: the path is gone."""
+        """The record deleted, with ``r`` closed and its findings on screen: they are the build's no
+        longer, and ``r`` is checked through the project above it, under the default severities.
+        Checked from the record's path, nothing would be: the path is gone."""
         r, record = self.workspace(tmp_path, "definition-mismatch=warning")
         server, writer = self.started(tmp_path)
         assert server._handle(holding(r, r.read_text(encoding="utf-8")))
@@ -14815,9 +14820,9 @@ class TestABuildRecordChangingOnDisk:
     def test_with_nothing_open_a_description_the_loader_reads_by_a_name_in_capitals_is_checked(
         self, tmp_path: Path
     ) -> None:
-        """The loader takes a file whose name ends ``.ddd.json`` in any case: an event for
-        ``R.DDD.JSON`` with nothing open was dropped, and the findings of the file stayed on
-        screen as the disk no longer held them."""
+        """The loader takes a file whose name ends ``.ddd.json`` in any case, and an event for
+        ``R.DDD.JSON`` with nothing open checks it: dropped, it would leave the file's findings on
+        screen as the disk no longer holds them."""
         write_tree(
             tmp_path,
             {

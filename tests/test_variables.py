@@ -558,10 +558,8 @@ class TestHunks:
     ) -> None:
         """Each line changed is replaced by one the old text holds nowhere, and is itself held
         nowhere in the new text - as renaming a unit everywhere, to a spelling nothing uses,
-        replaces its every statement.
-        Before, difflib took 0.95 of the 0.97 ms ``hunks`` took over one such file - a component
-        of 455 lines of a generated project, one unit renamed in it, the best of nine rounds of
-        two hundred calls each - on the Linux development PC."""
+        replaces its every statement. Handed to difflib, such a change would be nearly all of what
+        ``hunks`` costs over a component of a few hundred lines with one unit renamed in it."""
         reference = _reference_hunks(BASE, after)
 
         def refused(*arguments: object, **keywords: object) -> None:
@@ -777,8 +775,8 @@ class TestAPlansLinesComeFromItsSpans:
 @pytest.fixture
 def compared(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """How many lines each comparison a plan's lines are found by is handed, both texts' lines
-    together: difflib's, the comparison of each line in place, and the comparison of the lines
-    at each end of the lines a span lies on, which is the only one a plan makes now."""
+    together: difflib's, the comparison of each line in place, and the comparison of the lines at
+    each end of the lines a span lies on, which is the only one a plan makes."""
     counted: list[int] = []
     matcher = difflib.SequenceMatcher
     in_place = variables._replaced_in_place

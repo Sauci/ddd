@@ -476,12 +476,12 @@ class TestOneDeclaration:
 
 
 class TestWhatTheSpellingRefuses:
-    """`_assign` and `_erase` kept their own refusals for a kind that does not accept the key,
-    a named type that fixes it, and the one member of an object - the first two now made
-    for the three single-declaration builders by :func:`settled_at` instead, before either
-    is ever called. Tested here directly, the way the suite already tests the third: nothing
-    left in `_on_the_declaration`'s call graph still asks `_assign` a question `settled_at`
-    has not already asked, or asks `_erase` anything but the one question that stayed.
+    """`_assign` has refusals of its own for a kind that does not accept the key and a named type
+    that fixes it, and `_erase` for the one member of an object; for the three single-declaration
+    builders, :func:`settled_at` makes the first two before either is called. Tested here directly,
+    the way the suite tests the third: nothing in `_on_the_declaration`'s call graph asks `_assign`
+    a question `settled_at` has not asked, or asks `_erase` anything but whether the key is the
+    object's one member.
     """
 
     def test_a_kind_that_does_not_accept_the_key_refuses_it(self) -> None:
@@ -541,13 +541,13 @@ class TestTheOtherDeclarations:
 
 
 class TestReconciliations:
-    """`reconciliations` repeats the two guards `_on_the_declaration` already made before ever
-    calling it, so that the function reads the same whichever caller reaches it - the editor,
-    through `_on_the_declaration`, or the page, directly. That duplication means neither guard
-    is reachable through `actions()` any more: `_on_the_declaration` already returned before
-    `reconciliations` is called, for both a pointer outside a definition and one whose
-    declaration states no name. Covered here the way `TestOneDeclaration` covers `settled_at`
-    directly, rather than only through whatever caller happens to reach it today.
+    """`reconciliations` repeats the two guards `_on_the_declaration` makes before calling it, so
+    that the function reads the same whichever caller reaches it - the editor, through
+    `_on_the_declaration`, or the page, directly. Neither guard is reachable through `actions()`,
+    then: `_on_the_declaration` has returned before `reconciliations` is called, for both a pointer
+    outside a definition and one whose declaration states no name. Covered here the way
+    `TestOneDeclaration` covers `settled_at` directly, rather than only through whatever caller
+    happens to reach it today.
     """
 
     def test_outside_a_definition_nothing_is_settled(self, tmp_path: Path) -> None:

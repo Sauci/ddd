@@ -2192,8 +2192,9 @@ class TestThePluginModelBoundary:
     def test_a_validator_that_exits_is_a_usage_error_too(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``sys.exit`` in a validator is worse than a traceback: it ended ``ddd check`` with
-        the plugin's own code, printing nothing at all, so a build read a 9 and had to guess."""
+        """``sys.exit`` in a validator is a usage error that names the plugin and the exit: let
+        through, it would end ``ddd check`` with the plugin's own code, printing nothing at all, and
+        a build would read a 9 and have to guess - worse than a traceback."""
         assert main(["check", self.broken(tree, "sys.exit(9)")]) == EXIT_USAGE
         captured = capsys.readouterr().err
         assert re.search(

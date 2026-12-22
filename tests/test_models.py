@@ -1477,8 +1477,8 @@ class TestObjectIdentity:
     ) -> None:
         """The census is what ownership is decided over, and identity is decided with it.
 
-        Read over the surviving declarations only, a copied declaration whose type nobody
-        declares hid the copied id as well: the reader fixed the type, ran again and met the
+        Read over the surviving declarations only, a copied declaration whose type nobody declares
+        would hide the copied id as well: the reader would fix the type, run again and meet the
         second mistake they had made in the same edit.
         """
         _, bag = run_analysis(
@@ -1906,9 +1906,9 @@ class TestSixtyFourBitBound:
     def test_a_float_init_written_with_an_exponent_is_still_accepted(self, tree: Path) -> None:
         """Not every large ``init`` is a whole number in disguise.
 
-        ``1.8e19`` is a ``float`` from the moment the json parser reads it - it has no
-        integer form to begin with - so the new check, which only ever looks at Python
-        ``int``, has nothing to say about it: it is a ``Real`` on its own terms.
+        ``1.8e19`` is a ``float`` from the moment the json parser reads it - it has no integer form
+        to begin with - so the check, which only ever looks at Python ``int``, has nothing to say
+        about it: it is a ``Real`` on its own terms.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -1921,7 +1921,7 @@ class TestSixtyFourBitBound:
         assert checks(bag) == []
 
     def test_a_bool_init_on_a_boolean_definition_is_still_accepted(self, tree: Path) -> None:
-        """``bool`` is a python subclass of ``int``, so the new check has to exclude it by hand.
+        """``bool`` is a python subclass of ``int``, so the check has to exclude it by hand.
 
         Without that exclusion, ``isinstance(value, int)`` alone would be true for ``True``
         and ``False`` too, and every boolean ``init`` would be refused as out of range.

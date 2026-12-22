@@ -3119,8 +3119,7 @@ class TestOutputDirectory:
         ]
         assert main(arguments) == EXIT_USAGE
         captured = capsys.readouterr().err
-        # The old wording named the output directory generically ("cannot write into"); the
-        # new one names the actual path that failed - here, that is the directory itself.
+        # The refusal names the path that could not be written, quoted: here, the directory itself.
         assert "cannot write '" in captured
         assert (tmp_path / "blocked").as_posix() in captured
 
@@ -4017,12 +4016,13 @@ class TestTheOptionsAreSpelledOut:
 class TestAClosedPipe:
     """``ddd schema component | head -1`` is a reader that stopped reading, not an error.
 
-    The broken pipe arrived as an ``OSError`` and was reported as a usage error: one line of
-    errno text and exit 2, which under ``set -o pipefail`` fails a paging script on the tool's
-    side. A reader gone before the run wrote anything was not answered at all: what stayed in a
-    buffer was flushed as the interpreter ended, past every clause of ``main``, which printed
-    ``Exception ignored`` and exited 120, and Windows reports that reader as ``EINVAL``, read
-    as an invalid argument.
+    The run ends at what its command decided before it printed, and says nothing: reported as a
+    usage error, one line of errno text and exit 2, the broken pipe would fail a paging script on
+    the tool's side under ``set -o pipefail``. A reader gone before the run wrote anything is met as
+    the run ends, and both streams are then pointed at the null device: left to the flush as the
+    interpreter ends, past every clause of ``main``, what stayed in a buffer would print
+    ``Exception ignored`` and exit 120. Windows reports that reader as ``EINVAL``, which a stream's
+    own write or flush reads as the closed pipe it is, not as an invalid argument.
 
     A test that closes one stream hands the other to ``capsys`` or to a stand-in: a closed pipe
     points both at the null device, and pytest's own capture is a descriptor as well.
@@ -4275,9 +4275,11 @@ class TestAClosedPipe:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """``ddd schema component | true`` ended with ``ddd: [Errno 22] Invalid argument`` and
-        exit 2 on Windows. ``schema`` meets it in its own write, ``--version`` in the flush
-        after argparse, which ignores a failing write of its own."""
+        """On Windows, ``ddd schema component | true`` ends at 0 and says nothing: the ``EINVAL`` a
+        reader gone fails the write with is the closed pipe it is there, where read as an invalid
+        argument it would end the run with ``ddd: [Errno 22] Invalid argument`` and exit 2.
+        ``schema`` meets it in its own write, ``--version`` in the flush after argparse, which
+        ignores a failing write of its own."""
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setattr("sys.stdout", self._Invalid())
         assert main(arguments) == EXIT_OK
@@ -4491,9 +4493,10 @@ class TestAClosedPipeInAProcessOfItsOwn:
 class TestATargetWithNoName:
     """``-o .`` names a directory, and the refusal says so in the tool's own words.
 
-    The writer stages beside the target, so a path with no final component raised python's
-    ``WindowsPath('.') has an empty name`` - a message about pathlib, printed as the whole of
-    what the run had to say.
+    The writer stages beside the target, and a path with no final component has nothing to stage
+    beside: handed to the writer, it would end the run with python's
+    ``WindowsPath('.') has an empty name`` - a message about pathlib, printed as the whole of what
+    the run had to say.
     """
 
     FILES: ClassVar[dict[str, Any]] = {
@@ -5132,11 +5135,12 @@ class TestARecordOrASchemaThatIsADescription:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """The writer follows a link at its target, so a record named through a link to the
-        description lands in the description. The target was resolved to be compared and the
-        description was not, and a description spelled through ``..`` - or through a linked
-        directory, a junction or a ``subst`` drive - told the two apart: the record replaced
-        the description, `wrote` and exit 0. Both are resolved now, and the link is refused.
-        Made with ``symlink_to``, as the other file links of this suite are."""
+        description lands in the description. Both the target and the description are resolved to be
+        compared, and the link is refused however the description is spelled - through ``..``, a
+        linked directory, a junction or a ``subst`` drive: were only the target resolved, such a
+        spelling would tell the two apart, and the record would replace the description, saying
+        `wrote` and exiting 0. Made with ``symlink_to``, as the other file links of this suite
+        are."""
         root = self.made(tree)
         (tree / "sub").mkdir()
         link = tree / "record.json"
@@ -5927,9 +5931,9 @@ def test_assigning_ids_keeps_a_file_written_with_bare_carriage_returns(tree):
 def test_assigning_ids_leaves_the_file_alone_when_the_write_fails(tree, monkeypatch, capsys):
     """The new text goes to a sibling temporary and is renamed onto the description.
 
-    Written straight onto the file, a write that died partway through - a full disk, a kill
-    between the truncation and the write - left a hand-authored description truncated or
-    empty, with nothing left to put back.
+    Written straight onto the file, a write that died partway through - a full disk, a kill between
+    the truncation and the write - would leave a hand-authored description truncated or empty, with
+    nothing left to put back.
     """
     path = tree / "a.ddd.json"
     write_tree(tree, {"a.ddd.json": component("A", declare("local", "X"))})
@@ -8572,7 +8576,7 @@ class TestAClausesLineIsOneLine:
 class TestAStderrClosedBeforeTheRun:
     """A descriptor closed before the interpreter started (``ddd check p 2>&-``) leaves
     ``sys.stderr`` at ``None``, and a ``print`` handed ``None`` writes to stdout: the line a clause
-    of ``main`` ends a run with, and a traceback under ``DDD_TRACEBACK``, landed on the stream
+    of ``main`` ends a run with, and a traceback under ``DDD_TRACEBACK``, would land on the stream
     that carries the run's document. They are given up, as to a stderr whose reader is gone."""
 
     @pytest.mark.parametrize("traced", [None, "1"], ids=["unset", "DDD_TRACEBACK"])
@@ -8604,8 +8608,8 @@ class TestAStderrClosedBeforeTheRun:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """``ddd dump p 2>&-``: the findings report followed the dictionary onto stdout, in either
-        format, where the specification promises the dictionary alone."""
+        """``ddd dump p 2>&-``: the findings report does not follow the dictionary onto stdout, in
+        either format: the specification promises the dictionary alone there."""
         target = tmp_path / "d.json"
         assert main(["dump", str(INCONSISTENT), "-o", str(target)]) == EXIT_FINDINGS
         capsys.readouterr()
@@ -8621,8 +8625,8 @@ class TestAStderrClosedBeforeTheRun:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """``ddd dump p -o d.json 2>&-``: the report of the file written, and the findings beside
-        it, went to the stdout the specification promises empty."""
+        """``ddd dump p -o d.json 2>&-``: neither the report of the file written nor the findings
+        beside it reach stdout, which the specification promises empty."""
         monkeypatch.setattr("sys.stderr", None)
         arguments = ["dump", str(INCONSISTENT), "-o", str(tmp_path / "d.json")]
         assert main([*arguments, "--format", output_format]) == EXIT_FINDINGS

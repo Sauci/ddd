@@ -431,11 +431,10 @@ class TestAMismatch:
         assert fixes_for("definition-mismatch", root / "w.ddd.json", unit, {}, built) == ()
 
     def test_a_producer_keeps_a_key_its_reader_s_type_states(self, tmp_path: Path) -> None:
-        # The fixture the test above was built on, until a reader's type counted as stating the
-        # unit: `b` reads `Speed` naming `Speed_t`, which states kPa, so `a` stating none would
-        # not be a silence `b` shares. Taking `a`'s unit out leaves the two disagreeing still, kPa
-        # against none, and it is offered to nobody - not to the editor, asked unowned, any more
-        # than to the page, which owns no taking direction at `a`.
+        # A reader's type counts as stating the unit: `b` reads `Speed` naming `Speed_t`, which
+        # states kPa, so `a` stating none is not a silence `b` shares. Taking `a`'s unit out leaves
+        # the two disagreeing still, kPa against none, and it is offered to nobody - not to the
+        # editor, asked unowned, any more than to the page, which owns no taking direction at `a`.
         built, root = built_of(
             tmp_path,
             **{
@@ -456,8 +455,8 @@ class TestAMismatch:
         # `a` and `b` both produce `Speed` and state different units. Queried at either, `given`
         # succeeds (each can push its own value onto the other) and, with exactly one *other*
         # producer to source from, so does `taken` - unowned, both directions are offered, each
-        # a button that overwrites the other file. `owned=True` now refuses before the per-key
-        # loop even starts, because `built.producers.get("Speed")` has two entries, not one.
+        # a button that overwrites the other file. `owned=True` refuses before the per-key loop even
+        # starts, because `built.producers.get("Speed")` has two entries, not one.
         built, root = built_of(
             tmp_path,
             **{
@@ -581,9 +580,9 @@ class TestAMismatch:
     ) -> None:
         # The page asks the index of the revision it analysed, and reads the files as they stand:
         # the types file now holds another type where the index found `Speed_t`. What `Speed_t`
-        # states is not known there, which is neither rpm nor silence. Read as silence, `b`'s row
-        # was offered to take its unit out "which a does not declare", and `a`'s to take it out of
-        # `b`; either leaves `Speed_t` stating rpm against none.
+        # states is not known there, which is neither rpm nor silence. Were it read as silence,
+        # `b`'s row would be offered to take its unit out "which a does not declare", and `a`'s to
+        # take it out of `b`; either would leave `Speed_t` stating rpm against none.
         built, root = built_of(
             tmp_path,
             **{
@@ -602,11 +601,11 @@ class TestAMismatch:
         self, tmp_path: Path
     ) -> None:
         # The natural way to block a key is a declared type that fixes it - which the test above
-        # now does, since `settled_at` learnt that a type fixes the storage as well as what it
-        # means. What this test isolates instead is the guarantee `_reconciled` itself owns: a
-        # settlement that cannot reach every declaration is dropped rather than offered - shown
-        # here the way a file can genuinely go out of reach, by drifting after the index was
-        # built, the same as a concurrent edit would leave it.
+        # does, `settled_at` reading a type as fixing the storage as well as what it means. What
+        # this test isolates instead is the guarantee `_reconciled` itself owns: a settlement that
+        # cannot reach every declaration is dropped rather than offered - shown here the way a file
+        # can genuinely go out of reach, by drifting after the index was built, the same as a
+        # concurrent edit would leave it.
         built, root = built_of(
             tmp_path,
             **{
@@ -636,12 +635,13 @@ class TestAMismatch:
     def test_a_fix_that_would_change_nothing_at_all_is_not_offered(self, tmp_path: Path) -> None:
         # The window this function reads files for, taken to its end: the index recorded `b` as a
         # declaration of `Speed`, and the file now declares `Other` at that pointer - the variable
-        # `d` produces and `e` reads, both already stating "bar". `_from_producer` reads the file
-        # as it stands, decides `b` should take "bar", and the widening recomputes that over the
+        # `d` produces and `e` reads, both already stating "bar". `_from_producer` reads the file as
+        # it stands, decides `b` should take "bar", and the widening recomputes that over the
         # declarations of `Other` the index knows - `d` and `e`, neither of which changes, and not
         # `b`, which was not one of them when the index was built. The result is a settlement with
-        # nothing in it: `Api._fix` answered 200 with an empty change list, and the panel drew the
-        # button, printed "Nothing to change" under it and offered no apply control.
+        # nothing in it, and no fix is offered: offered, `Api._fix` would answer 200 with an empty
+        # change list, and the panel would draw the button, print "Nothing to change" under it and
+        # offer no apply control.
         built, root = built_of(
             tmp_path,
             **{

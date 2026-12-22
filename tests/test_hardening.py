@@ -1,9 +1,9 @@
-"""What the tool refuses, and what it no longer gets wrong.
+"""What the tool refuses, and what it gets right where getting it wrong would reach a customer.
 
-Every test here stands for a defect that reached a customer-facing artefact or verdict: a
-transposed a2l array, a header that does not compile, a legal name rejected, a description
-file that ended the run with a python traceback. They are grouped by what was at stake
-rather than by module, because that is what a regression here would cost.
+Each test here holds a rule whose breach would reach a customer-facing artefact or verdict: a
+transposed a2l array, a header that does not compile, a legal name rejected, a description file that
+ends the run with a python traceback. They are grouped by what is at stake rather than by module,
+because that is what a regression here would cost.
 """
 
 from __future__ import annotations
@@ -1758,12 +1758,12 @@ class TestTheRestOfTheEdges:
         assert "cannot read" in messages(bag)
 
     def test_an_include_through_a_loop_of_links_is_a_located_finding(self, tree: Path) -> None:
-        """``ddd check`` ended here in a traceback on python 3.12, whose ``Path.resolve`` raises
-        ``RuntimeError`` on a loop of links where 3.13's walks past it to a read that fails, a
-        finding at the entry. Now the entry is resolved as far as it can be on every python, and
-        the read's failure is that finding on all of them - its reason the system's own words.
-        How far is the platform's: linux leaves the loop where it was written, and Windows walks
-        one junction into it before giving up, so the finding names the entry as resolve_path
+        """Python 3.12's ``Path.resolve`` raises ``RuntimeError`` on a loop of links, where 3.13's
+        walks past it to a read that fails, a finding at the entry: raised, it would end
+        ``ddd check`` here in a traceback. The entry is resolved as far as it can be on every
+        python, and the read's failure is that finding on all of them - its reason the system's own
+        words. How far is the platform's: linux leaves the loop where it was written, and Windows
+        walks one junction into it before giving up, so the finding names the entry as resolve_path
         reads it there."""
         write_tree(
             tree,

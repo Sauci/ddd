@@ -279,9 +279,9 @@ class FakeClock:
 class Opened:
     """A stand-in for ``webbrowser.open``: records what it is given, and signals once it is.
 
-    A launch now runs its opener off the thread that serves (so a browser that never returns
-    cannot hold that up), so a test cannot assume the call already happened just because
-    ``run()`` has returned - it waits for this instead.
+    A launch runs its opener off the thread that serves, so that a browser that never returns cannot
+    hold that up, and a test cannot assume the call already happened just because ``run()`` has
+    returned: it waits for this instead.
     """
 
     def __init__(self) -> None:
@@ -1603,9 +1603,9 @@ class TestWhatIsServed:
     def test_a_page_that_stops_reading_mid_answer_is_let_go_too(
         self, server, monkeypatch, capsys
     ) -> None:
-        """A connection left open is given up on rather than held, so the socket carries a
-        deadline now - and a page that stopped reading trips it the way a closed tab trips the
-        one above. Neither is a defect of this server's, and neither is printed."""
+        """A connection left open is given up on rather than held, so the socket carries a deadline,
+        and a page that stopped reading trips it the way a closed tab trips the one above. Neither
+        is a defect of this server's, and neither is printed."""
 
         def stalled(api: Api, query: object, body: object) -> None:
             raise TimeoutError("the page stopped reading")
@@ -4095,7 +4095,7 @@ class TestRunning:
         """A BROWSER line with no trailing '&' makes webbrowser.open build a GenericBrowser,
         whose open() waits for the browser to exit (p.wait()) before returning - and headless
         Chrome never exits on its own. A console browser such as lynx or w3m waits the same
-        way. The launch now runs its opener off the thread that serves, so a browser that
+        way. The launch runs its opener off the thread that serves, so a browser that
         blocks here - simulated with an Event nothing sets - never holds run() up before it
         reaches serve_forever()."""
         monkeypatch.setattr(Session, "start", lambda self: None)

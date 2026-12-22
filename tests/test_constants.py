@@ -895,11 +895,11 @@ class TestGeneratedC:
     ) -> None:
         """What survives the trip is the number and its type, not how it was typed.
 
-        A description states a number; what a template renders is its shortest spelling that
-        reads back as the same number, which is why ``2.50`` arrives as ``2.5`` and ``1e3``
-        as ``1000.0``. The type does survive - a point or an exponent makes the value
-        fractional, and a fractional one is emitted with a point - which is the part an
-        author is choosing, and what the pages and the published description now say.
+        A description states a number; what a template renders is its shortest spelling that reads
+        back as the same number, which is why ``2.50`` arrives as ``2.5`` and ``1e3`` as ``1000.0``.
+        The type does survive - a point or an exponent makes the value fractional, and a fractional
+        one is emitted with a point - which is the part an author is choosing, and what the pages
+        and the published description say.
         """
         dictionary, bag = run_analysis(
             tree,

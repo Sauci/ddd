@@ -54,10 +54,9 @@ from ddd.variables import hunks, planned
 
 
 def oracle(text: str, operations: Sequence[Operation]) -> str:
-    """``edit_text`` as it stood before a batch could be made at once, its body copied but for the
-    module its helpers are named through, and the edits ``_made`` now hands back beside the text,
-    which it leaves unread: every operation in order, each verified against the parsed document
-    before the next one."""
+    """An ``edit_text`` that makes every operation in order, each verified against the parsed
+    document before the next one: the oracle a batch made at once is held to. Its helpers are named
+    through ``editing``, and the edits ``_made`` hands back beside the text are left unread."""
     unreadable = "the file is not json DDD reads, so no pointer names a place in it"
     document = editing._read(text, UNREADABLE, unreadable)
     expected = copy.deepcopy(document.data)
@@ -567,13 +566,13 @@ class TestWhichBatchIsMadeAtOnce:
     def test_a_member_added_goes_where_the_sets_before_it_left_the_text(
         self, text, operations, made, reads
     ):
-        """Laid out to fit the lines around it, which a set beside it can change. In the first,
-        the one value the object writes over several lines is replaced with a literal, which puts
-        the object on one line, and the member added then joins it; in the second, replacing it
-        moves the end of the member the new one follows to another line, whose indentation the new
-        one takes. Laid out from the lines as they were
-        read, as a batch made at once would lay it out, either member went on a line of its own,
-        indented like the replaced value's closing line."""
+        """Laid out to fit the lines around it, which a set beside it can change. In the first, the
+        one value the object writes over several lines is replaced with a literal, which puts the
+        object on one line, and the member added then joins it; in the second, replacing it moves
+        the end of the member the new one follows to another line, whose indentation the new one
+        takes. Laid out from the lines as they were read, as a batch made at once would lay it out,
+        either member would go on a line of its own, indented like the replaced value's closing
+        line, so neither batch is made at once."""
         assert not at_once(text, operations)
         assert answer(edit_text, text, operations) == ("text", made)
         alike(text, operations, reads)

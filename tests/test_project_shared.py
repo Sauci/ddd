@@ -615,11 +615,11 @@ class TestOneConstantsPanel:
         )
 
     def test_a_value_is_read_as_written_and_not_reprinted(self, tmp_path: Path) -> None:
-        """`text_of` promises "the text and not the value, so that an edit built from what the
-        page was shown writes back what was written", and no fixture above could hold it to that:
-        `16` and `2.0` both survive a trip through json unchanged, so `raw_at` and a re-serialised
-        `value_at` answer the same for every value this module reads elsewhere. Measured with an
-        ablation - `text_of` rewritten to `json.dumps(value_at(...))` passed the whole suite.
+        """`text_of` promises "the text and not the value, so that an edit built from what the page
+        was shown writes back what was written", and no fixture above holds it to that: `16` and
+        `2.0` both survive a trip through json unchanged, so `raw_at` and a re-serialised `value_at`
+        answer the same for every value this module reads elsewhere, and `text_of` rewritten to
+        `json.dumps(value_at(...))` would pass each of those tests.
 
         `1e3` is the discriminator `tests/test_shared_plans.py` already uses for the write side of
         the same promise: it parses to `1000.0` and reprints as `"1000.0"`, so a panel that showed
@@ -1141,8 +1141,8 @@ class TestRasters:
         assert row_of(RASTERS, built, "20ms", FindingsByFile(()), cache).states == "event 2"
 
     def test_all_three_vocabularies_share_the_table(self, tmp_path: Path) -> None:
-        # The whole point of one tab, now said for the third vocabulary: a reader looking for a
-        # name does not first choose which of the three it is in.
+        # The whole point of one tab, said for each of the three vocabularies: a reader looking for
+        # a name does not first choose which of the three it is in.
         built, _ = built_of(tmp_path, **ONE_OF_EACH)
         cache: dict[Path, Document] = {}
         assert [(row.kind, row.name) for row in shared_rows(built, FindingsByFile(()), cache)] == [
@@ -1227,11 +1227,11 @@ class TestRasters:
     def test_a_component_that_has_dropped_its_own_name_is_named_by_its_file(
         self, tmp_path: Path
     ) -> None:
-        """`component_of`'s own fallback, unpinned until now: every other test in this class
-        states a `component.name`, so a bare `value_at("component.name")` in its place would
-        answer exactly the same `"A"` they all expect and none of them would notice the swap. Drop
-        the component's own `name` here instead - correct code still names the use, by the file,
-        `component_of`'s documented fallback; the bare read would answer `None` for both
+        """`component_of`'s own fallback, which no other test of this class reaches: every other
+        test here states a `component.name`, so a bare `value_at("component.name")` in its place
+        would answer exactly the same `"A"` they all expect and none of them would notice the swap.
+        Drop the component's own `name` here instead - correct code still names the use, by the
+        file, `component_of`'s documented fallback; the bare read would answer `None` for both
         `Use.name` and `Use.component`."""
         built, _ = built_of(tmp_path, **TIMED)
         write_tree(tmp_path, {"a.ddd.json": {"component": {"raster": "10ms", "interface": []}}})
@@ -1283,10 +1283,10 @@ class TestRasters:
 
 class TestTakenReplacesTheNameJudge:
     def test_a_name_is_judged_through_the_map_it_now_lives_in(self, tmp_path: Path) -> None:
-        """One judge, reached where it now lives and keyed by the vocabulary's own `name_key`: a
-        name the project already holds is refused and a fresh one is not, in the words
-        `rename_problem` has always answered in. The entry and the cache are handed over because
-        the signature takes them and a name judge reads neither - a name is in the index."""
+        """One judge, reached through the vocabulary's `taken` map and keyed by its own `name_key`:
+        a name the project already holds is refused and a fresh one is not, in `rename_problem`'s
+        words. The entry and the cache are handed over because the signature takes them and a name
+        judge reads neither - a name is in the index."""
         built, _ = built_of(tmp_path, **TWO_HOMES)
         cache: dict[Path, Document] = {}
         judge = CONSTANTS.taken[CONSTANTS.name_key]

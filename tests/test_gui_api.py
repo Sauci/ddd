@@ -240,9 +240,9 @@ STRAY_CONSTANTS_FILE = {
     "constants.ddd.json": "not a file `add` wrote",
 }
 
-# One constant and nothing else in the file's own list, so removing it leaves `"constants": []` -
-# refused while that was a schema error, and now a file that loads and declares nothing. Two
-# clicks from this tab's own add flow, since nothing names it and Remove is offered.
+# One constant and nothing else in the file's own list, so removing it leaves `"constants": []`, a
+# file that loads and declares nothing. Two clicks from this tab's own add flow, since nothing names
+# it and Remove is offered.
 SOLE_CONSTANT_IN_A_FILE = {
     "p.ddd.json": project("P", "c.ddd.json"),
     "c.ddd.json": {"constants": [{"name": "SOLE", "value": 4, "description": "the only one"}]},
@@ -295,9 +295,9 @@ UNUSED_SECTION = {
     "a.ddd.json": component("A", declare("output", "Gain", section=".ram")),
 }
 
-# One section and nothing else in the list, so removing it leaves `"sections": []` - refused while
-# that was a schema error, exactly as `"constants": []` was, and a file that loads now. Two clicks
-# from this tab: declare a section into a project that has none, then remove it.
+# One section and nothing else in the list, so removing it leaves `"sections": []`, a file that
+# loads, as `"constants": []` does. Two clicks from this tab: declare a section into a project that
+# has none, then remove it.
 SOLE_SECTION_IN_A_FILE = {
     "p.ddd.json": project("P", "s.ddd.json"),
     "s.ddd.json": {"sections": [{"section": ".sole", "access": "read-write", "alignment": 4}]},
@@ -334,9 +334,9 @@ STRAY_SECTIONS_FILE = {
 # panel's order and `sorted(SECTIONS.required)` are the same list, and neither test could say which
 # of the two it was seeing. Here they disagree on every position.
 #
-# Six keys rather than a section's three for a second reason, now retired but worth the sentence:
-# while the order came off a frozenset it also changed with the interpreter's hash seed, and a set
-# of two strings falls into sorted order under about half of them.
+# Six keys rather than a section's three for a second reason: an order read off a set would change
+# with the interpreter's hash seed, and the more keys, the fewer the seeds under which it happens to
+# be the order asked - a set of two strings falls into sorted order under about half of them.
 #
 # Nothing about this descriptor describes a real vocabulary; `judge` covers every key only because
 # `Vocabulary.__post_init__` refuses a descriptor whose tables disagree.
@@ -429,8 +429,8 @@ UNREADABLE_RASTERS = {
     "r.ddd.json": {"rasters": [{"raster": "50ms"}]},
 }
 
-# One raster and nothing else in the list, so removing it leaves `"rasters": []` - refused while
-# that was a schema error, exactly as `"sections": []` was, and a file that loads now.
+# One raster and nothing else in the list, so removing it leaves `"rasters": []`, a file that loads,
+# as `"sections": []` does.
 SOLE_RASTER_IN_A_FILE = {
     "p.ddd.json": project("P", "r.ddd.json"),
     "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1}]},
@@ -504,8 +504,7 @@ def get(api: Api, path: str, /, **query: str) -> Reply:
 
 def every_finding(api: Api) -> list[dict[str, Any]]:
     """Every finding of the newest revision, in the Findings tab's order, each without its
-    ``key`` - what ``State.findings`` answered before findings came a page at a time, though in
-    the revision's own order, which the tab sorted by severity."""
+    ``key``."""
     return [
         {name: value for name, value in listed.items() if name != "key"}
         for listed in get(api, "/api/findings").body["findings"]
@@ -1974,15 +1973,14 @@ class TestState:
 
 
 def unkeyed(listed: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Listed findings, each without its ``key``: what a finding was before it carried one."""
+    """Listed findings, each without its ``key``."""
     return [{name: value for name, value in found.items() if name != "key"} for found in listed]
 
 
 def in_the_tabs_order(api: Api) -> list[dict[str, Any]]:
-    """Every finding of the newest revision as ``GET /api/state`` listed it before findings came
-    a page at a time - in the revision's order, each with where it leads - sorted as the page then
-    sorted that list for the Findings tab: by severity, worst first, keeping the revision's order
-    within a severity."""
+    """Every finding of the newest revision in the Findings tab's order, worked out from the
+    revision rather than asked of a route: each listed with where it leads, and sorted by severity,
+    worst first, keeping the revision's order within a severity."""
     revision, _ = analysed(api)
     return as_listed(
         api, sorted(revision.findings, key=lambda filed: filed.diagnostic.severity.rank)
@@ -3161,8 +3159,8 @@ class TestWhatTheSessionServes:
     def test_an_edit_of_a_file_outside_them_is_refused(
         self, reaching_out: tuple[Api, Path]
     ) -> None:
-        """Refused though the fingerprint is right: read from disk here, since the one route
-        that would hand it over no longer does."""
+        """Refused though the fingerprint is right: read from disk here, since no route hands such a
+        file over."""
         api, outside = reaching_out
         reply = post(
             api,
@@ -6458,11 +6456,11 @@ class TestSettle:
     def test_a_container_value_spelled_differently_but_meaning_the_producers_is_settled(
         self, tmp_path: Path
     ) -> None:
-        # A and B mean the same range of limits - one spelled with ints, the other with floats.
-        # `stated == raw` (ddd.lsp.edits.settle's own check) compares text, so before ddd gui
-        # narrowed a settlement by what a value means rather than only how it is spelled, this
-        # found something to change here; now the producer's own value (A's, the int spelling)
-        # is already what B means, so there is nothing to settle.
+        # A and B mean the same range of limits - one spelled with ints, the other with floats. A
+        # settlement weighs what a value means rather than how it is spelled (`_already`,
+        # ddd.lsp.edits): compared as text, the producer's own value (A's, the int spelling) would
+        # differ from B's, and there would be something to change here. It is already what B means,
+        # so there is nothing to settle.
         api = opened(
             tmp_path,
             {
@@ -9273,8 +9271,7 @@ class TestSection:
     def test_removing_the_only_section_a_file_declares_leaves_it_declaring_nothing(
         self, tmp_path: Path
     ) -> None:
-        """The constants case at the second vocabulary: refused while `sections` was
-        `min_length=1`, applied now, and the file left behind loads."""
+        """The constants case at the second vocabulary: applied, and the file left behind loads."""
         api = opened(tmp_path, SOLE_SECTION_IN_A_FILE)
         preview = get(api, "/api/section-plan", action="remove", name=".sole").body
         assert applied(api, preview, ".sole removed").status == 200
@@ -9893,8 +9890,7 @@ class TestRaster:
     def test_removing_the_only_raster_a_file_declares_leaves_it_declaring_nothing(
         self, tmp_path: Path
     ) -> None:
-        """The constants case at the third vocabulary: refused while `rasters` was
-        `min_length=1`, applied now, and the file left behind loads."""
+        """The constants case at the third vocabulary: applied, and the file left behind loads."""
         api = opened(tmp_path, SOLE_RASTER_IN_A_FILE)
         preview = get(api, "/api/raster-plan", action="remove", name="10ms").body
         assert applied(api, preview, "10ms removed").status == 200
@@ -10736,7 +10732,7 @@ class TestAPlanWhileAFileDidNotLoad:
     has to see every file that may name it: made over the files that loaded, it rewrites some and
     leaves the old spelling in the one it could not see, or takes out what that file still names,
     and the project fails ``ddd check`` once the file is repaired. Each such plan is refused
-    ``unreadable``, naming the file, as a unit's rename always was. A plan that writes only where
+    ``unreadable``, naming the file, as a unit's rename is. A plan that writes only where
     it points - a key set, an entry or an object added, a variable read into a component - does
     not need what the file says, and is answered; so is a change of the project's own files,
     which the Files tab answers with what it could not judge.
@@ -12330,7 +12326,7 @@ class TestPlanningAChangeOfAnInterface:
 
     def test_declaring_a_new_object_takes_the_definition_as_json(self, demo) -> None:
         api, root = demo
-        # `datatype` needs a `conversion` beside it - declaration_plans.declare_object now
+        # `datatype` needs a `conversion` beside it - declaration_plans.declare_object
         # validates the composed definition against the models, which is exactly the rule
         # tests/test_declaration_plans.py::TestDeclaringSomethingNew::
         # test_a_stated_datatype_with_no_conversion_is_refused_rather_than_planned pins for
@@ -15150,8 +15146,9 @@ class TestAddingAFile:
     def test_an_addition_is_refused_where_a_file_appeared_since_the_analysis(
         self, tmp_path: Path
     ) -> None:
-        """What the added file brings was listed with the new file's error beside it, which no
-        revision had shown."""
+        """Judged, the addition would list what the added file brings with the new file's error
+        beside it, which no revision has shown: it is refused until the project is analysed
+        again."""
         api = opened(tmp_path, PATTERN_OVER_A_DIRECTORY)
         write_tree(tmp_path, {"lib/new.ddd.json": NEW_READER})
         assert refused(files_plan(api, "add", path="c.ddd.json")) == (409, "stale", APPEARED)
@@ -15487,8 +15484,9 @@ class TestRemovingAFile:
         self, tmp_path: Path
     ) -> None:
         """Saved where the pattern matches once the revision was analysed, a new component reads
-        what nothing writes. Judged, removing a file nothing uses was refused for the new file's
-        error, which no revision had shown."""
+        what nothing writes. Judged, removing a file nothing uses would be refused for the new
+        file's error, which no revision has shown: the removal is refused until the project is
+        analysed again."""
         api = opened(tmp_path, PATTERN_OVER_A_DIRECTORY)
         write_tree(tmp_path, {"lib/new.ddd.json": NEW_READER})
         assert refused(files_plan(api, "remove", path=posix(tmp_path, "spare.ddd.json"))) == (

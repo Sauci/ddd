@@ -67,8 +67,8 @@ class TestRequestsAreStrict:
             contract.Operation.model_validate_json('{"op": "move", "pointer": "a[0]", "to": "1"}')
 
     def test_a_boolean_is_not_an_integer(self) -> None:
-        """A bool is an int in python, which is exactly why the hand-written check had to name
-        it separately from every other non-integer - strict mode already refuses it."""
+        """A bool is an int in python, so a check of a number's type alone would take ``true``
+        for 1: strict mode refuses it, as it refuses every other non-integer."""
         with pytest.raises(ValidationError):
             contract.Operation.model_validate_json('{"op": "move", "pointer": "a[0]", "to": true}')
 
@@ -126,7 +126,7 @@ class TestTheStartPageListsWhatItCouldNotRead:
 
 class TestThePageFollowsTheAnalyser:
     """What ``npm run schemas`` turns into the page's own types: the fields an edit and the state
-    answer now that an edit is answered once written and its analysis follows."""
+    answer, an edit being answered once written and its analysis following it."""
 
     def test_the_state_says_its_version_whether_it_analyses_and_the_edits_it_includes(
         self,
@@ -241,7 +241,7 @@ class TestAnEditSaysWhatARefusalGuaranteesAndWhatAKillCanLeave:
 
 
 class TestFindingsComeAPageAtATime:
-    """What the page reads of a revision's findings now that ``GET /api/state`` counts them and
+    """What the page reads of a revision's findings: ``GET /api/state`` counts them, and
     ``GET /api/findings`` answers them a page at a time, each with a key of its own."""
 
     def test_the_state_counts_the_findings_of_each_severity_and_carries_none(self) -> None:
@@ -401,8 +401,9 @@ class TestTheContractSaysWhatHolds:
     them."""
 
     def test_a_file_loaded_where_no_load_error_is_filed_on_it(self) -> None:
-        """A missing include is the file it names that did not load, and the description holding
-        the entry parsed and matched its shape: ``loaded`` is no longer that."""
+        """A missing include is the file it names that did not load, and the description holding the
+        entry stays loaded: ``loaded`` says whether a load error is filed on a file, and an error at
+        an entry naming one file is about that file."""
         said = _described("SourceFile")["loaded"]
         assert said == (
             "Whether the file loaded: no ``file-not-found``, ``json-syntax``, ``file-kind`` or "

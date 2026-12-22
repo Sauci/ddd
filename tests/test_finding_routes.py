@@ -152,7 +152,8 @@ class TestRoutes:
     def test_a_duplicate_unit_leads_to_the_unit_it_names(self, tmp_path: Path) -> None:
         # Filed at the vocabulary entry itself - measured: `u.ddd.json#units[1]`. The unit's own
         # panel lists every place stating it and the vocabulary entries too, so the finding has
-        # somewhere to go; until now the page told the reader a units file "has no page yet".
+        # somewhere to go: led to its file alone, the page would tell the reader a units file "has
+        # no page yet".
         root = built(
             tmp_path,
             **{

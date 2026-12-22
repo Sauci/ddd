@@ -1418,9 +1418,9 @@ class TestNamingAType:
     """A declaration whose ``datatype`` names a type the project declares.
 
     One key names a type everywhere, so this is the same key a structure member uses. What the
-    analysis does with it is fill the declaration in and hand an ordinary definition on, which
-    is why nothing downstream - the comparison tables, the backends, ``compare`` - had to learn
-    anything about types at all.
+    analysis does with it is fill the declaration in and hand an ordinary definition on, so nothing
+    downstream - the comparison tables, the backends, ``compare`` - needs to know the declaration
+    named a type.
     """
 
     def project_with(self, tree: Path, *entries: dict[str, Any], **definition: Any) -> Any:
@@ -2023,8 +2023,8 @@ class TestAnUnownedStructure:
         files = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
         assert "S_t Inlet;" in files["ddd_globals.c"]
         assert "uint16_t Speed;" in files["ddd_globals.c"]
-        # The consumer header still declares both, which is what made a missing definition a
-        # link error; and the a2l member paths now name storage that exists.
+        # The consumer header declares both, so a missing definition would be a link error; and the
+        # a2l member paths name storage that exists.
         assert "extern S_t Inlet;" in files["Reader.h"]
         assert 'SYMBOL_LINK "Inlet.raw" 0' in a2l_lines(files["Device.a2l"])
 

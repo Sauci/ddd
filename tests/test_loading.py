@@ -845,8 +845,8 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
 
     def test_every_reader_of_the_text_is_refused_in_the_loaders_sentence(self) -> None:
         """``ddd id``, ``ddd gui`` and the editor read a description through ``parse_json_text``,
-        whose refusal of such a number was python's advice to raise the interpreter's bound: each
-        now says what the loader says of it."""
+        and each says of such a number what the loader says: python's own refusal would be its
+        advice to raise the interpreter's bound."""
         with pytest.raises(ValueError) as refused:
             parse_json_text('{"init": [0, ' + LONG_WHOLE + "]}")
         assert str(refused.value) == TOO_MANY_DIGITS
@@ -3184,10 +3184,9 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
     def test_the_check_and_ddd_id_each_refuse_a_block_nested_520_levels(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Under a plugin whose model takes any json, ``ddd check`` read the file clean and its
-        analysis then ended at 2, dumping the block; ``ddd id`` has nowhere to point in it. Each
-        refuses the file now, in its own words: the check at the block, ``ddd id`` for having
-        nowhere to point."""
+        """Under a plugin whose model takes any json, each refuses the file in its own words:
+        ``ddd check`` at the block, with a ``schema`` error, and ``ddd id`` for having nowhere to
+        point in it. Read clean, the file would end the check's analysis at 2, dumping the block."""
         write_plugin(tree / "tools", "carried.py", CARRIED_PLUGIN)
         block = {"nested": lists(520, 0)}
         files = {

@@ -730,9 +730,10 @@ class TestRefusals:
     def test_a_pointer_the_parsed_document_cannot_follow_is_invalid(self, text, operation):
         """A key holding a dot or a bracket is recorded under a pointer the grammar reads as more
         steps than it is, so a pointer can name text the parsed document has nothing at, and a
-        pointer can be spelled in ways the grammar reads but no scan writes. Each of these used
-        to raise out of the engine - an assertion, a plain ``ValueError``, an ``IndexError`` -
-        or, for the last, to be refused as unverified after the wrong member was rewritten."""
+        pointer can be spelled in ways the grammar reads but no scan writes. Each of these is
+        refused as invalid: let through, it would raise out of the engine - an assertion, a plain
+        ``ValueError``, an ``IndexError`` - or, for the last, be refused as unverified after the
+        wrong member was rewritten."""
         with pytest.raises(EditError) as refused:
             edited(text, operation)
         assert refused.value.code == INVALID
@@ -1403,10 +1404,11 @@ class TestWritingFiles:
         self, tmp_path, monkeypatch
     ):
         """A stage takes the access of the file it is like, and a read-only file's is read-only:
-        Windows refuses to delete such a file, so that each refused write left its stage beside
-        the file for good. Here the file the new one is like is read-only and not written by the
-        edit - the stage is the one read-only file the engine ever has to take away - and the
-        rename is refused: the stage is writable when it is deleted, and gone."""
+        Windows refuses to delete such a file, so that, left read-only, the stage of each refused
+        write would stay beside the file for good. Here the file the new one is like is read-only
+        and not written by the edit - the stage is the one read-only file the engine ever has to
+        take away - and the rename is refused: the stage is writable when it is deleted, and
+        gone."""
         like = tmp_path / "p.ddd.json"
         like.write_bytes(b"{}")
         like.chmod(0o444)
@@ -1691,11 +1693,11 @@ class TestWritingFiles:
         assert sorted(entry.name for entry in tmp_path.iterdir()) == [path.name, held.name]
 
     def test_a_stage_is_private_to_its_owner_from_the_moment_it_exists(self, tmp_path, monkeypatch):
-        """A stage was created with the umask's mode, ``0644`` under the usual one, and narrowed
-        to the file's own only afterwards: the new bytes of a ``0600`` description were readable
-        by every other user of the machine for as long as that took. A write that takes a
-        file's access creates its stage for its owner alone, and the file ends as it was (Windows
-        has no such mode: a file there is writable, and so its stage)."""
+        """A write that takes a file's access creates its stage for its owner alone, and the file
+        ends as it was: created with the umask's mode, ``0644`` under the usual one, and narrowed to
+        the file's own only afterwards, the new bytes of a ``0600`` description would be readable by
+        every other user of the machine for as long as that takes (Windows has no such mode: a file
+        there is writable, and so its stage)."""
         path = tmp_path / "a.ddd.json"
         path.write_bytes(b'{"x": 1}')
         path.chmod(0o600)
@@ -1719,10 +1721,10 @@ class TestWritingFiles:
 
 class TestAnEditStagesEveryFileBeforeItRenamesAny:
     """A sync waits for the disk, milliseconds a file on a file system that journals: an edit of
-    hundreds of files - a unit renamed where hundreds state it - waited for it hundreds of
-    times, each stage synced just before its own rename, while the session's lock was held. Every
-    file is staged first and every stage synced, together, before the first is renamed; each
-    file is then looked at once more and renamed, one after the other."""
+    hundreds of files - a unit renamed where hundreds state it - that synced each stage just before
+    its own rename would wait for it hundreds of times, while the session's lock is held. Every file
+    is staged first and every stage synced, together, before the first is renamed; each file is then
+    looked at once more and renamed, one after the other."""
 
     @staticmethod
     def files(tmp_path, names="abc"):
@@ -1801,9 +1803,9 @@ class TestAnEditStagesEveryFileBeforeItRenamesAny:
     def test_a_sync_that_fails_for_a_later_file_refuses_the_edit_before_any_file_is_renamed(
         self, tmp_path, monkeypatch
     ):
-        """The file renamed before the sync that failed had to be put back, which writes - and
-        syncs - once more, on the disk that has just failed. Nothing is renamed: the sentence
-        is the same, and no file has been touched."""
+        """A file renamed before the sync that failed would have to be put back, which writes - and
+        syncs - once more, on the disk that has just failed. Nothing is renamed: the sentence is the
+        same, and no file has been touched."""
         a = tmp_path / "a.ddd.json"
         b = tmp_path / "b.ddd.json"
         a.write_bytes(b'{"x": 1}')
@@ -2540,11 +2542,11 @@ class TestPuttingAnEditBack:
 
 
 class TestAnUndoStagesEveryFileBeforeItPutsAnyBack:
-    """An undo is waited on as an edit is, and wrote the files of a rename across hundreds of
-    them one after the other, each stage synced just before its own rename, with the session's
-    lock held: it takes as long to put an edit back as it took to make it, and more. Its stages are
-    made first and synced together, as an edit's are, and only then is each file put back, one
-    after the other, looked at once more right before."""
+    """An undo is waited on as an edit is: written one file after the other, each stage synced just
+    before its own rename, with the session's lock held, the files of a rename across hundreds of
+    them would take as long to put back as they took to write, and more. Its stages are made first
+    and synced together, as an edit's are, and only then is each file put back, one after the other,
+    looked at once more right before."""
 
     @staticmethod
     def edited_files(tmp_path, names="abc"):
@@ -2648,8 +2650,8 @@ class TestAnUndoStagesEveryFileBeforeItPutsAnyBack:
     def test_a_sync_that_fails_for_a_later_file_refuses_the_undo_before_any_file_is_put_back(
         self, tmp_path, monkeypatch
     ):
-        """The file put back before the sync that failed had to be written forward again, on the
-        disk that has just failed. Nothing is put back, and the sentence is the one it was."""
+        """A file put back before the sync that failed would have to be written forward again, on
+        the disk that has just failed. Nothing is put back, and the sentence is the one it was."""
         a = tmp_path / "a.ddd.json"
         b = tmp_path / "b.ddd.json"
         a.write_bytes(b'{"x": 1}')

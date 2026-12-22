@@ -357,9 +357,9 @@ class TestRename:
         assert found["more.ddd.json"] == {"units": ["kPa"]}
 
     def test_a_merge_may_leave_a_units_file_listing_nothing(self, tmp_path: Path) -> None:
-        """Refused while a units file had to list a unit; the file it empties loads now, and adds
-        nothing to the vocabulary, so ``rpm`` - listed in the other file, which the merge leaves
-        alone - is what remains."""
+        """A units file may list nothing, so the merge that empties one is made: the file loads, and
+        adds nothing to the vocabulary, so ``rpm`` - listed in the other file, which the merge
+        leaves alone - is what remains."""
         idx, where = opened(tmp_path, {"shouted.ddd.json": {"units": ["RPM"]}, **drifted(["rpm"])})
         found = after(rename_unit(idx, where, "RPM", "rpm", {}))
         assert found["shouted.ddd.json"] == {"units": []}
@@ -643,9 +643,9 @@ class TestRemove:
     def test_the_last_unit_a_units_file_lists_is_taken_out_and_the_file_still_loads(
         self, tmp_path: Path
     ) -> None:
-        """Refused until a units file could list nothing: ``ddd gui`` cannot delete the file, so
-        the refusal left a reader no way from one unit to none. What it leaves now loads, and says
-        at info that it declares nothing."""
+        """A units file may list nothing, so its last unit is taken out like any other: what is left
+        loads, and says at info that it declares nothing. Refused, a reader would have no way from
+        one unit to none, since ``ddd gui`` cannot delete the file."""
         idx, where = opened(tmp_path, {"more.ddd.json": {"units": ["kPa"]}, **drifted(["rpm"])})
         plan = remove_unit(idx, where, "kPa", {})
         assert after(plan) == {"more.ddd.json": {"units": []}}
@@ -826,10 +826,9 @@ class TestAdopt:
         assert set(checks(adopted)) <= set(checks(before))
 
     def test_a_project_stating_no_unit_has_nothing_to_adopt(self, tmp_path: Path) -> None:
-        """Adopting lists the units in use, so with none there is nothing to adopt - the reason
-        itself, and not the rule a units file once had to list a unit by, which it no longer
-        has. The offer answers the same refusal with a count of none, which the Units tab's
-        banner words the same way, with no Adopt under it."""
+        """Adopting lists the units in use, so with none there is nothing to adopt, and the refusal
+        says so in those words. The offer answers the same refusal with a count of none, which the
+        Units tab's banner words the same way, with no Adopt under it."""
         idx, where = opened(tmp_path, {"a.ddd.json": component("A", declare("output", "Flag"))})
         assert refusal(lambda: adopt_units(idx, where, {})) == (
             "invalid",
@@ -992,8 +991,9 @@ class TestCreatedBeside:
     def test_a_description_with_a_key_no_pointer_spells_is_still_given_a_file_beside_it(
         self, tmp_path: Path, description: dict, indent: int | None
     ) -> None:
-        """The layout is read off the description as the engine reads one, which a key such as
-        these ended in an ``AssertionError`` or an ``EditError``: no new file could be made."""
+        """The layout is read off the description as the engine reads one, and a key such as these
+        does not end that reading: an ``AssertionError`` or an ``EditError`` there would leave no
+        new file made."""
         project = tmp_path / "p.ddd.json"
         project.write_text(json.dumps(description, indent=indent))
         made, _ = created_beside(project, "u.ddd.json", '{"units": [1]}', {})

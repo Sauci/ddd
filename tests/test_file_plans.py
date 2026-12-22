@@ -122,9 +122,9 @@ class TestNewErrors:
         assert new_errors((e1, e2), (y, x, e1)) == (x,)
 
     def test_the_error_quoted_as_new_is_one_the_project_does_not_have(self) -> None:
-        """A place's one error becomes two, the new one listed first. The old one is matched
-        word for word before anything is matched by place; taken by place alone in order, the new
-        one used up the old one's place, and the old one was quoted as new."""
+        """A place's one error becomes two, the new one listed first. The old one is matched word
+        for word before anything is matched by place; taken by place alone in order, the new one
+        would use up the old one's place, and the old one would be quoted as new."""
         old = filed("policy/unread", Severity.ERROR, PROJECT, "project.name", "'Zq' is unread")
         new = filed("policy/unread", Severity.ERROR, PROJECT, "project.name", "'Ay' is unread")
         assert new_errors((old,), (new, old)) == (new,)

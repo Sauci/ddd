@@ -1267,9 +1267,9 @@ class TestSetValues:
         assert boolean.value.message == "element 1 of 'Flags' is refused: 2 is not a valid bool"
 
     def test_a_shape_mismatch_of_more_than_one_row_reads_in_the_plural(self, demo) -> None:
-        # _table's own 's' arm: every shape-mismatch test above names a one-row object
-        # (CurveA), so "row" never had to become "rows" - a conditional expression, so the
-        # coverage gate could not see the gap either.
+        # _table's own 's' arm: every shape-mismatch test above names a one-row object (CurveA), so
+        # with them alone "row" would never have to become "rows" - and the arm is a conditional
+        # expression, whose arms the coverage gate does not count.
         dictionary, built = demo
         with pytest.raises(PlanRefusalError) as refused:
             set_values(dictionary, built, "MapA", [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]], {})
@@ -1290,9 +1290,9 @@ class TestSetValues:
         )
 
     def test_no_rows_at_all_is_a_shape_mismatch_too(self, demo) -> None:
-        # `given`'s own ternary: an empty `rows` is falsy, so `len(rows[0]) if rows else 0`
-        # takes its other arm - untested until now, since the endpoint's own `_folded` never
-        # answers an empty list of rows.
+        # `given`'s own ternary: an empty `rows` is falsy, so `len(rows[0]) if rows else 0` takes
+        # its other arm, which no request reaches: the endpoint's own `_folded` never answers an
+        # empty list of rows.
         dictionary, built = demo
         with pytest.raises(PlanRefusalError) as refused:
             set_values(dictionary, built, "CurveA", [], {})

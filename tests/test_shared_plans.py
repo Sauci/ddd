@@ -455,11 +455,10 @@ class TestSettingAKey:
     def test_a_description_the_format_would_refuse_is_refused_here(
         self, tmp_path: Path, raw: str
     ) -> None:
-        """`value` is validated against the format; until now `description` was not, so
-        `?action=set&key=description&raw=123` planned `"description": 123` - a number where
-        `ConstantDeclaration` wants a string - and the file it landed in stopped loading,
-        emptying every tab in the page over one keystroke. This is `_value`'s own asymmetry,
-        closed the same way for `description`."""
+        """`value` and `description` are both validated against the format: a description that is no
+        string - ``123``, where `ConstantDeclaration` wants one - is refused rather than planned.
+        Planned, it would land in a file that then stops loading, and every tab of the page would
+        empty with it."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -495,9 +494,9 @@ class TestRemoving:
         """A constants file's own list may be empty, so its last constant goes like any other:
         the file is left declaring nothing, loads, and is reported as `empty-vocabulary`.
 
-        This was refused until `ConstantsFile.constants` went to `min_length=0`, because
-        `{"constants": []}` answered `error[schema]` - and `ddd gui`, which cannot delete a
-        file, then had no way to take a project from one constant to none."""
+        With `ConstantsFile.constants` at `min_length=1`, `{"constants": []}` would answer
+        `error[schema]`: the removal would be refused, and `ddd gui`, which cannot delete a file,
+        would have no way to take a project from one constant to none."""
         built = _index(tmp_path, {"c.ddd.json": CONSTANTS})
         plan = remove_entry(project_shared.CONSTANTS, built, "TREND_SAMPLES", {})
         assert [(edit.path.name, edit.operations) for edit in plan.edits] == [

@@ -908,8 +908,9 @@ class TestTheCheckReference:
         )
 
     def test_the_pages_say_reference_left_out_names_each_axis_and_its_condition(self) -> None:
-        """One finding named every curve that went with any axis, pointing at an information
-        printed after it, which a project may ignore: each axis now has a finding of its own."""
+        """Each axis has a finding of its own, naming the axis, its condition and what goes with it:
+        one finding naming every curve that goes with any axis would point at an information printed
+        after it, which a project may ignore."""
         assert (
             "It is one finding per axis, naming the axis, its condition and what goes with it, a "
             "map over two such axes named under each."
@@ -920,10 +921,11 @@ class TestTheCheckReference:
 
     @pytest.mark.parametrize("page", sorted(PAGES))
     def test_the_fixed_checks_are_counted_as_the_registry_counts_them(self, page: str) -> None:
-        """ "The five checks whose severity cannot be changed" went stale when two more joined.
+        """A count of the checks whose severity cannot be changed is the registry's: a page counting
+        them in words would go stale when a check joins them.
 
-        Any page may count them, so every page is read; a sentence that counts them in words
-        has to count what the registry marks as not overridable.
+        Any page may count them, so every page is read; a sentence that counts them in words has to
+        count what the registry marks as not overridable.
         """
         expected = sum(1 for info in CHECKS.values() if not info.overridable)
         for word in fixed_severity_counts(PAGES[page]):
@@ -1092,12 +1094,12 @@ class TestTheCapsOnAShape:
 class TestCommands:
     @pytest.mark.parametrize("command", commands())
     def test_every_command_is_named_in_the_spec(self, command: str) -> None:
-        """The developer page promises the SPEC names every command, and nothing read it.
+        """The developer page promises the SPEC names every command, and this reads it.
 
-        The test beside this one compares the parser with a list written out here, which
-        catches a command appearing or disappearing and says nothing whatever about the
-        specification - so the SPEC could have gone on describing thirteen commands, or
-        naming one that no longer exists, without a red test.
+        The test beside this one compares the parser with a list written out here, which catches a
+        command appearing or disappearing and says nothing whatever about the specification - so
+        without this one the SPEC could go on describing thirteen commands, or naming one that no
+        longer exists, without a red test.
         """
         assert f"ddd {command}" in SPEC or f"`{command}`" in SPEC
 
@@ -2263,14 +2265,12 @@ class TestPackaging:
     def test_the_extension_is_installed_from_where_the_documentation_says(self) -> None:
         """The ``.vsix`` on the release is the only way in, so every page has to say so.
 
-        The extension was never published to the Visual Studio Marketplace: the step that
-        would have done it failed on both releases that ran it, and the publisher it needs
-        lives in an Azure DevOps organisation nobody set up. Four pages nonetheless told a
-        customer to search the Extensions view and linked an item page that answers 404.
-        The release asset is what actually exists, and it is what they now name. The developer
-        page lists the pages that say how to install it, and its sentence is read here: each
-        page it lists names the file, and no other page does but the acronyms', whose entry
-        says what the file is.
+        The extension is not on the Visual Studio Marketplace: the publisher it would need lives in
+        an Azure DevOps organisation nobody set up. A page telling a customer to search the
+        Extensions view would send them to an item page that answers 404; the release asset is what
+        exists, and it is what the pages name. The developer page lists the pages that say how to
+        install it, and its sentence is read here: each page it lists names the file, and no other
+        page does but the acronyms', whose entry says what the file is.
         """
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
@@ -2310,11 +2310,10 @@ class TestPackaging:
         }, "a page names the .vsix that the developer page does not list"
 
     def test_a_release_does_not_publish_the_extension_to_the_marketplace(self) -> None:
-        """The decision, pinned where re-adding it would have to argue with something.
-
-        The step existed, needed a ``VSCE_PAT`` nobody had, and failed on every release it
-        ran on while the rest of the pipeline reported success around it. Restoring it means
-        creating the publisher first - and, before that, putting the four pages above back.
+        """A release does not publish the extension to the marketplace, which a step could do only
+        with a ``VSCE_PAT`` nobody has: put back, the step would fail on every release while the
+        rest of the pipeline reports success around it. Restoring it means creating the publisher
+        first, and pages that tell a customer to install the extension from there.
         """
         assert "vsce" not in PUBLISH_WORKFLOW, (
             "the release publishes the extension to the marketplace again, but nothing "
@@ -2325,11 +2324,9 @@ class TestPackaging:
         )
 
     def test_the_release_carries_the_built_extension(self) -> None:
-        """What replaced the marketplace: the ``.vsix`` still has to reach somebody.
-
-        Removing the publish step must not take the packaging and the upload with it - a
-        permanent url needing no account and no network policy exception is the whole of how
-        the extension is installed now.
+        """The ``.vsix`` reaches somebody through the release, with no publish step: a permanent url
+        needing no account and no network policy exception is the whole of how the extension is
+        installed, so the release job packages the file and attaches it.
         """
         body = PUBLISH_WORKFLOW.split("\n  extension:\n", 1)[1]
         # Up to the next job, which is the next key at the indentation a job name sits at.
@@ -5521,11 +5518,10 @@ class TestTheBuildIntegrationPage:
         ) in spec
 
     def test_the_pages_say_a_renamed_component_reaches_its_readers_a_build_late(self) -> None:
-        """A component renamed in its description, in the collected mode, has its header
-        declared under the old name until the build is configured again: under Ninja the build
-        after a change of the new header compiles its readers against the old one, which is
-        what declaring the headers is for, and the pages said only that the generation runs at
-        every build."""
+        """A component renamed in its description, in the collected mode, has its header declared
+        under the old name until the build is configured again: under Ninja the build after a change
+        of the new header compiles its readers against the old one, which is what declaring the
+        headers is for. The pages say so, not only that the generation runs at every build."""
         page = flattened(PAGES["docs/build_integration.rst"])
         assert (
             "so under Ninja the generation runs at every build for the header of the old one, "
@@ -5872,9 +5868,9 @@ class TestTheCompileService:
             assert f"conditional, present: {name}" in shown
 
     def test_the_dictionary_verified_is_the_one_the_generation_wrote(self) -> None:
-        """One analysis, not two. The second was a ``ddd dump`` that had to be handed the
-        severity overrides of the first by hand, and exited 1 on the findings the first had
-        been told to tolerate."""
+        """One analysis, not two: a second, a ``ddd dump`` of its own, would have to be handed the
+        severity overrides of the first by hand, and would exit 1 on the findings the first had been
+        told to tolerate."""
         script = (ROOT / "docker" / "compile.sh").read_text(encoding="utf-8")
         written = re.search(r'--dictionary "([^"]+)"', script)
         read = re.search(r'verify_symbols\.py "([^"]+)"', script)
@@ -5911,9 +5907,9 @@ class TestTheDevelopmentImage:
     def test_the_documentation_service_runs_out_of_the_image(self) -> None:
         """A service installing its own requirements is a second, unpinned build step.
 
-        ``docs`` reinstalled ``.[docs]`` on every run - a network round trip before every
-        documentation build, and a set of versions that has nothing to do with the image the
-        other five services share.  The image carries them now.
+        ``docs`` runs out of the image, which carries ``.[docs]``: reinstalled on every run, they
+        would be a network round trip before every documentation build, and a set of versions that
+        has nothing to do with the image the other five services share.
         """
         docs = self.compose().split("docs:", 1)[1]
         assert "pip install" not in docs.split("shell:", 1)[0], (
@@ -6129,11 +6125,10 @@ class TestWhatKeepsTheToolchainMoving:
         assert not missing, f"the developer page no longer says {missing}"
 
     def test_the_three_say_alike_what_dependabot_may_not_reach(self) -> None:
-        """``dependabot.yml`` said its pip entry does not reach the backend ``pyproject.toml``
-        pins in ``[build-system]``, where the page and ``pyproject.toml`` said it may not.
-        Dependabot's documentation says nothing of that table, so the three now say what holds:
-        perhaps, which its first weekly run shows; and of vsce, inside an ``npx`` command, that
-        no entry reaches it."""
+        """``dependabot.yml``, the developer page and ``pyproject.toml`` say alike whether
+        Dependabot's pip entry reaches the backend ``pyproject.toml`` pins in ``[build-system]``:
+        perhaps, which its first weekly run shows, since Dependabot's documentation says nothing of
+        that table; and of vsce, inside an ``npx`` command, that no entry reaches it."""
         config = comments_of((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
         manifest = comments_of((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         page = flattened(PAGES["docs/developer_documentation.rst"])
@@ -6379,11 +6374,10 @@ def pytest_attributes(source: str) -> set[str]:
 class TestTheSuiteRunsEverythingEverywhere:
     """The convention the developer page states, and the controls under the guards.
 
-    Two failure modes that both look like a green run. A test that skips reports success
-    without having run, so the behaviour it covers is covered on somebody's machine and
-    nowhere else; and a guard whose regex or walker finds nothing passes over an empty list,
-    which is how the count of the checks with a fixed severity went stale - the sentence it
-    counts was reworded, the guard stopped recognising it, and nothing was red.
+    Two failure modes that both look like a green run. A test that skips reports success without
+    having run, so the behaviour it covers is covered on somebody's machine and nowhere else; and a
+    guard whose regex or walker finds nothing passes over an empty list, so a sentence it counts,
+    once reworded, would leave its count stale with nothing red.
     """
 
     @pytest.mark.parametrize("module", sorted(path.name for path in (ROOT / "tests").glob("*.py")))
@@ -6513,8 +6507,8 @@ class TestTheSuiteRunsEverythingEverywhere:
 
     @pytest.mark.parametrize("document", ["docs/developer_documentation.rst"])
     def test_the_guard_suites_are_counted_as_they_are_listed(self, document: str) -> None:
-        """The page introduces its list with a number, which had to be edited when a fifth
-        suite joined it; the README once went on saying four."""
+        """The page introduces its list with a number, which has to be the count of the suites it
+        names: a suite joining the list, or leaving it, changes the number too."""
         paragraph = next(
             block
             for block in PAGES[document].split("\n\n")
@@ -7771,11 +7765,11 @@ class TestTheVersionIndexOfTheSite:
         assert self.index(site) == {"stable": "v0.9.0", "versions": ["latest", "v0.9.0"]}
 
     def test_a_release_candidate_is_listed_and_is_not_stable(self, tmp_path: Path) -> None:
-        """The case that made this a script: publishing ``v0.10.0rc1`` beside ``v0.9.0``.
+        """``v0.10.0rc1`` published beside ``v0.9.0`` is listed, and ``v0.9.0`` stays stable.
 
-        Its directory sorts above every ``v0.9.x`` - it *is* the newer version - so the rule
-        "stable is the newest tag" pointed the root of the site at a release candidate while
-        the version anybody could install was the one below it.
+        Its directory sorts above every ``v0.9.x`` - it *is* the newer version - so the rule "stable
+        is the newest tag" would point the root of the site at a release candidate while the version
+        anybody can install is the one below it.
         """
         site = self.site(tmp_path, "latest", "v0.9.0", "v0.10.0rc1")
         assert self.index(site) == {
@@ -9887,8 +9881,8 @@ server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
 print(f"ddd gui (preview) serving http://127.0.0.1:{server.server_port}/open?token=t", flush=True)
 server.serve_forever()
 """
-"""A ``ddd gui`` that signs a reader in the way it once did: the address it prints redirects to
-its page with a cookie, and the page answers only with that cookie."""
+"""A server that signs a reader in by a cookie: the address it prints redirects to its page with a
+cookie, and the page answers only with that cookie."""
 
 PRINTING = """\
 import http.server
@@ -13807,10 +13801,11 @@ class TestWhatACheckWithdraws:
 
 
 class TestTheEditorsMigrationsAreNamed:
-    """Two editor entries said there was nothing to migrate beside steps they ask: a unit's rename
-    refused over images sharing a units file that only one of them lists the new unit in, and a
-    fix no longer offered under a buffer that moved, or where Rename Symbol refuses the unit's
-    rename. Each names its step, and the opening lists it under its entry's lead."""
+    """Two editor entries ask a step of whoever migrates: a unit's rename refused over images
+    sharing a units file that only one of them lists the new unit in, and a fix no longer offered
+    under a buffer that moved, or where Rename Symbol refuses the unit's rename. Each names its step
+    rather than saying there is nothing to migrate, and the opening lists it under its entry's
+    lead."""
 
     MIGRATIONS: ClassVar[dict[str, tuple[str, str]]] = {
         "A unit's rename is made over every image it reaches, or refused, naming the file.": (
@@ -20701,9 +20696,8 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
     def test_a_rule_of_one_command_stands_in_that_commands_item(
         self, command: str, rule: str
     ) -> None:
-        """The rules the old opening sentence held for one command, each read in that command's
-        item and in no other, so that a rule taken from its item fails here, and not only where
-        another pin happens to read across it."""
+        """A rule of one command, each read in that command's item and in no other, so that a rule
+        taken from its item fails here, and not only where another pin happens to read across it."""
         assert [head for head, item in self.items() if rule in item] == [command]
 
     @pytest.mark.parametrize(

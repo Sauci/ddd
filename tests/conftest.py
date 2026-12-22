@@ -327,11 +327,10 @@ severity turns down), and only a rule it applies to the definition alone tells t
 writes it from one that loads."""
 
 
-# One family for the other half of a description - the types a declaration names. Five test
-# modules each had their own spelling of these four builders (`val`/`value`/`value_member`,
-# `struct`/`structure`/`struct_type`, ...), differing only in the names they defaulted to, so
-# a change to what a member or a type entry needs had to be made five times and a reader
-# moving between two files had to learn both. Every name defaults, so a test that does not
+# One family for the other half of a description - the types a declaration names - spelled here
+# once: a module spelling these builders its own way would differ only in the names it defaults to,
+# a change to what a member or a type entry needs would then be made in every such module, and a
+# reader moving between two files would learn both. Every name defaults, so a test that does not
 # care about it says nothing; a test that asserts on a name passes it.
 
 

@@ -717,14 +717,14 @@ class TestAStructuredVariableIsComparedAsAVariable:
 class TestTheLayoutOfAStructureIsInterface:
     """A structure's layout is part of what its consumers compiled against.
 
-    Two edits move every address after them and left no trace at all in the report. A member
-    whose bit width changed carries the new width on its leaf, and ``bits`` was in neither
-    comparison table - narrowing one from four to two was reported as nothing worse than
-    tightened limits, widening it as nothing at all. And a reordering touches no leaf
-    whatsoever: same paths, same datatypes, same conversions, same limits, so the members
-    themselves compare clean however far they have moved. The ``Member`` docstring published
-    in ``ddd_types.schema.json`` and ``ddd_component.schema.json`` has always said a
-    comparison against a baseline reports the reordering.
+    Two edits move every address after them, and each is a ``changed-interface``. A member whose bit
+    width changed carries the new width on its leaf, and ``bits`` is compared there: left out of
+    both comparison tables, narrowing one from four to two would be reported as nothing worse than
+    tightened limits, and widening it as nothing at all. A reordering touches no leaf whatsoever -
+    same paths, same datatypes, same conversions, same limits - so the members themselves compare
+    clean however far they have moved, and the reordering is reported once, at the variable, as the
+    ``Member`` docstring published in ``ddd_types.schema.json`` and ``ddd_component.schema.json``
+    says a comparison against a baseline reports it.
     """
 
     def member(self, name: str, **extra: Any) -> dict[str, Any]:
@@ -3184,11 +3184,12 @@ class TestTheLostIdentityNoteIsBounded:
         )
 
     def test_a_sweep_of_five_thousand_renamed_objects_compares_in_seconds(self) -> None:
-        """The measurement the finding is: 5 000 objects took about three minutes.
+        """Five thousand objects, every one renamed, compare within five seconds: the quadratic work
+        this bounds would take minutes at this size.
 
-        The bound is generous - the comparison is a tenth of a second here - because what is
-        being asserted is that the work is no longer quadratic, and a slower machine may take
-        several times as long without that having changed.
+        The bound is generous - the comparison is a tenth of a second here - because what is being
+        asserted is that the work is not quadratic, and a slower machine may take several times as
+        long without that having changed.
         """
         baseline, candidate = self.sweep(5000)
         bag = DiagnosticBag()
@@ -3719,13 +3720,13 @@ class TestARenamedInstanceKeepsItsComposedDisplayIdentifier:
 class TestWhatAReaderPrecompiledAgainstTheBaselineCannotAbsorb:
     """Two edits whose grade depends on whether anybody reads the object.
 
-    A reader may be a binary compiled against the previous headers. One that never saw the
-    qualifier now reaches a ``volatile`` object through a lvalue that is not, which C leaves
-    undefined, and one that looks for the old spelling finds nothing. So turning ``volatile``
-    on is a ``changed-interface`` and a rename is a ``renamed-read-object``, each an error,
-    for an object a component reads; for one nobody reads they stay ``changed-storage`` and
-    ``renamed-object``, the warnings they always were. One id carries one severity, so the
-    grade that depends on readers is carried by the id the finding goes under.
+    A reader may be a binary compiled against the previous headers. One that never saw the qualifier
+    now reaches a ``volatile`` object through a lvalue that is not, which C leaves undefined, and
+    one that looks for the old spelling finds nothing. So turning ``volatile`` on is a
+    ``changed-interface`` and a rename is a ``renamed-read-object``, each an error, for an object a
+    component reads; for one nobody reads they are ``changed-storage`` and ``renamed-object``,
+    warnings. One id carries one severity, so the grade that depends on readers is carried by the id
+    the finding goes under.
     """
 
     ID: ClassVar[str] = "k7m2q9xr4t8w"
@@ -5255,12 +5256,12 @@ class TestNoInitAndExplicitZerosAreOneStorage:
 
 
 class TestAnObjectThatLostItsProducerWhileSomebodyReadsItIsAnError:
-    """A candidate dictionary dumped from a project that failed holds an object a component
-    reads and that nobody produces any more, and compared as ``changed-owner`` alone it was a
+    """A candidate dictionary dumped from a project that failed holds an object a component reads
+    and that nobody produces any more: compared as ``changed-owner`` alone, it would pass as a
     replacement. It is ``missing-producer``, the id ``ddd check`` gives the same fault, with that
-    id's one severity and under the run's own ``-W`` - said once, in place of the
-    ``changed-owner`` of that pair. An object with no producer on both sides is no change the
-    comparison makes, which is what a component dumped on its own holds of every input."""
+    id's one severity and under the run's own ``-W`` - said once, in place of the ``changed-owner``
+    of that pair. An object with no producer on both sides is no change the comparison makes, which
+    is what a component dumped on its own holds of every input."""
 
     @staticmethod
     def delivery(

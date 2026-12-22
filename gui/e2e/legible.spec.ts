@@ -22,9 +22,14 @@ const GRAPHIC = 3;
 
 /** The contrast ratio of two `rgb()` or `rgba()` strings read off computed styles, WCAG's own
  * formula. A foreground with an alpha is laid over the ground first, as it is painted: a ring at a
- * tenth of its colour is measured as the pale mark it is. */
+ * tenth of its colour is measured as the pale mark it is. Any other string is thrown at, named: a
+ * `color(srgb ...)` has channels from 0 to 1, and `none`, which a path with no stroke computes,
+ * is no colour at all, so reading either as `rgb()` would measure a black. */
 function contrast(foreground: string, ground: string): number {
-  const numbers = (colour: string) => (colour.match(/[\d.]+/g) ?? []).map(Number);
+  const numbers = (colour: string) => {
+    if (!/^rgba?\(/.test(colour)) throw new Error(`contrast reads rgb() and rgba(), not ${colour}`);
+    return (colour.match(/[\d.]+/g) ?? []).map(Number);
+  };
   const [gr = 0, gg = 0, gb = 0] = numbers(ground);
   const [fr = 0, fg = 0, fb = 0, alpha = 1] = numbers(foreground);
   const over = (top: number, below: number) => alpha * top + (1 - alpha) * below;

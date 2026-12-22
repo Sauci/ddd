@@ -48,8 +48,7 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   // project declares yet, and `SharedPage`'s own `isDeclared` is what turns that into the form
   // rather than a panel - the very same address a declared section's own panel opens from, and
   // the same shape the constants journey lands on with `kind=constant`. "One route kind, and the
-  // page decides" is part 13's design saying it, which this part inherits rather than restates;
-  // its own design says only that `route_of` gains a section route (§4.5).
+  // page decides" is what the page does for every kind.
   await expect(page).toHaveURL(/\/project\?view=shared&kind=section&name=\.fast_buffer$/);
   const form = page.getByRole("complementary", { name: "Declare a section" });
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue(".fast_buffer");
@@ -101,7 +100,7 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   await page.getByRole("link", { name: "Findings" }).click();
   await expect(page.getByText("Nothing to report")).toBeVisible();
 
-  // The way back out (spec 5.2's Used by): the section names every definition placing data in
+  // The way back out: the section names every definition placing data in
   // it, and each leads to the declaration itself. A reader who has just declared `.fast_buffer`
   // out of a complaint about PumpSpeed reaches PumpSpeed from it, without knowing which
   // component the complaint came from.

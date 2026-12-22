@@ -100,7 +100,7 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
   const undo = page.getByRole("button", { name: "Undo the vocabulary adopted" });
   await undo.click();
   // The file it takes away is counted apart from the one it puts back, as the heading says them
-  // once the undo is answered (16:I13).
+  // once the undo is answered.
   await expect(
     strip(page).getByText("Puts back 1 file: demo.ddd.json, and removes 1 file: units.ddd.json", {
       exact: true,
@@ -116,7 +116,7 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
   // The heading says what the undo did to each file, in the strip's own word for the one it took
-  // away (16:I13).
+  // away.
   await expect(page.locator(".heading").getByRole("status")).toHaveText(
     "Undid the vocabulary adopted, putting back 1 file: demo.ddd.json, and removing 1 file: units.ddd.json.",
   );
@@ -361,8 +361,8 @@ test("a window behind the server names the edit it asked to preview, once anothe
       release();
     }
     // Answered now, the other window's preview is refused as of the edit it named, which it says
-    // can no longer be undone, where a preview of whatever was on top answered that nothing was
-    // left and it said nothing at all.
+    // can no longer be undone, where a preview of whatever was on top would answer that nothing was
+    // left and say nothing at all.
     await expect(other.getByRole("button", { name: "Nothing left to undo" })).toBeVisible();
     await expect(strip(other).getByRole("status")).toContainText(
       "edit 2 is not the one to undo any more, so the limits of ValueA can no longer be undone. " +
@@ -481,7 +481,7 @@ test("a preview refused for a file that cannot be read is read again from the st
   gui,
 }) => {
   await settledAndAnalysed(page, gui);
-  // The server refuses the preview of a file it cannot read, and keeps the edit (R22). The route
+  // The server refuses the preview of a file it cannot read, and keeps the edit. The route
   // answers this one preview as it does, word for word: a mode does not stop a read on Windows,
   // and a journey runs there too. Every later request goes to the server, each preview counted.
   let asked = 0;
@@ -555,7 +555,7 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
   gui,
 }) => {
   await settledAndAnalysed(page, gui);
-  // The server refuses the Put back of a file it cannot read, and keeps the edit (R22), answered
+  // The server refuses the Put back of a file it cannot read, and keeps the edit, answered
   // here as it is, as the preview's refusal is above. Every preview is counted: the strip asks
   // none while it holds this refusal, which leaves it no answer kept to give an ask instead.
   let asked = 0;
@@ -582,7 +582,7 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
   );
   await page.getByRole("button", { name: "Undo the unit of ValueA" }).click();
   await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
-  // Said beside the edit, offered again as the strip read it (R22).
+  // Said beside the edit, offered again as the strip read it.
   await expect(strip(page).getByRole("status")).toHaveText(
     "controller.ddd.json can no longer be read. Nothing was put back; the page shows the files " +
       "as they are.",
@@ -639,7 +639,7 @@ async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect(panel.getByText("Nothing to change")).toBeVisible();
   // Analysed: the heading's status says what Apply wrote, and no longer that the findings are
-  // updating (16:I13).
+  // updating.
   await expect(page.locator(".updating-status")).toHaveText(
     "Wrote 1 file for the unit of ValueA: controller.ddd.json.",
     { timeout: CHANGE_ANALYSIS_WAIT_MS },
@@ -713,7 +713,7 @@ test("an undo the server fails on is refused in the strip in its words, and offe
   const failed = await failing(page, "/api/undo", "http", 1);
   await putBack.click();
   // The refusal is said, and the entry, still on the stack, is offered again under it, whole: the
-  // reader presses again with no need to close the strip (R22).
+  // reader presses again with no need to close the strip.
   await expect(strip(page).getByRole("status")).toHaveText(
     `The undo was refused: ${SERVER_FAILED}`,
   );
@@ -875,7 +875,7 @@ test("an Undo button of a long label is drawn on one line, cut short, in a windo
 
 /**
  * The Undo control joins a heading's row after the controls in it, just before the row's status,
- * as the project's own heading has it (16:M23): drawn before Add a declaration and the way back to
+ * as the project's own heading has it: drawn before Add a declaration and the way back to
  * the tab the page was reached from, it moved both by its width as an Apply's edit reached the
  * state, and a press made on either then opened the strip.
  */

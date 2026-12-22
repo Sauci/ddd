@@ -64,10 +64,10 @@ test("a limit past 2^53 is shown as its file writes it, and no range holding one
   await panel.getByRole("row", { name: /^limits/ }).click();
 
   // The file's own digits in the field and in the key's row, not 18446744073709552000, the
-  // double they read as - which an edit of Min alone used to send back, a file that would not load.
+  // double they read as - which an edit of Min alone would send back, a file that would not load.
   await expect(panel.getByLabel("Max")).toHaveValue("18446744073709551615");
-  // And all of them: the field is as wide as its text, where a field of a fixed width showed
-  // 1844674 and hid the rest, with no sign of it.
+  // And all of them: the field is as wide as its text, where a field of a fixed width would show
+  // 1844674 and hide the rest, with no sign of it.
   await expect
     .poll(() =>
       panel
@@ -123,7 +123,7 @@ test("a conversion drifted from outside is carried back from the producer", asyn
   const field = panel.getByRole("combobox", { name: "Conversion of ValueA" });
   await expect(field).toHaveValue("linear ×0.5");
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   const settle = panel.getByRole("region", { name: "Settle the key" });
   await settle.getByRole("button", { name: "Show changes" }).click();
@@ -314,7 +314,7 @@ test("a float variable's range takes any number a double holds, and is written a
   gui,
 }) => {
   // ValueC is a float32, which holds 1e19 as it is: its digits past 2^53 were refused, and a
-  // bound past 2^53 the page sent was written as a whole number (task 1's n3 and n2).
+  // bound past 2^53 the page sent was written as a whole number.
   const panel = await openPanel(page, gui.address, "ValueC", "SensorHub");
   await panel.getByRole("row", { name: /^limits/ }).click();
   await expect(panel.getByLabel("Max")).toHaveValue("90");
@@ -346,7 +346,7 @@ test("a range the two fields do not make offers no Apply, and changes nothing", 
   await expect(field).toHaveValue("");
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
-  // The sentence names the one field it is about (15:M9).
+  // The sentence names the one field it is about.
   await panel.getByLabel("Max").fill("");
   await expect(panel.getByText("Max is empty", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
@@ -436,7 +436,7 @@ test("a value that would leave a file unable to load is previewed with why, and 
 
 test("a key that may be left unstated goes from every declaration", async ({ page, gui }) => {
   const panel = await openPanel(page, gui.address, "ValueA");
-  // The unit's own chooser is part 1's picker, whose entry for no unit reads "no unit".
+  // The unit's own chooser is the unit picker, whose entry for no unit reads "no unit".
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
   await typedIntoChooser(field, "no unit");
   await field.press("Enter");
@@ -708,7 +708,7 @@ test("a key row says that it will change in words of their own, and its chooser'
   gui,
 }) => {
   // A screen reader reads the cell's text as it stands, and the button's name as the field and the
-  // button's own words make it (16:M22): `kHzwill change` and a field's label said twice before.
+  // button's own words make it: `kHzwill change` and a field's label said twice before.
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
   const changing = page.getByRole("gridcell").filter({ has: page.locator(".tag") });

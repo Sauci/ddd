@@ -20,7 +20,7 @@ const TYPES = "types.ddd.json";
  * Sensing's own `Inlet` output drifted from `Sensor_t` (a structure) to `DriverStatus_t` (an
  * external type), saved from outside.
  *
- * Measured directly (see the task's report): this is the substitution that actually lands a
+ * Measured directly: this is the substitution that actually lands a
  * `type-kind` finding inside a type's own entry. The refusal is filed on the declaration
  * itself, but its "declared here" note points at `DriverStatus_t`'s entry in types.ddd.json,
  * and the analysis mirrors every finding onto each place named in its notes
@@ -123,7 +123,7 @@ test("a type's unit with spaces around it is refused, as the Units tab refuses i
   page,
   structuresGui,
 }) => {
-  // 15:M10, on a type's own unit picker.
+  // On a type's own unit picker.
   const before = readFileSync(join(structuresGui.directory, TYPES));
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -197,7 +197,7 @@ function entryOf(directory: string, name: string): Record<string, unknown> {
   return entry;
 }
 
-/** A rename's plan on its way (16:M17): the panel says so where its consequence will stand, and
+/** A rename's plan on its way: the panel says so where its consequence will stand, and
  * says the consequence once the plan has come, held until then. */
 test("a type's rename says it is planning while its plan is on its way", async ({
   page,
@@ -278,7 +278,7 @@ test("a type's range that is no range says so under the chooser, and offers no A
   page,
   structuresGui,
 }) => {
-  // 16:M5 stays closed: a bound that is no number is told, where the list and Apply once went.
+  // A bound that is no number is told, where the list and Apply are.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -297,7 +297,7 @@ test("a key row of each kind, pressed by the mouse or by Enter, hands the focus 
   page,
   structuresGui,
 }) => {
-  // 16:M6: the keyboard once opened the list over the panel, the mouse gave no focus at all.
+  // The keyboard once opened the list over the panel, the mouse gave no focus at all.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -334,7 +334,7 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
     page,
     structuresGui,
   }) => {
-    // 16:M4: the words were dropped without a sound, nothing written, so no undo could bring them
+    // The words were dropped without a sound, nothing written, so no undo could bring them
     // back.
     const before = entryOf(structuresGui.directory, "Temperature_t");
     const words = "Warmth_t";
@@ -420,7 +420,7 @@ test("a float type's range takes any number a double holds, and is written as fl
   copiedGui,
 }) => {
   // A float64 holds 1e19 as it is: its digits past 2^53 were refused, and a bound past 2^53 the
-  // page sent was written as a whole number (task 1's n3 and n2).
+  // page sent was written as a whole number.
   const gui = await copiedGui("structures", floatTemperature);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -905,7 +905,7 @@ test("a types file saved half-written is named above the table, whatever it decl
   // only say that whatever was declared there is missing, not that its own types are.
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so whatever is declared there is not listed.",
@@ -938,7 +938,7 @@ test("a types file that parses but breaks its model is named above the table, it
   const before = readFileSync(path, "utf8");
   const after = replaced(path, before, /("datatype": )"uint16"/, '$1"uint17"', "Temperature_t");
   writeFileSync(path, after, "utf8");
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so the types declared there are not listed.",
@@ -987,7 +987,7 @@ test("a type's Where it is used leads from a structure's member to the structure
   await expect(panel.getByRole("heading", { name: "Where it is used" })).toBeVisible();
 
   // A use by a structure's member, not by a variable: `routeOfUse`'s other arm, in a `.tsx` with no
-  // Vitest, so this journey is the only press of it (P19c-10). The use's name is
+  // Vitest, so this journey is the only press of it. The use's name is
   // `<structure>.<member>` (`TypeUse.name`) and its row says "member" under What. Three structures
   // name Temperature_t, each by one member.
   const use = panel.getByRole("row", { name: /^Sample_t\.value/ });

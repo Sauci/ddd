@@ -19,8 +19,7 @@ import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 // hovering a module, the undeclared-variable banner reached from an arrow, the drawing and layout
 // states and the layout worker failing, a module not loaded, a module's badge, an arrow reached
 // by the keyboard, its own zoom buttons, a layout in ranks only and a later layout failing - and
-// the components table's summary line while the findings update, and a row opening its component
-// (spec 2026-10-08 §4).
+// the components table's summary line while the findings update, and a row opening its component.
 
 /** Where the viewport stands: React Flow's own `translate(x, y) scale(zoom)` on
  * `.react-flow__viewport`, read back as numbers. */
@@ -78,7 +77,7 @@ async function wheelOverCanvas(page: Page, deltaY: number): Promise<void> {
   await page.mouse.wheel(0, deltaY);
 }
 
-/** What the Graph and the Table say of a project that includes no component (16:M13). */
+/** What the Graph and the Table say of a project that includes no component. */
 const NEW_FILE =
   "This project includes no component yet: New file, on the Files tab, writes one and includes it.";
 
@@ -107,7 +106,7 @@ test("a project with a file that does not load is drawn without arrows, and says
   const bytes = readFileSync(path);
   writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2)));
   await page.goto(gui.address);
-  // Named as the cause (16:I9), and drawn all the same: no reading tells what a description that
+  // Named as the cause, and drawn all the same: no reading tells what a description that
   // does not parse is, so it is the component it may be, named by its file and not loaded
   // (`_is_a_module`, api.py).
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
@@ -186,7 +185,7 @@ test("a search typed dims every module whose name does not contain it", async ({
 });
 
 /**
- * A search says what it found (16:M10), on a line under the box that is the box's description:
+ * A search says what it found, on a line under the box that is the box's description:
  * the modules holding the text of the four the demo has, or that none does - where everything
  * fades and the module found may be out of view, the line is what says whether anything was
  * found. Nothing is said while the box is empty.
@@ -872,8 +871,8 @@ test("a layout worker that fails once the canvas is drawn leaves the canvas, wit
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
   // No route and no project reaches this state: the worker's script is fetched once per canvas,
   // and its `layoutOf` answers an error only for an input the server never sends. So an error is
-  // thrown in the worker's own thread and left uncaught, as a worker that crashed throws one
-  // (planning ruling 10): the page's `Worker` hears it as `error` (`useLayout`'s `onerror`). One
+  // thrown in the worker's own thread and left uncaught, as a worker that crashed throws one:
+  // the page's `Worker` hears it as `error` (`useLayout`'s `onerror`). One
   // that has answered is not made again (`createdAgain`, lib/layoutAnswers.ts), so the page says
   // the worker stopped.
   const worker = page.workers().find((each) => /layoutWorker-/.test(each.url()));

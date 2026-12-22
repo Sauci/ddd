@@ -42,7 +42,7 @@ import {
  * token. */
 const UNASKED = "/api/checks";
 
-/** The other route the page never asks (spec 2026-10-08 §4), asked beside `UNASKED` to show that
+/** The other route the page never asks, asked beside `UNASKED` to show that
  * `failing` and `held` leave alone a path they were not given: the server refuses it 401 too. */
 const BESIDE = "/api/dictionary";
 

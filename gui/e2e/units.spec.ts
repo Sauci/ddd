@@ -35,7 +35,7 @@ test("a disagreement written from outside is resolved from the component page", 
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
   // Filed on both of the files it concerns, the disagreement is still one sentence here.
   await expect(panel.getByText("is declared differently by component 'Controller'")).toHaveCount(1);
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   await panel
     .getByRole("region", { name: "Settle the key" })
@@ -71,7 +71,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
   await expect(panel.getByText("Changes 1 file: sensor_hub.ddd.json")).toBeVisible();
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   await panel
     .getByRole("region", { name: "Settle the key" })
@@ -100,7 +100,7 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   page,
   gui,
 }) => {
-  // 15:M10: `V ` and Enter wrote "unit": "V ", while the Units tab refuses that spelling.
+  // `V ` and Enter wrote "unit": "V ", while the Units tab refuses that spelling.
   const files = [SENSOR_HUB, CONTROLLER].map((file) => join(gui.directory, file));
   const before = files.map((file) => readFileSync(file));
   await page.goto(gui.address);
@@ -423,7 +423,7 @@ test("the heading says what an Apply wrote, until another page is drawn", async 
 });
 
 /**
- * A second write saying what the first said (16:I13): ValueA's unit set to rpm, then to mV, each
+ * A second write saying what the first said: ValueA's unit set to rpm, then to mV, each
  * Apply writing both files - the heading's line says the same sentence of both, and a screen reader
  * is told of the second as it was of the first, the region given the sentence anew, not left as it
  * stood while only "Updating the findings…" came and went beside it.
@@ -643,16 +643,16 @@ test("no page reports a violation of its content security policy", async ({ page
   const adoption = page.getByRole("complementary", { name: "Adopt a vocabulary" });
   await expect(adoption.getByText("units.ddd.json, new")).toBeVisible();
 
-  // The Findings tab (part 4): its table and the panel a row opens, on the page too - visited
+  // The Findings tab: its table and the panel a row opens, on the page too - visited
   // here, still on the project screen, rather than from the component page below, which carries
   // no tabs of its own to follow back to it.
   await page.getByRole("link", { name: "Findings" }).click();
   await page.getByRole("row", { name: "definition-mismatch" }).first().click();
   await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
 
-  // The Types tab (part 6), on the page too - visited here for the same reason as Findings
+  // The Types tab, on the page too - visited here for the same reason as Findings
   // above, while the project's own tabs are still there to follow it from. The demo's only two
-  // types are DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers part 1's
+  // types are DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers the unit
   // chooser; a rename is the one write path every kind of type offers, and its own preview is
   // what stands in for it here.
   await page.getByRole("link", { name: "Types" }).click();
@@ -665,7 +665,7 @@ test("no page reports a violation of its content security policy", async ({ page
   // The type's own entry and the declaration naming it both change: two hunks, one file.
   await expect(diagnosis.locator(".hunk")).toHaveCount(2);
 
-  // The values grid (part 8), on the component page too - visited here for the same reason as
+  // The values grid, on the component page too - visited here for the same reason as
   // Types above, while the project's own tabs are still there to follow it from.
   await page.getByRole("link", { name: "Table" }).click();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -679,7 +679,7 @@ test("no page reports a violation of its content security policy", async ({ page
   // panel section below returns through the masthead before its own "Table" click.
   await page.getByRole("button", { name: "DemoDevice" }).click();
 
-  // The add panel (part 7), on the component page. Opened and filled far enough to draw its
+  // The add panel, on the component page. Opened and filled far enough to draw its
   // preview - the panel's own chooser, its consequence and its hunks are the three things a
   // policy would otherwise catch - then closed, so the walk below starts where it did.
   await page.getByRole("link", { name: "Table" }).click();
@@ -702,7 +702,7 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
 
-  // The undo strip (part 5), whose Show changes prints the same hunks the panels do: settling
+  // The undo strip, whose Show changes prints the same hunks the panels do: settling
   // ValueA's unit here - the journey drifted it at the very top - gives the session something
   // to offer. The page has the revision that follows before the strip is opened: at a new one the
   // strip asks for its changes again, and its Show changes is gone until they are answered.
@@ -722,7 +722,7 @@ test("no page reports a violation of its content security policy", async ({ page
   await expect(page.getByRole("option", { name: "%", exact: true })).toBeVisible();
   await chooser.press("Escape");
 
-  // The keys table's other rows and choosers (part 3), open on the page too.
+  // The keys table's other rows and choosers, open on the page too.
   await panel.getByRole("row", { name: /^limits/ }).click();
   await panel.getByRole("combobox", { name: "Limits of ValueA" }).press("ArrowDown");
   await expect(panel.getByLabel("Max")).toBeVisible();

@@ -52,8 +52,8 @@ test("a disagreement leads to its variable", async ({ page, gui }) => {
 
   await panel.getByRole("link", { name: "Open ValueA" }).click();
 
-  // Controller's own page, with ValueA's panel open on the row that disagrees - part 3's own
-  // rule, reached this time by a finding's route rather than by hand.
+  // Controller's own page, with ValueA's panel open on the row that disagrees - the rule
+  // of the page, reached this time by a finding's route rather than by hand.
   await expect(page).toHaveURL(/\/component\?file=.*variable=ValueA$/);
   await expect(page.getByRole("heading", { name: "Controller", level: 1 })).toBeVisible();
   const variablePanel = page.getByRole("complementary", { name: "ValueA" });
@@ -110,7 +110,7 @@ test("a row the Findings tab's filter leaves stays selected once the filter is e
   page,
   gui,
 }) => {
-  // 16:I14: the filter asks the server for the findings a file's name holds, and the row it leaves
+  // The filter asks the server for the findings a file's name holds, and the row it leaves
   // keeps its key - selected there, it is the one selected once every finding is back.
   drift(gui.directory);
   await page.goto(gui.address);
@@ -139,7 +139,7 @@ test("a component's page reached from a finding leads back to the Findings tab, 
   page,
   gui,
 }) => {
-  // 16:M16: a component's page has no tabs of its own, and the masthead's project link goes to the
+  // A component's page has no tabs of its own, and the masthead's project link goes to the
   // Graph: the page leads back to the tab it was reached from, the Findings tab at its place.
   drift(gui.directory);
   await page.goto(gui.address);
@@ -160,7 +160,7 @@ test("a component's page reached from a finding leads back to the Findings tab, 
   await expect(filter).toHaveValue("sensor_hub");
   await expect(panel).toBeVisible();
   await expect(row).toHaveAttribute("aria-selected", "true");
-  // A change of page, as Back is: the focus on the new page's heading (16:I13).
+  // A change of page, as Back is: the focus on the new page's heading.
   await expect(page.getByRole("heading", { name: "DemoDevice", level: 1 })).toBeFocused();
 
   // Reached from another tab, the way back names that tab, and leads to it.
@@ -175,7 +175,7 @@ test("a finding's words dragged over are selected, and open no panel, where a cl
   page,
   gui,
 }) => {
-  // 16:M21: a press on a row turned text selection off on it, and selected the row as it went
+  // A press on a row turned text selection off on it, and selected the row as it went
   // down, its panel opening under a drag over its words.
   drift(gui.directory);
   await page.goto(gui.address);
@@ -673,7 +673,7 @@ test("two files of one name are told apart by their paths, and the filter finds 
 }) => {
   // Two components of one name in two folders, each saved half way: each files an error, and the
   // banner under the masthead names the pair. The File column draws each by its path from the
-  // first folder that differs, and the banner leads each of them to its own findings (16:M15).
+  // first folder that differs, and the banner leads each of them to its own findings.
   const gui = await copiedGui("demo", (directory) => {
     const description = join(directory, "demo.ddd.json");
     const data = JSON.parse(readFileSync(description, "utf8"));

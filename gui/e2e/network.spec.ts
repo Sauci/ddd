@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { CONTROLLER, chooseUnit, declarationOf, failing, openPanel } from "./demo";
 import { expect, test } from "./fixtures";
 
-// The page's own loads, failed by the network once or every time (spec 2026-10-08 §6): each
+// The page's own loads, failed by the network once or every time: each
 // stylesheet, GET of the API and the layout worker's script is asked for once more, a stylesheet
 // before the page draws, while a second failure reads as one did before any was asked again.
 
@@ -81,7 +81,7 @@ test("a GET the network fails every time reads as the server not answering", asy
 });
 
 /** The layout worker's own script, as Vite names it in /assets/ beside the stylesheet. Asked for
- * once more by creating the worker once more (ruling P19b-26 in the plan). */
+ * once more by creating the worker once more. */
 const LAYOUT_WORKER = /^\/assets\/layoutWorker-[^/]+\.js$/;
 
 test("the layout worker's script the network failed once is asked for again, and the canvas is drawn", async ({

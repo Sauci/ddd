@@ -642,7 +642,7 @@ test("a project stating no unit is told there is nothing to adopt, and offered n
     stateNoUnit(directory, ["sensing.ddd.json", "types.ddd.json"]);
   });
   // Every ask for a plan, recorded from the start: the page must make none. A listener intercepts
-  // nothing, so it leaves no request hanging into the teardown (P19b-7).
+  // nothing, so it leaves no request hanging into the teardown.
   const asked: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/unit-plan") asked.push(request.url());
@@ -831,7 +831,7 @@ test("a wheel notch while the rename's list is open keeps what was typed, and th
   await expect(rename).toHaveValue("km/h");
 });
 
-test("a place of a unit's panel leads to the variable that states the unit there (16:M22)", async ({
+test("a place of a unit's panel leads to the variable that states the unit there", async ({
   page,
   gui,
 }) => {

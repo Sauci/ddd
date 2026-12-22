@@ -18,7 +18,7 @@ test("a project on a mapped drive is served by its network path, and edited thro
   const token = new URL(mappedGui.address).searchParams.get("token");
   const headers = { authorization: `Bearer ${token}` };
 
-  // Windows names a mapped drive's directory by the network path it maps (P18-12): every file
+  // Windows names a mapped drive's directory by the network path it maps: every file
   // the server answers is named so, and the page sends those names back.
   const state = (await (
     await fetch(new URL("/api/state", mappedGui.address), { headers })

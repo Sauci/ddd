@@ -10,10 +10,9 @@ import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fix
  * `breakPressureTrend` write a file, so that PumpSpeed's own `"raster": "1ms"` two lines below
  * stays where it is and the copy keeps exactly one thing wrong with it.
  *
- * The component's own default and not a definition's is the point of this journey (ruling 5,
- * task 9): `Use.kind` gained a second word, `"component"`, for exactly this shape, and breaking
- * PumpSpeed's own `raster` instead would file the very same check through the arm this part did
- * not add - a journey over a definition's would pass whether or not a regression touched the
+ * The component's own default and not a definition's is the point of this journey: `Use.kind` has a second word, `"component"`, for exactly this shape, and breaking
+ * PumpSpeed's own `raster` instead would file the very same check through the arm of a
+ * definition's - a journey over a definition's would pass whether or not a regression touched the
  * component arm at all. `Analysis._check_rasters` (src/ddd/analysis.py:1236) is what walks
  * `component.raster` first and every definition's own `raster` second; this breaks only the
  * first.
@@ -58,7 +57,7 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
   // declares yet, which is what sends the one route to the form rather than a panel - the same
   // address a declared raster's own panel opens from, and the same shape the sections and
   // constants journeys land on with their own kind. "One route kind, and the page decides" is
-  // part 13's design saying it, which this part inherits rather than restates.
+  // what the page does for every kind.
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=20ms$/);
   const form = page.getByRole("complementary", { name: "Declare a raster" });
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("20ms");

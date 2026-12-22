@@ -21,9 +21,9 @@ interface Example {
 }
 
 const DEMO: Example = { directory: "demo", project: "demo.ddd.json" };
-/** The example with a units file, which part 2's journeys rename and describe units in. */
+/** The example with a units file, which the journeys of units rename and describe units in. */
 const VOCABULARY: Example = { directory: "vocabulary", project: "project.ddd.json" };
-/** The example with all three kinds of type, which part 6's journeys change. */
+/** The example with all three kinds of type, which the journeys of types change. */
 const STRUCTURES: Example = { directory: "structures", project: "project.ddd.json" };
 /** The one example whose project loads a plugin - examples/plugins/ddd_layout.py, by a path beside
  * its own directory - and so the one in which a plugin's own rules file findings. */
@@ -49,7 +49,7 @@ const EXAMPLES_BY_NAME = {
 } as const;
 
 /** Serves a copy of an example changed before `ddd gui` starts, for a state no example has as it
- * stands: no project at all, no dictionary, a build record not used (spec 2026-10-08 §5).
+ * stands: no project at all, no dictionary, a build record not used.
  * `change` is awaited before the server starts. The copy is under the test's own output
  * directory, as `started` makes one, numbered as it is asked for, so that no two copies of one
  * test share a directory; the project is named unless `named` is `false`. A copy of an example
@@ -65,10 +65,10 @@ export type CopiedGui = (
 
 /**
  * `generatedGui`'s project: 20,000 declarations, "every output without an id and half the
- * inputs unread" (part 17's task 12's own brief): large enough that the analysis an edit starts
+ * inputs unread": large enough that the analysis an edit starts
  * runs long enough for a reader to see the heading read "Updating the findings…" rather than turn
  * back before a reader's eye catches it - and findings enough, 25,000 of them, that the Findings
- * tab's table is a window rather than a page's worth of rows (its tasks 7 and 9).
+ * tab's table is a window rather than a page's worth of rows.
  */
 const MANY: readonly string[] = [
   "--declarations",
@@ -101,7 +101,7 @@ const GENERATE_WAIT_MS = 60_000;
 
 /**
  * `tools/generate_project.py DIRECTORY` with `options` through `DDD_PYTHON`, into `directory`,
- * which must not exist yet - the way `demo.ts`'s own `dump` runs `ddd dump` (part 17's task 1):
+ * which must not exist yet - the way `demo.ts`'s own `dump` runs `ddd dump`:
  * `generatedGui`'s project unless told otherwise.
  */
 function generated(directory: string, options: readonly string[] = MANY): void {
@@ -425,7 +425,7 @@ export async function analysed(
   past = 0,
 ): Promise<Followed> {
   // The token the printed address carries, sent as the page sends it. Nothing sets a cookie
-  // any more (part 18b).
+  // any more.
   const token = new URL(address).searchParams.get("token");
   if (token === null) throw new Error(`ddd gui printed an address with no token: ${address}`);
   const headers = { authorization: `Bearer ${token}` };
@@ -526,7 +526,7 @@ export async function caughtUpAfter<T>(
  * never comes is an error naming what each stream gave, rather than a journey waiting out its
  * timeout and its teardown another. That is how a project naming a plugin met it on Windows: a
  * plugin's hook ran with stdout bound to stderr for the whole process as the address was printed,
- * which `run` (server.py) now guards against (P19c-18).
+ * which `run` (server.py) now guards against.
  */
 function served(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {

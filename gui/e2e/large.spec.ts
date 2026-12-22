@@ -6,9 +6,9 @@ import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
  * Whether `target` sits inside `.findings-window`'s own visible rect - the Findings tab's own
- * hand-rolled box (task 7's `lib/findingsWindow.ts`), scrolled in place of a row rather than
+ * hand-rolled box (`lib/findingsWindow.ts`), scrolled in place of a row rather than
  * anchored to one, never virtualised by React Aria's own `Virtualizer` the way every other long
- * table is (task 9) - so `demo.ts`'s own `withinBox`, which reads the bounds of the `role="grid"`
+ * table is - so `demo.ts`'s own `withinBox`, which reads the bounds of the `role="grid"`
  * it is given, is the wrong box here: that role names the `<Table>` React Aria renders inside
  * `.findings-window`, sized to every row drawn, above and below the box's own 495px rather than
  * clipped to it.
@@ -42,7 +42,7 @@ async function watchUnitCell(page: Page): Promise<void> {
         '[aria-label="Set the unit of C00000_O0000"]',
       );
       const status = document.querySelector(".updating-status");
-      // Said after what the page wrote, where it says that too (16:I13).
+      // Said after what the page wrote, where it says that too.
       const updating = status?.textContent?.endsWith("Updating the findings…") === true;
       frames.push([cell?.textContent ?? null, updating]);
       requestAnimationFrame(each);
@@ -81,12 +81,12 @@ function listingFramesWatched(page: Page): Promise<ListingFrame[]> {
 }
 
 /**
- * An edit shows at once, and its findings follow (design doc §5-6, tasks 6 and 8): the component
+ * An edit shows at once, and its findings follow: the component
  * page's own cell already reads the unit just applied while "Updating the findings…" stands in
  * the heading, and once the analysis lands the note is gone and the Findings tab's own line
  * counts what changed.
  *
- * This task's own brief asks for `C00000_O0000` set to `Nm` here, on the reading that its one
+ * One might set `C00000_O0000` to `Nm` here, on the reading that its one
  * reader (`C00636`, both generated stating `rpm`) would then disagree with it. Measured by hand
  * instead, against a running `ddd gui` over a project this same generator makes - `GET
  * /api/settle` previewed and then applied, the exact request `VariablePanel.tsx`'s own picker
@@ -122,8 +122,8 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
   // Armed before Apply, not after: the two things a reader sees - the cell already reading the
   // applied unit, the heading still saying "Updating the findings…" - can land in either order
   // from here, so this records every frame rather than asking for them one after the other,
-  // which nothing stops the second settling before the first is even asked for (review fix
-  // round 1). The panel's own `.panel-refusal` also carries a `role="status"`, once Apply has
+  // which nothing stops the second settling before the first is even asked for.
+  // The panel's own `.panel-refusal` also carries a `role="status"`, once Apply has
   // written the files and this re-asks its own settlement against them before the analysis has
   // landed - "an edit that wrote c00000.ddd.json has not been analysed yet, so this change can
   // be planned once it has" - which is why the heading's own region is read by its class here,
@@ -147,7 +147,7 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
     )
     .toBe(true);
 
-  // The component's own page carries no tabs of its own (spec 5.4): back to the project through
+  // The component's own page carries no tabs of its own: back to the project through
   // the masthead's own link, named "Generated" - `generate_project.py`'s own fixed project name -
   // before the Findings tab is there to follow.
   await page.getByRole("button", { name: "Generated" }).click();
@@ -156,7 +156,7 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
 });
 
 /**
- * The Findings table scrolled to its end (task 7's paging, task 9's window): the tab's line
+ * The Findings table scrolled to its end: the tab's line
  * counts every finding the project has, and the box's own 495px, scrolled to its bottom - one
  * large wheel rather than the many small ones `demo.ts`'s own `scrolledIntoView` sends a short
  * table, which would need thousands of them to cross a list this long - shows the last row,
@@ -185,7 +185,7 @@ test("the Findings table scrolled to its end", async ({ page, generatedGui }) =>
 });
 
 /**
- * Close in the Findings tab's own window after a scroll (16:I13): Enter on the first of the
+ * Close in the Findings tab's own window after a scroll: Enter on the first of the
  * generated project's 25,000 findings opens its panel, and the wheel takes the box thousands of
  * rows on, the window letting the first row go. Close pressed from the keyboard scrolls the window
  * back to the finding and gives the focus to its own row, once drawn - not to a row of the window's
@@ -229,7 +229,7 @@ const PLACE = 20_000;
 const OPENED = 610;
 
 /**
- * The Findings tab worked down as a reader works down a list (16:M16): filtered to its `missing-id`
+ * The Findings tab worked down as a reader works down a list: filtered to its `missing-id`
  * findings, its box scrolled to `PLACE` - as the scrollbar dragged there sets it - and the finding
  * at row `OPENED` pressed, its panel open. Returns the box, the filter, the row and its panel.
  */
@@ -251,7 +251,7 @@ async function placedInTheFindings(page: Page) {
 }
 
 /**
- * Back keeps the Findings tab's place (16:M16): a finding followed to its variable's page from
+ * Back keeps the Findings tab's place: a finding followed to its variable's page from
  * 20,000 px down a filtered list, and Back, finds the tab as it was left - its filter's text, its
  * box scrolled where it stood, and the finding's panel open on its row - not at its top with no
  * panel, the place to be found again for each finding of the list worked down.
@@ -275,7 +275,7 @@ test("Back from a finding followed finds the Findings tab as it was left: its fi
 });
 
 /**
- * The place kept until its listing's size has come (16:M16): a file saved again while the reader is
+ * The place kept until its listing's size has come: a file saved again while the reader is
  * on the finding's component, none of its bytes changed, lands a revision whose findings are the
  * same, and Back asks the filter's first page of it afresh. Until that page comes the box holds no
  * rows to stand where it was left, and is drawn at its top, which it does not take for the place:
@@ -319,7 +319,7 @@ test("Back after a revision landed finds the Findings tab's box where it was lef
 });
 
 /**
- * The Findings tab pressed opens it at its place (16:M16), as the Table's filter stays when its tab
+ * The Findings tab pressed opens it at its place, as the Table's filter stays when its tab
  * is pressed: pressed while on it, the finding's panel stays open and the box where it stood, where
  * the tab drawn anew closed one and went back to the other's top; and pressed from another tab, the
  * filter's text, the scroll and the panel are as the tab was left.
@@ -349,7 +349,7 @@ test("the Findings tab pressed opens it at its place, from the tab itself and fr
 });
 
 /**
- * The declare form's Name list, over the generated project's names (16:I7): React Aria
+ * The declare form's Name list, over the generated project's names: React Aria
  * draws every entry of a list it is handed, so the list is narrowed by what is typed, as the unit
  * picker's is, and drawn to fifty (`NAMES_SHOWN`, lib/declarations.ts), its foot saying how many
  * more match. Opened on C00000 with nothing typed, it draws fifty of every name it could read;
@@ -384,7 +384,7 @@ test("the declare form's Name list is narrowed by what is typed, and drawn to a 
 });
 
 /**
- * The keyboard walks past the rows drawn (task 9's window, MARGIN included): a row selected -
+ * The keyboard walks past the rows drawn (MARGIN included): a row selected -
  * focusing it, the way React Aria's own table always does - then ArrowDown sixty times, well past
  * both the box's own dozen-odd rows in view and the MARGIN of twenty drawn beyond them
  * (`findingsWindow.ts`), so the row that stood first is no longer in the document at all, and the
@@ -396,8 +396,8 @@ test("the keyboard walks past the rows drawn", async ({ page, generatedGui }) =>
 
   const first = page.locator('[data-index="0"]');
   // Visible alone is not enough to select: its page of findings may not have arrived yet, and
-  // the row drawn meanwhile - a "Reading…" placeholder, not selectable - carries no check chip
-  // (review fix round 1). Waiting for the chip is waiting for the row that selecting it, next,
+  // the row drawn meanwhile - a "Reading…" placeholder, not selectable - carries no check chip.
+  // Waiting for the chip is waiting for the row that selecting it, next,
   // actually needs.
   await expect(first.locator(".chip")).toBeVisible();
   await first.click();
@@ -511,7 +511,7 @@ test("End held for the page of the last finding leaves the focus on the box, and
 });
 
 /**
- * Compare's table of a verdict filing two thousand findings (16:M1): drawn through `LongTable`, as
+ * Compare's table of a verdict filing two thousand findings: drawn through `LongTable`, as
  * every long table but the Findings one is, it holds the rows in view, not the 2,000 the reply
  * carries - every one of which was in the document before - and scrolled to its end it draws the
  * last of them. The baseline is a dump of the chained project, whose analysis files nothing (the
@@ -552,7 +552,7 @@ test("Compare's table draws the rows in view, of a verdict filing two thousand f
 });
 
 /**
- * A rename reaching every file of the generated project (16:M17): `rpm`, which every one of its
+ * A rename reaching every file of the generated project: `rpm`, which every one of its
  * 666 components states. While the plan is asked for, the Rename section says "Planning…" where it
  * said nothing, looking as it had before Enter; once the plan has come, its sentence names three
  * of the files it writes and counts the rest, where it named every one of them above Apply.
@@ -589,7 +589,7 @@ test("a rename reaching every file says it is planning, then names three files a
 });
 
 /**
- * The Table tab's filter (16:I14): of the generated project's 666 components the table draws the
+ * The Table tab's filter: of the generated project's 666 components the table draws the
  * rows in view, so `C00500` is not in the document and no find of the browser's reaches it. Typed
  * into the filter, the table holds that one row, the line beside the field says so, and the line
  * above the table still counts the project's statements. A filter nothing matches says so, and no
@@ -621,7 +621,7 @@ test("the Table tab's filter finds a component the table does not draw", async (
 });
 
 /**
- * A component page's filter (16:I14): C00000's 32 declarations are more than its table draws, so
+ * A component page's filter: C00000's 32 declarations are more than its table draws, so
  * its last, `C00000_X0015`, is not in the document until the filter leaves it, whose row then
  * opens its panel as any row does. The filter is that component's: another component's page,
  * reached from the go-to without leaving the page, starts with none.
@@ -689,7 +689,7 @@ async function rowCountsWatched(page: Page, grid: Locator): Promise<(string | nu
 }
 
 /**
- * A unit's filter (16:I14): rpm is stated 2,500 times over the generated project, and its panel's
+ * A unit's filter: rpm is stated 2,500 times over the generated project, and its panel's
  * table draws the places in view. Filtered by a file's name, it holds the four that file states.
  * Emptied, every place comes back to the table a thousand at a time, each thousand in a commit of
  * its own (`ROWS_PUT_BACK`, lib/filter.ts): its count of rows goes from the four left, and the
@@ -720,7 +720,7 @@ test("a unit's filter finds the places one file states it", async ({ page, gener
 });
 
 /**
- * A panel closed while its table's rows come back (16:I13): Controller given 6,000 declarations
+ * A panel closed while its table's rows come back: Controller given 6,000 declarations
  * more, a filter leaves out the last, whose panel is open, and emptied puts the rows back a
  * thousand at a time. Rows put back before the one holding the focus move its place, and React Aria
  * then draws another row where it stood, the focus on that one: Close pressed while they come back
@@ -774,7 +774,7 @@ function rowFocused(page: Page): Promise<string | null> {
 }
 
 /**
- * The focus in a table while a widened filter puts its rows back before the focused row (16:I14):
+ * The focus in a table while a widened filter puts its rows back before the focused row:
  * Controller given 6,000 declarations more, its filter leaves Crowd05999 alone, the last, and Tab
  * takes the focus to its row. Shift+Tab back to the filter, emptied, and Tab at once: the focus is
  * in the table as the rows come back a thousand at a time, every one of them before it. The row
@@ -828,7 +828,7 @@ test("the focus stays on its row while a widened filter puts the rows back befor
 });
 
 /**
- * Tab back into a table whose filter was widened (16:I14): of Controller's 6,000 declarations
+ * Tab back into a table whose filter was widened: of Controller's 6,000 declarations
  * more, `Crowd059` leaves the hundred last, End takes the focus to the last of them, Crowd05999,
  * and a Backspace in the filter, `Crowd05`, puts nine hundred rows back before it in one commit.
  * Tab goes back to Crowd05999's row, the row the table remembers, and the arrow keys go on from it.
@@ -864,7 +864,7 @@ test("Tab back into a table its filter widened goes to the row it left", async (
 });
 
 /**
- * The Findings tab's filter (16:I14): its rows are the server's pages, so the filter asks the
+ * The Findings tab's filter: its rows are the server's pages, so the filter asks the
  * server for the findings whose check, words or file's name hold its text. Of the generated
  * project's 25,000, `c00500` leaves the 36 filed on c00500.ddd.json, none of which stood in the
  * document before. Typed with the box scrolled to its last row, the filtered table starts at its
@@ -931,7 +931,7 @@ test("the Findings tab's filter asks the server for the findings its text finds"
 });
 
 /**
- * The masthead's go-to (16:I14): of the generated project's 20,000 declarations, typed key by key,
+ * The masthead's go-to: of the generated project's 20,000 declarations, typed key by key,
  * `C005` holds more names than the go-to lists - fifty, its foot saying how many more and to type
  * to narrow them - and `C00530_O0000` one, which Enter opens on the page of C00530, producing it,
  * its panel open, the field emptied for the next. A name picked from the list opens the same way.
@@ -1002,7 +1002,7 @@ function namesAsked(page: Page): Promise<string[]> {
 }
 
 /**
- * Enter on a name typed faster than its names come (16:I14): the go-to asks for the names of what
+ * Enter on a name typed faster than its names come: the go-to asks for the names of what
  * is typed once typing pauses, so Enter pressed on `C00530_O0000` before then meets no answer
  * holding it - every ask is held here until the page has asked for the name, Enter pressed. Enter
  * is a commit: it asks for the text at once, and goes once the answer holding the name has come.
@@ -1031,7 +1031,7 @@ test("Enter on a name typed faster than its names come goes to it once they come
 });
 
 /**
- * Enter asks at once for the names of the text it is pressed on (16:I14), as a commit does, where a
+ * Enter asks at once for the names of the text it is pressed on, as a commit does, where a
  * text typed is asked for once typing pauses. The page's clock is stopped here while the go-to is
  * typed into, so that no pause ends, and nothing is asked but what Enter asks. A text typed on
  * after Enter, while Enter still waits for its names, waits for a pause again, as every text typed
@@ -1067,7 +1067,7 @@ test("Enter asks at once for the names of the text it is pressed on, and typing 
 });
 
 /**
- * Enter on a text no name spells exactly (16:I14) opens the list on the names its answer holds,
+ * Enter on a text no name spells exactly opens the list on the names its answer holds,
  * where it closed the list and said nothing, the field holding the text as though it had been
  * taken. `c00530_o0000`, Enter pressed before its names have come, holds `C00530_O0000` in another
  * case, which the list then offers, and a pick goes to; `nothing like it`, its answer come, still

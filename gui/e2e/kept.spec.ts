@@ -15,8 +15,8 @@ import {
 } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
-// A screen whose read of a new revision fails keeps its last good answer, with the error above it
-// (spec 2026-10-21 §5). Each journey fails every read of the screen's own answer once the screen
+// A screen whose read of a new revision fails keeps its last good answer, with the error above it.
+// Each journey fails every read of the screen's own answer once the screen
 // is drawn, then restamps a file of its project, as the units' own says why.
 
 /** The types file of a copy of examples/structures, as types.spec.ts names it. */
@@ -36,8 +36,8 @@ test("the units failing on a new revision keep the table, with the error above i
   await page.getByRole("link", { name: "Units" }).click();
   const ms = page.getByRole("row", { name: "ms", exact: true });
   await expect(ms).toBeVisible();
-  // Every read of the units fails from here; the restamp makes a new revision at once (P19b-9),
-  // whose units the tab asks for under a new key - the read P19b-20 found dropped the table.
+  // Every read of the units fails from here; the restamp makes a new revision at once,
+  // whose units the tab asks for under a new key - which must not drop the table.
   const failed = await failing(page, "/api/units", "http");
   restamp(gui.directory, CONTROLLER);
   await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED, {
@@ -196,7 +196,7 @@ test("the values refused on one revision show nothing from before the refusal on
   await expect(refusal).toContainText("CurveA");
 
   // And the read after that failing outright: the failure alone, never the grid kept from before
-  // the refusal under it (P19c-15).
+  // the refusal under it.
   const failed = await failing(page, "/api/values", "http");
   restamp(gui.directory, CONTROLLER);
   await expect(refusal).toHaveText(SERVER_FAILED, { timeout: CHANGE_ANALYSIS_WAIT_MS });

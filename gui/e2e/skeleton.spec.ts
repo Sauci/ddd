@@ -31,7 +31,7 @@ import {
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
 /** The project page's row for one component, to read its Errors and Warnings cells from - its
- * own Component column is a row header (part 17's task 9: the table is React Aria's), so it
+ * own Component column is a row header (the table is React Aria's), so it
  * answers `role="rowheader"` rather than joining these `gridcell`s; Errors leads them, then
  * Warnings, then File. */
 const componentRow = (page: Page, name: string) =>
@@ -88,7 +88,7 @@ test("a unit set from the panel is written as one value in every file declaring 
   }
 });
 
-/** A unit's settlement on its way (16:M17): the panel says so where its consequence will stand,
+/** A unit's settlement on its way: the panel says so where its consequence will stand,
  * and says the consequence once the plan has come, held until then. */
 test("a unit chosen says it is planning while its settlement is on its way", async ({
   page,
@@ -190,7 +190,7 @@ test("the page says so when the server stops", async ({ page, gui }) => {
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
   await gui.stop();
   // Stopped in the middle of the canvas's own request, the server also leaves the canvas saying
-  // that request went unanswered (the module graph's spec 5.6): a second alert, beside this one.
+  // that request went unanswered: a second alert, beside this one.
   await expect(page.getByRole("alert").filter({ hasText: "stopped" })).toBeVisible();
   // Nothing is left to go to: the masthead's go-to takes no text once the server has stopped.
   await expect(page.getByRole("combobox", { name: "Go to a variable" })).toBeDisabled();
@@ -299,7 +299,7 @@ test("a path dragged over in the Table tab is selected, and opens no component, 
   page,
   gui,
 }) => {
-  // 16:M21: a press on a row turned text selection off on it, and the drag's press opened the
+  // A press on a row turned text selection off on it, and the drag's press opened the
   // component, so no path in a table could be copied.
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Table" }).click();
@@ -408,7 +408,7 @@ test("a page's heading drawn once its file is read takes the focus then, unless 
 });
 
 /**
- * A change of page whose panel is drawn after the page (16:I13, ruling B11-41): GainA's panel on
+ * A change of page whose panel is drawn after the page: GainA's panel on
  * the Graph links to Gain_t, the scalar type giving it its unit, on the Types tab, which draws its
  * table and the type's panel once the project's types are read. The page's heading holds the focus
  * meanwhile, and the type's panel takes it as it is drawn.
@@ -444,7 +444,7 @@ test("a type a panel links to takes the focus once its panel is drawn, the page'
 });
 
 /**
- * The page scrolled by the reader as a change of page opens a panel (16:M9): the go-to opens
+ * The page scrolled by the reader as a change of page opens a panel: the go-to opens
  * ParameterA beside Controller's declarations in a window 1000 by 420, its panel still reading its
  * variable, and the reader scrolls the page down past the panel's heading, by the wheel or by a
  * key. The panel, read and drawn taller, leaves the page where the reader scrolled it: only what
@@ -499,8 +499,7 @@ for (const way of ["wheel", "key"] as const) {
 }
 
 /**
- * A focus moved by no key and no pointer once a change of page's panel has read (16:I13, ruling
- * B11-45): the go-to opens ParameterA beside Controller's declarations in a window 1000 by 420, its
+ * A focus moved by no key and no pointer once a change of page's panel has read: the go-to opens ParameterA beside Controller's declarations in a window 1000 by 420, its
  * heading in view and focused. An assistive technology moves the focus on to the panel's Remove
  * button, the page scrolling it into view, and the window then narrows. The focus stays where it
  * was moved, in view: nothing the change of page left waiting takes it, or the page, back.
@@ -530,8 +529,7 @@ test("a focus moved by no key and no pointer once a change of page's panel has r
 });
 
 /**
- * A focus moved by no key and no pointer while a change of page waits for its panel (16:I13,
- * ruling B11-45): GainA's link to Gain_t opens the Types tab, whose types are held back, the
+ * A focus moved by no key and no pointer while a change of page waits for its panel: GainA's link to Gain_t opens the Types tab, whose types are held back, the
  * page's heading holding the focus meanwhile. An assistive technology moves the focus on to the
  * Units tab: the type's panel, drawn once the types are read, leaves it there.
  */
@@ -561,7 +559,7 @@ test("a focus moved by no key and no pointer while a type a panel links to is re
 });
 
 /**
- * A change of page whose panel is drawn past a short wait (16:I13, ruling B11-45): GainA's link
+ * A change of page whose panel is drawn past a short wait: GainA's link
  * to Gain_t opens the Types tab, the project's types held back longer than the page waits for
  * them, the page's heading holding the focus meanwhile. The type's panel, drawn at last, leaves the
  * focus there: what the change asked for is over, and nothing gives the focus again once the
@@ -594,7 +592,7 @@ test("a type a panel links to, drawn past a short wait, leaves the focus on the 
 
 /**
  * The page scrolled by no wheel, no key and no pointer past a short wait after a change of page's
- * panel has read (16:M9, ruling B11-45): the go-to opens ParameterA beside Controller's
+ * panel has read: the go-to opens ParameterA beside Controller's
  * declarations in a window 1000 by 420, its heading in view. Later, as a screen reader's own
  * cursor carries the page on, the page is scrolled past the panel's heading, and the window then
  * narrows. The page stays where it was scrolled: the watch that scrolls the panel into view as its
@@ -624,7 +622,7 @@ test("a page scrolled by no wheel, key or pointer past a short wait after a chan
   await expect(heading).not.toBeInViewport();
 });
 
-/** What the Graph and the Table say of a project that includes no component (16:M13). */
+/** What the Graph and the Table say of a project that includes no component. */
 const NEW_FILE =
   "This project includes no component yet: New file, on the Files tab, writes one and includes it.";
 
@@ -684,7 +682,7 @@ test("a dragged module stays where it was put after a revision, and Tidy puts it
 });
 
 /**
- * The masthead's go-to (16:I14): its list opens on the first key, saying it is finding names until
+ * The masthead's go-to: its list opens on the first key, saying it is finding names until
  * they come from the server, and that none matches where none does; Escape empties it. `ValueA`,
  * which Controller - the component the project lists first - reads and SensorHub produces, typed
  * key by key, is listed with its kind and its producer, and Enter opens it on SensorHub's page, its
@@ -735,9 +733,9 @@ test("the masthead's go-to opens a variable on the page of the component produci
 });
 
 /**
- * A name only a file that did not load declares is in no index (B11-28): the go-to's list says no
+ * A name only a file that did not load declares is in no index: the go-to's list says no
  * variable of a file that loaded matches, and names the file, rather than that no variable does -
- * as a removal's sentence says it (16:I10). ParameterA is Controller's own calibration.
+ * as a removal's sentence says it. ParameterA is Controller's own calibration.
  */
 test("the masthead's go-to says no variable of a file that loaded matches while a file did not load", async ({
   page,
@@ -761,7 +759,7 @@ test("the masthead's go-to says no variable of a file that loaded matches while 
 });
 
 /**
- * A project the analysis could not index (16:I14): the go-to says why under its field, in the
+ * A project the analysis could not index: the go-to says why under its field, in the
  * server's words, rather than listing nothing as though no name held the text.
  */
 test("the masthead's go-to says why a project it cannot search lists no name", async ({
@@ -784,7 +782,7 @@ test("the masthead's go-to says why a project it cannot search lists no name", a
 
 /**
  * The go-to stands in the masthead from the session's answer, as the project's button does, drawn
- * disabled until the project's first analysis lands, whose index it asks names of (16:I14). Drawn
+ * disabled until the project's first analysis lands, whose index it asks names of. Drawn
  * only then, it joined the row as that analysis landed, and moved Projects and the project's button
  * by its width: a press made on Projects in that moment landed on the go-to's field.
  */

@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures";
  * of the others. */
 const ASKED = ["/again", "/api/session", "/project"];
 
-// Part 18b's reason: a browser sends a cookie to every port of 127.0.0.1, and ddd gui's cookie
+// Why the token is no cookie: a browser sends a cookie to every port of 127.0.0.1, and ddd gui's cookie
 // was its token. Signed in through the printed address, the browser is taken to a server of
 // its own on another port of the address, whose page then asks that server again, as any page
 // landed on there may. That server records the target and every header line of every request,

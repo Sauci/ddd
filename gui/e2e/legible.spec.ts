@@ -11,8 +11,7 @@ import {
 } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
-// What the page draws for keyboard use and a readable canvas (16:I11, 16:I12, 16:M14, 16:M19,
-// decision 16.3): the arrows' and the focus ring's contrast, measured from computed styles, the
+// What the page draws for keyboard use and a readable canvas: the arrows' and the focus ring's contrast, measured from computed styles, the
 // selected row's mark, forced colours included, a severity told in a word as well as a colour, and
 // the reduced-motion preference. No WCAG level is claimed; 3:1 is what a graphic that carries
 // meaning is held to, and what each is measured against here.

@@ -281,7 +281,7 @@ test("a name the project already has is refused in its own words", async ({ page
   await typedIntoChooser(name, "ValueA");
   await name.press("Enter");
   // ValueA is not among the names Controller could read (it already declares it itself), so the
-  // form treats it as a new one - the hazard spec 5.2 states rather than hides, and what actually
+  // form treats it as a new one - the hazard the page states rather than hides, and what actually
   // reaches the server for a refusal: a name alone asks for nothing until a kind and volatile
   // make a definition worth sending.
   const kind = adding.getByRole("combobox", { name: "Kind" });
@@ -417,7 +417,7 @@ test("a removal made from a file that changed on disk is refused, and made once 
   // The watcher never notices the drift, and nothing needs it to: refusing the removal as stale,
   // the server asks for the analysis itself (`Session._refused`), which reads the drifted bytes.
   // The page shows that analysis landed, as the disagreement the drift made in Controller's own
-  // findings, and the sentence is still there, Remove withdrawn under it (P19b-24): it is held
+  // findings, and the sentence is still there, Remove withdrawn under it: it is held
   // until the reader's next choice, not until a revision.
   await expect(
     page.getByRole("link", {
@@ -500,7 +500,7 @@ test("a removal while a file did not load says no other file that loaded declare
   page,
   gui,
 }) => {
-  // Controller saved half-written, as an editor saves a file being typed into (16:I10): it still
+  // Controller saved half-written, as an editor saves a file being typed into: it still
   // reads ValueA, which SensorHub alone declares among the files that loaded.
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
@@ -553,7 +553,7 @@ test("an address naming a file the project does not include says so, and shows n
   );
 
   // Signed in at the address ddd gui printed, and drawn before the address is left: the page keeps
-  // its token in the tab's local storage (part 18b), so the next address this tab opens is signed
+  // its token in the tab's local storage, so the next address this tab opens is signed
   // in already.
   await page.goto(gui.address);
   await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
@@ -825,10 +825,9 @@ test("a component whose unit holds half of a surrogate pair is refused where the
 }) => {
   // PumpSpeed states a unit of U+D800 and `x`, before the server starts. `JSON.stringify` writes
   // the lone half as its json escape, plain text in a file that stays utf-8, though no utf-8 text
-  // holds the half itself. Decision 17.3 (branch 13's task 7, 6:M5) refuses such a string at the
-  // parser: the first analysis files `json-syntax` at the unit, the file does not load, and the
-  // page draws the finding, the half said by its escape, where the loader read the unit as it is
-  // and the page was led to a unit no address can carry.
+  // holds the half itself. The parser refuses such a string: the first analysis files `json-syntax` at the unit, the file
+  // does not load, and the page draws the finding, the half said by its escape, rather than lead
+  // to a unit no address can carry.
   const gui = await copiedGui("vocabulary", (directory) => {
     driftIn(directory, PUMP, "PumpSpeed", `${String.fromCharCode(0xd800)}x`);
   });
@@ -1073,7 +1072,7 @@ test("a removal the server fails on says so in its words, and the declaration st
   await remove.click();
 
   await expect(removing.getByRole("status")).toHaveText(`The change was refused: ${SERVER_FAILED}`);
-  // The removal is withdrawn under the refusal (P19b-24), as the key's Apply is, and the
+  // The removal is withdrawn under the refusal, as the key's Apply is, and the
   // declaration is still drawn.
   await expect(removing.getByRole("button", { name: "Remove from Controller" })).toHaveCount(0);
   await expect(page.getByRole("rowheader", { name: "ValueB", exact: true })).toBeVisible();

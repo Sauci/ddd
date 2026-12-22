@@ -266,7 +266,7 @@ export async function openPanel(
 
 /** Opens a variable's values grid from its component's table, the way a reader reaches it: the
  * Shape cell's own button - CurveA's and MapA's own among Controller's fourteen declarations,
- * past the box's edge at this viewport (part 17's task 9: the declarations table is virtualised).
+ * past the box's edge at this viewport (the declarations table is virtualised).
  * Wheeled into view first, the mouse over the table, rather than left to the click's own
  * auto-scroll, and clicked once it takes the pointer again: a click that scrolls the box itself
  * aims its press before the page has caught up with that scroll, and React Aria's own ScrollView
@@ -361,7 +361,7 @@ export async function withinBox(page: Page, label: string, target: Locator): Pro
 }
 
 /** Drags the mouse across `words` - pressed just inside its left edge, moved to just inside its
- * right and let go there - as a reader selects a path or a message in a table to copy it (16:M21),
+ * right and let go there - as a reader selects a path or a message in a table to copy it,
  * and answers what the page's selection holds once the press is over: React Aria marks the row it
  * went down on `data-pressed` until it lets the press go, which it does on the click, or a moment
  * after a click it does not take as its own. */
@@ -554,7 +554,7 @@ const UNSEEN = [
 
 /** The demo's description in a copy made to include nothing, before `ddd gui` starts on it: a
  * project that loads with no finding and no component, its other files left on disk unread - the
- * empty project 16:M13 points at New file. */
+ * empty project the page points at New file for. */
 export function includesNothing(directory: string): void {
   const path = join(directory, "demo.ddd.json");
   const data = JSON.parse(readFileSync(path, "utf8"));
@@ -710,7 +710,7 @@ export function unstamp(directory: string, file: string, variable: string): Buff
 }
 
 /** BlockA's own array `init` in the copy's user_interface.ddd.json, replaced from outside with
- * the values given - part 7's own fixture for a finding that leads to the values grid: an
+ * the values given - a fixture for a finding that leads to the values grid: an
  * out-of-range element the analysis reports as `init-invalid`, whose route opens BlockA's own
  * grid rather than its variable panel. */
 export function writeBlockAInit(directory: string, values: readonly number[]): void {
@@ -851,7 +851,7 @@ export async function watchFrames(page: Page, label: string, edit: string): Prom
       const each = () => {
         const field = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
         const said = [...document.querySelectorAll('[role="status"]')].some(
-          // The heading's says it after what the page wrote, where it says that too (16:I13).
+          // The heading's says it after what the page wrote, where it says that too.
           (status) => status.textContent?.endsWith("Updating the findings…") === true,
         );
         const offered = [...document.querySelectorAll("button")].some(
@@ -877,8 +877,8 @@ export const SERVER_FAILED = "ddd gui failed on this request; the terminal it ru
 
 /**
  * Makes the page's requests whose path is `path` - or matches it - fail, the first `times` of
- * them, or every one where `times` is left out, and lets the rest through to the server
- * (spec 2026-10-08 §5). `"http"` answers each as the server answers a request it failed on, a
+ * them, or every one where `times` is left out, and lets the rest through to the server.
+ * `"http"` answers each as the server answers a request it failed on, a
  * `500` with its own error body; `"network"` answers nothing at all, as a dropped connection.
  * Playwright's own route, on this page alone: the server's code is never touched. Answers how
  * many it has failed so far.
@@ -948,14 +948,14 @@ function matching(matcher: Matcher): (url: URL) => boolean {
 /**
  * Holds the page's next request that `matcher` matches until the function it answers is called,
  * then lets it through to the server; any later one goes straight through (`{ times: 1 }`: a
- * route left registered met the teardown on Windows as `ECONNRESET`, P19b-7). With `every`,
+ * route left registered meets the teardown on Windows as `ECONNRESET`). With `every`,
  * each one is held until the release, for a journey whose claim is about every answer, not the
  * next one. With `onAnswer`, the server's answer is fetched and handed to it before the page
  * gets it: what a journey reads of an answer the page has not drawn yet. Under `every` the route
  * stays registered until the page closes, so with `onAnswer` as well it fetches every later
- * request it matches with `route.fetch`, the teardown's own included: the route P19b-7 met on
+ * request it matches with `route.fetch`, the teardown's own included: the route that meets `ECONNRESET` on
  * Windows. Combine the two only for a path the page never asks on its own. For a state the page
- * shows while it waits (spec 2026-10-08 §5, "Loading states"): release in a `finally`, so that a
+ * shows while it waits: release in a `finally`, so that a
  * failed assertion never leaves the page waiting.
  */
 export async function held(
@@ -1126,7 +1126,7 @@ export async function wheelFromFocus(
  * Moves `file`'s modification time to now and changes none of its bytes. The watcher compares a
  * file's `(st_mtime_ns, st_size)` alone (`stamped` and `poll`, session.py), so its next poll
  * reads a new revision, and the server's long poll, which would otherwise wait out its
- * `WAIT_SECONDS`, answers at once (P19b-9). For a journey that needs the next revision now: one
+ * `WAIT_SECONDS`, answers at once. For a journey that needs the next revision now: one
  * whose reads it fails, or the state read after it failed.
  */
 export function restamp(directory: string, file: string): void {

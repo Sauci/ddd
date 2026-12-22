@@ -48,7 +48,7 @@ async function openEntry(page: Page, gui: Gui, name: string): Promise<Locator> {
   return page.getByRole("complementary", { name });
 }
 
-/** Each panel of the tab, and its form, while its plan is on its way (16:M17): it says so where
+/** Each panel of the tab, and its form, while its plan is on its way: it says so where
  * the consequence will stand, and says the consequence once the plan has come, held until then. */
 test("a constant's value typed says it is planning while its plan is on its way", async ({
   page,
@@ -178,7 +178,7 @@ test("a raster's event, cycle and description are each saved from its panel, and
   const eventField = event.getByRole("textbox", { name: "Event" });
   await expect(eventField).toHaveValue("2");
   // An event in another notation is refused by the page, in the words every field refuses it
-  // with, and nothing is asked of the server (fix round 1, I1): it travelled as raw json, to be
+  // with, and nothing is asked of the server: it travelled as raw json, to be
   // refused in the json parser's words.
   const plans = askedOf(page, "/api/raster-plan");
   await eventField.fill("0x5");
@@ -431,7 +431,7 @@ test("the add form refuses a section's alignment in another notation and a name 
   await alignment.fill("4");
   await expect(form.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
 
-  // Refused by the page in the grammar's words, and nothing asked (fix round 1, I1).
+  // Refused by the page in the grammar's words, and nothing asked.
   const plans = askedOf(page, "/api/section-plan");
   await alignment.fill("0x4");
   await expect(form.getByRole("status")).toHaveText("'0x4' is not a number in decimal notation");
@@ -467,7 +467,7 @@ test("the add form refuses a value no constant may state, in the words of a cons
   await expect(form.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
   // Text that is no number, a string's json among it, or a number in another notation, is refused
-  // by the page in the words every field refuses it with, and no plan is asked (15:M13).
+  // by the page in the words every field refuses it with, and no plan is asked.
   await value.fill('"oops"');
   await expect(form.getByRole("status")).toHaveText("'\"oops\"' is not a number");
   await value.fill("0x10");
@@ -484,7 +484,7 @@ test("the add form refuses an event in another notation, and one another raster 
   await event.fill("3");
   await expect(form.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
 
-  // Refused by the page in the grammar's words, and nothing asked (fix round 1, I1).
+  // Refused by the page in the grammar's words, and nothing asked.
   const plans = askedOf(page, "/api/raster-plan");
   await event.fill("0b11");
   await expect(form.getByRole("status")).toHaveText("'0b11' is not a number in decimal notation");
@@ -508,7 +508,7 @@ test("a constant's value and description are each saved from its panel", async (
   const valueField = value.getByRole("textbox", { name: "Value" });
   await expect(valueField).toHaveValue("16");
   // A value in another notation is refused by the page, in the words every field refuses it with,
-  // and nothing is offered to save (15:M13).
+  // and nothing is offered to save.
   await valueField.fill("0x20");
   await expect(value.getByRole("status")).toHaveText("'0x20' is not a number in decimal notation");
   await expect(value.getByRole("button", { name: "Save" })).toHaveCount(0);
@@ -675,7 +675,7 @@ test("a section's access, alignment and description are each saved from its pane
   const alignment = panel.getByRole("region", { name: "Alignment" });
   const alignmentField = alignment.getByRole("textbox", { name: "Alignment" });
   await expect(alignmentField).toHaveValue("4");
-  // As a raster's event is (fix round 1, I1).
+  // As a raster's event is.
   const plans = askedOf(page, "/api/section-plan");
   await alignmentField.fill("0x8");
   await expect(alignment.getByRole("status")).toHaveText(
@@ -798,7 +798,7 @@ test("a shared file saved half-written is named above the table, whatever it dec
   // entries missing are its own, only that whatever the file declares is not listed.
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "rasters.ddd.json did not load, so whatever is declared there is not listed.",
     { timeout: CHANGE_ANALYSIS_WAIT_MS },
@@ -827,7 +827,7 @@ test("a shared file that parses but breaks its model is named above the table, t
   );
   if (broken === before) throw new Error(`.calib states no alignment 4 in ${path}`);
   writeFileSync(path, broken);
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "sections.ddd.json did not load, so the entries declared there are not listed.",
     { timeout: CHANGE_ANALYSIS_WAIT_MS },
@@ -1217,7 +1217,7 @@ function conditionOnManifoldPressure(directory: string): void {
   writeFileSync(path, text, "utf8");
 }
 
-test("a declaration spelling a constant twice is one row of its Used by table (14:M13)", async ({
+test("a declaration spelling a constant twice is one row of its Used by table", async ({
   page,
   copiedGui,
 }) => {

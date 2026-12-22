@@ -112,7 +112,7 @@ test("a component is created, an existing file is added, and one removal is refu
 });
 
 /**
- * The row the tab's own Apply makes shows at once (spec §3, Ruling F2): drawn from the plan the
+ * The row the tab's own Apply makes shows at once: drawn from the plan the
  * page applied, before the tab's next list of its entries answers - held back here, from the
  * moment the tab has drawn its first, for as long as the row takes to show. At 100,000
  * declarations that list waits on the edit's own analysis, and the row with it, until the tab
@@ -196,7 +196,7 @@ test("the row an Add makes through a directory link reads what the analysis says
 });
 
 /**
- * The row the tab's own Remove takes out goes at once (spec §3, Ruling F6), held as New file's
+ * The row the tab's own Remove takes out goes at once, held as New file's
  * is: the edit answered, the tab leaves out every entry of the key it removed, before its next
  * list of entries answers - held back here, from the press, for as long as the row takes to go.
  * Released, the row stays gone because the server's next list no longer carries the entry: the
@@ -221,7 +221,7 @@ test("the row a Remove takes out goes before the tab's next list of entries answ
   // is not in it, so the row the page drops at once (below) is not drawn again by that answer.
   // Once only (`held`'s `times: 1`): the teardown that follows this journey's last assertion
   // stops the server, and the page then asks GET /api/files once more - a request this route must
-  // leave to the browser, as it did before part 19b's Task 1, rather than meet with its own
+  // leave to the browser, rather than meet with its own
   // route.fetch() against a server already going away.
   let listed: string[] | null = null;
   const release = await held(page, "/api/files", {
@@ -265,8 +265,8 @@ function plansAsked(page: Page): string[] {
 }
 
 /**
- * The page loaded at `file`'s own row of the Files tab, as a link from elsewhere would load it
- * (P18b-10), and every plan asked from that load on. Signed in first at the address ddd gui
+ * The page loaded at `file`'s own row of the Files tab, as a link from elsewhere would load it,
+ * and every plan asked from that load on. Signed in first at the address ddd gui
  * printed, whose token the page keeps for the next address this tab opens. The row's key is the
  * file's absolute, posix-separated path (`IncludedEntryReply.key`).
  */
@@ -281,12 +281,11 @@ async function openedAtRow(page: Page, gui: Gui, file: string): Promise<string[]
 }
 
 /**
- * The row the page was loaded with waits for the reader (P18b-10, spec §7): a Remove plan
+ * The row the page was loaded with waits for the reader: a Remove plan
  * re-analyses the project, running its plugins, so the panel of a row an address chose - a link
  * from elsewhere, a bookmark, a typed address, a reload - asks for none until the reader presses
- * for it. A fragment navigation, which another window can make, leaves it waiting (ruling
- * P19a-19); the reader's press asks it, and keeps the keyboard's focus in the panel (ruling
- * P19a-20). A row the reader selects within the page is planned at once, as before.
+ * for it. A fragment navigation, which another window can make, leaves it waiting;
+ * the reader's press asks it, and keeps the keyboard's focus in the panel. A row the reader selects within the page is planned at once, as before.
  */
 test("the row the page was opened on waits for the reader before its removal is planned", async ({
   page,
@@ -299,7 +298,7 @@ test("the row the page was opened on waits for the reader before its removal is 
   const ask = unitsRemoving.getByRole("button", { name: "Plan its removal" });
   await expect(ask).toBeVisible();
   expect(planned).toEqual([]);
-  // Its press stands in place of the preview: nothing says it is planning (16:M17).
+  // Its press stands in place of the preview: nothing says it is planning.
   await expect(unitsRemoving.getByText("Planning…")).toHaveCount(0);
 
   // The address set to itself with a fragment, as any window holding a handle on this one can set
@@ -323,7 +322,7 @@ test("the row the page was opened on waits for the reader before its removal is 
   await ask.press("Enter");
   await expect(unitsRemoving.getByText("Changes 1 file: project.ddd.json")).toBeVisible();
   await expect(unitsRemoving).toBeFocused();
-  // Ringed as app.css rings a focused button (ruling P19a-21): tokens.css's --accent, 2px off.
+  // Ringed as app.css rings a focused button: tokens.css's --accent, 2px off.
   await expect(unitsRemoving).toHaveCSS("outline-style", "solid");
   await expect(unitsRemoving).toHaveCSS("outline-width", "2px");
   await expect(unitsRemoving).toHaveCSS("outline-color", "rgb(14, 107, 124)");
@@ -337,8 +336,7 @@ test("the row the page was opened on waits for the reader before its removal is 
 });
 
 /**
- * The row the page was opened on, pressed in the table rather than by its button (ruling
- * P19a-15): the table presses a selected row off, so its panel closes and nothing is asked;
+ * The row the page was opened on, pressed in the table rather than by its button: the table presses a selected row off, so its panel closes and nothing is asked;
  * pressed again, the row is the reader's own selection, planned at once with no button - though
  * its route is the very one the page was loaded with.
  */
@@ -370,8 +368,7 @@ test("the row the page was opened on, pressed off and on again in the table, is 
 });
 
 /**
- * A move back or forward within the page to another route is the reader's own (spec §7,
- * `arrivedAfter` in lib/route.ts), so a row reached by Back is planned at once - even in a page
+ * A move back or forward within the page to another route is the reader's own (`arrivedAfter` in lib/route.ts), so a row reached by Back is planned at once - even in a page
  * reloaded since. There Back is the first move the reloaded page makes, the address it was loaded
  * with being the Findings tab's: Chrome goes back to the row's entry within that same page, firing
  * `popstate` with no load of its own (a value set on `window` before Back was still there after
@@ -569,7 +566,7 @@ test("a Remove pressed while a revision reaches the page is taken, the plan on s
  * opens, as `EXTRA` is - which brings none. */
 const READER = "reader.ddd.json";
 
-/** An Add's plan on its way (16:M17): the panel says so where its consequence will stand, and says
+/** An Add's plan on its way: the panel says so where its consequence will stand, and says
  * the consequence once the plan has come, held until then. */
 test("an Add a file says it is planning while its plan is on its way", async ({
   page,
@@ -708,7 +705,7 @@ test("the list failing once drawn leaves the table, with the server's own error 
   // holds (stale from the start), and when that read fails the answer stays drawn, the error said
   // over it. A change the watcher sees reaches the same state another way: the new revision's read
   // has no answer of its own to hold (`placeholderData` serves a read that is pending, not one that
-  // failed), and the tab draws the last one it read (`useKept`, P19b-20; kept.spec.ts).
+  // failed), and the tab draws the last one it read (`useKept`; kept.spec.ts).
   await page.getByRole("link", { name: "Findings", exact: true }).click();
   await expect(page.getByText("Nothing to report")).toBeVisible();
   await failing(page, "/api/files", "http");
@@ -725,9 +722,9 @@ test("the list failing once drawn leaves the table, with the server's own error 
 });
 
 /**
- * New file's out-of-date refusal, in New file's own panel (ruling P19b-27): the Remove journey
+ * New file's out-of-date refusal, in New file's own panel: the Remove journey
  * above pins `useFilesApply`, which all three actions share, but not where New file and Add draw
- * what it refused. Written before the press (spec 2026-10-21 §3): the description changes once the
+ * what it refused. Written before the press: the description changes once the
  * panel has drawn its plan, where the watcher does not see it, so no revision comes to take the
  * plan away, and the Apply carries a fingerprint the server no longer finds.
  */
@@ -1118,7 +1115,7 @@ test("a row whose file did not load leads to why, where the banner under the mas
   page,
   copiedGui,
 }) => {
-  // 16:M20: the row's panel offered its removal alone, as for every row.
+  // The row's panel offered its removal alone, as for every row.
   const gui = await copiedGui("vocabulary", unloadedSections);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
@@ -1229,7 +1226,7 @@ test("a row's panel leads to its component's page and to its findings, beside it
   page,
   gui,
 }) => {
-  // 16:M20: selecting a row offered its removal alone, for a file a pattern brings in a refusal
+  // Selecting a row offered its removal alone, for a file a pattern brings in a refusal
   // as the panel's whole content, and its Findings count is no link. Controller's reading of ValueA
   // drifted from SensorHub's, so its file has a finding to lead to.
   drift(gui.directory);
@@ -1269,7 +1266,7 @@ test("an entry dragged over is selected, and opens no panel, where a click on it
   page,
   gui,
 }) => {
-  // 16:M21: a press on a row turned text selection off on it, and selected the row as it went
+  // A press on a row turned text selection off on it, and selected the row as it went
   // down, its panel opening under a drag over its entry.
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();

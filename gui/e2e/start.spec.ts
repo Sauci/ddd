@@ -27,8 +27,8 @@ import {
 // the app around every page: signed in by a launch's code, connecting, the session failing,
 // signed out, analysing the project, a project another page opened, the banners of a long poll
 // that fails and of a server that stopped, what is written while it has, a panel just after the
-// edit that made it, and the changes a plan makes (spec 2026-10-08 §5; part 19c); and a page that
-// cannot be drawn (15:I5).
+// edit that made it, and the changes a plan makes; and a page that
+// cannot be drawn.
 
 /** What the page says while its long poll goes unanswered: `App.tsx`'s `stopped` banner. */
 const STOPPED = "ddd gui has stopped. Start it again and open the address it prints.";
@@ -247,10 +247,10 @@ function placeOf(node: Locator): Promise<string> {
   return node.evaluate((element) => (element as HTMLElement).style.transform);
 }
 
-/** Waits for the masthead of a page of the open project to settle, before a press of its controls
- * (15:I3, ruling B11-43): the project's own button and the go-to join it with the session's answer,
+/** Waits for the masthead of a page of the open project to settle, before a press of its controls:
+ * the project's own button and the go-to join it with the session's answer,
  * which brings the heading too, the go-to drawn disabled until the project's first analysis has
- * landed (16:I14). The masthead aligns its controls to its right, so their coming moves Projects to
+ * landed. The masthead aligns its controls to its right, so their coming moves Projects to
  * the left by their whole width - the same button, moved: a press aimed at Projects just before
  * lands on the go-to's field. */
 async function settled(page: Page): Promise<void> {
@@ -459,7 +459,7 @@ for (const [what, answer] of Object.entries(FAILED_ANSWERS)) {
     await expect(drifted).toHaveCount(0);
     const answered = await answeredOnce(page, answer);
     // The ask in flight as the route is made is past it: a stamp moved, no byte changed, answers
-    // it at once (ruling P19b-9), so that the page's next ask is the one answered so.
+    // it at once, so that the page's next ask is the one answered so.
     restamp(gui.directory, CONTROLLER);
     await expect.poll(answered).toBe(1);
     // Asked again, the page goes on following the project: a change saved from outside reaches
@@ -481,7 +481,7 @@ test("an http failure of the long poll raises its own banner, asks again, and th
   const failed = await failing(page, "/api/state", "http");
   // The ask already in flight when this registers is past the browser's own routing, and would
   // otherwise wait out the server's own long poll (`WAIT_SECONDS`, 25.0, api.py) before
-  // answering unchanged - ruling P19b-9. Touching a project file's own stamp instead wakes it at
+  // answering unchanged. Touching a project file's own stamp instead wakes it at
   // once with a new version (`stamped`/`poll`, session.py, compare `(st_mtime_ns, st_size)`
   // alone, so no byte need change): the ask the page sends *after* that is the one this fails.
   restamp(gui.directory, CONTROLLER);
@@ -935,7 +935,7 @@ test("a project opened is analysed before its tabs show anything, and the page s
   await expect(page.getByText("Analysing the project…", { exact: true })).toHaveCount(0);
 });
 
-/** What the banner under the masthead says while the demo's Controller does not load (16:I9): a
+/** What the banner under the masthead says while the demo's Controller does not load: a
  * file that does not load stops every check of the project, and the pages show the rest. */
 const UNLOADED =
   "controller.ddd.json did not load, so the project's checks wait until it does, and the pages " +
@@ -989,7 +989,7 @@ test("a file that does not load is named under the masthead of every page, a com
   const kept = await page.evaluate(() => (window as unknown as { marker?: string }).marker);
   expect(kept).toBe("this document");
   // From the Findings tab itself, its filter holding another text, the link asks for the file's.
-  // The tab pressed opens it at its place, the file's text kept (16:M16).
+  // The tab pressed opens it at its place, the file's text kept.
   await tab(page, "Findings").click();
   const filter = page.getByRole("textbox", { name: "Filter findings" });
   await expect(filter).toHaveValue("controller.ddd.json");
@@ -1505,13 +1505,13 @@ test("a server that answers again after it stopped lifts the banner, and the pag
   const failed = await failing(page, "/api/state", "network");
   // The ask already in flight was sent before the route existed, and would wait out the server's
   // own long poll (`WAIT_SECONDS`, 25 s, api.py) before it ended. A stamp moved, no byte changed,
-  // wakes it at once (ruling P19b-9): the page's next ask is the first one dropped.
+  // wakes it at once: the page's next ask is the first one dropped.
   restamp(gui.directory, CONTROLLER);
   const stopped = page.getByRole("alert").filter({ hasText: "has stopped" });
   await expect(stopped).toHaveText(STOPPED);
   // Two asks, each sent twice, before the banner: no fewer.
   expect(failed()).toBeGreaterThanOrEqual(4);
-  // What is drawn is still the last revision read (spec 5.6): the canvas stays under the banner.
+  // What is drawn is still the last revision read: the canvas stays under the banner.
   await expect(controller).toBeVisible();
 
   // The server answering again. While stopped, the page asks every 2 s (`retryMs`), and the

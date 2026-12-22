@@ -18,7 +18,7 @@ import {
 } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
-// The page in a narrow window (16:M9), whether the window shares its screen, is a phone's, or is
+// The page in a narrow window, whether the window shares its screen, is a phone's, or is
 // magnified. Nothing reaches past the window's edge to scroll the page sideways - the masthead
 // wraps its go-to onto a line of its own and narrows it, the project's tabs wrap, a long table
 // scrolls in its own box - and a panel standing under the table it was opened from, out of view,
@@ -186,7 +186,7 @@ test("a panel opened under its table, out of view in a window 800 by 600, is scr
 });
 
 /**
- * A change of page that opens a panel (16:M9, 16:I13): the masthead's go-to opens ParameterA on
+ * A change of page that opens a panel: the masthead's go-to opens ParameterA on
  * Controller's page, its panel standing under the declarations in a window 800 by 600. The panel
  * is what the reader asked for: it is scrolled into view as soon as it is drawn, while it reads
  * its variable, and its heading takes the focus, where the page's heading takes it on a change of
@@ -221,7 +221,7 @@ test("a variable the masthead's go-to opens in a window 800 by 600 has its panel
 });
 
 /**
- * The masthead's go-to used on the component page it opens on (16:M9, 16:I13, ruling B11-44):
+ * The masthead's go-to used on the component page it opens on:
  * ParameterA reached by name from Controller's own page in a window 800 by 600, with no panel open
  * and with ValueA's opened first from its row. The page does not change, but the reader asked for
  * that panel by name: as on a change of page, it is scrolled into view while it reads its variable,
@@ -280,7 +280,7 @@ async function parameterAddress(page: Page, address: string): Promise<string> {
 }
 
 /**
- * A page loaded anew at an address naming a selection (16:M9, ruling B11-44): a bookmark or a
+ * A page loaded anew at an address naming a selection: a bookmark or a
  * typed address opening Controller's page on ParameterA, in a window 800 by 600, loaded from
  * another page so that the browser has no scroll of its own to restore. The panel stands under the
  * declarations, out of view: it is scrolled into view once drawn. The focus is left where the
@@ -304,8 +304,7 @@ test("a page loaded anew at an address naming a variable, in a window 800 by 600
 });
 
 /**
- * The same address loaded anew while Controller's file is read slowly (16:M9, 16:I13, ruling
- * B11-45): an assistive technology moves the focus on to the masthead's go-to meanwhile, by no key
+ * The same address loaded anew while Controller's file is read slowly: an assistive technology moves the focus on to the masthead's go-to meanwhile, by no key
  * and no pointer. The panel, drawn once the file is read, is left where it stands, out of view:
  * the page stays where the focus was moved.
  */
@@ -335,7 +334,7 @@ test("a variable's address loaded anew, the focus moved meanwhile by no key and 
 });
 
 /**
- * A tab of the project, its address naming a selection, loaded anew (16:M9, ruling B11-44): the
+ * A tab of the project, its address naming a selection, loaded anew: the
  * Graph's address of ValueA, in a window 800 by 600. ValueA's panel stands under the canvas, out of
  * view, and is drawn once the tab has drawn its canvas, after the page's heading: it is scrolled
  * into view as it is drawn, and the focus is left where the browser starts a page it loads.
@@ -359,8 +358,7 @@ test("the Graph loaded anew at a variable's address, in a window 800 by 600, has
 });
 
 /**
- * The wheel turned before the panel a change of page opens takes the focus (16:M9, 16:I13, ruling
- * B11-48): the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
+ * The wheel turned before the panel a change of page opens takes the focus: the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
  * Controller's file held back, and the reader turns the wheel once over the page as it reads - a
  * page still too short to scroll. A wheel counts as a key or the pointer does: the reader has taken
  * the page, and nothing the change asked for is left. The focus stays in the go-to, in view,
@@ -396,8 +394,7 @@ test("a wheel turned as the go-to's change of page reads its file, in a window 8
 });
 
 /**
- * The wheel still turning as the panel a change of page opens is drawn (16:M9, 16:I13, ruling
- * B11-48): the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
+ * The wheel still turning as the panel a change of page opens is drawn: the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
  * Controller's file held back. The declarations' table above the panel sizes its box in the very
  * step that draws the panel and gives its heading the focus, a microtask after the focus: the
  * heading is shown in that step, once the table has, before any of the wheel's events can come.
@@ -435,8 +432,8 @@ test("a wheel turning as the go-to's change of page draws its panel, in a window
 });
 
 /**
- * A change of page whose panel is drawn past a short wait, under a table taller than the window
- * (16:M9, 16:I13, ruling B11-47): GainA's link to Gain_t opens the Types tab of a project with
+ * A change of page whose panel is drawn past a short wait, under a table taller than the window:
+ * GainA's link to Gain_t opens the Types tab of a project with
  * thirty more types, in a window 800 by 600, the project's types held back longer than the page
  * waits for them. Gain_t's panel, drawn at last under the table, stays where it falls: the page's
  * heading keeps the focus it took meanwhile, and the page is not scrolled away from it.
@@ -473,8 +470,7 @@ test("a type drawn past a short wait under a table taller than a window 800 by 6
 });
 
 /**
- * A Files address naming a file the project does not hold yet, loaded anew (16:M9, ruling
- * B11-47): the Files tab of a project with twenty more components, in a window 800 by 600. The
+ * A Files address naming a file the project does not hold yet, loaded anew: the Files tab of a project with twenty more components, in a window 800 by 600. The
  * file is written past the short time after the tab has drawn its table, and its row's panel,
  * drawn then under the table, stays where it falls: the page is not scrolled to it, and no focus
  * is moved.
@@ -504,7 +500,7 @@ test("a Files address whose row comes past a short wait after the tab loaded ane
 });
 
 /**
- * A page loaded anew whose project is slow to analyse (16:M9, ruling B11-47): Controller's address
+ * A page loaded anew whose project is slow to analyse: Controller's address
  * on ParameterA, in a window 800 by 600, the page's first state held back longer than the short
  * time. The short time counts from the landing of the project's first analysis, not from the load:
  * ParameterA's panel, drawn once the analysis has landed, is scrolled into view all the same.
@@ -532,7 +528,7 @@ test("a page loaded anew at a variable's address while its project is analysed s
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
-test("a long name keeps Close in view and the page no wider than the window (16:M18)", async ({
+test("a long name keeps Close in view and the page no wider than the window", async ({
   page,
   copiedGui,
 }) => {

@@ -59,8 +59,10 @@ function contrast(foreground: string, ground: string): number {
  * drawn at the product of the opacities of the elements from the element itself up to, and not
  * including, the one whose background is the nearest of the ground, and a ground is refused where
  * that element, or any element above it, is drawn at an opacity below 1: it fades with what is
- * drawn over it, whatever element the fading is on. A colour that is
- * not `rgb()` or `rgba()` is left as it is, for `contrast` to refuse. */
+ * drawn over it, whatever element the fading is on. A stroke or an outline in a colour that is
+ * not `rgb()` or `rgba()` is left as it is, for `contrast` to refuse; a background in one, met on
+ * the walk, is refused here with the selector and the colour named, as it cannot be laid over the
+ * one beneath it. */
 function drawnBy(page: Page, selector: string) {
   return page.locator(selector).evaluateAll((nodes, selector) => {
     const channels = (colour: string) =>
@@ -271,7 +273,9 @@ for (const forced of [false, true]) {
     for (const arrow of arrows) {
       expect(contrast(arrow.stroke, arrow.ground)).toBeGreaterThanOrEqual(GRAPHIC);
     }
-    // The heads, drawn by React Flow's marker, are as dark as the strokes they end.
+    // The heads, drawn by React Flow's marker, are as dark as the strokes they end. A head is read
+    // under the marker that holds it, which no opacity of an arrow reaches, though the browser
+    // draws the head at it: an arrow drawn faded is caught by its stroke, above.
     const heads = await drawnBy(page, ".react-flow__arrowhead polyline");
     expect(heads.length).toBeGreaterThan(0);
     for (const head of heads) {

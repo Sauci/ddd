@@ -158,18 +158,6 @@ SPELLINGS = (
 )
 
 
-def imported_modules(path: Path) -> set[str]:
-    """Every ``ddd.*`` module the given source file imports."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    modules: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ddd"):
-            modules.add(node.module)
-        elif isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names if alias.name.startswith("ddd"))
-    return modules
-
-
 def _private(name: str) -> bool:
     """Whether ``name`` is one its module keeps to itself: one leading underscore, not a
     dunder."""
@@ -231,28 +219,6 @@ def _a_module(dotted: str) -> bool:
     return path.with_suffix(".py").is_file() or (path / "__init__.py").is_file()
 
 
-def runtime_imported_modules(path: Path) -> set[str]:
-    """Every ``ddd.*`` module a source file imports outside an ``if TYPE_CHECKING:`` block."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    guarded: set[int] = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.If)
-            and isinstance(node.test, ast.Name)
-            and node.test.id == "TYPE_CHECKING"
-        ):
-            guarded.update(id(child) for child in ast.walk(node))
-    modules: set[str] = set()
-    for node in ast.walk(tree):
-        if id(node) in guarded:
-            continue
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ddd"):
-            modules.add(node.module)
-        elif isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names if alias.name.startswith("ddd"))
-    return modules
-
-
 class TestLayering:
     """The split is only real if the import graph enforces it."""
 
@@ -272,25 +238,6 @@ class TestLayering:
         # a2l keyword MEASUREMENT just happens to coincide with it.
         for word in ("uint16_t", "int8_t", "UWORD", "SBYTE", "COMPU_", "AXIS_PTS", "stdint"):
             assert word not in text, f"{word} leaked into ddd.models"
-
-    def test_the_front_end_does_not_import_a_backend(self) -> None:
-        for name in ("loading.py", "analysis.py", "ir.py", "diagnostics.py"):
-            imports = imported_modules(SOURCE / name)
-            assert not [module for module in imports if module.startswith("ddd.backends")], (
-                f"{name} imports a backend"
-            )
-
-    def test_a_backend_does_not_import_the_front_end_internals(self) -> None:
-        forbidden = {"ddd.loading", "ddd.analysis"}
-        for path in SOURCE.joinpath("backends").rglob("*.py"):
-            leaked = imported_modules(path) & forbidden
-            assert not leaked, f"{path.name} reaches into {sorted(leaked)}"
-
-    def test_the_backends_do_not_import_each_other(self) -> None:
-        for path in SOURCE.joinpath("backends", "c").rglob("*.py"):
-            assert not [m for m in imported_modules(path) if m.startswith("ddd.backends.a2l")]
-        for path in SOURCE.joinpath("backends", "a2l").rglob("*.py"):
-            assert not [m for m in imported_modules(path) if m.startswith("ddd.backends.c")]
 
     def test_both_backends_satisfy_the_protocol(self) -> None:
         assert isinstance(CBackend(TEMPLATES), Backend)
@@ -373,41 +320,6 @@ class TestLayering:
         text = (SOURCE / "models" / "objects.py").read_text(encoding="utf-8")
         for word in ("describe_field", "interface_signature", "storage_signature"):
             assert word not in text
-
-    def test_the_plugin_api_sees_what_a_backend_sees(self) -> None:
-        """A plugin gets the dictionary and the diagnostics: not the loader, not the analysis,
-        and no backend at runtime - the Backend protocol is named under TYPE_CHECKING only."""
-        imports = runtime_imported_modules(SOURCE / "plugins.py")
-        assert not imports & {"ddd.loading", "ddd.analysis"}, imports
-        assert not [module for module in imports if module.startswith("ddd.backends")], imports
-
-    def test_the_elf_reader_knows_nothing_of_ddd(self) -> None:
-        """ddd.elf serves the toolbox and ddd.addresses, which places the symbols of an a2l in
-        an image (SPEC.md section 6): it imports no ddd module, so that neither has to take the
-        other with it."""
-        assert imported_modules(SOURCE / "elf.py") == set()
-
-    def test_a_build_s_addresses_reach_no_backend_and_no_command_line(self) -> None:
-        """Ruling 1: reading a build's addresses is core, and what an ``ECU_ADDRESS`` holds is
-        the a2l's own question - ddd.addresses importing ADDRESS_MAX from the backend would
-        turn the layering upside down."""
-        leaked = sorted(
-            module
-            for module in imported_modules(SOURCE / "addresses.py")
-            if module.startswith(("ddd.backends", "ddd.cli"))
-        )
-        assert not leaked, f"addresses.py reaches into {leaked}"
-
-    def test_the_toolbox_reaches_no_backend_and_no_command_line(self) -> None:
-        """A tool turns one thing into another; where its output goes is cli.py's alone, and
-        what DDD generates is none of its business."""
-        for path in SOURCE.joinpath("toolbox").rglob("*.py"):
-            leaked = sorted(
-                module
-                for module in imported_modules(path)
-                if module.startswith(("ddd.backends", "ddd.cli"))
-            )
-            assert not leaked, f"{path.name} reaches into {leaked}"
 
     def test_no_module_reaches_a_private_name_of_another(self) -> None:
         """A name a module keeps private is one it may change without asking anyone, and reached

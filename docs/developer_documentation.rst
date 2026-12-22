@@ -430,32 +430,22 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` holds
-more strictly, together with the rules that are not about imports. It parses the layered
-modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under
-``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` -
-with ``ast`` and collects the ``ddd.*`` modules each one imports by an absolute name, so it does
-not see a relative import, a ``from ddd import backends`` or a module loaded with ``importlib``,
-nor a module that no rule names. It fails if the import graph disagrees with the table above,
-and it holds these rules besides:
+``tests/test_layers.py`` holds every import rule of the layered modules - that the loader, the
+analysis, the ir and the diagnostics import no backend, that nothing under ``backends/`` imports
+the loader or the analysis, that the two backends import neither the other, that ``plugins.py``
+imports no loader, analysis or backend at runtime, that ``elf.py`` imports no ``ddd`` module,
+that ``addresses.py`` and everything under ``toolbox/`` import no backend and not ``ddd.cli`` -
+as rows of the table above. ``tests/test_backends.py`` holds the rules that are not about
+imports:
 
-* ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
-* nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
-* the c backend does not import the a2l backend, and the a2l backend does not import the
-  c one,
 * both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
   is spelled by both of them, so a new datatype cannot be added to the contract while one
   output format silently has no name for it,
-* ``plugins.py`` imports no loader, analysis or backend at runtime, so a plugin sees exactly
-  what a backend sees, and the ``Backend`` protocol it names is only imported there under
-  ``TYPE_CHECKING``,
-* ``elf.py`` imports no ``ddd`` module at all, so that ``addresses.py`` reads images with it
-  without the toolbox,
-* ``addresses.py`` imports no backend and not ``ddd.cli``: reading a build's addresses is
-  core, and the range an ``ECU_ADDRESS`` holds is the a2l backend's to weigh, and
-* nothing under ``toolbox/`` imports a backend or ``ddd.cli``.
+* the discriminator tags the loader hides from diagnostics are derived from the unions, so a
+  new variant is not forgotten, and
+* no module reaches a private name of another, by an import, an attribute or ``getattr``.
 
-A second test in the same file reads the text of ``src/ddd/models/`` and fails if a spelling
+A test in ``tests/test_backends.py`` reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,
 ``stdint`` - has leaked into the input contract. The two documented exceptions are
 ``src/ddd/models/reserved.py``, which lists the c keywords, the names ``<stdint.h>`` claims
@@ -638,8 +628,9 @@ their tests in ``tests/test_edge_cases.py`` rather than scattered through the su
 describes behaviour, so that it stays plain what the gate alone guards.
 
 Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
-against a table of layers, and ``tests/test_backends.py`` holds the rules beside it, as
-described above. ``tests/test_cmake.py`` configures and builds the cmake module -
+against a table of layers, and ``tests/test_backends.py`` holds the rules beside it that are
+not about imports, as described above. ``tests/test_cmake.py`` configures and builds the
+cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to

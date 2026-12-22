@@ -586,11 +586,11 @@ class TestRemoving:
 
 
 def test_a_value_travels_as_the_json_text_it_would_be_written_as() -> None:
-    """`json_text` has no caller in this module's tests but `rename_entry` and `add_entry`:
-    `set_entry` and `remove_entry` both carry the text their caller already gave them, exactly
-    because re-serialising a value is the mistake this module's own docstring warns against. It
-    is tested directly - a degree sign is what `json.dumps`'s default would escape, and the
-    escaped spelling is not what this exists to prevent."""
+    """A value is written as the json text it stands for, a degree sign as itself: what
+    ``json.dumps``'s default would write escaped is not what an edit of a file puts there, and
+    the escaped spelling is not what this exists to prevent. The text a plan was given for a value
+    is carried as it came, since re-serialising it is the mistake the module's own docstring warns
+    against; the names and the words the plan itself writes are what this spells."""
     assert json_text("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
 
 

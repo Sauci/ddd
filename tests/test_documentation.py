@@ -22301,7 +22301,10 @@ class TestTheGuideToTheBrowserInterface:
         """What the range fields send and refuse is ``fieldBound``'s, ``boundText``'s and
         ``boundRead``'s (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the
         digits typed, a float's given a point where they are whole, and a whole datatype's bound
-        refused past the power of two ``EXACT`` sets, and in the sentence the field says."""
+        refused past the power of two ``EXACT`` sets, and in the sentence the field says. The
+        fraction's sentence is a text of the page and the power is the page's constant; what the
+        field does with a bound is held by Vitest's ``boundRead`` and ``limitsRaw`` tests
+        (``gui/src/lib/objectValues.test.ts``, ``gui/src/lib/variableKeys.test.ts``)."""
         said = flattened(GUI_GUIDE)
         assert "and where it has a fraction the page cannot hold exactly" in said
         assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())
@@ -22309,11 +22312,6 @@ class TestTheGuideToTheBrowserInterface:
         (power,) = re.findall(r"\bconst EXACT = 2n \*\* (\d+)n;", values)
         assert re.findall(r"refused past 2\^(\d+) however it is spelled", said) == [power]
         assert "a float's given a point where it was typed whole" in said
-        keys = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
-        assert "return { value: bound.value, json: read.json };" in keys
-        assert (
-            'return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;'
-        ) in keys
 
     NOT_ASKED = (
         "whether a type or an axis it names is declared, the number a constant a shape names comes "
@@ -22571,13 +22569,16 @@ class TestTheGuideToTheBrowserInterface:
     def test_the_compare_tab_closes_a_finding_s_panel_without_a_word(self) -> None:
         """What the guide says beside ``CLOSED_BY_A_SAVE``: the Findings tab says a finding is no
         longer reported, and the Compare tab, whose reply is answered wholesale, closes the panel
-        without a banner (``ComparePage.tsx``)."""
+        without a banner. The Findings tab's sentence is a text of the page; the Compare tab's
+        closing is the journey ``a finding's panel closes by itself once a comparison no longer
+        reports the finding, and stays closed when it returns`` (``gui/e2e/compare.spec.ts``)."""
         assert "the Compare tab closes a finding's panel without a word" in flattened(GUI_GUIDE)
-        source = (GUI_SOURCE / "screens" / "ComparePage.tsx").read_text(encoding="utf-8")
-        assert "This finding is no longer reported." not in source
+        assert "This finding is no longer reported." in page_texts()
+        journey = (ROOT / "gui" / "e2e" / "compare.spec.ts").read_text(encoding="utf-8")
         assert (
-            "!compareRows(reply).some((row) => row.key === selected) ) { setSelected(undefined); }"
-        ) in flattened(source)
+            "a finding's panel closes by itself once a comparison no longer reports the finding, "
+            "and stays closed when it returns"
+        ) in journey
 
     def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
         """React Flow's own controls, its zoom alone, at their default place, the lower left

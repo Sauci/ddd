@@ -594,10 +594,9 @@ class TestTheWalkReadsEverySpelling:
         assert walk(source, "ddd.elf", False, KNOWN).dynamic == ()
 
 
-# What the table forbids: the thirteen forbidden imports that 2:I4's check put into a copy of the
-# tree one at a time, and one more, the loader reading the dictionary. tests/test_backends.py
-# alone lets eleven of the thirteen through (the other two are a plain ``import ddd.x`` in a
-# module it names a rule for), and the table refuses all of them.
+# What the table forbids: each case is one import, spelled in a way the walk has to read - plain,
+# of a module of a package, relative, deferred into a function - written into a module of the tree
+# where the table refuses it.
 
 MUTANTS: Final = [
     pytest.param(
@@ -846,12 +845,15 @@ class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
         Imported in an interpreter of its own, so that what is counted is what it pulls in and
         not what this suite happens to have loaded already."""
         tests = Path(__file__).resolve().parent
+        # What the interpreter of the run was given stays, behind the two directories the import
+        # needs: a path a plugin of the suite or the environment sets is not taken away.
+        path = [str(SOURCE), str(tests), *filter(None, [os.environ.get("PYTHONPATH")])]
         finished = subprocess.run(
             [sys.executable, "-c", "import sys, conftest; print(' '.join(sorted(sys.modules)))"],
             capture_output=True,
             text=True,
             check=True,
-            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(SOURCE), str(tests)])},
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(path)},
         )
         loaded = finished.stdout.split()
         assert "conftest" in loaded

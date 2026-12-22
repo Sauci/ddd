@@ -12384,7 +12384,7 @@ class TestADefectInAnsweringOneMessage:
             Server(stream, io.BytesIO(), root=tmp_path).run()
 
 
-class TestHoversThatEndedTheSession:
+class TestAHoverIsAnsweredWhateverTheInitStates:
     """Hovers on objects whose answer would otherwise raise out of the session, each answered with
     what the object is.
 

@@ -5598,11 +5598,12 @@ class TestServer:
         demo = tmp_path / "demo"
         shutil.copytree(EXAMPLES / "demo", demo)
         logger = demo / "subsystems" / "logging" / "event_logger.ddd.json"
+        assert main(["check", str(demo / "demo.ddd.json")]) == EXIT_OK  # the tree is clean
         writer = io.BytesIO()
         server = Server(io.BytesIO(), writer, root=demo)
         assert server._handle(self.handshake(demo))
         assert server._handle(self.opened(logger))
-        assert main(["check", str(demo / "demo.ddd.json")]) == EXIT_OK  # the tree is clean
+        assert main(["check", str(demo / "demo.ddd.json")]) == EXIT_OK  # and the server left it so
         errors = [
             d["code"] for d in published(writer).get(logger.as_uri(), []) if d["severity"] == 1
         ]
@@ -8390,6 +8391,7 @@ class TestServer:
             },
         )
         path = tmp_path / "a.ddd.json"
+        rename = self.rename_request(path, "component.interface[0].definition.name", "Velocity")
         stream = framed(
             {
                 "jsonrpc": "2.0",
@@ -8397,13 +8399,13 @@ class TestServer:
                 "method": "initialize",
                 "params": {"rootUri": tmp_path.as_uri(), "capabilities": capabilities},
             },
-            self.rename_request(path, "component.interface[0].definition.name", "Velocity"),
+            rename,
             {"jsonrpc": "2.0", "id": 3, "method": "shutdown"},
             {"jsonrpc": "2.0", "method": "exit"},
         )
         writer = io.BytesIO()
         assert Server(stream, writer, root=tmp_path).run() == 0
-        answer = next(m for m in sent(writer) if m.get("id") == 11)
+        answer = next(m for m in sent(writer) if m.get("id") == rename["id"])
         assert "changes" in answer["result"]
         assert "documentChanges" not in answer["result"]
 
@@ -8426,6 +8428,9 @@ class TestServer:
             },
         )
         a_text = (tmp_path / "a.ddd.json").read_text(encoding="utf-8")
+        rename = self.rename_request(
+            tmp_path / "a.ddd.json", "component.interface[0].definition.name", "Velocity"
+        )
         stream = framed(
             {
                 "jsonrpc": "2.0",
@@ -8433,9 +8438,7 @@ class TestServer:
                 "method": "initialize",
                 "params": {"rootUri": tmp_path.as_uri(), "capabilities": capabilities},
             },
-            self.rename_request(
-                tmp_path / "a.ddd.json", "component.interface[0].definition.name", "Velocity"
-            ),
+            rename,
             {
                 "jsonrpc": "2.0",
                 "id": 2,
@@ -8455,7 +8458,7 @@ class TestServer:
         fixes = next(m for m in sent_back if m.get("id") == 2)["result"]
         fix = next((f for f in fixes if f["title"].startswith("Apply this unit")), {})
         return {
-            "rename": next(m for m in sent_back if m.get("id") == 11)["result"],
+            "rename": next(m for m in sent_back if m.get("id") == rename["id"])["result"],
             "fix": fix.get("edit"),
             "title": fix.get("title"),
         }
@@ -11906,31 +11909,19 @@ class TestAMalformedFieldIsRefused:
             7, INVALID_PARAMS, NO_FILE.format(uri)
         )
 
-    @pytest.mark.parametrize("held", ["\x00", "\ud800"], ids=["null", "lone"])
-    def test_a_notification_whose_host_no_file_system_takes_is_answered_with_nothing(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], held: str
-    ) -> None:
-        document = {"uri": f"file://ho{held}st/share/a.ddd.json", "version": 1, "text": "{}"}
-        opened = {
-            "jsonrpc": "2.0",
-            "method": "textDocument/didOpen",
-            "params": {"textDocument": document},
-        }
-        writer = io.BytesIO()
-        assert Server(session(opened, *END), writer, root=tmp_path).run() == 0
-        assert answered(writer) == [response(99, None)]
-        assert capsys.readouterr().err == ""
+    NOTIFICATIONS: ClassVar[tuple[str, ...]] = (
+        "didOpen",
+        "didChange",
+        "didSave",
+        "didClose",
+        "watched",
+    )
 
-    @pytest.mark.parametrize("method", ["didOpen", "didChange", "didSave", "didClose", "watched"])
-    def test_a_notification_whose_uri_no_file_system_takes_is_answered_with_nothing(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: str
-    ) -> None:
-        """A notification gets no answer, a refused one included, and nothing is said on stderr
-        either: it is the client's mistake, not a defect of the server's. Opening one ended the
-        session, and then wrote a trace."""
-        uri = a_null_in(tmp_path / "a.ddd.json")
+    @staticmethod
+    def notification(method: str, uri: str) -> dict[str, Any]:
+        """The notification ``method`` names, about the document at ``uri``."""
         document = {"uri": uri, "version": 1, "text": "{}"}
-        notified = {
+        name, params = {
             "didOpen": ("textDocument/didOpen", {"textDocument": document}),
             "didChange": (
                 "textDocument/didChange",
@@ -11940,9 +11931,29 @@ class TestAMalformedFieldIsRefused:
             "didClose": ("textDocument/didClose", {"textDocument": {"uri": uri}}),
             "watched": ("workspace/didChangeWatchedFiles", {"changes": [{"uri": uri, "type": 2}]}),
         }[method]
+        return {"jsonrpc": "2.0", "method": name, "params": params}
+
+    @pytest.mark.parametrize("method", NOTIFICATIONS)
+    @pytest.mark.parametrize("held", ["\x00", "\ud800"], ids=["null", "lone"])
+    def test_a_notification_whose_host_no_file_system_takes_is_answered_with_nothing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: str, held: str
+    ) -> None:
+        notified = self.notification(method, f"file://ho{held}st/share/a.ddd.json")
         writer = io.BytesIO()
-        stream = session({"jsonrpc": "2.0", "method": notified[0], "params": notified[1]}, *END)
-        assert Server(stream, writer, root=tmp_path).run() == 0
+        assert Server(session(notified, *END), writer, root=tmp_path).run() == 0
+        assert answered(writer) == [response(99, None)]
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize("method", NOTIFICATIONS)
+    def test_a_notification_whose_uri_no_file_system_takes_is_answered_with_nothing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: str
+    ) -> None:
+        """A notification gets no answer, a refused one included, and nothing is said on stderr
+        either: it is the client's mistake, not a defect of the server's. Opening one ended the
+        session, and then wrote a trace."""
+        notified = self.notification(method, a_null_in(tmp_path / "a.ddd.json"))
+        writer = io.BytesIO()
+        assert Server(session(notified, *END), writer, root=tmp_path).run() == 0
         assert answered(writer) == [response(99, None)]
         assert capsys.readouterr().err == ""
 
@@ -14133,6 +14144,25 @@ class TestAHoverSpeaksForEveryProjectHoldingTheDocument:
         silence, a writer whose only reader is in image one was read by nobody."""
         self.stopped(tmp_path, {"one": one, "two": two}, "one")
         assert f"{said}\n\n{self.STOPPED}" in self.hovered(tmp_path, tmp_path / hovered)
+
+    def test_find_references_still_lists_the_reader_of_an_image_a_plugin_stops(
+        self, tmp_path: Path
+    ) -> None:
+        """Who reads a variable is read off the files that state it, not off the analysis of an
+        image: the readers of image one, whose plugin exits in its check hook, are listed beside
+        image two's, as they are with no plugin stopping anything."""
+        self.stopped(
+            tmp_path,
+            {"one": ["w.ddd.json", "r1.ddd.json"], "two": ["w.ddd.json", "r2.ddd.json"]},
+            "one",
+        )
+        w = tmp_path / "w.ddd.json"
+        answers = self.asked(tmp_path, self.at("textDocument/references", w, 8))
+        assert sorted(uri_to_path(found["uri"]).name for found in answers[8]) == [
+            "r1.ddd.json",
+            "r2.ddd.json",
+            "w.ddd.json",
+        ]
 
     def test_two_projects_a_plugin_stops_are_named_together(self, tmp_path: Path) -> None:
         both = ["w.ddd.json", "r1.ddd.json"]

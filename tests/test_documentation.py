@@ -10185,13 +10185,22 @@ class TestTheReleaseInstallsWhatItUploads:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """One that ignores the request to stop serves the page all the same, and is not left
-        running behind the step."""
-        monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+        running behind the step. The limit is long while the stand-in starts, however long a busy
+        machine takes to start python, and one second from the moment the page is asked for, so
+        that what is waited out is the request to stop."""
+        fetch = installed_wheel.fetched
+
+        def fetched_within_a_second(address: str) -> bytes:
+            monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+            return fetch(address)
+
+        monkeypatch.setattr(installed_wheel, "TIMEOUT", 60.0)
+        monkeypatch.setattr(installed_wheel, "fetched", fetched_within_a_second)
         found = installed_wheel.served(self.gui_printing(tmp_path, "stubborn"), tmp_path, INDEX)
         assert found == []
         address = (tmp_path / "address").read_text(encoding="utf-8")
         with pytest.raises(OSError):
-            installed_wheel.fetched(address)
+            fetch(address)
 
     @pytest.mark.parametrize(
         ("script", "arguments", "said"),

@@ -30237,6 +30237,93 @@ class TestTheJourneysAreRunAsThePageSays:
             "(``socketsAttached``)."
         ) in self.SAID
 
+    @staticmethod
+    def choosers_filled(text: str) -> list[str]:
+        """The names a journey of ``text`` gives a chooser - a locator made by
+        ``getByRole("combobox", ...)`` - and then fills, or the chain that fills one at once, one
+        entry for each. A name stands for a locator within the journey that makes it, so ``text``
+        is cut at each ``test(``, and at each function a file declares at its left edge, and a
+        name is looked for in the piece that holds it."""
+        pieces = re.split(r"(?m)^(?=\s*test(?:\.\w+)?\(|(?:export )?(?:async )?function )", text)
+        found: list[str] = []
+        for piece in pieces:
+            for name in re.findall(
+                r"\b(?:const|let)\s+(\w+)\s*=\s*[^;]*getByRole\(\s*\"combobox\"[^;]*;", piece
+            ):
+                found.extend(re.findall(rf"\b{name}\.fill\(", piece))
+            found.extend(re.findall(r"getByRole\(\s*\"combobox\"[^;]*?\)\s*\.fill\(", piece))
+        return found
+
+    def test_a_chooser_is_typed_into_key_by_key_and_never_filled(self) -> None:
+        # A chooser is a ComboBox, whose field has the role combobox; a plain input has the role
+        # textbox and keeps ``fill``. A locator made by the first role and then filled is a
+        # chooser filled.
+        filled = {
+            path.name: self.choosers_filled(path.read_text(encoding="utf-8"))
+            for path in sorted((self.GUI / "e2e").glob("*.ts"))
+        }
+        assert {name: found for name, found in filled.items() if found} == {}
+        # The reading itself: a chooser filled is found, within the journey that makes its
+        # locator and nowhere else, and a plain input, or a chooser typed into, is not.
+        journeys = (
+            'test("one", async ({ page }) => {\n'
+            '  const kind = page.getByRole("combobox", { name: "Kind" });\n'
+            '  await kind.fill("component");\n'
+            "});\n"
+            'test("two", async ({ page }) => {\n'
+            '  const kind = page.getByRole("textbox", { name: "Kind" });\n'
+            '  await kind.fill("component");\n'
+            "});\n"
+            'test("three", async ({ page }) => {\n'
+            '  await page.getByRole("combobox", { name: "Unit" })\n'
+            '    .fill("rpm");\n'
+            '  const picker = page.getByRole("combobox", { name: "Unit" });\n'
+            '  await typedIntoChooser(picker, "rpm");\n'
+            "});\n"
+        )
+        assert self.choosers_filled(journeys) == [
+            "kind.fill(",
+            'getByRole("combobox", { name: "Unit" })\n    .fill(',
+        ]
+        # The helper the page names types key by key, after emptying the field by keys, and
+        # fills nothing.
+        demo = (self.GUI / "e2e" / "demo.ts").read_text(encoding="utf-8")
+        helper = re.search(r"export async function typedIntoChooser\(.*?\n\}\n", demo, re.S)
+        assert helper is not None
+        assert "pressSequentially(text)" in helper.group(0)
+        assert 'press("Backspace")' in helper.group(0)
+        assert ".fill(" not in helper.group(0)
+        assert (
+            "A chooser, a ComboBox, such as a unit, a variable's kind, its datatype or \"Go to a "
+            'variable", handles keys too: it opens its list on one and narrows it. A journey types '
+            "into one with ``typedIntoChooser`` (``gui/e2e/demo.ts``), which clicks into the "
+            "field, empties it by keys if it holds something, presses each key of the text in "
+            "turn and leaves the list open, and never with ``fill``, which a plain input keeps."
+        ) in flattened(PAGES[DEVELOPER])
+
+    def test_a_fix_for_two_writers_lands_with_a_test_that_brings_the_second(self) -> None:
+        page = flattened(PAGES[DEVELOPER])
+        assert (
+            "A fix of something that shows only with a second actor beside the first - another "
+            "program that writes the file, another project, another image, a second buffer, a "
+            "stream that closes - lands with a test that brings that actor, as "
+        ) in page
+        # The three the page names are there to be found, one in each suite.
+        for test, suite in (
+            ("test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages", "editing"),
+            ("test_a_rename_from_a_reader_reaches_the_other_images_reader", "lsp"),
+        ):
+            assert f"``tests/test_{suite}.py::{test}``" in page
+            source = (ROOT / "tests" / f"test_{suite}.py").read_text(encoding="utf-8")
+            assert f"    def {test}(" in source
+        title = (
+            "a declaration made from a file that changed on disk is refused, and made from the "
+            "plan offered under the sentence once the page has caught up"
+        )
+        assert f'the journey "{title}" in ``gui/e2e/declarations.spec.ts``' in page
+        specs = (self.GUI / "e2e" / "declarations.spec.ts").read_text(encoding="utf-8")
+        assert f'test("{title}"' in specs
+
 
 class TestEveryA2lTheSuiteMakesIsRead:
     """The developer page says that every a2l the suite makes is read by ``tests/a2l_reader.py``,

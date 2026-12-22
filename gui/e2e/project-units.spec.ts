@@ -9,6 +9,7 @@ import {
   replaced,
   restamp,
   SERVER_FAILED,
+  typedIntoChooser,
   UNITS,
   writeUnseen,
 } from "./demo";
@@ -115,7 +116,7 @@ test("a unit renamed from its panel is renamed everywhere, merging into the voca
   ).toBeVisible();
 
   // Typed and confirmed with Enter: the spelling the finding suggests.
-  await picker.fill("rpm");
+  await typedIntoChooser(picker, "rpm");
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
   await expect(
@@ -745,7 +746,7 @@ test("a rename the plan refuses says why in the panel, and offers nothing to app
 
   // A spelling with a space around it: the plan the server is asked for is refused, in its own
   // words (`ddd.lsp.units._spelling`), and the panel draws that refusal where the plan would be.
-  await picker.fill(" x");
+  await typedIntoChooser(picker, " x");
   await picker.press("Enter");
   await expect(renaming.getByRole("status")).toHaveText("' x' has spaces around it");
   await expect(renaming.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);

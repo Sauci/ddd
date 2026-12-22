@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { crowd, dump, held, replaced, restamp } from "./demo";
+import { crowd, dump, held, replaced, restamp, typedIntoChooser } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
@@ -115,7 +115,7 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
 
   const panel = page.getByRole("complementary", { name: "C00000_O0000" });
   const picker = panel.getByRole("combobox", { name: "Unit of C00000_O0000" });
-  await picker.fill("XYZ");
+  await typedIntoChooser(picker, "XYZ");
   await picker.press("Enter");
   await expect(panel.getByText("Changes 2 files", { exact: false })).toBeVisible();
 

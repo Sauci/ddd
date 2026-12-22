@@ -15,6 +15,7 @@ import {
   readAsText,
   replaced,
   SENSOR_HUB,
+  typedIntoChooser,
   USER_INTERFACE,
 } from "./demo";
 import {
@@ -350,7 +351,7 @@ test("a range the two fields do not make offers no Apply, and changes nothing", 
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
   // Taking the key out is a choice the list still offers, and it empties the two fields.
-  await field.fill("state nothing");
+  await typedIntoChooser(field, "state nothing");
   await field.press("Enter");
   await expect(panel.getByLabel("Min")).toHaveValue("");
   await expect(panel.getByLabel("Max")).toHaveValue("");
@@ -376,7 +377,7 @@ test("a truth value is typed, confirmed with Enter, and cannot be left unstated"
   await field.press("ArrowDown");
   await expect(panel.getByRole("option", { name: "state nothing" })).toHaveCount(0);
 
-  await field.fill("true");
+  await typedIntoChooser(field, "true");
   await field.press("Enter");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByText("Nothing to change")).toBeVisible();
@@ -392,7 +393,7 @@ test("a key a declared type fixes is refused, and nothing is written", async ({
   const before = readFileSync(join(vocabularyGui.directory, PUMP));
   const panel = await openPanel(page, vocabularyGui.address, "TorqueLimit", "Pump");
   const field = panel.getByRole("combobox", { name: "Unit of TorqueLimit" });
-  await field.fill("rpm");
+  await typedIntoChooser(field, "rpm");
   await field.press("Enter");
   await expect(panel.getByText("which fixes its unit")).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
@@ -437,7 +438,7 @@ test("a key that may be left unstated goes from every declaration", async ({ pag
   const panel = await openPanel(page, gui.address, "ValueA");
   // The unit's own chooser is part 1's picker, whose entry for no unit reads "no unit".
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.fill("no unit");
+  await typedIntoChooser(field, "no unit");
   await field.press("Enter");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByRole("row", { name: /^unit/ })).toContainText("none");

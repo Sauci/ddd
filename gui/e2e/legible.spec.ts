@@ -1,5 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
-import { CONTROLLER, drift, driftDatatypeIn, dump, openPanel, SENSOR_HUB, unstamp } from "./demo";
+import {
+  CONTROLLER,
+  drift,
+  driftDatatypeIn,
+  dump,
+  openPanel,
+  SENSOR_HUB,
+  typedIntoChooser,
+  unstamp,
+} from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 // What the page draws for keyboard use and a readable canvas (16:I11, 16:I12, 16:M14, 16:M19,
@@ -260,7 +269,7 @@ for (const forced of [false, true]) {
     await page.emulateMedia({ forcedColors: forced ? "active" : "none" });
     await page.goto(gui.address);
     const field = page.getByRole("combobox", { name: "Go to a variable" });
-    await field.fill("Value");
+    await typedIntoChooser(field, "Value");
     await expect(page.getByRole("listbox")).toBeVisible();
     await field.press("ArrowDown");
     // The list never takes the focus: the field keeps it, and names the choice the keys are on.

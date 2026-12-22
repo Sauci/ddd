@@ -16,6 +16,7 @@ import {
   PUMP,
   restamp,
   SERVER_FAILED,
+  typedIntoChooser,
   UNITS,
   writeUnseen,
 } from "./demo";
@@ -47,7 +48,7 @@ test("a component is created, an existing file is added, and one removal is refu
   await page.getByRole("button", { name: "New file" }).click();
   const creating = page.getByRole("complementary", { name: "New file" });
   const kind = creating.getByRole("combobox", { name: "Kind" });
-  await kind.fill("component");
+  await typedIntoChooser(kind, "component");
   await kind.press("Enter");
   await creating.getByRole("textbox", { name: "File name" }).fill("valve");
   await creating.getByRole("textbox", { name: "Component name" }).fill("Valve");
@@ -134,7 +135,7 @@ test("the row a New file makes shows before the tab's next list of entries answe
     await page.getByRole("button", { name: "New file" }).click();
     const creating = page.getByRole("complementary", { name: "New file" });
     const kind = creating.getByRole("combobox", { name: "Kind" });
-    await kind.fill("component");
+    await typedIntoChooser(kind, "component");
     await kind.press("Enter");
     await creating.getByRole("textbox", { name: "File name" }).fill("valve");
     await creating.getByRole("textbox", { name: "Component name" }).fill("Valve");
@@ -741,7 +742,7 @@ test("a New file applied while the description changed on disk is refused in its
   await page.getByRole("button", { name: "New file", exact: true }).click();
   const creating = page.getByRole("complementary", { name: "New file" });
   const kind = creating.getByRole("combobox", { name: "Kind" });
-  await kind.fill("types");
+  await typedIntoChooser(kind, "types");
   await kind.press("Enter");
   await creating.getByRole("textbox", { name: "File name" }).fill("spare");
   // The plan drawn: both files it writes, sorted by path as `create_plan` sorts them.
@@ -966,7 +967,7 @@ test("a New file the server refuses says why in its own words, with nothing to a
   // closes the list - open, it hides the rest of the page, the refusal included, from the
   // accessibility tree.
   const choose = async (text: string) => {
-    await kind.fill(text);
+    await typedIntoChooser(kind, text);
     await kind.press("Enter");
   };
 

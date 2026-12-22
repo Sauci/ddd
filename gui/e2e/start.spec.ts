@@ -10,6 +10,7 @@ import {
   SENSOR_HUB,
   SERVER_FAILED,
   scrolledIntoView,
+  typedIntoChooser,
 } from "./demo";
 import {
   ANALYSIS_WAIT_MS,
@@ -1610,7 +1611,7 @@ test("a variable just declared shows its panel saying the findings are updating,
     ["Datatype of Pressure", "uint8"],
   ] as const) {
     const input = adding.getByRole("combobox", { name: field });
-    await input.fill(value);
+    await typedIntoChooser(input, value);
     await input.press("Enter");
   }
   await expect(

@@ -15,6 +15,7 @@ import {
   replaced,
   SENSOR_HUB,
   twoFrames,
+  typedIntoChooser,
   withUnitOfValueA,
   writeUnseen,
 } from "./demo";
@@ -141,7 +142,7 @@ test("a change saved by another editor reaches the page, and a unit being typed 
   await expect(page.getByRole("button", { name: "Set the unit of ValueB" })).toHaveText("V");
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const picker = page.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.fill("rp");
+  await typedIntoChooser(picker, "rp");
   const text = readFileSync(file, "utf8");
   writeFileSync(file, replaced(file, text, '"unit": "V"', '"unit": "mV"', "ValueB"));
   // The reader is still typing, so the picker's list is still open, and while it is React Aria

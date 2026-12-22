@@ -12,6 +12,7 @@ import {
   placed,
   renameValueA,
   SERVER_FAILED,
+  typedIntoChooser,
   UNITS,
 } from "./demo";
 import {
@@ -795,7 +796,7 @@ test("an Undo button of a long label appearing moves neither Add a declaration n
   await page.getByRole("button", { name: `Set the unit of ${variable}` }).click();
   const panel = page.getByRole("complementary", { name: variable });
   const picker = panel.getByRole("combobox", { name: `Unit of ${variable}` });
-  await picker.fill("rpm");
+  await typedIntoChooser(picker, "rpm");
   await page.getByRole("option", { name: "rpm", exact: true }).first().click();
   await panel.getByRole("button", { name: /^Apply to/ }).click();
   const undo = page.getByRole("button", { name: /^Undo / });

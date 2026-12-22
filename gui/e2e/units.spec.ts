@@ -9,6 +9,7 @@ import {
   renameValueA,
   SENSOR_HUB,
   scrolledIntoView,
+  typedIntoChooser,
 } from "./demo";
 import {
   CHANGE_ANALYSIS_WAIT_MS,
@@ -66,7 +67,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
 
   // Listed: since the drift, Controller's own reading of ValueA states rpm.
-  await picker.fill("rpm");
+  await typedIntoChooser(picker, "rpm");
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
   await expect(panel.getByText("Changes 1 file: sensor_hub.ddd.json")).toBeVisible();
@@ -79,7 +80,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(added).toHaveText(['+ "unit": "rpm",']);
 
   // In no list at all: taken exactly as typed.
-  await picker.fill("kPa");
+  await typedIntoChooser(picker, "kPa");
   await picker.press("Enter");
   await expect(picker).toHaveValue("kPa");
   await expect(
@@ -88,7 +89,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(added).toHaveText(['+ "unit": "kPa",', '+ "unit": "kPa",']);
 
   // An entry reached with ArrowDown is the one Enter takes, not the text that narrowed the list.
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await picker.press("ArrowDown");
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
@@ -137,21 +138,21 @@ test("text left without Enter chooses nothing, and the field reads the chosen un
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
 
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await expect(picker).toHaveAttribute("aria-expanded", "true");
   await picker.press("Escape");
   await expect(picker).toHaveValue("%");
   await expect(picker).toHaveAttribute("aria-expanded", "false");
 
   // An Enter that takes nothing - a blank field - keeps the text; Escape puts the unit back.
-  await picker.fill("");
+  await typedIntoChooser(picker, "");
   await picker.press("Enter");
   await expect(picker).toHaveValue("");
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await picker.press("Escape");
   await expect(picker).toHaveValue("%");
 
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await picker.press("Tab");
   await expect(picker).not.toBeFocused();
   await expect(picker).toHaveValue("%");
@@ -254,7 +255,7 @@ test("the picker lists the variable's units, then the project's, narrowed by wha
   const field = await panel.locator(".combo-field").boundingBox();
   const list = await page.locator(".combo-popover").boundingBox();
   expect([list?.x, list?.width]).toEqual([field?.x, field?.width]);
-  await picker.fill("h");
+  await typedIntoChooser(picker, "h");
   await expect(page.getByRole("option", { name: "Hz", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "%", exact: true })).toHaveCount(0);
 });
@@ -633,7 +634,7 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("row", { name: "rpm", exact: true }).click();
   const unit = page.getByRole("complementary", { name: "rpm" });
   const rename = unit.getByRole("combobox", { name: "Rename rpm to" });
-  await rename.fill("%");
+  await typedIntoChooser(rename, "%");
   await rename.press("Enter");
   await unit.getByRole("button", { name: "Show changes" }).click();
   await expect(unit.locator(".hunk")).toBeVisible();
@@ -688,7 +689,7 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
-  await adding.getByRole("combobox", { name: "Name" }).fill("ValueC");
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Name" }), "ValueC");
   await adding.getByRole("combobox", { name: "Name" }).press("Enter");
   await adding.getByRole("button", { name: "Show changes" }).click();
   await expect(adding.locator(".hunk")).toHaveCount(1);

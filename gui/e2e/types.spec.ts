@@ -1,6 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { driftIn, failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
+import {
+  driftIn,
+  failing,
+  held,
+  PUMP,
+  replaced,
+  SERVER_FAILED,
+  typedIntoChooser,
+  writeUnseen,
+} from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 const MONITORING = "monitoring.ddd.json";
@@ -87,7 +96,7 @@ test("a type's unit settled from its panel is written, then undone", async ({
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
   await expect(picker).toHaveValue("degC");
-  await picker.fill("K");
+  await typedIntoChooser(picker, "K");
   await picker.press("Enter");
   await expect(panel.getByText("Changes 1 file: types.ddd.json")).toBeVisible();
   await panel.getByRole("button", { name: "Show changes" }).click();

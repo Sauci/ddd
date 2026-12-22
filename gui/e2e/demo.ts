@@ -202,9 +202,25 @@ export function renameValueA(directory: string, name: string): void {
   }
 }
 
+/** `text` typed into a chooser (a ComboBox: a unit, a kind, a datatype, an axis, "Go to a
+ * variable") key by key, as a reader types it: a click into the field, the field emptied by keys
+ * if it holds something - select all, then Backspace - and each key of `text` pressed in turn. The
+ * list is left open, as the keys leave it. A chooser handles keys itself - it opens its list on
+ * one, narrows it, and takes or leaves what is typed when the focus leaves - and `.fill()`, which
+ * sets the whole text in one step, never meets that handling. An empty `text` only empties the
+ * field. A plain input keeps `.fill()`. */
+export async function typedIntoChooser(chooser: Locator, text: string): Promise<void> {
+  await chooser.click();
+  if ((await chooser.inputValue()) !== "") {
+    await chooser.press("ControlOrMeta+a");
+    await chooser.press("Backspace");
+  }
+  if (text !== "") await chooser.pressSequentially(text);
+}
+
 /** Chooses a unit for ValueA from its panel's picker: typed, then taken from the list. */
 export async function chooseUnit(page: Page, unit: string): Promise<void> {
-  await page.getByRole("combobox", { name: "Unit of ValueA" }).fill(unit);
+  await typedIntoChooser(page.getByRole("combobox", { name: "Unit of ValueA" }), unit);
   await page.getByRole("option", { name: unit, exact: true }).first().click();
 }
 

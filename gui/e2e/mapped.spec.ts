@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONTROLLER, chooseUnit, openPanel } from "./demo";
+import { CONTROLLER, chooseUnit, openPanel, typedIntoChooser } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /** ValueA's own definition in `file` of the copy on the drive, read back as written. */
@@ -50,7 +50,7 @@ test("a project on a mapped drive is served by its network path, and edited thro
   await page.getByRole("button", { name: "New file" }).click();
   const creating = page.getByRole("complementary", { name: "New file" });
   const kind = creating.getByRole("combobox", { name: "Kind" });
-  await kind.fill("component");
+  await typedIntoChooser(kind, "component");
   await kind.press("Enter");
   await creating.getByRole("textbox", { name: "File name" }).fill("valve");
   await creating.getByRole("textbox", { name: "Component name" }).fill("Valve");

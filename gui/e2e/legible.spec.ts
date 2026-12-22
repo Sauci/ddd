@@ -24,13 +24,15 @@ const GRAPHIC = 3;
  * formula. A foreground with an alpha is laid over the ground first, as it is painted: a ring at a
  * tenth of its colour is measured as the pale mark it is. Any other string is thrown at, named: a
  * `color(srgb ...)` has channels from 0 to 1, and `none`, which a path with no stroke computes,
- * is no colour at all, so reading either as `rgb()` would measure a black. */
+ * is no colour at all, so reading either as `rgb()` would measure a black. A ground with an alpha
+ * is refused as well: `drawnBy` lays every background over the one beneath it. */
 function contrast(foreground: string, ground: string): number {
   const numbers = (colour: string) => {
     if (!/^rgba?\(/.test(colour)) throw new Error(`contrast reads rgb() and rgba(), not ${colour}`);
     return (colour.match(/[\d.]+/g) ?? []).map(Number);
   };
-  const [gr = 0, gg = 0, gb = 0] = numbers(ground);
+  const [gr = 0, gg = 0, gb = 0, groundAlpha = 1] = numbers(ground);
+  if (groundAlpha !== 1) throw new Error(`contrast reads a ground with no alpha, not ${ground}`);
   const [fr = 0, fg = 0, fb = 0, alpha = 1] = numbers(foreground);
   const over = (top: number, below: number) => alpha * top + (1 - alpha) * below;
   const luminance = (rgb: number[]) => {
@@ -49,43 +51,81 @@ function contrast(foreground: string, ground: string): number {
 }
 
 /** What every element a selector matches draws its stroke and its outline in, and what is behind
- * it (the first opaque background up its ancestors), read from computed styles. An outline lies
- * outside its element where its offset is 0 or more, and what is behind it is then what is around
- * the element, which may paint a background of its own: the ground starts at the element's parent.
- * Below 0 it lies over the element, and the ground starts at the element. */
+ * it, read from computed styles. An outline lies outside its element where its offset is 0 or
+ * more, and what is behind it is then what is around the element, which may paint a background of
+ * its own: the ground starts at the element's parent. Below 0 it lies over the element, and the
+ * ground starts at the element. The ground is each background up the ancestors laid over the one
+ * beneath it, up to the first opaque one or the page's white. The stroke and the outline are
+ * drawn at the product of the opacities of the elements from the element itself up to, and not
+ * including, the one whose background is the nearest of the ground, and a ground that is itself
+ * drawn at an opacity below 1 is refused, as it fades with what is drawn over it. A colour that is
+ * not `rgb()` or `rgba()` is left as it is, for `contrast` to refuse. */
 function drawnBy(page: Page, selector: string) {
-  return page.locator(selector).evaluateAll((nodes) =>
-    nodes.map((node) => {
+  return page.locator(selector).evaluateAll((nodes, selector) => {
+    const channels = (colour: string) =>
+      /^rgba?\(/.test(colour) ? (colour.match(/[\d.]+/g) ?? []).map(Number) : null;
+    const faded = (colour: string, opacity: number) => {
+      const [r, g, b, alpha = 1] = channels(colour) ?? [];
+      if (opacity === 1 || r === undefined) return colour;
+      return `rgba(${r}, ${g}, ${b}, ${alpha * opacity})`;
+    };
+    return nodes.map((node) => {
       const style = getComputedStyle(node);
-      const outside = Number.parseFloat(style.outlineOffset) >= 0;
-      let ground = "rgb(255, 255, 255)";
+      const offset = Number.parseFloat(style.outlineOffset);
+      const outside = offset >= 0;
+      const layers: number[][] = [];
+      let opacity = 1;
+      let behind: Element | null = null;
       for (
         let at: Element | null = outside ? node.parentElement : node;
         at !== null;
         at = at.parentElement
       ) {
         const colour = getComputedStyle(at).backgroundColor;
-        if (!/, 0\)$/.test(colour) && colour !== "transparent") {
-          ground = colour;
-          break;
-        }
+        const layer = channels(colour);
+        if (layer === null) throw new Error(`${selector} stands on ${colour}, which is not read`);
+        if ((layer[3] ?? 1) === 0) continue;
+        behind ??= at;
+        layers.push(layer);
+        if ((layer[3] ?? 1) === 1) break;
+      }
+      for (let at: Element | null = node; at !== null && at !== behind; at = at.parentElement) {
+        opacity *= Number.parseFloat(getComputedStyle(at).opacity);
+      }
+      if (behind !== null && Number.parseFloat(getComputedStyle(behind).opacity) < 1) {
+        throw new Error(`${selector} stands on a ground drawn at an opacity below 1`);
+      }
+      let ground = [255, 255, 255];
+      for (const [r = 0, g = 0, b = 0, alpha = 1] of layers.reverse()) {
+        const [gr = 0, gg = 0, gb = 0] = ground;
+        ground = [
+          alpha * r + (1 - alpha) * gr,
+          alpha * g + (1 - alpha) * gg,
+          alpha * b + (1 - alpha) * gb,
+        ];
       }
       return {
-        stroke: style.stroke,
+        stroke: faded(style.stroke, opacity),
         outlineStyle: style.outlineStyle,
         outlineWidth: Number.parseFloat(style.outlineWidth),
-        outlineColour: style.outlineColor,
-        ground,
+        outlineOffset: offset,
+        outlineColour: faded(style.outlineColor, opacity),
+        ground: `rgb(${ground.join(", ")})`,
       };
-    }),
-  );
+    });
+  }, selector);
 }
 
-/** The one ring a selector matches, outline style, width and colour with its ground. */
+/** The one ring a selector matches, outline style, width and colour with its ground. A ring with
+ * part of it over its element and part beyond it, its offset between minus its width and 0, has
+ * no one ground, and is refused. */
 async function ringOf(page: Page, selector: string) {
   const [ring, ...others] = await drawnBy(page, selector);
   expect(others).toHaveLength(0);
   if (ring === undefined) throw new Error(`${selector} matches nothing`);
+  if (ring.outlineOffset < 0 && ring.outlineOffset > -ring.outlineWidth) {
+    throw new Error(`${selector} draws a ring across its element's edge`);
+  }
   return ring;
 }
 

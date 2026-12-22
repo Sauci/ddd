@@ -298,12 +298,12 @@ class Dropped:
 class TestAComponentThatLeavesTheImage:
     """The header of a component dropped from the link graph goes with it.
 
-    ``ddd generate`` wrote what it rendered and removed nothing, and the module declares the
-    headers of the components an image links as it finds them when configured - so once a
-    component is dropped from ``target_link_libraries`` and the configure has run again,
-    nothing declares its header any more. It stayed in the output directory, on the include
-    path of every component, and a translation unit would go on compiling against the interface
-    of a component the image no longer links. ``ninja -t clean`` does not take it either.
+    ``ddd generate`` writes what it renders and removes nothing, and the module declares the headers
+    of the components an image links as it finds them when configured - so once a component is
+    dropped from ``target_link_libraries`` and the configure has run again, nothing declares its
+    header any more. It would stay in the output directory, on the include path of every component,
+    and a translation unit would go on compiling against the interface of a component the image no
+    longer links. ``ninja -t clean`` does not take it either.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -925,7 +925,7 @@ class AfterAnEdit:
 
 
 class TestTheBuildAfterAnEdit:
-    """Review focus 5: a build after an edit rebuilds what the edit changed, and no more.
+    """A build after an edit rebuilds what the edit changed, and no more.
 
     The object of a component reading a generated header waited for the generation and did
     not depend on what it rewrote, since the module declared no per-component header: ninja
@@ -2869,21 +2869,20 @@ class TestTheDocumentedAddressMapRecipe:
     """The build page's address map recipe, run: one build, what the a2l ends up with, and the
     build after it.
 
-    Every build after the first succeeds. The recipe extracts every defined symbol of the
-    image, and an address outside ``0 .. 0xFFFFFFFF`` is refused only when DDD knows the
-    symbol - or on a 64 bit host the hundred entries of the c runtime above 4 GB would stop the
-    generation with a usage error, and the a2l would keep ``ECU_ADDRESS 0x00000000`` for ever. Only
-    the symbols the a2l states an address for are weighed now.
+    Every build after the first succeeds. The recipe extracts every defined symbol of the image, and
+    an address outside ``0 .. 0xFFFFFFFF`` is refused only when DDD knows the symbol - or on a 64
+    bit host the hundred entries of the c runtime above 4 GB would stop the generation with a usage
+    error, and the a2l would keep ``ECU_ADDRESS 0x00000000`` for ever. Only the symbols the a2l
+    states an address for are weighed.
 
-    Two adaptations, both of them the page's own subject. The image is linked at a base a 32
-    bit ``ECU_ADDRESS`` can hold, because this host would otherwise place *DDD's own*
-    variables above 4 GB, which is not a thing the tool can do anything about - "what a host
-    build of an embedded project runs into first". And ``address-missing`` is lowered to
-    ``info`` rather than left to ``STRICT``, because this project has an object a symbol lister
-    cannot answer for: a structure member, addressed under its access path, which the page says
-    a project adds itself. The one a condition compiled out of the image no longer needs the
-    lowering: it is left out of the a2l and said at ``info``, and this build, strict as it is,
-    is not stopped by it.
+    Two adaptations, both of them the page's own subject. The image is linked at a base a 32 bit
+    ``ECU_ADDRESS`` can hold, because this host would otherwise place *DDD's own* variables above 4
+    GB, which is not a thing the tool can do anything about - "what a host build of an embedded
+    project runs into first". And ``address-missing`` is lowered to ``info`` rather than left to
+    ``STRICT``, because this project has an object a symbol lister cannot answer for: a structure
+    member, addressed under its access path, which the page says a project adds itself. The one a
+    condition compiled out of the image needs no lowering: it is left out of the a2l and said at
+    ``info``, and this build, strict as it is, is not stopped by it.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -3545,13 +3544,13 @@ target_link_libraries(img PRIVATE store)
 
 
 class TestAProjectFileRegisteredAsAComponent:
-    """A project description is no component, and ``ddd_add_component`` once took it as one.
+    """A project description is no component, and ``ddd_add_component`` does not take it as one.
 
-    The file was collected into the generation, but only the file itself was watched: an
-    edit to what it includes, or to a plugin it names, must not build to ``no work to do`` over a
-    generated source that no longer matches the project. A supplier handing over a project
-    is registered through ``PROJECT`` of ``ddd_generate``, which follows its includes, and
-    the registration here is refused, naming that keyword.
+    Were the file collected into the generation, only the file itself would be watched: an edit to
+    what it includes, or to a plugin it names, would build to ``no work to do`` over a generated
+    source that no longer matches the project. A supplier handing over a project is registered
+    through ``PROJECT`` of ``ddd_generate``, which follows its includes, and the registration here
+    is refused, naming that keyword.
     """
 
     def write(self, tmp_path: Path, *registered: Path) -> subprocess.CompletedProcess[str]:

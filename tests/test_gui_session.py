@@ -334,7 +334,7 @@ class TestFindingProjects:
 
     def test_a_lone_surrogate_is_listed_in_the_loaders_words(self, tmp_path: Path) -> None:
         """A project description holding half of a surrogate pair alone
-        was listed as one to open, which the loader refuses: the start page says why it does
+        would be listed as one to open, which the loader refuses: the start page says why it does
         not parse, as every other reader says it."""
         lone = json.dumps({"project": {"name": "Q", "description": LONE}})
         write_tree(tmp_path, {"good/p.ddd.json": project("P"), "lone/q.ddd.json": lone})
@@ -1477,8 +1477,8 @@ class TestTheAnalyser:
             stopped(session)
 
     def test_a_first_analysis_failing_is_said_with_no_revision_to_stand(self, shared: Path) -> None:
-        """Before any revision the page was told the project was being analysed, and
-        nothing else, for as long as each analysis failed."""
+        """Before any revision the page would be told the project is being analysed, and nothing
+        else, for as long as each analysis failed."""
 
         session = FirstFails(shared.parent)
         session.gate.set()
@@ -2656,10 +2656,10 @@ class TestWhatThePollWatches:
     def test_a_refused_build_record_is_carried_by_its_revision_and_printed_once(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A record this DDD cannot use was said on the start page alone, which a project
-        opened on the command line never draws, and the terminal said nothing: the revision
-        carries it now, with its reason, and the terminal gets its line as the language server
-        logs one - once, and again whenever that changes, never at every analysis."""
+        """A record this DDD cannot use would be said on the start page alone, which a project
+        opened on the command line never draws, and the terminal would say nothing: the revision
+        carries it, with its reason, and the terminal gets its line as the language server logs one
+        - once, and again whenever that changes, never at every analysis."""
         write_tree(
             tmp_path,
             {
@@ -4503,7 +4503,7 @@ class TestFindingsWith:
         assert revision.findings == ()
 
     def test_each_build_is_run_again_under_its_own_severities(self, tmp_path: Path) -> None:
-        """Focus 2: the revision was made through a build record raising ``unused-output`` to an
+        """The revision was made through a build record raising ``unused-output`` to an
         error. Run under the project's defaults instead, the list unchanged would already answer
         other errors than the revision's, for a reason no change of the list made."""
         write_tree(

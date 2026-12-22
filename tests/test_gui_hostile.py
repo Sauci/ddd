@@ -1,5 +1,5 @@
 """Every parameter of every route, and every string field of a POST body, sent every hostile
-value spec section 5 names: none of them is answered 500.
+value the server's specification names: none of them is answered 500.
 
 For a plain route, the keys are its query model's own :attr:`~pydantic.BaseModel.model_fields`.
 For an action route - a query of one model per action - every member's own
@@ -24,22 +24,22 @@ them, beside the plain ``str`` fields; ``Operation.to`` and :class:`~ddd.gui.con
 only field, ``at``, are both ``int`` and admit none - :class:`~ddd.gui.contract.UndoRequest`
 contributes no case, which is named and asserted, not left to be noticed by its absence.
 
-Every body case starts from the demo exactly as the walk found it: each file a
-case wrote is given back the bytes it held, and a session opened afresh over them, so that the
-fingerprint the well-formed edit carries - taken once, from the file as found - is always the
-file's own. The walk this replaced carried each case on from the last: its hostile ``pointer``
-``""``, which names the whole file, left the demo's project description a single json string,
-and from then on every edit whose value was json met that string, not the description it was
-written to replace, before its value was laid out - so that a value nested 3,000 deep, which the
-engine's layout failed on, never reached it. So every model's well-formed body is first shown to
-be answered as a good request is - a project opened, an edit applied, that edit undone - and each
-case then differs from that request in its one field alone; and no case is answered the
-fingerprint's own refusal but a case of ``fingerprint`` itself, which is what a case meeting a file
-other than the one found would be answered. A lone surrogate reaches no field at all: json carries
-one only as an escape, ``\\ud800``, which the body's own reader refuses, ``400``, before any field
-is read. And a hostile number goes into a pointer's array index as well as into its own field,
-spelled as the index of the well-formed edit's element (:data:`INDEXED`): sent whole, a value
-never reaches a grammar inside another, where a 4,301-digit index once reached ``int()``.
+Every body case starts from the demo exactly as the walk found it: each file a case wrote is given
+back the bytes it held, and a session opened afresh over them, so that the fingerprint the
+well-formed edit carries - taken once, from the file as found - is always the file's own. Were each
+case carried on from the last, a hostile ``pointer`` ``""``, which names the whole file, would leave
+the demo's project description a single json string, and from then on every edit whose value was
+json would meet that string, not the description it is written to replace, before its value was laid
+out - so that a value nested 3,000 deep, which the engine's layout fails on, would never reach it.
+So every model's well-formed body is first shown to be answered as a good request is - a project
+opened, an edit applied, that edit undone - and each case then differs from that request in its one
+field alone; and no case is answered the fingerprint's own refusal but a case of ``fingerprint``
+itself, which is what a case meeting a file other than the one found would be answered. A lone
+surrogate reaches no field at all: json carries one only as an escape, ``\\ud800``, which the body's
+own reader refuses, ``400``, before any field is read. And a hostile number goes into a pointer's
+array index as well as into its own field, spelled as the index of the well-formed edit's element
+(:data:`INDEXED`): sent whole, a value never reaches a grammar inside another, where a 4,301-digit
+index would reach ``int()``.
 
 The walk asserts no answer is 500 - never one of 400, 404 or 409. The state
 route's ``?after=`` is lenient: none of these values is a whole number, so it is answered at

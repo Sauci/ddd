@@ -502,8 +502,8 @@ class TestWhatDisagrees:
     def test_two_ranges_one_double_holds_disagree_as_the_checker_files_them(
         self, tmp_path: Path
     ) -> None:
-        """Past 2^53 a double holds every other whole number: the two maxima were read as
-        one, the row showed one value and no disagreement, and ``ddd check`` filed the two."""
+        """Past 2^53 a double holds every other whole number: the two maxima would be read as one,
+        the row would show one value and no disagreement, and ``ddd check`` files the two."""
         idx = built(
             tmp_path,
             **{
@@ -703,8 +703,8 @@ class TestWhatAnEditorOffers:
 
 
 class TestAUnitWithSpacesAroundIt:
-    """A unit settled with a space around it was written, while the Units tab refuses that
-    spelling - and without a units file no finding said the project now held two spellings of one
+    """A unit settled with a space around it would be written, while the Units tab refuses that
+    spelling - and without a units file no finding would say the project holds two spellings of one
     unit."""
 
     @pytest.mark.parametrize(

@@ -164,7 +164,7 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_says_why_the_last_analysis_failed(self) -> None:
-        """An analysis that raised was told in the terminal alone, and the page read the
+        """An analysis that raised would be told in the terminal alone, and the page would read the
         revision before it, or none, as though nothing had gone wrong."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["failed"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
@@ -176,8 +176,8 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_lists_the_build_records_refused_as_the_start_page_does(self) -> None:
-        """A record this DDD cannot use was listed on the start page alone, and a project
-        opened on the command line was analysed without it in silence."""
+        """A record this DDD cannot use would be listed on the start page alone, and a project
+        opened on the command line analysed without it in silence."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["refused"]["items"] == {"$ref": "#/$defs/RefusedBuild"}
         assert (
@@ -395,8 +395,8 @@ def _flat(text: str | None) -> str:
 
 
 class TestTheContractSaysWhatHolds:
-    """Sentences of the contract, and of the module answering it, that were untrue at the
-    head, as the page's types publish them."""
+    """Sentences of the contract, and of the module answering it, as the page's types publish
+    them."""
 
     def test_a_file_loaded_where_no_load_error_is_filed_on_it(self) -> None:
         """A missing include is the file it names that did not load, and the description holding

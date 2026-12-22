@@ -140,7 +140,7 @@ class TestWhatMayBeRead:
 
     def test_a_name_another_component_keeps_local_is_not_offered(self, tmp_path: Path) -> None:
         # `Loc` is W's `local`, which keeps it from every other component, and
-        # it was offered to R with the one scope `input` - which is `local-conflict` exactly, a
+        # it would be offered to R with the one scope `input` - which is `local-conflict` exactly, a
         # local beside another declaration. What W *outputs* is still R's to read.
         built, root = built_of(tmp_path, **LOCAL_BESIDE_OUTPUT)
         assert declarable(built, root / "r.ddd.json") == (Declarable("Out", "measurement", "W"),)
@@ -320,10 +320,10 @@ class TestReadingWhatTheProjectHas:
     def test_a_reader_carries_none_of_the_five_keys_only_a_producer_may_state(
         self, tmp_path, cache
     ) -> None:
-        # The rule above was measured across the examples, where every producer
-        # stating a `section`, a `raster` or an `extensions` block is `local` - and a local is
-        # never declarable elsewhere, so the measurement could not see them. A producer stating
-        # all five, which the examples have nowhere, is what says whether the set is right.
+        # The rule above holds across the examples, where every producer stating a `section`, a
+        # `raster` or an `extensions` block is `local` - and a local is never declarable elsewhere,
+        # so the examples cannot say whether the set is right for them. A producer stating all five,
+        # which the examples have nowhere, is what says whether the set is right.
         write_tree(
             tmp_path,
             {
@@ -542,10 +542,10 @@ class TestReadingWhatTheProjectHas:
     def test_a_name_another_component_keeps_local_is_refused_in_every_scope(
         self, tmp_path: Path, cache: dict[Path, Document], scope: str
     ) -> None:
-        # Reading it was planned as an `input`, written, and reported by
-        # `ddd check` as `'Loc' is local to component 'W' but is also declared as input by
-        # component 'R'`, in a project that reported nothing. The refusal says why, in the
-        # sentence the check uses for what it is.
+        # Reading it would be planned as an `input`, written, and reported by `ddd check` as `'Loc'
+        # is local to component 'W' but is also declared as input by component 'R'`, in a project
+        # that reported nothing. The refusal says why, in the sentence the check uses for what it
+        # is.
         built, root = built_of(tmp_path, **LOCAL_BESIDE_OUTPUT)
         with pytest.raises(PlanRefusalError) as refused:
             read_object(built, root / "r.ddd.json", "Loc", scope, cache)

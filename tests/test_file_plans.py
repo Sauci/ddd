@@ -363,7 +363,7 @@ from the project file on disk, since its check is not told the list a run was gi
 
 
 class TestJudgingAProject:
-    """Over projects the reviewers built: an error whose wording depends on the rest of the
+    """Over projects of several files: an error whose wording depends on the rest of the
     project is the error it was, a plugin's at an entry of the list is placed by the entry's
     position, and an error the removal makes is new."""
 
@@ -1049,7 +1049,7 @@ class TestIncludedEntries:
         "entry", ["gone.ddd.json", "gone/*.ddd.json"], ids=["a path", "a pattern"]
     )
     def test_an_entry_whose_file_is_gone_names_nothing(self, tmp_path: Path, entry: str) -> None:
-        """Focus 4: a plain entry naming no file is that missing file, which ``ddd check``
+        """A plain entry naming no file is that missing file, which ``ddd check``
         reports ``file-not-found``, and one holding a wildcard is a pattern matching nothing,
         reported ``include-empty``. Either way it names nothing - ``names`` is False and
         ``files`` is empty - and nothing raises."""
@@ -2028,7 +2028,7 @@ class TestAdd:
         assert (refused.value.code, refused.value.message) == (code, says)
 
     def test_a_file_a_pattern_already_pulls_in_is_refused_naming_it(self, tmp_path: Path) -> None:
-        """Focus 5: added again as a literal, the file would be listed twice and the pattern
+        """Added again as a literal, the file would be listed twice and the pattern
         would still pull it in - so the reader is told the pattern already does."""
         write_tree(
             tmp_path,
@@ -2162,7 +2162,7 @@ class TestRemove:
         "entry", ["gone.ddd.json", "gone/*.ddd.json"], ids=["a path", "a pattern"]
     )
     def test_an_entry_whose_file_is_gone_is_taken_out(self, tmp_path: Path, entry: str) -> None:
-        """Focus 4: an entry naming nothing is a row of its own, removed by its own key."""
+        """An entry naming nothing is a row of its own, removed by its own key."""
         write_tree(
             tmp_path,
             {"p.ddd.json": project("P", entry, "a.ddd.json"), "a.ddd.json": component("A")},

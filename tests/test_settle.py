@@ -159,11 +159,11 @@ class TestWhatChanges:
 
 
 class TestLimitsNobodyStates:
-    """A reader may leave its limits to whoever states them, which the checker counts as
-    agreement - and where nobody states any, every declaration left them, so a range settled on the
-    variable reached none of them and the panel said there was nothing to change. The producer
-    states them then, every declaration of a producing scope, and the readers go on leaving them to
-    it; with nobody producing the variable, nobody is the one to state them."""
+    """A reader may leave its limits to whoever states them, which the checker counts as agreement -
+    and where nobody states any, every declaration leaves them, so a range settled on the variable
+    would reach none of them and the panel would say there is nothing to change. The producer states
+    them then, every declaration of a producing scope, and the readers go on leaving them to it;
+    with nobody producing the variable, nobody is the one to state them."""
 
     RANGE = json.dumps({"min": 0, "max": 100})
 
@@ -498,9 +498,9 @@ def test_a_declaration_spelling_the_value_differently_is_nothing_to_change(
 
 
 def test_two_limits_one_double_holds_are_two_values(tmp_path: Path) -> None:
-    """``ddd check`` compares limits as the numbers they are and files the two maxima apart;
-    read as the double nearest each, they were one, and settling on the producer's range said
-    there was nothing to change in the reader stating the other."""
+    """``ddd check`` compares limits as the numbers they are and files the two maxima apart; read as
+    the double nearest each, they would be one, and settling on the producer's range would say there
+    was nothing to change in the reader stating the other."""
     idx = built(
         tmp_path,
         **{

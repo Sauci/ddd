@@ -1920,9 +1920,9 @@ class TestTheA2lClosure:
         assert "'Ax' has a dimension of 70000 elements, but the MaxAxisPoints" in messages(bag)
 
     def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
-        """The dimension warning followed the closure for an input of four dimensions kept out of
-        the file. An axis's input is a scalar now: the array is refused as the input, the
-        axis goes with it, and nothing pulls the array into the file, so it warns of nothing."""
+        """The dimension warning would follow the closure for an input of four dimensions kept out
+        of the file. An axis's input is a scalar: the array is refused as the input, the axis goes
+        with it, and nothing pulls the array into the file, so it warns of nothing."""
         _, bag = run_analysis(
             tree,
             {

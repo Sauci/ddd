@@ -209,8 +209,7 @@ class TestSettingAKey:
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(
         self, built, cache
     ) -> None:
-        """Said as the loader says it, where python's words were advice to raise its
-        bound."""
+        """Said as the loader says it, not in python's words, advice to raise its bound."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(
                 built, "Temperature_t", "limits", '{"min": 0, "max": ' + LONG_WHOLE + "}", cache
@@ -222,7 +221,7 @@ class TestSettingAKey:
         )
 
     def test_a_byte_order_mark_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """Python's words for it were advice on the codec to decode with."""
+        """The loader's words for it, not python's advice on the codec to decode with."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "limits", MARK + '{"min": 0, "max": 5}', cache)
         assert (refused.value.code, refused.value.message) == (

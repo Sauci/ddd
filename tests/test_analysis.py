@@ -100,7 +100,7 @@ class TestProducersAndConsumers:
     ) -> None:
         """A reference is not a use, and the message says what the check counts.
         B's curve is over A's axis, which no ``input`` declaration names: B reads the curve, and
-        the axis it is bound to was said to be read by nobody."""
+        the axis it is bound to would be said to be read by nobody."""
         _, bag = run_analysis(
             tree,
             two_components(
@@ -741,10 +741,10 @@ class TestAReadersPresentationUnderASilentProducer:
         assert checks(bag) == []
 
     def test_a_structured_objects_two_answers_are_not_compared(self, tree: Path) -> None:
-        """Nor is ``storage-mismatch`` told of a structured object, whose message said the
-        producer's value was used, though the a2l describes the members and presents the object
-        by none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two
-        display identifiers, are no finding."""
+        """Nor is ``storage-mismatch`` told of a structured object, whose message would say the
+        producer's value is used, though the a2l describes the members and presents the object by
+        none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two display
+        identifiers, are no finding."""
         _, bag = run_analysis(
             tree,
             {
@@ -1210,10 +1210,10 @@ class TestValueChecks:
 
 
 class TestTheRawEndsOfAnIntegerAreExact:
-    """Under the identity an integer datatype's derived ends are its raw ends, which
-    nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
-    tolerance a computed end is weighed with is 1.8e8 counts wide at the top of a ``uint64``,
-    and the a2l wrote such a limit as it was stated."""
+    """Under the identity an integer datatype's derived ends are its raw ends, which nothing
+    computes or rounds, so a stated limit is held to them exactly: the relative tolerance a computed
+    end is weighed with is 1.8e8 counts wide at the top of a ``uint64``, and the a2l writes such a
+    limit as it is stated."""
 
     @staticmethod
     def stated(tree: Path, datatype: str, limits: dict[str, Any]) -> DiagnosticBag:
@@ -3068,7 +3068,7 @@ class TestArraysTooLarge:
         """Six hundred dimensions of one element each multiply out to one, so the element cap
         never sees them; the walks that expand a shape descend once per dimension, and a
         scalar ``init`` over that many would end ``ddd generate c`` in a ``RecursionError``
-        - a traceback where a finding was owed."""
+        - a traceback where a finding is owed."""
         dictionary, bag = run_analysis(tree, self.declaring(dimensions=[1] * 600, init=0))
         assert checks(bag) == ["schema"]
         rendered = messages(bag)
@@ -3187,10 +3187,10 @@ class TestArraysTooLarge:
 class TestDroppedDeclarations:
     """A declaration that cannot resolve is still a declaration.
 
-    Dropping one erases it from no census, or the ownership checks would reason about
-    a project in which it had never been written: a producer of an unknown type made every
-    consumer a `missing-producer`, pointing at a file another team owns and telling them to
-    add a producer that exists.
+    Dropping one erases it from no census, or the ownership checks would reason about a project in
+    which it had never been written: a producer of an unknown type would make every consumer a
+    `missing-producer`, pointing at a file another team owns and telling them to add a producer that
+    exists.
     """
 
     def test_a_dropped_producer_is_not_a_missing_producer(self, tree: Path) -> None:

@@ -478,15 +478,15 @@ class TestAMismatch:
         # The other half of "no single producer": nobody, not several. `missing-producer` is
         # `examples/inconsistent`'s own name for a variable with no producer at all, filed on
         # `MissingValue` there, and it does not stop `definition-mismatch` from also being filed
-        # between readers who disagree. `b` states nothing, so `a` (the one that does state it)
-        # is where `_remove_here` fires - "nobody else has it" is true whether that is because
-        # nobody produces the variable or because everyone who could differs some other way, and
-        # this fixture is built to isolate the first. A fixture where `b` states a *conflicting*
-        # value instead of nothing would leave `_remove_here` blocked on its own terms (somebody
-        # else *does* state the key) and `_adopt` blocked on its own (`a` already states one) -
-        # neither reaching this guard at all, which is exactly the shape the reviewer's re-review
-        # found this test's comment claiming a pin it did not make. Checked by deleting the guard
-        # and re-running both shapes, not by reasoning about which one would go red.
+        # between readers who disagree. `b` states nothing, so `a` (the one that does state it) is
+        # where `_remove_here` fires - "nobody else has it" is true whether that is because nobody
+        # produces the variable or because everyone who could differs some other way, and this
+        # fixture is built to isolate the first. A fixture where `b` states a *conflicting* value
+        # instead of nothing would leave `_remove_here` blocked on its own terms (somebody else
+        # *does* state the key) and `_adopt` blocked on its own (`a` already states one) - neither
+        # reaching this guard at all, which is exactly the shape that would let this test claim a
+        # pin it does not make. Checked by deleting the guard and re-running both shapes, not by
+        # reasoning about which one would go red.
         built, root = built_of(
             tmp_path,
             **{
@@ -684,8 +684,9 @@ class TestAMismatch:
 
 class TestLimitsPastWhatADoubleHolds:
     """Two ranges whose maxima differ past 2^53 are two to ``ddd check``, which files the
-    ``definition-mismatch``, and were one to the rule every fix is built by, which read each bound
-    as the double nearest it: the finding carried no fix, in the page or in the editor."""
+    ``definition-mismatch``, and would be one to the rule every fix is built by, were it to read
+    each bound as the double nearest it: the finding would carry no fix, in the page or in the
+    editor."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "a.ddd.json": component(

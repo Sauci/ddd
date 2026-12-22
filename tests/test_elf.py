@@ -780,8 +780,7 @@ class TestVariables:
 
 
 class TestLinkage:
-    """``DW_AT_external``, which tells a global from a ``static`` of the same name (Review
-    Focus 2)."""
+    """``DW_AT_external``, which tells a global from a ``static`` of the same name."""
 
     def test_a_variable_stating_dw_at_external_is_a_global(self) -> None:
         (found,) = read(variable(b"Global", DW_AT_external=EXTERNAL))
@@ -1755,8 +1754,8 @@ class TestRefusals:
     def test_a_pyelftools_older_than_the_floor_is_named_rather_than_the_image(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """0.31's has_dwarf_info takes no strict: read with it, every image raised a TypeError,
-        and the refusal of a damaged image blamed the image (seen on a maintainer's venv)."""
+        """0.31's has_dwarf_info takes no strict: read with it, every image raises a TypeError,
+        and the refusal of a damaged image would blame the image."""
         monkeypatch.setattr(elftools, "__version__", "0.31")
         with pytest.raises(ElfReadError) as refused:
             open_image(FIXTURES / "x86_64.elf")

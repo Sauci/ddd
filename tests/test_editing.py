@@ -633,8 +633,8 @@ class TestRefusals:
         assert refused.value.code == UNREADABLE
 
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(self):
-        """A file holding one, and a value that is one, are refused as the loader refuses
-        the number: python's words were advice to raise its bound."""
+        """A file holding one, and a value that is one, are refused as the loader refuses the
+        number, not in python's words, advice to raise its bound."""
         with pytest.raises(EditError) as refused:
             edited('{"a": ' + LONG_WHOLE + "}", Operation("set", "a", "1"))
         assert (refused.value.code, str(refused.value)) == (
@@ -649,8 +649,8 @@ class TestRefusals:
         )
 
     def test_a_byte_order_mark_the_json_begins_with_is_refused_in_the_loaders_words(self):
-        """A file's text, the one mark it may begin with read past, and a value typed with
-        one: python's words were advice on the codec to decode with."""
+        """A file's text, the one mark it may begin with read past, and a value typed with one: the
+        loader's words, not python's advice on the codec to decode with."""
         with pytest.raises(EditError) as refused:
             edited(MARK + '{"a": 1}', Operation("set", "a", "2"))
         assert (refused.value.code, str(refused.value)) == (
@@ -666,9 +666,9 @@ class TestRefusals:
         )
 
     def test_a_lone_surrogate_is_refused_in_the_loaders_words(self):
-        """A file holding half of a surrogate pair alone was edited as json,
-        and a value holding one was written as no utf-8 text holds it: each is refused as the
-        loader refuses the string."""
+        """A file holding half of a surrogate pair alone would be edited as json, and a value
+        holding one would be written as no utf-8 text holds it: each is refused as the loader
+        refuses the string."""
         with pytest.raises(EditError) as refused:
             edited(json.dumps({"a": LONE}), Operation("set", "a", "1"))
         assert (refused.value.code, str(refused.value)) == (

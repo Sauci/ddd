@@ -3339,10 +3339,10 @@ class TestSectionsAndRasters:
 
 
 class TestARasterNameIsWrittenAsJson:
-    """A raster's name is any printable ASCII but a space, a quote and a backslash among
-    it, and the rename wrote it raw between the quotes: a quote ended the string, so no file it
-    rewrote parsed, and a backslash began an escape, so the name read back was another. It is
-    written as json spells it now, and read back it is the name typed."""
+    """A raster's name is any printable ASCII but a space, a quote and a backslash among it, and a
+    rename writing it raw between the quotes would end the string at a quote, so that no file it
+    rewrote parsed, and begin an escape at a backslash, so that the name read back would be another.
+    It is written as json spells it, and read back it is the name typed."""
 
     @pytest.mark.parametrize(
         "name", ['a"b', "a\\b", "a\\nb"], ids=["quote", "backslash", "backslash-n"]
@@ -4673,8 +4673,8 @@ class TestPropagating:
     def test_no_action_offers_to_rewrite_a_value_that_already_means_the_same(
         self, tmp_path: Path
     ) -> None:
-        """`ddd gui` compares meaning, and the editor does too, so no lightbulb is offered
-        that rewrote a line to the value it already had is gone."""
+        """`ddd gui` compares meaning, and the editor does too, so no lightbulb is offered that
+        would rewrite a line to the value it already has."""
         offered, _ = self.offer(
             tmp_path,
             "b.ddd.json",
@@ -12377,9 +12377,9 @@ class TestADefectInAnsweringOneMessage:
 
 
 class TestHoversThatEndedTheSession:
-    """Hovers that raised out of the session, each now answered with what the object is.
+    """Hovers that would raise out of the session, each answered with what the object is.
 
-    Asked through a session, as a client asks: each of these ended it.
+    Asked through a session, as a client asks: each of these would end it.
     """
 
     def hovered(self, tmp_path: Path, *declarations: dict[str, Any]) -> str:
@@ -13153,12 +13153,12 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
     """The documents that messages queued together mark are checked together, each
     project once.
 
-    A save reaches the server twice, as a ``didSave`` and as the watch event the extension sends
-    for the file the editor wrote, and the event checked every open document on its own: ten
-    documents open, and the project was analysed once for the save and ten times more for the
-    event that followed it, while every hover and rename waited behind them. Most of these hand
-    the server what was read arrival by arrival (:class:`Arrivals`), so that what came together
-    is the test's to say.
+    A save reaches the server twice, as a ``didSave`` and as the watch event the extension sends for
+    the file the editor wrote, and an event checking every open document on its own would, with ten
+    documents open, analyse the project once for the save and ten times more for the event that
+    followed it, while every hover and rename waited behind them. Most of these hand the server what
+    was read arrival by arrival (:class:`Arrivals`), so that what came together is the test's to
+    say.
     """
 
     def tabs(self, tmp_path: Path) -> list[Path]:
@@ -13722,7 +13722,7 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
 
 class TestAHoverResolvesOncePerCheck:
     """The dictionary a hover answers from is kept per description until what was read
-    from disk is dropped, where every hover resolved the whole project again."""
+    from disk is dropped, where every hover would resolve the whole project again."""
 
     def workspace(self, tmp_path: Path, *extra: str) -> Path:
         """``b`` reading what ``a`` writes, in a project a build record names, which also includes
@@ -13901,13 +13901,13 @@ class TestAHoverResolvesOncePerCheck:
 
 
 class TestAHoverSpeaksForEveryProjectHoldingTheDocument:
-    """Who writes a variable and who reads it is said for every project holding the document,
-    each component named once. Said from the first project alone, a writer linked into two images
-    was read by the first image's reader, while find references listed the second's too, and of two
-    writers the hover named one. Where it says that nothing produces the variable, or that nobody
-    reads it, the files of those projects that did not load are named under it: what such a file
-    declares is in no project's answer, and the sentence was untrue of a project whose writer, or
-    whose reader, is in that file."""
+    """Who writes a variable and who reads it is said for every project holding the document, each
+    component named once. Said from the first project alone, a writer linked into two images would
+    be read by the first image's reader, while find references lists the second's too, and of two
+    writers the hover would name one. Where it says that nothing produces the variable, or that
+    nobody reads it, the files of those projects that did not load are named under it: what such a
+    file declares is in no project's answer, and the sentence would be untrue of a project whose
+    writer, or whose reader, is in that file."""
 
     NAME: ClassVar[str] = "component.interface[0].definition.name"
 
@@ -14312,11 +14312,11 @@ class TestOneSpellingPerFile:
 
 
 class TestAFindingIsDrawnInTheBuffer:
-    """The findings are the disk's, and an open document's are drawn in the text the client
-    holds for it. Drawn at the disk's places in a buffer with lines typed above them, unsaved, the
-    squiggles landed on other keys - after a save of another file, and at the open of a buffer the
-    client restored unsaved. A key the buffer no longer holds is drawn over the nearest key around
-    it that the buffer holds, and at the top of a buffer that is not json."""
+    """The findings are the disk's, and an open document's are drawn in the text the client holds
+    for it. Drawn at the disk's places in a buffer with lines typed above them, unsaved, the
+    squiggles would land on other keys - after a save of another file, and at the open of a buffer
+    the client restores unsaved. A key the buffer no longer holds is drawn over the nearest key
+    around it that the buffer holds, and at the top of a buffer that is not json."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "p.ddd.json": project("P", "w.ddd.json", "r.ddd.json"),
@@ -14609,11 +14609,11 @@ def codes(writer: io.BytesIO, path: Path) -> list[str]:
 
 
 class TestTheServerRegistersTheWatcher:
-    """The watcher was the extension's, so a client launching the server
-    itself - Neovim, Helix, Emacs - heard of no file changed behind the editor, and the extension's
-    watched the descriptions alone: a configure that rewrote only a build record left the old
-    severities on screen until the next save. The server asks the client to watch both, where the
-    client takes registrations while the session runs, once it has said it is initialized."""
+    """A watcher of the extension's own would leave a client launching the server itself - Neovim,
+    Helix, Emacs - hearing of no file changed behind the editor, and the extension's would watch the
+    descriptions alone: a configure that rewrote only a build record would leave the old severities
+    on screen until the next save. The server asks the client to watch both, where the client takes
+    registrations while the session runs, once it has said it is initialized."""
 
     def registrations(self, writer: io.BytesIO) -> list[dict[str, Any]]:
         return [
@@ -14671,9 +14671,9 @@ class TestTheServerRegistersTheWatcher:
 
 
 class TestAnAnswerFromTheClient:
-    """A message carrying an ``id`` and no ``method`` is the client's answer to a request of
-    the server's - its registration of the watcher - and is answered nothing. It was answered as a
-    request naming no method: an error in the client's log about a message it had sent right."""
+    """A message carrying an ``id`` and no ``method`` is the client's answer to a request of the
+    server's - its registration of the watcher - and is answered nothing. Answered as a request
+    naming no method, it would be an error in the client's log about a message it had sent right."""
 
     @pytest.mark.parametrize(
         "answer",
@@ -14847,10 +14847,10 @@ class TestABuildRecordChangingOnDisk:
 
 
 class TestFoldersAddedAndRemovedLater:
-    """The workspace folders are the client's, and it adds and removes them while the
-    session runs. A folder added was not followed: a document in it was checked as one outside
-    every folder, on its own, where named at ``initialize`` its project was found above it. A
-    folder removed is answered as if it had never been named: what was published under it alone is
+    """The workspace folders are the client's, and it adds and removes them while the session runs.
+    A folder added while the session runs is followed as one named at ``initialize`` is: a document
+    in it is not checked as one outside every folder, on its own, but its project is found above it.
+    A folder removed is answered as if it had never been named: what was published under it alone is
     withdrawn, and an open document under it is checked as one outside every folder."""
 
     def tree(self, tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -15071,10 +15071,10 @@ class TestFoldersAddedAndRemovedLater:
 
 
 class TestARelativeBuildDirectoryIsReadInEachFolder:
-    """A relative ``-b`` was read against the server's working directory, which
-    VS Code makes its first workspace folder: the build of every other folder, and of a folder
-    added later, went unfound, and an editor started elsewhere found none. It is read against each
-    workspace folder, and a record two folders reach is counted once."""
+    """A relative ``-b`` read against the server's working directory, which VS Code makes its first
+    workspace folder, would leave the build of every other folder, and of a folder added later,
+    unfound, and an editor started elsewhere would find none. It is read against each workspace
+    folder, and a record two folders reach is counted once."""
 
     def folder(self, base: Path, name: str) -> Path:
         """A folder holding a project and the record of its build, ``build/ddd/<name>.elf``."""

@@ -4521,10 +4521,10 @@ class TestATargetWithNoName:
 
 
 class TestATargetThatIsALinkOrNoFile:
-    """``-o`` named a symbolic link, and the run left a copy of the dictionary in its place,
-    reported ``updated``, while the file the link named kept what it held; ``-o /dev/null`` was
-    refused, the stage beside the device not to be made. The file a link names is
-    written, and the link kept; a device is written through."""
+    """``-o`` naming a symbolic link would leave a copy of the dictionary in its place, reported
+    ``updated``, while the file the link names kept what it held; ``-o /dev/null`` would be refused,
+    the stage beside the device not to be made. The file a link names is written, and the link kept;
+    a device is written through."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "project.ddd.json": project("P", "a.ddd.json"),
@@ -5705,9 +5705,9 @@ def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys)
 
 
 def test_assigning_ids_skips_a_file_of_two_byte_order_marks_in_the_loaders_words(tree, capsys):
-    """``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
-    second was refused in python's words, advice on the codec to decode with: the reason is the
-    loader's own finding, as SPEC 7 has it."""
+    """``ddd id`` reads past the one mark a file may begin with, as the loader does, and the second
+    is refused in the loader's words, not in python's advice on the codec to decode with: the reason
+    is the loader's own finding, as SPEC 7 has it."""
     path = tree / "a.ddd.json"
     text = json.dumps(component("A", declare("local", "X")), indent=2)
     path.write_text(MARK * 2 + text, encoding="utf-8")
@@ -6154,11 +6154,11 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
     ) -> None:
         """``--dictionary gen/missing/../inside/d.json``, ``inside`` a link to ``gen/real``, names
         ``gen/real/d.json`` on posix, where the run writes it: weighed as written, the link left
-        standing, it passed for another file, and the record of a run that had written
-        ``real/d.json`` before had this run delete the dictionary it had just written.
-        The writer weighed it by its spelling too, which posix cannot look up through the missing
-        part: it reported the dictionary created, and made ``gen/missing`` on its way. It is the
-        file the first run wrote, found unchanged."""
+        standing, it would pass for another file, and the record of a run that had written
+        ``real/d.json`` before would have this run delete the dictionary it had just written. A
+        writer weighing it by its spelling too, which posix cannot look up through the missing part,
+        would report the dictionary created, and make ``gen/missing`` on its way. It is the file the
+        first run wrote, found unchanged."""
         write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
         out = tree / "gen"
         (out / "real").mkdir(parents=True)
@@ -6738,9 +6738,9 @@ class TestToolFromElf:
         self, capsys: pytest.CaptureFixture[str], tmp_path: Path
     ) -> None:
         """A section's name comes from ``.shstrtab``, not DWARF, and reaches this finding by a
-        different path than the strings the fix wave already escaped: ``.calib`` renamed in
-        place to the same six bytes, ``.c\\x1b[2K``, with its ``sh_size`` shrunk so
-        ``Section_Calib``'s own two bytes run past it.
+        different path than the strings that reach it from DWARF: ``.calib`` renamed in place to the
+        same six bytes, ``.c\\x1b[2K``, with its ``sh_size`` shrunk so ``Section_Calib``'s own two
+        bytes run past it.
 
         Shrinking rather than renaming alone is deliberate: DDD's own 'section' pattern
         (letters, digits, '_', '.', '$') refuses the backslash any escaped control character
@@ -7007,7 +7007,7 @@ class TestToolFromElf:
     def test_an_old_pyelftools_is_named_and_not_the_image(
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A maintainer's report: a venv still holding pyelftools 0.31 answered every image
+        """An environment still holding pyelftools 0.31 answers every image
         with "not an ELF image this tool can read: TypeError: ... 'strict'"."""
         monkeypatch.setattr(elftools, "__version__", "0.31")
         code, _, err = from_elf(capsys, str(X86), "Cal_Gain")
@@ -7329,10 +7329,10 @@ class TestGenerateFromAnImage:
     def test_every_row_writes_the_addresses_and_the_byte_order_of_its_image(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str
     ) -> None:
-        """Every object and member at the address ``nm`` and the compiler's own ``offsetof``
-        give it - the value members after bitfields included, and no bitfield anywhere (Review
-        Focus 1) - and the byte order the image states: two of the rows are big endian (Review
-        Focus 4), and ``i686`` lays the project out unlike the other four."""
+        """Every object and member at the address ``nm`` and the compiler's own ``offsetof`` give it
+        - the value members after bitfields included, and no bitfield anywhere - and the byte order
+        the image states: two of the rows are big endian, and ``i686`` lays the project out unlike
+        the other four."""
         expected = ADDRESS_ROWS[row]
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
         image = ADDRESS_FIXTURES / f"{row}.elf"
@@ -8523,10 +8523,10 @@ class TestALineWhoseMessageCannotBeRead:
 
 class TestAClausesLineIsOneLine:
     """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
-    control character in it is written as the text report writes one, ``\\xNN``. The last
-    resort printed an exception's message whole, a line feed in it starting a second line the
-    pages promise none of, and an escape sequence in it reached the terminal; a usage error
-    printed what was typed the same way."""
+    control character in it is written as the text report writes one, ``\\xNN``. The last resort
+    would print an exception's message whole, a line feed in it starting a second line the pages
+    promise none of, and an escape sequence in it would reach the terminal; a usage error would
+    print what was typed the same way."""
 
     @pytest.mark.parametrize(
         ("error", "said"),
@@ -8799,8 +8799,8 @@ class TestOverridesWithABaselineWhenTheRootWasNotRead:
 
 
 class TestAnOutputPathNamingNothing:
-    """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` wrote into it and
-    exited 0 where ``dump`` refused. Refused for every path option, at parse."""
+    """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` would write into it
+    and exit 0 where ``dump`` refuses. Refused for every path option, at parse."""
 
     @pytest.mark.parametrize(
         "arguments",

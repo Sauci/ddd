@@ -595,12 +595,12 @@ class TestAConstant:
         """A dimension written as a number names no constant, and a file that changed since the
         analysis can have anything there.
 
-        Measured against the brief: the pointer the brief names for this test
-        (`component.interface[0].definition.dimensions[0]`) holds the string `"MISSING_CELLS"` in
-        `SHAPES`, the same as the first three tests above, so asserting `None` of it would fail
-        against a correct `route_of` - it would answer `Route("constant", "MISSING_CELLS")`, not
-        nothing. `component.constants[0].value` is the one place in `SHAPES` a `CONSTANT_CHECKS`
-        pointer can be aimed at that actually holds a number rather than a string.
+        The pointer `component.interface[0].definition.dimensions[0]` holds the string
+        `"MISSING_CELLS"` in `SHAPES`, the same as the first three tests above, so asserting `None`
+        of it would fail against a correct `route_of` - it would answer `Route("constant",
+        "MISSING_CELLS")`, not nothing. `component.constants[0].value` is the one place in `SHAPES`
+        a `CONSTANT_CHECKS` pointer can be aimed at that actually holds a number rather than a
+        string.
         """
         path = write_tree(tmp_path, SHAPES) / "a.ddd.json"
         assert (
@@ -1089,7 +1089,7 @@ class TestAFile:
 
 
 def test_every_kind_a_route_answers_is_one_the_contract_publishes() -> None:
-    """The guard for the drift that has now come within one test of shipping three parts running.
+    """The guard for a drift between the kinds `route_of` answers and the kinds the contract lists.
 
     `_finding` builds a `contract.FindingRoute` for every finding of every request, so a kind
     `route_of` answers that the contract's `Literal` leaves out raises a `pydantic.ValidationError`

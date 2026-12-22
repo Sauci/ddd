@@ -1352,10 +1352,10 @@ parses it."""
 
 
 class TestNoPlanValueIsA500:
-    """What a plan route once answered 500 for, each refused now: a count, or an element, of more
-    digits than a number holds; a count nested deeper than a parser goes; a definition the same;
-    a component's path holding a NUL. A count is refused by its handler, as one that is not a
-    number always was, and so is a definition: the panels show both."""
+    """What a plan route would answer 500 for, each refused: a count, or an element, of more digits
+    than a number holds; a count nested deeper than a parser goes; a definition the same; a
+    component's path holding a NUL. A count is refused by its handler, as one that is not a number
+    is, and so is a definition: the panels show both."""
 
     @pytest.fixture
     def demo(self, tmp_path: Path) -> tuple[Api, Path]:
@@ -1889,9 +1889,9 @@ class TestState:
     def test_the_state_says_why_the_last_analysis_failed_until_one_succeeds(
         self, root: Path
     ) -> None:
-        """The reason was the terminal's alone, and the state read as the revision before
-        it, as though no analysis had been asked for. It stands beside that revision now, until
-        an analysis succeeds."""
+        """The reason is the terminal's alone, and the state would read as the revision before it,
+        as though no analysis had been asked for. It stands beside that revision, until an analysis
+        succeeds."""
 
         session = SecondFailsInTheCall(root)
         session.words = "the plugin's hook raised"
@@ -1909,7 +1909,7 @@ class TestState:
     def test_the_state_lists_the_refused_build_records_as_the_start_page_does(
         self, root: Path
     ) -> None:
-        """A record this DDD cannot use was told on the start page alone, which a project
+        """A record this DDD cannot use would be told on the start page alone, which a project
         opened on the command line never draws; the state lists it beside the revision analysed
         without it, in the start page's own words."""
         from conftest import build_record
@@ -5771,7 +5771,7 @@ class TestAPlanWhileAnEditWaits:
         self, gated: Callable[[Path], Api], root: Path
     ) -> None:
         """The removal changes the description alone, which nobody wrote, so it is not refused
-        for waiting; judged, it is refused in the words it answers today, for the component the
+        for waiting; judged, it is refused in the words it answers, for the component the
         waiting edit wrote."""
         api = gated(root / "p.ddd.json")
         left_waiting(api, touching(root / "b.ddd.json", "component.description"))
@@ -6493,11 +6493,11 @@ class TestSettle:
     def test_limits_nobody_states_are_planned_on_the_producer_and_applied(
         self, tmp_path: Path, reader: dict[str, str]
     ) -> None:
-        """A Min and a Max typed on a variable no declaration states limits of read "Nothing
+        """A Min and a Max typed on a variable no declaration states limits of would read "Nothing
         to change", and no declaration made in the panel could ever be given any: the producer
-        states them now, the reader leaving them to it, and the project checks clean. A reader
-        naming a type that states none leaves them too, where it was refused for its type fixing
-        them, and the panel's settlement with it."""
+        states them, the reader leaving them to it, and the project checks clean. A reader naming a
+        type that states none leaves them too, where it would be refused for its type fixing them,
+        and the panel's settlement with it."""
         api = opened(
             tmp_path,
             {
@@ -7269,8 +7269,7 @@ class TestTheDemo:
         # keeps it compact. Drifting Controller's factor gives the settlement something real to
         # change; applying it writes the value in Controller's own layout, not SensorHub's - so a
         # second preview that compared text, as `ddd.lsp.edits.settle` alone does, would find
-        # something to change again forever. It must not: this is the case reported against Task
-        # 7 (see task-7-report.md), reproduced here.
+        # something to change again forever. It must not: this is the case that would go wrong.
         api, root = demo
         controller = root / self.CONTROLLER
         before = controller.read_text("utf-8")
@@ -8229,9 +8228,9 @@ class TestTheTypesTab:
     def test_a_value_the_type_would_not_load_with_is_refused_before_anything_is_written(
         self, structures, key: str, raw: str, says: str
     ) -> None:
-        """The plan was previewed and its Apply wrote a types file the loader refuses, which
-        took every type of the file with it: refused instead, in the models' words, as the Shared
-        files tab refuses a value its vocabulary's model would not take."""
+        """A plan whose Apply would write a types file the loader refuses, taking every type of the
+        file with it, is refused instead, in the models' words, as the Shared files tab refuses a
+        value its vocabulary's model would not take."""
         api, root = structures
         before = contents(root)
         reply = get(api, "/api/type-plan", action="set", name="Temperature_t", key=key, raw=raw)
@@ -8383,13 +8382,12 @@ class TestTheTypesTab:
     def test_a_finding_inside_a_type_carries_its_route(self, structures) -> None:
         api, root = structures
         # A unit no vocabulary lists is not reported here. Naming the external DriverStatus_t
-        # directly - rather than through a structure member - is a type-kind, and the refusal's
-        # own note ("declared here") points at the type's entry, so the mirrored copy of the
-        # finding is filed there and routes to it. Drift the file rather than inventing a
-        # finding: replacing the typename with "Sample_t" (a structure, as the brief for this
-        # test first suggested) instead produces a definition-mismatch between the two
-        # components declaring 'Inlet', filed on their two declarations - neither of which is
-        # inside a type's own entry - so it never routes to "type"; DriverStatus_t is the
+        # directly - rather than through a structure member - is a type-kind, and the refusal's own
+        # note ("declared here") points at the type's entry, so the mirrored copy of the finding is
+        # filed there and routes to it. Drift the file rather than inventing a finding: replacing
+        # the typename with "Sample_t" (a structure) instead produces a definition-mismatch between
+        # the two components declaring 'Inlet', filed on their two declarations - neither of which
+        # is inside a type's own entry - so it never routes to "type"; DriverStatus_t is the
         # substitution that actually lands a finding there.
         broken = (root / "sensing.ddd.json").read_text(encoding="utf-8")
         (root / "sensing.ddd.json").write_text(
@@ -8482,11 +8480,11 @@ class TestShared:
         assert (rows["TREND_SAMPLES"]["uses"], rows["TREND_SAMPLES"]["findings"]) == (1, 0)
 
     def test_a_finding_on_a_shape_naming_a_constant_counts_on_its_row(self, tmp_path: Path) -> None:
-        """Every fixture elsewhere in this class checks clean, so a row's own
-        `findings` count was never asked to be anything but 0 - a mutation that hard-codes it to
-        0 passed the whole file. `dimension-value` is filed at the shape naming the constant, not
-        at its own entry (`located_on` counts both), so breaking `TREND_SAMPLES`'s value
-        files exactly one finding, on the one row, without disturbing `PRESSURE_CELLS`'s."""
+        """Every fixture elsewhere in this class checks clean, so a row's own `findings` count is
+        never asked to be anything but 0 - a mutation that hard-codes it to 0 would pass the whole
+        file. `dimension-value` is filed at the shape naming the constant, not at its own entry
+        (`located_on` counts both), so breaking `TREND_SAMPLES`'s value files exactly one finding,
+        on the one row, without disturbing `PRESSURE_CELLS`'s."""
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
         text = (root / "constants.ddd.json").read_text(encoding="utf-8")
         (root / "constants.ddd.json").write_text(
@@ -9052,13 +9050,13 @@ class TestSection:
     def test_a_consumers_stray_section_key_is_neither_counted_nor_listed_on_the_section(
         self, tmp_path: Path
     ) -> None:
-        """Both halves of the same rule, end to end, which the branch's final review found the
-        route obeying and the reader's two screens not.
+        """Both halves of the same rule, end to end: the route obeys it and so do the reader's two
+        screens.
 
-        `consumer-storage` is filed at `component.interface[i].definition.section`, so it matched
-        every pointer test `located_on` makes: measured before the fix, this project's `.ram` row
-        read `findings: 1` and its panel listed a finding whose route left the panel, with nothing
-        in it a reader could act on. The Findings column is what a reader scans for what needs
+        `consumer-storage` is filed at `component.interface[i].definition.section`, so it matches
+        every pointer test `located_on` makes: counted so, this project's `.ram` row
+        would read `findings: 1` and its panel list a finding whose route leaves the panel, with
+        nothing in it a reader can act on. The Findings column is what a reader scans for what needs
         attention, so a count they cannot act on is worse than no count.
 
         The finding is not lost, only re-attributed, which the third assertion holds: the project
@@ -9264,7 +9262,7 @@ class TestSection:
         self, tmp_path: Path, query: dict[str, str], says: str
     ) -> None:
         """The refusals of the route, each asserted by its sentence and not only by its code.
-        Measured against this checkout: a substring long enough that a rewording fails here, which
+        Each is a substring long enough that a rewording fails here, which
         the other refusal tests of this module do not do - every one of them checks a file name
         or a clause and would pass a sentence rewritten around it.
 
@@ -9543,10 +9541,9 @@ class TestRaster:
     ``remove``'s happy path needs no tree of its own, and its ``10ms`` and ``1ms`` are named by a
     component's own default and by a definition respectively - the two kinds of use, one apiece.
 
-    Every refusal below was rendered from the current source with a throwaway script and is
-    asserted whole, with ``==``: a tail reworded in :data:`~ddd.project_shared.RASTERS` fails here
-    rather than passing a substring check. A sentence copied out of the plan would pin wording that
-    no longer exists, so each is rendered from the current source.
+    Every refusal below is asserted whole, with ``==``: a tail reworded in
+    :data:`~ddd.project_shared.RASTERS` fails here rather than passing a substring check. Each
+    sentence is what the current source renders, not one copied from elsewhere.
     """
 
     def test_the_panel_names_its_entry_its_keys_and_the_component_measuring_in_it(
@@ -9871,20 +9868,19 @@ class TestRaster:
         reworded in `RASTERS.judge` or a clause dropped from `shared_plans` fails here.
 
         The two rows a substring would have let through are the interesting ones. `cycle`'s tail
-        would be `"a json string, or nothing"` copied from the plan, which is the
-        annotation and not the rule - and `"potato"` *is* a json string, so the one sentence a
-        reader with a mistyped period ever sees would have refuted itself. `event`'s named neither
-        half of what its field refuses. Every
-        sentence here was rendered from the current source rather than copied from the plan or
-        from the sections pair beside it.
+        would be `"a json string, or nothing"` copied from the plan, which is the annotation and not
+        the rule - and `"potato"` *is* a json string, so the one sentence a reader with a mistyped
+        period ever sees would have refuted itself. `event`'s named neither half of what its field
+        refuses. Every sentence here is what the current source renders, rather than copied from
+        the plan or from the sections pair beside it.
 
-        The `cycle` pair is why there are two rows for one tail. That correction left the tail's
-        own `or nothing` standing, and the field a reader clears sends `""` - so the sentence met
-        on the likelier keystroke still ended by naming the state that had just been refused.
-        `""` is what the panel sends for an emptied Cycle field (`rasterRaw`), and `"potato"` what
-        it sends for a mistyped period; both are here because the defect was found at one of them
-        and fixed only there. The key is taken out for a `raw` of `None` alone, which this field
-        has no way to send - the open item the tail now points at instead of promising.
+        The `cycle` pair is why there are two rows for one tail. The tail's own `or nothing`, left
+        standing, would still make the sentence met on the likelier keystroke end by naming the
+        state that has just been refused, since the field a reader clears sends `""`. `""` is what
+        the panel sends for an emptied Cycle field (`rasterRaw`), and `"potato"` what it sends for a
+        mistyped period; both are here because a fix at one does not cover the other. The key is
+        taken out for a `raw` of `None` alone, which this field has no way to send - the open item
+        the tail points at instead of promising.
 
         The two `already claimed` rows are the raster's own refusal, which neither of the other
         vocabularies has: a value, not a name, that is the project's alone. Both verbs that write
@@ -12189,9 +12185,9 @@ class TestWhatAComponentMayAdd:
     def test_a_name_another_component_keeps_local_is_neither_offered_nor_planned(
         self, tmp_path: Path
     ) -> None:
-        """``Loc`` is ``W``'s ``local``. It was offered to ``R`` as an ``input``,
-        planned and applied, and the project that reported nothing reported a ``local-conflict``.
-        Not offered, a read of it is refused in the sentence that says why; what ``W`` outputs is
+        """``Loc`` is ``W``'s ``local``. It would be offered to ``R`` as an ``input``, planned and
+        applied, and the project that reported nothing would report a ``local-conflict``. Not
+        offered, a read of it is refused in the sentence that says why; what ``W`` outputs is
         offered still."""
         api = opened(
             tmp_path,
@@ -12496,9 +12492,9 @@ class TestPlanningAChangeOfAnInterface:
 
 
 class TestAPlanThatChangesNothing:
-    """A plan whose edit leaves its file as it was, every byte the same, is no change -
-    answered as a settled key every declaration already states is, with no file to change - where
-    it answered a file whose diff was empty, which an Apply wrote again and left an undo of."""
+    """A plan whose edit leaves its file as it was, every byte the same, is no change - answered as
+    a settled key every declaration already states is, with no file to change - not as a file whose
+    diff is empty, which an Apply would write again and leave an undo of."""
 
     @pytest.fixture
     def demo(self, tmp_path: Path) -> tuple[Api, Path]:
@@ -14013,8 +14009,8 @@ class TestAWholeNumberPastWhatADoubleHolds:
         self, tmp_path: Path, sent: str, written: str
     ) -> None:
         """A float64 is no 64 bit integer: it holds the double the page sends, and nothing else -
-        written as a float, where a whole number's spelling past 2^53 was then a
-        number the grid could not show."""
+        written as a float, where a whole number's spelling past 2^53 would be a number the grid
+        could not show."""
         api = big_block(tmp_path, [0.5, 1.5], "float64")
         body = get(api, "/api/value-plan", name="Big", at="[0]", raw=sent).body
         assert [change["operations"] for change in body["changes"]] == [
@@ -14109,8 +14105,8 @@ class TestALimitPastWhatADoubleHolds:
     def test_a_bound_written_as_a_float_is_weighed_as_any_other(
         self, tmp_path: Path, route: str, query: dict[str, str]
     ) -> None:
-        """A 1e21 sent as the page spells it, an exponent, was not weighed, and the
-        range was planned - 200 - where its whole number's digits were refused."""
+        """A 1e21 sent as the page spells it, an exponent, is weighed as its whole number's digits
+        are: refused, not planned (200)."""
         api = wide_limits(tmp_path)
         before = contents(tmp_path)
         said = LIMIT_AT_OR_PAST.format(value="1e+21", side="", datatype="uint64")

@@ -785,13 +785,12 @@ def watching_bench_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def test_each_measure_under_load_is_asked_halfway_through_its_analysis(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each waited for once its analysis has begun for half of what the run's own ``analysis``
-    took: asked at the analysis's first moment, at 100,000 declarations the analysis was still
-    reading files and the poller's next round had not begun, which is not where a reader's
-    requests meet it. The wait is the clock's (``time.sleep``), nothing the session locks.
-    Patched on the bench's own reference to the module alone, so that another module's sleep - an
-    edit's retried rename refused on Windows among them - is never counted as
-    the bench's own wait."""
+    """Each waited for once its analysis has begun for half of what the run's own ``analysis`` took:
+    asked at the analysis's first moment, at 100,000 declarations the analysis would still be
+    reading files and the poller's next round would not have begun, which is not where a reader's
+    requests meet it. The wait is the clock's (``time.sleep``), nothing the session locks. Patched
+    on the bench's own reference to the module alone, so that another module's sleep - an edit's
+    retried rename refused on Windows among them - is never counted as the bench's own wait."""
     made = generate(tmp_path / "p", 120, "many")
     waited = watching_bench_waits(monkeypatch)
     taken = {each.name: each for each in measure(made.project)}

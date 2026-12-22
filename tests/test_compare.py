@@ -438,13 +438,13 @@ class TestGradedChanges:
 class TestAStructuredVariableIsComparedAsAVariable:
     """A structured variable is compared as a variable, not only through its members.
 
-    ``DataDictionary.comparable`` offers the plain objects and the leaves and never the
-    instances, and two things fell between the two. What no member carries at all - the
-    ``type``: renaming ``Sensor_t`` to ``Sensor2_t`` with the members untouched changes what
-    every consumer's header declares and left every leaf identical to the byte, so the
-    comparison said nothing whatsoever. And what every member carries only because the
-    variable does - ``volatile``, ``section``, ``raster``, the producer, the condition: one
-    flip of the variable's ``volatile`` was one ``changed-storage`` per member.
+    ``DataDictionary.comparable`` offers the plain objects and the leaves and never the instances,
+    and two things fall between the two. What no member carries at all - the ``type``: renaming
+    ``Sensor_t`` to ``Sensor2_t`` with the members untouched changes what every consumer's header
+    declares and leaves every leaf identical to the byte, so a comparison of the leaves alone would
+    say nothing whatsoever. And what every member carries only because the variable does -
+    ``volatile``, ``section``, ``raster``, the producer, the condition: one flip of the variable's
+    ``volatile`` would be one ``changed-storage`` per member.
     """
 
     MEMBERS: ClassVar[tuple[str, ...]] = ("count", "flags", "value")
@@ -939,16 +939,16 @@ as the finding spells it, and how many leaves the candidate adds."""
 class TestTheLayoutOfAStructuredVariableIsInterface:
     """What a reader compiled against the baseline finds where it looks in a structured variable.
 
-    The comparison lines up more than the members that a structure of the same name declared
-    on both sides, and does not leave everything else to the leaves: a member inserted ahead of the
-    others would be the addition of its leaf, an ``info``, and an external member, which contributes
-    no leaf, would be compared by nothing at all. Either moves every member after it. So does a
+    The comparison lines up more than the members that a structure of the same name declared on both
+    sides, and does not leave everything else to the leaves: a member inserted ahead of the others
+    would be the addition of its leaf, an ``info``, and an external member, which contributes no
+    leaf, would be compared by nothing at all. Either moves every member after it. So does a
     structure nested in the variable that grew or was rearranged, a nested array of structures that
     grew, and a member added at the end of the structure of an array, which moves every element
-    after the first - while every leaf still compares identical to the byte, and the delivery
-    replaced its predecessor under ``--strict``.
+    after the first - while every leaf still compares identical to the byte, and the delivery would
+    replace its predecessor under ``--strict``.
 
-    A structured variable now has one layout, read from the dictionary's ``types``: the members
+    A structured variable has one layout, read from the dictionary's ``types``: the members
     of its structure in order, a nested structure expanded into its own whatever it is called,
     an external member by its type's name and its dimensions, and a dimension by its spelling and
     its value. A difference is a changed interface of the variable, said once there. A member
@@ -1483,11 +1483,10 @@ class TestAStructureWithNoLeafIsComparedAsAnObjectIs:
     """A variable's removal, rename and reuse are said by its leaves, and some have none.
 
     A structure holding only members of external types holds nothing DDD can see into, so its
-    variable reaches the a2l as no record at all and the comparison dropped what the pairing
-    left over: every reader of such a variable could lose it, or find another object under its
-    name, and the delivery replaced its predecessor under ``--strict``. The variable is then
-    graded as an object is. One that has leaves is not said twice, and a leaf is told as it
-    was.
+    variable reaches the a2l as no record at all, and a comparison that dropped what the pairing
+    leaves over would let every reader of such a variable lose it, or find another object under its
+    name, with the delivery replacing its predecessor under ``--strict``. The variable is then
+    graded as an object is. One that has leaves is not said twice, and a leaf is told as it was.
     """
 
     ID: ClassVar[str] = "k7m2q9xr4t8w"
@@ -1736,10 +1735,9 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
     by 3e-13. That is a ``narrowed-limits`` warning and, under the ``--strict`` gate the
     comparison page recommends, "cannot replace" and exit 1 over nothing at all.
 
-    The analysis has weighed a derived limit with a relative tolerance since it was written;
-    the comparison now weighs one with the same one, so the check that reports an impossible
-    limit and the check that reports a narrowed one cannot disagree about which two numbers
-    are the same number.
+    The analysis weighs a derived limit with a relative tolerance; the comparison weighs one with
+    the same one, so the check that reports an impossible limit and the check that reports a
+    narrowed one cannot disagree about which two numbers are the same number.
     """
 
     SCALED: ClassVar[dict[str, float]] = {"factor": 0.1}
@@ -2693,7 +2691,7 @@ def test_a_name_freed_by_a_removal_and_taken_by_a_rename_is_an_error(tree, capsy
     'B' carries one and the candidate's 'A' carries the same one, which proves the candidate's
     'A' is the baseline's 'B' and not the 'A' that went. A calibration dataset or a recording
     keyed by 'A' binds to what the baseline called 'B' - the hazard reused-name is an error
-    for - and the report said only that something was renamed and something else removed.
+    for - and the report would say only that something was renamed and something else removed.
     """
     one_component(tree, "old", declare("local", "A"), declare("local", "B", id="k7m2q9xr4t8w"))
     one_component(tree, "new", declare("local", "A", id="k7m2q9xr4t8w"))
@@ -3159,11 +3157,10 @@ class TestTheLostIdentityNoteIsBounded:
     comparison between every removal and every addition: ten seconds at 5 300 objects, and no
     answer at all at 53 000.
 
-    Two halves, and both are load bearing: the bucket keys on everything hashable the
-    note compares, so a bucket holds genuine candidates rather than everything of one
-    datatype; and a bucket past a small bound is given up on, because the note names a
-    candidate only when there is exactly one and a crowd of identical additions was never
-    going to produce one.
+    Two halves, and both are load bearing: the bucket keys on everything hashable the note compares,
+    so a bucket holds genuine candidates rather than everything of one datatype; and a bucket past a
+    small bound is given up on, because the note names a candidate only when there is exactly one
+    and a crowd of identical additions is never going to produce one.
     """
 
     def sweep(self, count: int) -> tuple[DataDictionary, DataDictionary]:
@@ -4852,11 +4849,10 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
 class TestConstantsAndRastersAreComparedAsEntries:
     """The vocabularies an object reaches the outputs through.
 
-    Every constant reaches the generated header as a macro and the a2l as a
-    ``SYSTEM_CONSTANT``, and every raster is an ``EVENT`` the ``IF_DATA`` of each object that
-    names it points at. A constant no object is dimensioned by, or a raster renumbered, changed
-    nothing the objects compare on, so the delivery replaced its predecessor under ``--strict``
-    while its outputs differed.
+    Every constant reaches the generated header as a macro and the a2l as a ``SYSTEM_CONSTANT``, and
+    every raster is an ``EVENT`` the ``IF_DATA`` of each object that names it points at. A constant
+    no object is dimensioned by, or a raster renumbered, changes nothing the objects compare on, so
+    the delivery would replace its predecessor under ``--strict`` while its outputs differ.
     """
 
     def delivery(

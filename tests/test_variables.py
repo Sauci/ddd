@@ -827,9 +827,9 @@ CHANGES = {
 
 
 class TestTheLinesAPlanComparesStayAroundItsSpans:
-    """Counted, never timed: the lines a plan's comparisons are handed are those its spans
-    lie on, the same few whether the file holds a thousand declarations or four thousand. Before,
-    every line of the file was compared - in place, or by difflib."""
+    """Counted, never timed: the lines a plan's comparisons are handed are those its spans lie on,
+    the same few whether the file holds a thousand declarations or four thousand. Were every line of
+    the file compared - in place, or by difflib - the count would grow with the file."""
 
     @pytest.mark.parametrize("change", CHANGES.values(), ids=CHANGES.keys())
     def test_however_long_the_file(self, tmp_path: Path, compared: list[int], change: Any) -> None:

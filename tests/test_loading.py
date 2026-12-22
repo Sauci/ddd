@@ -355,11 +355,11 @@ def refused_alone(path: Path, text: str) -> Diagnostic:
 
 
 class TestARefusalOfTheReaderIsWhereItIsWritten:
-    """What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``,
-    ``Infinity``, a number no double holds - was reported at the file alone: a file of a thousand
-    declarations, each with a ``name``, left the reader to find the one spelling it twice, which is
-    the very cost the refusal exists to spare. A second parse that holds each refusal where it
-    meets it, rather than raising, finds the place, and the finding points at it."""
+    """What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``, ``Infinity``, a
+    number no double holds - would be reported at the file alone: a file of a thousand declarations,
+    each with a ``name``, would leave the reader to find the one spelling it twice, which is the
+    very cost the refusal exists to spare. A second parse that holds each refusal where it meets it,
+    rather than raising, finds the place, and the finding points at it."""
 
     def test_a_key_spelled_twice_is_refused_at_that_key(self, tree: Path) -> None:
         declarations = [declare("local", f"X{index}") for index in range(1000)]
@@ -1472,14 +1472,13 @@ def _read_in_both_orders(tree: Path, files: dict[str, Any], *entries: str) -> tu
 def test_a_file_met_first_on_an_over_deep_route_is_read_through_the_shallow_one(
     tree: Path,
 ) -> None:
-    """The root reaches ``shared.ddd.json`` twice - directly, at level two, and through a
-    chain of sixty two projects, at level sixty four, the deepest DDD reads - and ``shared``
-    includes ``leaf.ddd.json``. Written chain first, ``shared`` was read at sixty four, its entry
-    naming ``leaf`` crossed the cap, and the root's own entry found ``shared`` read already:
-    ``leaf`` was left out and that entry reported ``include-depth``, which nothing relaxes, where
-    the other order was clean. A project the walk meets at a shallower level than it walked it at
-    is walked again from there, so either way ``leaf`` is read, at level three, and nothing is
-    reported."""
+    """The root reaches ``shared.ddd.json`` twice - directly, at level two, and through a chain of
+    sixty two projects, at level sixty four, the deepest DDD reads - and ``shared`` includes
+    ``leaf.ddd.json``. Written chain first, ``shared`` is read at sixty four, its entry naming
+    ``leaf`` crosses the cap, and the root's own entry finds ``shared`` read already: were ``leaf``
+    left out, that entry would report ``include-depth``, which nothing relaxes, where the other
+    order is clean. A project the walk meets at a shallower level than it walked it at is walked
+    again from there, so either way ``leaf`` is read, at level three, and nothing is reported."""
     files = {
         "shared.ddd.json": project("Shared", "leaf.ddd.json"),
         "leaf.ddd.json": component("Leaf", declare("local", "X")),
@@ -1992,9 +1991,9 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_relaxed_to_ignore_each_declaration_the_dropped_file_holds_is_said(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """The first case: the objects of the file dropped were gone with nothing said. Each is
-        said now, and only for what holds of it: what the component kept declares too is dropped
-        for that one, noted where it is, the object the component kept lacks is not in the data
+        """The first case: the objects of the file dropped would be gone with nothing said. Each is
+        said, and only for what holds of it: what the component kept declares too is dropped for
+        that one, noted where it is, the object the component kept lacks is not in the data
         dictionary, and the type it lacks goes with its component, which no file of the project may
         declare but another may."""
         dictionary, bag = run_analysis(
@@ -2124,7 +2123,7 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_a_type_declared_twice_lays_out_its_objects_one_way_in_either_order(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """The second case: an object of the type was a byte or a word by the order of the
+        """The second case: an object of the type would be a byte or a word by the order of the
         two includes."""
         dictionary, bag = run_analysis(
             tree,
@@ -2697,7 +2696,7 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
         definition: dict[str, Any],
         constants: list[dict[str, Any]] | None,
     ) -> None:
-        """Read as infinity, it was refused in the words of the first branch of a union -
+        """Read as infinity, it would be refused in the words of the first branch of a union -
         a valid integer, of a constant and of an ``init`` - quoting python's ``inf``."""
         stated = written_out(kind="value_block", dimensions=[2], **definition)
         extra = {} if constants is None else {"constants": constants}
@@ -2923,10 +2922,10 @@ DEEPER = (
 
 
 class TestAnInitNestedDeeperThanAnyShapeIsRefusedWhereItIsWritten:
-    """An ``init`` nested past what pydantic validates a value that holds itself to - a
-    depth of its own, set per platform - was told of a cyclic reference, at a pointer as deep as
-    the guard went: no cycle, and another answer on another system. It is held to a depth of
-    DDD's own before pydantic recurses into it, and told so at the ``init``."""
+    """An ``init`` nested past what pydantic validates a value that holds itself to - a depth of its
+    own, set per platform - would be told of a cyclic reference, at a pointer as deep as the guard
+    goes: no cycle, and another answer on another system. It is held to a depth of DDD's own before
+    pydantic recurses into it, and told so at the ``init``."""
 
     @staticmethod
     def _initialised(tree: Path, depth: int) -> list[str]:
@@ -3104,10 +3103,10 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
     def test_a_whole_number_past_64_bits_is_refused_where_it_is_written(
         self, tree: Path, number: int, quoted: str
     ) -> None:
-        """Every integer a description states fits 64 bits, a block's as much as any other:
-        one past them was carried as its digits, a number no datatype holds and no consumer
-        reading 64 bits reads, and checked clean. Refused where it is written, in the sentence the
-        models refuse every other such integer with, and quoted as they quote it."""
+        """Every integer a description states fits 64 bits, a block's as much as any other: one past
+        them would be carried as its digits, a number no datatype holds and no consumer reading 64
+        bits reads, and check clean. Refused where it is written, in the sentence the models refuse
+        every other such integer with, and quoted as they quote it."""
         files = {
             "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": {"top": number}}),
             "a.ddd.json": component(

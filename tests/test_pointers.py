@@ -41,7 +41,7 @@ class TestSegments:
 
 
 class TestTheBoundOfAnIndex:
-    """One bound, which the edit engine read an index by before the grammar did."""
+    """One bound, which the edit engine reads an index by ahead of the grammar."""
 
     def test_it_is_as_many_digits_as_an_index_of_a_list_can_need(self):
         assert len(str(sys.maxsize)) == pointers.INDEX_DIGITS

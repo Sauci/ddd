@@ -392,14 +392,13 @@ class TestWriting:
     def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Two files; the second's rename onto its target is refused. The first one's replace
-        had already gone through by then - undoing it too is what makes the failure
-        all-or-nothing, rather than leaving the caller with one of the two files it asked for
-        and no sign that the run, as a whole, did not succeed. The rename is refused by hand
-        here: a directory, which refused it on every system, is written through now (decision
-        19.3). It is refused with an error of the disk, which the writer does not try again: a
-        refusal of access is tried again on Windows, and the run waited out every try there, a
-        second, before the failure this is about."""
+        """Two files; the second's rename onto its target is refused. The first one's replace had
+        already gone through by then - undoing it too is what makes the failure all-or-nothing,
+        rather than leaving the caller with one of the two files it asked for and no sign that the
+        run, as a whole, did not succeed. The rename is refused by hand here: a directory, which
+        refuses it on every system, is written through. It is refused with an error of the disk,
+        which the writer does not try again: a refusal of access is tried again on Windows, and the
+        run would wait out every try there, a second, before the failure this is about."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
@@ -743,10 +742,10 @@ class TestARefusalOfAccessIsTriedAgain:
 
 
 class TestAnInterruptedWriteTakesBackWhatItMade:
-    """Ctrl-C between two renames left the stages of the files not yet renamed beside their
-    targets, where no later run takes one away, and kept the targets the run had created.
-    An interrupt takes back what a failure takes back - every stage, and every target
-    the run created - and goes on as the interrupt it is."""
+    """Ctrl-C between two renames would leave the stages of the files not yet renamed beside their
+    targets, where no later run takes one away, and keep the targets the run had created. An
+    interrupt takes back what a failure takes back - every stage, and every target the run created -
+    and goes on as the interrupt it is."""
 
     MADE: ClassVar[list[Any]] = [
         pytest.param(False, id="before the rename is made"),
@@ -899,10 +898,10 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The record is renamed last of all, so a run whose record is in place is whole: an
-        interrupt raised as that rename returned took back the files the run had created, and
-        left a record naming files that were there no more. It takes nothing back now, and goes
-        on as the interrupt it is; raised before the rename is made, it takes back what the run
-        made, as before."""
+        interrupt raised as that rename returns must not take back the files the run created, or it
+        would leave a record naming files that are there no more. It takes nothing back, and goes on
+        as the interrupt it is; raised before the rename is made, it takes back what the run
+        made."""
         out = tree / "gen"
         self.interrupted_at(monkeypatch, MANIFEST_NAME, made=made)
         with pytest.raises(KeyboardInterrupt):
@@ -946,12 +945,12 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
 
 
 class TestWhatStandsAtATarget:
-    """The writer staged a file beside its target and renamed it onto the target, whatever stood
-    there, which left a regular file in place of a symbolic link - the file the link named kept
-    its old bytes - of a fifo, whose reader was told nothing, and of a device. A link is
-    followed now, and the file it names written, staged beside that file and renamed onto it, the
-    link kept, as the edit engine writes a description; and what is no regular file is written
-    through, with no stage and no rename."""
+    """A writer staging a file beside its target and renaming it onto the target, whatever stood
+    there, would leave a regular file in place of a symbolic link - the file the link names keeping
+    its old bytes - of a fifo, whose reader would be told nothing, and of a device. A link is
+    followed, and the file it names written, staged beside that file and renamed onto it, the link
+    kept, as the edit engine writes a description; and what is no regular file is written through,
+    with no stage and no rename."""
 
     def test_the_file_a_link_names_is_written_and_the_link_kept(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -1101,10 +1100,10 @@ class TestWhatStandsAtATarget:
 
 class TestATargetKeepsItsAccess:
     """A file written afresh takes this process's umask and user rather than the file's own: a
-    target kept readable by its group alone came back readable by everybody, and one kept
-    read-only came back writable. The stage of a target that is there takes its mode,
-    and its owner and group where this process may give them, before it is renamed onto it, as
-    the edit engine's stage takes a description's."""
+    target kept readable by its group alone would come back readable by everybody, and one kept
+    read-only would come back writable. The stage of a target that is there takes its mode, and its
+    owner and group where this process may give them, before it is renamed onto it, as the edit
+    engine's stage takes a description's."""
 
     @pytest.fixture
     def target(self, tree: Path) -> Iterator[Path]:
@@ -1238,14 +1237,14 @@ class TestATargetKeepsItsAccess:
 
 
 class TestTheStageIsMadeAfresh:
-    """The writer wrote a stage over whatever stood at its name, following a link there: a link
-    had the run's bytes written into the file it named, and was itself renamed onto the target; a
-    stage a killed run left kept its mode, which a target the run created then took; and a refusal
-    to write there was taken for a read-only leftover, so that a link naming a read-only file had
-    its mode changed through it, and on Windows a directory at that name was made writable and
-    waited out every try of a removal. The name is the writer's own: a regular
-    file or a link there is taken away, the link never followed, and the stage is created where
-    nothing is, as the edit engine creates its own."""
+    """A writer writing a stage over whatever stands at its name would follow a link there: a link
+    would have the run's bytes written into the file it names, and be itself renamed onto the
+    target; a stage a killed run left would keep its mode, which a target the run created then would
+    take; and a refusal to write there would be taken for a read-only leftover, so that a link
+    naming a read-only file would have its mode changed through it, and on Windows a directory at
+    that name would be made writable and wait out every try of a removal. The name is the writer's
+    own: a regular file or a link there is taken away, the link never followed, and the stage is
+    created where nothing is, as the edit engine creates its own."""
 
     @pytest.fixture
     def outside(self, tree: Path) -> Iterator[Path]:
@@ -1528,15 +1527,15 @@ class TestAStageAKilledRunLeftIsTakenAway:
 
 
 class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
-    """``render`` resolved the output directory before any backend ran and each file after, and
-    held one to the other: on Windows a directory created during the resolution of a file - by
-    another process making the output directory the run was about to make - left that file a
-    prefix the directory did not carry, and the run refused its own files as written outside it.
-    The record weighed its files the same way, and left one out in silence. The directory
-    and each file are resolved alike now, through the nearest of their directories that exists, so
-    that no resolution looks at a path that is not there; the directory is created here between
-    the directory's resolution and the first file's, or while the directory itself is resolved,
-    its own directory not there either (``created_while_resolved``)."""
+    """Were ``render`` to resolve the output directory before any backend runs and each file after,
+    and hold one to the other, on Windows a directory created during the resolution of a file - by
+    another process making the output directory the run was about to make - would leave that file a
+    prefix the directory does not carry, and the run would refuse its own files as written outside
+    it. A record weighing its files the same way would leave one out in silence. The directory and
+    each file are resolved alike, through the nearest of their directories that exists, so that no
+    resolution looks at a path that is not there; the directory is created here between the
+    directory's resolution and the first file's, or while the directory itself is resolved, its own
+    directory not there either (``created_while_resolved``)."""
 
     MEANWHILE: ClassVar[list[Any]] = [
         pytest.param("gen", 2, id="created between the directory's resolution and a file's"),
@@ -1640,11 +1639,11 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
 class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     """A path with a part that is not there yet, a ``..`` after it, and a link after that - as
     ``missing/../link/f.h`` - names on posix whatever the link names, the system stepping back out
-    of the missing part before it follows the link. Resolved through the nearest of its
-    directories that exists and the rest joined on as written, such a path kept the link as it
-    stood, so that what the link named passed for a file inside the output directory: a backend
-    wrote outside it, and a record had a run delete a file outside it, or the dictionary the run
-    had just written. What a climb leads back to is resolved as the system resolves it."""
+    of the missing part before it follows the link. Resolved through the nearest of its directories
+    that exists and the rest joined on as written, such a path would keep the link as it stands, so
+    that what the link names would pass for a file inside the output directory: a backend would
+    write outside it, and a record would have a run delete a file outside it, or the dictionary the
+    run had just written. What a climb leads back to is resolved as the system resolves it."""
 
     @staticmethod
     def linked(tree: Path) -> tuple[Path, Path]:
@@ -1712,12 +1711,12 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(
         self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Posix cannot look a path up through a part that is not there, though it steps back out
-        of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
-        file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
-        file renamed over one that held those bytes already. Weighed where it leads, it is that
-        file, found unchanged, and nothing is made. The file is written as the bytes the
-        run renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
+        """Posix cannot look a path up through a part that is not there, though it steps back out of
+        one once it is: ``gen/missing/../link/d.json`` would be weighed by its spelling, taken for a
+        file to create, and written by a stage that would make ``gen/missing`` on its way to it - a
+        new file renamed over one that held those bytes already. Weighed where it leads, it is that
+        file, found unchanged, and nothing is made. The file is written as the bytes the run
+        renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
         bytes."""
         out, elsewhere = self.linked(tree)
         there = elsewhere / "d.json"
@@ -1820,7 +1819,7 @@ class TestTheManifest:
         (tree / "gen" / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
 
     def test_a_header_of_a_component_that_is_gone_is_removed(self, tree: Path) -> None:
-        """The review's trigger, under the writer: B leaves the project and B.h leaves with it."""
+        """Under the writer: B leaves the project and B.h leaves with it."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         assert (tree / "gen" / "B.h").is_file()
         assert "B.h" in self.entries(tree)

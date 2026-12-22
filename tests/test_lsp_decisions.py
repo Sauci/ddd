@@ -418,7 +418,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_whole_number_past_pythons_digits_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """Python's words for it were advice to raise its bound."""
+        """The loader's words for it, not python's advice to raise its bound."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
@@ -427,7 +427,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_byte_order_mark_the_value_begins_with_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """Python's words for it were advice on the codec to decode with."""
+        """The loader's words for it, not python's advice on the codec to decode with."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = MARK + '{"min": 0, "max": 5}'

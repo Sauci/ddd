@@ -195,10 +195,10 @@ class TestThePluginObject:
     def test_a_checks_default_severity_is_held_to_a_severity(
         self, stated: object, named: str
     ) -> None:
-        """``"warning"`` is a string and no severity: a check registered with one failed
-        the first run that reported it as an unexpected ``AttributeError``, and ``ddd checks``
-        once it had listed the built-in checks. Refused where the entry is made, in the words
-        the bag refuses a finding's severity in."""
+        """``"warning"`` is a string and no severity: a check registered with one would fail the
+        first run that reported it as an unexpected ``AttributeError``, and ``ddd checks`` once it
+        had listed the built-in checks. Refused where the entry is made, in the words the bag
+        refuses a finding's severity in."""
         with pytest.raises(
             TypeError,
             match=rf"^the default severity of check 'tag/x' must be a Severity, not {named}$",
@@ -746,8 +746,8 @@ class TestThePolicy:
             policy.verify({}, ())
 
     def test_verifying_refuses_an_override_of_a_check_registered_as_fixed(self) -> None:
-        """In the words an override of a fixed built-in check is refused in: accepted, it
-        changed nothing, and the finding it was written against was reported as it was. While a
+        """In the words an override of a fixed built-in check is refused in: accepted, it would
+        change nothing, and the finding it is written against would be reported as it is. While a
         plugin the run names was skipped, it is accepted unverified, as any override naming a
         plugin's check is."""
         fixed = CheckInfo("tag/fixed", Severity.WARNING, "x", overridable=False)
@@ -1446,13 +1446,12 @@ class Entry(BaseModel):
 
 
 class TestABlockIsDumpedAsTheFileSpellsIt:
-    """The dictionary holds each block as its model's dump, and the dump was
-    keyed by field name and carried every computed value. A model with an alias - the only way a
-    field takes a key like ``max-key`` or ``class`` - or with a computed field beside
-    ``extra="forbid"`` could not validate that dump, so the settings read back from it refused
-    each run with a hook in it, and the dictionary keyed a block differently from its file. The
-    dump is by alias now, keyed as the file keys it, and for a round trip, which leaves a
-    computed field out: what the model reads."""
+    """The dictionary holds each block as its model's dump. A dump keyed by field name and carrying
+    every computed value could not be validated by a model with an alias - the only way a field
+    takes a key like ``max-key`` or ``class`` - or with a computed field beside ``extra="forbid"``,
+    so the settings read back from it would refuse each run with a hook in it, and the dictionary
+    would key a block differently from its file. The dump is by alias, keyed as the file keys it,
+    and for a round trip, which leaves a computed field out: what the model reads."""
 
     @pytest.mark.parametrize(
         ("model", "stated", "dumped"),
@@ -1747,12 +1746,12 @@ PLUGIN = Plugin(name="mover", check=check)
 
 class TestAPluginsChdirMovesNoPathOfTheRun:
     """A plugin's own code may change the working directory, at its import or in a hook, and a
-    relative path of the command line read or written after it named a place under the plugin's
-    directory: ``generate`` found no template directory at a ``-t`` that was there, or wrote its
-    files there while it reported them written where they were asked for. Every path the
-    command line gives is made absolute before the first plugin is imported, the findings are
-    spelled against the directory the run started in, and what is printed spells each path as
-    it was typed."""
+    relative path of the command line read or written after it would name a place under the plugin's
+    directory: ``generate`` would find no template directory at a ``-t`` that is there, or write its
+    files there while it reported them written where they were asked for. Every path the command
+    line gives is made absolute before the first plugin is imported, the findings are spelled
+    against the directory the run started in, and what is printed spells each path as it was
+    typed."""
 
     @staticmethod
     def moving(tree: Path, monkeypatch: pytest.MonkeyPatch, source: str = MOVING_AT_IMPORT) -> None:
@@ -2660,13 +2659,13 @@ the block the project states, ``None`` for none, and the settings a hook is hand
 
 
 class TestAHookIsHandedTheSettingsTheProjectStates:
-    """A hook's settings were the dictionary's dump of the block, validated once more, and a
-    model reads its own dump only as far as it was written to: a field the dump leaves out, a
-    validator changing a value each time it reads one, a strict field the dump writes as a
-    string, a serializer of another shape. Each stopped a run with a hook in it at exit 2, or
-    handed the hook a value nobody stated, over a block the loader had taken. A hook over a
-    project is handed the settings validated from the block the project states; an archived
-    dictionary alone, which states none, has its own block read back."""
+    """Settings that were the dictionary's dump of the block, validated once more, would fail, since
+    a model reads its own dump only as far as it was written to: a field the dump leaves out, a
+    validator changing a value each time it reads one, a strict field the dump writes as a string, a
+    serializer of another shape. Each would stop a run with a hook in it at exit 2, or hand the hook
+    a value nobody stated, over a block the loader had taken. A hook over a project is handed the
+    settings validated from the block the project states; an archived dictionary alone, which states
+    none, has its own block read back."""
 
     @pytest.mark.parametrize("case", sorted(HANDED))
     def test_the_check_hook(
@@ -5701,8 +5700,8 @@ PLUGIN = Plugin(name="slow")
 class TestTwoThreadsMeetingAPluginFirst:
     """A plugin file two threads meet for the first time at once - ``ddd gui`` answering a request
     while it analyses - is imported once, by one of them: the other waits for that import and is
-    handed the whole module, where it was handed the module the first had registered and not yet
-    run, which exposes no ``PLUGIN``."""
+    handed the whole module, where it would be handed the module the first has registered and not
+    yet run, which exposes no ``PLUGIN``."""
 
     @staticmethod
     def _both(spelling: str, base: Path) -> list[object]:

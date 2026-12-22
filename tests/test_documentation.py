@@ -1503,7 +1503,7 @@ class TestTheGuideToTheValuesGrid:
             "a float's is the float its datatype stores nearest, spelled as briefly as it reads "
             "back, so 0.3 at a factor of 0.1 is 3"
         ) in text
-        # The final wave: FLT_MAX's briefest spelling is a double past it, and a boolean is
+        # FLT_MAX's briefest spelling is a double past it, and a boolean is
         # written as one.
         assert (
             "FLT_MAX, either side of zero, is its own double, 3.4028234663852886e+38, planned so "
@@ -1547,10 +1547,10 @@ class TestTheGuideToTheValuesGrid:
             "no change is planned from them - but a size and a dimension, which may name a "
             "constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
         ) in text
-        # A first group of more than three digits named; M1: values read
-        # together decided by commas grouping thousands as by a decimal comma, a block showing both
-        # refused, the choice asked only where nothing else decides, and an answer standing; M7:
-        # every field offering no choice named, not a range's alone.
+        # A first group of more than three digits named; values read together decided by commas
+        # grouping thousands as by a decimal comma, a block showing both refused, the choice asked
+        # only where nothing else decides, and an answer standing; every field offering no choice
+        # named, not a range's alone.
         assert "after a first group of 0, or before anything but exactly three digits" not in text
         assert (
             "A comma is a decimal point where it cannot group thousands - after a first group of 0 "
@@ -1633,7 +1633,7 @@ class TestTheGuideToTheValuesGrid:
             "previewed as one change"
         ) in text
         assert "that one Apply writes, like every other change here, and one undo puts back" in text
-        # The final wave: the sentence names five elements, then how many more, and the whole init
+        # The sentence names five elements, then how many more, and the whole init
         # is written where the file does not write the array out far enough for the cells typed.
         assert "in a sentence naming what each sets" not in text
         assert (
@@ -2495,8 +2495,9 @@ class TestPackaging:
         assert listed == {"pydantic", "jinja2", "pyelftools"}
 
     def test_the_requirements_name_both_commands_that_read_an_image(self) -> None:
-        """The comment on pyelftools named ``ddd tool from-elf`` alone, "today", as though
-        it were the one reader of an image: ``ddd generate`` given ``--image`` is the other."""
+        """The comment on pyelftools names every reader of an image, not ``ddd tool from-elf``
+        alone, "today", as though it were the only one: ``ddd generate`` given ``--image`` is the
+        other."""
         said = comments_of((ROOT / "requirements.txt").read_text(encoding="utf-8"))
         assert (
             "What DDD reads ELF images and their DWARF with: `ddd tool from-elf`, and `ddd "
@@ -5789,11 +5790,11 @@ class TestPackagedResources:
         assert re.split(r", | or ", named.group(1)) == re.findall(r'"([^"]+)"', listed.group(1))
 
     def test_the_developer_page_says_what_the_licence_walk_lists_and_refuses(self) -> None:
-        """The page called the canvas's two packages MIT like every other bundled one,
-        where the lock file's production packages are Apache-2.0, ISC, BSD-3-Clause and 0BSD as
-        well, and it said nothing of what the walk lists: every installed production
-        package of the lock file, the build refusing one it missed. Held to the script, for what
-        the page says it reads and refuses, and to the lock file, for the two licences."""
+        """The page does not call the canvas's two packages MIT like every other bundled one, where
+        the lock file's production packages are Apache-2.0, ISC, BSD-3-Clause and 0BSD as well, and
+        it says what the walk lists: every installed production package of the lock file, the build
+        refusing one it missed. Held to the script, for what the page says it reads and refuses, and
+        to the lock file, for the two licences."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
             "what it writes": "The build writes the licence of every package the pages bundle "
@@ -6030,11 +6031,11 @@ class TestWhatKeepsTheToolchainMoving:
         )
 
     def test_the_documentation_is_built_with_one_sphinx(self) -> None:
-        """The documentation is built with ``-W``, so a sphinx release that warns about
-        anything the pages do fails the build, as the two gates above fail the lint job. A lower
-        bound took whichever sphinx was newest on the day, and on the wrong day that is a
-        release's documentation. Exact, the pin is moved by a pull request dependabot opens,
-        which builds the documentation with the new one before it is merged."""
+        """The documentation is built with ``-W``, so a sphinx release that warns about anything the
+        pages do fails the build, as the two gates above fail the lint job. A lower bound takes
+        whichever sphinx is newest on the day, and on the wrong day that is a release's
+        documentation. Exact, the pin is moved by a pull request dependabot opens, which builds the
+        documentation with the new one before it is merged."""
         requirements = (ROOT / "requirements-docs.txt").read_text(encoding="utf-8")
         line = next(
             line.strip()
@@ -6047,11 +6048,11 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pin"
 
     def test_publish_installs_the_release_s_tools_at_one_version(self) -> None:
-        """Publish installed whichever pip, build and twine were newest on the morning of
-        a release, after the suite had passed: a build or a twine that changed what it writes or
-        accepts changed the release, or failed it. They come from ``requirements-release.txt``,
-        every line of which is one version, and which dependabot reads, as it reads every
-        requirements file at the root."""
+        """Publish installing whichever pip, build and twine are newest on the morning of a release,
+        after the suite has passed, would let a build or a twine that changed what it writes or
+        accepts change the release, or fail it. They come from ``requirements-release.txt``, every
+        line of which is one version, and which dependabot reads, as it reads every requirements
+        file at the root."""
         requirements = (ROOT / "requirements-release.txt").read_text(encoding="utf-8")
         pinned = [
             line.strip()
@@ -6074,9 +6075,9 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pins"
 
     def test_the_build_backend_is_one_version(self) -> None:
-        """``pyproject.toml`` required hatchling and hatch-requirements-txt at whatever
-        was newest, so a release of the backend changed the wheel every build of the project
-        wrote - the release's among them - on the day it came out."""
+        """``pyproject.toml`` requiring hatchling and hatch-requirements-txt at whatever is newest
+        would let a release of the backend change the wheel every build of the project writes - the
+        release's among them - on the day it comes out."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         requires = metadata["build-system"]["requires"]
         assert sorted(line.split("==", 1)[0] for line in requires) == [
@@ -6086,9 +6087,9 @@ class TestWhatKeepsTheToolchainMoving:
         assert all(re.fullmatch(r"[\w-]+==\d+(?:\.\d+)+", line) for line in requires), requires
 
     def test_the_extension_is_packaged_by_one_vsce(self) -> None:
-        """The extension's scripts ran ``npx --yes @vscode/vsce``, whichever vsce was
-        newest: on the day a release of it changed what it packages or refuses, so did the
-        ``.vsix`` the release attaches. Every script naming it names one version."""
+        """The extension's scripts running ``npx --yes @vscode/vsce``, whichever vsce is newest,
+        would change the ``.vsix`` the release attaches on the day a release of it changes what it
+        packages or refuses. Every script naming it names one version."""
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
         )
@@ -6691,12 +6692,12 @@ def completed(
     head_branch: str = "v0.12.0",
     run_id: str = "42",
 ) -> dict[str, Any]:
-    """The context a run Publish's completion starts is given, as GitHub documents
-    ``workflow_run``: its own ref and commit are the default branch's - master's newest commit,
-    whatever Publish ran on - and Publish's run is in the payload, with the event that started
-    it, its conclusion, the commit it ran on and, as ``head_branch``, a release's tag. Publish's
-    run for v0.11.0, 35957643647, reads ``"event": "release", "head_branch": "v0.11.0"`` and the
-    commit ``v0.11.0`` names as ``head_sha``."""
+    """The context a run Publish's completion starts is given, as GitHub documents ``workflow_run``:
+    its own ref and commit are the default branch's - master's newest commit, whatever Publish ran
+    on - and Publish's run is in the payload, with the event that started it, its conclusion, the
+    commit it ran on and, as ``head_branch``, a release's tag. Publish's run for v0.11.0 reads
+    ``"event": "release", "head_branch": "v0.11.0"`` and the commit ``v0.11.0`` names as
+    ``head_sha``."""
     return {
         "github": {
             "event_name": "workflow_run",
@@ -6811,11 +6812,11 @@ class TestPublishedDocumentation:
         ) == (built, deployed, deployed), "(builds, deploys, the deploy job's own if holds)"
 
     def test_a_release_publishes_no_documentation_by_itself(self) -> None:
-        """Publish and the documentation both ran on ``release: published``, and neither
-        waited for the other. Publish refused a tag naming a version ``pyproject.toml`` did not,
-        and failed when its tests or its build did; the documentation, waiting for none of it,
-        pushed the release's directory to ``gh-pages`` all the same - where
-        ``tools/site_versions.py``, reading what is on disk, crowned it stable and pointed the
+        """Were Publish and the documentation both run on ``release: published`` with neither
+        waiting for the other, Publish would refuse a tag naming a version ``pyproject.toml`` does
+        not, and fail when its tests or its build do; the documentation, waiting for none of it,
+        would push the release's directory to ``gh-pages`` all the same - where
+        ``tools/site_versions.py``, reading what is on disk, would crown it stable and point the
         root of the site at it."""
         assert "release" not in events(DOCS_WORKFLOW), (
             "a published release starts the documentation itself, before Publish has said "
@@ -7502,13 +7503,12 @@ class TestPublishedDocumentation:
         ids=["a release Publish published", "a release named by hand"],
     )
     def test_a_release_s_run_is_alone_in_its_group(self, release: dict[str, Any]) -> None:
-        """GitHub keeps one run going and one waiting in a concurrency group, and cancels
-        the waiting one when another arrives. A release's run waiting behind master's was
-        therefore cancelled by the next push to master, with nothing red and no directory for
-        the release. Alone in a group of its own, a release's run never waits, and so is never
-        the waiting run anything replaces - not master's, not another release's, not a re-run
-        of its own Publish - whether Publish's completion started it or a dispatch naming its
-        tag did."""
+        """GitHub keeps one run going and one waiting in a concurrency group, and cancels the
+        waiting one when another arrives. A release's run waiting behind master's would therefore be
+        cancelled by the next push to master, with nothing red and no directory for the release.
+        Alone in a group of its own, a release's run never waits, and so is never the waiting run
+        anything replaces - not master's, not another release's, not a re-run of its own Publish -
+        whether Publish's completion started it or a dispatch naming its tag did."""
         group, cancels = self.group(release)
         others = {
             self.group(other)[0]
@@ -7735,9 +7735,7 @@ class TestPublishedDocumentation:
         )
 
     def test_the_workflow_says_why_the_branch_needs_its_nojekyll(self) -> None:
-        """The comment beside ``.nojekyll`` said that an artifact this workflow uploaded
-        was served without Jekyll, and that the file was written so that the Pages source could
-        move to the branch. The source has moved: Pages serves the branch, the workflow uploads
+        """The comment beside ``.nojekyll`` says that Pages serves the branch, the workflow uploads
         no artifact Pages serves, and the file is what keeps Jekyll off the site."""
         said = comments_of(DOCS_WORKFLOW)
         claims = {
@@ -8325,8 +8323,8 @@ class TestTheDevelopmentBuild:
     def test_a_candidate_is_followed_by_the_next_candidate_s_development_build(
         self, candidate: str, run: int, development: str
     ) -> None:
-        """A candidate was refused, and every wheel ci builds is stamped: while
-        master stated one, the gui leg of every run failed, a pull request's included."""
+        """Every wheel ci builds is stamped, since a candidate would be refused while master states
+        one, the gui leg of every run failing, a pull request's included."""
         assert dev_version.next_development(candidate, run) == development
 
     def test_it_sorts_after_the_candidate_and_before_whatever_follows_it(self) -> None:
@@ -8598,10 +8596,10 @@ class TestTheDevelopmentBuild:
     def test_the_gui_job_stamps_the_wheel_it_uploads_as_dev_build_stamps_its_own(
         self, tree: Path
     ) -> None:
-        """The gui job uploads a wheel of every commit ci runs on, and it said it was the
-        last release. Its step runs the script on its own checkout with the run's number and the
-        commit it built - for a pull request, the merge it tests - so the tree it builds from
-        states the version dev-build's would, and names that commit."""
+        """The gui job uploads a wheel of every commit ci runs on, and unstamped it would say it is
+        the last release. Its step runs the script on its own checkout with the run's number and the
+        commit it built - for a pull request, the merge it tests - so the tree it builds from states
+        the version dev-build's would, and names that commit."""
         (tree / "tools").mkdir()
         shutil.copyfile(ROOT / "tools" / "dev_version.py", tree / "tools" / "dev_version.py")
         stamps = [
@@ -8621,11 +8619,11 @@ class TestTheDevelopmentBuild:
         assert 'set(DDD_MODULE_VERSION "1.2.4.dev57")' in module.splitlines()
 
     def test_every_wheel_ci_builds_is_stamped_before_it_is_built(self) -> None:
-        """Between releases ``master`` states the last release's version, so a wheel ci
-        built of it said it was that release - to ``ddd --version``, to the banner of every file
-        it generated, to the module's handshake and to pip - while holding every commit since.
-        Every job of ``ci.yml`` that builds a wheel stamps its checkout first, in every run in
-        which it builds one; Publish, building the release, never does."""
+        """Between releases ``master`` states the last release's version, so a wheel ci builds of it
+        would say it is that release - to ``ddd --version``, to the banner of every file it
+        generated, to the module's handshake and to pip - while holding every commit since. Every
+        job of ``ci.yml`` that builds a wheel stamps its checkout first, in every run in which it
+        builds one; Publish, building the release, never does."""
         contexts = [
             ci_run("push", "refs/heads/master"),
             ci_run("pull_request", "refs/pull/5/merge"),
@@ -8943,14 +8941,12 @@ class TestTheCiRun:
     job, and a manual run that repeats the journeys and runs nothing else."""
 
     def test_every_job_has_a_timeout(self) -> None:
-        """GitHub's own default is 360 minutes: a gui job once hung 24 of them installing a
-        browser, and would have held the run, and any re-run of its failed jobs, for the rest.
-        Each job's own limit, as ci.yml states it; ``None`` would be a job that has none. The
-        gui legs are given 40 minutes on an ordinary run, the windows chromium leg having taken
-        19.8 to 28.7 of them where it ran to its end in runs 49994618236 to 50221513688, and run
-        50072281559 having been stopped at thirty; and 150 on a hunt (``inputs.repeat`` above 1).
-        The test legs 40, the windows ones taking 15.9 to 20.9 minutes in CI runs 43664431438 and
-        43667157867."""
+        """GitHub's own default is 360 minutes: a gui job that hung installing a browser would hold
+        the run, and any re-run of its failed jobs, for the rest. Each job's own limit, as ci.yml
+        states it; ``None`` would be a job that has none. The gui legs are given 40 minutes on an
+        ordinary run, the windows chromium leg taking 19.8 to 28.7 of them where it runs to its end;
+        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 40, the windows ones taking
+        15.9 to 20.9 minutes."""
         limits = {}
         for name in job_names(CI_WORKFLOW):
             limit = re.search(r"^    timeout-minutes: (.+)$", job(CI_WORKFLOW, name), re.M)
@@ -8975,10 +8971,9 @@ class TestTheCiRun:
         ]
 
     def test_edge_is_the_runner_s_own_and_the_install_is_bounded(self) -> None:
-        """Ten minutes: a stalled download still fails in minutes, and a healthy
-        install on the windows chromium leg took 2 m 54 s in run 37688993981 and 3 m 36 s in run
-        37695365124, 3 m 19 s of it --with-deps installing Media Foundation - five would fail a
-        slow day's."""
+        """Ten minutes: a stalled download still fails in minutes, and a healthy install on the
+        windows chromium leg takes 2 m 54 s to 3 m 36 s, 3 m 19 s of it --with-deps installing Media
+        Foundation - five would fail a slow day's."""
         install = step(job(CI_WORKFLOW, "gui"), "Install Playwright's Chromium")
         assert "if: matrix.browser == 'chromium'" in install
         assert re.findall(r"^ +timeout-minutes: (.+)$", install, re.M) == ["10"]
@@ -9296,11 +9291,10 @@ class TestWhatPublishRunsBeforeItUploads:
     the documentation of the release rather than master's."""
 
     def test_the_description_is_pointed_at_the_release_before_the_build_reads_it(self) -> None:
-        """A release's page on the index is its README, whose links into the
-        documentation followed master: 0.11.0's page sent its reader to pages of what it had not
-        got. The build points them at the release before ``python -m build`` reads the README,
-        and the installed check, which holds the wheel's description to the release, runs after
-        it."""
+        """A release's page on the index is its README, whose links into the documentation would
+        follow master, sending a release's reader to pages of what it has not got. The build points
+        them at the release before ``python -m build`` reads the README, and the installed check,
+        which holds the wheel's description to the release, runs after it."""
         build = job(PUBLISH_WORKFLOW, "build")
         order = [
             build.index(f"- name: {self.POINTING}"),
@@ -9966,10 +9960,10 @@ its third argument names."""
 
 
 class TestTheReleaseInstallsWhatItUploads:
-    """Publish's one look at the wheel it uploads was a listing of its names for
-    ``index.html``: the wheel was never installed. ``tools/installed_wheel.py`` holds an
-    installation to the wheel it came from, and Publish's build runs it on the wheel it built,
-    installed into a fresh environment, before anything is uploaded.
+    """Publish looks at the wheel it uploads by installing it, not by listing its names for
+    ``index.html``. ``tools/installed_wheel.py`` holds an installation to the wheel it came from,
+    and Publish's build runs it on the wheel it built, installed into a fresh environment, before
+    anything is uploaded.
 
     The checks run here against this checkout's own ``ddd``, run as a program, and a wheel of
     what this checkout would put in one: its version, the example templates, the cmake module,
@@ -12373,7 +12367,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in flattened(loading_module._refused_where.__doc__ or "")
 
     def test_a_key_the_reader_refuses_says_where_it_is_placed(self) -> None:
-        """The review's round: the second parse places a refusal of a key at that key, or at the
+        """The second parse places a refusal of a key at that key, or at the
         object holding it where no pointer spells it; and a key spelled twice is named once."""
         refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
         assert (
@@ -13963,11 +13957,10 @@ class TestTheExtensionStartsTheServerForADescription:
 
 
 class TestTheServerWatchesWhatItReads:
-    """The watcher was the extension's, so an editor launching the server
-    itself heard of no file changed behind it, and it watched the descriptions alone, so a configure
-    rewriting only a build record left the old severities on screen. The server asks the client to
-    watch both, and the extension watches nothing of its own: two watchers send every change
-    twice."""
+    """A watcher of the extension's own would leave an editor launching the server itself hearing of
+    no file changed behind it, and watching the descriptions alone, so a configure rewriting only a
+    build record would leave the old severities on screen. The server asks the client to watch both,
+    and the extension watches nothing of its own: two watchers send every change twice."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14196,10 +14189,10 @@ class TestTheExtensionsReadmeIsAPointer:
 
 
 class TestTheFoldersAreFollowed:
-    """A folder added after the start was not followed, a relative ``-b`` was read
-    against the directory the server was started in, which VS Code makes its first folder, and the
-    pages said a relative one was read against "the workspace folder". It is read against each, a
-    folder added later included."""
+    """A folder added after the start is followed, and a relative ``-b`` is read against each, a
+    folder added later included, not against the directory the server was started in, which VS Code
+    makes its first folder; no page says a relative one is read against the server's working
+    directory."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14363,10 +14356,10 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
 
 
 class TestWhereLimitsNobodyStatesAreWritten:
-    """A reader leaves its limits to the producer, and a settlement of limits that no
-    declaration states left them to nobody: the panel said there was nothing to change. The
-    producer states them now, and a variable nobody produces is refused them. The guide to
-    ``ddd gui`` says so."""
+    """A reader leaves its limits to the producer, and a settlement of limits that no declaration
+    states would leave them to nobody: the panel would say there is nothing to change. The producer
+    states them, and a variable nobody produces is refused them. The guide to ``ddd gui`` says
+    so."""
 
     def test_the_guide_says_the_producer_takes_them(self) -> None:
         assert (
@@ -14391,11 +14384,11 @@ class TestATypeAndWhatItFixesAreOneThing:
 
 
 class TestTheLinesCountEachStatementOnce:
-    """A disagreement is filed on each of the files it concerns, and the
-    line above the Findings tab's table counted it on each, as the Compare tab's did a baseline's:
-    their totals were not the commands', and no page said they differ. Every line above a table of
-    findings counts each finding once now, the tables still holding it on each file, and the
-    guide to ``ddd gui`` says so."""
+    """A disagreement is filed on each of the files it concerns, and a line above the Findings tab's
+    table counting it on each, as the Compare tab's would a baseline's, would give totals that are
+    not the commands', with no page saying they differ. Every line above a table of findings counts
+    each finding once, the tables still holding it on each file, and the guide to ``ddd gui`` says
+    so."""
 
     def test_the_guide_says_a_disagreement_is_counted_once(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14476,11 +14469,10 @@ class TestTheGuideSaysWhatTheGraphDraws:
 
 
 class TestEveryPageNamesTheProjectOpen:
-    """The server has one project open at a time, and a page asked which as it loaded or
-    opened one, and never again: once another page opened another project, it went on naming the
-    first while it drew the second. A page names the project the state it follows is of now, by
-    its description's file until the session, asked again, names it, and the guide to ``ddd gui``
-    says so where it said the name was kept from then on."""
+    """The server has one project open at a time, and a page asking which only as it loads or opens
+    one would go on naming the first once another page opened another project, while it drew the
+    second. A page names the project the state it follows is of, by its description's file until the
+    session, asked again, names it, and the guide to ``ddd gui`` says so."""
 
     def test_the_guide_says_every_page_names_the_project_opened_last(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14494,9 +14486,9 @@ class TestEveryPageNamesTheProjectOpen:
 
 
 class TestTwoFilesOfOneNameAreToldApartOnThePage:
-    """Two components of one name in two folders were two rows of one name in the Findings
-    tab's File column, one name in a plan's consequence and in the lines a change prints, and the
-    filter and the banner's links led to the findings of both. The guide to ``ddd gui`` says that
+    """Two components of one name in two folders would be two rows of one name in the Findings tab's
+    File column, one name in a plan's consequence and in the lines a change prints, and the filter
+    and the banner's links would lead to the findings of both. The guide to ``ddd gui`` says that
     each is named by as much of its path as tells it apart, and that the filter matches the name
     drawn."""
 
@@ -14520,14 +14512,15 @@ class TestTwoFilesOfOneNameAreToldApartOnThePage:
 
 
 class TestEveryPageSaysWhatItCannotShow:
-    """While a file did not load, every page was drawn from the files that did, and only the
-    Findings tab said so: the Graph read "no dictionary" over modules with no arrow, naming neither
-    file nor cause. Why the last analysis failed and which build records this DDD cannot use were
-    in the state and on no page, a first analysis that failed reading as analysing for good. The
-    guide to ``ddd gui`` says that every page of the project says all three under its masthead,
-    and that nothing stands in a tab's place once the first analysis failed. A failed analysis is
-    tried again at each poll, about a second apart, whether a file changed or not: the guide says
-    so, while ``ddd gui`` runs, and not that the next change of a file asks for another."""
+    """While a file does not load, every page is drawn from the files that did, and without a word
+    on any page but the Findings tab's the Graph would read "no dictionary" over modules with no
+    arrow, naming neither file nor cause. Why the last analysis failed and which build records this
+    DDD cannot use would be in the state and on no page, a first analysis that failed reading as
+    analysing for good. The guide to ``ddd gui`` says that every page of the project says all three
+    under its masthead, and that nothing stands in a tab's place once the first analysis failed. A
+    failed analysis is tried again at each poll, about a second apart, whether a file changed or
+    not: the guide says so, while ``ddd gui`` runs, and not that the next change of a file asks for
+    another."""
 
     def test_the_guide_says_every_page_says_it_under_the_masthead(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14562,9 +14555,9 @@ class TestEveryPageSaysWhatItCannotShow:
 
 
 class TestLimitsAreOneValueExactly:
-    """``same_value`` read each bound of a range as the double nearest it, so that two
-    maxima past 2^53 ``ddd check`` files apart were one value to the panel and to every fix. The
-    developer page, which says what it compares, says it compares them exactly."""
+    """``same_value`` compares each bound of a range exactly, not as the double nearest it, which
+    would make two maxima past 2^53 ``ddd check`` files apart one value to the panel and to every
+    fix. The developer page, which says what it compares, says it compares them exactly."""
 
     def test_the_developer_page_says_limits_are_compared_exactly(self) -> None:
         assert (
@@ -14574,12 +14567,12 @@ class TestLimitsAreOneValueExactly:
 
 
 class TestAPluginChangedUnderDddGui:
-    """A module is imported once per process, so a plugin saved with other
-    bytes once ``ddd gui`` imported it was analysed as its old code, and nothing a reader of ``ddd
-    gui`` met said so. It files ``plugin-changed`` on the plugin's file, a check of its own, until
-    it is restarted or the file holds the bytes it was imported from again, and the pages say so:
-    what it is, that ``ddd check`` never files it, and the edits nothing tells - a module a plugin
-    imports, and a plugin named as a module."""
+    """A module is imported once per process, so a plugin saved with other bytes once ``ddd gui``
+    has imported it is analysed as its old code, and nothing else a reader of ``ddd gui`` meets says
+    so. It files ``plugin-changed`` on the plugin's file, a check of its own, until it is restarted
+    or the file holds the bytes it was imported from again, and the pages say so: what it is, that
+    ``ddd check`` never files it, and the edits nothing tells - a module a plugin imports, and a
+    plugin named as a module."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -15405,10 +15398,9 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
 
 
 class TestWhatAClosedPipeEndsARunAt:
-    """A reader that stops reading takes nothing of the verdict with it, and a
-    standard error that loses its reader is never 0: SPEC 7 and the command line page say so, of
-    a reader gone before the first line too, and neither says any longer that a closed pipe ends
-    every run at 0."""
+    """A reader that stops reading takes nothing of the verdict with it, and a standard error that
+    loses its reader is never 0: SPEC 7 and the command line page say so, of a reader gone before
+    the first line too, and neither says that a closed pipe ends every run at 0."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15704,8 +15696,8 @@ class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
 
 class TestAPluginsFailureIsSaidWithItsLine:
     """A failure of a plugin's own code says the type of what it raised, its message and the last
-    line of the plugin's code it ran, where it said the message alone: the specification
-    and the plugin page say what the line holds, and what it holds where none of that code ran."""
+    line of the plugin's code it ran, and not the message alone: the specification and the plugin
+    page say what the line holds, and what it holds where none of that code ran."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -18449,7 +18441,7 @@ class TestTheSchemaIsNotTheLoadersVerdict:
 
 class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
     """``patternProperties`` alone lets a key it does not match through, so a block named
-    ``Bad-Name`` validated in an editor and was ``schema`` to the loader."""
+    ``Bad-Name`` would validate in an editor and be ``schema`` to the loader."""
 
     @staticmethod
     def blocks(node: Any) -> list[dict[str, Any]]:
@@ -18609,9 +18601,9 @@ class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
 
 
 class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
-    """The byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is
-    UTF-16's, and the file is not utf-8: it is refused, where the pages said a mark that
-    PowerShell redirection put there was accepted."""
+    """The byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is UTF-16's, and
+    the file is not utf-8: it is refused, and no page says a mark that PowerShell redirection put
+    there is accepted."""
 
     def test_a_utf_8_mark_is_read_and_a_utf_16_file_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -19071,11 +19063,11 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
 
 class TestSpecSaysWhatLeadingCountsDoToTheC:
-    """SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
-    kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` read as if it did nothing. 3.3
-    says it beside the kinds and their C, those sentences square to it, and 5.1 and 5.3 point at
-    it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
-    count ahead of the points, and the shape and the ``init`` the dictionary keeps."""
+    """SPEC says what ``point_counts: "leading"`` does to the generated C: 3.3 says it beside the
+    kinds and their C, its kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` square to
+    it, and 5.1 and 5.3 point at it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the
+    ``init`` that writes the count ahead of the points, and the shape and the ``init`` the
+    dictionary keeps."""
 
     @staticmethod
     def section_3_3() -> str:
@@ -19185,12 +19177,12 @@ class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
 
 
 class TestSpecSaysWhatAnInstanceIsAndIsNot:
-    """SPEC said every rule about a data object holds of an instance, though an instance is
-    no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
-    that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
+    """SPEC says where a rule about a data object does not hold of an instance: an instance is no
+    row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance that
+    has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement has
     exceptions. What it says of the rows is ``test_structures.py``'s assertions on
-    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is
-    run below."""
+    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is run
+    below."""
 
     def test_the_concept_row_says_what_an_instance_keeps_and_what_it_does_not(self) -> None:
         row = next(line for line in SPEC.splitlines() if line.startswith("| **instance** | "))
@@ -21758,8 +21750,8 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
 
 
 class TestWhatDddIdSaysOfAMissingFile:
-    """``ddd id`` says that a file it was given does not exist, in every home of the
-    words it skips a file with, where it said the file did not read as json."""
+    """``ddd id`` says that a file it was given does not exist, in every home of the words it skips
+    a file with, and not that the file does not read as json."""
 
     def test_the_command_words_a_missing_file(self) -> None:
         missing = identity_module.Skipped(identity_module.MISSING, "No such file or directory")

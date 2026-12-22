@@ -1895,9 +1895,8 @@ class TestABooleanIsWrittenAsABoolean:
 
 class TestLimitsRefusal:
     """What a range the page sends is refused for: a bound at or past 2^53 where a 64 bit integer is
-    among the declarations' datatypes, however the bound is written - a float's
-    spelling among them, which 1e21 sent from the page is, where only a whole number's was
-    weighed."""
+    among the declarations' datatypes, however the bound is written - a float's spelling among them,
+    which 1e21 sent from the page is, weighed as a whole number's is."""
 
     SAID = (
         "{bound} is at or past {side}2^53, where the page cannot hold every whole number exactly, "

@@ -1884,7 +1884,7 @@ class TestAPagePath:
     def test_a_link_inside_the_pages_to_a_directory_outside_them_is_never_followed(
         self, server, pages, capsys
     ) -> None:
-        """The confinement spec section 2 keeps, which ``resolve()`` and ``is_relative_to``
+        """The confinement the pages keep, which ``resolve()`` and ``is_relative_to``
         gave before: a file outside the pages is never served, here ``secret.txt``, reached
         through a link inside them. A link to a directory, which is a junction on Windows: a
         link to a file needs a privilege there that an ordinary account does not hold."""
@@ -2108,15 +2108,14 @@ class Sending:
 
 
 class TestABodyLeftUnread:
-    """A ``POST`` refused before its body is read left that body on the connection, where the
-    server read it as the next request and answered that too. Such a refusal now reads the body
-    its ``Content-Length`` declares first, and throws it away: nothing of it is ever read as a
-    request, and nothing is left unread to reset the connection - a reset that can
-    throw the answer away before the client reads it. A body this server would not read - too
-    long, of no length to read by, or sent with a ``Transfer-Encoding`` - is left: the answer
-    says ``Connection: close``, and what still arrives is drained before the close. The smuggled
-    request carries no token, so this was never more than a confusion - but the body is anyone's
-    text."""
+    """A ``POST`` refused before its body is read would leave that body on the connection, where the
+    server would read it as the next request and answer that too. Such a refusal reads the body its
+    ``Content-Length`` declares first, and throws it away: nothing of it is ever read as a request,
+    and nothing is left unread to reset the connection - a reset that can throw the answer away
+    before the client reads it. A body this server would not read - too long, of no length to read
+    by, or sent with a ``Transfer-Encoding`` - is left: the answer says ``Connection: close``, and
+    what still arrives is drained before the close. The smuggled request carries no token, so this
+    is never more than a confusion - but the body is anyone's text."""
 
     SMUGGLED: Final = b"GET /api/session HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
 
@@ -2228,14 +2227,13 @@ class TestABodyLeftUnread:
         KiB of that body are sent: what arrives is taken - drained before the close
         (``finish``), not refused with a reset - and the answer is read whole after it.
 
-        Before the drain (``b4ee603``, run 37720964591), this read is where windows lost the
-        answer: on python 3.12 and 3.14 it raised ``ConnectionAbortedError`` (WinError 10053)
-        without a byte of it, and 3.13 read it whole. Linux read it whole on all three, since it
-        delivers what it holds before a reset, and shows the reset at the sender instead: one of
-        these sends fails (``BrokenPipeError``), which pins the lingering close there. A thread
-        still sending 4 MiB while the answer is read, as a browser posting a large body would,
-        never lost the answer on any of the six legs: hence this order, which no thread's timing
-        decides."""
+        Without the drain, this read is where windows loses the answer: on python 3.12 and 3.14 it
+        raises ``ConnectionAbortedError`` (WinError 10053) without a byte of it, and 3.13 reads it
+        whole. Linux reads it whole on all three, since it delivers what it holds before a reset,
+        and shows the reset at the sender instead: one of these sends fails (``BrokenPipeError``),
+        which pins the lingering close there. A thread still sending 4 MiB while the answer is read,
+        as a browser posting a large body would, never loses the answer on any of the six legs:
+        hence this order, which no thread's timing decides."""
         head = posted(server, str(EDIT_BODY + 1)).replace(b"Connection: close\r\n", b"")
         with socket.create_connection(("127.0.0.1", server.port), timeout=10) as connection:
             connection.sendall(head)
@@ -2688,7 +2686,7 @@ and its page asks the API with none at all."""
 
 
 class TestTheCap:
-    """Spec §6: a connection takes one of sixty-four slots before it gets a thread, and with
+    """A connection takes one of sixty-four slots before it gets a thread, and with
     none free the thread that accepts it answers 503 itself and closes it, starting no thread.
 
     The refusal is read off a ``socket.socketpair`` handed to ``process_request`` directly,
@@ -2781,7 +2779,7 @@ class TestTheCap:
     def test_at_the_cap_itself_the_sixty_fifth_is_refused_and_a_freed_slot_serves_the_next(
         self, project_file, pages
     ) -> None:
-        """Spec §9's case at the real cap: a server built without ``connections``, sixty-four
+        """The real cap: a server built without ``connections``, sixty-four
         connections held by a handler waiting on an event. They are opened one at a time, each
         held before the next is opened: the server listens with a backlog of five, and a burst
         past it waits on Linux and may be refused on Windows."""
@@ -2881,7 +2879,7 @@ class TestTheCap:
     def test_a_connection_nobody_is_using_gives_its_slot_back(
         self, project_file, pages, monkeypatch
     ) -> None:
-        """Spec §6: a connection kept open and left idle still gives its slot up once the
+        """A connection kept open and left idle still gives its slot up once the
         deadline every connection is given has passed - shortened here, as in
         ``TestOneConnectionCarriesManyAsks``."""
         monkeypatch.setattr(module._Handler, "timeout", 0.05)
@@ -3126,7 +3124,7 @@ def status_of(server: GuiServer, sent: bytes) -> int:
 
 
 class TestTheStandardLibrarysLimits:
-    """Spec §6 leaves a request's own size to the standard library, ahead of anything of this
+    """A request's own size is left to the standard library, ahead of anything of this
     server's: the length of its request line and of each header line, and the number of its
     headers. Pinned here, each on a connection of its own, so that a server that stopped
     answering them would be caught.
@@ -3283,8 +3281,8 @@ class TestTheStandardLibrarysAnswers:
         arrives is taken - drained before the close, as a refusal of ``ddd gui``'s own is - not
         refused with a reset, and the answer is read whole after it. Closed with them unread, the
         close is a reset: on Linux one of these sends fails (``BrokenPipeError``), and on Windows it
-        can lose the answer before the browser reads it, as it lost a refusal too long to read
-        before ``ddd gui``'s own were drained."""
+        can lose the answer before the browser reads it, as it would lose a refusal too long to read
+        were ``ddd gui``'s own not drained."""
         code, sent = refusals_of(server)[refused]
         with socket.create_connection(("127.0.0.1", server.port), timeout=10) as connection:
             connection.sendall(sent)
@@ -3905,9 +3903,8 @@ class TestRunning:
     def test_uppercase_localhost_resolving_to_loopback_is_loopback(
         self, pages, monkeypatch, capsys
     ) -> None:
-        """The review that found this asked for it directly: LOCALHOST resolves like
-        localhost, since a resolver does not care about case, and this now reads the
-        resolver rather than the spelling of --host."""
+        """LOCALHOST resolves like localhost, since a resolver does not care about case: the address
+        is read from the resolver, not from the spelling of --host."""
 
         def getaddrinfo(host, port, family, kind):
             assert host == "LOCALHOST"
@@ -4076,12 +4073,12 @@ class TestRunning:
     def test_its_address_goes_to_stdout_while_a_plugin_hook_holds_stdout(
         self, project_file, pages, monkeypatch, capsys
     ) -> None:
-        """The first analysis runs on the analyser's own thread while the address is printed,
-        and a plugin's hook there runs with stdout bound to stderr (``ddd.plugins._call``) - for
-        every thread, since ``contextlib.redirect_stdout`` swaps the process's own
-        ``sys.stdout``. The address still goes to the stdout ``ddd gui`` was started with. A
-        program reading it there met it on stderr instead, on Windows, for a project naming a
-        plugin. Here the hook holds stdout from the session's start to its stop."""
+        """The first analysis runs on the analyser's own thread while the address is printed, and a
+        plugin's hook there runs with stdout bound to stderr (``ddd.plugins._call``) - for every
+        thread, since ``contextlib.redirect_stdout`` swaps the process's own ``sys.stdout``. The
+        address still goes to the stdout ``ddd gui`` was started with. A program reading it there
+        would meet it on stderr instead, on Windows, for a project naming a plugin. Here the hook
+        holds stdout from the session's start to its stop."""
         hook = contextlib.redirect_stdout(sys.stderr)
         monkeypatch.setattr(Session, "start", lambda self: hook.__enter__())
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
@@ -4385,14 +4382,14 @@ class TestIPv6Held:
             yield bound
 
     def test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it(self, server) -> None:
-        """The hold is ``[::1]`` itself, on every system, listened on, and bound as the IPv4
-        socket is: with ``SO_REUSEADDR`` where that takes it, everywhere but Windows. No stranger
-        can bind ``[::1]`` on the port beside it, with ``SO_REUSEADDR`` or without: Linux shares no
-        port a socket listens on, whatever the other sets, and Windows none bound with
+        """The hold is ``[::1]`` itself, on every system, listened on, and bound as the IPv4 socket
+        is: with ``SO_REUSEADDR`` where that takes it, everywhere but Windows. No stranger can bind
+        ``[::1]`` on the port beside it, with ``SO_REUSEADDR`` or without: Linux shares no port a
+        socket listens on, whatever the other sets, and Windows none bound with
         ``SO_EXCLUSIVEADDRUSE``. Nor can one bind the wildcard ``[::]`` there on Linux. On Windows
-        one can, as run 37737377854 measured beside an exclusive ``[::1]`` (part 19a), and a
-        connection to ``[::1]`` made while any stranger is held is answered by ``ddd gui`` all the
-        same. Every stranger sets ``IPV6_V6ONLY`` and never listens.
+        one can beside an exclusive ``[::1]``, and a connection to ``[::1]`` made while any stranger
+        is held is answered by ``ddd gui`` all the same. Every stranger sets ``IPV6_V6ONLY`` and
+        never listens.
 
         The hold reads ``IPV6_V6ONLY``. Linux turns that on itself for any socket bound to
         ``::1`` (a fresh socket there reads 0, and 1 once bound), so the option's own call is
@@ -4644,13 +4641,13 @@ class TestIPv6Held:
     def test_after_a_program_bound_the_ipv6_wildcard_ddd_gui_refuses_to_start_or_answers_localhost(
         self, tmp_path, pages
     ) -> None:
-        """The other address: a program bound on the wildcard ``[::]`` before ``ddd gui`` starts
-        on that port, ``IPV6_V6ONLY`` and never listened on, and what each system makes of it.
-        On Linux the server's own ``[::1]`` is refused beside it, and the refusal names the port
-        and no address: the program holds ``[::]``, and the server tried ``[::1]``. On Windows
-        the exclusive ``[::1]`` binds beside it, as CI run 44242978861 found on 3.12, 3.13 and
-        3.14, and listens, and a request to ``[::1]`` made while the program stays bound is
-        answered by ``ddd gui`` itself. Whatever happens, a server started here is closed."""
+        """The other address: a program bound on the wildcard ``[::]`` before ``ddd gui`` starts on
+        that port, ``IPV6_V6ONLY`` and never listened on, and what each system makes of it. On Linux
+        the server's own ``[::1]`` is refused beside it, and the refusal names the port and no
+        address: the program holds ``[::]``, and the server tried ``[::1]``. On Windows the
+        exclusive ``[::1]`` binds beside it, on 3.12, 3.13 and 3.14, and listens, and a request to
+        ``[::1]`` made while the program stays bound is answered by ``ddd gui`` itself. Whatever
+        happens, a server started here is closed."""
         port = free_port()
         api = Api(Session(tmp_path))
         with holding(port, "::"):
@@ -4682,8 +4679,8 @@ class TestIPv6Held:
     def test_a_fixed_port_held_on_ipv6_is_refused_naming_it(
         self, pages, monkeypatch, capsys
     ) -> None:
-        """Spec §6.2: refused as a taken ``--port`` is, naming the port on IPv6 rather than
-        ``[::1]`` as the spec has it. A port given is that port or nothing, so it
+        """Refused as a taken ``--port`` is, naming the port on IPv6 rather than
+        ``[::1]``. A port given is that port or nothing, so it
         is tried once. Each of these tests of the retry runs ``run`` bounded, so that a loop that
         never ends fails it rather than hang the suite."""
         port = free_port()
@@ -4704,7 +4701,7 @@ class TestIPv6Held:
         )
 
     def test_port_zero_tries_again_when_ipv6_is_held(self, pages, monkeypatch, capsys) -> None:
-        """Spec §6.2: ``--port 0`` serves on a port free on both addresses. The first pick held,
+        """``--port 0`` serves on a port free on both addresses. The first pick held,
         it picks again, holds ``[::1]`` on the second for real, and says nothing of the first."""
         held_beside = module._held_beside
         asked: list[int] = []

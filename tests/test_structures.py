@@ -483,14 +483,13 @@ class TestNestingTooDeep:
     def test_nesting_cycle_walks_a_three_thousand_deep_ring_in_one_call(self, tree: Path) -> None:
         """A direct call, once, proves the walk itself is iterative - the pass over it does not.
 
-        A recursive ``_nesting_cycle`` survived to somewhere around a thousand levels on the
-        machine the cap was measured on; three thousand is
-        comfortably past that, so surviving it here is evidence the walk does not recurse.
-        Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
-        calls it once per declared type, which cost the square of a ring's length before a cycle
-        was walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already
-        characterised - cheaply, at a depth of three hundred - by the test above. One call is
-        linear in the ring's length, so proving the walk itself needs no more than that.
+        A recursive ``_nesting_cycle`` would survive to somewhere around a thousand levels; three
+        thousand is comfortably past that, so surviving it here is evidence the walk does not
+        recurse. Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
+        calls it once per declared type, which would cost the square of a ring's length were a cycle
+        not walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already characterised -
+        cheaply, at a depth of three hundred - by the test above. One call is linear in the ring's
+        length, so proving the walk itself needs no more than that.
         """
         # Private: the walk this proves iterative is `_check_types`'s alone to call; nothing
         # public exposes it.
@@ -521,14 +520,14 @@ class TestNestingTooDeep:
     def test_a_cyclic_chain_with_a_variable_in_a_section_does_not_recurse_without_bound(
         self, tree: Path
     ) -> None:
-        """A cycle has no depth, so the old guard - keyed on depth alone - let it through.
+        """A cycle has no depth, so a guard keyed on depth alone would let it through.
 
-        ``_reaches_external`` had no guard of its own, and ``_check_sections`` asks the
-        alignment of every declaration naming a declared section, dropped ones included: a
-        variable of a type that closes a long chain into a cycle must not walk the whole
-        chain, unguarded, looking for an external member, and run out of stack before
-        ``_check_types`` ever reports the cycle. The type is left to ``type-cycle``, and
-        there is no alignment estimate to give.
+        ``_reaches_external`` guards itself with the types it has seen, and ``_check_sections`` asks
+        the alignment of every declaration naming a declared section, dropped ones included: a
+        variable of a type that closes a long chain into a cycle must not walk the whole chain,
+        unguarded, looking for an external member, and run out of stack before ``_check_types`` ever
+        reports the cycle. The type is left to ``type-cycle``, and there is no alignment estimate to
+        give.
         """
         entries = self.chain(400)
         entries[0] = struct_type("T1_t", nest("up", "T400_t"))
@@ -1476,7 +1475,7 @@ class TestNamingAType:
         assert checks(bag) == []
 
     def test_a_name_no_file_declares_is_reported_where_it_is_written(self, tree: Path) -> None:
-        """Which is also where a typo in a base datatype now lands.
+        """Which is also where a typo in a base datatype lands.
 
         One key naming a type is what costs this: ``uint166`` is not refused by the
         contract as it is typed, because it is a perfectly well formed *name*. It is caught
@@ -1973,7 +1972,7 @@ class TestAnUnownedStructure:
     SPEC section 5.1: the objects no component owns arise whenever the check is relaxed, and
     the project wide file defines them like any other. A structured variable does not fall out
     of that group - or the consumer headers would declare it ``extern`` over storage that nowhere
-    exists, while the a2l went on describing its member paths.
+    exists, while the a2l would go on describing its member paths.
     """
 
     def resolved(self, tree: Path) -> Any:
@@ -2915,9 +2914,9 @@ class TestScalarTypeChecks:
         assert "MODE_RUNNING = 1" in header["ddd_types.h"]
 
     def test_an_inline_enum_disagreeing_with_a_types_enum_is_a_conflict(self, tree: Path) -> None:
-        """Silent before 7415032: a type's enum reached no registry for an inline one to
-        disagree with. Now it does, and the disagreement is real - the header carries the
-        type's spelling while this declaration's own a2l ``COMPU_VTAB`` would carry the other.
+        """A type's enum reaches a registry for an inline one to disagree with, and the disagreement
+        is real - the header carries the type's spelling while this declaration's own a2l
+        ``COMPU_VTAB`` would carry the other.
         """
         dictionary, bag = run_analysis(
             tree,

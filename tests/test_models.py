@@ -1529,10 +1529,10 @@ class TestSixtyFourBitBound:
     """No datatype DDD offers holds more than 64 bits, so neither does any integer field.
 
     Without this bound, an integer beyond it would reach an arithmetic comparison somewhere
-    downstream instead of being refused where it is written: ``_below``/``_above`` on a
-    stated ``limits``, or ``float(...)`` in ``physical_range`` on an enum's values, raised
-    ``OverflowError``; a ``constants`` value, a bare ``dimensions`` entry or a section
-    ``alignment`` that big was silently accepted instead, with no finding at all.
+    downstream instead of being refused where it is written: ``_below``/``_above`` on a stated
+    ``limits``, or ``float(...)`` in ``physical_range`` on an enum's values, would raise
+    ``OverflowError``; a ``constants`` value, a bare ``dimensions`` entry or a section ``alignment``
+    that big would be silently accepted instead, with no finding at all.
     """
 
     HUGE = 10**400  # 401 digits: far beyond even a float, let alone a 64 bit datatype
@@ -1578,10 +1578,10 @@ class TestSixtyFourBitBound:
     def test_a_conversion_s_whole_number_past_64_bits_is_a_schema_finding(
         self, tree: Path, key: str, value: int
     ) -> None:
-        """A factor and an offset are floats, and a whole number past 64 bits failed no
-        bound of theirs: read as the float nearest it, ``1.8446744073709552e+19`` for an offset
-        of ``2**64 + 1``, it was a number its author did not write, which the dump and the a2l
-        then carried."""
+        """A factor and an offset are floats, and a whole number past 64 bits fails no bound of
+        theirs: read as the float nearest it, ``1.8446744073709552e+19`` for an offset of ``2**64 +
+        1``, it would be a number its author did not write, which the dump and the a2l would then
+        carry."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -1762,11 +1762,11 @@ class TestSixtyFourBitBound:
         assert "definition.dimensions[0]" in messages(bag), messages(bag)
 
     def test_a_huge_init_value_is_a_schema_finding(self, tree: Path) -> None:
-        """``init`` is bounded too, listed as one of the fields the plan calls out by name.
+        """``init`` is bounded too, listed with the fields that are bounded by name.
 
-        Unlike the fields above, ``init`` shares its union with ``Real`` and ``bool``: the
-        reported error was once "Input should be a valid boolean", which is technically a
-        ``schema`` finding but a confusing one for a value the author plainly wrote as a whole
+        Unlike the fields above, ``init`` shares its union with ``Real`` and ``bool``: the error
+        reported without the bound would be "Input should be a valid boolean", which is technically
+        a ``schema`` finding but a confusing one for a value the author plainly wrote as a whole
         number. The bound answers before any arm of the union is tried (see ``InitValue``).
         """
         dictionary, bag = run_analysis(

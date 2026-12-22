@@ -524,8 +524,8 @@ class TestShapes:
     def test_plain_signed_ints_have_their_own_row_beside_signed_char(
         self, core: Base, datatype: str | None
     ) -> None:
-        """Every signed case above is ``DW_ATE_SIGNED_CHAR``; ``S32`` names the encoding the
-        brief defines but never spends. Dropping ``_FAMILIES[DW_ATE_SIGNED]`` or either of
+        """Every signed case above is ``DW_ATE_SIGNED_CHAR``; ``S32`` names the encoding the tool
+        defines but no other test spends. Dropping ``_FAMILIES[DW_ATE_SIGNED]`` or either of
         ``_DATATYPES``'s ``("signed", 4)``/``("signed", 8)`` rows survives every test above."""
         assert datatype_of(core) == datatype
 

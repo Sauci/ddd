@@ -300,10 +300,10 @@ class TestTheRefusals:
     def test_a_baseline_whose_own_plugin_raises_is_refused_rather_than_thrown(
         self, tmp_path: Path
     ) -> None:
-        """A description's plugins are loaded and run while it is read, and a defect in one
-        raises instead of reporting - past the guard around the comparison's own hooks, which is
-        reached later. It was a traceback in the terminal and a 500 telling the reader to go and
-        read it, where the page promises a reason."""
+        """A description's plugins are loaded and run while it is read, and a defect in one raises
+        instead of reporting - past the guard around the comparison's own hooks, which is reached
+        later. It would be a traceback in the terminal and a 500 telling the reader to go and read
+        it, where the page promises a reason."""
         root = tmp_path / "project"
         revision = _revision(
             root,
@@ -538,13 +538,13 @@ class TestTheComparison:
     def test_a_baseline_finding_never_routes_even_when_its_file_is_also_the_open_projects(
         self, tmp_path: Path
     ) -> None:
-        """The regression: comparing a project against itself is the first thing a reader
+        """Comparing a project against itself is the first thing a reader
         tries, and a baseline only has to be read from under the session root - it is not
         required to sit outside the candidate's own files, so ``?baseline=`` may legally name
         the project already open. When it does, a baseline finding's file is, path for path, a
         real file of ``revision.files`` - proved below rather than assumed. Answering a route
-        by asking "is this file one of the open project's" got that case wrong: a message that
-        says "in the baseline: ..." wired a live link into the candidate. What actually marks a
+        by asking "is this file one of the open project's" would get that case wrong: a message that
+        says "in the baseline: ..." would wire a live link into the candidate. What actually marks a
         finding as the baseline's is being in ``baseline_findings`` rather than ``findings``,
         which is a fact about which list it is in, not about where its path resolves to.
         """
@@ -742,13 +742,13 @@ class TestTheCache:
         assert [f.diagnostic.check for f in after.findings] == ["changed-interface"]
 
     def test_a_project_can_replace_itself_however_warm_the_cache(self, tmp_path: Path) -> None:
-        """The first thing anyone compares against, and the sharpest form of the
-        staleness above: with the baseline the open project's own description, a warm entry read
-        before an edit was compared against the revision made after it, and the tab said a
-        project could not replace itself. Which of the two answers a reader got depended on
-        nothing but whether the cache happened to be warm, and nothing short of restarting the
-        server could clear it - a cache "in the strict sense: discarding it changes speed and
-        nothing else" may never decide an answer."""
+        """The first thing anyone compares against, and the sharpest form of the staleness above:
+        with the baseline the open project's own description, a warm entry read before an edit would
+        be compared against the revision made after it, and the tab would say a project could not
+        replace itself. Which of the two answers a reader got would depend on nothing but whether
+        the cache happened to be warm, and nothing short of restarting the server could clear it - a
+        cache "in the strict sense: discarding it changes speed and nothing else" may never decide
+        an answer."""
         root = tmp_path / "project"
         api = opened(
             root,

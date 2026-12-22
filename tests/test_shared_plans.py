@@ -390,10 +390,10 @@ class TestSettingAKey:
     def test_a_key_already_left_out_answers_no_edit_at_all(self, tmp_path: Path) -> None:
         """`CELLS` has no description to begin with. Asked to remove one anyway, the edit engine
         would refuse: `EditError: nothing to remove at component.constants[0].description` -
-        measured, not guessed, by actually applying the operation the brief's own code would have
-        planned here. `type_plans.set_key` answers an empty plan for the identical case on a
-        type, and a reader who has only selected the row - not typed anything - must not be
-        refused before they have done anything."""
+        measured, not guessed, by actually applying the operation a plan would otherwise make here.
+        `type_plans.set_key` answers an empty plan for the identical case on a type, and a reader
+        who has only selected the row - not typed anything - must not be refused before they have
+        done anything."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         assert set_entry(
@@ -552,9 +552,9 @@ class TestRemoving:
         assert "has 1 use," in raised.value.message
 
     def test_a_constant_only_a_condition_spells_is_refused_too(self, tmp_path: Path) -> None:
-        """Asked of the shapes alone, nothing named `UNUSED`, and its removal was planned
-        and applied with `ddd check` clean: the condition then read a name nothing defines, which
-        `#if` takes for 0, and compiled its object out from that build on."""
+        """Asked of the shapes alone, nothing would name `UNUSED`, and its removal would be planned
+        and applied with `ddd check` clean: the condition would then read a name nothing defines,
+        which `#if` takes for 0, and compile its object out from that build on."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
         with pytest.raises(PlanRefusalError) as raised:
             remove_entry(project_shared.CONSTANTS, built, "UNUSED", {})
@@ -1736,21 +1736,21 @@ class TestRasterRefusals:
         empties over one keystroke in this one.
 
         The *whole* sentence is asserted, not the code and the file name. A `Judgement` is two
-        values and only the adapter was pinned: with all three tails replaced by `XXROTXX` the
-        suite passed, because the tail is everything after the colon and nothing read it. That is
-        how `cycle`'s shipped as `a json string, or nothing` - which is what `"potato"` already
-        is, so the one actionable sentence a reader with a mistyped period ever sees told them to
-        write what they had just written. The `cycle-cleared` row is the same defect's second
-        half, and is why `""` is here beside `"potato"`: the corrected tail kept its `or nothing`,
-        and clearing the field - which sends `""`, not the `raw=None` that would take the key
-        out - is the commoner keystroke of the two, so the refusal still ended by offering the
-        reader what they had just asked for and been refused. Sections escape by accident, their
-        clauses being pinned at the http layer by
-        `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`;
-        these rows stand beside the http test, `TestRaster`'s own copy of that name, which asserts
-        the same three tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan
-        refused here needs no endpoint to be asked, and one layer pinning a sentence is what the
-        other layer's rewording has to get past."""
+        values, and pinning only the adapter would let all three tails be replaced by `XXROTXX` with
+        the suite passing, because the tail is everything after the colon and nothing would read it.
+        So `cycle`'s could ship as `a json string, or nothing` - which is what `"potato"` already
+        is, so the one actionable sentence a reader with a mistyped period ever sees would tell them
+        to write what they had just written. The `cycle-cleared` row is the same defect's second
+        half, and is why `""` is here beside `"potato"`: a corrected tail that kept its `or nothing`
+        would, once the field is cleared - which sends `""`, not the `raw=None` that would take the
+        key out, and is the commoner keystroke of the two - still end by offering the reader what
+        they had just asked for and been refused. Sections escape by accident, their clauses being
+        pinned at the http layer by
+        `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`; these rows stand
+        beside the http test, `TestRaster`'s own copy of that name, which asserts the same three
+        tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan refused here
+        needs no endpoint to be asked, and one layer pinning a sentence is what the other layer's
+        rewording has to get past."""
         built, _root = built_of(tmp_path, **TIMED)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -1793,7 +1793,7 @@ class TestRasterRefusals:
         )
 
     def test_an_event_another_raster_claims_is_refused(self, tmp_path: Path) -> None:
-        """Spec §4: `duplicate-event` is a check, not a schema error, so the file would load and
+        """`duplicate-event` is a check, not a schema error, so the file would load and
         the project would be wrong in a way only the analysis names. The reader can pick another
         channel, so the interface refuses."""
         built, _root = built_of(tmp_path, **TWO_RASTERS)

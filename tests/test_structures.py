@@ -2344,7 +2344,8 @@ class TestAMemberNamedAfterAMacroOfTheCLibrary:
 
 
 class TestTypeNamesInTheCNamespace:
-    """Every declared type becomes a typedef, which c keeps with the variables at file scope."""
+    """Every declared structure and external type becomes a typedef, which c keeps with the
+    variables at file scope."""
 
     def test_a_type_named_after_a_c_keyword_is_refused(self, tree: Path) -> None:
         """A structure called ``register`` generates a header that does not compile."""
@@ -2358,17 +2359,42 @@ class TestTypeNamesInTheCNamespace:
         assert checks(bag) == ["reserved-identifier"]
         assert "reserved by the c language" in first(bag).render()
 
-    def test_a_variable_may_not_share_a_name_with_a_type(self, tree: Path) -> None:
-        """The same argument the enum names already go through, one level along."""
+    @pytest.mark.parametrize(
+        ("declared", "kind", "reason"),
+        [
+            (
+                scalar_type("Speed", "uint16"),
+                "a scalar type",
+                "no generated file holds a scalar type's name, and DDD keeps a project's types "
+                "in one namespace with its variables and its constants, a rule of its own",
+            ),
+            (
+                struct_type("Speed", value_member("v")),
+                "a structure",
+                "the shipped types header makes that a typedef name, which c keeps in the same "
+                "namespace as the variable",
+            ),
+        ],
+        ids=["a-scalar-type", "a-structure"],
+    )
+    def test_a_variable_may_not_share_a_name_with_a_type(
+        self, tree: Path, declared: dict[str, Any], kind: str, reason: str
+    ) -> None:
+        """A type's name is refused to a variable for the reason its kind has: the typedef a
+        structure becomes is in c's namespace, and a scalar type's name is kept from the
+        variables by a rule of DDD's own, no generated file holding it."""
         _, bag = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
-                "types.ddd.json": types(scalar_type("Speed", "uint16")),
+                "types.ddd.json": types(declared),
                 "a.ddd.json": component("A", declare("local", "Speed", "uint16")),
             },
         )
-        assert "name-collision" in checks(bag)
+        assert checks(bag) == ["name-collision"]
+        assert first(bag).message == (
+            f"'Speed' is declared as a variable and is also the name of {kind}; {reason}"
+        )
         assert "type declared here" in first(bag).render()
 
     def test_a_member_named_after_a_c_keyword_is_refused(self, tree: Path) -> None:

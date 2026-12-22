@@ -1387,6 +1387,44 @@ def test_two_over_deep_entries_naming_the_same_unread_file_are_two_findings(
     assert workspace.components == ()
 
 
+def test_an_entry_whose_pattern_reaches_one_file_twice_reads_it_once(tree: Path) -> None:
+    """``*/../a.ddd.json`` names ``a.ddd.json`` once through each directory beside it: the file
+    is one, read once, and no ``duplicate-component`` says it is two."""
+    files = {
+        "project.ddd.json": project("P", "*/../a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+        "one/kept.txt": "",
+        "two/kept.txt": "",
+    }
+    write_tree(tree, files)
+    bag = DiagnosticBag()
+    workspace = load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == []
+    assert workspace is not None
+    assert [loaded.name for loaded in workspace.components] == ["A"]
+
+
+def test_an_over_deep_entry_whose_pattern_reaches_one_file_twice_is_one_finding(
+    tree: Path,
+) -> None:
+    """The entry is one line someone wrote and can shorten, however many ways its pattern names
+    the file it leaves out: ``include-depth`` once, at the entry."""
+    files: dict[str, Any] = {"project.ddd.json": project("P", "p1.ddd.json")}
+    for index in range(1, 63):
+        files[f"p{index}.ddd.json"] = project(f"P{index}", f"p{index + 1}.ddd.json")
+    files["p63.ddd.json"] = project("P63", "*/../deep.ddd.json")
+    files["deep.ddd.json"] = component("Deep", declare("local", "X"))
+    files["one/kept.txt"] = ""
+    files["two/kept.txt"] = ""
+    write_tree(tree, files)
+    bag = DiagnosticBag()
+    workspace = load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == ["include-depth"]
+    assert "p63.ddd.json#project.includes[0]" in messages(bag)
+    assert workspace is not None
+    assert workspace.components == ()
+
+
 def _chain(prefix: str, length: int, end: str) -> dict[str, Any]:
     """``length`` projects from ``<prefix>1.ddd.json`` on, each including the next and the last
     including ``end``: included by the root, the chain puts ``end`` at level ``length + 2``."""
@@ -1999,6 +2037,60 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
                 (("the declaration kept", self.at(tree, KEPT_FILE, "component.constants[0]")),),
             ),
         ]
+
+    SHARED: ClassVar[dict[str, Any]] = {
+        KEPT_FILE: component(
+            "Comp", declare("local", "X", typename="T_t"), types=[scalar_type("T_t", "uint8")]
+        ),
+        DROPPED_FILE: component(
+            "Comp",
+            declare("local", "X", typename="T_t"),
+            types=[scalar_type("T_t", "uint32")],
+            constants=[{"name": "M", "value": 3}],
+        ),
+    }
+    """One component declared by two files: a type both declare, one way each, and a constant
+    only the one dropped declares."""
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    def test_relaxed_to_ignore_a_type_both_copies_declare_and_a_constant_only_the_dropped_one_has(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """The type both declare is dropped for the kept component's own, noted where it is, and
+        the constant the component kept lacks goes with its component, as a type it lacks does."""
+        dictionary, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *order), **self.SHARED},
+            severities=["duplicate-component=ignore"],
+        )
+        assert dictionary is not None
+        assert [constant.name for constant in dictionary.constants] == []
+        why = "and the duplicate-component that says why is not reported"
+        dropped = resolve_path(tree / DROPPED_FILE)
+        assert [(found.check, found.location, found.message, found.notes) for found in bag] == [
+            (
+                "incomplete-project",
+                Location(dropped, "component.interface[0]"),
+                f"a declaration of 'X' by component 'Comp' is dropped for the kept component's "
+                f"own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.interface[0]")),),
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.types[0]"),
+                f"a declaration of type 'T_t' by component 'Comp' is dropped for the kept "
+                f"component's own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.types[0]")),),
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.constants[0]"),
+                f"the constant 'M' of component 'Comp' is dropped with its component, for the "
+                f"one kept, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component")),),
+            ),
+        ]
+        assert [(kept.name, kept.datatype) for kept in dictionary.objects] == [("X", "uint8")]
 
     @pytest.mark.parametrize("order", INCLUDE_ORDERS)
     @pytest.mark.parametrize("kind", sorted(ONE_ENTRY_EACH))

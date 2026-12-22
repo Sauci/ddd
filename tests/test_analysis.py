@@ -498,6 +498,47 @@ class TestInputUnits:
         assert finding.notes[0][1] is not None
         assert finding.notes[1][1] is None
 
+    def test_the_conversion_of_an_enum_is_named_in_the_note_beside_an_identity(
+        self, tree: Path
+    ) -> None:
+        """An enum is a conversion of its own, which differs from the identity of the axis and
+        is told by its name."""
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1}}
+        bag = self.indexed(
+            tree, {"unit": "rpm", "datatype": "uint8", "conversion": enum}, {"unit": "Hz"}
+        )
+        (finding,) = bag
+        assert [text for text, _ in finding.notes][1:] == [
+            "the conversions differ too: 'Ax' is identity, 'Speed' is enum(Mode_t)"
+        ]
+
+    def test_an_axis_and_the_input_of_another_component_are_compared_too(self, tree: Path) -> None:
+        """The two are one quantity wherever each is declared: the finding is filed on the
+        axis's declaration, and the note leads to the declaration of the input, which is in the
+        other file."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Speed", "uint8", unit="rpm"),
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare("input", "Speed", "uint8", unit="rpm"),
+                    declare("local", "Ax", "uint16", kind="axis", size=2, input="Speed", unit="Hz"),
+                ),
+            },
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert finding.location.path == tree / "b.ddd.json"
+        assert finding.location.pointer == "component.interface[1].definition.input"
+        (_, input_location), *_ = finding.notes
+        assert input_location is not None
+        assert input_location.path == tree / "a.ddd.json"
+
     def test_the_same_conversion_leaves_one_note_only(self, tree: Path) -> None:
         bag = self.indexed(tree, {"unit": "rpm"}, {"unit": "Hz"})
         (finding,) = bag

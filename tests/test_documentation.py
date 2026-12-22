@@ -31190,3 +31190,64 @@ class TestEveryA2lTheSuiteMakesIsRead:
             "One that another process writes, such as a build of ``tests/test_cmake.py`` or a run "
             "of a page's commands in ``tests/test_transcripts.py``, is read with ``read_a2l``."
         ) in self.SAID
+
+
+class TestNoTestNamesTheFindingOfAReview:
+    """A test says what the tool promises, in words a reader of this repository can follow: it
+    carries no label of a review's finding, nor of a plan's ruling or part, which nobody who
+    reads it can open.
+
+    A label is a number of one or two digits, a colon, and a letter and number (``C``, ``I`` or
+    ``M``) - or a plan's letter ``P`` or ``B``, a number, an optional letter of the part, a hyphen
+    and a number. Anything else with such a shape that a file really holds is told apart by
+    what stands around it, never by a list of lines.
+    """
+
+    LABEL = re.compile(
+        r"(?<![\w.:])\d{1,2}:[CIM]\d{1,3}(?![\w:])|(?<![\w-])[PB]\d{1,2}[a-z]?-\d{1,3}(?![\w-])"
+    )
+
+    @classmethod
+    def labelled_in(cls, path: Path) -> list[str]:
+        """The ``line: label`` of each label of ``path``."""
+        return [
+            f"{number}: {match.group(0)}"
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            for match in cls.LABEL.finditer(line)
+        ]
+
+    @classmethod
+    def labelled(cls, files: list[Path]) -> list[str]:
+        """The ``file:line: label`` of each label of ``files``."""
+        return [
+            f"{path.relative_to(ROOT).as_posix()}:{found}"
+            for path in files
+            for found in cls.labelled_in(path)
+        ]
+
+    def test_no_file_of_the_tests_or_the_journeys_carries_one(self) -> None:
+        files = sorted(Path(__file__).resolve().parent.glob("*.py"))
+        files += sorted((ROOT / "gui" / "e2e").glob("*.ts"))
+        assert len(files) > 100
+        assert self.labelled(files) == []
+
+    def test_a_label_is_found_where_it_stands_and_a_look_alike_is_not(self, tmp_path: Path) -> None:
+        # The labels are put together here, so that this file holds none of its own.
+        labels = (
+            f"alpha {7}:M{15}",
+            f'"""{13}:I{2}. Said."""',
+            f"# P{19}b-{24} and B{9}-{37}",
+        )
+        looks_alike = (
+            "at 12:30 and 10:15:45, a ratio of 3:2, and 1:1",
+            "BLOCK:M2 and a2l 0:I1B, PHASE-1, B-2, P2 - 3",
+            f"x{5}:M{9} and rows[1:M]",
+        )
+        sample = tmp_path / "sample.py"
+        sample.write_text("\n".join((*labels, *looks_alike)) + "\n", encoding="utf-8")
+        assert self.labelled_in(sample) == [
+            f"1: {7}:M{15}",
+            f"2: {13}:I{2}",
+            f"3: P{19}b-{24}",
+            f"3: B{9}-{37}",
+        ]

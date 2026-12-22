@@ -176,25 +176,32 @@ def _dotted(node: ast.expr) -> str | None:
 
 def _private_names_reached(tree: ast.Module, where: str) -> list[str]:
     """Every private name of a module of the package that ``tree`` reaches: imported by name,
-    read as an attribute off a module an import binds - ``a._c``, or ``ddd.a.b._c`` through a
-    plain ``import ddd.a.b`` - or asked of one by ``getattr(a, "_c")``."""
+    read as an attribute off a module an import binds - ``a._c``; ``a.b._c``, where ``a`` is a
+    module that holds ``b``, as ``from ddd import gui`` binds ``gui.session``; or ``ddd.a.b._c``
+    through a plain ``import ddd.a.b`` - or asked of one by ``getattr(a, "_c")``."""
     reached: list[str] = []
-    bound: set[str] = set()
+    bound: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("ddd"):
             for alias in node.names:
                 if _private(alias.name):
                     reached.append(f"{where}:{node.lineno} {node.module}.{alias.name}")
                 elif _a_module(f"{node.module}.{alias.name}"):
-                    bound.add(alias.asname or alias.name)
+                    bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.startswith("ddd."):
-                    bound.add(alias.asname or alias.name)
+                if alias.name == "ddd" or alias.name.startswith("ddd."):
+                    if alias.asname is None:
+                        bound["ddd"] = "ddd"
+                    else:
+                        bound[alias.asname] = alias.name
 
     def a_module(node: ast.expr) -> bool:
         spelled = _dotted(node)
-        return spelled is not None and spelled in bound
+        if spelled is None:
+            return False
+        head, *rest = spelled.split(".")
+        return head in bound and _a_module(".".join([bound[head], *rest]))
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and a_module(node.value) and _private(node.attr):
@@ -339,6 +346,10 @@ class TestLayering:
             ("from ddd import analysis\nanalysis._c", ["m.py:2 analysis._c"]),
             ("from ddd.analysis import _c", ["m.py:1 ddd.analysis._c"]),
             ("import ddd.analysis\nddd.analysis._c", ["m.py:2 ddd.analysis._c"]),
+            ("from ddd import gui\ngui.session._x", ["m.py:2 gui.session._x"]),
+            ("import ddd.gui.session\nddd.gui.session._x", ["m.py:2 ddd.gui.session._x"]),
+            ("from ddd import gui\ngetattr(gui.session, '_x')", ["m.py:2 gui.session._x"]),
+            ("from ddd import gui\ngui.Session._x", []),
             ("import ddd.analysis as a\na._c", ["m.py:2 a._c"]),
             ("from ddd import analysis\ngetattr(analysis, '_c')", ["m.py:2 analysis._c"]),
             ("import ddd.analysis\ngetattr(ddd.analysis, '_c', None)", ["m.py:2 ddd.analysis._c"]),
@@ -350,6 +361,10 @@ class TestLayering:
             "an-attribute",
             "an-import-by-name",
             "an-attribute-of-a-dotted-import",
+            "a-submodule-of-a-bound-module",
+            "a-submodule-of-a-dotted-import",
+            "a-getattr-of-a-submodule",
+            "a-name-in-a-submodule-is-no-module",
             "an-attribute-of-an-alias",
             "a-getattr",
             "a-getattr-of-a-dotted-import",

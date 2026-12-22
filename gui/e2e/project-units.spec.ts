@@ -796,9 +796,7 @@ test("a wheel notch while the rename's list is open keeps what was typed, and th
   const unit = page.getByRole("complementary", { name: "ms" });
   const rename = unit.getByRole("combobox", { name: "Rename ms to" });
   await rename.scrollIntoViewIfNeeded();
-  await rename.click();
-  await rename.press("Control+a");
-  await rename.pressSequentially("km");
+  await typedIntoChooser(rename, "km");
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.mouse.move(640, 200);
   await page.mouse.wheel(0, -100);

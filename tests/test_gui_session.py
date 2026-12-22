@@ -333,7 +333,7 @@ class TestFindingProjects:
         assert reason == f"does not parse: {TOO_MANY_DIGITS}"
 
     def test_a_lone_surrogate_is_listed_in_the_loaders_words(self, tmp_path: Path) -> None:
-        """6:M5, decision 17.3. A project description holding half of a surrogate pair alone
+        """A project description holding half of a surrogate pair alone
         was listed as one to open, which the loader refuses: the start page says why it does
         not parse, as every other reader says it."""
         lone = json.dumps({"project": {"name": "Q", "description": LONE}})
@@ -436,7 +436,7 @@ class TestFindingProjects:
 
 
 class TestWhatTheWalkFindsAskedOfOnePath:
-    """``walk_finds``, which ``POST /api/open`` asks of a path it holds before it walks (14:M14):
+    """``walk_finds``, which ``POST /api/open`` asks of a path it holds before it walks:
     held to the walk's own answer over every path of a tree holding each kind of place the walk
     leaves out, and each one's reason asked of it alone."""
 
@@ -1110,8 +1110,8 @@ class TestFollowingTheDisk:
     ) -> None:
         """The stamps a revision keeps are the ones taken before its analysis read the files.
 
-        Taken after it, a save landing while the analysis ran was already in them: no later
-        poll saw a change, and the page kept the findings of bytes no longer on disk.
+        Taken after it, a save landing while the analysis ran would already be in them: no later
+        poll would see a change, and the page would keep the findings of bytes no longer on disk.
         """
         session = opened_and_settled(shared)
         consumer = shared.parent / "b.ddd.json"
@@ -1456,7 +1456,7 @@ class TestTheAnalyser:
     def test_an_analysis_failing_on_the_thread_is_said_until_one_succeeds(
         self, shared: Path
     ) -> None:
-        """14:M7. The reason an analysis raised is part of what the session says, the revision
+        """The reason an analysis raised is part of what the session says, the revision
         before it standing as the newest meanwhile - not that revision alone, as though no
         analysis had been asked for - until an analysis succeeds."""
         session = GatedSecondFails(shared.parent)
@@ -1477,7 +1477,7 @@ class TestTheAnalyser:
             stopped(session)
 
     def test_a_first_analysis_failing_is_said_with_no_revision_to_stand(self, shared: Path) -> None:
-        """14:M7. Before any revision the page was told the project was being analysed, and
+        """Before any revision the page was told the project was being analysed, and
         nothing else, for as long as each analysis failed."""
 
         session = FirstFails(shared.parent)
@@ -2047,9 +2047,9 @@ class TestWhatTheSessionSays:
 class TestStamps:
     def test_opening_a_project_analyses_it_once(self, shared: Path) -> None:
         """Opening stamps the description and every file its own includes name before the
-        analysis reads one, so the first poll finds nothing changed. Opening used to learn which
-        files the project has from the analysis that read them, none of them stamped before it
-        was read, and the first poll analysed the whole project once more."""
+        analysis reads one, so the first poll finds nothing changed. Were the files the project has
+        learnt from the analysis that read them, none would be stamped before it
+        was read, and the first poll would analyse the whole project once more."""
         session = Session(shared.parent)
         session.open(shared)
         assert session.poll() is False
@@ -2195,7 +2195,7 @@ def record_beside(project_file: Path) -> Path:
 
 class TestWhatThePollWatches:
     """Beside the files an analysis read, the poll stamps what decides which files there are and
-    how they are graded (14:I5): the directory each wildcard include expands in, every file a
+    how they are graded: the directory each wildcard include expands in, every file a
     ``plugins`` list names by its path, loaded or not, and every build record the search finds, a
     refused one among them. A change none of the files shows makes a new revision all the same,
     and it says what ``ddd check`` says then."""
@@ -2656,7 +2656,7 @@ class TestWhatThePollWatches:
     def test_a_refused_build_record_is_carried_by_its_revision_and_printed_once(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """14:M11. A record this DDD cannot use was said on the start page alone, which a project
+        """A record this DDD cannot use was said on the start page alone, which a project
         opened on the command line never draws, and the terminal said nothing: the revision
         carries it now, with its reason, and the terminal gets its line as the language server
         logs one - once, and again whenever that changes, never at every analysis."""
@@ -2698,7 +2698,7 @@ class TestWhatThePollWatches:
     def test_a_record_refused_again_for_another_reason_is_told_again(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """14:M11. The line says why the record is ignored, so the same record refused for
+        """The line says why the record is ignored, so the same record refused for
         another reason, with no mending between, is a new line."""
         write_tree(
             tmp_path,
@@ -2731,7 +2731,7 @@ class TestWhatThePollWatches:
     ) -> None:
         """The line is printed by whichever call made the analysis - opening the project, here,
         where no analyser runs - and lost where standard error cannot be written, as a failure's
-        is: the call is answered all the same, and the revision published (14:M11)."""
+        is: the call is answered all the same, and the revision published."""
 
         write_tree(
             tmp_path,
@@ -2833,7 +2833,7 @@ def changed_words(name: str) -> str:
 
 
 class TestAPluginChangedSinceItWasImported:
-    """A module is imported once per process (14:I4, decision 14.2): a plugin saved with other
+    """A module is imported once per process: a plugin saved with other
     bytes once the server imported it is noticed by the poll, which stamps its file, and the
     revision that follows runs the module imported first. It carries ``plugin-changed`` on the
     plugin's file, an error by default, saying the server has to be restarted."""
@@ -3364,7 +3364,7 @@ class TestReadingAndEditing:
         self, shared: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """The refusal's line says the reason in the words the session says it: an exception
-        raised with nothing to say by its class's name, never an empty reason (14:M7)."""
+        raised with nothing to say by its class's name, never an empty reason."""
 
         session = SecondFailsInTheCall(shared.parent)
         session.words = ""

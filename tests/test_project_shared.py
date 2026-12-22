@@ -203,7 +203,7 @@ PLACED_AND_SIZED = {
 # The third vocabulary, copied by hand from `tests/test_lsp.py`'s own `TIMED` for the reason
 # `PLACED` above gives: a rasters file declaring `10ms`, a component naming it as its own default,
 # and a definition naming it too - the one tree that shows `_raster_uses`'s two shapes at once, in
-# the order part 14 pinned the index to record them, the component's own first.
+# the order the index records them, the component's own first.
 TIMED = {
     "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}]},
     "a.ddd.json": component("A", declare("output", "X", raster="10ms"), raster="10ms"),
@@ -253,7 +253,7 @@ ONE_OF_EACH = {
 }
 
 
-# 14:M13's trigger: `UNUSED`, which no shape names and one condition spells, beside `CELLS`, which a
+# The trigger: `UNUSED`, which no shape names and one condition spells, beside `CELLS`, which a
 # shape names and a condition spells twice, which is one use - the shapes come first in the uses,
 # then the conditions. The shipped templates define each constant as a macro in the types header,
 # so `#if` reads the word as it.
@@ -308,7 +308,7 @@ class TestTheRows:
         }
 
     def test_a_row_counts_the_conditions_that_spell_it(self, tmp_path: Path) -> None:
-        """14:M13. Counted by its shapes alone, a constant only a condition spells read as used by
+        """Counted by its shapes alone, a constant only a condition spells read as used by
         nothing, and its removal went through: the condition then reads a name nothing defines,
         and compiles its object out."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
@@ -533,7 +533,7 @@ def _repeating(
 
 
 class TestALaterEntryRepeatingAName:
-    """14:M8. A name declared twice is refused at the later entry, of which the analysis reads no
+    """A name declared twice is refused at the later entry, of which the analysis reads no
     more, with a note naming the first, and the finding is filed at both: the later entry, and the
     first's own record, where its note points. The later entry's copy led to the first's panel,
     which listed the other copy alone, and its row counted one of the two."""
@@ -740,7 +740,7 @@ class TestOneConstantsPanel:
     def test_a_condition_spelling_it_is_a_use_of_the_variable_it_guards(
         self, tmp_path: Path
     ) -> None:
-        """14:M13. The panel's Used by list read the shapes alone, so a constant only a condition
+        """The panel's Used by list read the shapes alone, so a constant only a condition
         spells listed nothing. A condition's use is the variable's whose declaration it guards,
         and comes after the shapes."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
@@ -1065,8 +1065,7 @@ class TestSections:
         the guard - so it passes whether or not the guard is there. A json array is what the guard
         actually stops: unlike `None`, a `list` is unhashable, and
         `built.declarations.get([], ())` raises `TypeError` where only the guard's `continue`
-        catches it first - part 14's own hole, pinned here alongside the drop test it sits beside
-        rather than left for a later reviewer to re-find."""
+        catches it first - pinned here alongside the drop test it sits beside."""
         built, _ = built_of(tmp_path, **PLACED)
         write_tree(
             tmp_path,

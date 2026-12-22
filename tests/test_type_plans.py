@@ -142,7 +142,7 @@ class TestSettingAKey:
     def test_a_value_the_entry_would_not_load_with_is_refused_in_the_models_words(
         self, built, cache, key, raw, says
     ) -> None:
-        """3:I1. Planned and applied, each of these left a types file the loader refuses, and every
+        """Planned and applied, each of these left a types file the loader refuses, and every
         type it declares went with it: the entry as the plan would leave it is asked of the models
         (``type_problem``), as a variable's settlement asks them of a definition."""
         with pytest.raises(PlanRefusalError) as refused:
@@ -209,7 +209,7 @@ class TestSettingAKey:
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(
         self, built, cache
     ) -> None:
-        """6:M3. Said as the loader says it, where python's words were advice to raise its
+        """Said as the loader says it, where python's words were advice to raise its
         bound."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(
@@ -222,7 +222,7 @@ class TestSettingAKey:
         )
 
     def test_a_byte_order_mark_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """6:M3. Python's words for it were advice on the codec to decode with."""
+        """Python's words for it were advice on the codec to decode with."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "limits", MARK + '{"min": 0, "max": 5}', cache)
         assert (refused.value.code, refused.value.message) == (
@@ -232,7 +232,7 @@ class TestSettingAKey:
         )
 
     def test_a_lone_surrogate_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        """A unit holding half of a surrogate pair alone, which no file
         holds."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "unit", '"' + LONE + '"', cache)
@@ -388,7 +388,7 @@ class TestRenaming:
 
     @pytest.mark.parametrize("to", ["DriverState_t", "Sample_t"], ids=["free", "taken"])
     def test_an_external_type_is_refused_in_the_editor_s_own_words(self, built, cache, to) -> None:
-        """10:M9. The header beside an external type defines its name, which no plan of the
+        """The header beside an external type defines its name, which no plan of the
         descriptions reaches: the page renamed it through the editor's ``rename_sites`` and left
         the header defining the old name. Refused in the sentence the editor's ``F2`` refuses it
         with (``tests/test_lsp.py``), so the two clients cannot disagree about it - and whatever

@@ -227,7 +227,7 @@ def test_the_page_says_such_a_navigation_lands_signed_in_on_its_last_address() -
 
 def test_the_page_says_which_requests_need_the_origin_and_what_an_undo_s_preview_changes() -> None:
     """What holds since an undo's preview takes off the stack an edit its refusal says the disk
-    moved past (16:M23): a write or an open needs this server's own origin as json, and the
+    moved past: a write or an open needs this server's own origin as json, and the
     preview, a ``GET``, the token alone."""
     assert (
         "and one that writes a file of the open project, or opens a project, needs this server's "
@@ -247,7 +247,7 @@ def test_the_page_says_to_open_ddd_gui_from_its_own_address_alone() -> None:
 
 
 def test_the_page_says_how_much_an_edit_may_post_once_it_has_shown_the_token() -> None:
-    """The edit's own limit, as the server holds it (15:I4), what it holds, and read only past
+    """The edit's own limit, as the server holds it, what it holds, and read only past
     the gate."""
     assert (
         f"``POST /api/edit`` alone may promise more, up to {EDIT_BODY:,} bytes, since an Apply "
@@ -328,7 +328,7 @@ def test_the_page_says_what_the_standard_library_refuses_itself() -> None:
 
 
 def test_the_page_says_the_standard_library_s_refusals_are_drained_before_their_close() -> None:
-    """``send_error``'s drain (12:M7, the plan's *Left open* entry), said beside the shapes the
+    """``send_error``'s drain said beside the shapes the
     standard library refuses."""
     assert (
         "Each of the standard library's refusals closes its connection behind the answer as "

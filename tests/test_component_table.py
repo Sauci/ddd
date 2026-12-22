@@ -1,4 +1,4 @@
-"""The rows ``GET /api/component`` answers for a component's table (3:I3)."""
+"""The rows ``GET /api/component`` answers for a component's table."""
 
 from __future__ import annotations
 

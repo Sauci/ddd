@@ -156,8 +156,8 @@ class TestThePathRule:
 
         Deliberate, and the reason is that the include tree is the baseline project's own
         business - ``ddd compare`` reads it the same way, and a second reading of "which files a
-        delivery is made of" here is the drift this part exists to remove. It is not the
-        file-read primitive spec §3 weighs either: it needs a description *under* the root
+        delivery is made of" here is the drift to remove. It is no
+        file-read primitive either: it needs a description *under* the root
         already pointing where somebody wants to look, and whoever can reach the port cannot put
         one there.
         """
@@ -303,7 +303,7 @@ class TestTheRefusals:
         """A description's plugins are loaded and run while it is read, and a defect in one
         raises instead of reporting - past the guard around the comparison's own hooks, which is
         reached later. It was a traceback in the terminal and a 500 telling the reader to go and
-        read it, where spec §6 promises a reason."""
+        read it, where the page promises a reason."""
         root = tmp_path / "project"
         revision = _revision(
             root,
@@ -460,7 +460,7 @@ class TestTheComparison:
         self, tmp_path: Path
     ) -> None:
         """A verdict must not depend on an image's name. Two build records disagreeing about
-        ``changed-interface``'s severity used to produce opposite verdicts for the identical
+        ``changed-interface``'s severity must not produce opposite verdicts for the identical
         comparison depending on which one ``build_files``' own sort (by path, which orders by
         image name) put first in ``revision.builds`` - here, deliberately, the lenient one."""
         root = tmp_path / "project"
@@ -492,7 +492,7 @@ class TestTheComparison:
         session.open(root / "p.ddd.json")
         revision = session.revision
         assert revision is not None
-        # Proof the lenient record really is the one `revision.builds[0]` used to trust.
+        # Proof the lenient record really is the one `revision.builds[0]` is.
         assert [build.image for build in revision.builds] == ["aaa_lenient", "zzz_strict"]
         result = compared(revision, dump, root, {})
         assert result.verdict is False
@@ -742,13 +742,13 @@ class TestTheCache:
         assert [f.diagnostic.check for f in after.findings] == ["changed-interface"]
 
     def test_a_project_can_replace_itself_however_warm_the_cache(self, tmp_path: Path) -> None:
-        """The first thing anyone compares against (spec §3), and the sharpest form of the
+        """The first thing anyone compares against, and the sharpest form of the
         staleness above: with the baseline the open project's own description, a warm entry read
         before an edit was compared against the revision made after it, and the tab said a
         project could not replace itself. Which of the two answers a reader got depended on
         nothing but whether the cache happened to be warm, and nothing short of restarting the
         server could clear it - a cache "in the strict sense: discarding it changes speed and
-        nothing else" (spec §4) may never decide an answer."""
+        nothing else" may never decide an answer."""
         root = tmp_path / "project"
         api = opened(
             root,

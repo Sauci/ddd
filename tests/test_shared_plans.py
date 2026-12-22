@@ -310,7 +310,7 @@ _TWO_USES = {
 }
 
 
-# 10:I10 and 14:M13 on the page: `Big` sized by `CELLS` and declared only where
+# On the page: `Big` sized by `CELLS` and declared only where
 # `defined(CELLS) && CELLS > 2`, which spells it twice, and `UNUSED`, which no shape names and one
 # condition spells. The shipped templates define each constant as a macro in the types header,
 # and `#if` reads a name nothing defines as 0.
@@ -364,7 +364,7 @@ class TestSettingAKey:
         )
 
     def test_a_description_may_be_taken_away(self, tmp_path: Path) -> None:
-        """The model defaults it to empty, so a file without one loads - and part 3's chooser
+        """The model defaults it to empty, so a file without one loads - and the chooser
         already offers to leave a key out wherever the format allows it."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
@@ -540,7 +540,7 @@ class TestRemoving:
     ) -> None:
         """Removed, every shape naming it would be left naming nothing - `unknown-constant` on
         each, in files the reader was not looking at. Asked of the index, never of a file's text:
-        that is the mistake part 11 filed against `variable_keys._storage_of`."""
+        that is the mistake `variable_keys._storage_of` must not make."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -552,7 +552,7 @@ class TestRemoving:
         assert "has 1 use," in raised.value.message
 
     def test_a_constant_only_a_condition_spells_is_refused_too(self, tmp_path: Path) -> None:
-        """14:M13. Asked of the shapes alone, nothing named `UNUSED`, and its removal was planned
+        """Asked of the shapes alone, nothing named `UNUSED`, and its removal was planned
         and applied with `ddd check` clean: the condition then read a name nothing defines, which
         `#if` takes for 0, and compiled its object out from that build on."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
@@ -623,7 +623,7 @@ class TestRenaming:
     def test_a_condition_spelling_the_constant_has_that_word_rewritten(
         self, tmp_path: Path
     ) -> None:
-        """10:I10 on the page, which renames through the editor's sites: the condition is set
+        """On the page, which renames through the editor's sites: the condition is set
         with the constant's word rewritten in it, each of the two times it spells it, and once
         applied, it reads the new name."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
@@ -1389,9 +1389,9 @@ class TestTheDescriptorsVerbs:
         assert "'CELLS' has 1 use, the first in a.ddd.json" in raised.value.message
 
     def test_add_refuses_a_raw_key_the_vocabulary_does_not_have(self, tmp_path: Path) -> None:
-        # `raws` is this task's own surface - the old `add_constant` took a single `raw` - so a
-        # bad key in it is not a case that binding could ever have been asked about; this is
-        # new ground `add_entry` has to cover itself, in `set_entry`'s own wording for the same
+        # `raws` takes several keys, not a single `raw`, so a
+        # bad key in it is not a case that a single binding could be asked about; this is
+        # ground `add_entry` has to cover itself, in `set_entry`'s own wording for the same
         # mistake.
         built, _root = built_of(tmp_path, **TWO_HOMES)
         cache: dict[Path, Document] = {}
@@ -1555,8 +1555,8 @@ class TestSectionRefusals:
         it - so `("bogus",)` would leave `files` empty and answer a two-edit plan creating a
         *second* sections file beside the project description. `name_key` is the first key of the
         entry text: `"name"` would declare `{"name": ".fresh", ...}`, which `extra="forbid"`
-        rejects, so the file this wrote would no longer load. Latent until Task 5 wires the api,
-        which is why it is pinned now."""
+        rejects, so the file this wrote would no longer load. The api is not needed to meet it,
+        so it is pinned here."""
         built, _root = built_of(tmp_path, **PLACED)
         cache: dict[Path, Document] = {}
         found = vocabulary_project(
@@ -1747,11 +1747,10 @@ class TestRasterRefusals:
         reader what they had just asked for and been refused. Sections escape by accident, their
         clauses being pinned at the http layer by
         `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`;
-        these rows were written while rasters had no route at all, standing in for the http test
-        that Task 5 has since added - `TestRaster`'s own copy of that name, which asserts the same
-        three tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan refused
-        here needs no endpoint to be asked, and one layer pinning a sentence is what the other
-        layer's rewording has to get past."""
+        these rows stand beside the http test, `TestRaster`'s own copy of that name, which asserts
+        the same three tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan
+        refused here needs no endpoint to be asked, and one layer pinning a sentence is what the
+        other layer's rewording has to get past."""
         built, _root = built_of(tmp_path, **TIMED)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:

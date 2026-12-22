@@ -237,7 +237,7 @@ class TestTheKindATypeIsListedWith:
 
 
 class TestATypeDeclaredTwice:
-    """14:M8. A type repeated in a second file is refused at the later entry, of which the
+    """A type repeated in a second file is refused at the later entry, of which the
     analysis keeps nothing, with a note naming the first, and the finding is filed at both: the
     later entry and the first's own record. The later copy led to the type's panel, which listed
     the other alone, and its row counted one of the two."""

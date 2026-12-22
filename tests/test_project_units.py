@@ -129,7 +129,7 @@ def test_a_unit_s_findings_ask_each_file_once_however_many_places_it_holds(
 def test_a_unit_listed_twice_is_described_by_the_entry_the_loader_keeps(
     tmp_path: Path, order: tuple[str, str]
 ) -> None:
-    """7:M5: of two units files listing ``Nm``, the loader keeps the entry whose file's path sorts
+    """Of two units files listing ``Nm``, the loader keeps the entry whose file's path sorts
     first by code point, ``Zeta`` before ``alpha``, whichever is read first. The tab describes the
     unit by that entry too, not by the one read first."""
     write_tree(

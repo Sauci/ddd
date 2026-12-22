@@ -44,8 +44,8 @@ class TestApiSchema:
         assert "preview command" in schema["description"]
 
     def test_the_dictionary_field_does_not_repeat_the_file_formats_definitions(self) -> None:
-        """Review finding: ``dictionary`` used to be typed as :class:`ddd.ir.DataDictionary`,
-        pulling that model and its 22 nested ones into ``$defs`` a second time, beside the shape
+        """``dictionary`` is not typed as :class:`ddd.ir.DataDictionary`, which would pull that
+        model and its nested ones into ``$defs`` a second time, beside the shape
         ``dictionary.ts`` already generates from ``ddd schema dictionary``. Pinned by the tree's
         absence and by the field's own schema, rather than by a count of ``$defs`` that every
         model the api adds would have to bump."""
@@ -55,8 +55,8 @@ class TestApiSchema:
 
 
 class TestRequestsAreStrict:
-    """``extra="forbid", strict=True``: what the hand-written ``_changes``/``_operation``/
-    ``_single``/``_integer`` used to check is now the model's own configuration."""
+    """``extra="forbid", strict=True``: what a hand-written ``_changes``/``_operation``/
+    ``_single``/``_integer`` would check is the model's own configuration."""
 
     def test_an_unknown_field_is_refused(self) -> None:
         with pytest.raises(ValidationError):
@@ -164,7 +164,7 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_says_why_the_last_analysis_failed(self) -> None:
-        """14:M7: an analysis that raised was told in the terminal alone, and the page read the
+        """An analysis that raised was told in the terminal alone, and the page read the
         revision before it, or none, as though nothing had gone wrong."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["failed"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
@@ -176,7 +176,7 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_lists_the_build_records_refused_as_the_start_page_does(self) -> None:
-        """14:M11: a record this DDD cannot use was listed on the start page alone, and a project
+        """A record this DDD cannot use was listed on the start page alone, and a project
         opened on the command line was analysed without it in silence."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["refused"]["items"] == {"$ref": "#/$defs/RefusedBuild"}
@@ -252,7 +252,7 @@ class TestFindingsComeAPageAtATime:
         assert contract.State.model_fields["counts"].annotation is contract.FindingCounts
 
     def test_the_state_counts_each_statement_once_as_ddd_check_does(self) -> None:
-        """What the page's lines say (decision 14.3): each finding once, where ``counts`` counts
+        """What the page's lines say: each finding once, where ``counts`` counts
         a disagreement on each of its files, which the Findings tab's table lists."""
         assert _described("State")["statements"] == (
             "How many findings of each severity the revision makes, in all: each once, however "
@@ -261,7 +261,7 @@ class TestFindingsComeAPageAtATime:
         assert contract.State.model_fields["statements"].annotation is contract.FindingCounts
 
     def test_a_comparison_counts_each_statement_once_as_ddd_compare_does(self) -> None:
-        """The Compare tab's line too (decision 14.3): a baseline's disagreement is filed on each
+        """The Compare tab's line too: a baseline's disagreement is filed on each
         of its files, and listed so, and is one statement."""
         reply = contract.api_schema()["$defs"]["CompareReply"]
         assert list(reply["properties"]) == [
@@ -325,7 +325,7 @@ class TestFindingsComeAPageAtATime:
         )
 
     def test_a_page_is_asked_for_under_four_filters_a_text_among_them(self) -> None:
-        """16:I14: the Findings tab's filter is the server's, its rows being the server's pages."""
+        """The Findings tab's filter is the server's, its rows being the server's pages."""
         query = contract.api_schema()["$defs"]["FindingsQuery"]
         assert list(query["properties"]) == ["offset", "limit", "severity", "file", "check", "text"]
         assert "required" not in query
@@ -339,7 +339,7 @@ class TestFindingsComeAPageAtATime:
 
 
 class TestTheGoToFindsAVariable:
-    """16:I14: what ``GET /api/names`` answers the masthead's go-to, which the page's types
+    """What ``GET /api/names`` answers the masthead's go-to, which the page's types
     publish."""
 
     def test_a_name_found_says_where_the_page_opens_it(self) -> None:
@@ -373,7 +373,7 @@ class TestTheGoToFindsAVariable:
 
 
 class TestAFindingLeadsToAPanelThatListsIt:
-    """14:M8: what the panels a finding leads to list, which the page's types publish."""
+    """What the panels a finding leads to list, which the page's types publish."""
 
     def test_the_values_grid_lists_the_findings_at_every_producer_s_init(self) -> None:
         """A grid two declarations produce has no one file and listed nothing, though a finding
@@ -395,7 +395,7 @@ def _flat(text: str | None) -> str:
 
 
 class TestTheContractSaysWhatHolds:
-    """14:M15: sentences of the contract, and of the module answering it, that were untrue at the
+    """Sentences of the contract, and of the module answering it, that were untrue at the
     head, as the page's types publish them."""
 
     def test_a_file_loaded_where_no_load_error_is_filed_on_it(self) -> None:
@@ -519,7 +519,7 @@ class TestTheContractSaysWhatHolds:
         assert issubclass(contract.FilesPlanReply, contract.PlanReply)
 
     def test_a_shared_entry_s_findings_are_the_ones_its_panel_lists(self) -> None:
-        """14:M8: a later entry repeating the name is listed on the first's panel, and what a
+        """A later entry repeating the name is listed on the first's panel, and what a
         declaration is about is left to it."""
         repeated = "the loader's refusal of a later entry repeating its name"
         about = ":data:`ddd.finding_routes.ABOUT_THE_DECLARATION`"
@@ -733,7 +733,7 @@ class TestARefusalCodeIsOneTheServerWrites:
 
 
 class TestASectionAccessIsTheModelsOwn:
-    """3:I4: the page's type of a section's access is generated from the contract, which names the
+    """The page's type of a section's access is generated from the contract, which names the
     model's own enum rather than spelling its two words again."""
 
     def test_the_contract_names_the_enum_the_model_states(self) -> None:

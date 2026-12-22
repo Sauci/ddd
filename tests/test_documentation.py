@@ -4340,7 +4340,7 @@ REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
 
 
-class TestBranch13sEntriesSayOnlyWhatHolds:
+class TestSentencesOfTheReleaseNoteSayOnlyWhatHolds:
     """Six sentences of the release note say what the tree does, and of ``ddd gui`` what it does and
     what its reader sees, never the trigger of a weakness or its measurement."""
 

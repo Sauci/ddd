@@ -53,7 +53,7 @@ def at(bag: DiagnosticBag, check: str) -> list[str]:
 
 
 class TestTheKeywordList:
-    def test_it_holds_the_index_the_review_named(self) -> None:
+    def test_it_holds_keywords_and_enumeration_values_of_the_index(self) -> None:
         for word in ("MAP", "VALUE", "IDENTICAL", "ROOT", "MODULE", "UBYTE", "RAT_FUNC"):
             assert is_a2l_keyword(word)
 

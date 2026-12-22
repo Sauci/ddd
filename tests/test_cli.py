@@ -5603,9 +5603,9 @@ def test_assigning_ids_writes_through_a_symbolic_link_and_leaves_it_a_link(tree,
     project then minting an identity of its own for one object, and ``wrote 1 id`` said it was
     done.
 
-    Made with ``symlink_to`` as the language server's own link test makes its: a file link
-    needs a privilege Windows gives an ordinary account only in developer mode, and the
-    continuous integration's runners have it."""
+    Made with ``symlink_to`` as the language server's own link test makes its: Windows makes a
+    file link for any account where Developer Mode is on, and elsewhere only for an account
+    holding the privilege to create one; on the continuous integration's runners it is made."""
     write_tree(tree, {"shared/common.ddd.json": component("A", declare("output", "X"))})
     (tree / "proj").mkdir()
     link = tree / "proj" / "common.ddd.json"

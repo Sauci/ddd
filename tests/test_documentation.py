@@ -24825,19 +24825,24 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert self.e2e_links(files) == ['"junction"']
         assert "A junction, which ``gui/e2e/files.spec.ts`` makes, asks for none" in said
         assert (
+            "The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``, or "
+            "Developer Mode switched on."
+        ) in said
+        assert (
             "each makes its link where the account holds the privilege or Developer Mode is on, "
             "and fails where neither is. Node, like Python, asks Windows for a link that "
             "Developer Mode grants without the privilege"
         ) in said
         assert "and no other" not in said
         # And where a reader of the journeys looks: the paragraph that calls a stock Windows a
-        # place to run them says the one journey that links fails where the account holds
-        # neither the privilege nor Developer Mode.
+        # place to run them says the one journey that links fails on a machine where Developer
+        # Mode is off, unless the account holds the privilege: the mode is set for the whole
+        # machine, and the privilege is held by an account.
         assert (
             "is a supported place to run them, except that the one journey of "
-            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails where the account holds "
-            "neither the privilege to create one nor Developer Mode, as the bullet on it under "
-            "Setting up says"
+            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails on a machine where "
+            "Developer Mode is off, unless the account holds the privilege to create one, as the "
+            "bullet on it under Setting up says"
         ) in flattened(self.PAGE)
         for name in journeys:
             assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"

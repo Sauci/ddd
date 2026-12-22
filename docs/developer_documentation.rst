@@ -1553,9 +1553,9 @@ by the line it starts on or by words of its title, is run so:
    npm run e2e -- -g "<words of its title>"
 
 A stock Windows, its virus scanner reading each file python opens, is a supported place to run them,
-except that the one journey of ``gui/e2e/start.spec.ts`` that makes a symbolic link fails where
-the account holds neither the privilege to create one nor Developer Mode, as the bullet on it
-under Setting up says. The journeys give it
+except that the one journey of ``gui/e2e/start.spec.ts`` that makes a symbolic link fails on a
+machine where Developer Mode is off, unless the account holds the privilege to create one, as the
+bullet on it under Setting up says. The journeys give it
 time: ``ddd gui`` has a minute to print its address and two more for its first analysis
 (``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each start in a time of
 its own beside the journey's minute. A ``ddd gui`` that hangs as it starts costs

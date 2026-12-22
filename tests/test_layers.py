@@ -34,6 +34,8 @@ from typing import Final
 
 import pytest
 
+from conftest import source_files
+
 SOURCE: Final = Path(__file__).resolve().parents[1] / "src"
 PACKAGE: Final = SOURCE / "ddd"
 PLUGINS: Final = "ddd.plugins"
@@ -339,17 +341,6 @@ def walk(source: str, module: str, is_package: bool, known: Collection[str]) -> 
     walker = _Walker(module, is_package, known)
     walker.visit(ast.parse(source))
     return Walked(tuple(walker.imports), tuple(walker.unknown), tuple(walker.dynamic))
-
-
-def source_files() -> dict[str, Path]:
-    """Every module of ``src/ddd`` by its dotted name, and the file that holds it."""
-    files: dict[str, Path] = {}
-    for path in sorted(PACKAGE.rglob("*.py")):
-        parts = list(path.relative_to(SOURCE).with_suffix("").parts)
-        if parts[-1] == "__init__":
-            parts.pop()
-        files[".".join(parts)] = path
-    return files
 
 
 @functools.cache

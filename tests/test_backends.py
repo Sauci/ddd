@@ -11,7 +11,16 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from conftest import DEMO, TEMPLATES, component, declare, project, render_files, run_analysis
+from conftest import (
+    DEMO,
+    TEMPLATES,
+    component,
+    declare,
+    project,
+    render_files,
+    run_analysis,
+    source_files,
+)
 from ddd.backends import (
     MANIFEST_NAME,
     A2lBackend,
@@ -222,8 +231,7 @@ def _private_names_reached(tree: ast.Module, where: str) -> list[str]:
 
 def _a_module(dotted: str) -> bool:
     """Whether ``dotted`` names a module or a package of ``ddd`` rather than a name inside one."""
-    path = SOURCE.parent.joinpath(*dotted.split("."))
-    return path.with_suffix(".py").is_file() or (path / "__init__.py").is_file()
+    return dotted in source_files()
 
 
 class TestLayering:

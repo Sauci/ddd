@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DEMO = EXAMPLES / "demo" / "demo.ddd.json"
 INCONSISTENT = EXAMPLES / "inconsistent" / "project.ddd.json"
+SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src"
 
 DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
     "components/controller.ddd.json": True,
@@ -71,6 +72,20 @@ DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
 whether it is one: the table the tool's test of a description's name
 (:func:`ddd.loading.named_as_a_description`), the CMake module's and the pre-commit hook's are held
 to."""
+
+
+def source_files() -> dict[str, Path]:
+    """Every module of ``src/ddd`` by its dotted name, and the file that holds it.
+
+    The names are spelled as the tree's own files spell them, letter case included, whatever the
+    file system does with case; it reads the names of files alone and loads no module."""
+    files: dict[str, Path] = {}
+    for path in sorted((SOURCE_ROOT / "ddd").rglob("*.py")):
+        parts = list(path.relative_to(SOURCE_ROOT).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        files[".".join(parts)] = path
+    return files
 
 
 def placement(image: Path, name: str) -> tuple[str, bool]:

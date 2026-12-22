@@ -24516,6 +24516,45 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             own, _ = functions[name]
             assert token in own, f"{name} no longer asks {token}"
 
+    def test_a_fix_for_two_writers_lands_with_a_test_that_brings_the_second(self) -> None:
+        touches = flattened(self.TOUCHES)
+        assert (
+            "A fix of something that shows only with a second actor beside the first lands with "
+            "a test that brings that actor, as "
+        ) in touches
+        # Each suite's example is named as pytest finds it, by the class that holds it, which
+        # defines it; and the line that brings the second actor is in it.
+        for suite, cls, test, brings in (
+            (
+                "editing",
+                "TestWritingFiles",
+                "test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages",
+                "(path.parent / (path.name + STAGING_SUFFIX)).write_bytes(",
+            ),
+            (
+                "lsp",
+                "TestServer",
+                "test_a_rename_from_a_reader_reaches_the_other_images_reader",
+                '"reader_two.ddd.json"',
+            ),
+        ):
+            assert f"``{cls}::{test}`` of ``tests/test_{suite}.py``" in touches
+            source = (ROOT / "tests" / f"test_{suite}.py").read_text(encoding="utf-8")
+            held = re.search(rf"(?ms)^class {cls}\b.*?(?=^class |\Z)", source)
+            assert held is not None, f"tests/test_{suite}.py has no class {cls}"
+            body = re.search(rf"(?ms)^    def {test}\(.*?(?=^    def |\Z)", held.group(0))
+            assert body is not None, f"{cls} defines no {test}"
+            assert brings in body.group(0), f"{test} no longer brings its second actor"
+        title = (
+            "a declaration made from a file that changed on disk is refused, and made from the "
+            "plan offered under the sentence once the page has caught up"
+        )
+        assert f'the journey "{title}" in ``gui/e2e/declarations.spec.ts``' in touches
+        specs = (ROOT / "gui" / "e2e" / "declarations.spec.ts").read_text(encoding="utf-8")
+        journey = re.search(rf'(?ms)^test\("{title}".*?(?=^test\(|\Z)', specs)
+        assert journey is not None
+        assert "driftMaxUnseen(" in journey.group(0)
+
     def test_every_place_the_table_names_exists(self) -> None:
         names = re.findall(
             r"``([\w-]+/[\w./-]*\.(?:py|cmake)|SPEC\.md|CHANGELOG\.md|schemas/)``", self.TOUCHES
@@ -30239,50 +30278,69 @@ class TestTheJourneysAreRunAsThePageSays:
 
     @staticmethod
     def choosers_filled(text: str) -> list[str]:
-        """The names a journey of ``text`` gives a chooser - a locator made by
-        ``getByRole("combobox", ...)`` - and then fills, or the chain that fills one at once, one
-        entry for each. A name stands for a locator within the journey that makes it, so ``text``
-        is cut at each ``test(``, and at each function a file declares at its left edge, and a
-        name is looked for in the piece that holds it."""
+        """The calls of ``fill`` and of ``clear`` - which is ``fill("")`` - that a journey of
+        ``text`` makes on a chooser, one entry for each: a locator made by
+        ``getByRole("combobox", ...)`` and held under a name, the name then called with ``fill``
+        or ``clear`` directly or through a chain (``kind.first().fill(``,
+        ``kind.nth(1).clear(``), or the chain of the role itself. A name stands for a locator
+        within the journey that makes it, so ``text`` is cut at each ``test(``, and at each
+        function a file declares at its left edge, and a name is looked for in the piece that
+        holds it.
+
+        What it cannot see: a chooser handed to a function, one found by its label, a name set
+        in a hook rather than where it is declared, a second name for the same locator, and a
+        locator that a helper builds and returns. A plain input whose name a chooser also uses
+        within one journey is read as a chooser: it fails closed."""
         pieces = re.split(r"(?m)^(?=\s*test(?:\.\w+)?\(|(?:export )?(?:async )?function )", text)
+        call = r"(?:\.\w+\([^()]*\))*\.(?:fill|clear)\("
         found: list[str] = []
         for piece in pieces:
             for name in re.findall(
                 r"\b(?:const|let)\s+(\w+)\s*=\s*[^;]*getByRole\(\s*\"combobox\"[^;]*;", piece
             ):
-                found.extend(re.findall(rf"\b{name}\.fill\(", piece))
-            found.extend(re.findall(r"getByRole\(\s*\"combobox\"[^;]*?\)\s*\.fill\(", piece))
+                found.extend(m.group(0) for m in re.finditer(rf"\b{name}{call}", piece))
+            found.extend(
+                m.group(0)
+                for m in re.finditer(r"getByRole\(\s*\"combobox\"[^;]*?\)\s*" + call, piece)
+            )
         return found
 
-    def test_a_chooser_is_typed_into_key_by_key_and_never_filled(self) -> None:
+    def test_a_chooser_is_typed_into_by_keys_alone(self) -> None:
         # A chooser is a ComboBox, whose field has the role combobox; a plain input has the role
-        # textbox and keeps ``fill``. A locator made by the first role and then filled is a
-        # chooser filled.
+        # textbox and keeps ``fill`` and ``clear``. A locator made by the first role and then
+        # filled or cleared is a chooser filled.
         filled = {
             path.name: self.choosers_filled(path.read_text(encoding="utf-8"))
             for path in sorted((self.GUI / "e2e").glob("*.ts"))
         }
         assert {name: found for name, found in filled.items() if found} == {}
-        # The reading itself: a chooser filled is found, within the journey that makes its
-        # locator and nowhere else, and a plain input, or a chooser typed into, is not.
+        # The reading itself: a chooser filled or cleared is found, directly and through a chain,
+        # within the journey that makes its locator and nowhere else, and a plain input, or a
+        # chooser typed into, is not.
         journeys = (
             'test("one", async ({ page }) => {\n'
             '  const kind = page.getByRole("combobox", { name: "Kind" });\n'
             '  await kind.fill("component");\n'
+            '  await kind.first().fill("component");\n'
+            "  await kind.nth(1).clear();\n"
             "});\n"
             'test("two", async ({ page }) => {\n'
             '  const kind = page.getByRole("textbox", { name: "Kind" });\n'
             '  await kind.fill("component");\n'
+            "  await kind.clear();\n"
             "});\n"
             'test("three", async ({ page }) => {\n'
             '  await page.getByRole("combobox", { name: "Unit" })\n'
             '    .fill("rpm");\n'
             '  const picker = page.getByRole("combobox", { name: "Unit" });\n'
             '  await typedIntoChooser(picker, "rpm");\n'
+            '  await picker.pressSequentially("rpm");\n'
             "});\n"
         )
         assert self.choosers_filled(journeys) == [
             "kind.fill(",
+            "kind.first().fill(",
+            "kind.nth(1).clear(",
             'getByRole("combobox", { name: "Unit" })\n    .fill(',
         ]
         # The helper the page names types key by key, after emptying the field by keys, and
@@ -30293,36 +30351,17 @@ class TestTheJourneysAreRunAsThePageSays:
         assert "pressSequentially(text)" in helper.group(0)
         assert 'press("Backspace")' in helper.group(0)
         assert ".fill(" not in helper.group(0)
+        assert ".clear(" not in helper.group(0)
         assert (
             "A chooser, a ComboBox, such as a unit, a variable's kind, its datatype or \"Go to a "
-            'variable", handles keys too: it opens its list on one and narrows it. A journey types '
-            "into one with ``typedIntoChooser`` (``gui/e2e/demo.ts``), which clicks into the "
-            "field, empties it by keys if it holds something, presses each key of the text in "
-            "turn and leaves the list open, and never with ``fill``, which a plain input keeps."
+            'variable", handles keys too: it opens its list on one and narrows it, and answers '
+            "each key as it goes down. A journey types into one by keys alone: with "
+            "``typedIntoChooser`` (``gui/e2e/demo.ts``) where the text replaces the field's, "
+            "which clicks into the field, empties it by keys if it holds something, presses each "
+            "key of the text in turn and leaves the list open, and with ``pressSequentially`` "
+            "alone where the keys add to what the field holds, an empty field included. It never "
+            "uses ``fill`` or ``clear`` on a chooser, which a plain input keeps."
         ) in flattened(PAGES[DEVELOPER])
-
-    def test_a_fix_for_two_writers_lands_with_a_test_that_brings_the_second(self) -> None:
-        page = flattened(PAGES[DEVELOPER])
-        assert (
-            "A fix of something that shows only with a second actor beside the first - another "
-            "program that writes the file, another project, another image, a second buffer, a "
-            "stream that closes - lands with a test that brings that actor, as "
-        ) in page
-        # The three the page names are there to be found, one in each suite.
-        for test, suite in (
-            ("test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages", "editing"),
-            ("test_a_rename_from_a_reader_reaches_the_other_images_reader", "lsp"),
-        ):
-            assert f"``tests/test_{suite}.py::{test}``" in page
-            source = (ROOT / "tests" / f"test_{suite}.py").read_text(encoding="utf-8")
-            assert f"    def {test}(" in source
-        title = (
-            "a declaration made from a file that changed on disk is refused, and made from the "
-            "plan offered under the sentence once the page has caught up"
-        )
-        assert f'the journey "{title}" in ``gui/e2e/declarations.spec.ts``' in page
-        specs = (self.GUI / "e2e" / "declarations.spec.ts").read_text(encoding="utf-8")
-        assert f'test("{title}"' in specs
 
 
 class TestEveryA2lTheSuiteMakesIsRead:

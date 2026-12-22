@@ -176,15 +176,14 @@ whoever has to act, that begins with the entry's lead in quotes and says what to
        :ref:`adding-a-plan` and :ref:`adding-a-screen`
      - what each walk names
 
-A fix of something that shows only with a second actor beside the first - another program that
-writes the file, another project, another image, a second buffer, a stream that closes - lands with
-a test that brings that actor, as
-``tests/test_editing.py::test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages``
-has a second writer stage its bytes beside the edit's,
-``tests/test_lsp.py::test_a_rename_from_a_reader_reaches_the_other_images_reader`` has a second
-image with a reader of its own, and the journey "a declaration made from a file that changed on
-disk is refused, and made from the plan offered under the sentence once the page has caught up" in
-``gui/e2e/declarations.spec.ts`` changes the file under the plan the panel holds.
+A fix of something that shows only with a second actor beside the first lands with a test that
+brings that actor, as
+``TestWritingFiles::test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages``
+of ``tests/test_editing.py`` has a second writer stage its bytes beside the edit's,
+``TestServer::test_a_rename_from_a_reader_reaches_the_other_images_reader`` of ``tests/test_lsp.py``
+has a second image with a reader of its own, and the journey "a declaration made from a file that
+changed on disk is refused, and made from the plan offered under the sentence once the page has
+caught up" in ``gui/e2e/declarations.spec.ts`` changes the file under the plan the panel holds.
 
 Layers
 ------
@@ -1472,10 +1471,12 @@ Every journey that sets a cell of a grid types into it key by key, as a reader t
 ``pressSequentially`` (``typed``, in ``gui/e2e/values.spec.ts``): a cell handles keys itself, and
 ``fill`` puts the whole text in at once, past whatever the field does with a key. A chooser, a
 ComboBox, such as a unit, a variable's kind, its datatype or "Go to a variable", handles keys too:
-it opens its list on one and narrows it. A journey types into one with ``typedIntoChooser``
-(``gui/e2e/demo.ts``), which clicks into the field, empties it by keys if it holds something,
-presses each key of the text in turn and leaves the list open, and never with ``fill``, which a
-plain input keeps.
+it opens its list on one and narrows it, and answers each key as it goes down. A journey types into
+one by keys alone: with ``typedIntoChooser`` (``gui/e2e/demo.ts``) where the text replaces the
+field's, which clicks into the field, empties it by keys if it holds something, presses each key
+of the text in turn and leaves the list open, and with ``pressSequentially`` alone where the keys
+add to what the field holds, an empty field included. It never uses ``fill`` or ``clear`` on a
+chooser, which a plain input keeps.
 
 Building the pages
 ~~~~~~~~~~~~~~~~~~

@@ -3,6 +3,7 @@ creating, adding and removing a file of it, and what a change of the list would 
 
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import os
@@ -2588,6 +2589,32 @@ class TestTheGuideSaysEveryRefusalOfANewComponentsName:
         with pytest.raises(PlanRefusalError) as refused:
             _component_name(name, ("Pump",), built)
         assert refused.value.message in self.PAGE
+
+    def test_the_names_reach_every_refusal_of_the_plan_each_a_different_one(
+        self, tmp_path: Path
+    ) -> None:
+        """Counted alone, two names on one ``raise`` would leave another unheld while the counts
+        agree: the ``raise`` each name reaches is the line the exception comes from, and together
+        they are every ``raise`` of the function, once."""
+        built, _ = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Drv_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        reached = []
+        for name in REFUSED_NAMES:
+            with pytest.raises(PlanRefusalError) as refused:
+                _component_name(name, ("Pump",), built)
+            reached.append(refused.traceback[-1].lineno + 1)
+        lines, first = inspect.getsourcelines(_component_name)
+        raised = [
+            first + node.lineno - 1
+            for node in ast.walk(ast.parse("".join(lines)))
+            if isinstance(node, ast.Raise)
+        ]
+        assert reached == sorted(raised), "each name on a raise of its own, in the order asked"
 
     def test_the_names_cover_every_refusal_of_the_plan(self) -> None:
         assert len(REFUSED_NAMES) == inspect.getsource(_component_name).count(

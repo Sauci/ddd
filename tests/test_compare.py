@@ -1947,10 +1947,11 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         the_baseline_states_it: bool,
     ) -> None:
         """Under the conversion of :attr:`TOP`, one side states a ``max`` of 0.001 and the other
-        ``end``, 6.5535e-8 over it: within 1e-11 of the larger side's largest term, 6553.500065535,
-        and past 1e-11 of the smaller side's, 6553.5. Weighed on the candidate's alone, the
-        baseline stating ``end`` was narrowed; on the baseline's alone, the candidate stating it
-        widened a measurement somebody reads. The larger of the two is taken, so neither is."""
+        ``end``, 6.5535e-8 over it: within 1e-11 of the larger side's largest term,
+        6553.500000065535, and past 1e-11 of the smaller side's, 6553.5. Weighed on the
+        candidate's alone, the baseline stating ``end`` was narrowed; on the baseline's alone, the
+        candidate stating it widened a measurement somebody reads. The larger of the two is taken,
+        so neither is."""
         conversion = self.TOP[0]
         wider = {"min": -6553.499, "max": end}
         nearer = {"min": -6553.499, "max": 0.001}

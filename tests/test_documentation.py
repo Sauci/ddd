@@ -24784,12 +24784,13 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         ) in said
         assert "and no other" not in said
         # And where a reader of the journeys looks: the paragraph that calls a stock Windows a
-        # place to run them says the one journey that links fails without the privilege.
+        # place to run them says the one journey that links fails where the account holds
+        # neither the privilege nor Developer Mode.
         assert (
             "is a supported place to run them, except that the one journey of "
-            "``gui/e2e/start.spec.ts`` that makes a symbolic link is made where the account holds "
-            "the privilege to create one or Developer Mode is on, and fails where neither is, as "
-            "the bullet on it under Setting up says"
+            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails where the account holds "
+            "neither the privilege to create one nor Developer Mode, as the bullet on it under "
+            "Setting up says"
         ) in flattened(self.PAGE)
         for name in journeys:
             assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"

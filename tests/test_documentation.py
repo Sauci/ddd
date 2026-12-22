@@ -24437,6 +24437,78 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
     def test_what_the_scan_takes_for_the_making_of_a_link(self, source: str, seen: bool) -> None:
         assert self.makes_a_link(source) is seen
 
+    @staticmethod
+    def e2e_makes_a_link(source: str) -> bool:
+        """Whether a journey file's ``source`` calls ``symlinkSync`` or ``symlink`` (the second by
+        the name it is imported under as well) for a link other than a junction, the one kind
+        Windows lets any account make: a call whose third argument is ``"junction"`` is not
+        counted."""
+        names = {"symlinkSync", "symlink"} | set(
+            re.findall(r"\bsymlink(?:Sync)?\s+as\s+(\w+)", source)
+        )
+        for found in re.finditer(r"\b(?:" + "|".join(sorted(names)) + r")\s*\(", source):
+            depth, quote, arguments, current = 1, "", [], ""
+            for character in source[found.end() :]:
+                if quote:
+                    quote = "" if character == quote else quote
+                elif character in "\"'`":
+                    quote = character
+                elif character in "([{":
+                    depth += 1
+                elif character in ")]}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                if depth == 1 and character == "," and not quote:
+                    arguments.append(current.strip())
+                    current = ""
+                else:
+                    current += character
+            arguments.append(current.strip())
+            if "".join(arguments[2:3]).strip().rstrip(",") not in ('"junction"', "'junction'"):
+                return True
+        return False
+
+    @pytest.mark.parametrize(
+        ("source", "seen"),
+        [
+            ("symlinkSync(target, join(dir, 'a'));\n", True),
+            ('symlinkSync(target, join(dir, "a"), "file");\n', True),
+            ('fs.symlinkSync(target, join(dir, "a"), "dir");\n', True),
+            ('import { symlinkSync as link } from "node:fs";\nlink(a, b);\n', True),
+            ('await symlink(a, b, "file");\n', True),
+            ('symlinkSync(\n  real,\n  join(dir, "a"),\n  "file",\n);\n', True),
+            ('symlinkSync(real, join(dir, "link"), "junction");\n', False),
+            ('symlinkSync(\n  real,\n  join(dir, "a, b"),\n  "junction",\n);\n', False),
+            ('import { symlinkSync } from "node:fs";\n', False),
+        ],
+        ids=[
+            "bare",
+            "file",
+            "fs-dir",
+            "renamed",
+            "promise",
+            "multiline",
+            "junction",
+            "junction-multiline",
+            "imported-alone",
+        ],
+    )
+    def test_what_the_scan_takes_for_the_making_of_a_link_by_a_journey(
+        self, source: str, seen: bool
+    ) -> None:
+        assert self.e2e_makes_a_link(source) is seen
+
+    @classmethod
+    def journeys_that_link(cls) -> list[str]:
+        """Each journey file of ``gui/e2e`` that makes a link a junction is not, found by a scan of
+        the files and not by what this file says."""
+        return [
+            path.name
+            for path in sorted((ROOT / "gui" / "e2e").glob("*.ts"))
+            if cls.e2e_makes_a_link(path.read_text(encoding="utf-8"))
+        ]
+
     @classmethod
     def files_that_link(cls) -> list[str]:
         """Each test file that makes a symbolic link, found by a scan of ``tests/`` and not by
@@ -24455,6 +24527,11 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert "test_documentation.py" not in linking
         for name in linking:
             assert f"``tests/{name}``" in said, f"the page does not name tests/{name}"
+        journeys = self.journeys_that_link()
+        assert "start.spec.ts" in journeys, journeys
+        assert "files.spec.ts" not in journeys
+        for name in journeys:
+            assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"
         conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
         assert "SeCreateSymbolicLinkPrivilege" in conftest
         assert "_winapi.CreateJunction" in conftest

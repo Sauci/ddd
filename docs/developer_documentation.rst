@@ -67,6 +67,9 @@ two of them are worth a word:
 * The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``.
   ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link with
   ``symlink_to``, which Windows allows an account that holds the privilege and no other.
+  ``gui/e2e/start.spec.ts`` links with ``symlinkSync`` in the journey that lists a description
+  that is a link to a file that is not there, and fails where the privilege is missing as they
+  do; a junction, which ``gui/e2e/files.spec.ts`` makes, asks for none.
   ``directory_link`` in ``tests/conftest.py`` serves the tests that need nothing but a second
   way to spell a directory: it makes a junction there, which asks for no privilege. According to
   Python's documentation of ``os.symlink``, an administrator's shell holds the privilege, and with

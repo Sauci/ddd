@@ -6,12 +6,11 @@ import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
  * Whether `target` sits inside `.findings-window`'s own visible rect - the Findings tab's own
- * hand-rolled box (`lib/findingsWindow.ts`), scrolled in place of a row rather than
- * anchored to one, never virtualised by React Aria's own `Virtualizer` the way every other long
- * table is - so `demo.ts`'s own `withinBox`, which reads the bounds of the `role="grid"`
- * it is given, is the wrong box here: that role names the `<Table>` React Aria renders inside
- * `.findings-window`, sized to every row drawn, above and below the box's own 495px rather than
- * clipped to it.
+ * hand-rolled box (`lib/findingsWindow.ts`), scrolled in place of a row rather than anchored to
+ * one, never virtualised by React Aria's own `Virtualizer` the way every other long table is - so
+ * `demo.ts`'s own `withinBox`, which reads the bounds of the `role="grid"` it is given, is the
+ * wrong box here: that role names the `<Table>` React Aria renders inside `.findings-window`, sized
+ * to every row drawn, above and below the box's own 495px rather than clipped to it.
  */
 async function withinFindingsWindow(page: Page, target: Locator): Promise<boolean> {
   const container = await page.locator(".findings-window").boundingBox();
@@ -81,27 +80,20 @@ function listingFramesWatched(page: Page): Promise<ListingFrame[]> {
 }
 
 /**
- * An edit shows at once, and its findings follow: the component
- * page's own cell already reads the unit just applied while "Updating the findings…" stands in
- * the heading, and once the analysis lands the note is gone and the Findings tab's own line
- * counts what changed.
+ * An edit shows at once, and its findings follow: the component page's own cell already reads the
+ * unit just applied while "Updating the findings…" stands in the heading, and once the analysis
+ * lands the note is gone and the Findings tab's own line counts what changed.
  *
- * One might set `C00000_O0000` to `Nm` here, on the reading that its one
- * reader (`C00636`, both generated stating `rpm`) would then disagree with it. Measured by hand
- * instead, against a running `ddd gui` over a project this same generator makes - `GET
- * /api/settle` previewed and then applied, the exact request `VariablePanel.tsx`'s own picker
- * sends (`getSettle`/`POST /api/edit`) - picking a unit always settles *every* declaration of
- * the variable onto it in the same edit: `skeleton.spec.ts`'s own "a unit set from the panel is
- * written as one value in every file declaring it" already pins this for the demo project, and
- * `generate_project.py`'s own declarations agree with their reader by construction (its
- * docstring: "each reader stating what its producer states"), so no pair in a project it
- * generates can be moved into disagreement this way - applying `Nm` left both files reading
- * `Nm`, agreeing, and the error count at zero where one would expect it to rise. What *does*
- * raise it from zero, through this very same picker, is a unit outside the project's own
- * vocabulary of eight - `unknown-unit`, filed on both files once they agree on one - which is
- * what this journey asks for in `Nm`'s place, keeping everything else it names: the Table
- * tab, component `C00000`, its first output `C00000_O0000`, and the sequence of what a reader
- * sees.
+ * `C00000_O0000` is given `XYZ`, a unit outside the project's own vocabulary of eight, which raises
+ * the error count from zero through this very picker: `unknown-unit`, filed on both files once they
+ * agree on it. A unit of the vocabulary would raise nothing: picking a unit settles *every*
+ * declaration of the variable onto it in the same edit - `GET /api/settle` previewed and then
+ * applied, the request `VariablePanel.tsx`'s own picker sends (`getSettle`/`POST /api/edit`), as
+ * `skeleton.spec.ts`'s own "a unit set from the panel is written as one value in every file
+ * declaring it" pins for the demo project - and `generate_project.py`'s own declarations agree with
+ * their reader by construction (its docstring: "each reader stating what its producer states"). So
+ * `Nm` would leave the variable and its one reader, `C00636`, both generated stating `rpm`, reading
+ * `Nm` alike, with the error count at zero.
  */
 test("an edit shows at once, and its findings follow", async ({ page, generatedGui }) => {
   await page.goto(generatedGui.address);
@@ -120,14 +112,13 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
   await expect(panel.getByText("Changes 2 files", { exact: false })).toBeVisible();
 
   // Armed before Apply, not after: the two things a reader sees - the cell already reading the
-  // applied unit, the heading still saying "Updating the findings…" - can land in either order
-  // from here, so this records every frame rather than asking for them one after the other,
-  // which nothing stops the second settling before the first is even asked for.
-  // The panel's own `.panel-refusal` also carries a `role="status"`, once Apply has
-  // written the files and this re-asks its own settlement against them before the analysis has
-  // landed - "an edit that wrote c00000.ddd.json has not been analysed yet, so this change can
-  // be planned once it has" - which is why the heading's own region is read by its class here,
-  // not its role.
+  // applied unit, the heading still saying "Updating the findings…" - can land in either order from
+  // here, so this records every frame rather than asking for them one after the other, which
+  // nothing stops the second settling before the first is even asked for. The panel's own
+  // `.panel-refusal` also carries a `role="status"`, once Apply has written the files and this
+  // re-asks its own settlement against them before the analysis has landed - "an edit that wrote
+  // c00000.ddd.json has not been analysed yet, so this change can be planned once it has" - which
+  // is why the heading's own region is read by its class here, not its role.
   await watchUnitCell(page);
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
 
@@ -147,26 +138,25 @@ test("an edit shows at once, and its findings follow", async ({ page, generatedG
     )
     .toBe(true);
 
-  // The component's own page carries no tabs of its own: back to the project through
-  // the masthead's own link, named "Generated" - `generate_project.py`'s own fixed project name -
-  // before the Findings tab is there to follow.
+  // The component's own page carries no tabs of its own: back to the project through the masthead's
+  // own link, named "Generated" - `generate_project.py`'s own fixed project name - before the
+  // Findings tab is there to follow.
   await page.getByRole("button", { name: "Generated" }).click();
   await page.getByRole("link", { name: "Findings" }).click();
   await expect(page.locator(".summary")).toContainText("errors");
 });
 
 /**
- * The Findings table scrolled to its end: the tab's line
- * counts every finding the project has, and the box's own 495px, scrolled to its bottom - one
- * large wheel rather than the many small ones `demo.ts`'s own `scrolledIntoView` sends a short
- * table, which would need thousands of them to cross a list this long - shows the last row,
- * `data-index="24999"` of 25,000, which is one of the last component's own `c00665.ddd.json`
- * (confirmed against this fixture's own generated project: findings sort worst first and,
- * within one severity, by file, so the last of the 15,000 `missing-id` notes - info, the
- * mildest severity this clean a project carries, which is why they sort after `unused-output`'s
- * warnings rather than before them - are this file's). `data-index`, not the file name alone:
- * `c00665.ddd.json` also names rows 9985-9999, where that same file's own `unused-output`
- * warnings end, so the name by itself cannot tell the table's middle from its end.
+ * The Findings table scrolled to its end: the tab's line counts every finding the project has, and
+ * the box's own 495px, scrolled to its bottom - one large wheel rather than the many small ones
+ * `demo.ts`'s own `scrolledIntoView` sends a short table, which would need thousands of them to
+ * cross a list this long - shows the last row, `data-index="24999"` of 25,000, which is one of the
+ * last component's own `c00665.ddd.json`: findings sort worst first and, within one severity, by
+ * file, so the last of the 15,000 `missing-id` notes - info, the mildest severity this clean a
+ * project carries, which is why they sort after `unused-output`'s warnings rather than before
+ * them - are this file's. `data-index`, not the file name alone: `c00665.ddd.json` also names
+ * rows 9985-9999, where that same file's own `unused-output` warnings end, so the name by itself
+ * cannot tell the table's middle from its end.
  */
 test("the Findings table scrolled to its end", async ({ page, generatedGui }) => {
   await page.goto(generatedGui.address);
@@ -185,11 +175,11 @@ test("the Findings table scrolled to its end", async ({ page, generatedGui }) =>
 });
 
 /**
- * Close in the Findings tab's own window after a scroll: Enter on the first of the
- * generated project's 25,000 findings opens its panel, and the wheel takes the box thousands of
- * rows on, the window letting the first row go. Close pressed from the keyboard scrolls the window
- * back to the finding and gives the focus to its own row, once drawn - not to a row of the window's
- * the reader never touched.
+ * Close in the Findings tab's own window after a scroll: Enter on the first of the generated
+ * project's 25,000 findings opens its panel, and the wheel takes the box thousands of rows on, the
+ * window letting the first row go. Close pressed from the keyboard scrolls the window back to the
+ * finding and gives the focus to its own row, once drawn - not to a row of the window's the reader
+ * never touched.
  */
 test("Close in the Findings window after a scroll gives the focus back to the finding's own row", async ({
   page,
@@ -251,10 +241,10 @@ async function placedInTheFindings(page: Page) {
 }
 
 /**
- * Back keeps the Findings tab's place: a finding followed to its variable's page from
- * 20,000 px down a filtered list, and Back, finds the tab as it was left - its filter's text, its
- * box scrolled where it stood, and the finding's panel open on its row - not at its top with no
- * panel, the place to be found again for each finding of the list worked down.
+ * Back keeps the Findings tab's place: a finding followed to its variable's page from 20,000 px
+ * down a filtered list, and Back, finds the tab as it was left - its filter's text, its box
+ * scrolled where it stood, and the finding's panel open on its row - not at its top with no panel,
+ * the place to be found again for each finding of the list worked down.
  */
 test("Back from a finding followed finds the Findings tab as it was left: its filter, its scroll and its finding", async ({
   page,
@@ -275,11 +265,11 @@ test("Back from a finding followed finds the Findings tab as it was left: its fi
 });
 
 /**
- * The place kept until its listing's size has come: a file saved again while the reader is
- * on the finding's component, none of its bytes changed, lands a revision whose findings are the
- * same, and Back asks the filter's first page of it afresh. Until that page comes the box holds no
- * rows to stand where it was left, and is drawn at its top, which it does not take for the place:
- * once the page has come, it stands where it was left.
+ * The place kept until its listing's size has come: a file saved again while the reader is on the
+ * finding's component, none of its bytes changed, lands a revision whose findings are the same, and
+ * Back asks the filter's first page of it afresh. Until that page comes the box holds no rows to
+ * stand where it was left, and is drawn at its top, which it does not take for the place: once the
+ * page has come, it stands where it was left.
  */
 test("Back after a revision landed finds the Findings tab's box where it was left, once its listing's first page has come", async ({
   page,
@@ -349,12 +339,12 @@ test("the Findings tab pressed opens it at its place, from the tab itself and fr
 });
 
 /**
- * The declare form's Name list, over the generated project's names: React Aria
- * draws every entry of a list it is handed, so the list is narrowed by what is typed, as the unit
- * picker's is, and drawn to fifty (`NAMES_SHOWN`, lib/declarations.ts), its foot saying how many
- * more match. Opened on C00000 with nothing typed, it draws fifty of every name it could read;
- * typed key by key, `C00500_O` narrows it to that component's 15 outputs of the name, the first of
- * them first, all drawn, with nothing more to say.
+ * The declare form's Name list, over the generated project's names: React Aria draws every entry of
+ * a list it is handed, so the list is narrowed by what is typed, as the unit picker's is, and drawn
+ * to fifty (`NAMES_SHOWN`, lib/declarations.ts), its foot saying how many more match. Opened on
+ * C00000 with nothing typed, it draws fifty of every name it could read; typed key by key,
+ * `C00500_O` narrows it to that component's 15 outputs of the name, the first of them first, all
+ * drawn, with nothing more to say.
  */
 test("the declare form's Name list is narrowed by what is typed, and drawn to a cap", async ({
   page,
@@ -371,7 +361,7 @@ test("the declare form's Name list is narrowed by what is typed, and drawn to a 
   await expect(options).toHaveCount(50);
   // The names are the server's, sorted, without the component's own (`declarable`).
   await expect(options.first()).toHaveAccessibleName("C00001_O0000");
-  // 14,968 names, measured before the cap: every one was drawn.
+  // 14,968 names match in all, fifty of them drawn.
   await expect(
     page.getByText("14,918 more names match: type to narrow the list.", { exact: true }),
   ).toBeVisible();
@@ -384,21 +374,20 @@ test("the declare form's Name list is narrowed by what is typed, and drawn to a 
 });
 
 /**
- * The keyboard walks past the rows drawn (MARGIN included): a row selected -
- * focusing it, the way React Aria's own table always does - then ArrowDown sixty times, well past
- * both the box's own dozen-odd rows in view and the MARGIN of twenty drawn beyond them
- * (`findingsWindow.ts`), so the row that stood first is no longer in the document at all, and the
- * one now focused, sixty rows on, is the one the box has followed into view.
+ * The keyboard walks past the rows drawn (MARGIN included): a row selected - focusing it, the way
+ * React Aria's own table always does - then ArrowDown sixty times, well past both the box's own
+ * dozen-odd rows in view and the MARGIN of twenty drawn beyond them (`findingsWindow.ts`), so the
+ * row that stood first is no longer in the document at all, and the one now focused, sixty rows on,
+ * is the one the box has followed into view.
  */
 test("the keyboard walks past the rows drawn", async ({ page, generatedGui }) => {
   await page.goto(generatedGui.address);
   await page.getByRole("link", { name: "Findings" }).click();
 
   const first = page.locator('[data-index="0"]');
-  // Visible alone is not enough to select: its page of findings may not have arrived yet, and
-  // the row drawn meanwhile - a "Reading…" placeholder, not selectable - carries no check chip.
-  // Waiting for the chip is waiting for the row that selecting it, next,
-  // actually needs.
+  // Visible alone is not enough to select: its page of findings may not have arrived yet, and the
+  // row drawn meanwhile - a "Reading…" placeholder, not selectable - carries no check chip. Waiting
+  // for the chip is waiting for the row that selecting it, next, actually needs.
   await expect(first.locator(".chip")).toBeVisible();
   await first.click();
   for (let step = 0; step < 60; step += 1) await page.keyboard.press("ArrowDown");
@@ -552,10 +541,11 @@ test("Compare's table draws the rows in view, of a verdict filing two thousand f
 });
 
 /**
- * A rename reaching every file of the generated project: `rpm`, which every one of its
- * 666 components states. While the plan is asked for, the Rename section says "Planning…" where it
- * said nothing, looking as it had before Enter; once the plan has come, its sentence names three
- * of the files it writes and counts the rest, where it named every one of them above Apply.
+ * A rename reaching every file of the generated project: `rpm`, which every one of its 666
+ * components states. While the plan is asked for, the Rename section says "Planning…" rather than
+ * nothing, so that it does not look as it did before Enter; once the plan has come, its sentence
+ * names three of the files it writes and counts the rest, so that the names of 666 files do not
+ * stand above Apply.
  */
 test("a rename reaching every file says it is planning, then names three files and counts the rest", async ({
   page,
@@ -589,11 +579,11 @@ test("a rename reaching every file says it is planning, then names three files a
 });
 
 /**
- * The Table tab's filter: of the generated project's 666 components the table draws the
- * rows in view, so `C00500` is not in the document and no find of the browser's reaches it. Typed
- * into the filter, the table holds that one row, the line beside the field says so, and the line
- * above the table still counts the project's statements. A filter nothing matches says so, and no
- * table is drawn under it.
+ * The Table tab's filter: of the generated project's 666 components the table draws the rows in
+ * view, so `C00500` is not in the document and no find of the browser's reaches it. Typed into the
+ * filter, the table holds that one row, the line beside the field says so, and the line above the
+ * table still counts the project's statements. A filter nothing matches says so, and no table is
+ * drawn under it.
  */
 test("the Table tab's filter finds a component the table does not draw", async ({
   page,
@@ -621,10 +611,10 @@ test("the Table tab's filter finds a component the table does not draw", async (
 });
 
 /**
- * A component page's filter: C00000's 32 declarations are more than its table draws, so
- * its last, `C00000_X0015`, is not in the document until the filter leaves it, whose row then
- * opens its panel as any row does. The filter is that component's: another component's page,
- * reached from the go-to without leaving the page, starts with none.
+ * A component page's filter: C00000's 32 declarations are more than its table draws, so its last,
+ * `C00000_X0015`, is not in the document until the filter leaves it, whose row then opens its panel
+ * as any row does. The filter is that component's: another component's page, reached from the go-to
+ * without leaving the page, starts with none.
  */
 test("a component page's filter finds a declaration its table does not draw", async ({
   page,
@@ -689,11 +679,11 @@ async function rowCountsWatched(page: Page, grid: Locator): Promise<(string | nu
 }
 
 /**
- * A unit's filter: rpm is stated 2,500 times over the generated project, and its panel's
- * table draws the places in view. Filtered by a file's name, it holds the four that file states.
- * Emptied, every place comes back to the table a thousand at a time, each thousand in a commit of
- * its own (`ROWS_PUT_BACK`, lib/filter.ts): its count of rows goes from the four left, and the
- * header's row, to all 2,500 in three steps.
+ * A unit's filter: rpm is stated 2,500 times over the generated project, and its panel's table
+ * draws the places in view. Filtered by a file's name, it holds the four that file states. Emptied,
+ * every place comes back to the table a thousand at a time, each thousand in a commit of its own
+ * (`ROWS_PUT_BACK`, lib/filter.ts): its count of rows goes from the four left, and the header's
+ * row, to all 2,500 in three steps.
  */
 test("a unit's filter finds the places one file states it", async ({ page, generatedGui }) => {
   await page.goto(generatedGui.address);
@@ -720,12 +710,12 @@ test("a unit's filter finds the places one file states it", async ({ page, gener
 });
 
 /**
- * A panel closed while its table's rows come back: Controller given 6,000 declarations
- * more, a filter leaves out the last, whose panel is open, and emptied puts the rows back a
- * thousand at a time. Rows put back before the one holding the focus move its place, and React Aria
- * then draws another row where it stood, the focus on that one: Close pressed while they come back
- * gives the focus to the table, and to the panel's row once every row is back - drawn where it
- * stands, out of view, though the table moved its own place to ValueA meanwhile.
+ * A panel closed while its table's rows come back: Controller given 6,000 declarations more, a
+ * filter leaves out the last, whose panel is open, and emptied puts the rows back a thousand at a
+ * time. Rows put back before the one holding the focus move its place, and React Aria then draws
+ * another row where it stood, the focus on that one: Close pressed while they come back gives the
+ * focus to the table, and to the panel's row once every row is back - drawn where it stands, out of
+ * view, though the table moved its own place to ValueA meanwhile.
  */
 test("Close gives the focus back to the panel's row while a widened filter puts the rows back", async ({
   page,
@@ -774,12 +764,12 @@ function rowFocused(page: Page): Promise<string | null> {
 }
 
 /**
- * The focus in a table while a widened filter puts its rows back before the focused row:
- * Controller given 6,000 declarations more, its filter leaves Crowd05999 alone, the last, and Tab
- * takes the focus to its row. Shift+Tab back to the filter, emptied, and Tab at once: the focus is
- * in the table as the rows come back a thousand at a time, every one of them before it. The row
- * the focus stands on is Crowd05999's in every frame drawn meanwhile, and once they are all back -
- * the row the table draws focused, the one a screen reader names - and the arrow keys go on from it.
+ * The focus in a table while a widened filter puts its rows back before the focused row: Controller
+ * given 6,000 declarations more, its filter leaves Crowd05999 alone, the last, and Tab takes the
+ * focus to its row. Shift+Tab back to the filter, emptied, and Tab at once: the focus is in the
+ * table as the rows come back a thousand at a time, every one of them before it. The row the focus
+ * stands on is Crowd05999's in every frame drawn meanwhile, and once they are all back - the row
+ * the table draws focused, the one a screen reader names - and the arrow keys go on from it.
  */
 test("the focus stays on its row while a widened filter puts the rows back before it", async ({
   page,
@@ -828,10 +818,10 @@ test("the focus stays on its row while a widened filter puts the rows back befor
 });
 
 /**
- * Tab back into a table whose filter was widened: of Controller's 6,000 declarations
- * more, `Crowd059` leaves the hundred last, End takes the focus to the last of them, Crowd05999,
- * and a Backspace in the filter, `Crowd05`, puts nine hundred rows back before it in one commit.
- * Tab goes back to Crowd05999's row, the row the table remembers, and the arrow keys go on from it.
+ * Tab back into a table whose filter was widened: of Controller's 6,000 declarations more,
+ * `Crowd059` leaves the hundred last, End takes the focus to the last of them, Crowd05999, and a
+ * Backspace in the filter, `Crowd05`, puts nine hundred rows back before it in one commit. Tab goes
+ * back to Crowd05999's row, the row the table remembers, and the arrow keys go on from it.
  */
 test("Tab back into a table its filter widened goes to the row it left", async ({
   page,
@@ -864,13 +854,13 @@ test("Tab back into a table its filter widened goes to the row it left", async (
 });
 
 /**
- * The Findings tab's filter: its rows are the server's pages, so the filter asks the
- * server for the findings whose check, words or file's name hold its text. Of the generated
- * project's 25,000, `c00500` leaves the 36 filed on c00500.ddd.json, none of which stood in the
- * document before. Typed with the box scrolled to its last row, the filtered table starts at its
- * top, its first row in view; the line beside the field says how many it leaves, and the line above
- * the table goes on counting the revision's statements. A text no finding holds is said, and the
- * filter emptied brings every finding back.
+ * The Findings tab's filter: its rows are the server's pages, so the filter asks the server for the
+ * findings whose check, words or file's name hold its text. Of the generated project's 25,000,
+ * `c00500` leaves the 36 filed on c00500.ddd.json, none of which stood in the document before.
+ * Typed with the box scrolled to its last row, the filtered table starts at its top, its first row
+ * in view; the line beside the field says how many it leaves, and the line above the table goes on
+ * counting the revision's statements. A text no finding holds is said, and the filter emptied
+ * brings every finding back.
  */
 test("the Findings tab's filter asks the server for the findings its text finds", async ({
   page,
@@ -931,10 +921,10 @@ test("the Findings tab's filter asks the server for the findings its text finds"
 });
 
 /**
- * The masthead's go-to: of the generated project's 20,000 declarations, typed key by key,
- * `C005` holds more names than the go-to lists - fifty, its foot saying how many more and to type
- * to narrow them - and `C00530_O0000` one, which Enter opens on the page of C00530, producing it,
- * its panel open, the field emptied for the next. A name picked from the list opens the same way.
+ * The masthead's go-to: of the generated project's 20,000 declarations, typed key by key, `C005`
+ * holds more names than the go-to lists - fifty, its foot saying how many more and to type to
+ * narrow them - and `C00530_O0000` one, which Enter opens on the page of C00530, producing it, its
+ * panel open, the field emptied for the next. A name picked from the list opens the same way.
  */
 test("the masthead's go-to opens a variable on the page of the component producing it", async ({
   page,
@@ -1002,10 +992,10 @@ function namesAsked(page: Page): Promise<string[]> {
 }
 
 /**
- * Enter on a name typed faster than its names come: the go-to asks for the names of what
- * is typed once typing pauses, so Enter pressed on `C00530_O0000` before then meets no answer
- * holding it - every ask is held here until the page has asked for the name, Enter pressed. Enter
- * is a commit: it asks for the text at once, and goes once the answer holding the name has come.
+ * Enter on a name typed faster than its names come: the go-to asks for the names of what is typed
+ * once typing pauses, so Enter pressed on `C00530_O0000` before then meets no answer holding it -
+ * every ask is held here until the page has asked for the name, Enter pressed. Enter is a commit:
+ * it asks for the text at once, and goes once the answer holding the name has come.
  */
 test("Enter on a name typed faster than its names come goes to it once they come", async ({
   page,
@@ -1031,11 +1021,11 @@ test("Enter on a name typed faster than its names come goes to it once they come
 });
 
 /**
- * Enter asks at once for the names of the text it is pressed on, as a commit does, where a
- * text typed is asked for once typing pauses. The page's clock is stopped here while the go-to is
- * typed into, so that no pause ends, and nothing is asked but what Enter asks. A text typed on
- * after Enter, while Enter still waits for its names, waits for a pause again, as every text typed
- * does: it is asked for once the clock goes on, and Enter's names, not its own, go nowhere.
+ * Enter asks at once for the names of the text it is pressed on, as a commit does, where a text
+ * typed is asked for once typing pauses. The page's clock is stopped here while the go-to is typed
+ * into, so that no pause ends, and nothing is asked but what Enter asks. A text typed on after
+ * Enter, while Enter still waits for its names, waits for a pause again, as every text typed does:
+ * it is asked for once the clock goes on, and Enter's names, not its own, go nowhere.
  */
 test("Enter asks at once for the names of the text it is pressed on, and typing on waits again", async ({
   page,
@@ -1067,11 +1057,11 @@ test("Enter asks at once for the names of the text it is pressed on, and typing 
 });
 
 /**
- * Enter on a text no name spells exactly opens the list on the names its answer holds,
- * not closing the list and saying nothing, the field holding the text as though it had been
- * taken. `c00530_o0000`, Enter pressed before its names have come, holds `C00530_O0000` in another
- * case, which the list then offers, and a pick goes to; `nothing like it`, its answer come, still
- * says that no variable matches once Enter is pressed on it.
+ * Enter on a text no name spells exactly opens the list on the names its answer holds, rather than
+ * closing the list and saying nothing while the field holds the text as though it had been taken.
+ * `c00530_o0000`, Enter pressed before its names have come, holds `C00530_O0000` in another case,
+ * which the list then offers, and a pick goes to; `nothing like it`, its answer come, still says
+ * that no variable matches once Enter is pressed on it.
  */
 test("Enter on a text no name spells exactly opens the list on what its answer holds", async ({
   page,

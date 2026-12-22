@@ -30,10 +30,9 @@ import {
 
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
-/** The project page's row for one component, to read its Errors and Warnings cells from - its
- * own Component column is a row header (the table is React Aria's), so it
- * answers `role="rowheader"` rather than joining these `gridcell`s; Errors leads them, then
- * Warnings, then File. */
+/** The project page's row for one component, to read its Errors and Warnings cells from - its own
+ * Component column is a row header (the table is React Aria's), so it answers `role="rowheader"`
+ * rather than joining these `gridcell`s; Errors leads them, then Warnings, then File. */
 const componentRow = (page: Page, name: string) =>
   page.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
 
@@ -211,10 +210,10 @@ test("without a project the start page lists the ones found and opens the one ch
   );
 });
 
-/** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC, at
- * 13e805f) and pinned literally, as values.spec.ts pins its points: Controller to UserInterface
- * and to EventLogger; SensorHub to Controller, to UserInterface and to EventLogger; UserInterface
- * to EventLogger; and EventLogger to UserInterface. */
+/** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC) and
+ * pinned literally, as values.spec.ts pins its points: Controller to UserInterface and to
+ * EventLogger; SensorHub to Controller, to UserInterface and to EventLogger; UserInterface to
+ * EventLogger; and EventLogger to UserInterface. */
 const DEMO_ARROWS = 7;
 
 test("the demo opens on a canvas of its four modules", async ({ page, gui }) => {
@@ -408,10 +407,10 @@ test("a page's heading drawn once its file is read takes the focus then, unless 
 });
 
 /**
- * A change of page whose panel is drawn after the page: GainA's panel on
- * the Graph links to Gain_t, the scalar type giving it its unit, on the Types tab, which draws its
- * table and the type's panel once the project's types are read. The page's heading holds the focus
- * meanwhile, and the type's panel takes it as it is drawn.
+ * A change of page whose panel is drawn after the page: GainA's panel on the Graph links to Gain_t,
+ * the scalar type giving it its unit, on the Types tab, which draws its table and the type's panel
+ * once the project's types are read. The page's heading holds the focus meanwhile, and the type's
+ * panel takes it as it is drawn.
  */
 test("a type a panel links to takes the focus once its panel is drawn, the page's heading holding it meanwhile", async ({
   page,
@@ -444,11 +443,11 @@ test("a type a panel links to takes the focus once its panel is drawn, the page'
 });
 
 /**
- * The page scrolled by the reader as a change of page opens a panel: the go-to opens
- * ParameterA beside Controller's declarations in a window 1000 by 420, its panel still reading its
- * variable, and the reader scrolls the page down past the panel's heading, by the wheel or by a
- * key. The panel, read and drawn taller, leaves the page where the reader scrolled it: only what
- * the page itself moved is scrolled back to the panel.
+ * The page scrolled by the reader as a change of page opens a panel: the go-to opens ParameterA
+ * beside Controller's declarations in a window 1000 by 420, its panel still reading its variable,
+ * and the reader scrolls the page down past the panel's heading, by the wheel or by a key. The
+ * panel, read and drawn taller, leaves the page where the reader scrolled it: only what the page
+ * itself moved is scrolled back to the panel.
  */
 for (const way of ["wheel", "key"] as const) {
   test(`a page the reader scrolls by the ${way} as the go-to opens a panel stays where it is scrolled`, async ({
@@ -561,11 +560,10 @@ test("a focus moved by no key and no pointer while a type a panel links to is re
 });
 
 /**
- * A change of page whose panel is drawn past a short wait: GainA's link
- * to Gain_t opens the Types tab, the project's types held back longer than the page waits for
- * them, the page's heading holding the focus meanwhile. The type's panel, drawn at last, leaves the
- * focus there: what the change asked for is over, and nothing gives the focus again once the
- * reader may be reading on.
+ * A change of page whose panel is drawn past a short wait: GainA's link to Gain_t opens the Types
+ * tab, the project's types held back longer than the page waits for them, the page's heading
+ * holding the focus meanwhile. The type's panel, drawn at last, leaves the focus there: what the
+ * change asked for is over, and nothing gives the focus again once the reader may be reading on.
  */
 test("a type a panel links to, drawn past a short wait, leaves the focus on the page's heading that held it", async ({
   page,
@@ -594,11 +592,10 @@ test("a type a panel links to, drawn past a short wait, leaves the focus on the 
 
 /**
  * The page scrolled by no wheel, no key and no pointer past a short wait after a change of page's
- * panel has read: the go-to opens ParameterA beside Controller's
- * declarations in a window 1000 by 420, its heading in view. Later, as a screen reader's own
- * cursor carries the page on, the page is scrolled past the panel's heading, and the window then
- * narrows. The page stays where it was scrolled: the watch that scrolls the panel into view as its
- * page settles is over.
+ * panel has read: the go-to opens ParameterA beside Controller's declarations in a
+ * window 1000 by 420, its heading in view. Later, as a screen reader's own cursor carries the page
+ * on, the page is scrolled past the panel's heading, and the window then narrows. The page stays
+ * where it was scrolled: the watch that scrolls the panel into view as its page settles is over.
  */
 test("a page scrolled by no wheel, key or pointer past a short wait after a change of page's panel has read stays where it is scrolled", async ({
   page,
@@ -684,11 +681,11 @@ test("a dragged module stays where it was put after a revision, and Tidy puts it
 });
 
 /**
- * The masthead's go-to: its list opens on the first key, saying it is finding names until
- * they come from the server, and that none matches where none does; Escape empties it. `ValueA`,
- * which Controller - the component the project lists first - reads and SensorHub produces, typed
- * key by key, is listed with its kind and its producer, and Enter opens it on SensorHub's page, its
- * panel open.
+ * The masthead's go-to: its list opens on the first key, saying it is finding names until they come
+ * from the server, and that none matches where none does; Escape empties it. `ValueA`, which
+ * Controller - the component the project lists first - reads and SensorHub produces, typed key by
+ * key, is listed with its kind and its producer, and Enter opens it on SensorHub's page, its panel
+ * open.
  */
 test("the masthead's go-to opens a variable on the page of the component producing it", async ({
   page,
@@ -735,9 +732,9 @@ test("the masthead's go-to opens a variable on the page of the component produci
 });
 
 /**
- * A name only a file that did not load declares is in no index: the go-to's list says no
- * variable of a file that loaded matches, and names the file, rather than that no variable does -
- * as a removal's sentence says it. ParameterA is Controller's own calibration.
+ * A name only a file that did not load declares is in no index: the go-to's list says no variable
+ * of a file that loaded matches, and names the file, rather than that no variable does - as a
+ * removal's sentence says it. ParameterA is Controller's own calibration.
  */
 test("the masthead's go-to says no variable of a file that loaded matches while a file did not load", async ({
   page,
@@ -784,9 +781,9 @@ test("the masthead's go-to says why a project it cannot search lists no name", a
 
 /**
  * The go-to stands in the masthead from the session's answer, as the project's button does, drawn
- * disabled until the project's first analysis lands, whose index it asks names of. Drawn
- * only then, it joined the row as that analysis landed, and moved Projects and the project's button
- * by its width: a press made on Projects in that moment landed on the go-to's field.
+ * disabled until the project's first analysis lands, whose index it asks names of. Were it drawn
+ * once that analysis landed, its coming would move Projects and the project's button by its width,
+ * and a press made on Projects in that moment would land on the go-to's field.
  */
 test("Projects keeps its place in the masthead as the project's first analysis lands", async ({
   page,

@@ -20,14 +20,13 @@ const TYPES = "types.ddd.json";
  * Sensing's own `Inlet` output drifted from `Sensor_t` (a structure) to `DriverStatus_t` (an
  * external type), saved from outside.
  *
- * Measured directly: this is the substitution that actually lands a `type-kind` finding inside a
- * type's own entry. The refusal is filed on the declaration itself, but its "declared here" note
- * points at `DriverStatus_t`'s entry in types.ddd.json, and the analysis mirrors every finding onto
- * each place named in its notes (`ddd.lsp.diagnostics._mirrors`) - which is the copy
- * `ddd.finding_routes.route_of` matches against `types[N]` and routes to the type. Naming a
- * structure where a scalar belongs produces a `definition-mismatch` between the two components
- * declaring `Inlet` instead, filed on their two declarations, neither of which is inside a type's
- * own entry, so it never routes to a type.
+ * This is the substitution that lands a `type-kind` finding inside a type's own entry. The refusal
+ * is filed on the declaration itself, but its "declared here" note points at `DriverStatus_t`'s
+ * entry in types.ddd.json, and the analysis mirrors every finding onto each place named in its
+ * notes (`ddd.lsp.diagnostics._mirrors`) - which is the copy `ddd.finding_routes.route_of` matches
+ * against `types[N]` and routes to the type. Naming a structure where a scalar belongs produces a
+ * `definition-mismatch` between the two components declaring `Inlet` instead, filed on their two
+ * declarations, neither of which is inside a type's own entry, so it never routes to a type.
  */
 function driftToExternalType(directory: string): void {
   const path = join(directory, SENSING);
@@ -122,7 +121,7 @@ test("a type's unit with spaces around it is refused, as the Units tab refuses i
   page,
   structuresGui,
 }) => {
-  // On a type's own unit picker.
+  // A unit with spaces around it is refused on a type's own picker, as a variable's refuses it.
   const before = readFileSync(join(structuresGui.directory, TYPES));
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -296,7 +295,8 @@ test("a key row of each kind, pressed by the mouse or by Enter, hands the focus 
   page,
   structuresGui,
 }) => {
-  // The keyboard opens the list over the panel, where the mouse would give no focus at all.
+  // The mouse and Enter alike hand the focus to the row's chooser with its list closed: no list
+  // opens over the panel, and no press leaves the focus nowhere.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -333,8 +333,8 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
     page,
     structuresGui,
   }) => {
-    // Without a sound the words would be dropped, nothing written, so no undo could bring them
-    // back.
+    // The words typed stay in their field: dropped, they would go without a sound, nothing written,
+    // so no undo could bring them back.
     const before = entryOf(structuresGui.directory, "Temperature_t");
     const words = "Warmth_t";
     await page.goto(structuresGui.address);
@@ -418,8 +418,8 @@ test("a float type's range takes any number a double holds, and is written as fl
   page,
   copiedGui,
 }) => {
-  // A float64 holds 1e19 as it is: its digits past 2^53 would be refused, and a bound past 2^53 the
-  // page sends would be written as a whole number.
+  // A float64 holds 1e19 as it is: a bound past 2^53 is taken, not refused as an integer's is, and
+  // the bounds the page sends are written as floats, not as whole numbers.
   const gui = await copiedGui("structures", floatTemperature);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -986,9 +986,9 @@ test("a type's Where it is used leads from a structure's member to the structure
   await expect(panel.getByRole("heading", { name: "Where it is used" })).toBeVisible();
 
   // A use by a structure's member, not by a variable: `routeOfUse`'s other arm, in a `.tsx` with no
-  // Vitest, so this journey is the only press of it. The use's name is
-  // `<structure>.<member>` (`TypeUse.name`) and its row says "member" under What. Three structures
-  // name Temperature_t, each by one member.
+  // Vitest, so this journey is the only press of it. The use's name is `<structure>.<member>`
+  // (`TypeUse.name`) and its row says "member" under What. Three structures name Temperature_t,
+  // each by one member.
   const use = panel.getByRole("row", { name: /^Sample_t\.value/ });
   await expect(use.getByRole("cell")).toHaveText(["Sample_t.value", "types.ddd.json", "member"]);
   await use.getByRole("button", { name: "Sample_t.value", exact: true }).click();

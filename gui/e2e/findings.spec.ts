@@ -52,8 +52,8 @@ test("a disagreement leads to its variable", async ({ page, gui }) => {
 
   await panel.getByRole("link", { name: "Open ValueA" }).click();
 
-  // Controller's own page, with ValueA's panel open on the row that disagrees - the rule
-  // of the page, reached this time by a finding's route rather than by hand.
+  // Controller's own page, with ValueA's panel open on the row that disagrees, as a panel opens on
+  // the first key in disagreement - reached this time by a finding's route rather than by hand.
   await expect(page).toHaveURL(/\/component\?file=.*variable=ValueA$/);
   await expect(page.getByRole("heading", { name: "Controller", level: 1 })).toBeVisible();
   const variablePanel = page.getByRole("complementary", { name: "ValueA" });

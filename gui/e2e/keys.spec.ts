@@ -313,8 +313,8 @@ test("a float variable's range takes any number a double holds, and is written a
   page,
   gui,
 }) => {
-  // ValueC is a float32, which holds 1e19 as it is: its digits past 2^53 would be refused, and a
-  // bound past 2^53 the page sends would be written as a whole number.
+  // ValueC is a float32, which holds 1e19 as it is: a bound past 2^53 is taken, not refused as an
+  // integer's is, and the bounds the page sends are written as floats, not as whole numbers.
   const panel = await openPanel(page, gui.address, "ValueC", "SensorHub");
   await panel.getByRole("row", { name: /^limits/ }).click();
   await expect(panel.getByLabel("Max")).toHaveValue("90");
@@ -708,7 +708,8 @@ test("a key row says that it will change in words of their own, and its chooser'
   gui,
 }) => {
   // A screen reader reads the cell's text as it stands, and the button's name as the field and the
-  // button's own words make it: `kHzwill change` and a field's label said twice before.
+  // button's own words make it: the cell reads its value, a space, and `will change`, and the
+  // button names the field's label once.
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
   const changing = page.getByRole("gridcell").filter({ has: page.locator(".tag") });

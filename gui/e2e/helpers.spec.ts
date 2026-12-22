@@ -42,8 +42,8 @@ import {
  * token. */
 const UNASKED = "/api/checks";
 
-/** The other route the page never asks, asked beside `UNASKED` to show that
- * `failing` and `held` leave alone a path they were not given: the server refuses it 401 too. */
+/** The other route the page never asks, asked beside `UNASKED` to show that `failing` and `held`
+ * leave alone a path they were not given: the server refuses it 401 too. */
 const BESIDE = "/api/dictionary";
 
 type Asked = { status: number; message: string | null } | "no answer";

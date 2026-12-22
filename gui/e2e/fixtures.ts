@@ -49,14 +49,14 @@ const EXAMPLES_BY_NAME = {
 } as const;
 
 /** Serves a copy of an example changed before `ddd gui` starts, for a state no example has as it
- * stands: no project at all, no dictionary, a build record not used.
- * `change` is awaited before the server starts. The copy is under the test's own output
- * directory, as `started` makes one, numbered as it is asked for, so that no two copies of one
- * test share a directory; the project is named unless `named` is `false`. A copy of an example
- * that names files beside its own directory (`layout`) is made in a directory of its own name
- * inside the numbered one, with those files copied beside it, so that they are no more shared
- * than the copy is. Every server it starts is stopped when the test ends, one still starting
- * then included. Each start has a time of its own beside the journey's (`besideTheJourney`). */
+ * stands: no project at all, no dictionary, a build record not used. `change` is awaited before the
+ * server starts. The copy is under the test's own output directory, as `started` makes one,
+ * numbered as it is asked for, so that no two copies of one test share a directory; the project is
+ * named unless `named` is `false`. A copy of an example that names files beside its own directory
+ * (`layout`) is made in a directory of its own name inside the numbered one, with those files
+ * copied beside it, so that they are no more shared than the copy is. Every server it starts is
+ * stopped when the test ends, one still starting then included. Each start has a time of its own
+ * beside the journey's (`besideTheJourney`). */
 export type CopiedGui = (
   example: keyof typeof EXAMPLES_BY_NAME,
   change: (directory: string) => void | Promise<void>,
@@ -64,11 +64,11 @@ export type CopiedGui = (
 ) => Promise<Gui>;
 
 /**
- * `generatedGui`'s project: 20,000 declarations, "every output without an id and half the
- * inputs unread": large enough that the analysis an edit starts
- * runs long enough for a reader to see the heading read "Updating the findings…" rather than turn
- * back before a reader's eye catches it - and findings enough, 25,000 of them, that the Findings
- * tab's table is a window rather than a page's worth of rows.
+ * `generatedGui`'s project: 20,000 declarations, every output without an id and half the inputs
+ * unread: large enough that the analysis an edit starts runs long enough for a reader to see the
+ * heading read "Updating the findings…" rather than turn back before a reader's eye catches it -
+ * and findings enough, 25,000 of them, that the Findings tab's table is a window rather than a
+ * page's worth of rows.
  */
 const MANY: readonly string[] = [
   "--declarations",
@@ -86,10 +86,9 @@ const MANY: readonly string[] = [
  * the next one's output and the last reading the first's, a cycle the canvas's layout breaks into
  * one chain 2,000 deep. dagre overflows its stack in the layout worker on a chain that deep, and
  * the canvas is laid out in ranks only (`ranked`'s doc, gui/src/lib/layout.ts). In Chrome on the
- * Linux development PC a chain of 907 components laid out in full and one of 908 in ranks only,
- * four times each: 2,000 is more than twice that, the room left for the Windows legs,
- * where no one has measured it. Never `--unread`: it turns inputs into outputs, and the chain
- * would break where it did.
+ * Linux development PC a chain of 907 components is laid out in full and one of 908 in ranks
+ * only: 2,000 is more than twice that, the room left for the Windows legs, whose limit is not
+ * measured. Never `--unread`: it turns inputs into outputs, and the chain would break where it did.
  */
 const CHAIN: readonly string[] = ["--declarations", "4000", "--shape", "chain"];
 
@@ -101,8 +100,8 @@ const GENERATE_WAIT_MS = 60_000;
 
 /**
  * `tools/generate_project.py DIRECTORY` with `options` through `DDD_PYTHON`, into `directory`,
- * which must not exist yet - the way `demo.ts`'s own `dump` runs `ddd dump`:
- * `generatedGui`'s project unless told otherwise.
+ * which must not exist yet - the way `demo.ts`'s own `dump` runs `ddd dump`: `generatedGui`'s
+ * project unless told otherwise.
  */
 function generated(directory: string, options: readonly string[] = MANY): void {
   const result = spawnSync(
@@ -424,8 +423,8 @@ export async function analysed(
   within: number,
   past = 0,
 ): Promise<Followed> {
-  // The token the printed address carries, sent as the page sends it. Nothing sets a cookie
-  // any more.
+  // The token the printed address carries, sent as the page sends it, in the `authorization`
+  // header: ddd gui sets no cookie.
   const token = new URL(address).searchParams.get("token");
   if (token === null) throw new Error(`ddd gui printed an address with no token: ${address}`);
   const headers = { authorization: `Bearer ${token}` };
@@ -524,9 +523,8 @@ export async function caughtUpAfter<T>(
  * The address `ddd gui` prints on its stdout once it serves (pytest pins the stream). Its stderr is
  * read too, each line passed on as it was when stderr was inherited, so that an address that never
  * comes is an error naming what each stream gave, rather than a journey waiting out its timeout and
- * its teardown another. That is how a project naming a plugin shows on Windows: a plugin's hook
- * would run with stdout bound to stderr for the whole process as the address is printed, which
- * `run` (server.py) guards against.
+ * its teardown another. `run` (server.py) takes its stdout before any plugin's hook runs, and
+ * prints the address there: a hook binds stdout to stderr for the whole process while it runs.
  */
 function served(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {

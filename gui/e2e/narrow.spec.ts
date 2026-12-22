@@ -186,11 +186,11 @@ test("a panel opened under its table, out of view in a window 800 by 600, is scr
 });
 
 /**
- * A change of page that opens a panel: the masthead's go-to opens ParameterA on
- * Controller's page, its panel standing under the declarations in a window 800 by 600. The panel
- * is what the reader asked for: it is scrolled into view as soon as it is drawn, while it reads
- * its variable, and its heading takes the focus, where the page's heading takes it on a change of
- * page that opens none; read, the panel shows itself, its keys and all.
+ * A change of page that opens a panel: the masthead's go-to opens ParameterA on Controller's page,
+ * its panel standing under the declarations in a window 800 by 600. The panel is what the reader
+ * asked for: it is scrolled into view as soon as it is drawn, while it reads its variable, and its
+ * heading takes the focus, where the page's heading takes it on a change of page that opens none;
+ * read, the panel shows itself, its keys and all.
  */
 test("a variable the masthead's go-to opens in a window 800 by 600 has its panel in view, the focus on its heading", async ({
   page,
@@ -221,11 +221,11 @@ test("a variable the masthead's go-to opens in a window 800 by 600 has its panel
 });
 
 /**
- * The masthead's go-to used on the component page it opens on:
- * ParameterA reached by name from Controller's own page in a window 800 by 600, with no panel open
- * and with ValueA's opened first from its row. The page does not change, but the reader asked for
- * that panel by name: as on a change of page, it is scrolled into view while it reads its variable,
- * its heading taking the focus, and read, it shows itself, its keys and all.
+ * The masthead's go-to used on the component page it opens on: ParameterA reached by name from
+ * Controller's own page in a window 800 by 600, with no panel open and with ValueA's opened first
+ * from its row. The page does not change, but the reader asked for that panel by name: as on a
+ * change of page, it is scrolled into view while it reads its variable, its heading taking the
+ * focus, and read, it shows itself, its keys and all.
  */
 for (const before of ["no panel", "ValueA's panel"] as const) {
   test(`the masthead's go-to used on the page it opens on, ${before} open, in a window 800 by 600, has its panel in view, the focus on its heading`, async ({
@@ -280,11 +280,11 @@ async function parameterAddress(page: Page, address: string): Promise<string> {
 }
 
 /**
- * A page loaded anew at an address naming a selection: a bookmark or a
- * typed address opening Controller's page on ParameterA, in a window 800 by 600, loaded from
- * another page so that the browser has no scroll of its own to restore. The panel stands under the
- * declarations, out of view: it is scrolled into view once drawn. The focus is left where the
- * browser starts a page it loads, on none of the page's own controls.
+ * A page loaded anew at an address naming a selection: a bookmark or a typed address opening
+ * Controller's page on ParameterA, in a window 800 by 600, loaded from another page so that the
+ * browser has no scroll of its own to restore. The panel stands under the declarations, out of
+ * view: it is scrolled into view once drawn. The focus is left where the browser starts a page it
+ * loads, on none of the page's own controls.
  */
 test("a page loaded anew at an address naming a variable, in a window 800 by 600, has its panel in view and moves no focus", async ({
   page,
@@ -335,10 +335,10 @@ test("a variable's address loaded anew, the focus moved meanwhile by no key and 
 });
 
 /**
- * A tab of the project, its address naming a selection, loaded anew: the
- * Graph's address of ValueA, in a window 800 by 600. ValueA's panel stands under the canvas, out of
- * view, and is drawn once the tab has drawn its canvas, after the page's heading: it is scrolled
- * into view as it is drawn, and the focus is left where the browser starts a page it loads.
+ * A tab of the project, its address naming a selection, loaded anew: the Graph's address of ValueA,
+ * in a window 800 by 600. ValueA's panel stands under the canvas, out of view, and is drawn once
+ * the tab has drawn its canvas, after the page's heading: it is scrolled into view as it is drawn,
+ * and the focus is left where the browser starts a page it loads.
  */
 test("the Graph loaded anew at a variable's address, in a window 800 by 600, has its panel in view and moves no focus", async ({
   page,
@@ -435,10 +435,10 @@ test("a wheel turning as the go-to's change of page draws its panel, in a window
 
 /**
  * A change of page whose panel is drawn past a short wait, under a table taller than the window:
- * GainA's link to Gain_t opens the Types tab of a project with
- * thirty more types, in a window 800 by 600, the project's types held back longer than the page
- * waits for them. Gain_t's panel, drawn at last under the table, stays where it falls: the page's
- * heading keeps the focus it took meanwhile, and the page is not scrolled away from it.
+ * GainA's link to Gain_t opens the Types tab of a project with thirty more types, in a
+ * window 800 by 600, the project's types held back longer than the page waits for them. Gain_t's
+ * panel, drawn at last under the table, stays where it falls: the page's heading keeps the focus it
+ * took meanwhile, and the page is not scrolled away from it.
  */
 test("a type drawn past a short wait under a table taller than a window 800 by 600 leaves the page and the focus on the page's heading", async ({
   page,
@@ -502,10 +502,10 @@ test("a Files address whose row comes past a short wait after the tab loaded ane
 });
 
 /**
- * A page loaded anew whose project is slow to analyse: Controller's address
- * on ParameterA, in a window 800 by 600, the page's first state held back longer than the short
- * time. The short time counts from the landing of the project's first analysis, not from the load:
- * ParameterA's panel, drawn once the analysis has landed, is scrolled into view all the same.
+ * A page loaded anew whose project is slow to analyse: Controller's address on ParameterA, in a
+ * window 800 by 600, the page's first state held back longer than the short time. The short time
+ * counts from the landing of the project's first analysis, not from the load: ParameterA's panel,
+ * drawn once the analysis has landed, is scrolled into view all the same.
  */
 test("a page loaded anew at a variable's address while its project is analysed slowly has its panel in view", async ({
   page,

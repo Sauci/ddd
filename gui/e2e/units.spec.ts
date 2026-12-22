@@ -100,7 +100,8 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   page,
   gui,
 }) => {
-  // `V ` and Enter would write "unit": "V ", while the Units tab refuses that spelling.
+  // `V ` and Enter are refused, as the Units tab refuses that spelling: taken, they would write
+  // "unit": "V ".
   const files = [SENSOR_HUB, CONTROLLER].map((file) => join(gui.directory, file));
   const before = files.map((file) => readFileSync(file));
   await page.goto(gui.address);
@@ -423,9 +424,9 @@ test("the heading says what an Apply wrote, until another page is drawn", async 
 });
 
 /**
- * A second write saying what the first said: ValueA's unit set to rpm, then to mV, each
- * Apply writing both files - the heading's line says the same sentence of both, and a screen reader
- * is told of the second as it was of the first, the region given the sentence anew, not left as it
+ * A second write saying what the first said: ValueA's unit set to rpm, then to mV, each Apply
+ * writing both files - the heading's line says the same sentence of both, and a screen reader is
+ * told of the second as it was of the first, the region given the sentence anew, not left as it
  * stood while only "Updating the findings…" came and went beside it.
  */
 test("a second write saying what the first said is told again", async ({ page, gui }) => {
@@ -643,18 +644,18 @@ test("no page reports a violation of its content security policy", async ({ page
   const adoption = page.getByRole("complementary", { name: "Adopt a vocabulary" });
   await expect(adoption.getByText("units.ddd.json, new")).toBeVisible();
 
-  // The Findings tab: its table and the panel a row opens, on the page too - visited
-  // here, still on the project screen, rather than from the component page below, which carries
-  // no tabs of its own to follow back to it.
+  // The Findings tab: its table and the panel a row opens, on the page too - visited here, still on
+  // the project screen, rather than from the component page below, which carries no tabs of its own
+  // to follow back to it.
   await page.getByRole("link", { name: "Findings" }).click();
   await page.getByRole("row", { name: "definition-mismatch" }).first().click();
   await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
 
-  // The Types tab, on the page too - visited here for the same reason as Findings
-  // above, while the project's own tabs are still there to follow it from. The demo's only two
-  // types are DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers the unit
-  // chooser; a rename is the one write path every kind of type offers, and its own preview is
-  // what stands in for it here.
+  // The Types tab, on the page too - visited here for the same reason as Findings above, while the
+  // project's own tabs are still there to follow it from. The demo's only two types are
+  // DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers the unit chooser; a
+  // rename is the one write path every kind of type offers, and its own preview is what stands in
+  // for it here.
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "SensorDiagnosis_t", exact: true }).click();
   const diagnosis = page.getByRole("complementary", { name: "SensorDiagnosis_t" });
@@ -679,9 +680,9 @@ test("no page reports a violation of its content security policy", async ({ page
   // panel section below returns through the masthead before its own "Table" click.
   await page.getByRole("button", { name: "DemoDevice" }).click();
 
-  // The add panel, on the component page. Opened and filled far enough to draw its
-  // preview - the panel's own chooser, its consequence and its hunks are the three things a
-  // policy would otherwise catch - then closed, so the walk below starts where it did.
+  // The add panel, on the component page. Opened and filled far enough to draw its preview - the
+  // panel's own chooser, its consequence and its hunks are the three things a policy would
+  // otherwise catch - then closed, so the walk below starts where it did.
   await page.getByRole("link", { name: "Table" }).click();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Add a declaration" }).click();
@@ -702,10 +703,10 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
 
-  // The undo strip, whose Show changes prints the same hunks the panels do: settling
-  // ValueA's unit here - the journey drifted it at the very top - gives the session something
-  // to offer. The page has the revision that follows before the strip is opened: at a new one the
-  // strip asks for its changes again, and its Show changes is gone until they are answered.
+  // The undo strip, whose Show changes prints the same hunks the panels do: settling ValueA's unit
+  // here - the journey drifted it at the very top - gives the session something to offer. The page
+  // has the revision that follows before the strip is opened: at a new one the strip asks for its
+  // changes again, and its Show changes is gone until they are answered.
   await caughtUpAfter(page, gui, () =>
     panel.getByRole("button", { name: "Apply to 1 file" }).click(),
   );

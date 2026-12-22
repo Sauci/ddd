@@ -16,8 +16,8 @@ import {
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 // A screen whose read of a new revision fails keeps its last good answer, with the error above it.
-// Each journey fails every read of the screen's own answer once the screen
-// is drawn, then restamps a file of its project, as the units' own says why.
+// Each journey fails every read of the screen's own answer once the screen is drawn, then restamps
+// a file of its project, as the units' own says why.
 
 /** The types file of a copy of examples/structures, as types.spec.ts names it. */
 const TYPES = "types.ddd.json";

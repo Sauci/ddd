@@ -265,14 +265,13 @@ export async function openPanel(
 }
 
 /** Opens a variable's values grid from its component's table, the way a reader reaches it: the
- * Shape cell's own button - CurveA's and MapA's own among Controller's fourteen declarations,
- * past the box's edge at this viewport (the declarations table is virtualised).
- * Wheeled into view first, the mouse over the table, rather than left to the click's own
- * auto-scroll, and clicked once it takes the pointer again: a click that scrolls the box itself
- * aims its press before the page has caught up with that scroll, and React Aria's own ScrollView
- * then takes the pointer from the table's content under it (`scrolledIntoView`'s own doc says
- * what was measured). Never enlarges the box: this is the wheel a reader's own hand would turn
- * over it. */
+ * Shape cell's own button - CurveA's and MapA's own among Controller's fourteen declarations, past
+ * the box's edge at this viewport (the declarations table is virtualised). Wheeled into view first,
+ * the mouse over the table, rather than left to the click's own auto-scroll, and clicked once it
+ * takes the pointer again: a click that scrolls the box itself aims its press before the page has
+ * caught up with that scroll, and React Aria's own ScrollView then takes the pointer from the
+ * table's content under it (`scrolledIntoView`'s own doc says for how long). Never enlarges the
+ * box: this is the wheel a reader's own hand would turn over it. */
 export async function openValues(
   page: Page,
   address: string,
@@ -293,26 +292,25 @@ export async function openValues(
  * extends a third of the box's own visible height below what is on screen, and the same third
  * above it only while actively scrolling up (`private/virtualizer/OverscanManager.mjs`'s own
  * `getOverscannedRect`, read by its own velocity) - and nothing about a drawn row's own CSS says
- * the box's own scroll position clips it; visible and displayed is all that check ever meant, on
- * a row a reader could not actually see (measured: true before any wheel at all, for a row the
- * overscan had already drawn past the box's own last visible one). Bounded at forty steps: a
- * target that never comes within the box's own bounds fails here, in words that say why, rather
- * than at whatever assertion happens to be next.
+ * the box's own scroll position clips it; visible and displayed is all that check means, on a row
+ * a reader cannot actually see (it reads true before any wheel at all, for a row the overscan has
+ * already drawn past the box's own last visible one). Bounded at forty steps: a target that never
+ * comes within the box's own bounds fails here, in words that say why, rather than at whatever
+ * assertion happens to be next.
  *
  * Then waits for `target` to take the pointer again, so that the click its caller sends next lands
  * on it. React Aria's own ScrollView sets `pointer-events: none` on a long table's content, which
  * `target` inherits, from a scroll until a timer runs out: 300 ms from the scroll that armed it,
- * re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`). Measured in
- * Chrome on the Linux development PC, the pointer came back 310 to 313 ms after a lone scroll, and
- * anything from 65 to 316 ms after the last of a burst of scrolls a frame apart, by where the burst
- * ended against that timer. Settled on `scrollTop` alone, this returned inside that window every
- * time: the wheel's one scroll event came at about 30 ms, `scrollTop` settled by 65 to 98 ms, and
- * the window closed at about 345 ms. Every click after it found the table in the way of its
- * hit-test three or four times, and Playwright retried it with the box scrolled to other alignments
- * (end, center, start), each of those scrolls opening the window again; a retry aimed before the
- * page had caught up with its own scroll lost its press to the table, and the grid never opened (on
- * ubuntu chromium and on windows msedge). Waited for, the click's first attempt scrolls nothing,
- * and lands. */
+ * re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`). In Chrome on
+ * the Linux development PC, the pointer comes back 310 to 313 ms after a lone scroll, and anything
+ * from 65 to 316 ms after the last of a burst of scrolls a frame apart, by where the burst ends
+ * against that timer. Settled on `scrollTop` alone, this would return inside that window every
+ * time: the wheel's one scroll event comes at about 30 ms, `scrollTop` settles by 65 to 98 ms, and
+ * the window closes at about 345 ms. Every click after it would find the table in the way of its
+ * hit-test, and Playwright would retry it with the box scrolled to other alignments (end, center,
+ * start), each of those scrolls opening the window again; a retry aimed before the page had caught
+ * up with its own scroll would lose its press to the table, and the grid would never open. Waited
+ * for, the click's first attempt scrolls nothing, and lands. */
 export async function scrolledIntoView(page: Page, label: string, target: Locator): Promise<void> {
   const box = page.getByRole("grid", { name: label });
   const container = await box.boundingBox();
@@ -361,10 +359,10 @@ export async function withinBox(page: Page, label: string, target: Locator): Pro
 }
 
 /** Drags the mouse across `words` - pressed just inside its left edge, moved to just inside its
- * right and let go there - as a reader selects a path or a message in a table to copy it,
- * and answers what the page's selection holds once the press is over: React Aria marks the row it
- * went down on `data-pressed` until it lets the press go, which it does on the click, or a moment
- * after a click it does not take as its own. */
+ * right and let go there - as a reader selects a path or a message in a table to copy it, and
+ * answers what the page's selection holds once the press is over: React Aria marks the row it went
+ * down on `data-pressed` until it lets the press go, which it does on the click, or a moment after
+ * a click it does not take as its own. */
 export async function draggedAcross(page: Page, words: Locator): Promise<string> {
   const box = await words.boundingBox();
   if (box === null) throw new Error("no words to drag across");
@@ -493,21 +491,20 @@ export function driftMaxUnseen(
  * expands in too (`Revision.watched`, session.py), as the demo's `components/*.ddd.json` makes of
  * `components`, and a rename into a directory moves its time: put back at once after the rename,
  * with nothing between the two but the calls themselves, the write being staged elsewhere. Written
- * in place and its stamp put back after, by a python started for it, the write stood visible for
- * that start-up, and a poll landing then re-analysed the project and left nothing stale to refuse
- * (CI, PR #77, on ubuntu and windows). The rename is tried again while windows refuses it access,
- * as `ddd.editing` does.
+ * in place and its stamp put back after, by a python started for it, the write would stand visible
+ * for that start-up, and a poll landing then would re-analyse the project and leave nothing stale
+ * to refuse. The rename is tried again while windows refuses it access, as `ddd.editing` does.
  *
  * So no pattern of the served project may expand in the directory above the file's: the bytes are
  * staged there, and that directory's time, which the staging and the rename move, is not put back,
  * so a watcher stamping it sees the write. The demo's `components/*.ddd.json` expands in
  * `components` alone, and the vocabulary, structures and layout examples name each file they
  * include; a copy of the demo whose pattern held a wildcard in place of `components`, and so
- * expanded at its root as well, had a write here to `components/controller.ddd.json` bring a
- * revision (measured). Nothing here refuses it, since nothing here can tell: what the server
- * watches comes of the description it was started on and of every description that one reaches,
- * as the server expands them (`_expanded_in`, session.py), none of which this helper is handed,
- * and no answer of the server says what it watches. */
+ * expanded at its root as well, would have a write here to `components/controller.ddd.json` bring a
+ * revision. Nothing here refuses it, since nothing here can tell: what the server watches comes of
+ * the description it was started on and of every description that one reaches, as the server
+ * expands them (`_expanded_in`, session.py), none of which this helper is handed, and no answer of
+ * the server says what it watches. */
 export function writeUnseen(directory: string, file: string, text: string): void {
   const path = join(directory, file);
   const bytes = Buffer.from(text, "utf8");
@@ -709,10 +706,10 @@ export function unstamp(directory: string, file: string, variable: string): Buff
   return before;
 }
 
-/** BlockA's own array `init` in the copy's user_interface.ddd.json, replaced from outside with
- * the values given - a fixture for a finding that leads to the values grid: an
- * out-of-range element the analysis reports as `init-invalid`, whose route opens BlockA's own
- * grid rather than its variable panel. */
+/** BlockA's own array `init` in the copy's user_interface.ddd.json, replaced from outside with the
+ * values given - a fixture for a finding that leads to the values grid: an out-of-range element the
+ * analysis reports as `init-invalid`, whose route opens BlockA's own grid rather than its variable
+ * panel. */
 export function writeBlockAInit(directory: string, values: readonly number[]): void {
   const path = join(directory, USER_INTERFACE);
   const initOf = /("init": )\[[\s\S]*?\]/;
@@ -876,12 +873,11 @@ export function framesWatched(page: Page): Promise<Frame[]> {
 export const SERVER_FAILED = "ddd gui failed on this request; the terminal it runs in shows why";
 
 /**
- * Makes the page's requests whose path is `path` - or matches it - fail, the first `times` of
- * them, or every one where `times` is left out, and lets the rest through to the server.
- * `"http"` answers each as the server answers a request it failed on, a
- * `500` with its own error body; `"network"` answers nothing at all, as a dropped connection.
- * Playwright's own route, on this page alone: the server's code is never touched. Answers how
- * many it has failed so far.
+ * Makes the page's requests whose path is `path` - or matches it - fail, the first `times` of them,
+ * or every one where `times` is left out, and lets the rest through to the server. `"http"` answers
+ * each as the server answers a request it failed on, a `500` with its own error body; `"network"`
+ * answers nothing at all, as a dropped connection. Playwright's own route, on this page alone: the
+ * server's code is never touched. Answers how many it has failed so far.
  *
  * `path` is matched as `held`'s is (`Matcher`): a string as a request's pathname, and a pattern
  * afresh for every request, whatever its flags. A route on the same path registered after this
@@ -1123,10 +1119,10 @@ export async function wheelFromFocus(
 
 /**
  * Moves `file`'s modification time to now and changes none of its bytes. The watcher compares a
- * file's `(st_mtime_ns, st_size)` alone (`stamped` and `poll`, session.py), so its next poll
- * reads a new revision, and the server's long poll, which would otherwise wait out its
- * `WAIT_SECONDS`, answers at once. For a journey that needs the next revision now: one
- * whose reads it fails, or the state read after it failed.
+ * file's `(st_mtime_ns, st_size)` alone (`stamped` and `poll`, session.py), so its next poll reads
+ * a new revision, and the server's long poll, which would otherwise wait out its `WAIT_SECONDS`,
+ * answers at once. For a journey that needs the next revision now: one whose reads it fails, or the
+ * state read after it failed.
  */
 export function restamp(directory: string, file: string): void {
   const now = new Date();

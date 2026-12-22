@@ -42,9 +42,9 @@ test("a component is created, an existing file is added, and one removal is refu
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
 
-  // New file: a component, created beside the description and appended to its includes in the
-  // same edit (design §3) - the plan named here is the one CREATE_COMPONENT pins in
-  // gui/src/stories/fixtures.ts, "project.ddd.json" first since "project" sorts before "valve".
+  // New file: a component, created beside the description and appended to its includes in the same
+  // edit - the plan named here is the one CREATE_COMPONENT pins in gui/src/stories/fixtures.ts,
+  // "project.ddd.json" first since "project" sorts before "valve".
   await page.getByRole("button", { name: "New file" }).click();
   const creating = page.getByRole("complementary", { name: "New file" });
   const kind = creating.getByRole("combobox", { name: "Kind" });
@@ -63,9 +63,9 @@ test("a component is created, an existing file is added, and one removal is refu
   await expect(valveRow).toBeVisible();
   await expect(valveRow).toContainText("component", { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
-  // Add a file: extra.ddd.json, written outside the page above, appended to the includes as
-  // typed - previewed with nothing it would bring, since it reads and writes nothing, and
-  // applied the same way as every other panel here (design §3, "informs rather than refuses").
+  // Add a file: extra.ddd.json, written outside the page above, appended to the includes as typed -
+  // previewed with nothing it would bring, since it reads and writes nothing, and applied the same
+  // way as every other panel here, which says what a change would bring and refuses none for it.
   await page.getByRole("button", { name: "Add a file" }).click();
   const adding = page.getByRole("complementary", { name: "Add a file" });
   await adding.getByRole("textbox", { name: "Path" }).fill(EXTRA);
@@ -112,13 +112,13 @@ test("a component is created, an existing file is added, and one removal is refu
 });
 
 /**
- * The row the tab's own Apply makes shows at once: drawn from the plan the
- * page applied, before the tab's next list of its entries answers - held back here, from the
- * moment the tab has drawn its first, for as long as the row takes to show. At 100,000
- * declarations that list waits on the edit's own analysis, and the row with it, until the tab
- * held what it applied. What the row says is the state's to say: on a project this small the
- * edit's analysis can land before the row is first looked at, and the held row then reads the
- * file as that analysis read it. Released, the list carries the row, and it stays.
+ * The row the tab's own Apply makes shows at once: drawn from the plan the page applied, before the
+ * tab's next list of its entries answers - held back here, from the moment the tab has drawn its
+ * first, for as long as the row takes to show. At 100,000 declarations that list waits on the
+ * edit's own analysis, and the row with it, until the tab held what it applied. What the row says
+ * is the state's to say: on a project this small the edit's analysis can land before the row is
+ * first looked at, and the held row then reads the file as that analysis read it. Released, the
+ * list carries the row, and it stays.
  */
 test("the row a New file makes shows before the tab's next list of entries answers", async ({
   page,
@@ -196,12 +196,12 @@ test("the row an Add makes through a directory link reads what the analysis says
 });
 
 /**
- * The row the tab's own Remove takes out goes at once, held as New file's
- * is: the edit answered, the tab leaves out every entry of the key it removed, before its next
- * list of entries answers - held back here, from the press, for as long as the row takes to go.
- * Released, the row stays gone because the server's next list no longer carries the entry: the
- * journey checks that list itself, before the page is handed it, so no look at the row after it
- * would say more. The page's own undo puts the entry back, and its row with it.
+ * The row the tab's own Remove takes out goes at once, held as New file's is: the edit answered,
+ * the tab leaves out every entry of the key it removed, before its next list of entries answers -
+ * held back here, from the press, for as long as the row takes to go. Released, the row stays gone
+ * because the server's next list no longer carries the entry: the journey checks that list itself,
+ * before the page is handed it, so no look at the row after it would say more. The page's own undo
+ * puts the entry back, and its row with it.
  */
 test("the row a Remove takes out goes before the tab's next list of entries answers", async ({
   page,
@@ -217,12 +217,11 @@ test("the row a Remove takes out goes before the tab's next list of entries answ
   const remove = removing.getByRole("button", { name: "Remove from the includes" });
   await expect(remove).toBeVisible();
 
-  // The server's next list, read here before the page is handed it: the entry Remove took out
-  // is not in it, so the row the page drops at once (below) is not drawn again by that answer.
-  // Once only (`held`'s `times: 1`): the teardown that follows this journey's last assertion
-  // stops the server, and the page then asks GET /api/files once more - a request this route must
-  // leave to the browser, rather than meet with its own
-  // route.fetch() against a server already going away.
+  // The server's next list, read here before the page is handed it: the entry Remove took out is
+  // not in it, so the row the page drops at once (below) is not drawn again by that answer. Once
+  // only (`held`'s `times: 1`): the teardown that follows this journey's last assertion stops the
+  // server, and the page then asks GET /api/files once more - a request this route must leave to
+  // the browser, rather than meet with its own route.fetch() against a server already going away.
   let listed: string[] | null = null;
   const release = await held(page, "/api/files", {
     onAnswer: async (response) => {
@@ -265,10 +264,10 @@ function plansAsked(page: Page): string[] {
 }
 
 /**
- * The page loaded at `file`'s own row of the Files tab, as a link from elsewhere would load it,
- * and every plan asked from that load on. Signed in first at the address ddd gui
- * printed, whose token the page keeps for the next address this tab opens. The row's key is the
- * file's absolute, posix-separated path (`IncludedEntryReply.key`).
+ * The page loaded at `file`'s own row of the Files tab, as a link from elsewhere would load it, and
+ * every plan asked from that load on. Signed in first at the address ddd gui printed, whose token
+ * the page keeps for the next address this tab opens. The row's key is the file's absolute,
+ * posix-separated path (`IncludedEntryReply.key`).
  */
 async function openedAtRow(page: Page, gui: Gui, file: string): Promise<string[]> {
   await page.goto(gui.address);
@@ -666,9 +665,9 @@ test("the errors a file would bring are listed in the Add a file preview, which 
   const adding = page.getByRole("complementary", { name: "Add a file" });
   await adding.getByRole("textbox", { name: "Path" }).fill(READER);
 
-  // The one error the file would bring, as the server counts it and words it (`analysis.py`'s
-  // own sentence): the check, the file it is filed on, then the message. Informed, not refused:
-  // the change is still offered (design §3).
+  // The one error the file would bring, as the server counts it and words it (`analysis.py`'s own
+  // sentence): the check, the file it is filed on, then the message. Informed, not refused: the
+  // change is still offered.
   const brought = adding.getByRole("listitem");
   await expect(brought).toHaveCount(1);
   await expect(brought.locator(".chip")).toHaveText("missing-producer");
@@ -723,11 +722,11 @@ test("the list failing once drawn leaves the table, with the server's own error 
 });
 
 /**
- * New file's out-of-date refusal, in New file's own panel: the Remove journey
- * above pins `useFilesApply`, which all three actions share, but not where New file and Add draw
- * what it refused. Written before the press: the description changes once the
- * panel has drawn its plan, where the watcher does not see it, so no revision comes to take the
- * plan away, and the Apply carries a fingerprint the server no longer finds.
+ * New file's out-of-date refusal, in New file's own panel: the Remove journey above pins
+ * `useFilesApply`, which all three actions share, but not where New file and Add draw what it
+ * refused. Written before the press: the description changes once the panel has drawn its plan,
+ * where the watcher does not see it, so no revision comes to take the plan away, and the Apply
+ * carries a fingerprint the server no longer finds.
  */
 test("a New file applied while the description changed on disk is refused in its own panel, and goes through once the analysis has caught up", async ({
   page,
@@ -1116,7 +1115,7 @@ test("a row whose file did not load leads to why, where the banner under the mas
   page,
   copiedGui,
 }) => {
-  // The row's panel offered its removal alone, as for every row.
+  // A row's panel offers more than its removal: here, its file not loaded, the way to why.
   const gui = await copiedGui("vocabulary", unloadedSections);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
@@ -1227,9 +1226,9 @@ test("a row's panel leads to its component's page and to its findings, beside it
   page,
   gui,
 }) => {
-  // Selecting a row offered its removal alone, for a file a pattern brings in a refusal
-  // as the panel's whole content, and its Findings count is no link. Controller's reading of ValueA
-  // drifted from SensorHub's, so its file has a finding to lead to.
+  // Selecting a row offers its component's page and its findings beside its removal - for a file a
+  // pattern brings in, beside the refusal of its removal - since its Findings count is no link.
+  // Controller's reading of ValueA drifted from SensorHub's, so its file has a finding to lead to.
   drift(gui.directory);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
@@ -1243,7 +1242,7 @@ test("a row's panel leads to its component's page and to its findings, beside it
     exact: true,
   });
   await expect(panel.getByRole("link")).toHaveText(["Open Controller", "Show its findings"]);
-  // The refusal stands beside them, as it did.
+  // The refusal of its removal stands beside them.
   await expect(panel.getByRole("region", { name: "Remove from the includes" })).toContainText(
     "has no entry of its own",
   );

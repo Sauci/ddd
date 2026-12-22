@@ -417,8 +417,8 @@ test("a removal made from a file that changed on disk is refused, and made once 
   // The watcher never notices the drift, and nothing needs it to: refusing the removal as stale,
   // the server asks for the analysis itself (`Session._refused`), which reads the drifted bytes.
   // The page shows that analysis landed, as the disagreement the drift made in Controller's own
-  // findings, and the sentence is still there, Remove withdrawn under it: it is held
-  // until the reader's next choice, not until a revision.
+  // findings, and the sentence is still there, Remove withdrawn under it: it is held until the
+  // reader's next choice, not until a revision.
   await expect(
     page.getByRole("link", {
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 999] != [0, 100])",
@@ -553,8 +553,7 @@ test("an address naming a file the project does not include says so, and shows n
   );
 
   // Signed in at the address ddd gui printed, and drawn before the address is left: the page keeps
-  // its token in the tab's local storage, so the next address this tab opens is signed
-  // in already.
+  // its token in the tab's local storage, so the next address this tab opens is signed in already.
   await page.goto(gui.address);
   await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
 

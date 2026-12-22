@@ -558,8 +558,8 @@ test("the baseline's own findings are named as the baseline's and lead nowhere, 
   await expect(panel.locator(".panel-notes li")).toHaveText(
     "reference declaration the baseline's sensor_hub.ddd.json",
   );
-  // The finding's own place stands under its message and above its related line, where it reads
-  // as the finding's: drawn below that line, it read as the line's place.
+  // The finding's own place stands under its message and above its related line, where it reads as
+  // the finding's: drawn below that line, it would read as the line's place.
   await expect(panel.locator(".path")).toHaveText(/^component\.interface\[\d+\]\.definition$/);
   await expect(panel.locator("p.path + ul.panel-notes")).toHaveCount(1);
 });

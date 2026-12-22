@@ -22,13 +22,12 @@ import {
   untilFirstAnalysed,
 } from "./fixtures";
 
-// The start page's own states - no project found, a build record this DDD cannot read, the
-// list loading, failing or naming images, a project that does not load, a project opening - and
-// the app around every page: signed in by a launch's code, connecting, the session failing,
-// signed out, analysing the project, a project another page opened, the banners of a long poll
-// that fails and of a server that stopped, what is written while it has, a panel just after the
-// edit that made it, and the changes a plan makes; and a page that
-// cannot be drawn.
+// The start page's own states - no project found, a build record this DDD cannot read, the list
+// loading, failing or naming images, a project that does not load, a project opening - and the app
+// around every page: signed in by a launch's code, connecting, the session failing, signed out,
+// analysing the project, a project another page opened, the banners of a long poll that fails and
+// of a server that stopped, what is written while it has, a panel just after the edit that made it,
+// and the changes a plan makes; and a page that cannot be drawn.
 
 /** What the page says while its long poll goes unanswered: `App.tsx`'s `stopped` banner. */
 const STOPPED = "ddd gui has stopped. Start it again and open the address it prints.";
@@ -248,11 +247,11 @@ function placeOf(node: Locator): Promise<string> {
 }
 
 /** Waits for the masthead of a page of the open project to settle, before a press of its controls:
- * the project's own button and the go-to join it with the session's answer,
- * which brings the heading too, the go-to drawn disabled until the project's first analysis has
- * landed. The masthead aligns its controls to its right, so their coming moves Projects to
- * the left by their whole width - the same button, moved: a press aimed at Projects just before
- * lands on the go-to's field. */
+ * the project's own button and the go-to join it with the session's answer, which brings the
+ * heading too, the go-to drawn disabled until the project's first analysis has landed. The masthead
+ * aligns its controls to its right, so their coming moves Projects to the left by their whole
+ * width - the same button, moved: a press aimed at Projects just before lands on the go-to's
+ * field. */
 async function settled(page: Page): Promise<void> {
   await expect(
     page.getByRole("banner").getByRole("combobox", { name: "Go to a variable" }),
@@ -480,10 +479,10 @@ test("an http failure of the long poll raises its own banner, asks again, and th
   await expect(canvas).toBeVisible();
   const failed = await failing(page, "/api/state", "http");
   // The ask already in flight when this registers is past the browser's own routing, and would
-  // otherwise wait out the server's own long poll (`WAIT_SECONDS`, 25.0, api.py) before
-  // answering unchanged. Touching a project file's own stamp instead wakes it at
-  // once with a new version (`stamped`/`poll`, session.py, compare `(st_mtime_ns, st_size)`
-  // alone, so no byte need change): the ask the page sends *after* that is the one this fails.
+  // otherwise wait out the server's own long poll (`WAIT_SECONDS`, 25.0, api.py) before answering
+  // unchanged. Touching a project file's own stamp instead wakes it at once with a new version
+  // (`stamped`/`poll`, session.py, compare `(st_mtime_ns, st_size)` alone, so no byte need change):
+  // the ask the page sends *after* that is the one this fails.
   restamp(gui.directory, CONTROLLER);
   // Said once a second ask in a row has failed too (`followStates`, api/revisions.ts).
   const banner = page.getByRole("alert");

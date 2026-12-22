@@ -2,9 +2,9 @@ import type { Page } from "@playwright/test";
 import { CONTROLLER, chooseUnit, declarationOf, failing, openPanel } from "./demo";
 import { expect, test } from "./fixtures";
 
-// The page's own loads, failed by the network once or every time: each
-// stylesheet, GET of the API and the layout worker's script is asked for once more, a stylesheet
-// before the page draws, while a second failure reads as one did before any was asked again.
+// The page's own loads, failed by the network once or every time: each stylesheet, GET of the API
+// and the layout worker's script is asked for once more, a stylesheet before the page draws, while
+// a second failure reads as one did before any was asked again.
 
 /** The page's own stylesheet, as Vite names it in /assets/ - its hash changes with every build. */
 const STYLESHEET = /^\/assets\/index-[^/]+\.css$/;

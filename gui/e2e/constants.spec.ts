@@ -33,9 +33,9 @@ test("a finding nobody could act on becomes a constant declared in two clicks", 
 
   await finding.getByRole("link", { name: "Open TREND_SLOTS" }).click();
 
-  // The Shared files tab, the add form open and pre-filled: TREND_SLOTS names nothing the
-  // project declares yet, which is what sends the one route to the form rather than a panel
-  // (design §2, "the page decides").
+  // The Shared files tab, the add form open and pre-filled: TREND_SLOTS names nothing the project
+  // declares yet, which is what sends the one route to the form rather than a panel, the page
+  // deciding which.
   await expect(page).toHaveURL(/\/project\?view=shared&kind=constant&name=TREND_SLOTS$/);
   const form = page.getByRole("complementary", { name: "Declare a constant" });
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("TREND_SLOTS");
@@ -56,9 +56,9 @@ test("a finding nobody could act on becomes a constant declared in two clicks", 
   await page.getByRole("link", { name: "Findings" }).click();
   await expect(page.getByText("Nothing to report")).toBeVisible();
 
-  // The other way in: PressureTrend's own
-  // `dimensions` row still names TREND_SLOTS, and now that it is declared, its link is the
-  // second route to the very same panel the finding above led to - not only the finding's own.
+  // The other way in: PressureTrend's own `dimensions` row still names TREND_SLOTS, and now that it
+  // is declared, its link is the second route to the very same panel the finding above led to - not
+  // only the finding's own.
   const pumpPanel = await openPanel(page, vocabularyGui.address, "PressureTrend", "Pump");
   await pumpPanel.getByRole("link", { name: "TREND_SLOTS" }).click();
   await expect(page).toHaveURL(/\/project\?view=shared&kind=constant&name=TREND_SLOTS$/);

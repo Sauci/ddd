@@ -48,8 +48,8 @@ async function openEntry(page: Page, gui: Gui, name: string): Promise<Locator> {
   return page.getByRole("complementary", { name });
 }
 
-/** Each panel of the tab, and its form, while its plan is on its way: it says so where
- * the consequence will stand, and says the consequence once the plan has come, held until then. */
+/** Each panel of the tab, and its form, while its plan is on its way: it says so where the
+ * consequence will stand, and says the consequence once the plan has come, held until then. */
 test("a constant's value typed says it is planning while its plan is on its way", async ({
   page,
   vocabularyGui,
@@ -177,9 +177,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   const event = panel.getByRole("region", { name: "Event" });
   const eventField = event.getByRole("textbox", { name: "Event" });
   await expect(eventField).toHaveValue("2");
-  // An event in another notation is refused by the page, in the words every field refuses it
-  // with, and nothing is asked of the server: it travelled as raw json, to be
-  // refused in the json parser's words.
+  // An event in another notation is refused by the page, in the words every field refuses it with,
+  // and nothing is asked of the server: sent, it would travel as raw json, to be refused in the
+  // json parser's words.
   const plans = askedOf(page, "/api/raster-plan");
   await eventField.fill("0x5");
   await expect(event.getByRole("status")).toHaveText("'0x5' is not a number in decimal notation");

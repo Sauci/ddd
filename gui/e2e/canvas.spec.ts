@@ -185,10 +185,10 @@ test("a search typed dims every module whose name does not contain it", async ({
 });
 
 /**
- * A search says what it found, on a line under the box that is the box's description:
- * the modules holding the text of the four the demo has, or that none does - where everything
- * fades and the module found may be out of view, the line is what says whether anything was
- * found. Nothing is said while the box is empty.
+ * A search says what it found, on a line under the box that is the box's description: the modules
+ * holding the text of the four the demo has, or that none does - where everything fades and the
+ * module found may be out of view, the line is what says whether anything was found. Nothing is
+ * said while the box is empty.
  */
 test("a search says how many modules it found, or that none matches", async ({ page, gui }) => {
   await page.goto(gui.address);
@@ -869,12 +869,11 @@ test("a layout worker that fails once the canvas is drawn leaves the canvas, wit
   await page.goto(gui.address);
   // Drawn, so the worker has answered once.
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
-  // No route and no project reaches this state: the worker's script is fetched once per canvas,
-  // and its `layoutOf` answers an error only for an input the server never sends. So an error is
-  // thrown in the worker's own thread and left uncaught, as a worker that crashed throws one:
-  // the page's `Worker` hears it as `error` (`useLayout`'s `onerror`). One
-  // that has answered is not made again (`createdAgain`, lib/layoutAnswers.ts), so the page says
-  // the worker stopped.
+  // No route and no project reaches this state: the worker's script is fetched once per canvas, and
+  // its `layoutOf` answers an error only for an input the server never sends. So an error is thrown
+  // in the worker's own thread and left uncaught, as a worker that crashed throws one: the page's
+  // `Worker` hears it as `error` (`useLayout`'s `onerror`). One that has answered is not made again
+  // (`createdAgain`, lib/layoutAnswers.ts), so the page says the worker stopped.
   const worker = page.workers().find((each) => /layoutWorker-/.test(each.url()));
   if (worker === undefined) throw new Error("the page runs no layout worker");
   await worker.evaluate(() => {

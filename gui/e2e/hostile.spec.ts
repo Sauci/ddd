@@ -22,7 +22,7 @@ test("a page on another port cannot make ddd gui run a baseline's plugin", async
   await page.waitForURL(/\/project$/);
 
   // The hostile page: a server of its own, on another port of 127.0.0.1 - the same site as ddd
-  // gui's own address, but a different origin. Two defences now hold against its fetch:
+  // gui's own address, but a different origin. Two defences hold against its fetch:
   // - It carries no credential. No cookie exists for `credentials: "include"` to offer, and the
   //   token is in the storage of ddd gui's own origin, out of this one's reach.
   // - The gate refuses it anyway: the browser marks it `Sec-Fetch-Site: same-site`, which

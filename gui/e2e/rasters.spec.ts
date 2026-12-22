@@ -12,10 +12,10 @@ import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fix
  *
  * The component's own default and not a definition's is the point of this journey: `Use.kind` has a
  * second word, `"component"`, for exactly this shape, and breaking PumpSpeed's own `raster` instead
- * would file the very same check through the arm of a definition's - a journey over a definition's
- * would pass whether or not a regression touched the component arm at all.
- * `Analysis._check_rasters` (src/ddd/analysis.py:1236) is what walks `component.raster` first and
- * every definition's own `raster` second; this breaks only the first.
+ * would file the very same check through a definition's arm - a journey over a definition's would
+ * pass whether or not a regression touched the component arm at all. `Analysis._check_rasters`
+ * (src/ddd/analysis.py) is what walks `component.raster` first and every definition's own `raster`
+ * second; this breaks only the first.
  *
  * Throws where nothing matched, for the reason `misplacePumpSpeed`'s own docstring gives: a
  * replace that found no `raster` key would leave a copy that checks clean, and every assertion
@@ -55,9 +55,9 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
 
   // The Shared files tab, the add form open and pre-filled: `20ms` names nothing the project
   // declares yet, which is what sends the one route to the form rather than a panel - the same
-  // address a declared raster's own panel opens from, and the same shape the sections and
-  // constants journeys land on with their own kind. "One route kind, and the page decides" is
-  // what the page does for every kind.
+  // address a declared raster's own panel opens from, and the same shape the sections and constants
+  // journeys land on with their own kind. The route is of one kind for every entry of the tab, and
+  // the page decides between the form and a panel.
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=20ms$/);
   const form = page.getByRole("complementary", { name: "Declare a raster" });
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("20ms");

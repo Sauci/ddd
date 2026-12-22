@@ -633,7 +633,7 @@ class TestRefusals:
         assert refused.value.code == UNREADABLE
 
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(self):
-        """6:M3. A file holding one, and a value that is one, are refused as the loader refuses
+        """A file holding one, and a value that is one, are refused as the loader refuses
         the number: python's words were advice to raise its bound."""
         with pytest.raises(EditError) as refused:
             edited('{"a": ' + LONG_WHOLE + "}", Operation("set", "a", "1"))
@@ -649,7 +649,7 @@ class TestRefusals:
         )
 
     def test_a_byte_order_mark_the_json_begins_with_is_refused_in_the_loaders_words(self):
-        """6:M3. A file's text, the one mark it may begin with read past, and a value typed with
+        """A file's text, the one mark it may begin with read past, and a value typed with
         one: python's words were advice on the codec to decode with."""
         with pytest.raises(EditError) as refused:
             edited(MARK + '{"a": 1}', Operation("set", "a", "2"))
@@ -666,7 +666,7 @@ class TestRefusals:
         )
 
     def test_a_lone_surrogate_is_refused_in_the_loaders_words(self):
-        """6:M5, decision 17.3. A file holding half of a surrogate pair alone was edited as json,
+        """A file holding half of a surrogate pair alone was edited as json,
         and a value holding one was written as no utf-8 text holds it: each is refused as the
         loader refuses the string."""
         with pytest.raises(EditError) as refused:
@@ -873,7 +873,8 @@ class TestWritingFiles:
 
     def test_an_edited_file_is_given_back_to_its_owner(self, tmp_path, monkeypatch):
         """An edit made as another user - root, in a container over a checkout mounted from the
-        host - left the file to that user, and its owner could no longer save it."""
+        host - would leave the file to that user, and its owner could no longer save it, so the file
+        is given back to its owner."""
         given = []
         monkeypatch.setattr(
             editing.os, "chown", lambda _, uid, gid: given.append((uid, gid)), raising=False
@@ -1120,7 +1121,7 @@ class TestWritingFiles:
 
         def another_writer_stages(original: Path, staged: Path) -> None:
             # A second writer, applying its own change to the same file at this instant, writes
-            # its stage - under the one name the engine used to stage every write under.
+            # its stage - under the one name a fixed stage would have.
             (path.parent / (path.name + STAGING_SUFFIX)).write_bytes(b'{"x": 3}')
             real(original, staged)
 
@@ -1178,7 +1179,7 @@ class TestWritingFiles:
 
     def test_a_write_that_fails_takes_away_its_own_stage_and_no_other(self, tmp_path, monkeypatch):
         """The stage of the write that failed is the one file it deletes: another writer's - here
-        under the name the engine used to stage every write under, in the middle of its own
+        under the name a fixed stage would have, in the middle of its own
         write - is still there, still holding its bytes."""
         path = tmp_path / "a.ddd.json"
         path.write_bytes(b"{}")

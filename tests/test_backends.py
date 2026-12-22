@@ -884,8 +884,8 @@ class TestTheWorkGrowsWithTheProject:
 
     def test_the_names_the_a2l_addresses_are_not_a_second_model(self, tree: Path) -> None:
         """Which symbols a build's address map is weighed against comes off the same two
-        selections the file is rendered from. It used to come off a whole second model, built
-        and thrown away - the a2l built twice for every build that has a map."""
+        selections the file is rendered from. It comes off no second model, built
+        and thrown away - which would build the a2l twice for every build that has a map."""
         from ddd.backends.a2l.model import addressed_symbols
 
         dictionary, counted = counting(self.project_of(tree, 4), "objects", "leaves")

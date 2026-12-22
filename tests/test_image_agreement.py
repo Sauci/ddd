@@ -1,6 +1,6 @@
 """``elf-mismatch``: the image an a2l takes its addresses from, held to the description.
 
-Finding 1:I12. The C a build compiles is written by templates the project owns and edited by
+The C a build compiles is written by templates the project owns and edited by
 hand, so what the generator promises of it holds only of the shipped templates. The run that
 reads the image sees the C that was compiled: each placed variable is compared on the size and
 encoding of an element, the qualifiers its kind carries and its shape, as a warning, and a
@@ -626,9 +626,9 @@ def write_project(tmp_path: Path, *declarations: dict[str, Any]) -> None:
 
 
 class TestUnitsThatDescribeOneVariableInTwoWays:
-    """The ``--image`` half of finding 11:M6, over ``units-disagree.elf``: two units stating one
-    name at one address in two sizes, which the run says rather than compare against whichever
-    unit came first."""
+    """The ``--image`` half of the check of one name stated two ways, over ``units-disagree.elf``:
+    two units stating one name at one address in two sizes, which the run says rather than compare
+    against whichever unit came first."""
 
     def address(self, name: str) -> int:
         from ddd.elf import open_image

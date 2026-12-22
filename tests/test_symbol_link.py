@@ -1,6 +1,6 @@
 """``SYMBOL_LINK``: the linker symbol a record names, and the offset of the record from it.
 
-Finding 1:I9. ASAP2 1.6.1 (3.5.123) defines the first parameter as the name of the symbol in the
+ASAP2 1.6.1 (3.5.123) defines the first parameter as the name of the symbol in the
 linker map and the second as the offset from that symbol's address, so a member is the variable's
 name and the member's offset, and not the access path, which no map holds. Only the linked image
 states an offset: a map gives a symbol's address and nothing of its members', and a build with no

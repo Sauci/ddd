@@ -436,7 +436,7 @@ class TestGradedChanges:
 
 
 class TestAStructuredVariableIsComparedAsAVariable:
-    """A structured variable used to be compared only through its members.
+    """A structured variable is compared as a variable, not only through its members.
 
     ``DataDictionary.comparable`` offers the plain objects and the leaves and never the
     instances, and two things fell between the two. What no member carries at all - the
@@ -939,14 +939,14 @@ as the finding spells it, and how many leaves the candidate adds."""
 class TestTheLayoutOfAStructuredVariableIsInterface:
     """What a reader compiled against the baseline finds where it looks in a structured variable.
 
-    The comparison used to line up only the members that a structure of the same name declared
-    on both sides, and left everything else to the leaves: a member inserted ahead of the others
-    was the addition of its leaf, an ``info``, and an external member, which contributes no leaf,
-    was compared by nothing at all. Either moves every member after it. So does a structure
-    nested in the variable that grew or was rearranged, a nested array of structures that grew,
-    and a member added at the end of the structure of an array, which moves every element after
-    the first - while every leaf still compares identical to the byte, and the delivery replaced
-    its predecessor under ``--strict``.
+    The comparison lines up more than the members that a structure of the same name declared
+    on both sides, and does not leave everything else to the leaves: a member inserted ahead of the
+    others would be the addition of its leaf, an ``info``, and an external member, which contributes
+    no leaf, would be compared by nothing at all. Either moves every member after it. So does a
+    structure nested in the variable that grew or was rearranged, a nested array of structures that
+    grew, and a member added at the end of the structure of an array, which moves every element
+    after the first - while every leaf still compares identical to the byte, and the delivery
+    replaced its predecessor under ``--strict``.
 
     A structured variable now has one layout, read from the dictionary's ``types``: the members
     of its structure in order, a nested structure expanded into its own whatever it is called,
@@ -1729,10 +1729,10 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
     """A limit nobody wrote is computed, and computing it goes through a float.
 
     ``sint16`` under ``{"factor": 0.1}`` implies [-3276.8, 3276.7], and the binary arithmetic
-    that derives the upper end used to write it out as ``3276.7000000000003``. Rounding it
-    where it is derived is not enough on its own: every dictionary archived before that
-    rounding still carries the unrounded number, and a candidate that makes the implicit
-    limits explicit - or adopts a scalar type that states them - was then narrowing the range
+    that derives the upper end would write it out as ``3276.7000000000003``. Rounding it
+    where it is derived is not enough on its own: a dictionary archived with the unrounded number
+    still carries it, and a candidate that makes the implicit
+    limits explicit - or adopts a scalar type that states them - would then narrow the range
     by 3e-13. That is a ``narrowed-limits`` warning and, under the ``--strict`` gate the
     comparison page recommends, "cannot replace" and exit 1 over nothing at all.
 
@@ -1858,7 +1858,7 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         end: float,
         nearest: float,
     ) -> None:
-        """7:M8 and decision 8.3. An end whose digits run past twelve is kept whole, and a
+        """An end whose digits run past twelve is kept whole, and a
         dictionary archived before held it rounded to the nearest twelve digit decimal. Above the
         end, the archive's range is the wider, and the parameter derived now narrows it by 3.9e-12
         of it; below, the measurement ``B`` reads is widened by 3.7e-12. A tolerance of 1e-12 took
@@ -1906,7 +1906,7 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         the_baseline_states_it: bool,
         read: bool,
     ) -> None:
-        """7:M8. A ``uint16`` under factor 0.1 and offset -6553.499 computes a top of
+        """A ``uint16`` under factor 0.1 and offset -6553.499 computes a top of
         0.0010000000002037268, 2e-10 of it over the 0.001 the conversion means: the tail of terms
         near 6553.5. Weighed on the two ends alone, 1e-11 took a candidate stating 0.001 for a
         narrowing, "cannot replace" under ``--strict``, and a candidate leaving it out, against a
@@ -1996,7 +1996,7 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         stated: float | None,
         narrowed: float,
     ) -> None:
-        """7:M8. 9.3e-10, 5e-10 and 7.4e-10 of the limit, each of which the 1e-9 the tolerance was
+        """9.3e-10, 5e-10 and 7.4e-10 of the limit, each of which the 1e-9 the tolerance was
         took for the arithmetic: ``compare --strict`` said the candidate could replace."""
         was = {} if stated is None else {"limits": {"min": 0, "max": stated}}
         one_component(tree, "old", declare("local", "X", datatype, kind="parameter", **was))
@@ -2015,8 +2015,8 @@ class TestAnInitComparesAsBytes:
     not a change: ``7`` on a ``uint8[4]`` is the array it fills, and a string's text is its
     bytes padded with zeros to the dimension, which is what c writes after the characters.
     Both respellings are ones the tool itself invites - the strings feature offers the text
-    form for an array of character codes - and both used to be a ``changed-storage`` warning
-    and, under the ``--strict`` gate the comparison page recommends, a "cannot replace".
+    form for an array of character codes - and neither is a ``changed-storage`` warning
+    or, under the ``--strict`` gate the comparison page recommends, a "cannot replace".
 
     The dumped dictionary is not touched: it carries the init as the description wrote it,
     so an archive still says what was stated. Only the comparison normalises.
@@ -2117,10 +2117,10 @@ class TestAnInitComparesAsBytes:
 class TestTwoDifferentInitsAreTwoDifferentInits:
     """An init is collapsed to a scalar only when every element of the whole of it is one value.
 
-    The collapse used to run level by level, so ``[[4, 4, 4], [5, 5, 5], [6, 6, 6]]`` read as
-    ``(4, 5, 6)`` and so did its transpose: two tables that generate different initialisers
-    compared equal, ``--strict`` exited 0, and the index named for a real difference was
-    another one. Each pair below is stored differently and each is a ``changed-storage``.
+    The collapse does not run level by level, or ``[[4, 4, 4], [5, 5, 5], [6, 6, 6]]`` would read as
+    ``(4, 5, 6)`` and so would its transpose: two tables that generate different initialisers
+    would compare equal, ``--strict`` would exit 0, and the index named for a real difference would
+    be another one. Each pair below is stored differently and each is a ``changed-storage``.
     """
 
     TABLE: ClassVar[list[list[int]]] = [[4, 5, 6], [4, 5, 6], [4, 5, 6]]
@@ -2283,13 +2283,14 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
 
 
 class TestAnInitIsSpelledForAReader:
-    """``changed-storage`` used to print the whole of both inits, in python's spelling.
+    """``changed-storage`` names the element that changed, not the whole of both inits in python's
+    spelling.
 
-    A ``uint8[100000]`` block with one element changed was one warning of 600 017 characters,
-    in the text report and in the json, and the reader still had to find the element that
-    moved; a 16 x 16 map cost about 1.6 kB per changed table. And a list came out as a python
-    tuple - ``(7, 7, 7, 8)`` - where the description file, ``ddd list`` and the hover all
-    spell it ``[7, 7, 7, 8]``.
+    A ``uint8[100000]`` block with one element changed would else be one warning of 600 017
+    characters, in the text report and in the json, and the reader would still have to find the
+    element that moved; a 16 x 16 map would cost about 1.6 kB per changed table. And a list is
+    spelled ``[7, 7, 7, 8]``, as the description file, ``ddd list`` and the hover spell it, not as
+    a python tuple, ``(7, 7, 7, 8)``.
     """
 
     def block(self, init: tuple[object, ...]) -> DataDictionary:
@@ -2626,13 +2627,13 @@ def test_a_baseline_without_identities_infers_no_rename(tree):
 
 
 def test_two_different_objects_that_share_a_name_are_not_paired(tree):
-    """Ruling 3: when both sides carry an id for this name and the ids differ, that says
+    """When both sides carry an id for this name and the ids differ, that says
     outright that these are two different objects. Pairing them by name anyway would run
     the whole interface comparison between two unrelated things and report nothing at all
     here, since only the id differs and an id is never a compared field - silently hiding
     the fact that the name now means something else. Leaving them unpaired is what lets
     `reused-name` say so explicitly instead, alongside the removal and the addition it
-    accompanies (design doc section 5.3).
+    accompanies.
     """
     before = one_component(tree, "before", declare("local", "A", id="k7m2q9xr4t8w"))
     after = one_component(tree, "after", declare("local", "A", id="p3rt5vwx9z2q"))
@@ -2686,7 +2687,7 @@ def test_a_reused_name_is_caught_even_when_the_claimant_has_no_id_yet(tree):
 
 
 def test_a_name_freed_by_a_removal_and_taken_by_a_rename_is_an_error(tree, capsys):
-    """The mirror of the two above, and it used to be two warnings and "can replace".
+    """The mirror of the two above: an error, not two warnings and "can replace".
 
     The baseline's 'A' never adopted an id, so nothing about *it* can be proved from one; but
     'B' carries one and the candidate's 'A' carries the same one, which proves the candidate's
@@ -3064,7 +3065,7 @@ def test_two_equally_identical_additions_name_neither(tree):
 
 
 def test_a_curve_over_a_different_axis_is_not_offered_as_a_lost_identity(tree):
-    """Ruling 1: once ``references`` left the interface table, the note's own filter has to
+    """Once ``references`` left the interface table, the note's own filter has to
     look at referents by hand - otherwise a curve over axis A and one over axis B, alike in
     every field the table still checks, would be offered as the same curve under a new name.
     """
@@ -3089,7 +3090,7 @@ def test_a_curve_over_a_different_axis_is_not_offered_as_a_lost_identity(tree):
 
 
 def test_the_note_still_fires_when_the_shared_axis_was_only_renamed(tree):
-    """Ruling 1's refinement: referents are compared through ``_compare_references``, which
+    """Referents are compared through ``_compare_references``, which
     resolves an identity before falling back to a name. A curve that follows its axis through
     a rename is still offered as a possible lost identity of its own - which a raw comparison
     of the written reference names would have missed, since 'Ax' and 'Bx' do not read equal.
@@ -3118,7 +3119,7 @@ def test_the_note_still_fires_when_the_shared_axis_was_only_renamed(tree):
 
 
 def test_a_shared_name_under_different_ids_gets_no_lost_identity_note(tree):
-    """Ruling 3's pairing skip is the only way an unpaired removal and an unpaired addition
+    """A pairing skip is the only way an unpaired removal and an unpaired addition
     still share a name: both sides already agree on what the name is, so there is no rename
     to hypothesise. `reused-name` already says exactly what happened here, at the highest
     severity this feature produces - the note must not contradict it right beside it.
@@ -3149,15 +3150,16 @@ def test_a_storage_only_difference_is_not_offered_as_a_lost_identity(tree):
 
 
 class TestTheLostIdentityNoteIsBounded:
-    """The note is advisory, and it used to cost more than the comparison it annotates.
+    """The note is advisory, and it costs less than the comparison it annotates.
 
-    It asks of every removal which additions are identical to it, and the additions were
-    grouped on ``kind``, ``datatype`` and ``unit`` alone - so a naming-convention sweep on a
-    project that has no ids yet, which is exactly what ``--renames`` exists for, put every
-    object in one bucket and ran the whole field comparison between every removal and every
-    addition. Ten seconds at 5 300 objects, and no answer at all at 53 000.
+    It asks of every removal which additions are identical to it, and the additions are
+    grouped on everything hashable the note compares, not on ``kind``, ``datatype`` and ``unit``
+    alone - or a naming-convention sweep on a project that has no ids yet, which is exactly what
+    ``--renames`` exists for, would put every object in one bucket and run the whole field
+    comparison between every removal and every addition: ten seconds at 5 300 objects, and no
+    answer at all at 53 000.
 
-    Two halves, and both are load bearing: the bucket now keys on everything hashable the
+    Two halves, and both are load bearing: the bucket keys on everything hashable the
     note compares, so a bucket holds genuine candidates rather than everything of one
     datatype; and a bucket past a small bound is given up on, because the note names a
     candidate only when there is exactly one and a crowd of identical additions was never
@@ -3485,7 +3487,7 @@ def test_a_dumped_baseline_survives_a_rename_end_to_end(tree, capsys):
     :func:`ddd.deliveries.load_dictionary` rather than the project loader, against a candidate
     resolved fresh from a later working tree.
 
-    It is also the shape that reproduces Finding 1: the curve's own rename is tracked by a
+    It is also the shape that reproduces the case: the curve's own rename is tracked by a
     stable id carried on both sides, but the axis it points at has only just adopted one, so
     the reference field is the unchanged spelling ``'A'`` on both sides while what it resolves
     to is a bare name on one and an id on the other - a ``changed-interface`` on the curve

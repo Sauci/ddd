@@ -113,7 +113,7 @@ class TestDatatype:
 
 
 class TestWhichWayAValueIsWrongForItsStorage:
-    """2:M5: one rule says which way a value is wrong for the storage it is written into, and both
+    """One rule says which way a value is wrong for the storage it is written into, and both
     the init check and the values grid ask it (``test_analysis.py``, ``test_object_values.py``)."""
 
     @pytest.mark.parametrize(
@@ -170,7 +170,7 @@ class TestWhichWayAValueIsWrongForItsStorage:
 
 
 class TestWherePointsFirstFailToRise:
-    """1:M4: one rule says where the points of an axis first fail to rise, each above the one
+    """One rule says where the points of an axis first fail to rise, each above the one
     before it: ``ddd check`` reports the points of an axis by it, and the values grid of ``ddd gui``
     keeps the points of an axis rising by it (``test_analysis.py``, ``test_object_values.py``)."""
 
@@ -229,7 +229,7 @@ class TestIdentifiers:
 
 
 class TestWhoKeepsANameFromAProject:
-    """1:M3 and 7:M10: C11 7.1.3 reserves a name by where it is written, and DDD keeps a double
+    """C11 7.1.3 reserves a name by where it is written, and DDD keeps a double
     underscore further in for the names it generates, as a rule of its own rather than of c."""
 
     @pytest.mark.parametrize("name", ["_speed", "_x", "_"])
@@ -582,7 +582,7 @@ class TestLimits:
         )
 
     def test_the_outward_end_stays_within_the_tolerance_of_the_old_one(self) -> None:
-        """Baselines archived at twelve digits still compare clean (decision 8.3)."""
+        """Baselines archived at twelve digits still compare clean."""
         for datatype, factor in (("uint64", 1), ("uint32", 2.0**-10), ("sint32", 2.0**-16)):
             high = (
                 definition(datatype=datatype, conversion={"factor": factor}).physical_limits().max
@@ -592,7 +592,7 @@ class TestLimits:
             assert not is_below(old, high)
 
     def test_the_tolerance_is_one_part_in_1e11(self) -> None:
-        """7:M8. One unit in the twelfth significant digit of a number starting with 1, and never
+        """One unit in the twelfth significant digit of a number starting with 1, and never
         less than a unit of any other: 9e-6 under 1e6 is the same number, 1.1e-5 under it is not,
         where 1e-9 took up to 1e-3 for the arithmetic. At the top of a ``uint64`` it spans 1.8e8
         counts, which is why ``limits-out-of-range`` holds a limit to an integer's raw end
@@ -658,7 +658,7 @@ class TestLimits:
 
 
 class TestTheReadingOfAnInitAgainstALimit:
-    """1:M4. ``reads_outside``: an init's reading weighed against limits with the tolerance of
+    """``reads_outside``: an init's reading weighed against limits with the tolerance of
     the magnitudes that produce it, the count times the factor, the offset and the limit."""
 
     @pytest.mark.parametrize(
@@ -706,7 +706,7 @@ class TestTheReadingOfAnInitAgainstALimit:
         assert reads_outside(LinearConversion(factor=1e300), 1e10, 0, 1)
 
     def test_a_reading_is_said_with_the_words_that_lead_to_it(self) -> None:
-        """1:M4: ``raw_reading`` says a number or a name after an ``=``, and a reading past the
+        """``raw_reading`` says a number or a name after an ``=``, and a reading past the
         largest float, which no number spells, in words, on either side, never python's ``inf``."""
         from ddd.models import raw_reading
 
@@ -733,7 +733,7 @@ class TestTheReadingOfAnInitAgainstALimit:
     def test_one_count_past_a_limit_of_zero_is_outside_at_the_top_of_32_bits(
         self, top: int
     ) -> None:
-        """Carried with 7:M8 from 1:M4. Under 0.1 and the offset that takes the top count to 0,
+        """Under 0.1 and the offset that takes the top count to 0,
         the terms near 4.3e8 and 2.1e8 hide ``top`` x 1e-11 counts, under one; at 1e-9 they hid
         4 counts of a ``uint32`` and 2 of a ``sint32``."""
         conversion = LinearConversion(factor=0.1, offset=-(top * 0.1))
@@ -809,7 +809,7 @@ class TestInitIsWrittenAsItIsMeant:
         assert expected in messages(bag), messages(bag)
 
     def test_a_word_in_a_list_is_not_read_as_a_truth_value(self, tree: Path) -> None:
-        """``["on", "off"]`` on a ``uint8[2]`` used to render as ``{ 1U, 0U }``."""
+        """``["on", "off"]`` on a ``uint8[2]`` does not render as ``{ 1U, 0U }``."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -856,7 +856,7 @@ class TestInitIsWrittenAsItIsMeant:
     def test_a_json_boolean_on_an_integer_datatype_is_read_as_written_and_refused(
         self, tree: Path
     ) -> None:
-        """5:M17. ``true`` is a truth value in every mode, so it reaches the analysis as written
+        """``true`` is a truth value in every mode, so it reaches the analysis as written
         rather than as the count 1 - and the analysis refuses a truth value on a number."""
         dictionary, bag = run_analysis(
             tree,
@@ -933,7 +933,7 @@ class TestContractStrictness:
 
     @pytest.mark.parametrize("condition", ["defined(FEAT_X) ??/", "defined(FEAT_X) ??/ \t"])
     def test_a_condition_may_not_end_in_the_trigraph_of_a_backslash(self, condition: str) -> None:
-        """6:M6. ``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under
+        """``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under
         the CI flags, so it splices the next generated line into the ``#if`` as a trailing
         backslash does - whitespace after it included, which is stripped before it is
         written."""
@@ -978,7 +978,7 @@ PREPROCESSOR_PRELUDE = "#define F(...) 1\n"
 arguments, and no other macro, so that any other identifier is an operand of value 0."""
 
 REFUSED_CONDITIONS = [
-    # 7:M14's five, each of which stopped gcc in a generated header.
+    # Five conditions, each of which stops gcc in a generated header.
     pytest.param(
         "defined(", "'defined' takes one identifier, bare or in parentheses", id="defined-open"
     ),
@@ -1227,7 +1227,7 @@ def written_conditions() -> dict[str, str]:
 
 
 class TestAConditionAPreprocessorRefuses:
-    """7:M14. A condition is written behind ``#if``, so one no preprocessor takes passed every
+    """A condition is written behind ``#if``, so one no preprocessor takes passed every
     check and stopped the compiler in a generated header, at a line nobody wrote."""
 
     @pytest.mark.parametrize(("condition", "problem"), REFUSED_CONDITIONS)
@@ -1528,8 +1528,8 @@ class TestQuotedNumbers:
 class TestSixtyFourBitBound:
     """No datatype DDD offers holds more than 64 bits, so neither does any integer field.
 
-    Before this bound, an integer beyond it reached an arithmetic comparison somewhere
-    downstream instead of being refused where it was written: ``_below``/``_above`` on a
+    Without this bound, an integer beyond it would reach an arithmetic comparison somewhere
+    downstream instead of being refused where it is written: ``_below``/``_above`` on a
     stated ``limits``, or ``float(...)`` in ``physical_range`` on an enum's values, raised
     ``OverflowError``; a ``constants`` value, a bare ``dimensions`` entry or a section
     ``alignment`` that big was silently accepted instead, with no finding at all.
@@ -1578,7 +1578,7 @@ class TestSixtyFourBitBound:
     def test_a_conversion_s_whole_number_past_64_bits_is_a_schema_finding(
         self, tree: Path, key: str, value: int
     ) -> None:
-        """6:M5(d). A factor and an offset are floats, and a whole number past 64 bits failed no
+        """A factor and an offset are floats, and a whole number past 64 bits failed no
         bound of theirs: read as the float nearest it, ``1.8446744073709552e+19`` for an offset
         of ``2**64 + 1``, it was a number its author did not write, which the dump and the a2l
         then carried."""
@@ -1786,7 +1786,7 @@ class TestSixtyFourBitBound:
     def test_an_init_past_64_bits_is_told_so_whatever_the_datatype(
         self, tree: Path, datatype: str
     ) -> None:
-        """17:M8: the order of the union's arms decides nothing here, the bound answering before
+        """The order of the union's arms decides nothing here, the bound answering before
         any of them is tried."""
         dictionary, bag = run_analysis(
             tree,
@@ -1804,8 +1804,8 @@ class TestSixtyFourBitBound:
         """The same silent-widening band as the limit above, for ``init``.
 
         ``init`` is a raw value, not a physical one, so the consequence of missing this band
-        is worse than for ``limits``: before this check ran ahead of the union, ``2**64``
-        here would have been quietly reinterpreted as a ``float`` and reached
+        is worse than for ``limits``: were this check not run ahead of the union, ``2**64``
+        here would be quietly reinterpreted as a ``float`` and reached
         ``_check_init``'s "is written as a fractional number" branch - misleading, since the
         author wrote a plain integer.
         """
@@ -1824,7 +1824,7 @@ class TestSixtyFourBitBound:
     def test_a_huge_section_alignment_is_a_schema_finding(self, tree: Path) -> None:
         """A power of two, so the pre-existing "not a power of two" check cannot catch it.
 
-        ``2**500`` is a legal power of two and used to sail through with no finding at all -
+        ``2**500`` is a legal power of two and gets a finding all the same, not sailing through -
         no crash, but no complaint either, which is worse: a project could ship a linker
         section aligned to something no real target could satisfy.
         """
@@ -2021,7 +2021,7 @@ class TestStringInit:
         assert parsed.scalar_values() == ()
 
     def test_a_quoted_number_is_text_rather_than_the_number(self) -> None:
-        """The arm is picked by the exact type of the value, so a quoted init no longer reads
+        """The arm is picked by the exact type of the value, so a quoted init does not read
         as a number; the analysis refuses it on anything but a string object."""
         assert definition(init="12").init == "12"
 
@@ -2240,7 +2240,7 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
     def test_stated_limits_take_a_conversion_whose_derived_limits_are_not_finite(
         self, changed: dict[str, Any], datatype: str
     ) -> None:
-        """8:M8. Stated limits are what the object resolves to, so nothing infinite reaches an
+        """Stated limits are what the object resolves to, so nothing infinite reaches an
         output: the definition that states them is taken, as the analysis takes it."""
         stated = {**self.WRITTEN, **changed, "limits": {"min": -100, "max": 500}}
         assert definition_problem(stated) is None, datatype
@@ -2575,7 +2575,7 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         assert type_problem({**doubled, "conversion": {"factor": 0.5}}) is None
 
     def test_a_scalar_that_states_its_limits_is_taken(self) -> None:
-        """8:M8. Stated limits are what the type fixes for every declaration naming it, so its
+        """Stated limits are what the type fixes for every declaration naming it, so its
         derived ones reach nothing: the type is taken, as the analysis takes it."""
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
         assert type_problem({**doubled, "limits": {"min": 0, "max": 1}}) is None
@@ -2785,7 +2785,7 @@ class TestTheValueARefusalQuotes:
 class TestWhichOfTwoRefusalsStands:
     """A refusal of a whole object, which a rule of its model raises, and one at a key of it: the
     key's stands, and the object's is left out as explained by a finding under it - a ``missing``
-    key's among them, since 6:M1 places one at its key rather than at the object."""
+    key's among them, since a ``missing`` key is placed at its key rather than at the object."""
 
     def test_the_refusal_at_the_key_stands(self) -> None:
         document = {"x": {"y": 1}}
@@ -2968,7 +2968,7 @@ def deepest_validated() -> int:
 
 
 class TestTheDepthOfAValue:
-    """6:M3(d). How deep a value a description states may nest, counted from the value: each array
+    """How deep a value a description states may nest, counted from the value: each array
     or object in it is a level."""
 
     @pytest.mark.parametrize(

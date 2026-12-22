@@ -31,9 +31,9 @@ page's own working directory, exactly as the reader types them - globs, redirect
 page quoting a shipped file under its own name, or naming files it never writes, has its
 other commands read as illustrations.
 
-That last sentence is the hole this module used to fall through: a page whose every command
-was read as an illustration was not a page that failed, it was a page that never appeared,
-and nothing on it was checked at all. So a page that shows ``$ ddd`` commands now has to
+That last sentence closes a hole: a page whose every command
+is read as an illustration is not a page that fails, it is a page that never appears,
+and nothing on it is checked at all. So a page that shows ``$ ddd`` commands has to
 re-run at least one of them. A page that runs none of them fails, naming the page and every
 command it could not run, unless each of those commands carries a trailing comment - which
 is how a page says that what it shows illustrates a project it describes rather than a run

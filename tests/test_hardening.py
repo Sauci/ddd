@@ -294,7 +294,7 @@ class TestNamesThatWouldNotCompile:
     def test_a_name_of_the_c_library_meets_its_declaration_in_a_source_including_both(
         self, tree: Path
     ) -> None:
-        """1:M3: why a name of the C library is refused at file scope. With the check relaxed, a
+        """Why a name of the C library is refused at file scope. With the check relaxed, a
         variable called ``time`` is generated, its header compiles alone, and a source including
         ``<time.h>`` beside it stops: the name is declared twice, as two kinds of thing."""
         dictionary, bag = run_analysis(
@@ -843,7 +843,7 @@ class TestVerdictsThatWereWrong:
 
 
 class TestInputTheToolMustSurvive:
-    """Every one of these used to end the run with a traceback or a silent pass."""
+    """None of these ends the run with a traceback or a silent pass."""
 
     def test_nan_is_refused(self, tree: Path) -> None:
         (tree / "a.ddd.json").write_text(
@@ -938,7 +938,7 @@ class TestInputTheToolMustSurvive:
 
         Python 3.12 and 3.13 give up a few thousand levels down; 3.14 reads a hundred
         thousand without pausing. What has to hold on every one of them is that the parser
-        giving up is a finding rather than the traceback it used to be - so the refusal is
+        giving up is a finding rather than a traceback - so the refusal is
         asked for here rather than waited for.
         """
 
@@ -968,8 +968,8 @@ class TestInputTheToolMustSurvive:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Neither side of this comparison names a project or a component, so both reach
-        the dictionary reader through ``_holds_a_description``'s own sniff - which used to
-        run ``json.loads`` unguarded and end the run with an uncaught ``RecursionError``
+        the dictionary reader through ``_holds_a_description``'s own sniff - which
+        guards ``json.loads``, or an uncaught ``RecursionError`` would end the run
         before ``load_dictionary`` ever had a chance to report anything.
 
         Which finding each side earns is the interpreter's, as above: too deep to read where
@@ -990,9 +990,9 @@ class TestInputTheToolMustSurvive:
     def test_assigning_ids_to_a_document_nested_beyond_what_python_can_read(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``ddd id --assign`` delegates its parse to ``Document``, which used to catch
-        only ``ValueError`` - so a ``RecursionError`` from a document nested this deeply
-        ended the run instead of being reported the way any other unparsable file is.
+        """``ddd id --assign`` delegates its parse to ``Document``, which catches
+        more than ``ValueError`` - or a ``RecursionError`` from a document nested this deeply
+        would end the run instead of being reported the way any other unparsable file is.
 
         Which reason the line gives is the interpreter's, as the loader's finding is above:
         too deep to read where the parser gives up on the depth, and nowhere to point where
@@ -1058,7 +1058,7 @@ class TestInputTheToolMustSurvive:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Reported as a file it cannot read, which is a sentence somebody can act on, rather
-        than as the ``RecursionError`` traceback that used to end the run."""
+        than as a ``RecursionError`` traceback that ends the run."""
         (tree / "a.ddd.json").write_text("[" * 600 + "]" * 600, encoding="utf-8")
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
@@ -1070,8 +1070,8 @@ class TestInputTheToolMustSurvive:
     def test_a_non_utf8_compare_candidate_is_a_finding_not_a_usage_error(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``_holds_a_description`` used to raise the bare ``UnicodeDecodeError`` its own
-        read hit, which is a ``ValueError`` that ``main`` already catches - so the file was
+        """``_holds_a_description`` does not raise the bare ``UnicodeDecodeError`` its own
+        read hits, which is a ``ValueError`` that ``main`` already catches - or the file would be
         refused as a usage error (exit 2) instead of the located finding every other
         unreadable file gets."""
         write_tree(tree, {"a.ddd.json": component("A", declare("local", "X"))})
@@ -1088,8 +1088,8 @@ class TestInputTheToolMustSurvive:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """``str.isdigit`` is true of a superscript two, which ``int`` refuses; sorting the
-        findings of this file by pointer used to raise that bare ``ValueError`` - which
-        ``main`` already catches - so the file was refused as a usage error (exit 2) instead
+        findings of this file by pointer raises no bare ``ValueError`` - which
+        ``main`` already catches - or the file would be refused as a usage error (exit 2) instead
         of reporting the extra key it actually has."""
         document = component("A", declare("local", "X"))
         document["²"] = 1
@@ -1108,11 +1108,11 @@ class TestInputTheToolMustSurvive:
     def test_a_key_holding_a_long_bracketed_number_is_an_ordinary_finding(
         self, tree: Path, capsys: pytest.CaptureFixture[str], report: list[str]
     ) -> None:
-        """17:M2. The pointer of the key read the bracketed run as an index, and sorting the
+        """The pointer of the key read the bracketed run as an index, and sorting the
         findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
         limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
         any index is text, and the key is the unknown key it is: named in the message, quoted
-        and cut as a value is, at the object holding it, since no pointer spells it (17:M7)."""
+        and cut as a value is, at the object holding it, since no pointer spells it."""
         document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
         write_tree(tree, {"a.ddd.json": document})
         code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
@@ -1431,7 +1431,7 @@ class TestInputTheToolMustSurvive:
 
     def test_more_dimensions_on_a_member_than_the_a2l_version_can_carry(self, tree: Path) -> None:
         """The member is an a2l object of its own, so it gets the warning a plain object with
-        too many dimensions gets; it used to get a four entry MATRIX_DIM silently."""
+        too many dimensions gets; it gets no four entry MATRIX_DIM silently."""
         _, bag = run_analysis(
             tree,
             {
@@ -1510,9 +1510,9 @@ class TestOneMistakeIsOneFinding:
     def test_a_list_emptied_by_a_rejected_entry_is_not_reported_as_well(self, tree: Path) -> None:
         """pydantic drops the bad entry and then calls the list too short; one mistake.
 
-        Written against a component's own ``constants``, a list that is still ``min_length=1``.
-        It used to be a sections file's list, which may be empty now: pydantic says nothing
-        more about that one, and this test went on passing there without exercising anything.
+        Written against a component's own ``constants``, a list that is ``min_length=1``,
+        not a sections file's list, which may be empty: pydantic says nothing
+        more about that one, and a test over it would pass without exercising anything.
         """
         _, bag = run_analysis(
             tree,
@@ -1564,7 +1564,7 @@ class TestOneMistakeIsOneFinding:
         assert f"definition.init[1][1]: error[schema]: {spelled}" in messages(bag), messages(bag)
 
     def test_a_value_too_wide_for_64_bits_is_reported_where_it_is_written(self, tree: Path) -> None:
-        """The real finding used to arrive behind 'init: should be a valid integer'."""
+        """The real finding does not arrive behind 'init: should be a valid integer'."""
         bag = self._bad_init(tree, [[1, 2], [3, 2**64]])
         assert len(bag) == 1, messages(bag)
         assert "definition.init[1][1]: error[schema]:" in messages(bag), messages(bag)
@@ -1855,7 +1855,7 @@ class TestDiagnosticPlumbing:
         assert index_order("a[10].b") > index_order("a[2].b")
 
     def test_a_bracketed_run_longer_than_any_index_sorts_as_text(self) -> None:
-        """17:M2. As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
+        """As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
         index; one more is text, and so is a run ``int()`` would refuse to read at all."""
         bound = len(str(sys.maxsize))
         longest = "9" * bound
@@ -1921,7 +1921,7 @@ class TestTheA2lClosure:
 
     def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
         """The dimension warning followed the closure for an input of four dimensions kept out of
-        the file. An axis's input is a scalar now (7:M13): the array is refused as the input, the
+        the file. An axis's input is a scalar now: the array is refused as the input, the
         axis goes with it, and nothing pulls the array into the file, so it warns of nothing."""
         _, bag = run_analysis(
             tree,

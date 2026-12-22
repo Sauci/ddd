@@ -108,8 +108,8 @@ class TestTheFile:
     def test_an_empty_vocabulary_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A constants file may declare nothing: it loads, and the analysis says so.
 
-        This test used to pin the opposite - "declaring nothing is done by not writing the
-        file, not by an empty list" - and that rule is reversed on purpose: the page cannot
+        A list of none is how a project declares nothing - not "not writing the
+        file" - on purpose: the page cannot
         delete a file, so under it a reader could never take a project from one constant to
         none. A component's own ``constants`` keeps it: there, leaving the key out is how "none"
         is written (``test_embedded.py``).
@@ -762,7 +762,7 @@ class TestNameChecks:
         The example templates emit every constant as a preprocessor definition above the
         structures, so ``#define raw 4`` replaces the member's name a few lines below it and
         the header stops being c: ``uint16_t 4;``. A member is the one identifier of that
-        header the pair list used to leave out.
+        header the pair list does not leave out.
         """
         _, bag = run_analysis(
             tree,

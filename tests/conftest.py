@@ -276,14 +276,14 @@ LONE_SAID: Final = (
 )
 """What every reader of a description says of a string holding :data:`LONE`, the surrogate named
 by its escape: the loader at the string, and every other reader of ``parse_json_text`` in its
-refusal (decision 17.3)."""
+refusal."""
 
 BLOCK_TOO_DEEP: Final = (
     "an extensions block nests at most 64 levels of arrays and objects, its own among them; this "
     "one nests deeper"
 )
 """What the loader says of an ``extensions`` block nested deeper than DDD reads a value, at the
-block (6:M5)."""
+block."""
 
 
 MODE_T: Final = {
@@ -436,7 +436,7 @@ TABLED: Final = {
         declare("input", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
     ),
 }
-"""Two components whose tables hold 3:I3's cases: a value block naming a scalar type with
+"""Two components whose tables hold these cases: a value block naming a scalar type with
 dimensions, whose grid opens; a measurement naming that type, which means the type's unit; and a
 curve naming a structure, whose grid is refused. Beside them an axis; a measurement of a
 structure; a block of three dimensions, one a constant's name; a measurement of its own unit and
@@ -538,7 +538,7 @@ def created_while_resolved(
 
     Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix
     off its answer only where both looks failed alike: a directory on the way created between
-    them turns "no such directory" into "no such file", and the prefix stays (24:M1). So, on
+    them turns "no such directory" into "no such file", and the prefix stays. So, on
     every system here, a path that is not there, whose directory is not there at the first look
     and is at the second, answers with that prefix, spelled ``//?/``."""
     real = Path.resolve

@@ -263,11 +263,11 @@ class TestMismatchMessages:
         assert "shape: scalar != from the axes" in messages(bag)
 
     def test_a_consumer_saying_nothing_about_storage_is_not_disagreeing(self, tree: Path) -> None:
-        """Silence is not a claim, and used to be read as one.
+        """Silence is not a claim.
 
-        A consumer that left ``init`` out was reported as specifying "none" against the
-        producer's value, so every reader of a variable had to restate an initial value it had
-        no say in just to keep the run quiet.
+        A consumer that leaves ``init`` out is not reported as specifying "none" against the
+        producer's value, or every reader of a variable would have to restate an initial value
+        it has no say in just to keep the run quiet.
         """
         _, bag = run_analysis(
             tree,

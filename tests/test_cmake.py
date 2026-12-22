@@ -302,8 +302,8 @@ class TestAComponentThatLeavesTheImage:
     headers of the components an image links as it finds them when configured - so once a
     component is dropped from ``target_link_libraries`` and the configure has run again,
     nothing declares its header any more. It stayed in the output directory, on the include
-    path of every component, and a translation unit went on compiling against the interface
-    of a component the image no longer links. ``ninja -t clean`` did not take it either.
+    path of every component, and a translation unit would go on compiling against the interface
+    of a component the image no longer links. ``ninja -t clean`` does not take it either.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -1168,10 +1168,10 @@ class TestTheBuildAfterAnEdit:
         self, tmp_path: Path, generator: str
     ) -> None:
         """A component named ``ddd_types`` has ``{component}.h.jinja2`` render ``ddd_types.h``,
-        which ``ddd_types.h.jinja2`` renders too: ninja refused to load a build declaring that
-        file twice, naming no component, and went on refusing once the description was put
+        which ``ddd_types.h.jinja2`` renders too: ninja refuses to load a build declaring that
+        file twice, naming no component, and would go on refusing once the description was put
         right, the build being one that could no longer configure itself again; under make the
-        tool refused to write the file twice, when the build ran it. The configure refuses it
+        tool refuses to write the file twice, when the build runs it. The configure refuses it
         instead, under either, naming the component and the template, and giving both reasons;
         the build after the repair configures again by itself."""
         story = Story(tmp_path, STORY_SHAPES["collected"], generator)
@@ -2031,8 +2031,8 @@ ddd_generate(img
     def test_no_a2l_keeps_the_plugins_artefact(self, tmp_path: Path) -> None:
         """NO_A2L subtracts the a2l from the run; it does not narrow the run to the c artefact.
 
-        Narrowing is what it used to do, and 'all' is the only artefact that produces the
-        plugins' output, so a build asking for no a2l silently got no plugin artefact either -
+        Narrowing would be wrong, since 'all' is the only artefact that produces the
+        plugins' output, so a build asking for no a2l would silently get no plugin artefact either -
         and nothing failed, because a plugin's files are not declared outputs.
         """
         self.write(tmp_path, options="\n             NO_A2L")
@@ -2253,7 +2253,7 @@ ddd_generate(img
 
 
 class TestEveryGeneratedHeaderCompilesAlone:
-    """``docker/compile.sh``'s own proof, over the projects it used to fail on.
+    """``docker/compile.sh``'s own proof, over the projects that stress it.
 
     The shipped verification writes one translation unit per generated header - the header
     included twice, and nothing else - so that every header is shown to be self contained and
@@ -2869,10 +2869,10 @@ class TestTheDocumentedAddressMapRecipe:
     """The build page's address map recipe, run: one build, what the a2l ends up with, and the
     build after it.
 
-    Every build after the first used to fail. The recipe extracts every defined symbol of the
-    image, and an address outside ``0 .. 0xFFFFFFFF`` was refused whether or not DDD knew the
-    symbol - so on a 64 bit host the hundred entries of the c runtime above 4 GB stopped the
-    generation with a usage error, and the a2l kept ``ECU_ADDRESS 0x00000000`` for ever. Only
+    Every build after the first succeeds. The recipe extracts every defined symbol of the
+    image, and an address outside ``0 .. 0xFFFFFFFF`` is refused only when DDD knows the
+    symbol - or on a 64 bit host the hundred entries of the c runtime above 4 GB would stop the
+    generation with a usage error, and the a2l would keep ``ECU_ADDRESS 0x00000000`` for ever. Only
     the symbols the a2l states an address for are weighed now.
 
     Two adaptations, both of them the page's own subject. The image is linked at a base a 32
@@ -2956,7 +2956,7 @@ class TestTheDocumentedAddressMapRecipe:
         listing.write_text(text, encoding="utf-8")
 
         configure(source, tmp_path / "build")
-        # One build links, extracts the map and reads it: the read the duplicate used to fail.
+        # One build links, extracts the map and reads it: the read a duplicate would fail.
         build(tmp_path / "build")
         generated = tmp_path / "build" / "ddd" / "firmware.elf"
         extracted = json.loads((generated / "addresses.json").read_text(encoding="utf-8"))
@@ -3152,7 +3152,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
     def test_the_step_after_the_link_leaves_what_the_step_before_it_wrote(
         self, story: FromTheImage
     ) -> None:
-        """Review Focus 5: the a2l is written into the directory the run before the link wrote
+        """The a2l is written into the directory the run before the link wrote
         the c, the headers and the dictionary into, and the relink's step left every one of
         them as it was - not rewritten, not taken back - so nothing was compiled again."""
         if not story.linked_elf():
@@ -3548,8 +3548,8 @@ class TestAProjectFileRegisteredAsAComponent:
     """A project description is no component, and ``ddd_add_component`` once took it as one.
 
     The file was collected into the generation, but only the file itself was watched: an
-    edit to what it includes, or to a plugin it names, built to ``no work to do`` over a
-    generated source that no longer matched the project. A supplier handing over a project
+    edit to what it includes, or to a plugin it names, must not build to ``no work to do`` over a
+    generated source that no longer matches the project. A supplier handing over a project
     is registered through ``PROJECT`` of ``ddd_generate``, which follows its includes, and
     the registration here is refused, naming that keyword.
     """
@@ -4196,7 +4196,7 @@ class TestTheA2lModuleFragment:
     The shipped example, built twice over: with the a2l written before the link, and with
     ``ADDRESS_MAP`` naming a map in the build tree - seeded empty at configure time, which is
     all this needs - so that it is written after the link, by the step of its own. Each is
-    told the way branch 2's stale-build tests tell theirs: build, build again, edit an input,
+    told the way the stale-build tests tell theirs: build, build again, edit an input,
     and read what the build did.
     """
 

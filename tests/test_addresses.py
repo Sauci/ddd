@@ -206,7 +206,7 @@ class TestTheMap:
         assert "\\" not in said
 
     def test_every_entry_is_kept_whatever_its_value(self, tree: Path) -> None:
-        """Ruling 1: the reader checks how an address is written, never what it is; which
+        """The reader checks how an address is written, never what it is; which
         addresses the a2l can state is ``weigh_addresses``' question, for the symbols it
         carries."""
         path = tree / "addresses.json"
@@ -337,7 +337,7 @@ def reason(img: Image, symbol: str) -> str:
 
 class TestACplusplusScope:
     """A variable of a namespace is no candidate by its short name, so a DDD object of that name
-    is not placed at it (finding 11:M8)."""
+    is not placed at it."""
 
     def test_a_variable_of_another_scope_places_nothing_and_says_why(self) -> None:
         img = image(stored("OnlyInNs", address=None, missing=OTHER_SCOPE))
@@ -412,7 +412,7 @@ class TestTheVariable:
         assert placed(img, "_Cal_Gain_2") == Placed({"_Cal_Gain_2": 0x2000_0100}, {})
 
     def test_a_static_of_a_global_s_name_never_stands_for_it(self) -> None:
-        """Review Focus 2: the static comes first, in a unit of its own, and the global is the
+        """The static comes first, in a unit of its own, and the global is the
         one placed."""
         img = image(
             stored("Gain", unit="a.c", address=0x200, external=False),
@@ -421,7 +421,7 @@ class TestTheVariable:
         assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
 
     def test_a_global_only_a_static_of_its_name_outlives_is_not_placed(self) -> None:
-        """Review Focus 2: a global renamed while a static of its old name lives on is
+        """A global renamed while a static of its old name lives on is
         reported missing rather than given the static's address."""
         img = image(stored("Gain", unit="a.c", address=0x200, external=False))
         assert reason(img, "Gain") == (
@@ -645,7 +645,7 @@ class TestThePath:
     def test_bitfields_before_value_members_leave_each_value_member_at_its_own_offset(
         self,
     ) -> None:
-        """Review Focus 1: each value member is where its own offset says, never where the
+        """Each value member is where its own offset says, never where the
         sizes before it add up to, and a path naming a bitfield is refused."""
         img = image(stored("Mixed", MIXED, address=0x500))
         symbols = ("Mixed.value", "Mixed.level", "Mixed.count", "Mixed.b", "Mixed.e")
@@ -665,7 +665,7 @@ class TestThePath:
         )
 
     def test_an_array_of_structures_in_two_dimensions_is_indexed_row_major(self) -> None:
-        """Review Focus 3: ``Grid[1][2].v`` is ``(1 * 3 + 2) * sizeof(Cell_s) + offsetof(Cell_s,
+        """``Grid[1][2].v`` is ``(1 * 3 + 2) * sizeof(Cell_s) + offsetof(Cell_s,
         v)``. The column-major sum would put ``Grid[0][1]`` and ``Grid[1][0]`` elsewhere."""
         img = image(stored("Grid", Array(CELL, (2, 3)), address=0x600))
         assert placed(img, "Grid[0][1].v", "Grid[1][0].v", "Grid[1][2].v") == Placed(

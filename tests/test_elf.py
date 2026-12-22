@@ -1,5 +1,5 @@
 """The reader of ``ddd tool from-elf``: DWARF entries to the C model (with doubles here), and
-linked images to it (over the fixture matrix, from Task 3 on)."""
+linked images to it (over the fixture matrix)."""
 
 from __future__ import annotations
 
@@ -351,7 +351,7 @@ class TestTypes:
     def test_an_enumerator_at_the_full_width_of_its_enum_is_sign_extended(
         self, size: int, form: str, raw: int, expected: int
     ) -> None:
-        """Review Focus 4: a constant as wide as its enum cannot hold a value above the signed
+        """A constant as wide as its enum cannot hold a value above the signed
         maximum, so its top bit says negative - all ones is -1, the top bit alone the minimum."""
         entry = die(
             "DW_TAG_enumeration_type",
@@ -379,7 +379,7 @@ class TestTypes:
     def test_an_enumerator_below_the_full_width_of_its_enum_is_zero_extended(
         self, size: int, form: str, raw: int
     ) -> None:
-        """Review Focus 4, and finding 11:C1: a negative enumerator is ``DW_FORM_sdata`` in gcc's
+        """A negative enumerator is ``DW_FORM_sdata`` in gcc's
         output and a positive one is the ``DW_FORM_dataN`` that holds it, so a ``dataN`` not as
         wide as its enum is positive, whatever the enum's sign: 200 is not -56 and 40000 is
         not -25536."""
@@ -833,7 +833,7 @@ class TestLinkage:
         assert {v.name: v.alignment for v in found} == {"Spec": 32, "Own": 64}
 
     def test_a_variable_built_by_hand_stands_for_a_global(self) -> None:
-        """Ruling 2: every hand-built variable of the toolbox's tests stands for a global."""
+        """Every hand-built variable of the toolbox's tests stands for a global."""
         assert Variable("v", "unit.c", U8_TYPE).external is True
 
 
@@ -972,7 +972,7 @@ def reader(*nodes: _Node) -> Callable[[int], _Node]:
 
 class TestTheForwardCursor:
     """Children are walked by a cursor of the reader's own, which only moves forward, so a
-    sibling pointer cannot send it in a circle (finding 11:I6). The cursor navigates plain
+    sibling pointer cannot send it in a circle. The cursor navigates plain
     stand-ins here; the committed fixtures exercise it over real DWARF in every other test that
     opens one."""
 
@@ -1023,8 +1023,8 @@ class TestTheForwardCursor:
 
 class TestTheLineHeaderBound:
     """A line program's header names how many directory and file entries follow it; a count
-    past the bytes left for them is a damaged header, refused before the array is allocated
-    (finding 11:I6's line header). The committed fixtures drive the surrounding extraction;
+    past the bytes left for them is a damaged header, refused before the array is allocated.
+    The committed fixtures drive the surrounding extraction;
     this pins the rule on the two numbers it comes down to."""
 
     def test_more_entries_than_bytes_is_refused_naming_both(self) -> None:
@@ -1087,7 +1087,7 @@ class TestTheReadersNet:
 
 class TestLaziness:
     """A variable's type is built, and the line table read for its declaration, only where a
-    caller asks (findings 11:M5 and 11:I6): a run over an image of many variables pays for the
+    caller asks: a run over an image of many variables pays for the
     few it is asked about."""
 
     def test_opening_an_image_builds_no_type_and_asking_builds_only_what_is_reached(
@@ -1383,7 +1383,7 @@ class TestTheMatrix:
     def test_an_enum_is_as_wide_as_the_target_makes_it_and_signed_where_its_values_are(
         self, row: tuple[Image, dict[str, Any]]
     ) -> None:
-        """Review Focus 2: on strict DWARF 2 an enum states no underlying type and no
+        """On strict DWARF 2 an enum states no underlying type and no
         encoding, and only its negative enumerator says it is signed. ``Signed_e`` holds 40000
         and -32768, so it is 32 bits wide even on a target whose other enums are one byte."""
         image, entry = row
@@ -1406,7 +1406,7 @@ class TestTheMatrix:
     def test_bitfields_start_at_the_same_bits_whatever_the_byte_order_or_the_dwarf(
         self, row: tuple[Image, dict[str, Any]]
     ) -> None:
-        """Review Focus 1: DWARF 2 and 3 count DW_AT_bit_offset from the storage unit's most
+        """DWARF 2 and 3 count DW_AT_bit_offset from the storage unit's most
         significant bit, so the conversion differs by byte order; the offsets must not."""
         image, _ = row
         gapped = core(by_name(image, "Layout_Gapped").type)
@@ -1427,7 +1427,7 @@ class TestTheMatrix:
         self, row: tuple[Image, dict[str, Any]]
     ) -> None:
         """An array of structures inside a structure, a two dimensional array member and
-        signed bitfields: the member shapes the fixture gained after Task 1. DWARF 2 to 4 state
+        signed bitfields: the member shapes of the fixture. DWARF 2 to 4 state
         a bitfield from its storage unit's most significant bit, so on big endian rows the
         conversion runs the other way; the offsets must not move."""
         image, _ = row
@@ -1526,7 +1526,7 @@ class TestTheMatrix:
     def test_thread_local_storage_has_no_address_and_its_sections_are_left_out(
         self, row: tuple[Image, dict[str, Any]]
     ) -> None:
-        """Review Focus 5: .tbss shares its addresses with the section after it."""
+        """.tbss shares its addresses with the section after it."""
         image, entry = row
         assert "FIXTURE_TLS" in entry["cases"], "every row builds the thread-local case"
         assert by_name(image, "Tls_Counter").missing == THREAD_LOCAL
@@ -1578,7 +1578,7 @@ class TestTheMatrix:
     def test_every_variable_has_the_linkage_its_source_gives_it(
         self, row: tuple[Image, dict[str, Any]]
     ) -> None:
-        """Review Focus 2, in the reader: a static is told from a global on every row, the
+        """In the reader: a static is told from a global on every row, the
         source being the oracle. gcc states DW_AT_external on the declaration a definition
         completes (``Cal_Declared_First``, ``Cal_Curve``) and clang on the definition, its only
         entry; ``Twin`` is a static in two units, ``Common_Counter`` a global in two."""
@@ -2045,8 +2045,7 @@ class TestDamagedImages:
 
 
 class TestCplusplus:
-    """The reader is for C. A C++ shape it would describe wrongly is refused where it occurs
-    (decision 11.1, finding 11:M8)."""
+    """The reader is for C. A C++ shape it would describe wrongly is refused where it occurs."""
 
     BASE = die(
         "DW_TAG_structure_type",
@@ -2169,7 +2168,7 @@ class TestCplusplus:
 
 class TestTheImageOfCplusplus:
     """cplusplus.elf: arm-none-eabi-g++ at DWARF 4, a structure with a base class, one with a
-    static member, a namespace's variable and a plain one (finding 11:M8)."""
+    static member, a namespace's variable and a plain one."""
 
     def run(self, *names: str) -> tuple[list[str], list[tuple[str, str]]]:
         bag = DiagnosticBag()
@@ -2226,7 +2225,7 @@ class TestTheImageOfCplusplus:
 
 class TestUnitsThatDisagreeInTheImage:
     """units-disagree.elf and units-undescribed.elf: what an ordinary linker makes of two units
-    that state one name two ways (finding 11:M6)."""
+    that state one name two ways."""
 
     TAIL = ": one name at one address is one variable, so no one description of it is right"
 
@@ -2303,8 +2302,7 @@ class TestUnitsThatDisagreeInTheImage:
 
 
 class TestSectionsOverlaidInTheImage:
-    """sections-overlaid.elf: a linker script overlays .page1 and .page2 at 0x20000 (finding
-    11:M7)."""
+    """sections-overlaid.elf: a linker script overlays .page1 and .page2 at 0x20000."""
 
     def described(self, *names: str) -> dict[str, dict[str, Any]]:
         bag = DiagnosticBag()

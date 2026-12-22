@@ -123,8 +123,8 @@ class TestReadingTypes:
     def test_an_enum_on_a_non_integer_is_refused_where_it_is_written(self, tree: Path) -> None:
         """The rule of a definition holds on a scalar type and on a structure member alike.
 
-        Both used to slip through: only a definition refused an enum conversion on a
-        non-integer datatype, so a types file could smuggle one in for every component that
+        Neither slips through: a types file as much as a definition refuses an enum conversion on a
+        non-integer datatype, or it could smuggle one in for every component that
         named the type.
         """
         _, bag = load(
@@ -331,8 +331,8 @@ class TestTypeGraph:
     def test_a_cyclic_structure_reaches_the_dictionary_like_any_other(self, tree: Path) -> None:
         """``type-cycle`` is an error and nothing generates over it, so nothing removes it.
 
-        Said here because the ordering walk used to claim the opposite: a reader of that
-        sentence would have expected ``types`` to be short of the two, and a template looping
+        Said here because the ordering walk could be read to claim the opposite: a reader of that
+        sentence would expect ``types`` to be short of the two, and a template looping
         over it to be safe from a cycle by construction, which it is not - the error is.
         """
         dictionary, bag = run_analysis(
@@ -354,8 +354,8 @@ class TestTypeGraph:
 class TestNestingTooDeep:
     """A structure nesting deeper than DDD reads is refused at the type that crosses the limit.
 
-    Everything that walks a structure used to follow it as deep as it was written, so a chain
-    a few hundred long ended ``ddd check`` in a ``RecursionError`` traceback - at whatever
+    Everything that walks a structure would follow it as deep as it is written, so a chain
+    a few hundred long would end ``ddd check`` in a ``RecursionError`` traceback - at whatever
     walk ran out of stack first - instead of in a finding anybody could act on. The cap turns
     that into one finding, at the innermost type that is already too deep to read; every type
     nesting it is unusable for the same reason and is dropped without a second finding.
@@ -484,8 +484,8 @@ class TestNestingTooDeep:
         """A direct call, once, proves the walk itself is iterative - the pass over it does not.
 
         A recursive ``_nesting_cycle`` survived to somewhere around a thousand levels on the
-        machine the cap was measured on (see the task 3 report); three thousand is
-        comfortably past that, so surviving it here is evidence the walk no longer recurses.
+        machine the cap was measured on; three thousand is
+        comfortably past that, so surviving it here is evidence the walk does not recurse.
         Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
         calls it once per declared type, which cost the square of a ring's length before a cycle
         was walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already
@@ -525,9 +525,9 @@ class TestNestingTooDeep:
 
         ``_reaches_external`` had no guard of its own, and ``_check_sections`` asks the
         alignment of every declaration naming a declared section, dropped ones included: a
-        variable of a type that closes a long chain into a cycle used to walk the whole
-        chain, unguarded, looking for an external member, and ran out of stack before
-        ``_check_types`` ever reported the cycle. The type is left to ``type-cycle``, and
+        variable of a type that closes a long chain into a cycle must not walk the whole
+        chain, unguarded, looking for an external member, and run out of stack before
+        ``_check_types`` ever reports the cycle. The type is left to ``type-cycle``, and
         there is no alignment estimate to give.
         """
         entries = self.chain(400)
@@ -583,8 +583,8 @@ class TestNestingTooDeep:
 
 class TestACycleIsWalkedOnce:
     """Every declared type is a start of the cycle walk, and a start that is on a cycle, or runs
-    into one, used to walk to it again: a ring of N structures was N walks of N, and a chain of
-    N into a ring of two the same. A cycle is reported once, and every name on it, and every name
+    into one, must not walk to it again: a ring of N structures would be N walks of N, and a chain
+    of N into a ring of two the same. A cycle is reported once, and every name on it, and every name
     leading into it, is answered from that report. Counted in the names whose members the walk
     reads, never in seconds."""
 
@@ -876,9 +876,9 @@ class TestTooManyLeaves:
     A structure reaches the dictionary and the a2l one leaf per member per element - there is
     no single address describing ``cell[0].raw`` and ``cell[1].raw`` - so a hundred thousand
     by a thousand array of a two member structure is two hundred million leaves to build,
-    sort and write. It used to be built: ``ddd check`` on that project returned no answer at
-    all, and the diamond ladder above reached a million leaves through a types file of sixty
-    lines. Both are now refused, the array where its dimensions are written and the type
+    sort and write. Built, ``ddd check`` on that project would return no answer at
+    all, and the diamond ladder above reaches a million leaves through a types file of sixty
+    lines. Both are refused, the array where its dimensions are written and the type
     where it is declared.
     """
 
@@ -1036,7 +1036,7 @@ class TestTooManyLeaves:
 
 
 class TestAMembersShapeIsCappedAsADeclarationsIs:
-    """Decision 18.1 (5:M16, 18:M1): a member's shape is held to the caps a declaration's is.
+    """A member's shape is held to the caps a declaration's is.
 
     At most 64 dimensions and 10 000 000 elements, counted over the member alone and not over
     the variables of its structure, and refused where the shape is written: ``schema`` at the
@@ -1195,7 +1195,7 @@ class TestAMembersShapeIsCappedAsADeclarationsIs:
 
 
 class TestAStructureOfNoLeafIsNotSpreadOut:
-    """18:M1. A structure whose members are opaque all the way down counts no leaf, so neither
+    """A structure whose members are opaque all the way down counts no leaf, so neither
     leaf cap sees it, and spreading a variable of it out walked every element of every level of
     it all the same, for nothing: a ladder of two such members a rung doubled the walk at every
     rung, and arrays of three thousand at three levels never returned. Such a structure is not
@@ -1323,7 +1323,7 @@ class TestInfiniteDerivedLimits:
 
     The pair is refused as ``schema`` at its ``conversion`` key, on each of the three places
     it can be written; the definition path is covered in ``test_analysis.py``. Resolving it
-    instead used to overflow the limits into infinity, which aborted the whole run.
+    instead would overflow the limits into infinity, which would abort the whole run.
     """
 
     def test_on_a_scalar_type(self, tree: Path) -> None:
@@ -1376,7 +1376,7 @@ class TestInfiniteDerivedLimits:
     STATED: ClassVar[dict[str, Any]] = {"min": -100, "max": 500}
 
     def test_on_a_scalar_type_that_states_its_limits(self, tree: Path) -> None:
-        """8:M8. Stated limits are what the type fixes, and what every declaration naming it
+        """Stated limits are what the type fixes, and what every declaration naming it
         resolves to, so the type and its variable are taken."""
         dictionary, bag = run_analysis(
             tree,
@@ -1441,8 +1441,8 @@ class TestNamingAType:
     def test_a_scalar_type_fills_in_what_it_fixes(self, tree: Path) -> None:
         """The point of the feature: agreement by naming rather than by copying.
 
-        Three components consuming an engine speed used to write the datatype, the unit, the
-        scaling and the limits out in full and leave DDD to notice when one of them was wrong.
+        Three components consuming an engine speed would else write the datatype, the unit, the
+        scaling and the limits out in full and leave DDD to notice when one of them is wrong.
         Naming ``Speed_t`` leaves nothing to disagree about.
         """
         dictionary, bag = run_analysis(
@@ -1478,7 +1478,7 @@ class TestNamingAType:
     def test_a_name_no_file_declares_is_reported_where_it_is_written(self, tree: Path) -> None:
         """Which is also where a typo in a base datatype now lands.
 
-        One key naming a type is what costs this: ``uint166`` is no longer refused by the
+        One key naming a type is what costs this: ``uint166`` is not refused by the
         contract as it is typed, because it is a perfectly well formed *name*. It is caught
         here instead, at the same pointer and with a message that says what was looked for.
         """
@@ -1971,9 +1971,9 @@ class TestAnUnownedStructure:
     """``missing-producer`` relaxed: the project wide file defines what nobody owns.
 
     SPEC section 5.1: the objects no component owns arise whenever the check is relaxed, and
-    the project wide file defines them like any other. A structured variable used to fall out
-    of that group - the consumer headers declared it ``extern`` over storage that nowhere
-    existed, while the a2l went on describing its member paths.
+    the project wide file defines them like any other. A structured variable does not fall out
+    of that group - or the consumer headers would declare it ``extern`` over storage that nowhere
+    exists, while the a2l went on describing its member paths.
     """
 
     def resolved(self, tree: Path) -> Any:
@@ -2333,7 +2333,7 @@ class TestGeneratingAStructure:
 
 
 class TestAMemberNamedAfterAMacroOfTheCLibrary:
-    """1:M3: a member is held to what c reserves wherever a name is written, so the check lets it
+    """A member is held to what c reserves wherever a name is written, so the check lets it
     take the name of a macro of the C library. One that takes no arguments breaks a source
     including its header ahead of the generated one, which DDD leaves to the project; one taking
     arguments expands only where it is called. ``errno`` is refused instead: MinGW's own includes
@@ -2499,7 +2499,7 @@ class TestStructuresReachEverythingElse:
         """Its enumerators are c identifiers like any others, and need the same typedef.
 
         Registering it here is also what screens its enumerators against every other name the
-        project takes; a member's enum used to reach the a2l and nothing else.
+        project takes; a member's enum reaches more than the a2l.
         """
         dictionary, bag = self.project(tree)
         assert checks(bag) == []

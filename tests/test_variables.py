@@ -336,7 +336,7 @@ class TestRefusal:
         )
 
     def test_a_variable_nobody_produces_is_refused_limits_nobody_states(self) -> None:
-        """3:I2. Not one declaration's fault but the variable's: every one reads it, and a reader
+        """Not one declaration's fault but the variable's: every one reads it, and a reader
         leaves its limits to the declaration producing it, which none does."""
         refused = Unsettled(Site(Path("/w/b.ddd.json"), DEFINITION), "unproduced")
         assert refusal(refused, "Speed", "limits") == (
@@ -715,7 +715,7 @@ def plan_of(tmp_path: Path, text: str, operations: tuple[Operation, ...]) -> Any
 
 
 class TestAPlansLinesComeFromItsSpans:
-    """14:I6. The lines a plan shows are read off the spans its operations replace, which the
+    """The lines a plan shows are read off the spans its operations replace, which the
     engine knows, rather than found by comparing the whole file before and after: that comparison
     took 6.8 s over the 48,350 lines of the largest component of a generated project of 100,000
     declarations, and the plan of a variable declared there and in a component as large 13.4 s
@@ -827,7 +827,7 @@ CHANGES = {
 
 
 class TestTheLinesAPlanComparesStayAroundItsSpans:
-    """14:I6. Counted, never timed: the lines a plan's comparisons are handed are those its spans
+    """Counted, never timed: the lines a plan's comparisons are handed are those its spans
     lie on, the same few whether the file holds a thousand declarations or four thousand. Before,
     every line of the file was compared - in place, or by difflib."""
 

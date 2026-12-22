@@ -303,8 +303,8 @@ class TestCheck:
     ) -> None:
         """The unknown-type finding survives the structure being instantiated.
 
-        This used to crash with a KeyError once a declaration named the broken structure,
-        which swallowed every finding of the run; now the instance is dropped from
+        A declaration naming the broken structure must not crash with a KeyError, which would
+        swallow every finding of the run: the instance is dropped from
         resolution and every command finishes with the finding on record.
         """
         write_tree(
@@ -561,8 +561,8 @@ class TestGenerateOwnsItsOutputDirectory:
     """What a run wrote once and no longer writes, the next run takes back.
 
     A component that leaves a project - dropped from the link graph, renamed, compiled out -
-    stops being rendered, and its header used to stay behind on every component's include
-    path, where a translation unit went on compiling against the interface of a component the
+    stops being rendered, and its header would otherwise stay behind on every component's include
+    path, where a translation unit would go on compiling against the interface of a component the
     image no longer contains. A build system cannot clean it either: the per-component names
     are the ones it does not know at configure time.
     """
@@ -635,7 +635,7 @@ class TestGenerateOwnsItsOutputDirectory:
     ) -> None:
         """A file DDD recorded that no longer holds the bytes recorded for it - here a header
         written by hand where the generated one was - is no longer DDD's to take back: the run
-        leaves it, and a note names it, after the files written (1:M5). The note says what is
+        leaves it, and a note names it, after the files written. The note says what is
         known, and nothing of why the bytes differ."""
         assert main(self.project(tree, "A", "B")) == EXIT_OK
         header = tree / "gen" / "B.h"
@@ -838,11 +838,11 @@ class TestGenerate:
         assert not output.exists()
 
     def test_refuses_an_array_too_large_to_carry(self, tmp_path: Path) -> None:
-        """A billion elements with a scalar ``init`` used to be a run that never came back.
+        """A billion elements with a scalar ``init`` would be a run that never came back.
 
         ``initializer_of`` broadcasts the scalar over the shape and renders one literal per
-        element, so this project produced no file and no message for as long as anybody
-        cared to wait. The analysis refuses the array now, and `schema` is an error, so the
+        element, so this project would produce no file and no message for as long as anybody
+        cared to wait. The analysis refuses the array, and `schema` is an error, so the
         run stops before any backend is asked for anything - and ``--force``, which
         generates over findings, writes the header without the declaration, because a
         refused declaration is not in the dictionary at all.
@@ -2026,7 +2026,7 @@ class TestList:
     def test_a_reading_past_the_largest_float_is_said_in_words(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        """A ``float64`` in degF holds 1e308, which stated limits let it state, and whose
         reading is no number: the cell says so in the tool's words, never python's ``inf``."""
         degf: dict[str, Any] = {
             "kind": "parameter",
@@ -2705,7 +2705,7 @@ class TestSources:
     def test_a_missing_include_does_not_change_the_json_contract(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The json document already carried the finding; this task only changes text mode."""
+        """The json document carries the finding; text mode says it too."""
         write_tree(
             tmp_path,
             {
@@ -2887,8 +2887,8 @@ class TestBuildInfo:
     def test_a_record_whose_format_is_no_whole_number_of_at_least_one_is_declined(
         self, stamp: object, tmp_path: Path
     ) -> None:
-        """6:M13: a ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` was read as a record of
-        format 1, where SPEC 3.6 has a reader decline what it does not understand.
+        """A ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` is no record of
+        format 1, since SPEC 3.6 has a reader decline what it does not understand.
 
         Declined as every record this version cannot validate is, in silence: nobody writes one,
         the CMake module stamps 1 or 2, and a reader that guessed would read it as format 1.
@@ -4523,8 +4523,8 @@ class TestATargetWithNoName:
 class TestATargetThatIsALinkOrNoFile:
     """``-o`` named a symbolic link, and the run left a copy of the dictionary in its place,
     reported ``updated``, while the file the link named kept what it held; ``-o /dev/null`` was
-    refused, the stage beside the device not to be made (19:M9). The file a link names is
-    written, and the link kept; a device is written through (decision 19.3)."""
+    refused, the stage beside the device not to be made. The file a link names is
+    written, and the link kept; a device is written through."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "project.ddd.json": project("P", "a.ddd.json"),
@@ -4573,7 +4573,7 @@ class TestATargetThatIsALinkOrNoFile:
 
 class TestAnOutputKeepsItsMode:
     """``dump -o`` over a dictionary kept readable by its group alone left one readable by
-    everybody, the mode any new file gets (19:M9): the file keeps its own."""
+    everybody, the mode any new file gets: the file keeps its own."""
 
     def test_dump_keeps_the_mode_of_the_file_it_writes_again(self, tree: Path) -> None:
         write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
@@ -4587,7 +4587,7 @@ class TestAnOutputKeepsItsMode:
 
 
 class TestWhatIsPrintedSpellsAPathAsTyped:
-    """Every path the command line gives is made absolute before any plugin runs (19:M6), and
+    """Every path the command line gives is made absolute before any plugin runs, and
     what a run prints still spells each one as it was typed: relative where it was typed so,
     its ``..`` kept. Each test types a relative path, from ``tree``, and reads the line naming
     it."""
@@ -4744,7 +4744,7 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
 
 
 class TestARunStartedInADirectoryTakenAway:
-    """The paths of a run are made absolute against the directory it started in (19:M6); a run
+    """The paths of a run are made absolute against the directory it started in; a run
     started in a directory taken away since has none to make them absolute against, and a
     command that needs no directory still answers."""
 
@@ -5302,7 +5302,7 @@ class TestTheFormatOfAReport:
 
 
 class TestIdExpandsAPatternTheShellLeftAlone:
-    """4:I4. ``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
+    """``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
     bash expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
     character as a pattern, against the directory the run started in."""
 
@@ -5673,7 +5673,7 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
 
 
 def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_words(tree, capsys):
-    """6:M3. The reason a file is skipped is the loader's own (SPEC 7), and ``parse_json_text``,
+    """The reason a file is skipped is the loader's own (SPEC 7), and ``parse_json_text``,
     which ``ddd id`` reads with, gave python's advice to raise its bound for a whole number of more
     digits than it converts, where ``ddd check`` says the loader's sentence."""
     path = tree / "a.ddd.json"
@@ -5690,7 +5690,7 @@ def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_w
 
 
 def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys):
-    """6:M5, decision 17.3. ``ddd id`` read a description holding half of a surrogate pair alone
+    """``ddd id`` read a description holding half of a surrogate pair alone
     as json and stamped it, where ``ddd check`` now refuses the string: the reason it skips the
     file is the loader's own (SPEC 7)."""
     path = tree / "a.ddd.json"
@@ -5705,7 +5705,7 @@ def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys)
 
 
 def test_assigning_ids_skips_a_file_of_two_byte_order_marks_in_the_loaders_words(tree, capsys):
-    """6:M3. ``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
+    """``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
     second was refused in python's words, advice on the codec to decode with: the reason is the
     loader's own finding, as SPEC 7 has it."""
     path = tree / "a.ddd.json"
@@ -5967,7 +5967,7 @@ def test_assigning_ids_leaves_the_file_alone_when_the_write_fails(tree, monkeypa
 def test_the_id_command_stages_under_a_name_of_its_own_beside_the_file(tree, monkeypatch):
     """What the command stages its bytes under is the edit engine's: the file's name, a token
     of that write's own and the suffix every writer stages under - so that two writers of one
-    file never share a stage, as they did under the one fixed name the command used to give it."""
+    file never share a stage, as they would under one fixed name."""
     path = tree / "a.ddd.json"
     write_tree(tree, {"a.ddd.json": component("A", declare("local", "X"))})
     renamed: list[tuple[Path, Path]] = []
@@ -6090,9 +6090,9 @@ class TestDisplayedPath:
         assert _displayed_path((tmp_path / "x.h").resolve(), Path()) == "x.h"
 
     def test_an_absolute_output_directory_is_spelled_as_typed_too(self, tmp_path: Path) -> None:
-        """An absolute ``-o`` used to be printed resolved, which threw away the very spelling
-        this exists to keep: a junction, or - portably - a climb back out of a directory, is
-        the reader's own way of naming the place and is what the report should say."""
+        """An absolute ``-o`` is printed as typed, not resolved, which would throw away the very
+        spelling this exists to keep: a junction, or - portably - a climb back out of a directory,
+        is the reader's own way of naming the place and is what the report should say."""
         out = tmp_path.resolve() / "out"
         typed = out / ".." / "out"
         assert _displayed_path(out / "x.h", typed) == (typed / "x.h").as_posix()
@@ -6111,7 +6111,7 @@ class TestDisplayedPath:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The output directory is resolved as the renderer resolves the files it measures,
-        through what exists of it (24:M1): a ``-o build/gen`` another process creates while it
+        through what exists of it: a ``-o build/gen`` another process creates while it
         is resolved is still the directory the written path is under."""
         monkeypatch.chdir(tmp_path)
         written = tmp_path.resolve() / "build" / "gen" / "x.h"
@@ -6121,8 +6121,8 @@ class TestDisplayedPath:
 
 
 class TestTheDictionaryIsWeighedAsTheArtefactsAre:
-    """``--dictionary`` is held to the files the renderer resolved, and resolved as they are
-    (24:M1): a directory created while it is resolved cannot hide a clash with an artefact."""
+    """``--dictionary`` is held to the files the renderer resolved, and resolved as they are:
+    a directory created while it is resolved cannot hide a clash with an artefact."""
 
     def test_a_dictionary_over_an_artefact_is_refused_when_the_directory_is_created_meanwhile(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -6155,7 +6155,7 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
         """``--dictionary gen/missing/../inside/d.json``, ``inside`` a link to ``gen/real``, names
         ``gen/real/d.json`` on posix, where the run writes it: weighed as written, the link left
         standing, it passed for another file, and the record of a run that had written
-        ``real/d.json`` before had this run delete the dictionary it had just written (24:M1).
+        ``real/d.json`` before had this run delete the dictionary it had just written.
         The writer weighed it by its spelling too, which posix cannot look up through the missing
         part: it reported the dictionary created, and made ``gen/missing`` on its way. It is the
         file the first run wrote, found unchanged."""
@@ -6289,7 +6289,7 @@ class TestGui:
     ) -> None:
         """The project and the build directories made absolute against the directory the
         command started in, before the server runs any plugin of the project, which may change
-        the working directory (19:M6)."""
+        the working directory."""
         (tmp_path / "build").mkdir()
         (tmp_path / "p.ddd.json").write_text("{}", encoding="utf-8")
         monkeypatch.chdir(tmp_path)
@@ -7164,14 +7164,14 @@ def with_a_ghost(described: dict[str, Any]) -> None:
 
 
 class TestASignedEnumFromAnImage:
-    """Finding 11:C1: 200 and 40000 stay 200 and 40000 in what the reader says of a signed
+    """200 and 40000 stay 200 and 40000 in what the reader says of a signed
     enum, and in everything generated from it."""
 
     @pytest.mark.parametrize("row", sorted(FIXTURE_ROWS))
     def test_every_row_reads_200_and_40000_positive_and_minus_128_and_32768_negative(
         self, capsys: pytest.CaptureFixture[str], row: str
     ) -> None:
-        """Review Focus 4, over DWARF 2, 3, 4 and 5: the rows carry every version."""
+        """Over DWARF 2, 3, 4 and 5: the rows carry every version."""
         code, out, err = from_elf(capsys, str(FIXTURES / f"{row}.elf"), "Enum_Signed")
         assert code == EXIT_OK, err
         (entry,) = json.loads(out)
@@ -7353,7 +7353,7 @@ class TestGenerateFromAnImage:
     def test_the_alignments_are_the_images_machines_where_it_has_a_table_for_it(
         self, tmp_path: Path, row: str, wide: int
     ) -> None:
-        """A 64 bit scalar is aligned to 4 on i386, where the file used to state 8 for a record
+        """A 64 bit scalar is aligned to 4 on i386, where the file states 4, not 8, for a record
         the image places at an address 4 modulo 8."""
         image = ADDRESS_FIXTURES / f"{row}.elf"
         assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
@@ -7411,7 +7411,7 @@ class TestGenerateFromAnImage:
     def test_a_byte_order_the_image_contradicts_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str
     ) -> None:
-        """Review Focus 4: the image states the target's byte order, so an option saying the
+        """The image states the target's byte order, so an option saying the
         other one is a mistake about the target, refused rather than obeyed into an a2l whose
         every value a calibration tool would read byte-swapped."""
         stated = ADDRESS_ROWS[row]["byte_order"]
@@ -7516,7 +7516,7 @@ class TestGenerateFromAnImage:
         expression of nine bytes, ``DW_OP_addr`` (3) and the address, which the copy rewrites. An
         image is placed where its symbol table and its sections agree with the DWARF, so the copy
         moves Speed's symbol too, and its section grows to hold both addresses. The image is
-        named as it was typed, relative where it was (19:M6)."""
+        named as it was typed, relative where it was."""
         from elftools.elf.elffile import ELFFile
         from elftools.elf.sections import SymbolTableSection
 
@@ -7848,7 +7848,7 @@ class TestGenerateFromAnImage:
     def test_the_a2l_run_after_the_link_leaves_what_generate_all_wrote_untouched(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Review Focus 5 through the command line, as the cmake module runs it: ``generate all
+        """``generate all
         --without a2l --dictionary`` before the link, then ``generate a2l --image`` into the same
         directory. The second run produces the a2l alone, and the output directory's manifest
         weighs only the a2l's files: the c sources, the headers and the dictionary of the first
@@ -8016,7 +8016,7 @@ class TestAPrintThatFailsKeepsTheFindings:
     can fail: a stream that refuses the write, as a full disk does under a redirect, or text it
     cannot encode, as a lone surrogate in a description is. The findings of the run went with
     it, though a failed run is the one whose findings its reader needs; each print now reports
-    them first (19:M16). A reader gone is no such failure: the run ends at its verdict and says
+    them first. A reader gone is no such failure: the run ends at its verdict and says
     nothing, as a closed pipe does elsewhere."""
 
     COMMANDS: ClassVar[dict[str, tuple[list[str], str, int]]] = {
@@ -8084,12 +8084,12 @@ class TestAPrintThatFailsKeepsTheFindings:
 class TestTheStandardStreams:
     """What ``main`` makes of the two standard streams before it reads the command line.
 
-    stdout ends each line with a line feed alone on every system (decision 9.5): on Windows a
+    stdout ends each line with a line feed alone on every system: on Windows a
     carriage return came before each, so a shell reading ``ddd sources`` line by line met every
     path with a ``\\r`` on its end, and ``ddd dump > d.json`` wrote other bytes than ``ddd dump
-    -o d.json`` (9:M13). stderr writes what it cannot encode as its escape: turned to utf-8 it
+    -o d.json``. stderr writes what it cannot encode as its escape: turned to utf-8 it
     turned strict too, so a finding quoting a lone surrogate ended the run at 2, a codec error in
-    place of the finding (17:M3), and a usage error quoting one escaped ``main`` (19:M12).
+    place of the finding, and a usage error quoting one escaped ``main``.
 
     Each stream here is a ``TextIOWrapper``, as python's own are, in a code page: the one ending
     its lines with ``\\r\\n`` is Windows' stdout, on every leg.
@@ -8207,7 +8207,7 @@ class TestTheStandardStreams:
     def test_stderr_keeps_the_line_ending_it_was_handed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A line feed alone is stdout's rule (decision 9.5): stderr, which a person reads, ends
+        """A line feed alone is stdout's rule: stderr, which a person reads, ends
         its lines as the system it was handed by ends them."""
         stderr = self._handed(errors="backslashreplace")
         monkeypatch.setattr("sys.stderr", stderr)
@@ -8277,7 +8277,7 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
 class TestAFindingIsOneLine:
     """The text report writes each control character of a finding - C0, DEL and C1, the line
     feed and the escape that opens a terminal sequence among them - as ``\\xNN``, the rule the
-    ELF reader writes an image's names by (17:M4). A key, a unit or an include holding a line
+    ELF reader writes an image's names by. A key, a unit or an include holding a line
     feed printed one finding as two lines, the second shaped as a finding of its own, and an
     escape sequence in one reached the terminal. The json carries the text as it is, which a
     json string escapes already."""
@@ -8295,8 +8295,7 @@ class TestAFindingIsOneLine:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """The key holds a ``.`` and brackets as well, which no pointer spells: it is named in the
-        message, quoted as a value is, its line feed written ``\\n`` and cut where a value is
-        (17:M7)."""
+        message, quoted as a value is, its line feed written ``\\n`` and cut where a value is."""
         write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
         assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
         said = capsys.readouterr().err.splitlines()
@@ -8379,8 +8378,8 @@ class TestAFindingIsOneLine:
 
 
 class TestTheJsonOfARunThatStoppedEarly:
-    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1
-    (9:M3): a run that read no project carries the listing's keys with nothing in them, and a
+    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1:
+    a run that read no project carries the listing's keys with nothing in them, and a
     ``generate`` stopped before it wrote carries ``generated`` empty. A script reading
     ``doc["variables"]`` met a ``KeyError`` on an ordinary failing run, where ``sources`` and
     ``artefacts`` always carried theirs."""
@@ -8493,7 +8492,7 @@ class TestALineWhoseMessageCannotBeRead:
     plugin's may have one that raises. Read where the clause built its line, outside the guard that
     prints it, the message raised out of ``main``, which ended in a traceback at 1, the code of
     findings. Each clause that says an exception's message now says, beside the type, what reading
-    it raised, and ends at its own code (19:M3)."""
+    it raised, and ends at its own code."""
 
     UNREADABLE: ClassVar[str] = "Unreadable: <its message raised LookupError>"
     """What a line says of the exception below in place of its message."""
@@ -8524,7 +8523,7 @@ class TestALineWhoseMessageCannotBeRead:
 
 class TestAClausesLineIsOneLine:
     """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
-    control character in it is written as the text report writes one, ``\\xNN`` (19:M3). The last
+    control character in it is written as the text report writes one, ``\\xNN``. The last
     resort printed an exception's message whole, a line feed in it starting a second line the
     pages promise none of, and an escape sequence in it reached the terminal; a usage error
     printed what was typed the same way."""
@@ -8694,7 +8693,7 @@ class TestAStderrClosedBeforeTheRun:
 
 class TestTheRenamesFileIsWrittenLikeEveryOther:
     """``compare --renames`` goes through the writer ``dump -o`` and ``build-info -o`` use: its
-    directory is made, the file staged and left alone when it would not change (9:M9)."""
+    directory is made, the file staged and left alone when it would not change."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "p.ddd.json": project("P", "a.ddd.json"),
@@ -8760,7 +8759,7 @@ class TestTheRenamesFileIsWrittenLikeEveryOther:
 class TestOverridesWithABaselineWhenTheRootWasNotRead:
     """``check --baseline`` holds a ``-W`` naming a plugin's check to nothing when the project
     could not be opened: what the run has to say is that, and no plugin ran to register
-    anything (9:M10)."""
+    anything."""
 
     def test_a_project_that_is_not_there_is_not_blamed_for_the_command_line(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -8801,7 +8800,7 @@ class TestOverridesWithABaselineWhenTheRootWasNotRead:
 
 class TestAnOutputPathNamingNothing:
     """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` wrote into it and
-    exited 0 where ``dump`` refused (19:M13). Refused for every path option, at parse."""
+    exited 0 where ``dump`` refused. Refused for every path option, at parse."""
 
     @pytest.mark.parametrize(
         "arguments",
@@ -8843,7 +8842,7 @@ class TestAnOutputPathNamingNothing:
 
 class TestAnOutputPathNamingADirectory:
     """``-o sub`` and ``-o ..`` name a directory that exists: refused in the tool's words, not left
-    to the system's refusal, which Windows words as a fault of permissions (19:M13)."""
+    to the system's refusal, which Windows words as a fault of permissions."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "p.ddd.json": project("P", "a.ddd.json"),
@@ -8887,7 +8886,7 @@ class TestAnOutputPathNamingADirectory:
 
 class TestGuiRefusesWhatItCannotServe:
     """``-b`` naming no directory or a file, and a project naming no file, are refused before
-    anything binds, spelled as typed and with forward slashes, as ``--host`` is (R106)."""
+    anything binds, spelled as typed and with forward slashes, as ``--host`` is."""
 
     @staticmethod
     def recorder(monkeypatch: pytest.MonkeyPatch) -> list[object]:

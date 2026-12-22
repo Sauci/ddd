@@ -502,7 +502,7 @@ class TestWhatDisagrees:
     def test_two_ranges_one_double_holds_disagree_as_the_checker_files_them(
         self, tmp_path: Path
     ) -> None:
-        """3:M9. Past 2^53 a double holds every other whole number: the two maxima were read as
+        """Past 2^53 a double holds every other whole number: the two maxima were read as
         one, the row showed one value and no disagreement, and ``ddd check`` filed the two."""
         idx = built(
             tmp_path,
@@ -555,7 +555,7 @@ class TestWhatAnEditorOffers:
     def test_an_input_is_offered_every_measurement_the_check_then_weighs(
         self, tmp_path: Path
     ) -> None:
-        """7:M13. A structured instance, an array and a string are measurements, listed beside
+        """A structured instance, an array and a string are measurements, listed beside
         the scalar: what an ``input`` may name beyond its kind is the next analysis's answer."""
         idx = built(
             tmp_path,
@@ -576,7 +576,7 @@ class TestWhatAnEditorOffers:
     def test_another_components_local_is_not_offered_to_an_axis_or_an_input(
         self, tmp_path: Path
     ) -> None:
-        """13:I6. A local is the owner's alone: chosen from another component's declaration, the
+        """A local is the owner's alone: chosen from another component's declaration, the
         offer wrote a ``local-conflict``."""
         files = {
             "a.ddd.json": component(
@@ -703,7 +703,7 @@ class TestWhatAnEditorOffers:
 
 
 class TestAUnitWithSpacesAroundIt:
-    """15:M10: a unit settled with a space around it was written, while the Units tab refuses that
+    """A unit settled with a space around it was written, while the Units tab refuses that
     spelling - and without a units file no finding said the project now held two spellings of one
     unit."""
 

@@ -1,9 +1,9 @@
 """One ``compare_deliveries``, which ``ddd compare``, ``ddd check --baseline`` and the Compare tab
 all call, and so one verdict on one pair.
 
-Each caller used to run its own copy of "compare, then the plugins' hooks, then the verdict", and
-the copies disagreed: the tab did not count the project's own errors, and said "can replace" of a
-candidate both commands exit 1 on. These tests put the three on one pair and hold them to one
+Were each caller to run its own copy of "compare, then the plugins' hooks, then the verdict",
+the copies could disagree: the tab not counting the project's own errors, and saying "can replace"
+of a candidate both commands exit 1 on. These tests put the three on one pair and hold them to one
 answer.
 """
 
@@ -78,8 +78,8 @@ OWN_ERRORS: dict[str, dict[str, object]] = {
         )
     },
 }
-"""``definition-mismatch``, ``missing-producer`` and ``init-invalid``: the three the review's
-trigger names, none of which ``compare`` reports."""
+"""``definition-mismatch``, ``missing-producer`` and ``init-invalid``: the three that
+``compare`` stays silent on, none of which ``compare`` reports."""
 
 
 def _baseline(tmp_path: Path) -> Path:
@@ -338,7 +338,7 @@ class TestCompareDeliveries:
 
 
 class TestACompareHookIsHandedWhatTheCandidateStates:
-    """19:I1. Every caller hands a compare hook the settings validated from the block the
+    """Every caller hands a compare hook the settings validated from the block the
     candidate project states, and none the dictionary's dump of that block validated once more:
     a model reads its dump back only as far as it was written to, and the one here doubles what
     its validator is given, so a value read twice doubles twice."""
@@ -497,7 +497,7 @@ UNPRODUCED: dict[str, object] = {
 
 class TestADumpFromAFailingProject:
     """``ddd dump`` exits 1 on a project with an input nobody produces and writes the file all
-    the same; compared as a candidate it used to be a ``changed-owner`` warning and a verdict
+    the same; compared as a candidate it is no ``changed-owner`` warning and no verdict
     of "can replace"."""
 
     def _dumps(self, tmp_path: Path) -> tuple[Path, Path]:
@@ -678,7 +678,7 @@ class TestABrokenBaselineWithholdsNothingOfTheCandidates:
     def test_a_baseline_that_cannot_be_read_still_has_the_candidates_findings_reported(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Decision 5.2's other branch: nothing to compare, so no verdict - and the candidate,
+        """Nothing to compare, so no verdict - and the candidate,
         analysed all the same, says what it has of its own."""
         _, new = self._trees(tmp_path)
         assert main(["compare", str(tmp_path / "gone.json"), str(new)]) == EXIT_FINDINGS
@@ -822,8 +822,8 @@ class TestADescriptionStatingTwoKinds:
 
 
 class TestAJsonHoldingOnlyANameIsNoDelivery:
-    """A lone ``name`` used to validate as an empty dictionary, the stamp of the format being a
-    field with a default: every object of the other side was an addition, or a removal. A file
+    """A lone ``name`` is no empty dictionary, though the stamp of the format is a
+    field with a default: every object of the other side would be an addition, or a removal. A file
     that is neither a dump nor a description is refused, on either side."""
 
     def _almost(self, tmp_path: Path) -> Path:
@@ -981,7 +981,7 @@ def _plain_dump(tmp_path: Path) -> Path:
 
 
 class TestADeliveryReadWithNoPlugin:
-    """1:I15. ``ddd compare --no-plugins`` imports no plugin a description on either side names,
+    """``ddd compare --no-plugins`` imports no plugin a description on either side names,
     and ``ddd check --baseline --no-plugins`` none on either side: each is said not to have run,
     a baseline's as the baseline's, graded as the run grades its own. Each test that says a plugin
     did not run says, without the switch, that it did."""

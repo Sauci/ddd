@@ -68,8 +68,8 @@ class TestTheExampleProject:
         """The shipped example is where a reader meets a derived limit for the first time.
 
         Both of its scaled objects state ``0.1`` and no limits, so both ends are derived; the
-        ``sint16`` one used to publish ``3276.7000000000003``, the binary product of 32767 and
-        a factor that has no exact float.
+        ``sint16`` one publishes a rounded number, not ``3276.7000000000003``, the binary product of
+        32767 and a factor that has no exact float.
         """
         assert main(["dump", str(LAYOUT), "-W", "missing-id=ignore"]) == EXIT_OK
         dictionary = json.loads(capsys.readouterr().out)

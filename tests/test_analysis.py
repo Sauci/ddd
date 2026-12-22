@@ -98,7 +98,7 @@ class TestProducersAndConsumers:
     def test_an_output_only_referred_to_is_said_to_be_declared_as_input_by_nobody(
         self, tree: Path
     ) -> None:
-        """Decision 18.2: a reference is not a use, and the message says what the check counts.
+        """A reference is not a use, and the message says what the check counts.
         B's curve is over A's axis, which no ``input`` declaration names: B reads the curve, and
         the axis it is bound to was said to be read by nobody."""
         _, bag = run_analysis(
@@ -605,7 +605,7 @@ class TestInputUnits:
 
 
 class TestAReadersPresentationUnderASilentProducer:
-    """Decision 18.3: the a2l takes how it presents an object from the producer alone, so a
+    """The a2l takes how it presents an object from the producer alone, so a
     reader's ``format`` or ``display_identifier`` the producer leaves unstated reaches nothing,
     and nothing said so. ``presentation-ignored`` does, an info, at the key the reader wrote."""
 
@@ -741,7 +741,7 @@ class TestAReadersPresentationUnderASilentProducer:
         assert checks(bag) == []
 
     def test_a_structured_objects_two_answers_are_not_compared(self, tree: Path) -> None:
-        """18:M8: nor is ``storage-mismatch`` told of a structured object, whose message said the
+        """Nor is ``storage-mismatch`` told of a structured object, whose message said the
         producer's value was used, though the a2l describes the members and presents the object
         by none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two
         display identifiers, are no finding."""
@@ -1033,8 +1033,8 @@ class TestValueChecks:
     def test_a_conversion_whose_derived_limits_overflow_is_refused(self, tree: Path) -> None:
         """float64 under a factor of 1.8 runs past the largest float there is.
 
-        Resolving it used to construct limits of infinity, which aborted the whole run with
-        a validation error; now the pair is refused where it is written and the run reports
+        Resolving it would construct limits of infinity, which would abort the whole run with
+        a validation error; the pair is refused where it is written and the run reports
         everything else.
         """
         dictionary, bag = run_analysis(
@@ -1046,7 +1046,7 @@ class TestValueChecks:
         )
         assert checks(bag) == ["schema"]
         (refused,) = bag
-        # The remedy named: stated limits take the pair (8:M8).
+        # The remedy named: stated limits take the pair.
         assert refused.message == (
             "the limits derived from 'float64' and this conversion are not finite; state finite "
             "limits beside it"
@@ -1056,7 +1056,7 @@ class TestValueChecks:
         assert [entry.name for entry in dictionary.objects] == ["Y"]
 
     def test_limits_stated_beside_a_conversion_that_overflows_are_taken(self, tree: Path) -> None:
-        """8:M8. A ``float64`` in degF derives limits past the largest float, and stated limits
+        """A ``float64`` in degF derives limits past the largest float, and stated limits
         are what the object resolves to: nothing infinite reaches the dictionary or the a2l, so
         the declaration that states them is taken."""
         degf = {"factor": 1.8, "offset": 32}
@@ -1210,7 +1210,7 @@ class TestValueChecks:
 
 
 class TestTheRawEndsOfAnIntegerAreExact:
-    """18:M5. Under the identity an integer datatype's derived ends are its raw ends, which
+    """Under the identity an integer datatype's derived ends are its raw ends, which
     nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
     tolerance a computed end is weighed with is 1.8e8 counts wide at the top of a ``uint64``,
     and the a2l wrote such a limit as it was stated."""
@@ -1282,7 +1282,7 @@ class TestTheRawEndsOfAnIntegerAreExact:
         """A whole end is held exactly at either end: ``sint64-5e7-past``, ``uint64-as-a-float``,
         ``sint64-min-as-a-float`` and ``sint32-a-fraction-under`` lie inside the relative
         tolerance of 1e-11 a computed end is weighed with (5.4e-12, 5.4e-20, 2.2e-16 and 4.7e-12
-        of the end), so only the exact comparison of a whole end reports them (18:M5, 7:M8)."""
+        of the end), so only the exact comparison of a whole end reports them."""
         bag = self.stated(tree, datatype, limits)
         assert checks(bag) == ["limits-out-of-range"]
         assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
@@ -1368,7 +1368,7 @@ class TestTheRawEndsOfAnIntegerAreExact:
         """An enumeration's span runs between two enumerators' values, whole numbers that
         nothing computed, so a limit is held to it as to an integer's raw end: the fractions
         past 3 and under 1 lie inside the relative tolerance of 1e-11 (3.3e-13 and 1e-12 of the
-        end), so only the exact comparison reports them, at either end (18:M5, 7:M8)."""
+        end), so only the exact comparison reports them, at either end."""
         enum = {"kind": "enum", "name": "Mode_t", "enumerators": enumerators}
         _, bag = run_analysis(
             tree,
@@ -1438,7 +1438,7 @@ class TestTheRawEndsOfAnIntegerAreExact:
 
 
 class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
-    """Carried with 7:M8 from 1:M4. A derived end that a raw end and an offset cancel to is weighed
+    """A derived end that a raw end and an offset cancel to is weighed
     with the tolerance taken of the larger of the two, as an init's reading is: ``sint8`` under
     factor 0.7 and offset -88.9 computes a top of ``-1.4210854715202004e-14``, the tail of terms
     near 88.9, and a tolerance taken of the end alone refused a ``max`` of 0, at 1e-9 as at
@@ -1503,7 +1503,7 @@ class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
 
 
 class TestATruthValueAndANumberAreTwoSpellings:
-    """5:M17. A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other
+    """A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other
     datatype as a number: ``true`` on a ``uint8`` reached the c as ``1U`` and the dictionary as
     ``true``, and ``1.0`` on a ``boolean`` passed where ``1.0`` on a ``uint8`` is refused."""
 
@@ -1574,7 +1574,7 @@ class TestATruthValueAndANumberAreTwoSpellings:
 
 
 class TestTheInitCheckAsksTheOneRule:
-    """2:M5: which way an init value is wrong for its storage is ``init_problem``'s, the rule the
+    """Which way an init value is wrong for its storage is ``init_problem``'s, the rule the
     values grid asks too; what ``init-invalid`` says of each way is the check's own."""
 
     def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
@@ -1603,7 +1603,7 @@ class TestTheInitCheckAsksTheOneRule:
 
 
 class TestTheInitOfAnAxisRises:
-    """1:M4. The points an axis's init states rise strictly: ASAP2 describes an axis by rising
+    """The points an axis's init states rise strictly: ASAP2 describes an axis by rising
     points, and an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` passed ``--strict``."""
 
     @staticmethod
@@ -1711,7 +1711,7 @@ class TestTheInitOfAnAxisRises:
     ) -> None:
         """One mistake, one finding: a point the storage does not hold is ``init-invalid``'s
         alone, as an init is weighed against its limits only where the storage holds it, and the
-        points are not compared beside it (1:M4)."""
+        points are not compared beside it."""
         bag = self.axis(tree, init, size=len(init))
         assert checks(bag) == ["init-invalid"]
         assert f"error[init-invalid]: {said}" in messages(bag), messages(bag)
@@ -1721,7 +1721,7 @@ class TestTheInitOfAnAxisRises:
         self, tree: Path
     ) -> None:
         """The fill compares no point with another: a scalar for an axis is a second mistake
-        beside its value, and each is told (1:M4)."""
+        beside its value, and each is told."""
         bag = self.axis(tree, 300, size=4)
         assert checks(bag) == ["init-invalid", "init-invalid"]
         assert "init value 300 does not fit into uint8 (0 .. 255)" in messages(bag)
@@ -1819,7 +1819,7 @@ ZERO_READING_IDS: Final = [f"{count}x{factor}{offset:+}" for factor, offset, cou
 
 
 class TestAnInitAgainstTheLimitsOfItsObject:
-    """1:M4. An init the storage holds, whose reading lies outside the limits its object states:
+    """An init the storage holds, whose reading lies outside the limits its object states:
     ``init-outside-limits``, a warning, weighed on the reading ``ddd list`` and the hover already
     state, where an init of 250 under limits of 10 .. 20 passed ``--strict``."""
 
@@ -1948,10 +1948,9 @@ class TestAnInitAgainstTheLimitsOfItsObject:
         limits: dict[str, Any],
         said: str,
     ) -> None:
-        """Stated limits take a pair whose derived limits are infinite (8:M8), so an init whose
+        """Stated limits take a pair whose derived limits are infinite, so an init whose
         product with the factor runs past the largest float reads as infinity: outside any
-        limits, every one of them finite. The reading is said in words, never python's ``inf``
-        (1:M4)."""
+        limits, every one of them finite. The reading is said in words, never python's ``inf``."""
         bag = self.initialised(tree, datatype, init, limits, unit="degF", conversion=conversion)
         assert checks(bag) == ["init-outside-limits"], messages(bag)
         assert said in messages(bag), messages(bag)
@@ -2276,7 +2275,7 @@ def _scope(place: str) -> str:
 
 
 class TestWhoKeepsANameByWhereItIsWritten:
-    """1:M3, 7:M10 and 6:M11: ``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C
+    """``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C
     library, ``time`` or ``log``, and a leading underscore, ``_speed``, are refused at file scope
     alone; a double underscore further in, ``Speed__raw``, is refused everywhere as DDD's own rule,
     in words that say so; an external type's name is refused only as a keyword, its header
@@ -2390,8 +2389,8 @@ class TestEnums:
     def test_reordered_enumerators_are_one_finding(self, tree: Path) -> None:
         """A reordering is ``enum-conflict``'s mistake alone, not ``definition-mismatch``'s too.
 
-        ``_conversion_value`` used to fold the enumerators into the compared value, so this
-        same reordering also failed the interface table's ``conversion`` field - reported a
+        ``_conversion_value`` folds no enumerators into the compared value, or this
+        same reordering would also fail the interface table's ``conversion`` field - reported a
         second time, and uselessly: that field explains itself with
         ``EnumConversion.describe``, which names only the enum, so the second message printed
         identical text (``enum(Mode)``) on both sides.
@@ -2528,7 +2527,7 @@ class TestEnums:
         assert where.path.name == "a.ddd.json"
 
     def test_a_conflicting_copy_screens_the_enumerators_it_adds(self, tree: Path) -> None:
-        """Only the first registration used to screen its enumerators.
+        """Every registration screens its enumerators, not only the first.
 
         The names of a second copy reach the same header, so an enumerator only that copy
         introduces takes a c identifier like any other - and took it in silence, because the
@@ -2661,7 +2660,7 @@ class TestEnums:
 
 
 class TestATypesNameBesideAVariablesOrAConstants:
-    """7:M15. A variable or a constant named like a declared type is ``name-collision``, and the
+    """A variable or a constant named like a declared type is ``name-collision``, and the
     finding names the kind of the type and the reason that holds of it: c's for a structure, whose
     name the shipped types header makes a typedef name, and for an external type, whose header
     declares it; DDD's own for a scalar type, whose name no generated file holds."""
@@ -2759,7 +2758,7 @@ def _a(kind: str) -> str:
 
 
 class TestAnEnumNamedLikeAnEnumerator:
-    """5:M8. An enum's name and an enumerator's are one c namespace's: the types header makes the
+    """An enum's name and an enumerator's are one c namespace's: the types header makes the
     enum a typedef name beside the enumerators, so an enumerator spelling an enum's name, of that
     enum or another, is a header gcc refuses ("redeclared as different kind of symbol"). Filed as
     ``name-collision`` at the enum stating the enumerator, with a note at the enum it names."""
@@ -3042,7 +3041,7 @@ class TestArraysTooLarge:
 
     The generated code writes one literal per element of an ``init`` a scalar fills: a scalar
     ``init`` on a billion element array is a billion initialisers to render, which is what
-    ``ddd generate c`` used to sit down and try to do - no output, no finding, no end. The array
+    ``ddd generate c`` would sit down and try to do - no output, no finding, no end. The array
     is refused at its dimensions instead, and the declaration is dropped like any other that cannot
     resolve, so nothing downstream ever sees the shape. A map states no ``dimensions`` of its
     own - its shape is the product of the two axes it is interpolated over, only known once
@@ -3068,7 +3067,7 @@ class TestArraysTooLarge:
     def test_an_array_of_too_many_dimensions_is_refused_at_its_dimensions(self, tree: Path) -> None:
         """Six hundred dimensions of one element each multiply out to one, so the element cap
         never sees them; the walks that expand a shape descend once per dimension, and a
-        scalar ``init`` over that many used to end ``ddd generate c`` in a ``RecursionError``
+        scalar ``init`` over that many would end ``ddd generate c`` in a ``RecursionError``
         - a traceback where a finding was owed."""
         dictionary, bag = run_analysis(tree, self.declaring(dimensions=[1] * 600, init=0))
         assert checks(bag) == ["schema"]
@@ -3188,7 +3187,7 @@ class TestArraysTooLarge:
 class TestDroppedDeclarations:
     """A declaration that cannot resolve is still a declaration.
 
-    Dropping one used to erase it from every census, so the ownership checks reasoned about
+    Dropping one erases it from no census, or the ownership checks would reason about
     a project in which it had never been written: a producer of an unknown type made every
     consumer a `missing-producer`, pointing at a file another team owns and telling them to
     add a producer that exists.
@@ -3895,7 +3894,7 @@ class TestLocalReferences:
     def test_a_curve_another_component_only_reads_over_a_local_axis_is_fine(
         self, tree: Path
     ) -> None:
-        """7:M11. Referred to by a curve another component *produces* is the conflict; a curve
+        """Referred to by a curve another component *produces* is the conflict; a curve
         it reads, which names the axis of the component that produces it, is not, or such a curve
         could have no reader."""
         _, bag = run_analysis(
@@ -4405,7 +4404,7 @@ DRAWN_AT: dict[str, tuple[str, dict[str, Any], str]] = {
         "a.ddd.json#component",
     ),
     # At the list that is empty, which is the key making the file one of its kind - where the
-    # schema error the same file used to be refused with was drawn - rather than at the whole
+    # schema error the same file is refused with is drawn - rather than at the whole
     # file, which an editor would underline from its first line to its last.
     "empty-vocabulary": (
         "empty-vocabulary",
@@ -4634,9 +4633,9 @@ class TestWhereEachFindingIsDrawn:
 
 
 class TestEachSuggestionIsMadeOncePerSpelling:
-    """A project-wide mistake names one spelling at every use, and every use used to be a
-    sweep of the whole vocabulary of its own - sorted again, and compared again - so 5,000 uses
-    of one missing typename among 3,000 types took ten seconds to say so. The answer
+    """A project-wide mistake names one spelling at every use, and a use that swept the
+    whole vocabulary of its own - sorted again, and compared again - would take ten seconds to
+    say so for 5,000 uses of one missing typename among 3,000 types. The answer
     for a spelling does not change within a run: it is asked once, and the vocabulary is sorted
     once. Counted in calls, never in seconds."""
 

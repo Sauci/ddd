@@ -92,8 +92,8 @@ class TestTheFile:
     def test_a_file_declaring_no_section_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A sections file may declare nothing: it loads, and the analysis says so.
 
-        Before, ``sections`` was ``min_length=1`` and the empty list a schema error, so the page
-        refused to remove the last section a file declared, having no way to delete the file.
+        ``sections`` is not ``min_length=1`` and the empty list no schema error, or the page
+        would refuse to remove the last section a file declares, having no way to delete the file.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -518,11 +518,11 @@ class TestTheChecks:
 
 
 class TestCalibrationDataBesideAMeasurement:
-    """1:M8. A ``read-write`` section takes calibration data, or a measurement, and not both.
+    """A ``read-write`` section takes calibration data, or a measurement, and not both.
 
     The example templates define calibration data ``const`` and a measurement without it, and a
     compiler gives one section one kind of storage: gcc and clang refuse the two definitions in
-    one section, a section type conflict, which the check used to leave to the compile of a
+    one section, a section type conflict, which the check does not leave to the compile of a
     generated file. The calibration object is refused at its ``section``, naming a measurement
     placed there, with a note at that placement.
     """

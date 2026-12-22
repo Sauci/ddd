@@ -317,11 +317,11 @@ class TestAMismatch:
         # declaration, since pydantic reads the explicit null the same as leaving the key out
         # (`check_storage_named_once` never sees the two as stated together). Read by the json
         # text rather than by value, the null still has text, so a declaration naming no type
-        # was read as naming one, and the only fix that settles this shape was withheld with a
-        # refusal claiming the file "would not load" - false for exactly this shape. Applying
+        # must not be read as naming one, or the only fix that settles this shape would be withheld
+        # with a refusal claiming the file "would not load" - false for exactly this shape. Applying
         # the button is asserted too, not just its presence: a fix a regression withholds is one
-        # thing, one that would have broken the file if it had not been withheld is another, and
-        # this one only stayed missing because it would not have.
+        # thing, one that would break the file if it were not withheld is another, and
+        # this one is no such fix.
         b = declare("input", "Speed", datatype="uint8")
         b["definition"]["typename"] = None
         built, root = built_of(
@@ -683,7 +683,7 @@ class TestAMismatch:
 
 
 class TestLimitsPastWhatADoubleHolds:
-    """3:M9. Two ranges whose maxima differ past 2^53 are two to ``ddd check``, which files the
+    """Two ranges whose maxima differ past 2^53 are two to ``ddd check``, which files the
     ``definition-mismatch``, and were one to the rule every fix is built by, which read each bound
     as the double nearest it: the finding carried no fix, in the page or in the editor."""
 

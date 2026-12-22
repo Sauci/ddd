@@ -303,7 +303,7 @@ class TestResolution:
     def test_a_name_c_keeps_only_from_a_project_s_own_declarations_is_free(
         self, tree: Path, name: str
     ) -> None:
-        """6:M11: the header declares the name, and DDD declares nothing of it, so only a keyword
+        """The header declares the name, and DDD declares nothing of it, so only a keyword
         is refused: a vendor's name beginning with underscores, or holding two further in, is
         the vendor's to spell."""
         _, bag = run_analysis(
@@ -320,7 +320,7 @@ class TestResolution:
     def test_one_named_by_stddef_h_is_free_and_its_member_compiles_under_the_ci_flags(
         self, tree: Path, name: str
     ) -> None:
-        """6:M11: the entry is the only way a structure holds a ``size_t``, and a member of it is
+        """The entry is the only way a structure holds a ``size_t``, and a member of it is
         sound c: ``<stddef.h>`` is included ahead of the structure, and declares the name."""
         dictionary, bag = run_analysis(
             tree,

@@ -68,7 +68,7 @@ def simple(*declarations: dict[str, Any], name: str = "A") -> dict[str, Any]:
 
 def recorded(artefact: str, content: str) -> dict[str, str]:
     """The manifest's entry of a file holding ``content``, written for ``artefact``: the artefact,
-    and a SHA-256 of the file's bytes (1:M5)."""
+    and a SHA-256 of the file's bytes."""
     return {"artefact": artefact, "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
 
 
@@ -399,7 +399,7 @@ class TestWriting:
         here: a directory, which refused it on every system, is written through now (decision
         19.3). It is refused with an error of the disk, which the writer does not try again: a
         refusal of access is tried again on Windows, and the run waited out every try there, a
-        second, before the failure this is about (19:M1)."""
+        second, before the failure this is about."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
@@ -444,7 +444,7 @@ class TestWriting:
     ) -> None:
         """A temporary is recorded for cleanup before it is written, not after: a write that
         fails once the file already exists on disk - a full disk partway through, an I/O
-        error - used to leave that staging file behind, unrecorded and so never unlinked. The
+        error - would leave that staging file behind, unrecorded and so never unlinked. The
         stage is made by ``os.open``, where the failure is made here, part of it written."""
         out = tree / "gen"
         out.mkdir()
@@ -519,7 +519,7 @@ class TestARefusalOfAccessIsTriedAgain:
     """Windows refuses to rename a file over another, or to take one away, while another handle
     holds it, and a file written a moment ago is held so now and then by something else on the
     machine, which lets go within milliseconds: ``ddd generate`` failed so on its manifest and on
-    its artefacts, ``Access is denied`` (19:M1). Each rename and each removal of the writer is
+    its artefacts, ``Access is denied``. Each rename and each removal of the writer is
     tried again while it is refused access, as the edit engine tries a description's: three
     tries in all here, the pauses between them recorded rather than slept - the writer's own,
     patched where it sleeps, so that no other thread's sleep is taken for one of them."""
@@ -624,7 +624,7 @@ class TestARefusalOfAccessIsTriedAgain:
         self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A run that fails takes away its stages and the targets it created, and a hold on one
-        of them used to leave it in the directory for good."""
+        of them must not leave it in the directory for good."""
         out = tree / "gen"
         first = GeneratedFile(out / "first.h", "first\n")
         second = GeneratedFile(out / "second.h", "second\n")
@@ -673,7 +673,7 @@ class TestARefusalOfAccessIsTriedAgain:
     ) -> None:
         """Windows refuses a rename onto a directory as it refuses one onto a file another handle
         holds, so a run waited out every try, a second, before the same failure. A directory is
-        no regular file, and is written through (decision 19.3): the write through it is refused
+        no regular file, and is written through: the write through it is refused
         at once and not tried again, and the file the run created before it is taken back.
         Windows' refusal of a rename onto a directory is made here on every system, should one
         be tried."""
@@ -744,8 +744,8 @@ class TestARefusalOfAccessIsTriedAgain:
 
 class TestAnInterruptedWriteTakesBackWhatItMade:
     """Ctrl-C between two renames left the stages of the files not yet renamed beside their
-    targets, where no later run takes one away, and kept the targets the run had created
-    (19:M15). An interrupt takes back what a failure takes back - every stage, and every target
+    targets, where no later run takes one away, and kept the targets the run had created.
+    An interrupt takes back what a failure takes back - every stage, and every target
     the run created - and goes on as the interrupt it is."""
 
     MADE: ClassVar[list[Any]] = [
@@ -822,7 +822,7 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         nothing else behind but the one the interrupted run renamed into place: it no longer holds
         the bytes that record holds for it, so the run leaves it in place, names it, and records
         it no longer, as it does a file edited by hand - the run knows that the bytes differ, and
-        not why (1:M5)."""
+        not why."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
@@ -902,7 +902,7 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         interrupt raised as that rename returned took back the files the run had created, and
         left a record naming files that were there no more. It takes nothing back now, and goes
         on as the interrupt it is; raised before the rename is made, it takes back what the run
-        made, as before (19:M15)."""
+        made, as before."""
         out = tree / "gen"
         self.interrupted_at(monkeypatch, MANIFEST_NAME, made=made)
         with pytest.raises(KeyboardInterrupt):
@@ -948,10 +948,10 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
 class TestWhatStandsAtATarget:
     """The writer staged a file beside its target and renamed it onto the target, whatever stood
     there, which left a regular file in place of a symbolic link - the file the link named kept
-    its old bytes - of a fifo, whose reader was told nothing, and of a device (19:M9). A link is
+    its old bytes - of a fifo, whose reader was told nothing, and of a device. A link is
     followed now, and the file it names written, staged beside that file and renamed onto it, the
     link kept, as the edit engine writes a description; and what is no regular file is written
-    through, with no stage and no rename (decision 19.3)."""
+    through, with no stage and no rename."""
 
     def test_the_file_a_link_names_is_written_and_the_link_kept(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -1007,7 +1007,7 @@ class TestWhatStandsAtATarget:
         as a fifo, whose resolution leads to a name that is not there: weighed where it leads,
         it is a file to create, and the reader of the pipe gets nothing. Only a target that
         cannot be looked at as typed is weighed where it leads, and one that can is weighed as it
-        stands, written through where it is no regular file (19:M9, 24:M1). A link that a followed
+        stands, written through where it is no regular file. A link that a followed
         look reports as a fifo, and a look that does not follow reports as the link it is - the
         system's two answers for ``/dev/fd/N`` - stands for it here, on every system, leading to a
         regular file, so that a stage made beside where it leads and renamed over it would show."""
@@ -1102,7 +1102,7 @@ class TestWhatStandsAtATarget:
 class TestATargetKeepsItsAccess:
     """A file written afresh takes this process's umask and user rather than the file's own: a
     target kept readable by its group alone came back readable by everybody, and one kept
-    read-only came back writable (19:M9). The stage of a target that is there takes its mode,
+    read-only came back writable. The stage of a target that is there takes its mode,
     and its owner and group where this process may give them, before it is renamed onto it, as
     the edit engine's stage takes a description's."""
 
@@ -1243,7 +1243,7 @@ class TestTheStageIsMadeAfresh:
     stage a killed run left kept its mode, which a target the run created then took; and a refusal
     to write there was taken for a read-only leftover, so that a link naming a read-only file had
     its mode changed through it, and on Windows a directory at that name was made writable and
-    waited out every try of a removal. The name is the writer's own (19:M9, 19:M15): a regular
+    waited out every try of a removal. The name is the writer's own: a regular
     file or a link there is taken away, the link never followed, and the stage is created where
     nothing is, as the edit engine creates its own."""
 
@@ -1375,9 +1375,9 @@ class TestTheStageIsMadeAfresh:
 
 class TestAStageAKilledRunLeftIsTakenAway:
     """A run killed outright, where an interrupt would have let it take back what it made, leaves
-    the stages it had written beside their targets and beside the record. A later run made a stage
-    afresh only beside a file it wrote again, so that the stage beside a file it found unchanged,
-    or no longer wrote, stayed for good: no record names a stage (19:M15). A stage's name is the
+    the stages it had written beside their targets and beside the record. A later run makes a stage
+    afresh only beside a file it writes again, so that the stage beside a file it finds unchanged,
+    or no longer writes, would stay for good: no record names a stage. A stage's name is the
     writer's own, and a run that writes takes away the stage it finds beside each file its last
     record or its own names, and beside the record, once its own record is in place."""
 
@@ -1532,7 +1532,7 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
     held one to the other: on Windows a directory created during the resolution of a file - by
     another process making the output directory the run was about to make - left that file a
     prefix the directory did not carry, and the run refused its own files as written outside it.
-    The record weighed its files the same way, and left one out in silence (24:M1). The directory
+    The record weighed its files the same way, and left one out in silence. The directory
     and each file are resolved alike now, through the nearest of their directories that exists, so
     that no resolution looks at a path that is not there; the directory is created here between
     the directory's resolution and the first file's, or while the directory itself is resolved,
@@ -1644,7 +1644,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     directories that exists and the rest joined on as written, such a path kept the link as it
     stood, so that what the link named passed for a file inside the output directory: a backend
     wrote outside it, and a record had a run delete a file outside it, or the dictionary the run
-    had just written (24:M1). What a climb leads back to is resolved as the system resolves it."""
+    had just written. What a climb leads back to is resolved as the system resolves it."""
 
     @staticmethod
     def linked(tree: Path) -> tuple[Path, Path]:
@@ -1716,7 +1716,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
         file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
         file renamed over one that held those bytes already. Weighed where it leads, it is that
-        file, found unchanged, and nothing is made (24:M1). The file is written as the bytes the
+        file, found unchanged, and nothing is made. The file is written as the bytes the
         run renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
         bytes."""
         out, elsewhere = self.linked(tree)
@@ -1735,7 +1735,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     ) -> None:
         """Weighed where it leads, a climb is written as what it leads to is: a file the system
         reports as a fifo stands here for one, written through where it stands, never staged
-        beside it and renamed over it (decision 19.3)."""
+        beside it and renamed over it."""
         out, elsewhere = self.linked(tree)
         there = elsewhere / "d.json"
         there.write_text("old\n", encoding="utf-8")
@@ -1794,8 +1794,8 @@ def pair(tree: Path, *components: str) -> dict[str, Any]:
 class TestTheManifest:
     """``generate`` owns its output directory: it records what it wrote and removes the rest.
 
-    The defect this closes: a component dropped from a project kept its generated header, on
-    every component's include path, so a translation unit went on compiling against the
+    A component dropped from a project must not keep its generated header, on
+    every component's include path, or a translation unit would go on compiling against the
     interface of a component the image no longer contains.
     """
 
@@ -1843,7 +1843,7 @@ class TestTheManifest:
 
     def test_the_record_holds_a_digest_of_what_each_file_holds(self, tree: Path) -> None:
         """Each file beside the artefact that wrote it and a SHA-256 of the bytes written, by
-        which a later run tells a file that still holds them from one that holds others (1:M5)."""
+        which a later run tells a file that still holds them from one that holds others."""
         files = self.rendered(tree, "A")
         write(files, manifest=self.owning(tree))
         document = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
@@ -1856,7 +1856,7 @@ class TestTheManifest:
         """B leaves the project, and a header of the project's own stands where the generated
         ``B.h`` was: it holds other bytes than those recorded, so it is no file of DDD's. A run
         leaves it, a dry run first saying it would, reports it kept rather than removed, and
-        records it no longer, so that no later run takes it back either (1:M5)."""
+        records it no longer, so that no later run takes it back either."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         header = tree / "gen" / "B.h"
         header.write_text("mine\n", encoding="utf-8")
@@ -1882,8 +1882,8 @@ class TestTheManifest:
     ) -> None:
         """A component whose name changed only in its case, on a disk that does not tell case
         apart, read through posix paths: the record names ``Sensor.h``, the run writes
-        ``SENSOR.h``, and the two are one file, which the run took back as a file it no longer
-        wrote - the header it had just written (19:M10). No system of the matrix has such a disk,
+        ``SENSOR.h``, and the two are one file, which the run must not take back as a file it no
+        longer wrote - the header it has just written. No system of the matrix has such a disk,
         so a hard link stands here for the second spelling, two names of one file. A recorded
         file is weighed by what it is on the disk, and one this run writes or finds unchanged is
         taken back under no name."""
@@ -1903,7 +1903,7 @@ class TestTheManifest:
     ) -> None:
         """A file number of 0 is none at all: a system reports it where it has no number to give,
         and two files reading so are not one, so that a recorded file the run no longer writes is
-        taken back all the same (19:M10)."""
+        taken back all the same."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
@@ -1925,7 +1925,7 @@ class TestTheManifest:
     ) -> None:
         """A fifo in the output directory, as the writer sees one: the record holds the digest of
         the bytes the run wrote through it, and a later run that no longer writes it neither reads
-        it - a fifo's bytes are its reader's - nor takes it back (decision 19.3, 1:M5)."""
+        it - a fifo's bytes are its reader's - nor takes it back."""
         out = tree / "gen"
         out.mkdir()
         fifo = out / "a.txt"

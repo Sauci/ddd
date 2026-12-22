@@ -2234,8 +2234,7 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
         spelled: str | None,
     ) -> None:
         """The baseline's zero keeps its sign in the dump, and the next delivery is held to it:
-        a zero without its sign is a finding that spells both, and the same zero is none, the
-        report with nothing of the init in it."""
+        a zero without its sign is a finding that spells both, and the same zero is none."""
         old = one_component(tree, "old", declare("local", "F", "float32", init=-0.0))
         new = one_component(tree, "new", declare("local", "F", "float32", init=candidate))
         assert (checks(verdict(old, new)) == []) is held, messages(verdict(old, new))

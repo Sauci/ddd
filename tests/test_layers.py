@@ -395,8 +395,10 @@ HELD_FOR_THE_CHECKER: Final = frozenset(
     {"ddd.loading", "ddd.analysis", "ddd.ir", "ddd.diagnostics", "ddd.elf", "ddd.addresses"}
 )
 """The modules whose imports under ``if TYPE_CHECKING:`` keep to the table as well, beside the
-ones :func:`held_for_the_checker` names. ``ddd.plugins`` is not among them: its rule is about
-what runs, and it names the ``Backend`` it needs for annotations."""
+ones :func:`held_for_the_checker` names. Their rules say what each of them may know of the
+others, and a name an annotation takes from a module is known of it as much as one that runs.
+``ddd.plugins`` is not among them: its rule is about what runs, and it names the ``Backend`` it
+needs for annotations."""
 
 
 def held_for_the_checker(module: str) -> bool:
@@ -786,7 +788,7 @@ class TestTheTreeKeepsToTheTable:
         assert sorted(sorted(group) for group in found - CYCLES) == [], "a new cycle"
         assert sorted(sorted(group) for group in CYCLES - found) == [], "a cycle that is gone"
 
-    def test_what_the_type_checker_reads_keeps_to_the_table_in_the_modules_that_name_it(
+    def test_the_modules_held_for_the_type_checker_import_under_it_as_the_table_allows(
         self,
     ) -> None:
         against = sorted(pairs_for_the_checker_against_the_table(walked_tree()))

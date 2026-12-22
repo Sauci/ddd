@@ -21,11 +21,19 @@ interface Props {
    * wherever a definition still does, `SectionPanelView`'s own concern to say why from
    * `reply.uses` alone. */
   removePlan?: PlanReply;
+  /** The panel while the findings are being brought up to date. */
+  updating?: boolean;
 }
 
 /** The panel over one scenario's fixtures, with its own access, alignment, description and rename
  * state - as SectionPanel.tsx keeps them. */
-function PanelStory({ reply, renameTo: renameSeed = null, renameRefusal, removePlan }: Props) {
+function PanelStory({
+  reply,
+  renameTo: renameSeed = null,
+  renameRefusal,
+  removePlan,
+  updating = false,
+}: Props) {
   const [access, setAccess] = useState(reply.access);
   const [alignment, setAlignment] = useState(reply.alignment);
   const [description, setDescription] = useState(reply.description);
@@ -33,6 +41,7 @@ function PanelStory({ reply, renameTo: renameSeed = null, renameRefusal, removeP
   return (
     <SectionPanelView
       reply={reply}
+      updating={updating}
       access={access}
       onAccess={setAccess}
       onAccessPicked={setAccess}
@@ -77,3 +86,7 @@ export const NothingPlacesDataInIt = () => (
 export const RenameRefused = () => (
   <PanelStory reply={SECTION_CALIB} renameTo=".fast_ram" renameRefusal={RENAME_SECTION_REFUSED} />
 );
+
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them,
+ * and lists them below as they were. */
+export const FindingsUpdating = () => <PanelStory reply={SECTION_REPLY} updating />;

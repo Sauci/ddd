@@ -159,12 +159,16 @@ test("a raster nothing measures in is removed, row and panel", async ({ page, vo
   await row.click();
   const panel = page.getByRole("complementary", { name: "100ms" });
   await expect(
-    panel.getByText("Nothing in the project measures in 100ms.", { exact: true }),
+    panel.getByText("Nothing in the project measures in 100ms.", {
+      exact: true,
+    }),
   ).toBeVisible();
 
   // The removal's own plan, shown before the press that applies it: no "Apply to 1 file" here,
   // the button itself says what it does.
-  const removing = panel.getByRole("region", { name: "Remove from the rasters" });
+  const removing = panel.getByRole("region", {
+    name: "Remove from the rasters",
+  });
   await expect(removing.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the rasters" }).click();
   await expect(row).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
@@ -224,7 +228,12 @@ test("a raster's event, cycle and description are each saved from its panel, and
   await describing.getByRole("button", { name: "Save" }).click();
   await expect
     .poll(() => entryOf(directory, "rasters", "100ms"))
-    .toEqual({ ...before, event: 5, cycle: "50ms", description: "slow diagnostic task" });
+    .toEqual({
+      ...before,
+      event: 5,
+      cycle: "50ms",
+      description: "slow diagnostic task",
+    });
   await expect(describing.getByText("Changes 1 file")).toHaveCount(0);
   await expect(page.getByRole("row", { name: "100ms", exact: true })).toContainText(
     "event 5, 50ms",
@@ -307,7 +316,10 @@ test("a raster is renamed everywhere, its panel moving straight to the new name,
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=2ms$/);
-  expect(entryOf(directory, "rasters", "2ms")).toEqual({ ...before, raster: "2ms" });
+  expect(entryOf(directory, "rasters", "2ms")).toEqual({
+    ...before,
+    raster: "2ms",
+  });
   expect(definitionOf(directory, "PumpSpeed").raster).toBe("2ms");
   expect(await panelsSeen(page)).toEqual(["1ms", "2ms"]);
 
@@ -355,7 +367,9 @@ test("a raster nothing declares any longer closes the panel an address opened, a
   );
   try {
     // Rewritten from outside without 100ms's entry, and still a rasters file that loads.
-    const declared = JSON.parse(readFileSync(path, "utf8")) as { rasters: { raster: string }[] };
+    const declared = JSON.parse(readFileSync(path, "utf8")) as {
+      rasters: { raster: string }[];
+    };
     declared.rasters = declared.rasters.filter((raster) => raster.raster !== "100ms");
     writeFileSync(path, `${JSON.stringify(declared, null, 2)}\n`);
     await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0, {
@@ -405,7 +419,9 @@ test("a project declaring nothing offers a blank form, whose vocabulary brings i
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Shared files", exact: true }).click();
   await expect(
-    page.getByText("This project declares nothing in its shared files.", { exact: true }),
+    page.getByText("This project declares nothing in its shared files.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Declare an entry" }).click();
 
@@ -551,7 +567,11 @@ test("a constant's value and description are each saved from its panel", async (
   await describing.getByRole("button", { name: "Save" }).click();
   await expect
     .poll(() => entryOf(directory, "constants", "TREND_SAMPLES"))
-    .toEqual({ ...before, value: 32, description: "slots of the pressure trend buffer" });
+    .toEqual({
+      ...before,
+      value: 32,
+      description: "slots of the pressure trend buffer",
+    });
   await expect(describing.getByText("Changes 1 file")).toHaveCount(0);
   await expect(description).toHaveValue("slots of the pressure trend buffer");
 });
@@ -612,16 +632,22 @@ test("a constant nothing names is removed, row and panel, where one in use says 
 
   // In use: ManifoldPressure is sized by PRESSURE_CELLS, so its panel offers no Remove.
   const used = await openEntry(page, gui, "PRESSURE_CELLS");
-  const blocked = used.getByRole("region", { name: "Remove from the constants" });
+  const blocked = used.getByRole("region", {
+    name: "Remove from the constants",
+  });
   await expect(blocked).toHaveText("1 place names PRESSURE_CELLS, so it cannot be removed.");
   await expect(blocked.getByRole("button")).toHaveCount(0);
 
   await page.getByRole("row", { name: "TREND_SAMPLES", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "TREND_SAMPLES" });
   await expect(
-    panel.getByText("Nothing in the project uses TREND_SAMPLES.", { exact: true }),
+    panel.getByText("Nothing in the project uses TREND_SAMPLES.", {
+      exact: true,
+    }),
   ).toBeVisible();
-  const removing = panel.getByRole("region", { name: "Remove from the constants" });
+  const removing = panel.getByRole("region", {
+    name: "Remove from the constants",
+  });
   await expect(removing.getByText("Changes 1 file: constants.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the constants" }).click();
 
@@ -638,67 +664,15 @@ test("a constant nothing names is removed, row and panel, where one in use says 
 const STALE =
   "A file changed on disk, so nothing was written. The page now shows the files as they are.";
 
-test("a save made from a constant's panel that is out of date is refused, nothing is written, and it is saved once the page has caught up", async ({
-  page,
-  vocabularyGui,
-}) => {
-  const path = join(vocabularyGui.directory, FILES.constants.file);
-  const panel = await openEntry(page, vocabularyGui, "TREND_SAMPLES");
-  const value = panel.getByRole("region", { name: "Value" });
-  await value.getByRole("textbox", { name: "Value" }).fill("32");
-  const save = value.getByRole("button", { name: "Save" });
-  await expect(save).toBeEnabled();
-
-  // The file changes under the page, between the preview it holds and the press that sends it:
-  // its description, one word for another as long, and its value, 16 to 17, written where the
-  // session's own watcher does not see it (`writeUnseen`), so only the Apply's own fresh read of
-  // the bytes does.
-  const before = readFileSync(path, "utf8");
-  const changed = before
-    .replace("sample slots", "sample cells")
-    .replace('"value": 16', '"value": 17');
-  if (!changed.includes("sample cells") || !changed.includes('"value": 17')) {
-    throw new Error(`TREND_SAMPLES no longer reads as this journey expects in ${path}`);
-  }
-  writeUnseen(vocabularyGui.directory, FILES.constants.file, changed);
-  await caughtUpAfter(page, vocabularyGui, () => save.click());
-  const refused = value.getByRole("status");
-  await expect(refused).toHaveText(STALE);
-  // Nothing was written: the file is as the change from outside left it.
-  expect(readFileSync(path, "utf8")).toBe(changed);
-
-  // The watcher never notices the change, and nothing needs it to: refusing the save as stale, the
-  // server asks for the analysis itself (`Session._refused`), which reads the file as it is. The
-  // panel reads the entry from the file as it stands, even of the revision refused, so it says
-  // nothing of that analysis; the table's rows are made once a revision and kept for it, so the
-  // entry's row states 17 only once that analysis has landed. The sentence is still there then:
-  // it is held until the reader's next choice, not until a revision.
-  await expect(
-    page.getByRole("row", { name: "TREND_SAMPLES", exact: true }).getByRole("gridcell").nth(1),
-  ).toHaveText("17");
-  await expect(refused).toHaveText(STALE);
-
-  // Save, offered under the sentence for the file as it now is, pressed again is that choice: the
-  // sentence goes, and the value is written beside the outside change.
-  await save.click();
-  await expect
-    .poll(() => entryOf(vocabularyGui.directory, "constants", "TREND_SAMPLES"))
-    .toEqual({
-      name: "TREND_SAMPLES",
-      value: 32,
-      description:
-        "sample cells of a pressure trend buffer, a device wide size no single component owns",
-    });
-  await expect(refused).toHaveCount(0);
-});
-
 test("a constant whose file does not load keeps its panel, naming the file, until the file loads again", async ({
   page,
   vocabularyGui,
 }) => {
   const path = join(vocabularyGui.directory, FILES.constants.file);
   const panel = await openEntry(page, vocabularyGui, "TREND_SAMPLES");
-  const renaming = panel.getByRole("textbox", { name: "Rename TREND_SAMPLES to" });
+  const renaming = panel.getByRole("textbox", {
+    name: "Rename TREND_SAMPLES to",
+  });
   await expect(renaming).toBeVisible();
   const gone = page.getByRole("status").filter({ hasText: "no longer declared" });
 
@@ -775,7 +749,12 @@ test("a section's access, alignment and description are each saved from its pane
   await describing.getByRole("button", { name: "Save" }).click();
   await expect
     .poll(() => entryOf(directory, "sections", ".calib"))
-    .toEqual({ ...before, access: "read-write", alignment: 8, description: "calibration flash" });
+    .toEqual({
+      ...before,
+      access: "read-write",
+      alignment: 8,
+      description: "calibration flash",
+    });
   await expect(describing.getByText("Changes 1 file")).toHaveCount(0);
   await expect(page.getByRole("row", { name: ".calib", exact: true })).toContainText(
     "read-write, align 8",
@@ -806,9 +785,13 @@ test("a section renamed onto another section's name is refused, and a section no
 
   const fresh = page.getByRole("complementary", { name: ".spare" });
   await expect(
-    fresh.getByText("Nothing in the project places its data in .spare.", { exact: true }),
+    fresh.getByText("Nothing in the project places its data in .spare.", {
+      exact: true,
+    }),
   ).toBeVisible();
-  const removing = fresh.getByRole("region", { name: "Remove from the sections" });
+  const removing = fresh.getByRole("region", {
+    name: "Remove from the sections",
+  });
   await expect(removing.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the sections" }).click();
   await expect(page.getByRole("row", { name: ".spare", exact: true })).toHaveCount(0, {
@@ -919,8 +902,12 @@ test("the shared files tab says it is reading the project's shared files until t
   // them, so the first `/api/shared` is the Shared files tab's own, and held, it is the read this
   // journey is about.
   await expect(page.getByRole("button", { name: "Pump", exact: true })).toBeVisible();
-  const reading = page.getByText("Reading the project's shared files…", { exact: true });
-  const summary = page.getByText("2 constants · 3 rasters · 2 sections", { exact: true });
+  const reading = page.getByText("Reading the project's shared files…", {
+    exact: true,
+  });
+  const summary = page.getByText("2 constants · 3 rasters · 2 sections", {
+    exact: true,
+  });
   const release = await held(page, "/api/shared");
   try {
     await page.getByRole("link", { name: "Shared files", exact: true }).click();
@@ -947,7 +934,9 @@ test("the shared files failing to load leave the server's own error, with no tab
   // table beside the banner either, which would offer to declare an entry in a project that
   // declares seven.
   await expect(page.getByRole("alert")).toHaveText(SERVER_FAILED);
-  const summary = page.getByText("2 constants · 3 rasters · 2 sections", { exact: true });
+  const summary = page.getByText("2 constants · 3 rasters · 2 sections", {
+    exact: true,
+  });
   await expect(summary).toHaveCount(0);
   await expect(page.getByRole("grid", { name: "Shared files" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Declare an entry" })).toHaveCount(0);
@@ -1056,7 +1045,10 @@ test("a constant declared inside a component leads to that component's page, whe
 
   // One in a component's own constants names the component's file, and that file is a button.
   await page.getByRole("row", { name: "PRESSURE_CELLS", exact: true }).click();
-  const inline = page.getByRole("complementary", { name: "PRESSURE_CELLS", exact: true });
+  const inline = page.getByRole("complementary", {
+    name: "PRESSURE_CELLS",
+    exact: true,
+  });
   await expect(inline.locator(".panel-meta")).toHaveText("Declared in pump.ddd.json");
   await inline.getByRole("button", { name: "pump.ddd.json", exact: true }).click();
 
@@ -1115,14 +1107,118 @@ test("the add form's apply that is out of date is refused, nothing is written, a
 
 /** One save from each vocabulary's panel: the entry, the region whose field is saved and what is
  * typed into it. The section's is its Alignment, a plain field, where its Access is taken from a
- * chooser. */
+ * chooser. `outside` is a change made to the entry's file from outside the page, each text of it
+ * replaced by one as long, the field's own value first and a word of the description second: the
+ * key the saved field is stored under, the number it is changed to, and the text the row's States
+ * cell then shows. */
 const SAVES = [
-  { kind: "constant", vocabulary: "constants", name: "TREND_SAMPLES", region: "Value", text: "32" },
-  { kind: "section", vocabulary: "sections", name: ".calib", region: "Alignment", text: "8" },
-  { kind: "raster", vocabulary: "rasters", name: "100ms", region: "Event", text: "5" },
+  {
+    kind: "constant",
+    vocabulary: "constants",
+    name: "TREND_SAMPLES",
+    region: "Value",
+    text: "32",
+    saved: 32,
+    outside: {
+      key: "value",
+      to: 17,
+      texts: [
+        ['"value": 16', '"value": 17'],
+        ["sample slots", "sample cells"],
+      ],
+      shown: "17",
+    },
+  },
+  {
+    kind: "section",
+    vocabulary: "sections",
+    name: ".calib",
+    region: "Alignment",
+    text: "8",
+    saved: 8,
+    outside: {
+      key: "alignment",
+      to: 2,
+      texts: [
+        ['"access": "read-only", "alignment": 4', '"access": "read-only", "alignment": 2'],
+        ["calibration flash", "calibration flush"],
+      ],
+      shown: "read-only, align 2",
+    },
+  },
+  {
+    kind: "raster",
+    vocabulary: "rasters",
+    name: "100ms",
+    region: "Event",
+    text: "5",
+    saved: 5,
+    outside: {
+      key: "event",
+      to: 3,
+      texts: [
+        ['"event": 2,', '"event": 3,'],
+        ["diagnostic task", "diagnostic mask"],
+      ],
+      shown: "event 3, 100ms",
+    },
+  },
 ] as const;
 
-for (const { kind, vocabulary, name, region, text } of SAVES) {
+for (const { kind, vocabulary, name, region, text, saved, outside } of SAVES) {
+  test(`a save made from a ${kind}'s panel that is out of date is refused, nothing is written, and it is saved once the page has caught up`, async ({
+    page,
+    vocabularyGui,
+  }) => {
+    const path = join(vocabularyGui.directory, FILES[vocabulary].file);
+    const before = entryOf(vocabularyGui.directory, vocabulary, name);
+    const panel = await openEntry(page, vocabularyGui, name);
+    const saving = panel.getByRole("region", { name: region });
+    await saving.getByRole("textbox", { name: region }).fill(text);
+    const save = saving.getByRole("button", { name: "Save" });
+    await expect(save).toBeEnabled();
+
+    // The file changes under the page, between the preview it holds and the press that sends it:
+    // its description, one word for another as long, and the field's own value, written where the
+    // session's own watcher does not see it (`writeUnseen`), so only the Apply's own fresh read of
+    // the bytes does.
+    const unchanged = readFileSync(path, "utf8");
+    let changed = unchanged;
+    for (const [from, to] of outside.texts) changed = changed.replace(from, to);
+    if (outside.texts.some(([, to]) => !changed.includes(to)) || changed === unchanged) {
+      throw new Error(`${name} no longer reads as this journey expects in ${path}`);
+    }
+    writeUnseen(vocabularyGui.directory, FILES[vocabulary].file, changed);
+    await caughtUpAfter(page, vocabularyGui, () => save.click());
+    const refused = saving.getByRole("status");
+    await expect(refused).toHaveText(STALE);
+    // Nothing was written: the file is as the change from outside left it.
+    expect(readFileSync(path, "utf8")).toBe(changed);
+
+    // The watcher never notices the change, and nothing needs it to: refusing the save as stale, the
+    // server asks for the analysis itself (`Session._refused`), which reads the file as it is. The
+    // panel reads the entry from the file as it stands, even of the revision refused, so it says
+    // nothing of that analysis; the table's rows are made once a revision and kept for it, so the
+    // entry's row shows the change only once that analysis has landed. The sentence is still there
+    // then: it is held until the reader's next choice, not until a revision.
+    await expect(
+      page.getByRole("row", { name, exact: true }).getByRole("gridcell").nth(1),
+    ).toHaveText(outside.shown);
+    await expect(refused).toHaveText(STALE);
+
+    // Save, offered under the sentence for the file as it now is, pressed again is that choice: the
+    // sentence goes, and the value is written beside the outside change.
+    await save.click();
+    await expect
+      .poll(() => entryOf(vocabularyGui.directory, vocabulary, name))
+      .toEqual({
+        ...before,
+        description: String(before.description).replace(outside.texts[1][0], outside.texts[1][1]),
+        [outside.key]: saved,
+      });
+    await expect(refused).toHaveCount(0);
+  });
+
   test(`a save made from a ${kind}'s panel that the server fails on says so in its words, keeps its plan and its Save, and is sent once`, async ({
     page,
     vocabularyGui,
@@ -1131,7 +1227,9 @@ for (const { kind, vocabulary, name, region, text } of SAVES) {
     const panel = await openEntry(page, vocabularyGui, name);
     const saving = panel.getByRole("region", { name: region });
     await saving.getByRole("textbox", { name: region }).fill(text);
-    const plan = saving.getByText(`Changes 1 file: ${FILES[vocabulary].file}`, { exact: true });
+    const plan = saving.getByText(`Changes 1 file: ${FILES[vocabulary].file}`, {
+      exact: true,
+    });
     await expect(plan).toBeVisible();
 
     // Failed from here on, and the one press below is the only Apply sent.
@@ -1156,7 +1254,9 @@ for (const { kind, vocabulary, name, region, text } of SAVES) {
     const saving = panel.getByRole("region", { name: region });
     const field = saving.getByRole("textbox", { name: region });
     await field.fill(text);
-    const plan = saving.getByText(`Changes 1 file: ${FILES[vocabulary].file}`, { exact: true });
+    const plan = saving.getByText(`Changes 1 file: ${FILES[vocabulary].file}`, {
+      exact: true,
+    });
     await expect(plan).toBeVisible();
 
     // From here on the server fails the Apply, and the plan the panel asks again once the Apply
@@ -1201,6 +1301,8 @@ test("a declaration spelling a constant twice is one row of its Used by table (1
   const panel = await openEntry(page, gui, "PRESSURE_CELLS");
   const uses = panel.getByRole("table").getByRole("row").filter({ hasText: "ManifoldPressure" });
   await expect(uses).toHaveCount(1);
-  const blocked = panel.getByRole("region", { name: "Remove from the constants" });
+  const blocked = panel.getByRole("region", {
+    name: "Remove from the constants",
+  });
   await expect(blocked).toHaveText("1 place names PRESSURE_CELLS, so it cannot be removed.");
 });

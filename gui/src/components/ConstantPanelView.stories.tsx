@@ -19,17 +19,26 @@ interface Props {
   /** Remove's own plan, for a constant nothing names - `null` (nothing asked for) wherever a
    * shape still does, `ConstantPanelView`'s own concern to say why from `reply.uses` alone. */
   removePlan?: PlanReply;
+  /** The panel while the findings are being brought up to date. */
+  updating?: boolean;
 }
 
 /** The panel over one scenario's fixtures, with its own value, description and rename state - as
  * ConstantPanel.tsx keeps them. */
-function PanelStory({ reply, renameTo: renameSeed = null, refusal, removePlan }: Props) {
+function PanelStory({
+  reply,
+  renameTo: renameSeed = null,
+  refusal,
+  removePlan,
+  updating = false,
+}: Props) {
   const [value, setValue] = useState(reply.value);
   const [description, setDescription] = useState(reply.description);
   const [renameTo, setRenameTo] = useState<string | null>(renameSeed);
   return (
     <ConstantPanelView
       reply={reply}
+      updating={updating}
       value={value}
       onValue={setValue}
       description={description}
@@ -81,3 +90,7 @@ export const RenameRefused = () => (
 /* The add form's own story is in SharedAddView.stories.tsx: what `unknown-constant`'s route leaves
  * on screen is that form with its chooser already on constants, which is what the tab draws and so
  * what a photograph of it has to show. */
+
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them,
+ * and lists them below as they were. */
+export const FindingsUpdating = () => <PanelStory reply={CONSTANT_BAD_VALUE} updating />;

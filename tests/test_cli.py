@@ -4341,8 +4341,10 @@ class TestAClosedPipe:
         streams it was handed given back. The refusal escaped ``main``, which left the streams it
         watched in place of those."""
         opened = os.open
+        asked: list[Any] = []
 
         def refused(path: Any, flags: int, *rest: Any, **keywords: Any) -> int:
+            asked.append(path)
             if path == os.devnull:
                 raise FileNotFoundError(errno.ENOENT, "No such file or directory", path)
             return opened(path, flags, *rest, **keywords)
@@ -4354,6 +4356,8 @@ class TestAClosedPipe:
         assert sys.stdout is stdout
         assert sys.stderr is stderr
         assert capsys.readouterr().err == ""
+        assert asked
+        assert set(asked) == {os.devnull}
 
     def test_an_interrupt_at_the_last_flush_still_gets_the_streams_back(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

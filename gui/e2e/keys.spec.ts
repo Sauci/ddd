@@ -214,15 +214,15 @@ test("a change refused as stale can be applied again once the analysis has caugh
   const apply = panel.getByRole("button", { name: /^Apply to/ });
   await expect(apply).toBeEnabled();
 
-  // The file changes under the page, between the preview it is holding and the press that sends
-  // it, so that preview is against the old bytes - made so deterministically, rather than by
-  // racing the click: the session's own watcher (`stamped`, `session.py` - keyed on
-  // `(st_mtime_ns, st_size)`) never sees the write `driftMaxUnseen` makes, which keeps both, so
-  // only a fresh read of the bytes does, which is the check an Apply itself makes: the
-  // fingerprint is the authority and the watcher only a convenience, which this pins rather than
-  // merely relying on. Written in place with its stamp put back after, the write stood visible
-  // for as long as putting the stamp back took, and a poll landing then re-analysed the project
-  // and left nothing stale to refuse - on a slow CI runner, never here.
+  // The file changes under the page, between the preview it is holding and the press that sends it,
+  // so that preview is against the old bytes - made so deterministically, rather than by racing the
+  // click: the session's own watcher (`stamped`, `session.py` - keyed on `(st_mtime_ns, st_size)`)
+  // never sees the write `driftMaxUnseen` makes, which keeps both, so only a fresh read of the
+  // bytes does, which is the check an Apply itself makes: the fingerprint is the authority and the
+  // watcher only a convenience, which this pins rather than merely relying on. Written in place
+  // with its stamp put back after, the write would stand visible for as long as putting the stamp
+  // back takes, and a poll landing then would re-analyse the project and leave nothing stale to
+  // refuse.
   driftMaxUnseen(gui.directory, CONTROLLER, "ValueA", 999);
   await caughtUpAfter(page, gui, () => apply.click());
   const refused = panel.getByText("A file changed on disk");

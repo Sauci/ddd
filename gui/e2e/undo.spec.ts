@@ -225,8 +225,9 @@ test("a revision landing while an edit's preview is on its way asks it no second
   await expect(page.locator(".updating-status")).toHaveText(/^Wrote 2 files for the vocabulary/);
 
   // The first preview of edit 2 held on its way; any later one answered as the server answers an
-  // edit it has taken off already, refused as no longer on top - what CI's run of the journey
-  // above met, made to happen here on purpose.
+  // edit it has taken off already, refused as no longer on top. A revision lands while the preview
+  // is held: what the journey above keeps from happening by catching up with its save before it
+  // opens the strip, made to happen here on purpose.
   const release = await held(page, "/api/undo");
   let asked = 0;
   await page.route(

@@ -619,8 +619,7 @@ test("a fix the server fails on shows its refusal in the panel over the fix aske
 
   // The reader chooses again - the fix pressed off and on - with the server answering as it does:
   // the refusal says nothing of what is chosen now, so it goes with the choice, and the fix is
-  // offered as it was before the server failed on it (`choose`, FindingsPage.tsx). Left standing,
-  // it withdrew the Apply until the finding was pressed again.
+  // offered as it was before the server failed on it (`choose`, FindingsPage.tsx).
   await page.unrouteAll({ behavior: "wait" });
   const fix = panel.getByRole("button", { name: "Give 'ValueH' an id" });
   await fix.click();

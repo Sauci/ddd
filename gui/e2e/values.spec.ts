@@ -2187,9 +2187,9 @@ test("a grid that states nothing is drawn hollow with no picture, says so, and t
   }
   const nothing = page.getByText("Nothing is stated.", { exact: true });
   await expect(nothing).toBeVisible();
-  // The picture follows the cells: the file states no point, so none is drawn - where a line of
-  // the startup code's zeros lay under the hollow cells. Drawn with the grid, it would be here by
-  // now; it is drawn once the file states values (below).
+  // The picture follows the cells: the file states no point, so none is drawn, nor a line of the
+  // startup code's zeros under the hollow cells. Drawn with the grid, it would be here by now; it
+  // is drawn once the file states values (below).
   const picture = page.getByRole("img", { name: /plotted against/ });
   await expect(picture).toHaveCount(0);
   // One producer, so the grid is writable and a paste is offered.

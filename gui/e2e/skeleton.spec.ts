@@ -38,8 +38,8 @@ const componentRow = (page: Page, name: string) =>
 
 test("the demo opens on its project page, with every component", async ({ page, gui }) => {
   await page.goto(gui.address);
-  // The project screen now opens on the canvas (milestone 2); the component counts this
-  // journey checks are the table's, one tab away.
+  // The project screen opens on the canvas; the component counts this journey checks are the
+  // table's, one tab away.
   await page.getByRole("link", { name: "Table" }).click();
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
   for (const name of COMPONENTS) {
@@ -149,8 +149,8 @@ test("a change saved by another editor reaches the page, and a unit being typed 
   await expect(
     page.getByRole("button", { name: "Set the unit of ValueB", includeHidden: true }),
   ).toHaveText("mV", { timeout: CHANGE_ANALYSIS_WAIT_MS });
-  // The table and the panel stay while the file is read again for the new revision, so the
-  // picker does too: swapped for a loading line, it lost what the reader was typing.
+  // The table and the panel stay while the file is read again for the new revision, so the picker
+  // does too: swapped for a loading line, it would lose what the reader was typing.
   await expect(picker).toHaveValue("rp");
   await expect(picker).toHaveAttribute("aria-expanded", "true");
 });

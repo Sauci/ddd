@@ -24438,7 +24438,11 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert self.makes_a_link(source) is seen
 
     #: What a ``/`` follows, in a journey file, where it opens a regular expression and is not a
-    #: division: a word that stands for no value, or a character that cannot end one.
+    #: division: a word that stands for no value, or a character that, standing alone, ends none.
+    #: ``code_of`` reads the ``)`` that closes the condition of an ``if``, a ``while``, a ``for``
+    #: or a ``with`` as its keyword, and a ``++``, a ``--``, or a ``!`` straight after a name or a
+    #: closing bracket, as the end of a value. A ``}`` it takes for the end of a block, though one
+    #: that closes an object ends a value.
     REGEX_AFTER_WORDS = frozenset(
         [
             "return",
@@ -24455,6 +24459,10 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             "throw",
             "yield",
             "await",
+            "if",
+            "while",
+            "for",
+            "with",
         ]
     )
     REGEX_AFTER_CHARACTERS = frozenset("(,=:[!&|?{};+-*%<>~^")
@@ -24464,13 +24472,18 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         """``source`` with each comment blanked and the inside of each string, template literal
         and regular expression turned to ``_``, every character kept where it stood, so that what
         is left is what a scan for a call may read. A backslash escapes the character after it,
-        a quote or a slash included, and a bracketed class holds a slash in a regular expression,
-        which is told from a division by the token before it. Out of step, where a string or a
-        regular expression is still open as its line stops or a template or a comment as the file
-        ends, it fails naming ``name`` and the line: in a file that parses, a newline comes inside
-        a string only after a backslash. What escapes it: a call inside the ``${}`` of a template,
-        which is blanked as the template's text is, and one made through a member named by a
-        string."""
+        a quote or a slash included, and a bracketed class holds a slash in a regular expression.
+        A ``/`` opens one where the token before it ends no value, as ``REGEX_AFTER_WORDS`` and
+        ``REGEX_AFTER_CHARACTERS`` say, and divides where the token ends one: a name, a word after
+        a ``.``, which names a property whatever word it is, a number, a string, a template, a
+        regular expression, a ``)`` that closes no condition, a ``]``, a ``++`` or a ``--``, or a
+        ``!`` straight after a name or a closing bracket. Out of step, where a string or a regular
+        expression is still open as its line stops or a template or a comment as the file ends,
+        it fails naming ``name`` and the line: in a file that parses, a newline comes inside a
+        string only after a backslash. What escapes it: a call inside the ``${}`` of a template,
+        which is blanked as the template's text is, and one between a ``/`` written straight
+        after the ``}`` of an object, which it takes to open a regular expression, and a second
+        ``/`` on the same line."""
         blanked = list(source)
         size = len(source)
 
@@ -24500,6 +24513,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             raise lost(start, "a template literal is still open where the file ends")
 
         expressions: list[list[int]] = []  # an open ``${``: where it began, its open braces
+        openers: list[str] = []  # the token before each open ``(``
         previous, i = "", 0
         while i < size:
             c = source[i]
@@ -24521,9 +24535,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
                 while end < size and source[end] != c:
                     if source[end] == "\n":
                         raise lost(i, "a string is still open where its line stops")
-                    end += (
-                        3 if source.startswith("\\\r\n", end) else 2 if source[end] == "\\" else 1
-                    )
+                    end += 2 if source[end] == "\\" else 1
                 if end >= size:
                     raise lost(i, "a string is still open where the file ends")
                 blank(i + 1, end, "_")
@@ -24554,8 +24566,6 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
                     end += 1
                 blank(i + 1, end, "_")
                 i, previous = end + 1, "value"
-                while i < size and source[i].isalpha():
-                    i += 1
             elif expressions and c == "{":
                 expressions[-1][1] += 1
                 previous, i = c, i + 1
@@ -24568,11 +24578,23 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
                 if opened:
                     expressions.append([i, 0])
                 previous = "" if opened else "value"
+            elif c == "(":
+                openers.append(previous)
+                previous, i = c, i + 1
+            elif c == ")":
+                opener = openers.pop() if openers else ""
+                previous = opener if opener in ("if", "while", "for", "with") else c
+                i += 1
+            elif source.startswith(("++", "--"), i):
+                previous, i = "value", i + 2
+            elif c == "!" and i > 0 and (source[i - 1].isalnum() or source[i - 1] in "_$)]"):
+                previous, i = "value", i + 1
             elif c.isalnum() or c in "_$":
                 end = i
                 while end < size and (source[end].isalnum() or source[end] in "_$"):
                     end += 1
-                previous, i = source[i:end], end
+                previous = "value" if source[i - 1 : i] == "." else source[i:end]
+                i = end
             else:
                 previous, i = c, i + 1
         return "".join(blanked)
@@ -24583,8 +24605,10 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         ``symlink`` - by a name it is imported, destructured or assigned under as well
         (``as``, ``:`` and ``=`` each give one), and as an optional call - the kind of link it
         makes, ``""`` where it gives none. A comment or a string that mentions a call makes none.
-        What escapes it is what ``code_of`` lets go: a call inside the ``${}`` of a template, and
-        one through a member named by a string."""
+        Among what escapes it: what ``code_of`` lets go; a call through a member named by a
+        string, or through ``.call`` or ``.apply``; a name given a type before its ``=``, or bound
+        to a choice between the function and another, or to a name the scan learnt; and a call
+        of a name that another file binds to the function and exports."""
         code = cls.code_of(source, name)
         names = {"symlinkSync", "symlink"} | set(
             re.findall(r"\bsymlink(?:Sync)?\s*(?:\bas\b|:)\s*(\w+)", code)
@@ -24643,21 +24667,28 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             ("let link;\nlink = symlink;\nlink(a, b);\n", True),
             ("const made = symlinkSync(a, b, 'junction');\nmade(a, b);\n", False),
             ("const half = width / 2;\nsymlinkSync(a, b);\n", True),
-            ("const half = (width) / 2 / 3;\nsymlinkSync(a, b);\n", True),
+            ("const half = (width) / 2; symlinkSync(a, b); const third = w / 3;\n", True),
+            ("const q = i++ / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = n-- / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = x! / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = item.of / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ('const q = "4" / 2; symlinkSync(a, b); const h = w / 3;\n', True),
+            ("if (ok) /\\/\\//.test(x); symlinkSync(a, b);\n", True),
             ("const same = /'/.test(x);\nsymlinkSync(a, b);\n", True),
             ('const same = /"/.test(x);\nsymlinkSync(a, b);\n', True),
             ("const same = /`/.test(x);\nsymlinkSync(a, b);\n", True),
-            ("const same = /a\\/b/.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const same = /a\\/'/.test(x);\nsymlinkSync(a, b);\n", True),
             ("const same = /[/']/.test(x);\nsymlinkSync(a, b);\n", True),
-            ("const same = /\\//.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const same = /\\//.test(x); symlinkSync(a, b);\n", True),
             ("const same = /\\/*/.test(x);\nsymlinkSync(a, b);\n", True),
-            ("const same = /a\\/\\/b/g.test(x);\nsymlinkSync(a, b);\n", True),
-            ("const same = x.match(/[/*]/);\nsymlinkSync(a, b);\n", True),
+            ("const parts = s.split(/[/]+/); symlinkSync(a, b); const h = w / 3;\n", True),
             ("function f() {\n  return /'/.test(x);\n}\nsymlinkSync(a, b);\n", True),
-            ('const said = `a ${c ? `b` : "d"} e`;\nsymlinkSync(a, b);\n', True),
-            ("const said = `a ${{ b: 1 }.b} e`;\nsymlinkSync(a, b);\n", True),
+            ("const said = `${/'/.test(x)}`;\nsymlinkSync(a, b);\n", True),
+            ('const found = /symlinkSync(a, b, "file")/;\n', False),
+            ("const said = `a ${`it's`} e`;\nsymlinkSync(a, b);\n", True),
+            ("const said = `a ${ {a: 1}[`it's`] } e`;\nsymlinkSync(a, b);\n", True),
             ("const said = `symlinkSync(a, b) ${c}`;\n", False),
-            ("const said = `${symlinkSync(a, b)}`;\n", False),
+            ("const said = `${ symlinkSync(a, b) }`;\n", False),
             ("const said = 'a \\\n symlinkSync(a, b)';\n", False),
         ],
         ids=[
@@ -24684,16 +24715,23 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             "assigned-from-a-call",
             "division",
             "divisions",
+            "division-after-increment",
+            "division-after-decrement",
+            "division-after-non-null",
+            "division-after-a-property",
+            "division-after-a-string",
+            "regex-after-a-condition",
             "regex-single-quote",
             "regex-double-quote",
             "regex-backtick",
-            "regex-escaped-slash-word",
+            "regex-escaped-slash-quote",
             "regex-class-quote",
             "regex-escaped-slash",
             "regex-escaped-comment",
-            "regex-flags",
-            "regex-class-comment",
+            "regex-class-slash",
             "regex-after-return",
+            "regex-after-template-expression",
+            "regex-body",
             "template-expression",
             "template-brace",
             "template-text",
@@ -24709,7 +24747,10 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
     @pytest.mark.parametrize(
         ("source", "said"),
         [
-            ("const a = 'open\nsymlinkSync(a, b);\n", "the source:1: a string is still open"),
+            (
+                "const a = 'open\nsymlinkSync(a, b);\n",
+                "the source:1: a string is still open where its line stops",
+            ),
             ('x;\nconst a = "open\n', "the source:2: a string is still open where its line"),
             ("const a = 'open", "the source:1: a string is still open where the file ends"),
             (
@@ -24742,14 +24783,20 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             self.e2e_makes_a_link(source)
 
     @classmethod
-    def journeys_that_link(cls) -> list[str]:
-        """Each journey file of ``gui/e2e`` that makes a link a junction is not, found by a scan of
-        the files and not by what this file says."""
+    def journeys_that_link(cls, directory: Path = ROOT / "gui" / "e2e") -> list[str]:
+        """Each journey file of ``directory``, ``gui/e2e`` unless another is given, that makes a
+        link a junction is not, found by a scan of the files and not by what this file says. A
+        file the scan reads out of step fails it, named."""
         return [
             path.name
-            for path in sorted((ROOT / "gui" / "e2e").glob("*.ts"))
+            for path in sorted(directory.glob("*.ts"))
             if cls.e2e_makes_a_link(path.read_text(encoding="utf-8"), path.name)
         ]
+
+    def test_a_journey_file_read_out_of_step_is_named(self, tmp_path: Path) -> None:
+        (tmp_path / "open.spec.ts").write_text("const a = 'open\n", encoding="utf-8")
+        with pytest.raises(ValueError, match=re.escape("open.spec.ts:1: a string is still open")):
+            self.journeys_that_link(tmp_path)
 
     @classmethod
     def files_that_link(cls) -> list[str]:

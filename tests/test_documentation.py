@@ -9935,8 +9935,8 @@ def say(address):
 
 
 if mode == "elsewhere":
-    print("starting up", flush=True)
     print("why", file=sys.stderr, flush=True)
+    print("starting up", flush=True)
     time.sleep(60)
 elif mode == "not-listening":
     idle = socket.socket()
@@ -9947,15 +9947,22 @@ elif mode == "not-listening":
     time.sleep(60)
 else:
     if mode == "stubborn":
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        # The request to stop is ignored, but for an alarm it sets that ends the process long
+        # after the step's limit, so that a run that does not kill it leaves nothing serving.
+        def ask_for_the_end(*_):
+            signal.alarm(30)
+
+        signal.signal(signal.SIGTERM, ask_for_the_end)
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     say(f"http://127.0.0.1:{server.server_port}/")
     server.serve_forever()
 """
-"""A ``ddd gui`` that prints what its mode says: another line than its address and a word on
-standard error (``elsewhere``); an address nothing listens at (``not-listening``); an address
-answered with an error (``refusing``); one answered with the page, that does not stop when asked
-to (``stubborn``). Each records the address it prints in the file its third argument names."""
+"""A ``ddd gui`` that prints what its mode says: a word on standard error and then another line
+than its address (``elsewhere``), the word first so that it is written by the time the line is
+read; an address nothing listens at (``not-listening``); an address answered with an error
+(``refusing``); one answered with the page, that does not stop when asked to but ends by itself
+half a minute after it is asked (``stubborn``). Each records the address it prints in the file
+its third argument names."""
 
 
 class TestTheReleaseInstallsWhatItUploads:
@@ -10185,17 +10192,18 @@ class TestTheReleaseInstallsWhatItUploads:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """One that ignores the request to stop serves the page all the same, and is not left
-        running behind the step. The limit is long while the stand-in starts, however long a busy
-        machine takes to start python, and one second from the moment the page is asked for, so
-        that what is waited out is the request to stop."""
+        running behind the step. The limit is long while the stand-in starts and the page is
+        fetched, however long a busy machine takes, and one second from the moment the page has
+        come, so that it bounds the wait for the request to stop alone."""
         fetch = installed_wheel.fetched
 
-        def fetched_within_a_second(address: str) -> bytes:
+        def fetched_and_then_limited_to_a_second(address: str) -> bytes:
+            page = fetch(address)
             monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
-            return fetch(address)
+            return page
 
         monkeypatch.setattr(installed_wheel, "TIMEOUT", 60.0)
-        monkeypatch.setattr(installed_wheel, "fetched", fetched_within_a_second)
+        monkeypatch.setattr(installed_wheel, "fetched", fetched_and_then_limited_to_a_second)
         found = installed_wheel.served(self.gui_printing(tmp_path, "stubborn"), tmp_path, INDEX)
         assert found == []
         address = (tmp_path / "address").read_text(encoding="utf-8")

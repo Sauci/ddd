@@ -520,9 +520,30 @@ test("a preview refused for a file that cannot be read is read again from the st
   await expect(strip(page).getByRole("button", { name: "Read the files again" })).toBeVisible();
   expect(asked).toBe(1);
 
-  // The file mended, the strip reads it again, never closed, and offers the edit whole.
-  await strip(page).getByRole("button", { name: "Read the files again" }).click();
+  // The file mended, the strip reads it again, never closed, and offers the edit whole. While the
+  // files are read it says so, and offers no button to ask again.
+  let release = (): void => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/undo",
+    async (route) => {
+      if (route.request().method() === "GET") await released;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const again = strip(page).getByRole("button", { name: "Read the files again" });
+  try {
+    await again.click();
+    await expect(strip(page).getByText("Reading the files…", { exact: true })).toBeVisible();
+    await expect(again).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+  await expect(strip(page).getByText("Reading the files…")).toHaveCount(0);
   await expect(strip(page).getByRole("status")).toHaveCount(0);
   await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
   await expect.poll(() => unitOfValueA(gui)).toBe("rpm");
@@ -804,6 +825,48 @@ test("an Undo button of a long label appearing moves neither Add a declaration n
   await panel.getByRole("button", { name: /^Close/ }).click();
   expect((await add.boundingBox())?.y).toBe(addBefore?.y);
   expect((await table.boundingBox())?.y).toBe(tableBefore?.y);
+});
+
+test("an Undo button of a long label is drawn on one line, cut short, in a window 375 wide", async ({
+  page,
+  copiedGui,
+}) => {
+  // A variable of 86 characters: its unit's undo reads "Undo the unit of" and the name.
+  const variable = "V".repeat(86);
+  const gui = await copiedGui("demo", (directory) => renameValueA(directory, variable));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(gui.address);
+  await page.getByRole("button", { name: "Controller", exact: true }).click();
+  await page.getByRole("button", { name: `Set the unit of ${variable}` }).click();
+  const panel = page.getByRole("complementary", { name: variable });
+  const picker = panel.getByRole("combobox", { name: `Unit of ${variable}` });
+  await typedIntoChooser(picker, "rpm");
+  await page.getByRole("option", { name: "rpm", exact: true }).first().click();
+  await panel.getByRole("button", { name: /^Apply to/ }).click();
+  const undo = page.getByRole("button", { name: /^Undo / });
+  await expect(undo).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+
+  const label = undo.locator(".undo-label");
+  // The whole label is the button's tooltip, and what is drawn of it is cut with an ellipsis: one
+  // line of the label's own font, cut where its box ends.
+  await expect(label).toHaveAttribute("title", `Undo the unit of ${variable}`);
+  const drawn = await label.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      font: Number.parseFloat(style.fontSize),
+      cut: element.scrollWidth > element.clientWidth,
+      ellipsis: style.textOverflow,
+    };
+  });
+  expect(drawn.height).toBeLessThan(drawn.font * 2);
+  expect(drawn.cut).toBe(true);
+  expect(drawn.ellipsis).toBe("ellipsis");
+  // And the button stays inside the window.
+  const box = await undo.boundingBox();
+  if (box === null) throw new Error("the Undo button draws no box");
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
 });
 
 /**

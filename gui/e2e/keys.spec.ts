@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   CONTROLLER,
   chooseUnit,
+  declarationOf,
   drift,
   driftDatatypeIn,
   driftFactor,
@@ -559,9 +560,7 @@ test("text typed on one row is not carried to the row the panel moves to", async
 
 /** What Controller's file states for ValueA's unit. */
 function unitOfValueA(directory: string): string {
-  return JSON.parse(readFileSync(join(directory, CONTROLLER), "utf8")).component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === "ValueA",
-  ).definition.unit;
+  return String(declarationOf(directory, CONTROLLER, "ValueA").unit);
 }
 
 test("text typed past the chosen unit offers no Apply for the earlier unit, and says what to do", async ({

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   CONTROLLER,
   chooseUnit,
+  declarationOf,
   drift,
   driftIn,
   driftMaxUnseen,
@@ -21,16 +22,6 @@ import {
   expect,
   test,
 } from "./fixtures";
-
-/** One variable's definition in a file of the copy, read back from disk - the same shape
- * keys.spec.ts's own `valueA()` reads, generalised to whichever name a journey just wrote. */
-function declarationOf(directory: string, file: string, name: string): Record<string, unknown> {
-  const data = JSON.parse(readFileSync(join(directory, file), "utf8"));
-  const entry = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === name,
-  );
-  return entry.definition;
-}
 
 /** ValueA's own `"name"` line taken out of Controller's file, and nothing else: the file still
  * parses, and breaks the component schema, which a definition with no name does (`schema`, filed

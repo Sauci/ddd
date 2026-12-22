@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -73,11 +73,10 @@ async function answeredOnce(
 }
 
 /** What a component's page says in its own place once its findings come in a reply it cannot draw
- * (`routesLeftOut`): `undrawnSentence`'s line (lib/undrawn.ts), ending in the words of what was
- * thrown - V8's, for `kind` read off a route the reply left out, which every leg's browser says
- * alike, Chromium and Edge both being V8's (ci.yml). */
-const UNDRAWN =
-  "This page could not be drawn: Cannot read properties of undefined (reading 'kind')";
+ * (`routesLeftOut`): `undrawnSentence`'s line (lib/undrawn.ts), the page's own words and then those
+ * of what was thrown - the browser's, which differ from one browser to the next, so that only
+ * that some are shown is asked of them. */
+const UNDRAWN = /^This page could not be drawn: \S/;
 
 /** Answers the page's asks for the findings of the file whose path ends in `/${name}` - a
  * component's page asks for its own file's - with the server's own answer, every finding's `route`
@@ -340,6 +339,32 @@ test("a directory whose only description does not parse says none could be read,
   await expect(page.locator("ul.unreadable li")).toHaveText([
     new RegExp(`^${broken}: does not parse: `),
   ]);
+});
+
+/** A description beside the demo's that is a link to a file that is not there,
+ * `dangling/gone.ddd.json`: the walk finds a file of that name, which it cannot open. */
+function danglingBeside(directory: string): void {
+  const dir = join(directory, "dangling");
+  mkdirSync(dir, { recursive: true });
+  symlinkSync(join(dir, "nowhere.json"), join(dir, "gone.ddd.json"), "file");
+}
+
+test("a description that is a link to a file that is not there is listed with the reason the system gives, beside the projects that were found", async ({
+  page,
+  copiedGui,
+}) => {
+  const started = await copiedGui("demo", danglingBeside, { named: false });
+  await page.goto(started.address);
+  await expect(
+    page.getByRole("heading", { name: "Project descriptions that could not be read", level: 2 }),
+  ).toBeVisible();
+  // The path is the server's own `.as_posix()`, as "an empty directory" says; after it the page's
+  // own words, and then the system's, which differ from one system to the next and are only shown.
+  const gone = `${started.directory.replaceAll("\\", "/")}/dangling/gone.ddd.json`;
+  const listed = page.locator("ul.unreadable li");
+  await expect(listed).toHaveText([new RegExp(`^${gone}: cannot be read: \\S`)]);
+  await expect(listed).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /DemoDevice/ })).toBeVisible();
 });
 
 test("the start page says it is looking for projects, until the list answers", async ({
@@ -1384,9 +1409,11 @@ test("a project a second page opens while the first page's ask of the session is
     ).toBeVisible({ timeout: ANALYSIS_WAIT_MS }),
   );
 
-  // The first page's next ask of the session is answered by the server at once, and the answer
-  // kept from the page until released: an answer on its way while the server moves on. `held`
-  // asks the server only once released, too late to name the project open before.
+  // The first page's ask of the session that SecondDevice answers is answered by the server at
+  // once, and the answer kept from the page until released: an answer on its way while the server
+  // moves on. `held` asks the server only once released, too late to name the project open before.
+  // An ask answered otherwise - by the project open before, or after - goes through at once, and a
+  // second one that SecondDevice answers too.
   let answered = false;
   let delivered = false;
   let release = (): void => undefined;
@@ -1397,12 +1424,16 @@ test("a project a second page opens while the first page's ask of the session is
     (url) => url.pathname === "/api/session",
     async (route) => {
       const response = await route.fetch();
+      const { project } = (await response.json()) as { project: { name: string | null } | null };
+      if (answered || project?.name !== "SecondDevice") {
+        await route.fulfill({ response });
+        return;
+      }
       answered = true;
       await released;
       await route.fulfill({ response });
       delivered = true;
     },
-    { times: 1 },
   );
   const other = await page.context().newPage();
   try {
@@ -1438,6 +1469,8 @@ test("a project a second page opens while the first page's ask of the session is
   await expect(
     page.getByRole("banner").getByRole("button", { name: "ThirdDevice", exact: true }),
   ).toBeVisible();
+  // The route asks the server for each answer it meets: not left registered as the page closes.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("a server that answers again after it stopped lifts the banner, and the page follows the project again", async ({

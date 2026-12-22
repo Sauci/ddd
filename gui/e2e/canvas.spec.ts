@@ -730,6 +730,37 @@ test("an arrow's tooltip follows its label as the page is scrolled, and the wind
     .toBe(true);
 });
 
+test("an arrow's tooltip is drawn below its label where the page is scrolled until there is no room above it", async ({
+  page,
+  gui,
+}) => {
+  drift(gui.directory);
+  await page.setViewportSize({ width: 1280, height: 300 });
+  await page.goto(gui.address);
+  await reachArrow(page);
+  const tooltip = page.getByRole("tooltip");
+  const label = page.locator(".flow-label.error");
+  /** The tooltip's top and its foot, each from the middle of the arrow's label. */
+  const against = async () => {
+    const [said, on] = await Promise.all([tooltip.boundingBox(), label.boundingBox()]);
+    if (said === null || on === null) return { top: NaN, foot: NaN };
+    const middle = on.y + on.height / 2;
+    return { top: said.y - middle, foot: said.y + said.height - middle };
+  };
+  // Room above it: the tooltip's foot is a gap above the label's middle.
+  await expect.poll(async () => (await against()).foot).toBeCloseTo(-12, 0);
+
+  // The page scrolled to its end leaves the label too near the window's top for the tooltip to
+  // stand above it, whole: it stands below it, a gap under its middle, in the window.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(async () => (await against()).top).toBeCloseTo(12, 0);
+  const box = await tooltip.boundingBox();
+  if (box === null) throw new Error("the tooltip draws no box");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(300);
+  await expect(tooltip.locator(".objects")).toHaveText("ValueA, ValueB");
+});
+
 test("an arrow's tooltip is not drawn while its arrow is panned out of the canvas", async ({
   page,
   gui,

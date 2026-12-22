@@ -293,7 +293,7 @@ test("a type's range that is no range says so under the chooser, and offers no A
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
-test("a key row, pressed by the mouse or by Enter, hands the focus to its chooser with the list closed", async ({
+test("a key row of each kind, pressed by the mouse or by Enter, hands the focus to its chooser with the list closed", async ({
   page,
   structuresGui,
 }) => {
@@ -309,14 +309,23 @@ test("a key row, pressed by the mouse or by Enter, hands the focus to its choose
   await expect(chooser).toBeFocused();
   await expect(chooser).toHaveAttribute("aria-expanded", "false");
 
+  // The panel's other kind of row, pressed by the mouse as well: its own chooser takes the focus
+  // with its list closed.
+  const limitsChooser = panel.getByRole("combobox", { name: "Limits of Temperature_t" });
   const limits = panel.getByRole("row", { name: "Limits", exact: true });
+  await limits.click();
+  await expect(limitsChooser).toBeFocused();
+  await expect(limitsChooser).toHaveAttribute("aria-expanded", "false");
+
+  // And by Enter, from the row of the other kind it was not on.
+  await unit.focus();
+  await unit.press("Enter");
+  await expect(chooser).toBeFocused();
+  await expect(chooser).toHaveAttribute("aria-expanded", "false");
   await limits.focus();
   await limits.press("Enter");
-  await expect(panel.getByRole("combobox", { name: "Limits of Temperature_t" })).toBeFocused();
-  await expect(panel.getByRole("combobox", { name: "Limits of Temperature_t" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  await expect(limitsChooser).toBeFocused();
+  await expect(limitsChooser).toHaveAttribute("aria-expanded", "false");
   await expect(panel.getByRole("textbox", { name: "Rename Temperature_t to" })).toBeVisible();
 });
 

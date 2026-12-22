@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
+import { declarationOf, failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, type Gui, test } from "./fixtures";
 
 /** Each vocabulary's file in a copy of examples/vocabulary: its name, which is also the key its
@@ -27,16 +27,6 @@ function entryOf(directory: string, vocabulary: Vocabulary, name: string): Recor
   );
   if (entry === undefined) throw new Error(`${FILES[vocabulary].file} declares no ${name}`);
   return entry;
-}
-
-/** One of Pump's own definitions in the copy's pump.ddd.json, as the file holds it on disk. */
-function definitionOf(directory: string, name: string): Record<string, unknown> {
-  const { component } = JSON.parse(readFileSync(join(directory, PUMP), "utf8")) as {
-    component: { interface: { definition: Record<string, unknown> }[] };
-  };
-  const found = component.interface.find((each) => each.definition.name === name);
-  if (found === undefined) throw new Error(`${PUMP} declares no ${name}`);
-  return found.definition;
 }
 
 /** Every request the page asks of `route` from now on, by its whole url decoded: what a check that
@@ -320,7 +310,7 @@ test("a raster is renamed everywhere, its panel moving straight to the new name,
     ...before,
     raster: "2ms",
   });
-  expect(definitionOf(directory, "PumpSpeed").raster).toBe("2ms");
+  expect(declarationOf(directory, PUMP, "PumpSpeed").raster).toBe("2ms");
   expect(await panelsSeen(page)).toEqual(["1ms", "2ms"]);
 
   // Onto a name the vocabulary already declares: refused before anything is written, and
@@ -401,16 +391,6 @@ async function openForm(
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue(name);
   return form;
 }
-
-test("the Shared files tab offers a declaration once it lists entries", async ({
-  page,
-  vocabularyGui,
-}) => {
-  await page.goto(vocabularyGui.address);
-  await page.getByRole("link", { name: "Shared files", exact: true }).click();
-  await expect(page.getByRole("row").nth(1)).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Declare/ })).toBeVisible();
-});
 
 test("a project declaring nothing offers a blank form, whose vocabulary brings its fields, and a constant declared from it is listed", async ({
   page,
@@ -600,7 +580,7 @@ test("a constant is renamed everywhere, and a rename onto a name c already holds
     ...before,
     name: "TREND_SLOTS",
   });
-  expect(definitionOf(directory, "PressureTrend").dimensions).toEqual(["TREND_SLOTS"]);
+  expect(declarationOf(directory, PUMP, "PressureTrend").dimensions).toEqual(["TREND_SLOTS"]);
 
   // Onto the other constant's name, which c's namespace already holds: refused before anything is
   // written, and nothing left to press to write it anyway.
@@ -1305,4 +1285,14 @@ test("a declaration spelling a constant twice is one row of its Used by table (1
     name: "Remove from the constants",
   });
   await expect(blocked).toHaveText("1 place names PRESSURE_CELLS, so it cannot be removed.");
+});
+
+test("the Shared files tab offers a declaration once it lists entries", async ({
+  page,
+  vocabularyGui,
+}) => {
+  await page.goto(vocabularyGui.address);
+  await page.getByRole("link", { name: "Shared files", exact: true }).click();
+  await expect(page.getByRole("row").nth(1)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Declare/ })).toBeVisible();
 });

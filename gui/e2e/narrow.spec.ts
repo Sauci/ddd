@@ -398,11 +398,12 @@ test("a wheel turned as the go-to's change of page reads its file, in a window 8
 /**
  * The wheel still turning as the panel a change of page opens is drawn (16:M9, 16:I13, ruling
  * B11-48): the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
- * Controller's file held back. The reader's wheel turns from the moment the panel's heading takes
- * the focus, through the frames in which the page goes on laying itself out - the declarations'
- * table above the panel sizing its box - and scrolls nothing itself. The heading was shown in the
- * very step it took the focus in, before any of the wheel's events could come: the panel stands in
- * view, its heading focused.
+ * Controller's file held back. The declarations' table above the panel sizes its box in the very
+ * step that draws the panel and gives its heading the focus, a microtask after the focus: the
+ * heading is shown in that step, once the table has, before any of the wheel's events can come.
+ * The reader's wheel turns from the moment the heading takes the focus, in each of the frames after,
+ * and scrolls nothing itself: the panel stands in view, its heading focused, and the wheel moves
+ * neither.
  */
 test("a wheel turning as the go-to's change of page draws its panel, in a window 800 by 600, leaves the panel's heading focused in view", async ({
   page,

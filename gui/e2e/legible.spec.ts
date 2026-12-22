@@ -387,7 +387,11 @@ for (const forced of [false, true]) {
     await page.keyboard.press("Shift");
     await open.focus();
     await expect(open).toBeFocused();
-    expect((await clippedBy(page)).clip).toBeLessThanOrEqual(0);
+    // No box around the link clips anything, so what can fail here is the ring itself: drawn, and
+    // as wide as the page's other rings (the ring of the button above is measured the same way).
+    const ring = await clippedBy(page);
+    expect(ring.by).toBe("");
+    expect(ring.ring).toBeGreaterThanOrEqual(2);
   });
 }
 

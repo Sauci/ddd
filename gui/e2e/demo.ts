@@ -111,6 +111,17 @@ function declarationIn(
   return found;
 }
 
+/** One variable's definition in a file of a copy, read back from disk as the file holds it; throws,
+ * naming the file and the variable, where the file declares none of that name. */
+export function declarationOf(
+  directory: string,
+  file: string,
+  name: string,
+): Record<string, unknown> {
+  const path = join(directory, file);
+  return declarationIn(path, JSON.parse(readFileSync(path, "utf8")), name).definition;
+}
+
 /** The bytes of `file`, `bytes`, with one variable's own unit replaced, and nothing else. */
 export function withUnitOf(file: string, bytes: Buffer, variable: string, unit: string): Buffer {
   const unitOf = /("unit": )"[^"]*"/;

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { crowd, dump, held, replaced, restamp, typedIntoChooser } from "./demo";
+import { crowd, dump, held, replaced, restamp, twoFrames, typedIntoChooser } from "./demo";
 import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /**
@@ -443,6 +443,71 @@ test("Home, End and PageDown walk the Findings listing past the rows drawn", asy
     Number(document.activeElement?.closest("[data-index]")?.getAttribute("data-index")),
   );
   expect(down).toBeLessThan(20);
+});
+
+/**
+ * A walking key pressed with Ctrl, Alt or Meta is none of the listing's: the Findings table leaves
+ * it to the browser and the table's own. Pressed with Alt or Meta, End leaves the focus within the
+ * row it was on, a cell of it, where the walk would have given it up to the box at once; pressed
+ * with Ctrl, the browser scrolls the box to its end, and the focus does not go to the listing's
+ * last finding when its page has come, as it does for the bare key.
+ */
+for (const modifier of ["Control", "Alt", "Meta"]) {
+  test(`End pressed with ${modifier} does not walk to the listing's last finding`, async ({
+    page,
+    generatedGui,
+  }) => {
+    await page.goto(generatedGui.address);
+    await page.getByRole("link", { name: "Findings" }).click();
+    const first = page.locator('[data-index="0"]');
+    await expect(first.locator(".chip")).toBeVisible();
+    await first.click();
+    const last = page.locator('[data-index="24999"]');
+
+    // The pages asked for from here on are held until the key has been pressed and the page has
+    // drawn what it does of it, so that a walk, where there is one, has the last row's page to
+    // wait for.
+    const release = await held(page, "/api/findings", { every: true });
+    try {
+      await page.keyboard.press(`${modifier}+End`);
+      await twoFrames(page);
+      if (modifier !== "Control") await expect(first.locator(":focus")).toHaveCount(1);
+    } finally {
+      release();
+    }
+    if (modifier === "Control") {
+      await expect(last.locator(".chip")).toBeVisible();
+      await expect(last).not.toBeFocused();
+    }
+  });
+}
+
+/**
+ * The walk to a row whose page of findings is not read yet: the box holds the focus while the row
+ * is drawn as one reading, and the row takes it once its page has come.
+ */
+test("End held for the page of the last finding leaves the focus on the box, and the row takes it once the page has come", async ({
+  page,
+  generatedGui,
+}) => {
+  await page.goto(generatedGui.address);
+  await page.getByRole("link", { name: "Findings" }).click();
+  const first = page.locator('[data-index="0"]');
+  await expect(first.locator(".chip")).toBeVisible();
+  await first.click();
+  const last = page.locator('[data-index="24999"]');
+
+  const release = await held(page, "/api/findings", { every: true });
+  try {
+    await page.keyboard.press("End");
+    await expect(last).toContainText("Reading…");
+    await expect(page.locator(".findings-window")).toBeFocused();
+    await expect(last).not.toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(last).toBeFocused();
+  await expect(last.locator(".chip")).toBeVisible();
 });
 
 /**

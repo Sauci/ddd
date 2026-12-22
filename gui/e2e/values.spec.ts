@@ -16,6 +16,7 @@ import {
   SENSOR_HUB,
   SERVER_FAILED,
   scrolledIntoView,
+  twoFrames,
   typeCurveA,
   USER_INTERFACE,
   watchFrames,
@@ -2255,8 +2256,13 @@ test("a grid nothing produces is read only, and says why", async ({ page, copied
   await expect(
     page.getByText("nothing produces 'ValueB', so it has no values to set", { exact: true }),
   ).toBeVisible();
-  // A grid with nothing to write into has nothing to paste into either.
+  // A grid with nothing to write into has nothing to paste into either: nor does it take a block of
+  // the shape it would hold, which a grid it took would plan.
   await expect(page.getByText(/^Paste /)).toHaveCount(0);
+  await paste(page, "1\t2\t3\t4");
+  await twoFrames(page);
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
 test("a grid more than one place produces is read only, and says why", async ({
@@ -2277,6 +2283,10 @@ test("a grid more than one place produces is read only, and says why", async ({
     ),
   ).toBeVisible();
   await expect(page.getByText(/^Paste /)).toHaveCount(0);
+  await paste(page, "1\t2\t3\t4");
+  await twoFrames(page);
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
 test("a cell's apply the server fails on says so in its words, keeps its Apply, and is sent once", async ({

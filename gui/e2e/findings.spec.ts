@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CONTROLLER,
+  declarationOf,
   draggedAcross,
   drift,
   driftIn,
@@ -31,16 +32,6 @@ function unitOfValueE(bytes: Buffer): string | undefined {
   return entry?.definition.unit;
 }
 
-/** ValueH's definition in the copy's own controller.ddd.json, read back from disk - the one
- * local declaration `unstamp` below takes an id from. */
-function valueH(directory: string): Record<string, never> {
-  const data = JSON.parse(readFileSync(join(directory, CONTROLLER), "utf8"));
-  const entry = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === "ValueH",
-  );
-  return entry.definition;
-}
-
 test("a disagreement leads to its variable", async ({ page, gui }) => {
   // Drifting Controller's own reading disagrees with SensorHub's, so the analysis files
   // `definition-mismatch` twice - once on each file it concerns - both leading to ValueA.
@@ -68,6 +59,8 @@ test("a disagreement leads to its variable", async ({ page, gui }) => {
   const variablePanel = page.getByRole("complementary", { name: "ValueA" });
   await expect(variablePanel).toBeVisible();
   await expect(variablePanel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%");
+  // A change of page that opens a panel gives the focus to the panel's heading.
+  await expect(variablePanel.getByRole("heading", { name: "ValueA", level: 2 })).toBeFocused();
 });
 
 test("a disagreement is counted once above both tables, as ddd check counts it, and listed on each of its files", async ({
@@ -277,14 +270,43 @@ test("an unknown unit leads to its unit", async ({ page, vocabularyGui }) => {
   await panel.getByRole("link", { name: "Open RPM" }).click();
 
   await expect(page).toHaveURL(/\/project\?view=units&unit=RPM$/);
-  await expect(page.getByRole("complementary", { name: "RPM" })).toBeVisible();
+  const unit = page.getByRole("complementary", { name: "RPM" });
+  await expect(unit).toBeVisible();
+  await expect(unit.getByRole("heading", { name: "RPM", level: 2 })).toBeFocused();
+});
+
+/** A component renamed after a header of the C library, which the loader reports on the component's
+ * own name, in the one file that declares it. */
+function namedAfterALibraryHeader(directory: string): void {
+  const file = join(directory, USER_INTERFACE);
+  writeFileSync(
+    file,
+    replaced(file, readFileSync(file, "utf8"), '"name": "UserInterface"', '"name": "stdio"'),
+    "utf8",
+  );
+}
+
+test("a finding that leads to a component's page, which opens no panel, gives the focus to the page's heading", async ({
+  page,
+  copiedGui,
+}) => {
+  const gui = await copiedGui("demo", namedAfterALibraryHeader);
+  await page.goto(gui.address);
+  await page.getByRole("link", { name: "Findings" }).click();
+  await page.getByRole("row", { name: "name-collision" }).click();
+  const panel = page.getByRole("complementary", { name: "name-collision" });
+  await panel.getByRole("link", { name: "Open stdio", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/component\?file=[^&]*user_interface\.ddd\.json$/);
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "stdio", level: 1 })).toBeFocused();
 });
 
 test("a missing id is fixed", async ({ page, gui }) => {
   // ValueH is local to Controller - units.spec.ts's own reason for picking it too - so stripping
   // its id reports `missing-id` with nothing else in play, and the fix touches one file alone.
   await changedAndAnalysed(gui, () => unstamp(gui.directory, CONTROLLER, "ValueH"));
-  expect(valueH(gui.directory).id).toBeUndefined();
+  expect(declarationOf(gui.directory, CONTROLLER, "ValueH").id).toBeUndefined();
 
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
@@ -306,7 +328,9 @@ test("a missing id is fixed", async ({ page, gui }) => {
   });
   await expect(page.getByRole("row", { name: "missing-id" })).toHaveCount(0);
 
-  expect(valueH(gui.directory).id).toMatch(/^[abcdefghjkmnpqrstvwxyz0-9]{12}$/);
+  expect(declarationOf(gui.directory, CONTROLLER, "ValueH").id).toMatch(
+    /^[abcdefghjkmnpqrstvwxyz0-9]{12}$/,
+  );
 });
 
 test("a finding that leads nowhere says why", async ({ page, gui }) => {
@@ -477,7 +501,7 @@ test("a fix applied while its file changed on disk is refused, and nothing is wr
   // Nothing was written: the file is as the change from outside left it, ValueH still without
   // its id.
   expect(readFileSync(file, "utf8")).toBe(changed);
-  expect(valueH(gui.directory).id).toBeUndefined();
+  expect(declarationOf(gui.directory, CONTROLLER, "ValueH").id).toBeUndefined();
 });
 
 test("the fixes of a finding failing leave its panel without them, and an alert over it says so", async ({
@@ -590,7 +614,7 @@ test("a fix the server fails on shows its refusal in the panel over the fix aske
   // The finding is still reported, and the panel still shows it.
   await expect(panel.getByText("'ValueH' has no 'id'")).toBeVisible();
   // A guard against a write by another path: the POST is answered by `failing`, not the server.
-  expect(valueH(gui.directory).id).toBeUndefined();
+  expect(declarationOf(gui.directory, CONTROLLER, "ValueH").id).toBeUndefined();
   expect(failed()).toBe(1);
 
   // The reader chooses again - the fix pressed off and on - with the server answering as it does:
@@ -607,7 +631,9 @@ test("a fix the server fails on shows its refusal in the panel over the fix aske
   await expect(page.getByText("Nothing to report")).toBeVisible({
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
-  expect(valueH(gui.directory).id).toMatch(/^[abcdefghjkmnpqrstvwxyz0-9]{12}$/);
+  expect(declarationOf(gui.directory, CONTROLLER, "ValueH").id).toMatch(
+    /^[abcdefghjkmnpqrstvwxyz0-9]{12}$/,
+  );
 });
 
 test("a fix whose finding's fixes the server fails on when asked again, once its apply was refused, offers nothing to press", async ({

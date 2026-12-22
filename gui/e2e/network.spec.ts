@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { CONTROLLER, chooseUnit, failing, openPanel } from "./demo";
+import { CONTROLLER, chooseUnit, declarationOf, failing, openPanel } from "./demo";
 import { expect, test } from "./fixtures";
 
 // The page's own loads, failed by the network once or every time (spec 2026-10-08 §6): each
@@ -208,14 +206,7 @@ test("a browser saying the network is lost leaves the page's reads and writes go
   // A write: sent at once, not held until the browser says the network is back.
   await panel.getByRole("button", { name: "Apply to 2 files" }).click({ timeout: 5000 });
   await expect
-    .poll(
-      () =>
-        JSON.parse(readFileSync(join(gui.directory, CONTROLLER), "utf8")).component.interface.find(
-          (declaration: { definition: { name: string } }) =>
-            declaration.definition.name === "ValueA",
-        ).definition.unit,
-      { timeout: 5000 },
-    )
+    .poll(() => declarationOf(gui.directory, CONTROLLER, "ValueA").unit, { timeout: 5000 })
     .toBe("rpm");
   await polled;
   // A read: the component's file is asked for and answered, not left reading.

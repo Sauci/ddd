@@ -176,11 +176,11 @@ CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 COMMAND_LINE_INTERFACE = (ROOT / "docs" / "command_line_interface.rst").read_text(encoding="utf-8")
 GUI_GUIDE = (ROOT / "docs" / "gui.rst").read_text(encoding="utf-8")
 ADOPTING = "docs/adopting.rst"
-"""The how-to for a project that already has code, by its path among the pages (4:I2)."""
+"""The how-to for a project that already has code, by its path among the pages."""
 DEVELOPER = "docs/developer_documentation.rst"
-"""The page for whoever changes DDD, by its path among the pages (4:I6, 4:M16)."""
+"""The page for whoever changes DDD, by its path among the pages."""
 A2L_PAGE = "docs/a2l.rst"
-"""The page of the a2l file, by its path among the pages (4:M19)."""
+"""The page of the a2l file, by its path among the pages."""
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -520,7 +520,7 @@ class TestTheInputMismatchHomes:
         assert "input-mismatch" in paragraph
 
     def test_the_check_opens_on_the_unit_an_axis_states(self) -> None:
-        """The first line of the check's docstring, worded in the check's own terms (8:I1)."""
+        """The first line of the check's docstring, worded in the check's own terms."""
         doc = inspect.getdoc(_Analysis._check_input_units) or ""
         assert doc.splitlines()[0] == (
             "An axis states the unit of its input measurement: the two are one quantity."
@@ -684,7 +684,7 @@ class TestTheCheckReference:
 
     def test_the_pages_agree_that_a_precompiled_reader_is_left_wrong(self) -> None:
         """Between two deliveries a reader may be a binary compiled against the baseline, so
-        the comparison page no longer says that every consumer is recompiled and nobody is left
+        the comparison page does not say that every consumer is recompiled and nobody is left
         wrong; and the rename's pair runs the other way from the removal's, for a reason each
         page gives once: a relaxation of ``renamed-object`` must not reach a read object's
         rename."""
@@ -1430,7 +1430,7 @@ class TestTheGuideToTheValuesGrid:
     ``typedCells.ts`` and ``object_values.py``."""
 
     def test_a_table_past_about_10_000_counts_is_said_to_be_set_cell_by_cell(self) -> None:
-        """Decision 3.6, as ``client.ts`` refuses such a table (3:I8), and what is refused besides
+        """As ``client.ts`` refuses such a table, and what is refused besides
         it: every plan whose request would outgrow one address."""
         text = flattened(GUI_GUIDE)
         assert (
@@ -1514,7 +1514,7 @@ class TestTheGuideToTheValuesGrid:
             "A float's value is written as a float, its whole numbers too, and a boolean's as "
             "``true`` or ``false``"
         ) in text
-        # Fix round 1, M7 and M4: the shortest decimal is a float's; a whole datatype shows the
+        # The shortest decimal is a float's; a whole datatype shows the
         # exact product, and a float32 reads as the float32 its file's number rounds to.
         old = "Physical shows the shortest decimal that reads back as the raw count it shows"
         assert old not in text
@@ -1547,7 +1547,7 @@ class TestTheGuideToTheValuesGrid:
             "no change is planned from them - but a size and a dimension, which may name a "
             "constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
         ) in text
-        # Fix round 1, M7: a first group of more than three digits named; M1: values read
+        # A first group of more than three digits named; M1: values read
         # together decided by commas grouping thousands as by a decimal comma, a block showing both
         # refused, the choice asked only where nothing else decides, and an answer standing; M7:
         # every field offering no choice named, not a range's alone.
@@ -1667,7 +1667,7 @@ class TestTheGuideToTheValuesGrid:
 
     def test_a_header_pasted_is_said_to_be_taken_for_one_and_not_written(self) -> None:
         """What ``objectValues.ts``'s ``pasted`` and ``pasteSentence`` do with a table of the size a
-        header makes (decision 15.1), said on the guide, where the grid is described: its first
+        header makes, said on the guide, where the grid is described: its first
         row and column are left out unread, and the preview's sentence says so."""
         text = flattened(GUI_GUIDE)
         assert "caught only by that preview" not in text
@@ -1682,8 +1682,8 @@ class TestTheGuideToTheValuesGrid:
         ) in text
 
     def test_one_value_pasted_into_a_cell_is_said_to_set_it(self) -> None:
-        """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted
-        (decision 15.2), said on the guide, where the grid is described: it sets the cell it is
+        """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted,
+        said on the guide, where the grid is described: it sets the cell it is
         pasted into as a cell typed, a scalar's one cell included, anything more is a table, and a
         paste of no text at all changes nothing (``nothingPasted``)."""
         text = flattened(GUI_GUIDE)
@@ -1721,7 +1721,7 @@ def generate_options(artefact: str) -> set[str]:
 
 class TestWhatAnEditMayPost:
     """``POST /api/edit``'s own limit, said on the developer page beside the benchmark's bodies it
-    is sized above, as the server holds it (15:I4)."""
+    is sized above, as the server holds it."""
 
     def test_the_developer_page_says_the_chain_shapes_body_and_the_limit_holding_it(self) -> None:
         text = flattened(PAGES["docs/developer_documentation.rst"])
@@ -1883,7 +1883,7 @@ class TestTheDocumentationSite:
         assert sorted(set(blocks) - set(self.keyword_rows())) == []
 
     def test_the_row_of_the_project_block_says_what_stands_before_it(self, tmp_path: Path) -> None:
-        """20:M10. A comment and the version, and a second comment where the run had no source of
+        """A comment and the version, and a second comment where the run had no source of
         addresses, as in the files written here without a map and with one."""
         listed = tmp_path / "addresses.json"
         listed.write_text(json.dumps({"ValueE": "0x20001000"}), encoding="utf-8")
@@ -2468,7 +2468,7 @@ class TestPackaging:
     def test_the_sdist_carries_its_policy_and_what_its_builds_are_told(
         self, name: str, without_it: str
     ) -> None:
-        """20:M6. The archive is what an evaluator is sent, and it carries ``docker/``, the
+        """The archive is what an evaluator is sent, and it carries ``docker/``, the
         compose file and the pages compiled into ``src/ddd/gui/static``. Three files at the
         root say how the tree is to be built and reported on. None of the suite reads
         ``.dockerignore`` or ``.gitattributes``, so no test above could notice their absence;
@@ -2495,7 +2495,7 @@ class TestPackaging:
         assert listed == {"pydantic", "jinja2", "pyelftools"}
 
     def test_the_requirements_name_both_commands_that_read_an_image(self) -> None:
-        """20:M12. The comment on pyelftools named ``ddd tool from-elf`` alone, "today", as though
+        """The comment on pyelftools named ``ddd tool from-elf`` alone, "today", as though
         it were the one reader of an image: ``ddd generate`` given ``--image`` is the other."""
         said = comments_of((ROOT / "requirements.txt").read_text(encoding="utf-8"))
         assert (
@@ -2547,7 +2547,7 @@ class TestPackaging:
 
 
 class TestWhichDescriptionAnswersForAFile:
-    """10:I2. The server walks to the root and answers from the outermost description that
+    """The server walks to the root and answers from the outermost description that
     includes a file, so a component of a sub-project shows what ``ddd check`` of the top project
     shows. Every page that says how the server finds a file's project says so."""
 
@@ -2598,7 +2598,7 @@ class TestWhichDescriptionAnswersForAFile:
 
 
 class TestWhatARenameReaches:
-    """10:I3. A rename reaches every project holding a file it rewrites, until none is new, so a
+    """A rename reaches every project holding a file it rewrites, until none is new, so a
     component linked into two images, both found for it, is renamed with the readers of both;
     and where a project the file it starts from is not in uses the name or holds a file that did
     not load, the refusal names that project's image, or its description. Every page that says
@@ -2694,7 +2694,7 @@ class TestWhatARenameReaches:
 
 
 class TestWhatARenameIsRefusedFor:
-    """10:I4. A rename is planned from the disk, so it is refused, naming the document, while an
+    """A rename is planned from the disk, so it is refused, naming the document, while an
     open document of a project it reaches holds what its file does not, and when it
     would rewrite nothing. The three pages that list the refusals say so."""
 
@@ -2732,11 +2732,11 @@ class TestWhatARenameIsRefusedFor:
 
 
 class TestWhatARenameIsRefusedForWithNoProject:
-    """10:I5. With no project known, a rename of anything but a local variable is refused, saying
+    """With no project known, a rename of anything but a local variable is refused, saying
     so, and a rename of anything but a local variable that needs a description which could not be
     read is refused naming it and why, a local's rewriting its own file alone. The three pages
-    that list the refusals say so, and the editor page's first sentence on the rename no longer
-    promises every file where no project is known."""
+    that list the refusals say so, and the editor page's first sentence on the rename does not
+    promise every file where no project is known."""
 
     ALONE: ClassVar[str] = (
         "a component that no build record claims, that no description above it includes and "
@@ -2806,7 +2806,7 @@ class TestWhatARenameIsRefusedForWithNoProject:
 
 
 class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
-    """10:I6. While a file of the project did not load, a request for the quick fixes is answered
+    """While a file of the project did not load, a request for the quick fixes is answered
     with none rather than with an error, which a client shows as a failed request at every move
     of the caret; the reason is that file's own finding, and the log says it once. The three
     pages that list the refusals say so, and SPEC and the editor page say where the reason is."""
@@ -2854,7 +2854,7 @@ class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
 
 
 class TestWhatTheLastSmallSentencesOfTheEditorSay:
-    """10:M12 and the items earlier parts routed to the last: a unit's rename is refused where a
+    """A unit's rename is refused where a
     file no longer holds the unit, and the editor's plan and the page's agree for one project
     alone."""
 
@@ -2881,7 +2881,7 @@ class TestWhatTheLastSmallSentencesOfTheEditorSay:
 
 
 class TestWhatADefectOfTheServerCosts:
-    """10:I13. A message the server fails on through a defect of its own costs that answer and
+    """A message the server fails on through a defect of its own costs that answer and
     not the session: a request is answered with the internal error and a notification with
     nothing, the trace going to the server's log, and the editor page says how a client shows
     it. A record naming its project by a relative path is skipped, and why announced, as any
@@ -2923,7 +2923,7 @@ class TestWhatADefectOfTheServerCosts:
 
 
 class TestAQuickFixUnderAMovedBufferAndAcrossImages:
-    """10:M2 and 10:M3. A quick fix is not offered, rather than refused or performed in part,
+    """A quick fix is not offered, rather than refused or performed in part,
     while a buffer has moved a declaration its edit would touch; it is offered once over every
     image holding the document, a value it sends out reaching every image holding a file it writes;
     and a unit's rename is refused naming both images where two would rewrite a units file two
@@ -3044,7 +3044,7 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
 
 
 class TestWhatAMalformedRequestIsAnswered:
-    """10:M1. A request whose parameters are not the shape its method takes is refused with the
+    """A request whose parameters are not the shape its method takes is refused with the
     invalid-parameters error naming what is wrong, and a notification is answered with nothing:
     SPEC 7.2 says which shapes those are."""
 
@@ -3059,7 +3059,7 @@ class TestWhatAMalformedRequestIsAnswered:
 
 
 class TestWhatAQuickFixReadsThroughAType:
-    """10:I8. A declaration naming a declared type states, as the checker reads it, every key the
+    """A declaration naming a declared type states, as the checker reads it, every key the
     type fixes: the producing component's value is the one its type states, and no key is offered
     for removal while a type states it. SPEC 7.2 and the editor page say so."""
 
@@ -3151,7 +3151,7 @@ class TestWhatAQuickFixTitleSays:
 
 
 class TestWhatAConstantsRenameRewrites:
-    """10:I10. A constant's rename rewrites every ``condition`` spelling it as a word, that word
+    """A constant's rename rewrites every ``condition`` spelling it as a word, that word
     alone, beside its entry and its shapes: ``#if`` reads a name nothing defines as 0, and a
     condition left spelling the old name compiled its object out with every check clean. Each page
     that says what a constant's rename rewrites says so."""
@@ -3189,7 +3189,7 @@ class TestWhatAConstantsRenameRewrites:
     def test_the_editor_page_says_only_the_word_is_replaced_and_how_a_name_is_written(
         self,
     ) -> None:
-        """10:I9 beside it: a raster's name may hold a quote or a backslash, which the rename
+        """A raster's name may hold a quote or a backslash, which the rename
         wrote raw between the quotes, so that no file it rewrote parsed, or read back another
         name. The sentence saying how a rename writes says both."""
         said = flattened(EDITOR_INTEGRATION)
@@ -3205,7 +3205,7 @@ class TestWhatAConstantsRenameRewrites:
 
 
 class TestAnExternalTypeIsNotRenamed:
-    """10:M9. An external type's name is the one the header that defines it spells, which no
+    """An external type's name is the one the header that defines it spells, which no
     rename of a description reaches, so neither the editor's ``F2`` nor the page's Types tab
     renames one. Every page that says what a type's rename does, or what a rename refuses, says
     so."""
@@ -3277,7 +3277,7 @@ class TestAnExternalTypeIsNotRenamed:
 
 
 class TestWhatTheSharedTabCountsAsAUse:
-    """14:M13 and 10:I10 on the page. The Shared files tab renames a constant through the
+    """The Shared files tab renames a constant through the
     editor's sites, and counts, lists and refuses a removal by a constant's uses: its shapes and
     the conditions spelling it, a constant only a condition spells having read as used by nothing
     and gone. The guide to ``ddd gui`` says so."""
@@ -3298,7 +3298,7 @@ class TestWhatTheSharedTabCountsAsAUse:
 
 
 class TestWhatThePolicySaysOfAnAdvisory:
-    """20:I4. ``SECURITY.md`` said which release is supported and how to report a vulnerability
+    """``SECURITY.md`` said which release is supported and how to report a vulnerability
     privately, and nothing of an advisory: which versions one names, or where one is published.
     Two sentences of its *Supported versions* say so now, and these tests hold them."""
 
@@ -3318,7 +3318,7 @@ class TestWhatThePolicySaysOfAnAdvisory:
 
 
 class TestRunningFromTheSources:
-    """20:M2. The getting started page lets a reader run the tool out of a checkout
+    """The getting started page lets a reader run the tool out of a checkout
     without installing it, and the page said that every command it shows works so. Without the
     runtime dependencies the version and the help still answer, and so does ``cmake-dir``, while
     ``check`` ended in a traceback, ``No module named 'pydantic'``, as ``list``, ``checks``,
@@ -4040,9 +4040,9 @@ class TestPublishedSchemas:
     def test_every_authored_field_carries_hover_documentation(self, kind: str) -> None:
         """A field without a description is a blank tooltip in every editor.
 
-        Nothing is exempt. ``kind`` used to be, on the reading that a fixed tag has nothing
-        behind it, and the four conversion tags were the only blank hovers in all eight
-        published schemas - on the one key a reader typing ``"kind": "linear"`` is looking at.
+        Nothing is exempt, ``kind`` included, though a fixed tag may seem to have nothing
+        behind it: the four conversion tags would be blank hovers on the one key a reader
+        typing ``"kind": "linear"`` is looking at.
         """
         undocumented = [
             f"{name}.{field}"
@@ -4343,7 +4343,7 @@ REVIEW_PHRASE = "a review of the whole tool"
 
 
 class TestBranch13sEntriesSayOnlyWhatHolds:
-    """17:M2, 6:M5, 6:M3, 6:M4, 7:M8, 1:M3, 7:M10 and 18:M8: six sentences of the release note
+    """Six sentences of the release note
     say what the tree does, and of ``ddd gui`` what it does and what its reader sees today,
     never the trigger of a weakness or its measurement."""
 
@@ -4510,7 +4510,7 @@ class TestTheReleaseNote:
         )
 
     def test_it_names_both_commands_that_import_pyelftools(self) -> None:
-        """20:M12. The toolbox's entry said that every other command runs without importing
+        """The toolbox's entry said that every other command runs without importing
         pyelftools, beside the entry for ``ddd generate a2l --image``, which reads its image
         through the same reader. Held to the whole changelog rather than to the topmost section,
         since the entry stays in the section of the release that carries it. The old sentence is
@@ -4828,7 +4828,7 @@ class TestWhatThePagesSayOfSymbolLink:
     """``SYMBOL_LINK`` names a linker symbol and the offset from it. With ``--image`` a member's
     names its variable and its offset; before the link, and with a map, it names the path at
     offset 0, which no linker map can answer, and a tool reading the debug information may
-    resolve it, which nobody tried (finding 1:I9)."""
+    resolve it, which nobody tried."""
 
     BEFORE = (
         "Before the link, and with an address map, which gives a symbol's address and nothing "
@@ -4929,7 +4929,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
     """``elf-mismatch`` holds the definition on every image and a consumer's declaration where the
     compiler records it, which clang does not for an extern a unit only reads. The four pages that
     describe the run say so, since a page that promised the header half everywhere would be the
-    claim the check exists to retire (finding 1:I12)."""
+    claim the check exists to retire."""
 
     CLAUSE = "which gcc does for a variable a unit reads and clang does not"
 
@@ -5209,8 +5209,8 @@ class TestWhatTheReaderAndTheToolboxSay:
     def test_the_spec_and_the_page_tell_a_split_image_and_a_g1_variable_what_they_are(
         self,
     ) -> None:
-        """``from-elf`` told a split image that its units had no ``-g`` and a ``-g1`` variable
-        that it was ``void``, as the placement of ``--image`` no longer does."""
+        """The placement of ``--image`` tells a split image nothing of units without ``-g`` and a
+        ``-g1`` variable nothing of being ``void``, as ``from-elf`` does."""
         spec = flattened(SPEC)
         page = flattened(PAGES["docs/toolbox.rst"]).replace("``", "`")
         assert (
@@ -5789,9 +5789,9 @@ class TestPackagedResources:
         assert re.split(r", | or ", named.group(1)) == re.findall(r'"([^"]+)"', listed.group(1))
 
     def test_the_developer_page_says_what_the_licence_walk_lists_and_refuses(self) -> None:
-        """20:M11. The page called the canvas's two packages MIT like every other bundled one,
+        """The page called the canvas's two packages MIT like every other bundled one,
         where the lock file's production packages are Apache-2.0, ISC, BSD-3-Clause and 0BSD as
-        well, and it said nothing of what the walk lists: since 20:I2, every installed production
+        well, and it said nothing of what the walk lists: every installed production
         package of the lock file, the build refusing one it missed. Held to the script, for what
         the page says it reads and refuses, and to the lock file, for the two licences."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
@@ -5886,8 +5886,8 @@ class TestTheCompileService:
     def test_the_image_ships_the_diagram_program_the_docs_build_uses(self) -> None:
         """``docs/conf.py`` names the launcher on the PATH, which is what the image installs.
 
-        It used to say the image ships a jar at ``/plantuml.jar``; it never did, so the
-        default path never existed and the fallback was always what ran.
+        It does not say the image ships a jar at ``/plantuml.jar``: the image ships none, so such a
+        path would never exist and the fallback would always be what runs.
         """
         dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
         assert "plantuml" in dockerfile, "the image no longer installs plantuml at all"
@@ -6030,7 +6030,7 @@ class TestWhatKeepsTheToolchainMoving:
         )
 
     def test_the_documentation_is_built_with_one_sphinx(self) -> None:
-        """20:M13. The documentation is built with ``-W``, so a sphinx release that warns about
+        """The documentation is built with ``-W``, so a sphinx release that warns about
         anything the pages do fails the build, as the two gates above fail the lint job. A lower
         bound took whichever sphinx was newest on the day, and on the wrong day that is a
         release's documentation. Exact, the pin is moved by a pull request dependabot opens,
@@ -6047,7 +6047,7 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pin"
 
     def test_publish_installs_the_release_s_tools_at_one_version(self) -> None:
-        """20:M13. Publish installed whichever pip, build and twine were newest on the morning of
+        """Publish installed whichever pip, build and twine were newest on the morning of
         a release, after the suite had passed: a build or a twine that changed what it writes or
         accepts changed the release, or failed it. They come from ``requirements-release.txt``,
         every line of which is one version, and which dependabot reads, as it reads every
@@ -6074,7 +6074,7 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pins"
 
     def test_the_build_backend_is_one_version(self) -> None:
-        """20:M13. ``pyproject.toml`` required hatchling and hatch-requirements-txt at whatever
+        """``pyproject.toml`` required hatchling and hatch-requirements-txt at whatever
         was newest, so a release of the backend changed the wheel every build of the project
         wrote - the release's among them - on the day it came out."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -6086,7 +6086,7 @@ class TestWhatKeepsTheToolchainMoving:
         assert all(re.fullmatch(r"[\w-]+==\d+(?:\.\d+)+", line) for line in requires), requires
 
     def test_the_extension_is_packaged_by_one_vsce(self) -> None:
-        """20:M13. The extension's scripts ran ``npx --yes @vscode/vsce``, whichever vsce was
+        """The extension's scripts ran ``npx --yes @vscode/vsce``, whichever vsce was
         newest: on the day a release of it changed what it packages or refuses, so did the
         ``.vsix`` the release attaches. Every script naming it names one version."""
         manifest = json.loads(
@@ -6205,7 +6205,7 @@ class TestContinuousIntegration:
         )
 
     def test_every_advertised_system_is_tested(self) -> None:
-        """20:M12, decision 20.6. The package claimed to run on any system, and ci runs ubuntu
+        """The package claimed to run on any system, and ci runs ubuntu
         and windows alone: no cell runs macOS. Its classifiers name the two systems the matrix
         runs, and a system added to either without the other fails here."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -6250,7 +6250,7 @@ class TestContinuousIntegration:
 
 
 class TestWhatThePageSaysOfCi:
-    """20:M11. The developer page's account of ``ci.yml`` counted two jobs and five more where
+    """The developer page's account of ``ci.yml`` counted two jobs and five more where
     the workflow has eight, never described ``gui-screenshots``, and left it out of the jobs
     ``dev-build`` waits for; and it gave the suite a couple of minutes where it took about
     seven. Each count and list is held here to the workflow it describes."""
@@ -6731,7 +6731,7 @@ class TestPublishedDocumentation:
         Nothing resolves that url at build time, so a wrong one is a 404 with the product's
         name on it, found by whoever was trying to read the manual. The repository names the
         site's root; a release's sdist carries the ``pyproject.toml`` Publish's build pointed at
-        the release's own directory (20:M7), which the suite runs from as well.
+        the release's own directory, which the suite runs from as well.
         """
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         developer_documentation = (ROOT / "docs" / "developer_documentation.rst").read_text(
@@ -6795,7 +6795,7 @@ class TestPublishedDocumentation:
         A pull request from a fork proposes arbitrary content and runs on this workflow
         definition, so it builds and never deploys: opening one would otherwise be enough to
         publish somebody else's revision as the product's documentation. A release deploys
-        once Publish has published it (20:I3), and only then: Publish completes for every run
+        once Publish has published it, and only then: Publish completes for every run
         it makes - a dispatch's dry run, a release it refused or failed - and so does a
         workflow called Publish in a pull request from a fork, which is why the event that
         started Publish's run is read as well as its conclusion. A run Publish's completion
@@ -6811,7 +6811,7 @@ class TestPublishedDocumentation:
         ) == (built, deployed, deployed), "(builds, deploys, the deploy job's own if holds)"
 
     def test_a_release_publishes_no_documentation_by_itself(self) -> None:
-        """20:I3. Publish and the documentation both ran on ``release: published``, and neither
+        """Publish and the documentation both ran on ``release: published``, and neither
         waited for the other. Publish refused a tag naming a version ``pyproject.toml`` did not,
         and failed when its tests or its build did; the documentation, waiting for none of it,
         pushed the release's directory to ``gh-pages`` all the same - where
@@ -7285,7 +7285,7 @@ class TestPublishedDocumentation:
     def test_a_release_named_by_hand_is_published_only_where_pypi_org_holds_it(
         self, tmp_path: Path, status: str, body: str, outcome: str
     ) -> None:
-        """20:I3 by the route by hand. A release's run goes on once Publish has succeeded,
+        """The route by hand: a release's run goes on once Publish has succeeded,
         which says its version reached pypi.org; a dispatch naming a release's tag has no such
         run, so the build asks pypi.org's json for the tag's version, run under bash here with
         the answer faked. Where pypi.org holds a file of it, the build goes on. Where it holds
@@ -7331,7 +7331,7 @@ class TestPublishedDocumentation:
     def test_the_workflow_says_which_release_is_published_by_hand_and_what_that_checks(
         self,
     ) -> None:
-        """20:I3 in the workflow's own words: the route by hand is for a release pypi.org holds,
+        """In the workflow's own words: the route by hand is for a release pypi.org holds,
         and refuses before anything is built a version pypi.org holds no file of; what a
         release's run reads besides, it cannot check; and a release pypi.org never received is
         made again instead. The tag check says what it refuses, and no more."""
@@ -7361,7 +7361,7 @@ class TestPublishedDocumentation:
         assert "has been through no Publish" not in said
 
     def test_the_changelog_says_which_release_is_published_by_hand(self) -> None:
-        """20:I3 in the entry, and in the opening's item naming it: what the route by hand
+        """In the entry, and in the opening's item naming it: what the route by hand
         refuses, and what becomes of a release pypi.org never received."""
         said = flattened(CHANGELOG)
         claims = {
@@ -7412,7 +7412,7 @@ class TestPublishedDocumentation:
         return flattened(section.split("\n.. _publishing-a-release:", 1)[0])
 
     def test_the_page_says_a_release_s_documentation_waits_for_publish(self) -> None:
-        """20:I3 where a maintainer reads it: what deploys, why a release waits for Publish
+        """Where a maintainer reads it: what deploys, why a release waits for Publish
         and what not waiting would cost, what starts a release's run and what it builds, what a
         failed Publish costs, which release is published by hand and what that run checks and
         cannot, and what writes a version's directory."""
@@ -7502,7 +7502,7 @@ class TestPublishedDocumentation:
         ids=["a release Publish published", "a release named by hand"],
     )
     def test_a_release_s_run_is_alone_in_its_group(self, release: dict[str, Any]) -> None:
-        """20:M5. GitHub keeps one run going and one waiting in a concurrency group, and cancels
+        """GitHub keeps one run going and one waiting in a concurrency group, and cancels
         the waiting one when another arrives. A release's run waiting behind master's was
         therefore cancelled by the next push to master, with nothing red and no directory for
         the release. Alone in a group of its own, a release's run never waits, and so is never
@@ -7556,7 +7556,7 @@ class TestPublishedDocumentation:
         directory: str,
         versions: list[str],
     ) -> None:
-        """20:M5's second half. With a release's run waiting in no group, its deploy and
+        """With a release's run waiting in no group, its deploy and
         another can run at once, each holding ``gh-pages`` as its checkout found it: the second
         to push is refused, and a merge would not do, since both rewrote ``versions.json`` and
         the root redirect. Both deploys check the site out here before either pushes, and the
@@ -7600,7 +7600,7 @@ class TestPublishedDocumentation:
         assert "v0.12.0" not in held, f"a refused push published something: {held}"
 
     def test_the_page_says_a_push_to_master_cannot_cancel_a_release_s_run(self) -> None:
-        """20:M5 where a maintainer reads it, beside what a release's documentation does: what
+        """Where a maintainer reads it, beside what a release's documentation does: what
         holds, what GitHub does with a group's waiting run, what that would cost a release, and
         what two deploys at once do."""
         said = self.publishing_this_documentation()
@@ -7712,16 +7712,16 @@ class TestPublishedDocumentation:
     def test_the_site_is_published_by_pushing_the_branch(self) -> None:
         """Pages serves ``gh-pages`` itself, and nothing hands it a second copy.
 
-        It used to receive both: the workflow pushed the branch *and* uploaded an artifact
-        assembled from it. ``actions/deploy-pages`` addresses a deployment by commit sha, and a
-        release tag points at the commit master's own push has already deployed - so the
-        release's deployment was a duplicate id, discarded, and the action reported success in
-        five seconds while the site went on serving the earlier build. It cost 0.6.0 and 0.7.0,
-        and both times every step of every job was green.
+        Were it to receive both - the branch pushed *and* an artifact uploaded, assembled from
+        it - ``actions/deploy-pages`` would address a deployment by commit sha, and a
+        release tag points at the commit master's own push has already deployed: the
+        release's deployment would be a duplicate id, discarded, and the action would report
+        success in five seconds while the site went on serving the earlier build, every step of
+        every job green.
 
         Nothing a reader can see distinguishes the two arrangements, which is why the one that
-        works is pinned here. The check this replaced kept the branch's git directory out of
-        the uploaded artifact; with no artifact, there is no directory to hand anywhere.
+        works is pinned here. With no artifact, there is no git directory of the branch to keep out
+        of one, or to hand anywhere.
         """
         assert "uses: actions/deploy-pages" not in DOCS_WORKFLOW, (
             "the site is deployed as an artifact again: that is keyed by commit sha, so a "
@@ -7735,7 +7735,7 @@ class TestPublishedDocumentation:
         )
 
     def test_the_workflow_says_why_the_branch_needs_its_nojekyll(self) -> None:
-        """20:M12. The comment beside ``.nojekyll`` said that an artifact this workflow uploaded
+        """The comment beside ``.nojekyll`` said that an artifact this workflow uploaded
         was served without Jekyll, and that the file was written so that the Pages source could
         move to the branch. The source has moved: Pages serves the branch, the workflow uploads
         no artifact Pages serves, and the file is what keeps Jekyll off the site."""
@@ -7758,8 +7758,8 @@ class TestTheVersionIndexOfTheSite:
     The menu on every page reads ``versions.json``, including the pages of versions published
     long before the one being deployed, and the root of the site redirects to whichever
     version that file calls stable. Both are written by ``tools/site_versions.py``, which the
-    deploy job runs; it used to be a heredoc inside the workflow, where nothing could reach it
-    and the rule it carried - the newest tag is stable - would have crowned the first release
+    deploy job runs; it is no heredoc inside the workflow, where nothing could reach it
+    and the rule it carries - the newest tag is stable - would crown the first release
     candidate published and labelled it "(stable)" beside the release it leads to.
     """
 
@@ -8325,7 +8325,7 @@ class TestTheDevelopmentBuild:
     def test_a_candidate_is_followed_by_the_next_candidate_s_development_build(
         self, candidate: str, run: int, development: str
     ) -> None:
-        """Ruling B8-13. A candidate was refused, and every wheel ci builds is stamped: while
+        """A candidate was refused, and every wheel ci builds is stamped: while
         master stated one, the gui leg of every run failed, a pull request's included."""
         assert dev_version.next_development(candidate, run) == development
 
@@ -8598,7 +8598,7 @@ class TestTheDevelopmentBuild:
     def test_the_gui_job_stamps_the_wheel_it_uploads_as_dev_build_stamps_its_own(
         self, tree: Path
     ) -> None:
-        """20:M16. The gui job uploads a wheel of every commit ci runs on, and it said it was the
+        """The gui job uploads a wheel of every commit ci runs on, and it said it was the
         last release. Its step runs the script on its own checkout with the run's number and the
         commit it built - for a pull request, the merge it tests - so the tree it builds from
         states the version dev-build's would, and names that commit."""
@@ -8621,7 +8621,7 @@ class TestTheDevelopmentBuild:
         assert 'set(DDD_MODULE_VERSION "1.2.4.dev57")' in module.splitlines()
 
     def test_every_wheel_ci_builds_is_stamped_before_it_is_built(self) -> None:
-        """20:M16. Between releases ``master`` states the last release's version, so a wheel ci
+        """Between releases ``master`` states the last release's version, so a wheel ci
         built of it said it was that release - to ``ddd --version``, to the banner of every file
         it generated, to the module's handshake and to pip - while holding every commit since.
         Every job of ``ci.yml`` that builds a wheel stamps its checkout first, in every run in
@@ -8653,7 +8653,7 @@ class TestTheDevelopmentBuild:
     def test_the_page_says_every_wheel_ci_builds_is_stamped_and_what_another_carries(
         self,
     ) -> None:
-        """20:M16, where the maintainer reads it: which wheels ci stamps, what that refuses, and
+        """Where the maintainer reads it: which wheels ci stamps, what that refuses, and
         what a wheel built anywhere else says it is."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
@@ -8939,7 +8939,7 @@ class TestTheDevelopmentBuild:
 
 
 class TestTheCiRun:
-    """What part 19a asked of ci.yml (spec §4): the journeys on three legs, a timeout on every
+    """What ci.yml holds of the journeys: the journeys on three legs, a timeout on every
     job, and a manual run that repeats the journeys and runs nothing else."""
 
     def test_every_job_has_a_timeout(self) -> None:
@@ -8975,7 +8975,7 @@ class TestTheCiRun:
         ]
 
     def test_edge_is_the_runner_s_own_and_the_install_is_bounded(self) -> None:
-        """Ten minutes (ruling P19a-6): a stalled download still fails in minutes, and a healthy
+        """Ten minutes: a stalled download still fails in minutes, and a healthy
         install on the windows chromium leg took 2 m 54 s in run 37688993981 and 3 m 36 s in run
         37695365124, 3 m 19 s of it --with-deps installing Media Foundation - five would fail a
         slow day's."""
@@ -9021,8 +9021,8 @@ class TestTheCiRun:
     def test_the_job_s_name_carries_its_browser(self) -> None:
         """Two of the three legs share windows-latest, chromium and msedge: without the
         browser in its name, a run's job list would show two legs both called
-        "gui (windows-latest)", and a reader - or a later task reading a run's jobs by name -
-        could not tell which is which (spec §4: "gui (windows-latest, msedge)")."""
+        "gui (windows-latest)", and a reader - or a later reader of a run's jobs by name -
+        could not tell which is which ("gui (windows-latest, msedge)")."""
         assert "name: gui (${{ matrix.os }}, ${{ matrix.browser }})" in job(CI_WORKFLOW, "gui")
 
     def test_the_failure_report_s_name_carries_the_browser_too(self) -> None:
@@ -9128,7 +9128,7 @@ PUBLISH_RUNS = {
 
 
 class TestWhatPublishRunsBeforeItUploads:
-    """20:M4. Publish ran the python suite again before it built a release, on one of ci's six
+    """Publish ran the python suite again before it built a release, on one of ci's six
     cells, and none of the page's own gates. It now calls ``ci.yml`` whole, on the release's
     commit, and builds once every job of it has passed; then it installs what it built, and
     checks the installation before anything is handed on. The conditions are read over the
@@ -9293,10 +9293,10 @@ class TestWhatPublishRunsBeforeItUploads:
 
     POINTING = "Point the description's links into the documentation at this release"
     """The step of Publish's build that has the README, the release's page on the index, link
-    the documentation of the release rather than master's (20:M7)."""
+    the documentation of the release rather than master's."""
 
     def test_the_description_is_pointed_at_the_release_before_the_build_reads_it(self) -> None:
-        """20:M7. A release's page on the index is its README, whose links into the
+        """A release's page on the index is its README, whose links into the
         documentation followed master: 0.11.0's page sent its reader to pages of what it had not
         got. The build points them at the release before ``python -m build`` reads the README,
         and the installed check, which holds the wheel's description to the release, runs after
@@ -9400,7 +9400,7 @@ class TestWhatPublishRunsBeforeItUploads:
         ) in said
 
     def test_publish_keeps_what_its_documentation_waits_on(self) -> None:
-        """A release's documentation waits on Publish's run (20:I3): on the workflow of that
+        """A release's documentation waits on Publish's run: on the workflow of that
         name, on a run a published release started, and on its success. So Publish keeps its
         name and its trigger; no job of it, nor of the ci.yml it runs, passes while failing; on
         a release every job of it runs but the dry run's upload, since a job skipped counts as
@@ -9518,7 +9518,7 @@ class TestWhatPublishRunsBeforeItUploads:
 
 
 class TestTheStepsOfARelease:
-    """20:M15. The developer page gave an account of the release machinery and no steps: no
+    """The developer page gave an account of the release machinery and no steps: no
     order for merging, waiting, bumping, the notes, the tag and the checks after it, and no word
     on meeting a failed job. An ordered list on the page gives them now, each held here to the
     workflow, the walk or the script it names, and to what it says."""
@@ -9966,7 +9966,7 @@ its third argument names."""
 
 
 class TestTheReleaseInstallsWhatItUploads:
-    """20:M4. Publish's one look at the wheel it uploads was a listing of its names for
+    """Publish's one look at the wheel it uploads was a listing of its names for
     ``index.html``: the wheel was never installed. ``tools/installed_wheel.py`` holds an
     installation to the wheel it came from, and Publish's build runs it on the wheel it built,
     installed into a fresh environment, before anything is uploaded.
@@ -10034,7 +10034,7 @@ class TestTheReleaseInstallsWhatItUploads:
         wheel's metadata, which pip installs by; in what ``ddd --version`` prints, which the
         banner of every generated file carries; and as the module's ``DDD_MODULE_VERSION``,
         which the module compares with that, refusing a ``ddd`` of any other. The description
-        the index shows names it a fourth time, in its links into the documentation (20:M7)."""
+        the index shows names it a fourth time, in its links into the documentation."""
         found = installed_wheel.problems(self.wheel(tmp_path), "9.9.9", self.installed(tmp_path))
         assert found == [
             f"the wheel states version {__version__}, and the release is 9.9.9",
@@ -10259,7 +10259,7 @@ class TestTheReleaseInstallsWhatItUploads:
         assert "usage:" in capsys.readouterr().err
 
     def test_the_release_s_own_description_passes(self, tmp_path: Path) -> None:
-        """20:M7, end to end: this checkout's README and ``pyproject.toml`` as Publish's build
+        """End to end: this checkout's README and ``pyproject.toml`` as Publish's build
         leaves them, the step that points them run on them, make a description and a
         ``Documentation`` url the check passes."""
         tree = tmp_path / "tree"
@@ -10277,7 +10277,7 @@ class TestTheReleaseInstallsWhatItUploads:
         assert installed_wheel.misdirected(installed_wheel.carried(wheel), __version__) == []
 
     def test_a_wheel_naming_the_documentation_s_root_is_refused(self, tmp_path: Path) -> None:
-        """20:M7. The index shows the ``Documentation`` url beside the description, and the
+        """The index shows the ``Documentation`` url beside the description, and the
         site's root lands on whichever release is newest: a release's page that names it sends
         a reader of an older release to a newer one's documentation."""
         wheel = installed_wheel.carried(self.wheel(tmp_path, documentation=DOCS_URL))
@@ -10289,7 +10289,7 @@ class TestTheReleaseInstallsWhatItUploads:
     def test_a_description_linking_another_version_s_documentation_is_refused(
         self, tmp_path: Path
     ) -> None:
-        """20:M7. The description is the page the index shows for the release, and its links into
+        """The description is the page the index shows for the release, and its links into
         the documentation of another version - ``latest/``, which follows master, or the root,
         which lands on whichever release is newest - send that page's reader to pages of another
         release. The README as the repository writes it links no release at all."""
@@ -10338,7 +10338,7 @@ class TestTheReleaseInstallsWhatItUploads:
 
 
 class TestThePagesSayADescriptionIsNamedInAnyCase:
-    """2:M4, 5:M14. Every reader tells a description by its name without regard to case, by the
+    """Every reader tells a description by its name without regard to case, by the
     loader's one rule (:func:`ddd.loading.named_as_a_description`), and three pages say so, each
     held here: SPEC 3 for every reader, SPEC 7.1 for a file ``ddd_add_component`` registers, and
     the build integration page for the module and the pre-commit hook."""
@@ -10376,7 +10376,7 @@ class TestPreCommitHook:
     It is consumed by *other* repositories - they name this one in their
     ``.pre-commit-config.yaml`` and get the hook - so nothing here exercises it end to end.
     What is checked is the part that would rot silently: an entry naming a command or a flag
-    this tool no longer has fails in somebody else's commit, weeks later, with an error that
+    this tool does not have fails in somebody else's commit, weeks later, with an error that
     points at their config rather than at this file.
     """
 
@@ -11813,7 +11813,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
 
 
 class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
-    """17:M2: a bracketed run of more digits than an index of a list can need is text in a
+    """A bracketed run of more digits than an index of a list can need is text in a
     pointer, to the grammar and to the sort key of a finding alike."""
 
     def test_the_grammar_of_a_pointer_says_it(self) -> None:
@@ -11831,7 +11831,7 @@ class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
 
 
 class TestEveryHomeSaysWhereTheReaderRefuses:
-    """6:M3 and 6:M4: what python's reader takes and DDD's refuses is refused where it is
+    """What python's reader takes and DDD's refuses is refused where it is
     written, a second byte order mark in DDD's words, and a whole number of more digits than
     python converts as ``schema`` at the number, nothing else of its file read."""
 
@@ -12071,7 +12071,7 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
     def test_only_a_text_holding_a_long_run_has_its_whole_numbers_counted(
         self, home: str, claim: str
     ) -> None:
-        """6:M3: what the look before the reading says, in its docstring, the hook's, the
+        """What the look before the reading says, in its docstring, the hook's, the
         reading's comment and the table's."""
         homes = {
             "the look": loading_module._holds_too_many_digits.__doc__,
@@ -12094,7 +12094,7 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
 
 
 class TestEveryHomeRefusesALoneSurrogate:
-    """6:M5, decision 17.3: a string holding half of a surrogate pair alone is refused where it
+    """A string holding half of a surrogate pair alone is refused where it
     is written, by the parser every reader of a description reads with, and a key holding one is
     named at the object holding it."""
 
@@ -12151,7 +12151,7 @@ class TestEveryHomeRefusesALoneSurrogate:
 
 
 class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
-    """6:M5(b), (c) and (d): a number python's reader takes for infinity in an ``extensions``
+    """A number python's reader takes for infinity in an ``extensions``
     block, and a whole number past 64 bits there, are ``schema`` where they are written, a block
     nested past DDD's depth for a value is ``schema`` at the block, and a factor or an offset is
     held to 64 bits, as every integer a description states is."""
@@ -12314,7 +12314,7 @@ PYTHON_SPELLINGS = (
     "NoneType",
     "found list",
 )
-"""What a finding of the models said in python's and pydantic's words (6:M2): a rule's sentence
+"""What a finding of the models said in python's and pydantic's words: a rule's sentence
 behind ``Value error,``, python's spelling of a value, a tagged union's account of its tag, a python
 type's name, a bound checked after validation, and a nesting called a cyclic reference."""
 
@@ -12344,7 +12344,7 @@ def shown_after(page: str, opening: str) -> list[str]:
 
 
 class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
-    """6:M1, 6:M2, 17:M7: a finding of the models points at the key it is about, a missing one
+    """A finding of the models points at the key it is about, a missing one
     included, or names a key no pointer spells at the object holding it, and says what it refuses
     in DDD's words, the value quoted as the file spells it."""
 
@@ -12476,7 +12476,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in said
 
     def test_an_init_says_the_order_of_its_arms_decides_nothing(self) -> None:
-        """17:M8: it was listed first so that a whole number past 64 bits would be refused by its
+        """It was listed first so that a whole number past 64 bits would be refused by its
         bound, which answers before any arm is tried."""
         source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
         assert (
@@ -12488,7 +12488,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in source
 
     def test_the_words_say_what_is_done_with_a_number_no_double_holds(self) -> None:
-        """6:M3(a), the review's round: said where a number was wanted, and never quoted."""
+        """Said where a number was wanted, and never quoted."""
         source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
         for claim in (
             "A key that wants no number is told what it does want (:func:`said`).",
@@ -12512,7 +12512,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             assert claim in source, claim
 
     def test_a_constant_s_fractional_branch_says_it_leaves_a_truth_value_to_its_kind(self) -> None:
-        """6:M2, the review's round."""
+        """A truth value is left to its kind by the fractional branch of a constant's refusal."""
         said = flattened(constants_module._refuse_whole_number.__doc__ or "")
         assert (
             "A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an "
@@ -12532,7 +12532,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
 
 
 class TestEveryHomeSaysHowDeepAnInitNests:
-    """6:M3(d): an ``init`` nests at most 64 levels deep, one list per dimension of the most a shape
+    """An ``init`` nests at most 64 levels deep, one list per dimension of the most a shape
     states, and a deeper one is refused at the ``init``, in DDD's sentence, before pydantic's own
     guard against recursion can answer."""
 
@@ -12604,7 +12604,7 @@ class TestEveryHomeSaysHowDeepAnInitNests:
 
 
 class TestEveryHomeSaysHowDeepAnIncludedFileIs:
-    """6:M7: a file several routes reach counts at the shallowest of them, whichever entry is
+    """A file several routes reach counts at the shallowest of them, whichever entry is
     written first, so ``include-depth`` names an entry only where no route reaches its file within
     the cap."""
 
@@ -12686,7 +12686,7 @@ class TestEveryHomeSaysHowDeepAnIncludedFileIs:
 
 
 class TestTheLoaderSaysWhatReachesTheIncludeCapAndWhatIsNoFinding:
-    """17:M8: only a chain of distinct files reaches the include cap, a project included back
+    """Only a chain of distinct files reaches the include cap, a project included back
     under a second spelling of its path being a cycle the first time round; and a plugin's own
     model that raises is the one problem of a load that ends it rather than reaching the bag,
     unless the caller asks for it as a finding."""
@@ -13395,7 +13395,7 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
         self,
     ) -> None:
         """The row of ``missing-producer`` names both candidates the comparison says it of, and
-        the paragraph on ``--standalone`` no longer says the option touches nothing else."""
+        the paragraph on ``--standalone`` does not say the option touches nothing else."""
         reference = flattened(CONSISTENCY_CHECKS)
         assert (
             "and so does ``ddd check --baseline --standalone`` of an output the component turned "
@@ -13532,7 +13532,7 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
 
 def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
     """``ddd gui --host`` takes ``127.0.0.1``, ``0.0.0.0`` or a name resolving to either, and
-    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``), read
+    refuses any other, as its ``--help`` says (``tests/test_gui_server.py``), read
     on ``docs/gui.rst``, which lists the options."""
     flat = flattened(GUI_GUIDE)
     assert "``--host 0.0.0.0`` listens beyond this computer for a container" in flat
@@ -13543,7 +13543,7 @@ def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
 
 
 def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written() -> None:
-    """9:M9, 9:M10, 19:M13 and R106: the empty path, a directory as ``-o``, ``ddd gui``'s three
+    """The empty path, a directory as ``-o``, ``ddd gui``'s three
     refusals, the staged ``--renames`` file and the overrides of a baseline run whose project
     was not read."""
     for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
@@ -13556,7 +13556,7 @@ def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written
 
 
 class TestAMultiFileEditIsPreviewed:
-    """10:I11. An edit reaching two files or more is sent marked for confirmation to a client that
+    """An edit reaching two files or more is sent marked for confirmation to a client that
     announced both capabilities, so the reader sees it first and may leave a file out, which
     applies it in part."""
 
@@ -13602,7 +13602,7 @@ class TestAMultiFileEditIsPreviewed:
 
 
 class TestWhatArrivesTogetherIsCheckedTogether:
-    """10:I12. Opens, saves and watched changes that arrive together are checked together, each
+    """Opens, saves and watched changes that arrive together are checked together, each
     project once, before the next request is answered and never waiting for what has not been
     sent."""
 
@@ -13642,7 +13642,7 @@ class TestWhatArrivesTogetherIsCheckedTogether:
 
 
 class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
-    """10:M4. A hover says who writes a data object and who reads it in every project holding the
+    """A hover says who writes a data object and who reads it in every project holding the
     file, each component named once, and names under a sentence saying that nothing writes it or
     that nothing reads it every file of those projects that did not load."""
 
@@ -13755,7 +13755,7 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
 
 
 class TestWhichSpellingAFilesFindingsGoOutUnder:
-    """10:M5. A file's findings are on screen under one spelling at a time: published under its
+    """A file's findings are on screen under one spelling at a time: published under its
     resolved path before the client opened it under another, they are withdrawn there when they go
     out under the client's, where they stayed on screen for good."""
 
@@ -13782,7 +13782,7 @@ class TestWhichSpellingAFilesFindingsGoOutUnder:
 
 
 class TestWhatACheckWithdraws:
-    """10:I1. A check withdraws the findings of a file it reports on and finds nothing wrong with,
+    """A check withdraws the findings of a file it reports on and finds nothing wrong with,
     and of a file a run from the same place reported on the last time and no run reports on now:
     a component taken out of its project's ``includes`` kept its findings for the session. Any
     other file keeps its own, since a check of another project says nothing of it."""
@@ -13861,7 +13861,7 @@ class TestTheEditorsMigrationsAreNamed:
 
 
 class TestWhereAnOpenDocumentsFindingsAreDrawn:
-    """10:M6. The findings are the disk's, and an open document's are drawn in its text as the
+    """The findings are the disk's, and an open document's are drawn in its text as the
     client holds it, around the key where that text no longer holds it, and over the item a list
     holds at the key's place in it."""
 
@@ -13927,7 +13927,7 @@ def option_help(command: str, option: str) -> str:
 
 
 class TestTheExtensionStartsTheServerForADescription:
-    """10:M7, B9-32. The extension is activated on any json document, since a description opened
+    """The extension is activated on any json document, since a description opened
     outside a folder, or created after the window opened, is announced by nothing else; and it
     started the server at once, so every trusted workspace that opened a json file ran ``ddd lsp``,
     and showed the error of a ``ddd`` not installed. It starts the server once a description is
@@ -13963,7 +13963,7 @@ class TestTheExtensionStartsTheServerForADescription:
 
 
 class TestTheServerWatchesWhatItReads:
-    """10:M8, decision 10.6. The watcher was the extension's, so an editor launching the server
+    """The watcher was the extension's, so an editor launching the server
     itself heard of no file changed behind it, and it watched the descriptions alone, so a configure
     rewriting only a build record left the old severities on screen. The server asks the client to
     watch both, and the extension watches nothing of its own: two watchers send every change
@@ -14068,9 +14068,9 @@ class TestTheServerWatchesWhatItReads:
 
 
 class TestTheExtensionsReadmeIsAPointer:
-    """Decision 25.2. The README ships in the extension's package and is the page a reader of an
+    """The README ships in the extension's package and is the page a reader of an
     extension reads: what it is, what it needs, the one risk of installing it, how it is installed,
-    its settings, and where the rest is said. What it no longer says is on the editor page and on
+    its settings, and where the rest is said. What it does not say is on the editor page and on
     the developer page, which is where the pins of it are."""
 
     README = (EXTENSION / "README.md").read_text(encoding="utf-8")
@@ -14196,7 +14196,7 @@ class TestTheExtensionsReadmeIsAPointer:
 
 
 class TestTheFoldersAreFollowed:
-    """10:M10, B9-33. A folder added after the start was not followed, a relative ``-b`` was read
+    """A folder added after the start was not followed, a relative ``-b`` was read
     against the directory the server was started in, which VS Code makes its first folder, and the
     pages said a relative one was read against "the workspace folder". It is read against each, a
     folder added later included."""
@@ -14318,7 +14318,7 @@ class TestTheFoldersAreFollowed:
 
 
 class TestWhatTheTypesTabAndTheRangeFieldsSend:
-    """3:I1. A change of a type is asked of the models as the entry would be left, and refused in
+    """A change of a type is asked of the models as the entry would be left, and refused in
     their words where the loader would refuse the file; and the two fields of a range send the
     digits typed, where they sent the doubles the page read. The guide to ``ddd gui`` and the
     developer page say so."""
@@ -14363,7 +14363,7 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
 
 
 class TestWhereLimitsNobodyStatesAreWritten:
-    """3:I2. A reader leaves its limits to the producer, and a settlement of limits that no
+    """A reader leaves its limits to the producer, and a settlement of limits that no
     declaration states left them to nobody: the panel said there was nothing to change. The
     producer states them now, and a variable nobody produces is refused them. The guide to
     ``ddd gui`` says so."""
@@ -14378,7 +14378,7 @@ class TestWhereLimitsNobodyStatesAreWritten:
 
 
 class TestATypeAndWhatItFixesAreOneThing:
-    """14:I3. The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check``
+    """The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check``
     reads the declarations."""
 
     def test_the_guide_says_the_typename_row_disagrees_between_two_types(self) -> None:
@@ -14391,7 +14391,7 @@ class TestATypeAndWhatItFixesAreOneThing:
 
 
 class TestTheLinesCountEachStatementOnce:
-    """14:M1, decision 14.3. A disagreement is filed on each of the files it concerns, and the
+    """A disagreement is filed on each of the files it concerns, and the
     line above the Findings tab's table counted it on each, as the Compare tab's did a baseline's:
     their totals were not the commands', and no page said they differ. Every line above a table of
     findings counts each finding once now, the tables still holding it on each file, and the
@@ -14408,7 +14408,7 @@ class TestTheLinesCountEachStatementOnce:
 
 
 class TestTheGuideSaysWhatThePageIsTold:
-    """14:M7, 14:M11, 14:M8. What the page is told of an analysis that raised, of a build record
+    """What the page is told of an analysis that raised, of a build record
     this DDD cannot use, and of an entry repeating a name, which the guide to ``ddd gui`` says
     where the terminal and the page say it."""
 
@@ -14462,7 +14462,7 @@ class TestTheGuideSaysWhatThePageIsTold:
 
 
 class TestTheGuideSaysWhatTheGraphDraws:
-    """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
+    """A description of the project whose text does not parse is drawn on the Graph as the
     component it may be, named by its file and not loaded, and the guide to ``ddd gui`` says so
     where it says what the project opens on."""
 
@@ -14476,7 +14476,7 @@ class TestTheGuideSaysWhatTheGraphDraws:
 
 
 class TestEveryPageNamesTheProjectOpen:
-    """15:I3. The server has one project open at a time, and a page asked which as it loaded or
+    """The server has one project open at a time, and a page asked which as it loaded or
     opened one, and never again: once another page opened another project, it went on naming the
     first while it drew the second. A page names the project the state it follows is of now, by
     its description's file until the session, asked again, names it, and the guide to ``ddd gui``
@@ -14494,7 +14494,7 @@ class TestEveryPageNamesTheProjectOpen:
 
 
 class TestTwoFilesOfOneNameAreToldApartOnThePage:
-    """16:M15. Two components of one name in two folders were two rows of one name in the Findings
+    """Two components of one name in two folders were two rows of one name in the Findings
     tab's File column, one name in a plan's consequence and in the lines a change prints, and the
     filter and the banner's links led to the findings of both. The guide to ``ddd gui`` says that
     each is named by as much of its path as tells it apart, and that the filter matches the name
@@ -14520,7 +14520,7 @@ class TestTwoFilesOfOneNameAreToldApartOnThePage:
 
 
 class TestEveryPageSaysWhatItCannotShow:
-    """16:I9. While a file did not load, every page was drawn from the files that did, and only the
+    """While a file did not load, every page was drawn from the files that did, and only the
     Findings tab said so: the Graph read "no dictionary" over modules with no arrow, naming neither
     file nor cause. Why the last analysis failed and which build records this DDD cannot use were
     in the state and on no page, a first analysis that failed reading as analysing for good. The
@@ -14545,7 +14545,7 @@ class TestEveryPageSaysWhatItCannotShow:
         assert "that the next change of a file it reads asks for another" not in said
 
     def test_the_guide_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
-        """15:M1: nor once ``ddd gui`` has stopped before the first analysis landed, which its own
+        """Nor once ``ddd gui`` has stopped before the first analysis landed, which its own
         banner says: no analysis is on its way then."""
         said = flattened(GUI_GUIDE)
         assert (
@@ -14562,7 +14562,7 @@ class TestEveryPageSaysWhatItCannotShow:
 
 
 class TestLimitsAreOneValueExactly:
-    """3:M9. ``same_value`` read each bound of a range as the double nearest it, so that two
+    """``same_value`` read each bound of a range as the double nearest it, so that two
     maxima past 2^53 ``ddd check`` files apart were one value to the panel and to every fix. The
     developer page, which says what it compares, says it compares them exactly."""
 
@@ -14574,7 +14574,7 @@ class TestLimitsAreOneValueExactly:
 
 
 class TestAPluginChangedUnderDddGui:
-    """14:I4, decision 14.2. A module is imported once per process, so a plugin saved with other
+    """A module is imported once per process, so a plugin saved with other
     bytes once ``ddd gui`` imported it was analysed as its old code, and nothing a reader of ``ddd
     gui`` met said so. It files ``plugin-changed`` on the plugin's file, a check of its own, until
     it is restarted or the file holds the bytes it was imported from again, and the pages say so:
@@ -14741,7 +14741,7 @@ class TestAPluginChangedUnderDddGui:
 
 
 class TestAModelReadsBackItsOwnDump:
-    """19:I1, decision 19.2. A block reaches the dictionary as its model's dump, by alias and for a
+    """A block reaches the dictionary as its model's dump, by alias and for a
     round trip, and a hook reading a block from the dictionary validates that dump again: the
     pages say how a block is dumped, that a model reads its dump back, and that a hook reading a
     block itself reads it by alias. The worked example, which a plugin is copied from, says so
@@ -14796,7 +14796,7 @@ class TestAModelReadsBackItsOwnDump:
 
 
 class TestAHookIsHandedTheSettingsTheProjectStates:
-    """19:I1. A hook over a project is handed the settings validated from the block the project
+    """A hook over a project is handed the settings validated from the block the project
     states, and only a comparison of an archived dictionary validates the block it carries: the
     pages say which block each hook's settings come from, and what a model that does not read
     back its own dump meets where its dump is read: a failure where it cannot validate the dump,
@@ -14888,7 +14888,7 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
 
 
 class TestWhatIsRedirectedAndWhatIsNot:
-    """5:I4, 9:M2. What a plugin prints while its module is imported, or while one of its models
+    """What a plugin prints while its module is imported, or while one of its models
     validates, goes to stderr as a hook's does, and the pages say what that covers: what is
     redirected (``sys.stdout``), what stays the plugin's to keep off standard output (a child
     process, ``os.write(1, ...)``, ``sys.__stdout__``, on the wire of ``ddd lsp`` too), that under
@@ -15107,7 +15107,7 @@ class TestEveryPageSaysWhatForceCannotWrite:
 
 
 class TestARunThatRunsNoPlugin:
-    """1:I15. ``--no-plugins`` imports no plugin a description names and reports each entry naming
+    """``--no-plugins`` imports no plugin a description names and reports each entry naming
     one as ``plugin-skipped``: the specification, the check reference and the plugin
     page say what such a run does, and the parser offers it where they say."""
 
@@ -15275,7 +15275,7 @@ class TestARunThatRunsNoPlugin:
             assert phrase not in said, f"{page} still says: {phrase!r}"
 
     def test_the_commands_that_take_it_are_those_the_pages_name(self) -> None:
-        """Decision M7: ``ddd generate``, ``ddd artefacts`` and ``ddd gui`` run what the project
+        """``ddd generate``, ``ddd artefacts`` and ``ddd gui`` run what the project
         names, as a build does."""
         assert commands_with("--no-plugins") == [
             "check",
@@ -15318,7 +15318,7 @@ class TestARunThatRunsNoPlugin:
 
 
 class TestWhereAReaderMeetsThatAProjectsPluginsRun:
-    """12:M6. Naming a plugin runs its module, and a reader meets that where
+    """Naming a plugin runs its module, and a reader meets that where
     ``ddd check --help`` is read: with the switch that keeps it from happening."""
 
     def test_the_description_of_check_says_that_a_projects_plugins_run(self) -> None:
@@ -15335,7 +15335,7 @@ class TestWhereAReaderMeetsThatAProjectsPluginsRun:
 
 
 class TestTheRulesOfAMissingPluginAfterTheSwitch:
-    """1:I15. A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
+    """A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
     records, and every home of the rule, the registry's summary, the check reference, the plugin
     page and the comparison page, says so, and none says a plugin of the
     run was loaded where ``--no-plugins`` skipped it."""
@@ -15405,7 +15405,7 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
 
 
 class TestWhatAClosedPipeEndsARunAt:
-    """19:I3 and 9:M1. A reader that stops reading takes nothing of the verdict with it, and a
+    """A reader that stops reading takes nothing of the verdict with it, and a
     standard error that loses its reader is never 0: SPEC 7 and the command line page say so, of
     a reader gone before the first line too, and neither says any longer that a closed pipe ends
     every run at 0."""
@@ -15515,7 +15515,7 @@ class TestWhatAPluginHandsBackIsStated:
 
 class TestStandaloneHoldsBackAPluginsCheckToo:
     """``--standalone`` holds back a registered check that needs every component, a plugin's
-    included (9:M12), and the pages that name what it holds back say so."""
+    included, and the pages that name what it holds back say so."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15547,7 +15547,7 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
 
 class TestCheckInfosFlagsAreStated:
     """What ``overridable``, ``needs_every_component`` and ``comparison`` do for a plugin's
-    check is said on the plugin page (9:M12), and the registry's line for ``missing-producer``
+    check is said on the plugin page, and the registry's line for ``missing-producer``
     says that a comparison files it as well."""
 
     SAID: ClassVar[tuple[str, ...]] = (
@@ -15570,7 +15570,7 @@ class TestCheckInfosFlagsAreStated:
             assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
 
     def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
-        """The two sentences on ``overridable``, as the policy holds them (7:M6): a ``-W`` naming
+        """The two sentences on ``overridable``, as the policy holds them: a ``-W`` naming
         a fixed check is refused once the plugin registered it, in the words a fixed built-in
         check's is."""
         info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
@@ -15580,7 +15580,8 @@ class TestCheckInfosFlagsAreStated:
         assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
 
     def test_the_plugin_page_says_a_default_severity_is_a_severity(self) -> None:
-        """7:M6, as the entry holds it where it is made."""
+        """The default severity of a check is a ``Severity``, as the plugin page says where it is
+        made."""
         assert (
             'The default severity is a ``Severity``: ``"warning"`` is a string, which the '
             "``CheckInfo`` refuses with a ``TypeError`` as it is made, so the module making it "
@@ -15599,7 +15600,7 @@ class TestCheckInfosFlagsAreStated:
 
 
 class TestEveryHomeOfAPluginsFixedCheckSaysIt:
-    """7:M6, pinned by claim in each home: an override naming a check a plugin registers as fixed
+    """Pinned by claim in each home: an override naming a check a plugin registers as fixed
     is the usage error an override of a fixed built-in check is, the language server's
     ``plugin-invalid``, and a default severity that is no ``Severity`` is a malformed plugin."""
 
@@ -15703,7 +15704,7 @@ class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
 
 class TestAPluginsFailureIsSaidWithItsLine:
     """A failure of a plugin's own code says the type of what it raised, its message and the last
-    line of the plugin's code it ran, where it said the message alone (19:M4): the specification
+    line of the plugin's code it ran, where it said the message alone: the specification
     and the plugin page say what the line holds, and what it holds where none of that code ran."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -15739,7 +15740,7 @@ class TestAPluginsFailureIsSaidWithItsLine:
 
 class TestDddTracebackIsStated:
     """``DDD_TRACEBACK`` prints the traceback of a plugin's failure, and of the last resort's
-    exception (decision 19.5): the specification and the plugin page say what sets it, what it
+    exception: the specification and the plugin page say what sets it, what it
     prints and where, and that the two servers print none."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -15767,7 +15768,7 @@ class TestDddTracebackIsStated:
 
 class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
     """A plugin file two threads meet at once is imported once, the second waiting for the
-    first's import (19:M7): the specification and the plugin page say so beside the import once
+    first's import: the specification and the plugin page say so beside the import once
     per process."""
 
     SAID: ClassVar[dict[str, str]] = {
@@ -15784,10 +15785,10 @@ class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
 
 
 class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
-    """Two ``generate`` runs into one directory at once are not supported (decision 19.4,
-    19:M11): whatever artefacts each writes, they share the manifest and its stage. The
-    specification and the page of the generated artefacts say so beside what they say of two runs
-    sharing a directory, and that the cmake module never starts its two runs at once."""
+    """Two ``generate`` runs into one directory at once are not supported: whatever artefacts each
+    writes, they share the manifest and its stage. The specification and the page of the generated
+    artefacts say so beside what they say of two runs sharing a directory, and that the cmake module
+    never starts its two runs at once."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15821,7 +15822,7 @@ class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
 class TestWhatStandsAtATargetIsSaid:
     """The writer follows a symbolic link at a target and writes the file it names, the link
     kept, keeps the mode and the owner of a file that is there, and writes through a target that
-    is no regular file (19:M9, decision 19.3): the specification, the page of the generated
+    is no regular file: the specification, the page of the generated
     artefacts and the reference row of ``dump -o`` say so, and which commands write that way;
     that a directory at a target refuses the write; and that what a run wrote through stays
     written, beside a file it renamed over another, when a later file fails - in SPEC 5 too."""
@@ -15883,7 +15884,7 @@ class TestWhatStandsAtATargetIsSaid:
 class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
     """A relative path on the command line is made absolute against the directory the command
     started in before any plugin is imported, so that a plugin changing the working directory
-    moves none (19:M6): the specification and the command line reference say so, which lines
+    moves none: the specification and the command line reference say so, which lines
     keep a path as it was typed, that a message about a file that could not be used may name it
     in full, and the one command that reads its relative paths otherwise."""
 
@@ -15927,8 +15928,8 @@ class TestWhatTheRecordHoldsIsSaid:
     """The manifest records a digest of the bytes each file was written with, and a run takes back
     a recorded file only while it holds them: one that holds others, or cannot be read, is left
     in place, named in a note that says what is known, and recorded no longer, and a record of
-    format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
-    names that is, under another spelling, one the run writes is not taken back either (19:M10).
+    format 1, which holds no digests, has none of its files taken back; a file the record
+    names that is, under another spelling, one the run writes is not taken back either.
     The specification, the page of the generated artefacts and the command line reference say
     so, and the json status naming a file left in place is listed beside the others."""
 
@@ -15987,7 +15988,7 @@ class TestWhatTheRecordHoldsIsSaid:
         "take it back under the other",
     }
     """A file the record names under one spelling and the run writes under another is one file,
-    and stays (19:M10)."""
+    and stays."""
 
     @pytest.mark.parametrize("page", sorted(SPELLINGS))
     def test_the_page_says_a_second_spelling_is_one_file(self, page: str) -> None:
@@ -16004,7 +16005,7 @@ class TestWhatTheRecordHoldsIsSaid:
 class TestWhatAStageIsIsSaid:
     """A stage's name is DDD's own: what a killed run left there - a regular file or a link - is
     taken away before the stage is made afresh, the link never followed, and nothing is written
-    through what stands there (19:M9, 19:M15). The specification and the page of the generated
+    through what stands there. The specification and the page of the generated
     artefacts say so beside the stage they describe."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -16039,7 +16040,7 @@ class TestWhatAStageIsIsSaid:
     }
     """A run that writes takes away, once it is whole, the stage a killed run left beside a
     recorded file; a run that fails before then takes away only what stood at the names of the
-    stages it made, and a dry run nothing (19:M15's second half)."""
+    stages it made, and a dry run nothing."""
 
     BY_ITS_NAME: ClassVar[str] = (
         "Only files the tool itself wrote are ever removed: a file the manifest does not name is "
@@ -16048,7 +16049,7 @@ class TestWhatAStageIsIsSaid:
         "names"
     )
     """SPEC 5's rule of what a run removes makes room for the stage the sweep takes away, which
-    the manifest names nowhere (19:M15), as the page's sentence on the sweep does."""
+    the manifest names nowhere, as the page's sentence on the sweep does."""
 
     def test_the_specification_s_rule_makes_room_for_a_stage(self) -> None:
         assert self.BY_ITS_NAME in flattened(SPEC), f"SPEC.md no longer says: {self.BY_ITS_NAME!r}"
@@ -16067,7 +16068,7 @@ class TestWhatAStageIsIsSaid:
 
 class TestARunWhoseRecordIsInPlaceIsSaidWhole:
     """The record is renamed last of all, so a run whose record is in place is whole: an interrupt
-    arriving then takes nothing back, and the run still ends as interrupted (19:M15). The
+    arriving then takes nothing back, and the run still ends as interrupted. The
     specification and the page of the generated artefacts say so beside what a run that fails
     before then records."""
 
@@ -16094,8 +16095,8 @@ class TestARunWhoseRecordIsInPlaceIsSaidWhole:
 
 class TestWhatTheStandardStreamsCarryIsSaid:
     """Both standard streams carry utf-8; standard output ends each line with a line feed alone on
-    every system (decision 9.5, 9:M13), and standard error writes what it cannot encode as its
-    escape (17:M3, 19:M12): the specification and the command line page say so."""
+    every system, and standard error writes what it cannot encode as its
+    escape: the specification and the command line page say so."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -16126,7 +16127,7 @@ class TestWhatTheStandardStreamsCarryIsSaid:
 
 class TestThatAFindingIsOneLineIsSaid:
     """The text report writes a control character a finding quotes as ``\\xNN``, so that each
-    finding and each note is one line, and the json carries the text as it is (17:M4): the
+    finding and each note is one line, and the json carries the text as it is: the
     specification and the command line page say so."""
 
     SAID: ClassVar[dict[str, str]] = {
@@ -16148,7 +16149,7 @@ class TestThatAFindingIsOneLineIsSaid:
 class TestTheJsonOfARunThatStoppedEarlyIsSaid:
     """``list --format json`` carries ``project`` null and its two lists empty where it resolved no
     project, and ``generate --format json`` carries ``generated`` empty where it stopped before it
-    wrote (9:M3): the specification and the command line page say so."""
+    wrote: the specification and the command line page say so."""
 
     SAID: ClassVar[dict[str, str]] = {
         "SPEC.md": "Where a run stops short - at a project it could not resolve, or, for "
@@ -16170,8 +16171,8 @@ class TestTheJsonOfARunThatStoppedEarlyIsSaid:
 
 class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
     """The line a usage error, an interrupt or the last resort ends a run with is given up where
-    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2
-    (19:I3, 9:M1, 19:M3): the specification and the command line page say so, and the
+    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2:
+    the specification and the command line page say so, and the
     specification's rule of a closed standard error speaks of the report a run owed there, as the
     page's does, rather than of any write, which bound an interrupt to 2."""
 
@@ -16197,7 +16198,7 @@ class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
 
 class TestThatAClausesLineIsOneLineIsSaid:
     """The line a usage error, an interrupt or the last resort ends a run with is one line,
-    whatever its message holds, its control characters written as a finding's are (19:M3), while a
+    whatever its message holds, its control characters written as a finding's are, while a
     command line the parser refuses is answered in the parser's own words: the specification and
     the command line page say so."""
 
@@ -16219,7 +16220,7 @@ class TestThatAClausesLineIsOneLineIsSaid:
 
 class TestWhatAClosedStdoutLeavesToStderrIsSaid:
     """A run whose reader of standard output has gone says nothing of that pipe, and the traceback
-    ``DDD_TRACEBACK`` asks for still follows on standard error (19:M4): the specification and the
+    ``DDD_TRACEBACK`` asks for still follows on standard error: the specification and the
     command line page say so, where they said the run ended in silence, which that traceback
     made untrue."""
 
@@ -16245,7 +16246,7 @@ class TestWhatAClosedStdoutLeavesToStderrIsSaid:
 
 
 def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_directory() -> None:
-    """9:M10 and 19:M13: ``ddd tool from-elf -o`` refuses a directory too, and the lists of
+    """``ddd tool from-elf -o`` refuses a directory too, and the lists of
     the commands that do say so, as the sentence reads as complete."""
     for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
         assert (
@@ -16255,7 +16256,7 @@ def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_director
 
 
 def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override() -> None:
-    """9:M10: the usage errors that follow the analysis, in SPEC 7, leave out the override naming
+    """The usage errors that follow the analysis, in SPEC 7, leave out the override naming
     a plugin's check when ``ddd check --baseline`` could not open its project, there being no
     plugin to hold it to."""
     assert (
@@ -16268,7 +16269,7 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
 
 
 def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
-    """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
+    """``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
     alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
     on every system, so the three pages say so, and give the spelling PowerShell reads
     differently."""
@@ -16286,7 +16287,7 @@ def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs
 
 
 def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() -> None:
-    """4:I4 and branch 1's entry on what ``ddd id`` reports: a pattern the shell left alone is
+    """What ``ddd id`` reports: a pattern the shell left alone is
     read against the directory the run started in, each skipped file is worded by its reason, and
     a read-only file is reported only where there is an id to write into it."""
     for text, tick, zero, one in (
@@ -16406,7 +16407,7 @@ def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]
 
 
 class TestWhatNameCollisionAsksOfAGeneratedFilesName:
-    """8:I2 and 17:M9: a component's header, ``<name>.h``, stands in for a header of the C library
+    """A component's header, ``<name>.h``, stands in for a header of the C library
     or an external type's wherever the include path finds it first, and a name Windows keeps for
     a device is one a system may not hold a file under. Each home says the half it is the home
     of, so a reader of one is not left to find the other in another."""
@@ -16456,7 +16457,7 @@ _OLD_READING = re.compile(
     r"7\.1\.3|families the C standard reserves for the implementation everywhere)[^.]*?double "
     r"underscore"
 )
-"""The reading the homes gave of C11 7.1.3 before 7:M10, a double underscore anywhere called c's."""
+"""A reading of C11 7.1.3 no home may give: a double underscore anywhere is called c's."""
 
 
 def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
@@ -16567,7 +16568,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
 
 
 class TestWhatReservedIdentifierRefusesByWhereANameIsWritten:
-    """1:M3, 7:M10 and 6:M11: each home of ``reserved-identifier`` says C11 7.1.3's reading by
+    """Each home of ``reserved-identifier`` says C11 7.1.3's reading by
     scope - a leading underscore and a name of the C library refused at file scope, a member, a
     component and a project held to what c reserves everywhere, an external type's name to the
     keywords - and says that a double underscore further in is DDD's own rule, not c's."""
@@ -16697,7 +16698,7 @@ class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
 
 
 class TestEveryHomeOfTheLimitsRulesSaysThem:
-    """18:M5 and 8:M8, pinned by claim in each home: a limit is held to an integer's raw end
+    """Pinned by claim in each home: a limit is held to an integer's raw end
     exactly, and limits stated beside a conversion whose derived ones are not finite take it."""
 
     @staticmethod
@@ -16787,9 +16788,9 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
 
 class TestEveryHomeOfTheNarrowedToleranceSaysIt:
-    """7:M8, and the derived end carried with it from 1:M4, pinned by claim in each home: the
+    """Pinned by claim in each home: the
     tolerance is 1e-11, the bound of rounding a derived end outward at twelve digits, which the
-    three narrowings of 7:M8 exceed, and a derived end is weighed on the largest term of the sum
+    three narrowings exceed, and a derived end is weighed on the largest term of the sum
     that computed it."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -16963,7 +16964,7 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
 
 
 class TestEveryHomeOfTheInitRulesSaysThem:
-    """5:M17 and the axis half of 1:M4, pinned by claim in each home: a truth value and a number
+    """Pinned by claim in each home: a truth value and a number
     are two spellings, each its own datatype's, and the points an axis states rise strictly."""
 
     @staticmethod
@@ -17038,7 +17039,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         )
 
     def test_listed_points_are_compared_only_where_the_storage_holds_them(self) -> None:
-        """1:M4: a point the storage does not hold is one mistake, told once; a scalar filling
+        """A point the storage does not hold is one mistake, told once; a scalar filling
         every point is a second, told beside it."""
         spec = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
         assert (
@@ -17058,7 +17059,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in axis
 
     def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
-        """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
+        """In ``ddd gui``, its values grid refuses a change that would leave the points of an
         axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
         axis whose points do not rise a cell at a time, as ``docs/gui.rst`` says."""
         page = self.said(GUI_GUIDE)
@@ -17095,7 +17096,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in axis
 
     def test_each_plan_of_the_grid_says_it_keeps_an_axis_rising(self) -> None:
-        """1:M4 in ``ddd gui``, sentence by sentence: the module and each of the values grid's
+        """In ``ddd gui``, sentence by sentence: the module and each of the values grid's
         three plans say they refuse a change that would leave an axis's points not rising, and
         the rule's helpers say what they weigh."""
         plans = self.said(object_values_module.__doc__)
@@ -17144,7 +17145,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in kept
 
     def test_the_rule_and_the_check_s_sentence_say_which_point_they_name(self) -> None:
-        """1:M4, sentence by sentence: the rule says which point it answers, the check's sentence
+        """Sentence by sentence: the rule says which point it answers, the check's sentence
         what it says and whose that point is, and the check where its sentence comes from."""
         rule = self.said(common_module.first_fall.__doc__)
         assert (
@@ -17176,7 +17177,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
 
 
 class TestEveryHomeOfTheOneStorageRuleSaysIt:
-    """2:M5, pinned by claim in each home: one rule answers which way a value is wrong for its
+    """Pinned by claim in each home: one rule answers which way a value is wrong for its
     storage, ``ddd check`` and the values grid of ``ddd gui`` ask it, and each says what it finds
     in words of its own."""
 
@@ -17221,7 +17222,7 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
         ) in grid
 
     def test_each_way_a_value_is_wrong_says_what_it_is(self) -> None:
-        """2:M5, sentence by sentence: the rule says what it answers and what every other
+        """Sentence by sentence: the rule says what it answers and what every other
         datatype holds, and each way what it is."""
         ways = self.said(common_module.InitProblem.__doc__)
         assert (
@@ -17257,7 +17258,7 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
         ) in rule
 
     def test_the_check_and_the_grid_say_whose_the_way_is_and_how_the_grid_words_it(self) -> None:
-        """2:M5, sentence by sentence: the check and the grid each say whose the way is, and the
+        """Sentence by sentence: the check and the grid each say whose the way is, and the
         grid how it words each way and what it asks after the rule."""
         sorting = self.said(_init_by_fault.__doc__)
         assert "The way is :func:`~ddd.models.common.init_problem`'s, the rule" in sorting
@@ -17280,8 +17281,8 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:
-    """The limits half of 1:M4, pinned by claim in each home: ``init-outside-limits`` weighs an
-    init the storage holds, on its reading, against the limits its object resolves to."""
+    """The limits half of the init rules, pinned by claim in each home: ``init-outside-limits``
+    weighs an init the storage holds, on its reading, against the limits its object resolves to."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17399,7 +17400,7 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         ids=["the-words-before-a-reading", "a-reading-past-the-largest-float", "its-three-readers"],
     )
     def test_a_reading_past_the_largest_float_is_said_in_words(self, claim: str) -> None:
-        """1:M4: what ``raw_reading`` says of a reading, a number, a name, or one that is none."""
+        """What ``raw_reading`` says of a reading, a number, a name, or one that is none."""
         assert claim in self.said(conversion_module.raw_reading.__doc__)
 
     def test_the_grid_says_the_analysis_only_warns(self) -> None:
@@ -17415,7 +17416,7 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
 
 
 class TestEveryHomeOfTheSharedSectionRuleSaysIt:
-    """1:M8, pinned by claim in each home: ``section-access`` files calibration data placed in a
+    """Pinned by claim in each home: ``section-access`` files calibration data placed in a
     ``read-write`` section beside a measurement, which the example templates' ``const`` makes a
     section type conflict."""
 
@@ -17543,7 +17544,7 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
 
 
 class TestEveryHomeOfTheEnumNameRuleSaysIt:
-    """5:M8, pinned by claim in each home: an enum and an enumerator of one name, of that enum or
+    """Pinned by claim in each home: an enum and an enumerator of one name, of that enum or
     of another, are ``name-collision``, the typedef name and the enumerator sharing the types
     header's namespace."""
 
@@ -17586,7 +17587,7 @@ class TestEveryHomeOfTheEnumNameRuleSaysIt:
 
 
 class TestEveryHomeOfTheScalarInputRuleSaysIt:
-    """7:M13, pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so
+    """Pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so
     an array and a string are ``reference-kind`` as a structured object is."""
 
     @staticmethod
@@ -17653,7 +17654,7 @@ class TestEveryHomeOfTheScalarInputRuleSaysIt:
 
 
 class TestEveryHomeOfTheMemberCapsSaysThem:
-    """Decision 18.1 (5:M16, 18:M1), pinned by claim in each home: a member's shape is held to a
+    """Pinned by claim in each home: a member's shape is held to a
     declaration's caps over the member alone, and a structure of no leaf is not spread out; the
     element cap's reason is the one that holds of an array of values."""
 
@@ -17847,7 +17848,7 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
 
 
 class TestEveryHomeOfTheMixedShapeRuleSaysIt:
-    """Branch 1's entry, pinned by claim in each home: the models refuse a shape whose numbers
+    """Pinned by claim in each home: the models refuse a shape whose numbers
     alone pass the cap, each constant it names counted as one, in the sentence the analysis files
     whatever the constant comes to."""
 
@@ -17910,7 +17911,7 @@ class TestEveryHomeOfTheMixedShapeRuleSaysIt:
 
 
 class TestEveryHomeOfTheConditionRulesSaysThem:
-    """6:M6 and 7:M14, pinned by claim in each home: a condition may end neither in a backslash
+    """Pinned by claim in each home: a condition may end neither in a backslash
     nor in ``??/``, which a compiler reading trigraphs takes for one, since either splices the
     line after the ``#if`` into it; and it has to be an expression a preprocessor takes, read
     without the build's macros, both ways a build may read a trigraph and both ways it may read
@@ -18344,7 +18345,7 @@ def _the_loader_accepts(kind: str, document: dict[str, Any]) -> bool:
 
 
 class TestTheSchemaIsNotTheLoadersVerdict:
-    """6:M9, 6:M10 and decision 6.1: each page that says how the published schema and the loader
+    """Each page that says how the published schema and the loader
     stand to each other says it as it is, neither is the stricter throughout, and the loader's
     residue over the schema is named as deferred, with its keys."""
 
@@ -18447,7 +18448,7 @@ class TestTheSchemaIsNotTheLoadersVerdict:
 
 
 class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
-    """6:M9: ``patternProperties`` alone lets a key it does not match through, so a block named
+    """``patternProperties`` alone lets a key it does not match through, so a block named
     ``Bad-Name`` validated in an editor and was ``schema`` to the loader."""
 
     @staticmethod
@@ -18496,7 +18497,7 @@ class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
 
 
 class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
-    """6:M8: the description of a scalar or an external type reaches no generated file, and is
+    """The description of a scalar or an external type reaches no generated file, and is
     published as documentation for the reader of the file, not as offered to the c templates."""
 
     MARKERS: ClassVar[dict[str, str]] = {
@@ -18608,7 +18609,7 @@ class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
 
 
 class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
-    """6:M12: the byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is
+    """The byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is
     UTF-16's, and the file is not utf-8: it is refused, where the pages said a mark that
     PowerShell redirection put there was accepted."""
 
@@ -18661,7 +18662,7 @@ class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
 
 
 class TestABuildRecordSFormatIsAWholeNumberOfAtLeastOne:
-    """6:M13: the last of its sentences, a record's ``format``, declined where it is no format."""
+    """The last of its sentences, a record's ``format``, declined where it is no format."""
 
     def test_the_spec_and_the_page_say_what_is_declined(self) -> None:
         assert (
@@ -18688,7 +18689,7 @@ class TestABuildRecordSFormatIsAWholeNumberOfAtLeastOne:
 
 
 class TestTheSmallSentencesThatHadDrifted:
-    """6:M13: the format pattern as the message says it, the seven kinds of the diagram, the
+    """The format pattern as the message says it, the seven kinds of the diagram, the
     raster pattern, the nesting a chain of structures reports, the dictionary's conversion and
     member storage, an empty vocabulary file, and a transcript's ``info[missing-id]``."""
 
@@ -18906,7 +18907,7 @@ class TestTheSmallSentencesThatHadDrifted:
 
 
 class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
-    """7:M3: ``point-counts-mismatch`` compares only a table and an axis that each have a producer
+    """``point-counts-mismatch`` compares only a table and an axis that each have a producer
     in the run, so a component read alone is not told that a producer it was not shown disagrees
     with it. The claim is ``test_point_counts.py``'s, both ways round."""
 
@@ -18952,7 +18953,7 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
 
 
 class TestOnlyTheRootProjectStatesThePointCounts:
-    """5:M1 and decision 5.4: a sub-project may not state ``point_counts``, whatever the root
+    """A sub-project may not state ``point_counts``, whatever the root
     states, and a file that is the root of one run and a sub-project of another is refused only in
     the run that includes it. The rule is ``test_point_counts.py``'s ``TestTheProjectDefault``;
     every home of it says so, and none says any project file may state it."""
@@ -19070,7 +19071,7 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
 
 class TestSpecSaysWhatLeadingCountsDoToTheC:
-    """5:I2: SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
+    """SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
     kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` read as if it did nothing. 3.3
     says it beside the kinds and their C, those sentences square to it, and 5.1 and 5.3 point at
     it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
@@ -19168,7 +19169,7 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
 
 
 class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
-    """5:M2: 4.1 named the defaults of formats 3 and 6 alone, so a format 8 baseline being
+    """4.1 named the defaults of formats 3 and 6 alone, so a format 8 baseline being
     ``changed-interface`` at every table a candidate counts could not be foreseen from it. What it
     says is ``test_point_counts.py``'s ``test_a_format_8_dictionary_reads_back_as_none`` and
     ``TestCompare``'s ``test_a_format_8_baseline_reads_its_tables_as_none``."""
@@ -19184,7 +19185,7 @@ class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
 
 
 class TestSpecSaysWhatAnInstanceIsAndIsNot:
-    """5:M3: SPEC said every rule about a data object holds of an instance, though an instance is
+    """SPEC said every rule about a data object holds of an instance, though an instance is
     no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
     that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
     exceptions. What it says of the rows is ``test_structures.py``'s assertions on
@@ -19305,7 +19306,7 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
 
 
 class TestSpecKeepsToItsTerms:
-    """5:M6: the words SPEC settles. An instance is no "structured variable", the format is
+    """The words SPEC settles. An instance is no "structured variable", the format is
     "A2L" in prose, a leaf may be a ``bits`` member, a type is declared in a types file or inside
     a component, a section reference is linked, and the words variable, table and reference are
     defined in section 2 instead of being left to each sentence. What it says of the 100 000 is
@@ -19470,7 +19471,7 @@ class TestSpecKeepsToItsTerms:
 
 
 class TestSpecKeepsToItsRequirementWords:
-    """5:M7: 1.1 sets a requirement word in bold wherever it binds, so the five permissions of
+    """1.1 sets a requirement word in bold wherever it binds, so the five permissions of
     the ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once"
     is a validity constraint on data and no ``shall``, a phrase that holds no requirement word is
     not bold, and ``planned`` is a status 1.1 defines."""
@@ -19522,7 +19523,7 @@ class TestSpecKeepsToItsRequirementWords:
 
 
 class TestSpecSaysWhatTheOutputsCarryOfANumber:
-    """5:M5 and 5:M19: the number a constant states reaches the C with the suffix its range asks
+    """The number a constant states reaches the C with the suffix its range asks
     for and the A2L as its shortest spelling, a header is offered in the order of its spelling, a
     float literal that rounds to zero is a warning of gcc's and not a refusal, and a raster
     carries the period twice. What is said is run here, as written, but for the gcc sentence,
@@ -20608,7 +20609,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
 
 
 class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
-    """5:M20: section 7 opens on a lead-in and a list, an item to each command with the command at
+    """Section 7 opens on a lead-in and a list, an item to each command with the command at
     its head and its rules under it, so that a rule is named by the command it belongs to; what
     follows the list holds for several commands at once."""
 
@@ -20785,7 +20786,7 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
-    """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
+    """A project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is
     ``test_cli.py``'s ``TestStandalone``, both roots over one component."""
 
@@ -20913,7 +20914,7 @@ dropped first: the second file it lists, the one kept, is added by the test."""
 
 
 class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
-    """7:M5 and decision 7.3: of a name declared twice, the declaration kept is the one whose
+    """Of a name declared twice, the declaration kept is the one whose
     file's path sorts first by code point, the earlier of two in one file; the one dropped is the
     finding, with a note at the one kept and one naming what went, and relaxed to ``ignore`` each
     declaration dropped is ``incomplete-project``. The claims are ``test_loading.py``'s
@@ -21250,7 +21251,7 @@ def _name_collision_reason_homes() -> dict[str, str]:
 
 
 class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
-    """7:M15: a variable or a constant named like a declared type is refused for the reason that
+    """A variable or a constant named like a declared type is refused for the reason that
     holds of the type - c's for a structure and an external type, DDD's own for a scalar type,
     whose name no generated file holds - in every home that gives one; none says a template
     renders a scalar type's name, which is given to no template and to no backend."""
@@ -21375,7 +21376,7 @@ class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
 
 
 class TestTheSmallSentencesOfPass7:
-    """7:M11 and 7:M15, and branch 6's entry on a member stating ``export: false``: each
+    """The small sentences, a member stating ``export: false`` among them: each
     sentence says what the code does, in every home that has it."""
 
     @staticmethod
@@ -21481,7 +21482,7 @@ class TestADoubleStarNamesDirectoriesAlone:
 
 
 class TestTheSmallSentencesOfPass18:
-    """18:M8: each sentence of the dictionary's contract and of the analysis says what the code
+    """Each sentence of the dictionary's contract and of the analysis says what the code
     does, and a parameter only passed on is gone."""
 
     @staticmethod
@@ -21552,7 +21553,7 @@ class TestTheSmallSentencesOfPass18:
 
 
 class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
-    """Decision 18.2: a reference is not a use, and every home of ``unused-output`` says what the
+    """A reference is not a use, and every home of ``unused-output`` says what the
     check counts - a declaration as ``input`` - rather than that nobody reads the object, which a
     reader of a curve bound to the axis does."""
 
@@ -21615,7 +21616,7 @@ class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
 
 
 class TestThePresentationIgnoredHomes:
-    """Decision 18.3: every home of ``presentation-ignored``, claim by claim, as
+    """Every home of ``presentation-ignored``, claim by claim, as
     ``input-mismatch``'s are held - no general pin holds a sentence only one check has."""
 
     @staticmethod
@@ -21701,7 +21702,7 @@ class TestThePresentationIgnoredHomes:
 
 
 class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
-    """18:M8: ``storage-mismatch`` compares no presentation key of a structured object, whose
+    """``storage-mismatch`` compares no presentation key of a structured object, whose
     members the a2l describes, as ``presentation-ignored`` tells none: each home of either says
     so."""
 
@@ -21757,7 +21758,7 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
 
 
 class TestWhatDddIdSaysOfAMissingFile:
-    """18:M8: ``ddd id`` says that a file it was given does not exist, in every home of the
+    """``ddd id`` says that a file it was given does not exist, in every home of the
     words it skips a file with, where it said the file did not read as json."""
 
     def test_the_command_words_a_missing_file(self) -> None:
@@ -21803,7 +21804,7 @@ class TestWhatDddIdSaysOfAMissingFile:
 
 
 class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
-    """4:I10, decision M6: one home per fact. What the README alone said is said on the page
+    """One home per fact. What the README alone said is said on the page
     that is its home as well, and held there, so that cutting the README to its short version
     takes no fact with it."""
 
@@ -22626,7 +22627,7 @@ def code_blocks(page: str, language: str) -> list[list[str]]:
 
 
 class TestTheAdoptionPage:
-    """4:I2, decision 1.4: ``docs/adopting.rst`` is the how-to for a project that already has
+    """``docs/adopting.rst`` is the how-to for a project that already has
     code. What it names is the code's - the checks at the severities it states, the commands and
     their options, the group of the objects nobody produces, the cmake keywords - and what it
     shows of a run is what DDD prints over the project it shows. The template line it gives
@@ -24146,7 +24147,7 @@ class TestTheAdoptionPage:
 
 
 class TestFromTheA2lToACalibrationTool:
-    """4:I3: what a project does with the generated a2l before a tool loads it. The notes on
+    """What a project does with the generated a2l before a tool loads it. The notes on
     events and on memory segments send a reader to the module fragment, and the fragment's
     section says what the suite tried of it. The sentences are held to runs of ``ddd generate
     a2l``: the fragment pasted once ahead of the ``IF_DATA`` blocks and carrying a
@@ -24476,7 +24477,7 @@ def _with_decorators(lines: list[str], node: ast.FunctionDef) -> str:
 
 
 class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
-    """4:I6: the developer page opens on the set-up a first run needs, then on what each kind of
+    """The developer page opens on the set-up a first run needs, then on what each kind of
     change has to touch. What the set-up says is what ``ci.yml`` and ``pyproject.toml`` do and
     what the tests ask of the machine, and every row of the table names a place that exists
     and a test that asks the registry, the parser or the model the row is about."""
@@ -25263,7 +25264,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
 
 
 class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
-    """What branch 14 left open on the developer page: the sentence on what the documentation
+    """What the developer page holds besides: the sentence on what the documentation
     test asserts, the counts of the transcripts, the replies that carry a finding's route, who
     reads what a key offers, the clause on a unit, the lines over 100 columns and the machine
     named twice."""
@@ -25584,7 +25585,7 @@ def environment_variables_read() -> dict[str, list[str]]:
 
 
 class TestEveryEnvironmentVariableTheCodeReadsIsDocumented:
-    """4:M16: a variable only the code reads is one a contributor learns by reading the code.
+    """A variable only the code reads is one a contributor learns by reading the code.
     Every one ``src/``, ``tools/`` and ``docs/conf.py`` read through ``os.environ`` or
     ``os.getenv``, and every one the page's tooling reads through ``process.env``, is named on a
     page or in the SPEC, in the quotes the document writes code in."""
@@ -25692,7 +25693,7 @@ BATCH_RECORDER = b'@echo off\r\n>"%~dp0opened.txt" echo %*\r\n'
 
 
 class TestTheBrowserDddGuiOpens:
-    """4:M16: the guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints
+    """The guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints
     the address, and ``BROWSER`` names the program the one-time address is handed to. What it
     says is what a run of ``ddd gui`` does; the security page's sentence on a profile of its own
     points at it."""
@@ -26028,7 +26029,7 @@ def gui_callers(names: set[str], on: str | None = None) -> set[str]:
 
 
 class TestWhatAProjectMayRelyOnFromDddGui:
-    """4:I9: SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when,
+    """SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when,
     the refusals that keep a change whole, the code it runs and where it listens - and calls the
     rest a preview, as ``ddd gui`` calls itself; section 7's opening points there rather than say
     any of it a second time. Each sentence is held to what makes it true: a run of the code, or
@@ -26949,7 +26950,7 @@ class TestTheGlossaryHasTheWordsTheGuideUses:
 
 
 class TestTheEditorsThatStartTheServerThemselves:
-    """4:M10. Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives
+    """Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives
     each a configuration: the command, and the name pattern of the files the server is sent. The
     command is the parser's, the pattern is the extension's own selector, and a json document
     that is no description is answered as the page says."""
@@ -27106,7 +27107,7 @@ class TestTheEditorsThatStartTheServerThemselves:
 
 
 class TestWhenADescriptionShowsNoFinding:
-    """4:M10. The section that goes through what to look at when a description shows nothing:
+    """The section that goes through what to look at when a description shows nothing:
     each reason is the code's - the extension's trust capability, its start and its message, the
     checks held back for a file read alone, the reasons a record is skipped, the plugins - and
     the log it sends the reader to is the one the server writes to."""
@@ -27422,7 +27423,7 @@ class TestWhenADescriptionShowsNoFinding:
 
 
 class TestSpecListsWhatTheServerRenamesAndFixes:
-    """4:M11. Section 7.2 of the specification lists what the server offers: it renames a memory
+    """Section 7.2 of the specification lists what the server offers: it renames a memory
     section, a measurement raster and a unit as well as an object, a type and a constant, and an
     ``unknown-unit`` is offered two fixes. What the list says is held here as the page says it; that
     the server does each is held by running its functions, in ``tests/test_lsp.py``:
@@ -27514,7 +27515,7 @@ class TestSpecListsWhatTheServerRenamesAndFixes:
 
 
 class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
-    """4:I10, left by the cut of the README. The hover paragraph has a picture of one, computed
+    """The hover paragraph has a picture of one, computed
     by the server's own code; a quick fix inserts a key as its declaration is written; and the
     page's lines stay within its width."""
 
@@ -27574,7 +27575,7 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
 
 
 class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
-    """4:M4. A component read on its own is checked with ``--standalone``, the policy the check
+    """A component read on its own is checked with ``--standalone``, the policy the check
     reference gives for one: the component page shows that run over each component it checks
     alone, and writes no override out by hand. Every run it shows is held to what ``ddd check``
     prints, and the page says what the flag holds back, how one check is asked for again, where
@@ -27726,7 +27727,7 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
 
 
 class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
-    """4:M4. Two more pages speak of a component read on its own. The FAQ says which references
+    """Two more pages speak of a component read on its own. The FAQ says which references
     between objects are still checked there: those to an object of the file, for its kind. The
     note of the artefacts page says that the check comes before a generation, which is relaxed
     as well."""
@@ -27776,7 +27777,7 @@ class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
 
 
 class TestThePluginApiIsInTheListOfThePublicInterface:
-    """4:M13, decision 4.4. The plugin api is public, and the changelog's preamble, the one home
+    """The plugin api is public, and the changelog's preamble, the one home
     of the list of the tool's public interface, says so and says what the api is: the names a
     plugin imports, what its hooks are handed and what it gives back. Each is held to the code
     it names, and to what the plugins page and the worked example use, so that neither leans on
@@ -27857,7 +27858,7 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         }
 
     def test_each_name_the_entry_on_the_models_says_stays_is_in_the_list(self) -> None:
-        """The entry on what ``ddd.models`` no longer exports tells the author of a plugin which
+        """The entry on what ``ddd.models`` exports no more tells the author of a plugin which
         names stay, and the list is where a release says what stays. A conversion's two methods
         are every conversion's."""
         (entry,) = (
@@ -28348,7 +28349,7 @@ PLUGIN = Plugin(
 
 
 class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
-    """4:M14. ``examples/README.md`` says which examples to begin with, and has a row for each
+    """``examples/README.md`` says which examples to begin with, and has a row for each
     directory beside it, which says what the directory shows and links pages that use it.
     ``gui/README.md`` says what that directory holds and where the page the package serves is
     built to, and links the guide, and the sections of the developer page on building and on
@@ -28514,7 +28515,7 @@ class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
 
 
 class TestTheSecurityPageOpensWithTheReaderSSteps:
-    """4:M17. The security page opens with the steps its reader takes, each linked to the part of
+    """The security page opens with the steps its reader takes, each linked to the part of
     the page that says why, and keeps its reference for the end: the sizes and the refusals,
     whose numbers are held to the code in ``tests/test_gui_docs.py``, then every route. It also
     says what a launch lands on, with a project and without one."""
@@ -28616,7 +28617,7 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
 
 
 class TestTheNamingRuleOpensTheFormatsPage:
-    """4:M18. Whoever opens the page of the file formats reads the rule on a description's name
+    """Whoever opens the page of the file formats reads the rule on a description's name
     first, and then the check that reports a break of it. What the name is for is told once, in
     the FAQ's first answer: the formats page and the tutorial, which state the rule, link it."""
 
@@ -28665,7 +28666,7 @@ class TestTheNamingRuleOpensTheFormatsPage:
 
 
 class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
-    """4:M18. A reader that states a key of the producer's is refused under one of four checks,
+    """A reader that states a key of the producer's is refused under one of four checks,
     and the key decides which. The check reference says that lowering ``consumer-storage`` leaves
     the three others standing; a run shows as much of each of the four."""
 
@@ -28766,7 +28767,7 @@ class TestAnInstanceGoesByTwoOtherNames:
 
 
 class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
-    """4:M18. The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
+    """The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
     list``, in the a2l and in an address map."""
 
     def test_the_row_says_what_a_run_shows(
@@ -28809,7 +28810,7 @@ class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
 
 
 class TestSpecSaysOfMakeAndOfAPullWhatTheirPagesSay:
-    """4:M18. SPEC says why the cmake module stamps its two steps under a Makefile generator, and
+    """SPEC says why the cmake module stamps its two steps under a Makefile generator, and
     what a description changed behind the editor does to the findings on screen. A page says each
     as well."""
 
@@ -28861,7 +28862,7 @@ class TestTheFaqsRunsOverAFileUnderAnotherName:
 
 
 class TestTheTemplatesPageOpensWithWhatAProjectDoes:
-    """4:M19. The templates page opens with how a project comes to have templates of its own. The
+    """The templates page opens with how a project comes to have templates of its own. The
     sections that say why, rather than what to do, stand together at its end, and the opening
     says so."""
 
@@ -28942,7 +28943,7 @@ class TestTheTemplatesPageOpensWithWhatAProjectDoes:
 
 
 class TestTheA2lFileHasAPageOfItsOwn:
-    """4:M19. The a2l has a reader of its own, and a page for that reader. The page of the
+    """The a2l has a reader of its own, and a page for that reader. The page of the
     generated artefacts keeps a section titled *a2l*, so that an address ending in that anchor
     leads on. The index sends whoever reads the a2l to the new page."""
 
@@ -28955,7 +28956,7 @@ class TestTheA2lFileHasAPageOfItsOwn:
         assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
 
     def test_the_old_page_s_opening_leads_to_the_new_one(self) -> None:
-        """An address ending in an anchor the old page no longer has lands at its top."""
+        """An address ending in an anchor the new page lacks lands at its top."""
         opening, found, _ = self.ARTEFACTS.partition("\nc code\n")
         assert found and ":doc:`a2l`" in opening
 
@@ -29034,7 +29035,7 @@ class TestTheA2lFileHasAPageOfItsOwn:
 
 
 class TestTheDeveloperPageKeepsPublishingForItsEnd:
-    """4:M19. A change needs the set-up, what it touches, the checks, the documentation's build
+    """A change needs the set-up, what it touches, the checks, the documentation's build
     and, where it is one to ``ddd gui``, the section on the browser interface. The developer page
     has all of that before anything on what ci runs or on how a release is published, and its
     opening says what it starts and what it ends with."""
@@ -29106,7 +29107,7 @@ class TestTheDeveloperPageKeepsPublishingForItsEnd:
 
 
 class TestThePagesSayWhereTheSchemasAre:
-    """4:M19. The reference pages leave a model's json schema out, since it repeats that of every
+    """The reference pages leave a model's json schema out, since it repeats that of every
     model nested in it, and say where the schemas are: ``ddd schema`` prints them and
     ``schemas/`` holds them. Unknown keys, what the reading of the json refuses and how the
     schemas are published have one home, the page of the file formats, which the contracts page
@@ -29210,7 +29211,7 @@ def list_table(text: str) -> list[list[str]]:
 
 
 class TestWhoCanWriteAVariable:
-    """1:I1. The descriptions name one writer at most for each variable, and a component's header
+    """The descriptions name one writer at most for each variable, and a component's header
     holds the component's own declarations alone. Code that writes an input can still compile.
     A table on the concept page says what the header allows for each kind of variable, and which
     line to look for where the code goes past what was declared. No page promises more than that
@@ -29527,7 +29528,7 @@ class TestTheFindingsTheConceptPageShowsOfTheInconsistentExample:
 
 
 class TestOneDefinitionInTheImage:
-    """1:M11. The descriptions give each variable one owner, and DDD defines it once. The linker
+    """The descriptions give each variable one owner, and DDD defines it once. The linker
     refuses a second definition where every unit is compiled with ``-fno-common``, and with
     ``-fcommon`` merges one that has no initialiser into DDD's. The concept page says so in the
     section on the owner, and what a run over the image adds; the adopting page has the cases, and
@@ -29638,7 +29639,7 @@ class TestOneDefinitionInTheImage:
 
 
 class TestWhatTheFrontEndKnowsOfTheFormats:
-    """1:M2. The front end writes neither c nor a2l, and knows what each can hold and what a
+    """The front end writes neither c nor a2l, and knows what each can hold and what a
     description asks of it. The concept page says so once, the data contracts and the developer
     page lead to it, and no page has the front end know nothing of the two. Nor does one have a
     backend know nothing of the other's format, or read alone what a description asks of it."""
@@ -30098,7 +30099,7 @@ def file_writes(source: str) -> list[str]:
 
 
 class TestTheProjectIsItsDescriptionFiles:
-    """1:M1. A principle of the concept page is on the tools that edit: what they change is the
+    """A principle of the concept page is on the tools that edit: what they change is the
     files ``ddd check`` reads, and none behind its author's back. The page says where DDD runs
     beside a build as well, and which parts stand on the front end beside the backends."""
 

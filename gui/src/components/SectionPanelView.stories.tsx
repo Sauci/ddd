@@ -87,6 +87,6 @@ export const RenameRefused = () => (
   <PanelStory reply={SECTION_CALIB} renameTo=".fast_ram" renameRefusal={RENAME_SECTION_REFUSED} />
 );
 
-/** An edit waits for its analysis: the panel says its findings are updating where it lists them,
- * and lists them below as they were. */
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them.
+ * This section's reply holds no finding, so the line stands alone, with nothing listed under it. */
 export const FindingsUpdating = () => <PanelStory reply={SECTION_REPLY} updating />;

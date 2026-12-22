@@ -114,6 +114,6 @@ export const EventAlreadyClaimed = () => (
   <PanelStory reply={RASTER_1MS_REPLY} event="1" eventRefusal={RASTER_EVENT_REFUSED} />
 );
 
-/** An edit waits for its analysis: the panel says its findings are updating where it lists them,
- * and lists them below as they were. */
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them.
+ * This raster's reply holds no finding, so the line stands alone, with nothing listed under it. */
 export const FindingsUpdating = () => <PanelStory reply={RASTER_REPLY} updating />;

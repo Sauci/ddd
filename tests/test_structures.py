@@ -723,20 +723,46 @@ class TestACycleIsWalkedOnce:
         }
 
     def test_a_start_that_was_noted_answers_at_the_member_that_led_it_to_the_cycle(
-        self, tree: Path
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``S_t`` is noted while ``Top_t`` is walked, and its own walk skips the clean first
-        member and answers at the second."""
+        """``S_t`` is noted while ``A_t``, the first start, is walked, and its own walk skips its
+        first two members, ``Sample_t`` and the clean ``Clean_t``, which that walk settled, and
+        answers at the third. What each start of the cycle walk reads is counted: ``S_t``'s own
+        start reads ``S_t`` and no member of it."""
+        read: list[tuple[str, str]] = []
+        names, walk = analysis._nested_names, analysis._nesting_cycle
+
+        def walked(start: str, *rest: Any) -> tuple[str, ...]:
+            """What the cycle walk of ``start`` reads, as ``(start, structure)``."""
+
+            def counted(entry: LoadedType) -> list[str]:
+                read.append((start, entry.name))
+                return names(entry)
+
+            monkeypatch.setattr(analysis, "_nested_names", counted)
+            try:
+                return walk(start, *rest)
+            finally:
+                monkeypatch.setattr(analysis, "_nested_names", names)
+
+        monkeypatch.setattr(analysis, "_nesting_cycle", walked)
         entries = [
-            struct_type("Top_t", nest("s", "S_t")),
-            struct_type("S_t", nest("clean", "Clean_t"), nest("into", "R1_t")),
+            struct_type("A_t", nest("s", "S_t")),
+            struct_type(
+                "S_t", nest("plain", "Sample_t"), nest("clean", "Clean_t"), nest("into", "R1_t")
+            ),
             struct_type("Clean_t", value_member("v")),
+            scalar_type("Sample_t"),
             *self.ring(2),
         ]
-        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t", "S_t", "Clean_t"))
+        dictionary, bag = run_analysis(tree, self.files(entries, "A_t", "S_t", "Clean_t"))
         assert checks(bag) == ["type-cycle"]
         assert dictionary is not None
         assert sorted(dictionary.comparable) == ["VClean_t.v"]
+        # The walk from ``S_t`` reads its own members and nothing it passed over: not ``Clean_t``
+        # nor ``Sample_t``, which the walk of ``A_t`` settled. The types are walked in the order
+        # of their names, ``A_t`` first.
+        assert [name for start, name in read if start == "S_t"] == ["S_t"]
 
 
 class TestDiamondShapedNesting:
@@ -2344,8 +2370,8 @@ class TestAMemberNamedAfterAMacroOfTheCLibrary:
 
 
 class TestTypeNamesInTheCNamespace:
-    """Every declared structure and external type becomes a typedef, which c keeps with the
-    variables at file scope."""
+    """Every declared structure becomes a typedef, and an external type's header declares its
+    name: c keeps either with the variables at file scope."""
 
     def test_a_type_named_after_a_c_keyword_is_refused(self, tree: Path) -> None:
         """A structure called ``register`` generates a header that does not compile."""
@@ -2374,15 +2400,22 @@ class TestTypeNamesInTheCNamespace:
                 "the shipped types header makes that a typedef name, which c keeps in the same "
                 "namespace as the variable",
             ),
+            (
+                {"type": "external", "name": "Speed", "header": "speed.h"},
+                "an external type",
+                "its header declares that name, which c keeps in the same namespace as the "
+                "variable",
+            ),
         ],
-        ids=["a-scalar-type", "a-structure"],
+        ids=["a-scalar-type", "a-structure", "an-external-type"],
     )
     def test_a_variable_may_not_share_a_name_with_a_type(
         self, tree: Path, declared: dict[str, Any], kind: str, reason: str
     ) -> None:
         """A type's name is refused to a variable for the reason its kind has: the typedef a
-        structure becomes is in c's namespace, and a scalar type's name is kept from the
-        variables by a rule of DDD's own, no generated file holding it."""
+        structure becomes and the name an external type's header declares are in c's namespace,
+        and a scalar type's name is kept from the variables by a rule of DDD's own, no generated
+        file holding it."""
         _, bag = run_analysis(
             tree,
             {

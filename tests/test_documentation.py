@@ -24776,13 +24776,20 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         # one, which is held by reading the call and not by its absence from the list above.
         files = (ROOT / "gui" / "e2e" / "files.spec.ts").read_text(encoding="utf-8")
         assert self.e2e_links(files) == ['"junction"']
-        assert "a junction, which ``gui/e2e/files.spec.ts`` makes, asks for none" in said
+        assert "A junction, which ``gui/e2e/files.spec.ts`` makes, asks for none" in said
+        assert (
+            "each makes its link where the account holds the privilege or Developer Mode is on, "
+            "and fails where neither is. Node, like Python, asks Windows for a link that "
+            "Developer Mode grants without the privilege"
+        ) in said
+        assert "and no other" not in said
         # And where a reader of the journeys looks: the paragraph that calls a stock Windows a
         # place to run them says the one journey that links fails without the privilege.
         assert (
             "is a supported place to run them, except that the one journey of "
-            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails without the privilege to "
-            "create one, which the bullet on it under Setting up names"
+            "``gui/e2e/start.spec.ts`` that makes a symbolic link is made where the account holds "
+            "the privilege to create one or Developer Mode is on, and fails where neither is, as "
+            "the bullet on it under Setting up says"
         ) in flattened(self.PAGE)
         for name in journeys:
             assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"

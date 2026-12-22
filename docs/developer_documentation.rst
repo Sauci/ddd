@@ -64,12 +64,13 @@ two of them are worth a word:
 * ``bash``, Git Bash being one. The transcripts run the tutorial's commands as ``bash`` does,
   globs, redirections and ``cp`` included, through the first ``bash`` on the ``PATH``: put Git for
   Windows' ahead of any other.
-* The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``.
-  ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link with
-  ``symlink_to``, which Windows allows an account that holds the privilege and no other.
-  ``gui/e2e/start.spec.ts`` links with ``symlinkSync`` in the journey that lists a description
-  that is a link to a file that is not there, and fails where the privilege is missing as they
-  do; a junction, which ``gui/e2e/files.spec.ts`` makes, asks for none.
+* The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``, or Developer Mode
+  switched on. ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link
+  with ``symlink_to``, and ``gui/e2e/start.spec.ts`` links with ``symlinkSync`` in the journey that
+  lists a description that is a link to a file that is not there: each makes its link where the
+  account holds the privilege or Developer Mode is on, and fails where neither is. Node, like
+  Python, asks Windows for a link that Developer Mode grants without the privilege. A junction,
+  which ``gui/e2e/files.spec.ts`` makes, asks for none.
   ``directory_link`` in ``tests/conftest.py`` serves the tests that need nothing but a second
   way to spell a directory: it makes a junction there, which asks for no privilege. According to
   Python's documentation of ``os.symlink``, an administrator's shell holds the privilege, and with
@@ -1552,8 +1553,9 @@ by the line it starts on or by words of its title, is run so:
    npm run e2e -- -g "<words of its title>"
 
 A stock Windows, its virus scanner reading each file python opens, is a supported place to run them,
-except that the one journey of ``gui/e2e/start.spec.ts`` that makes a symbolic link fails without
-the privilege to create one, which the bullet on it under Setting up names. The journeys give it
+except that the one journey of ``gui/e2e/start.spec.ts`` that makes a symbolic link is made where
+the account holds the privilege to create one or Developer Mode is on, and fails where neither is,
+as the bullet on it under Setting up says. The journeys give it
 time: ``ddd gui`` has a minute to print its address and two more for its first analysis
 (``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each start in a time of
 its own beside the journey's minute. A ``ddd gui`` that hangs as it starts costs

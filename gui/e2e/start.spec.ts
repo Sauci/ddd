@@ -357,9 +357,9 @@ test("a directory whose only description does not parse says none could be read,
 
 /** A description beside the demo's that is a link to a file that is not there,
  * `dangling/gone.ddd.json`: the walk finds a file of that name, which it cannot open. It is a
- * symbolic link of the kind Windows lets only an account holding the privilege make (or one with
- * Developer Mode on), so a failure of `symlinkSync` here, in this journey's stack, is the
- * machine's: the setting-up page names the privilege. */
+ * symbolic link, which Windows lets an account make that holds the privilege or has Developer Mode
+ * on, so a failure of `symlinkSync` here, in this journey's stack, is the machine's:
+ * `docs/developer_documentation.rst` names both, under its Setting up heading. */
 function danglingBeside(directory: string): void {
   const dir = join(directory, "dangling");
   mkdirSync(dir, { recursive: true });

@@ -205,10 +205,12 @@ export function renameValueA(directory: string, name: string): void {
 /** `text` typed into a chooser (a ComboBox: a unit, a kind, a datatype, an axis, "Go to a
  * variable") key by key, as a reader types it: a click into the field, the field emptied by keys
  * if it holds something - select all, then Backspace - and each key of `text` pressed in turn. The
- * list is left open, as the keys leave it. A chooser handles keys itself - it opens its list on
- * one, narrows it, and takes or leaves what is typed when the focus leaves - and `.fill()`, which
- * sets the whole text in one step, never meets that handling. An empty `text` only empties the
- * field. A plain input keeps `.fill()`. */
+ * list is left open, as the keys leave it. `.fill()` and `.clear()`, which is `.fill("")`, hand the
+ * field its whole text in one input event, and the list answers that event alone. Keys bring what
+ * they do not: whatever the field does with each key as it goes down, and every shorter text
+ * before the whole one, each answered in turn. An empty `text` only empties the field. A journey
+ * that adds keys to what a chooser holds presses them with `pressSequentially` alone. A plain
+ * input keeps `.fill()`. */
 export async function typedIntoChooser(chooser: Locator, text: string): Promise<void> {
   await chooser.click();
   if ((await chooser.inputValue()) !== "") {

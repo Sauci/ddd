@@ -503,8 +503,7 @@ test("a rename reaching every file says it is planning, then names three files a
     .getByRole("complementary", { name: "rpm" })
     .getByRole("region", { name: "Rename" });
   const picker = renaming.getByRole("combobox", { name: "Rename rpm to" });
-  await picker.clear();
-  await picker.pressSequentially("revs");
+  await typedIntoChooser(picker, "revs");
 
   const release = await held(page, "/api/unit-plan");
   try {

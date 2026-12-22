@@ -399,8 +399,7 @@ test("a key a declared type fixes is refused, and nothing is written", async ({
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
   expect(readFileSync(join(vocabularyGui.directory, PUMP)).equals(before)).toBe(true);
   // Text typed past the unit refused is no longer about it: the refusal goes, the way out is said.
-  await field.clear();
-  await field.pressSequentially("Hz");
+  await typedIntoChooser(field, "Hz");
   await expect(panel.getByText(UNSETTLED)).toBeVisible();
   await expect(panel.getByText("which fixes its unit")).toHaveCount(0);
 });
@@ -471,8 +470,7 @@ test("a datatype picked on one row is not carried to the unit row the panel move
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   // The datatype's own diff is open when it is applied.
   const settle = panel.getByRole("region", { name: "Settle the key" });
@@ -499,8 +497,7 @@ test("a datatype undone comes back on the producer's value, not on the pick that
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   await caughtUpAfter(page, gui, () =>
     panel.getByRole("button", { name: "Apply to 1 file" }).click(),
@@ -531,8 +528,7 @@ test("a datatype settled, then widened from outside, comes back on the producer'
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
   await expect(datatype).toBeVisible();
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect.poll(() => datatypeOf(gui.directory, SENSOR_HUB)).toBe("uint16");
@@ -552,8 +548,7 @@ test("text typed on one row is not carried to the row the panel moves to", async
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   await expect(datatype).toHaveValue("uint");
   // The datatype is settled from outside: the panel moves by itself to the unit.
   driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint8");
@@ -577,7 +572,7 @@ test("text typed past the chosen unit offers no Apply for the earlier unit, and 
   await chooseUnit(page, "rpm");
   await expect(panel.getByRole("button", { name: "Apply to 2 files" })).toBeEnabled();
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
+  await typedIntoChooser(field, "");
   // Blank text is taken by nothing: the sentence does not say Enter takes it.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText(UNSETTLED)).toHaveCount(0);
@@ -607,8 +602,7 @@ test("what Apply writes is not a unit the reader typed past", async ({ page, gui
     .getByRole("button", { name: "Show changes" })
     .click();
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
-  await field.pressSequentially("km/h");
+  await typedIntoChooser(field, "km/h");
   await expect(field).toHaveValue("km/h");
   // Nothing to press while the text is not the unit settled on, so nothing can be written.
   await expect(panel.getByRole("button", { name: /^Apply to/, includeHidden: true })).toHaveCount(
@@ -628,8 +622,7 @@ test("a value chooser says Enter takes the text only once it spells an entry", a
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   // Part of an entry's spelling, so Enter would take nothing: the list is the way out.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText(UNSETTLED)).toHaveCount(0);
@@ -658,8 +651,7 @@ test("the arrow closing the list keeps the text typed, withholds Apply and says 
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
-  await field.pressSequentially("km");
+  await typedIntoChooser(field, "km");
   await expect(page.getByRole("listbox")).toBeVisible();
   // By its label: an open list hides the page's roles from the accessibility tree.
   await panel.locator('button[aria-label="Show the choices for Unit of ValueA"]').click();
@@ -689,8 +681,7 @@ test("an Enter that takes nothing keeps the text, and so does text that spells n
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await datatype.press("Enter");
   await expect(datatype).toHaveValue("uint");
@@ -703,8 +694,7 @@ test("an Enter that takes nothing keeps the text, and so does text that spells n
   expect(await notCovered(note)).toBe(true);
 
   // Text no entry spells empties the list; it stays, and the sentence names the way out.
-  await datatype.clear();
-  await datatype.pressSequentially("zzz");
+  await typedIntoChooser(datatype, "zzz");
   await expect(datatype).toHaveValue("zzz");
   const nothing = panel.getByText(/^Nothing in the list matches what you typed/);
   await expect(nothing).toBeVisible();

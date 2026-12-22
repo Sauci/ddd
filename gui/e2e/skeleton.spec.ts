@@ -100,8 +100,7 @@ test("a unit chosen says it is planning while its settlement is on its way", asy
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const settle = panel.getByRole("region", { name: "Settle the key" });
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.clear();
-  await picker.pressSequentially("rpm");
+  await typedIntoChooser(picker, "rpm");
 
   const release = await held(page, "/api/settle");
   try {

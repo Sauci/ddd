@@ -131,9 +131,7 @@ test("a type's unit with spaces around it is refused, as the Units tab refuses i
   const panel = page.getByRole("complementary", { name: "Temperature_t" });
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
-  await picker.click();
-  await picker.clear();
-  await picker.pressSequentially(" K");
+  await typedIntoChooser(picker, " K");
   await picker.press("Enter");
   await expect(picker).toHaveAccessibleDescription("' K' has spaces around it");
   // The field reads what was chosen, and the note under it why it is refused.
@@ -233,12 +231,10 @@ test("text typed past a type's chosen unit offers no Apply for the earlier one, 
   const panel = page.getByRole("complementary", { name: "Temperature_t" });
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
-  await picker.clear();
-  await picker.pressSequentially("K");
+  await typedIntoChooser(picker, "K");
   await picker.press("Enter");
   await expect(panel.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
-  await picker.clear();
-  await picker.pressSequentially("Pa");
+  await typedIntoChooser(picker, "Pa");
   await expect(picker).toHaveValue("Pa");
   await expect(
     panel.getByRole("button", { name: /^Apply to/, disabled: false, includeHidden: true }),
@@ -647,8 +643,7 @@ test("an apply made from a type's panel that is out of date is refused, and goes
   // Text typed into the chooser is no choice, yet it is past the value the refusal was about: the
   // sentence is not drawn beside the way out the panel says instead.
   const chooser = panel.getByRole("combobox", { name: "Limits of Temperature_t" });
-  await chooser.clear();
-  await chooser.pressSequentially("-4");
+  await typedIntoChooser(chooser, "-4");
   // Enter takes only text spelling an entry exactly here, so the sentence offers the list alone.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText("Press Enter to take")).toHaveCount(0);

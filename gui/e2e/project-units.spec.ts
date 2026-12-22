@@ -163,8 +163,7 @@ test("a rename's text typed past the spelling chosen offers no Apply for the ear
   await page.getByRole("option", { name: "kPa", exact: true }).click();
   await expect(renaming.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
   // Another spelling typed, and left in the field: kPa is no longer what would be written.
-  await picker.clear();
-  await picker.pressSequentially("Kilopascal");
+  await typedIntoChooser(picker, "Kilopascal");
   await expect(picker).toHaveValue("Kilopascal");
   await expect(
     renaming.getByRole("button", { name: /^Apply to/, disabled: false, includeHidden: true }),

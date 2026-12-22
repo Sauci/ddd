@@ -108,9 +108,7 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.click();
-  await picker.clear();
-  await picker.pressSequentially("V ");
+  await typedIntoChooser(picker, "V ");
   await picker.press("Enter");
   await expect(picker).toHaveAccessibleDescription("'V ' has spaces around it");
   // The field reads what was chosen, and the note under it why it is refused.
@@ -229,8 +227,7 @@ test("a unit settled into a read-only file is refused in the server's words, wri
   // Writable again, the same unit chosen again - typed and taken with Enter, the field reading
   // it already - is applied to both files.
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.clear();
-  await picker.pressSequentially("rpm");
+  await typedIntoChooser(picker, "rpm");
   await picker.press("Enter");
   await settle.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByRole("gridcell", { name: "rpm", exact: true })).toHaveCount(2);

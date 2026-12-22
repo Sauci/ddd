@@ -154,14 +154,12 @@ test("text left in a key's field of the form offers no Add, until it is taken", 
   await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   const datatype = adding.getByRole("combobox", { name: "Datatype of Pressure" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint8");
+  await typedIntoChooser(datatype, "uint8");
   await datatype.press("Enter");
   await expect(adding.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
 
   // Another datatype typed past it, and left in the field: no Add for the one before.
-  await datatype.clear();
-  await datatype.pressSequentially("uint1");
+  await typedIntoChooser(datatype, "uint1");
   await expect(datatype).toHaveValue("uint1");
   await expect(
     adding.getByRole("button", { name: /^Apply to/, disabled: false, includeHidden: true }),
@@ -198,8 +196,9 @@ test("a value block is declared with the shape it is given", async ({ page, gui 
   await typedIntoChooser(kind, "value_block");
   await kind.press("Enter");
 
-  // Task 5's own field: a row commits as it is typed, with no chooser of its own to pick from -
-  // the demo declares no constants, so a dimension is a plain whole number.
+  // A dimension's field is a chooser whose list offers the project's constants: the demo declares
+  // none, so its list is empty here and a dimension is typed as a whole number. A row commits as
+  // it is typed.
   await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 1 of BlockB" }), "4");
   await adding.getByRole("button", { name: "Add a dimension" }).click();
   await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 2 of BlockB" }), "8");
@@ -307,8 +306,7 @@ test("a name the project already has is refused in its own words", async ({ page
 
   // Text typed into a key's field is past the value the refusal was about: the sentence goes, and
   // comes back with the text put back. Looked for by its text: the open list hides the roles.
-  await volatile.clear();
-  await volatile.pressSequentially("fal");
+  await typedIntoChooser(volatile, "fal");
   await expect(adding.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(adding.getByText("'ValueA' is already declared by this project")).toHaveCount(0);
   await volatile.press("Escape");

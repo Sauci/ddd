@@ -3621,6 +3621,17 @@ class TestAPluginThatPrints:
         assert json.loads(captured.out)["format"] == DICTIONARY_FORMAT
         assert "NOISY-CHECK-STDOUT" in captured.err
 
+    def test_dump_reporting_in_json_carries_the_dictionary_alone(
+        self, noisy: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The report of ``--format json`` goes to stderr on ``dump``, beside what the hook
+        prints, and stdout stays the dictionary."""
+        assert main(["dump", noisy, "-W", "missing-id=ignore", "--format", "json"]) == EXIT_OK
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["format"] == DICTIONARY_FORMAT
+        assert "NOISY-CHECK-STDOUT" in captured.err
+        assert '"summary"' in captured.err
+
     def test_dump_to_a_file_leaves_stdout_empty(
         self, noisy: str, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -3755,8 +3766,9 @@ class TestAPluginThatPrintsOutsideItsHooks:
             for name in ("project.ddd.json", "a.ddd.json", "tools/tag_plugin.py")
         )
         # No hook runs under ``sources``, so no settings are copied: what it prints is the
-        # import and the validations.
-        assert markers[0] in captured.err
+        # import and the validations, and not what the copy a hook is handed prints.
+        for marker in markers:
+            assert (marker in captured.err) is not marker.endswith("-COPY")
 
     def test_a_plugin_named_as_a_module_is_held_to_it_too(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

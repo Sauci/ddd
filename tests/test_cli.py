@@ -39,6 +39,7 @@ from conftest import (
     created_while_resolved,
     declare,
     directory_link,
+    os_opening,
     project,
     types,
     value_member,
@@ -4132,7 +4133,8 @@ class TestAClosedPipe:
         could not make its report has not said that it found nothing: it ends at 1 where an
         error stands, and at 2, what a run that could not do as asked ends at, where none does.
         """
-        monkeypatch.setattr(sys, "platform", "win32")
+        if closed is self._Invalid:
+            monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setattr("sys.stderr", closed())
         assert main(["check", str(project)]) == code
         assert capsys.readouterr().out == ""
@@ -4155,8 +4157,14 @@ class TestAClosedPipe:
     }
     """Each place a command ends with findings, by the command line that reaches it."""
 
-    @pytest.mark.parametrize("output_format", ["text", "json"])
-    @pytest.mark.parametrize("reached", sorted(VERDICTS))
+    @pytest.mark.parametrize(
+        ("reached", "output_format"),
+        [
+            (reached, output_format)
+            for reached in sorted(VERDICTS)
+            for output_format in (["text"] if reached == "id" else ["text", "json"])
+        ],
+    )
     def test_each_command_keeps_the_verdict_it_decided(
         self, reached: str, output_format: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -4168,7 +4176,7 @@ class TestAClosedPipe:
         arguments = [argument.format(**places) for argument in self.VERDICTS[reached]]
         if arguments[0] == "generate":
             arguments += ["-o", str(tmp_path / "generated")]
-        if arguments[0] != "id":
+        if arguments[0] != "id":  # which takes no ``--format``, and is asked once
             arguments += ["--format", output_format]
         monkeypatch.setattr("sys.stdout", self._Closed())
         monkeypatch.setattr("sys.stderr", self._Closed())
@@ -4341,7 +4349,7 @@ class TestAClosedPipe:
 
         stdout, stderr = self._Closed(), sys.stderr
         monkeypatch.setattr("sys.stdout", stdout)
-        monkeypatch.setattr(os, "open", refused)
+        os_opening(monkeypatch, "ddd.cli", refused)
         assert main(["schema", "component"]) == EXIT_OK
         assert sys.stdout is stdout
         assert sys.stderr is stderr

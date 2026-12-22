@@ -15,7 +15,7 @@ import stat
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -593,11 +593,29 @@ def longest_name(directory: Path) -> int:
     return shortest
 
 
+class OsOpening:
+    """The ``os`` module as one module of the package sees it, with ``open`` answered by
+    ``opening``: every other name is the module's own. Put where the code under test asks
+    (:func:`os_opening`), so that no other module of the process, nor the test runner itself,
+    meets the stand-in."""
+
+    def __init__(self, opening: Callable[..., int]) -> None:
+        self.open = opening
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(os, name)
+
+
+def os_opening(monkeypatch: pytest.MonkeyPatch, module: str, opening: Callable[..., int]) -> None:
+    """``os.open`` answered by ``opening`` in the module named ``module`` alone, from now on."""
+    monkeypatch.setattr(f"{module}.os", OsOpening(opening))
+
+
 def long_paths_refused(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """``os.open`` as Windows answers it unless long paths are switched on, from now on: a path
-    of more characters than :data:`WINDOWS_LONGEST_PATH` is refused as python raises it there,
-    ``FileNotFoundError``, errno 2, and any other is opened. The paths refused are handed back,
-    in the order refused."""
+    """``os.open`` as Windows answers it unless long paths are switched on, from now on, where
+    the edit engine opens a stage: a path of more characters than :data:`WINDOWS_LONGEST_PATH` is
+    refused as python raises it there, ``FileNotFoundError``, errno 2, and any other is opened.
+    The paths refused are handed back, in the order refused."""
     real = os.open
     refused: list[str] = []
 
@@ -608,7 +626,7 @@ def long_paths_refused(monkeypatch: pytest.MonkeyPatch) -> list[str]:
             raise FileNotFoundError(errno.ENOENT, "No such file or directory", spelled)
         return real(path, flags, mode, dir_fd=dir_fd)
 
-    monkeypatch.setattr(os, "open", opened)
+    os_opening(monkeypatch, "ddd.editing", opened)
     return refused
 
 

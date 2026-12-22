@@ -20,15 +20,14 @@ const TYPES = "types.ddd.json";
  * Sensing's own `Inlet` output drifted from `Sensor_t` (a structure) to `DriverStatus_t` (an
  * external type), saved from outside.
  *
- * Measured directly: this is the substitution that actually lands a
- * `type-kind` finding inside a type's own entry. The refusal is filed on the declaration
- * itself, but its "declared here" note points at `DriverStatus_t`'s entry in types.ddd.json,
- * and the analysis mirrors every finding onto each place named in its notes
- * (`ddd.lsp.diagnostics._mirrors`) - which is the copy `ddd.finding_routes.route_of` matches
- * against `types[N]` and routes to the type. Naming a structure where a scalar belongs - the
- * brief's first suggestion for this journey - produces a `definition-mismatch` between the two
- * components declaring `Inlet` instead, filed on their two declarations, neither of which is
- * inside a type's own entry, so it never routes to a type.
+ * Measured directly: this is the substitution that actually lands a `type-kind` finding inside a
+ * type's own entry. The refusal is filed on the declaration itself, but its "declared here" note
+ * points at `DriverStatus_t`'s entry in types.ddd.json, and the analysis mirrors every finding onto
+ * each place named in its notes (`ddd.lsp.diagnostics._mirrors`) - which is the copy
+ * `ddd.finding_routes.route_of` matches against `types[N]` and routes to the type. Naming a
+ * structure where a scalar belongs produces a `definition-mismatch` between the two components
+ * declaring `Inlet` instead, filed on their two declarations, neither of which is inside a type's
+ * own entry, so it never routes to a type.
  */
 function driftToExternalType(directory: string): void {
   const path = join(directory, SENSING);
@@ -65,11 +64,11 @@ test("a finding inside a type leads to it", async ({ page, structuresGui }) => {
 });
 
 test("a key a declared type fixes leads to that type", async ({ page, vocabularyGui }) => {
-  // No declaration of examples/structures names a scalar type directly: Temperature_t, the
-  // brief's own example, is only ever reached through a structure's member, and a member fixes
-  // no key a chooser edits, so no "from" link is ever drawn for it. examples/vocabulary's
-  // TorqueLimit names the scalar Torque_t directly - the same declaration keys.spec.ts's own "a
-  // key a declared type fixes is refused" is built on - which is what this journey needs.
+  // No declaration of examples/structures names a scalar type directly: Temperature_t is only ever
+  // reached through a structure's member, and a member fixes no key a chooser edits, so no "from"
+  // link is ever drawn for it. examples/vocabulary's TorqueLimit names the scalar Torque_t directly
+  // - the same declaration keys.spec.ts's own "a key a declared type fixes is refused" is built on
+  // - which is what this journey needs.
   await page.goto(vocabularyGui.address);
   await page.getByRole("button", { name: "Pump", exact: true }).click();
   await page.getByRole("row", { name: "TorqueLimit", exact: true }).click();
@@ -297,7 +296,7 @@ test("a key row of each kind, pressed by the mouse or by Enter, hands the focus 
   page,
   structuresGui,
 }) => {
-  // The keyboard once opened the list over the panel, the mouse gave no focus at all.
+  // The keyboard opens the list over the panel, where the mouse would give no focus at all.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -334,7 +333,7 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
     page,
     structuresGui,
   }) => {
-    // The words were dropped without a sound, nothing written, so no undo could bring them
+    // Without a sound the words would be dropped, nothing written, so no undo could bring them
     // back.
     const before = entryOf(structuresGui.directory, "Temperature_t");
     const words = "Warmth_t";
@@ -419,8 +418,8 @@ test("a float type's range takes any number a double holds, and is written as fl
   page,
   copiedGui,
 }) => {
-  // A float64 holds 1e19 as it is: its digits past 2^53 were refused, and a bound past 2^53 the
-  // page sent was written as a whole number.
+  // A float64 holds 1e19 as it is: its digits past 2^53 would be refused, and a bound past 2^53 the
+  // page sends would be written as a whole number.
   const gui = await copiedGui("structures", floatTemperature);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Types" }).click();

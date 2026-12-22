@@ -220,7 +220,7 @@ test("a search's Enter centres the first module it finds", async ({ page, gui })
   await wheelOverCanvas(page, 300);
   await expect.poll(async () => (await viewportOf(page)).zoom).toBeLessThan(opening.zoom);
   // Off the middle before the search, or its Enter would have nothing to show: 254 px, zoomed
-  // out so (measured in Chrome on the Linux development PC, at 4bf7fa9).
+  // out so (measured in Chrome on the Linux development PC).
   await expect.poll(() => offCentre(page, "SensorHub")).toBeGreaterThan(100);
 
   const search = page.getByRole("textbox", { name: "Search modules" });

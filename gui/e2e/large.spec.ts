@@ -96,10 +96,10 @@ function listingFramesWatched(page: Page): Promise<ListingFrame[]> {
  * `generate_project.py`'s own declarations agree with their reader by construction (its
  * docstring: "each reader stating what its producer states"), so no pair in a project it
  * generates can be moved into disagreement this way - applying `Nm` left both files reading
- * `Nm`, agreeing, and the error count at zero where the brief expected it to rise. What *does*
+ * `Nm`, agreeing, and the error count at zero where one would expect it to rise. What *does*
  * raise it from zero, through this very same picker, is a unit outside the project's own
  * vocabulary of eight - `unknown-unit`, filed on both files once they agree on one - which is
- * what this journey asks for in `Nm`'s place, keeping everything else the brief names: the Table
+ * what this journey asks for in `Nm`'s place, keeping everything else it names: the Table
  * tab, component `C00000`, its first output `C00000_O0000`, and the sequence of what a reader
  * sees.
  */
@@ -319,9 +319,9 @@ test("Back after a revision landed finds the Findings tab's box where it was lef
 });
 
 /**
- * The Findings tab pressed opens it at its place, as the Table's filter stays when its tab
- * is pressed: pressed while on it, the finding's panel stays open and the box where it stood, where
- * the tab drawn anew closed one and went back to the other's top; and pressed from another tab, the
+ * The Findings tab pressed opens it at its place, as the Table's filter stays when its tab is
+ * pressed: pressed while on it, the finding's panel stays open and the box where it stood, where a
+ * tab drawn anew would close one and go back to the other's top; and pressed from another tab, the
  * filter's text, the scroll and the panel are as the tab was left.
  */
 test("the Findings tab pressed opens it at its place, from the tab itself and from another", async ({
@@ -511,9 +511,9 @@ test("End held for the page of the last finding leaves the focus on the box, and
 });
 
 /**
- * Compare's table of a verdict filing two thousand findings: drawn through `LongTable`, as
- * every long table but the Findings one is, it holds the rows in view, not the 2,000 the reply
- * carries - every one of which was in the document before - and scrolled to its end it draws the
+ * Compare's table of a verdict filing two thousand findings: drawn through `LongTable`, as every
+ * long table but the Findings one is, it holds the rows in view, not the 2,000 the reply carries -
+ * every one of which would be in the document without it - and scrolled to its end it draws the
  * last of them. The baseline is a dump of the chained project, whose analysis files nothing (the
  * generated project's 25,000 findings would overflow the dump's captured output), with every unit
  * it states spelled otherwise: each of its 2,000 objects is then no longer the same object.
@@ -1068,7 +1068,7 @@ test("Enter asks at once for the names of the text it is pressed on, and typing 
 
 /**
  * Enter on a text no name spells exactly opens the list on the names its answer holds,
- * where it closed the list and said nothing, the field holding the text as though it had been
+ * not closing the list and saying nothing, the field holding the text as though it had been
  * taken. `c00530_o0000`, Enter pressed before its names have come, holds `C00530_O0000` in another
  * case, which the list then offers, and a pick goes to; `nothing like it`, its answer come, still
  * says that no variable matches once Enter is pressed on it.

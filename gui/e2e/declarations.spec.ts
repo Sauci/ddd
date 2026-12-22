@@ -77,7 +77,7 @@ test("a new measurement is declared and stamped", async ({ page, gui }) => {
   await kind.press("Enter");
   // Every kind requires volatile; a measurement's storage is otherwise free, but the project
   // still requires exactly one of datatype or typename (global constraints), so a datatype is
-  // stated too - the one the brief's own story (`ANewMeasurement`) reaches for.
+  // stated too - the one the story `ANewMeasurement` reaches for.
   const volatile = adding.getByRole("combobox", { name: "Volatile of Pressure" });
   await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
@@ -825,9 +825,9 @@ test("a component whose unit holds half of a surrogate pair is refused where the
 }) => {
   // PumpSpeed states a unit of U+D800 and `x`, before the server starts. `JSON.stringify` writes
   // the lone half as its json escape, plain text in a file that stays utf-8, though no utf-8 text
-  // holds the half itself. The parser refuses such a string: the first analysis files `json-syntax` at the unit, the file
-  // does not load, and the page draws the finding, the half said by its escape, rather than lead
-  // to a unit no address can carry.
+  // holds the half itself. The parser refuses such a string: the first analysis files `json-syntax`
+  // at the unit, the file does not load, and the page draws the finding, the half said by its
+  // escape, rather than lead to a unit no address can carry.
   const gui = await copiedGui("vocabulary", (directory) => {
     driftIn(directory, PUMP, "PumpSpeed", `${String.fromCharCode(0xd800)}x`);
   });

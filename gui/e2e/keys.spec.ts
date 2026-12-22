@@ -313,8 +313,8 @@ test("a float variable's range takes any number a double holds, and is written a
   page,
   gui,
 }) => {
-  // ValueC is a float32, which holds 1e19 as it is: its digits past 2^53 were refused, and a
-  // bound past 2^53 the page sent was written as a whole number.
+  // ValueC is a float32, which holds 1e19 as it is: its digits past 2^53 would be refused, and a
+  // bound past 2^53 the page sends would be written as a whole number.
   const panel = await openPanel(page, gui.address, "ValueC", "SensorHub");
   await panel.getByRole("row", { name: /^limits/ }).click();
   await expect(panel.getByLabel("Max")).toHaveValue("90");

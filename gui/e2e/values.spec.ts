@@ -498,9 +498,9 @@ test("a cell's field shows the whole number it holds, and the whole of what is t
   await expect.poll(() => cutFields(map)).toEqual([]);
 });
 
-// The offer a typed cell made stood under the grid and its plot, past the bottom of the window for
-// a map, and nothing in view said a value was waiting to be applied. It is held at the window's
-// foot while it is drawn.
+// The offer a typed cell makes would stand under the grid and its plot, past the bottom of the
+// window for a map, with nothing in view saying a value is waiting to be applied. It is held at the
+// window's foot while it is drawn.
 /** A typed cell's plan on its way: the offer says so where its consequence will stand,
  * and says the consequence once the plan has come. Every plan is held until then: each key typed
  * asks again, the first at once. */
@@ -924,8 +924,9 @@ test("a value that would leave an axis's points falling is refused, and nothing 
 
 // Past 2^53 a double, the number the page holds, no longer holds every whole number, so the grid
 // must not read and plan from one: a uint64 block whose file holds 9007199254740993 and
-// 18446744073709551615 would come over the wire as 9007199254740992 and 18446744073709551616 and be drawn
-// so, and a number typed or pasted past 2^53 would be planned, and written, as the double nearest it.
+// 18446744073709551615 would come over the wire as 9007199254740992 and 18446744073709551616 and be
+// drawn so, and a number typed or pasted past 2^53 would be planned, and written, as the double
+// nearest it.
 
 const PAST_2_53 = "is past 2^53, where the page cannot hold every whole number exactly";
 
@@ -1086,8 +1087,8 @@ test("a comma that could be either in a pasted block is asked about with the sam
 });
 
 test("a boolean takes 0 and 1 alone, in physical as in raw", async ({ page, gui }) => {
-  // 0.6 typed in physical was rounded to 1, which the file stored, where in raw the same 0.6
-  // is refused. Both readings now send it as typed, and the server refuses it in the same words.
+  // 0.6 typed in physical would be rounded to 1 and stored, where in raw the same 0.6 is refused.
+  // Both readings send it as typed, and the server refuses it in the same words.
   const before = readFileSync(join(gui.directory, SENSOR_HUB));
   await openValues(page, gui.address, "FlagA", "SensorHub");
   const cell = page.getByRole("textbox", { name: "the value" });
@@ -1205,7 +1206,7 @@ test("a value of more than twelve significant digits reads whole in physical", a
 });
 
 // The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow:
-// a curve of six over an axis stating three breakpoints drew three cells, and a short init
+// a curve of six over an axis stating three breakpoints would draw three cells, and a short init
 // read 0 in the cells it lacks.
 
 test("a curve's grid has its shape's columns, and a cell the file does not state is hollow", async ({
@@ -1273,7 +1274,7 @@ test("a curve's grid has its shape's columns, and a cell the file does not state
 
 test("a table pasted over the very values written offers nothing", async ({ page, gui }) => {
   // The server answers a plan whose edit leaves the file as it was with no change, and the
-  // page draws no offer for it - where an Apply wrote the file as it was and left an undo.
+  // page draws no offer for it - where an Apply would write the file as it is and leave an undo.
   await openValues(page, gui.address, "CurveA");
   const offer = page.getByRole("region", { name: "Replace the values" });
   await paste(page, "12\t9\t8\t7.5\t7\t6.6");
@@ -1292,11 +1293,11 @@ test("a table pasted over the very values written offers nothing", async ({ page
 });
 
 test("Enter settles what was typed and writes nothing", async ({ page, gui }) => {
-  // "Type, press Enter, and the grid shows … the sentence … then `Show changes` and
-  // `Apply to 1 file` … No cell writes on its own." Enter does not apply, or a reader finishing
-  // a number the way every other field in this interface trains them to would write the file without
-  // ever pressing Apply. The preview still standing afterwards is itself the evidence: an
-  // apply clears the cell being edited, and the offer with it.
+  // "Type, press Enter, and the grid shows … the sentence … then `Show changes` and `Apply to 1
+  // file` … No cell writes on its own." Enter does not apply, or a reader finishing a number the
+  // way every other field in this interface trains them to would write the file without ever
+  // pressing Apply. The preview still standing afterwards is itself the evidence: an apply clears
+  // the cell being edited, and the offer with it.
   const before = readFileSync(join(gui.directory, CONTROLLER));
   await openValues(page, gui.address, "CurveA");
 
@@ -1334,9 +1335,9 @@ test("a cell changed is put back", async ({ page, gui }) => {
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// A second cell typed put the first back as it was, with nothing said, and offered the one change:
-// a curve retuned in three points took an Apply for each. The cells typed are held together, and
-// one plan, one Apply and one undo cover them all.
+// A second cell typed would put the first back as it was, with nothing said, and offer the one
+// change: a curve retuned in three points would take an Apply for each. The cells typed are held
+// together, and one plan, one Apply and one undo cover them all.
 test("three cells typed into a curve are held together, written by one Apply and put back by one undo", async ({
   page,
   gui,
@@ -1564,7 +1565,7 @@ const MAP_A_OVER_RANGE = [
   "1\t1\t1\t1\t1\t1",
 ].join("\n");
 
-// A stale-failure regression - a cell apply failed for a reason other than staleness, then a
+// A stale failure - a cell apply failed for a reason other than staleness, then a
 // table pasted over it, asserting no trace of the old failure remains - is not folded into this
 // journey. The out-of-range cell above ("a value the datatype cannot hold is refused, and nothing
 // is written") cannot reach one: `_value_plan` (`api.py`) runs `set_cell`'s own range check before
@@ -1649,10 +1650,10 @@ test("two rows of four pasted into a curve of three say that their first row and
     .toEqual([60, 70, 80]);
 });
 
-// One value pasted where a cell has the focus - with the line break a spreadsheet
-// puts after a single cell copied - sets that cell as though typed there, and joins the cells
-// typed before it in one plan. Read as a table, it was refused as one of the wrong shape, and the
-// cells typed went with it. The cell has the focus by a click, then by an arrow.
+// One value pasted where a cell has the focus - with the line break a spreadsheet puts after a
+// single cell copied - sets that cell as though typed there, and joins the cells typed before it in
+// one plan. Read as a table, it would be refused as one of the wrong shape, and the cells typed
+// would go with it. The cell has the focus by a click, then by an arrow.
 test("one value pasted into a cell sets that cell, held with the cells typed before it", async ({
   page,
   gui,
@@ -1687,7 +1688,7 @@ test("one value pasted into a cell sets that cell, held with the cells typed bef
 
 // A paste of no text - an empty one, or an image alone, whose text is empty - leaves the cell it is
 // pasted into as it was, as a text field keeps its own: the page takes
-// nothing of it, and the grid reads no table of it, where the cell's field was emptied.
+// nothing of it, and the grid reads no table of it, where the cell's field would be emptied.
 test("a paste with no text leaves the cell pasted into as it was, and the cells typed beside it", async ({
   page,
   gui,
@@ -1789,12 +1790,12 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// Beyond the brief's six: examples/demo carries no finding on its own, so this one is built from
-// outside - BlockA's own init pushed past what a uint8 holds, saved from outside the page as
+// Beyond the six journeys above: examples/demo carries no finding on its own, so this one is built
+// from outside - BlockA's own init pushed past what a uint8 holds, saved from outside the page as
 // every fixture above is, the way the six journeys' own drift would be. This is the one route a
-// screenshot cannot draw and no Vitest may touch: `ComponentPage.tsx`'s own findings list must
-// send a same-file `values`-kind finding to the grid rather than let its in-place shortcut open
-// the variable's panel instead.
+// screenshot cannot draw and no Vitest may touch: `ComponentPage.tsx`'s own findings list must send
+// a same-file `values`-kind finding to the grid rather than let its in-place shortcut open the
+// variable's panel instead.
 test("a finding on an object's init leads to its grid, not its panel", async ({ page, gui }) => {
   writeBlockAInit(gui.directory, [0, 12, 28, 52, 84, 124, 180, 9999]);
   await page.goto(gui.address);
@@ -2042,7 +2043,7 @@ test("a scalar holding a list opened by its values address says it has no cell, 
   await expect(page.getByRole("grid", { name: "Declarations of Controller" })).toBeVisible();
 });
 
-// The commonest value of a project, a calibration parameter's, had no control. Its row's
+// The commonest value of a project, a calibration parameter's, has a control of its own: its row's
 // Shape column reads `scalar` and opens its page as a grid of one cell - 3200 raw, 800 Hz - with
 // the toggle every grid has, no table to paste into and no picture of one point.
 test("a scalar's value is one cell, read physical and raw", async ({ page, gui }) => {

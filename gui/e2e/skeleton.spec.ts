@@ -299,8 +299,8 @@ test("a path dragged over in the Table tab is selected, and opens no component, 
   page,
   gui,
 }) => {
-  // A press on a row turned text selection off on it, and the drag's press opened the
-  // component, so no path in a table could be copied.
+  // A press on a row that turned text selection off on it, with the drag's press opening the
+  // component, would leave no path in a table to be copied.
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Table" }).click();
   const path = componentRow(page, "Controller").locator(".path span");
@@ -499,10 +499,11 @@ for (const way of ["wheel", "key"] as const) {
 }
 
 /**
- * A focus moved by no key and no pointer once a change of page's panel has read: the go-to opens ParameterA beside Controller's declarations in a window 1000 by 420, its
- * heading in view and focused. An assistive technology moves the focus on to the panel's Remove
- * button, the page scrolling it into view, and the window then narrows. The focus stays where it
- * was moved, in view: nothing the change of page left waiting takes it, or the page, back.
+ * A focus moved by no key and no pointer once a change of page's panel has read: the go-to opens
+ * ParameterA beside Controller's declarations in a window 1000 by 420, its heading in view and
+ * focused. An assistive technology moves the focus on to the panel's Remove button, the page
+ * scrolling it into view, and the window then narrows. The focus stays where it was moved, in view:
+ * nothing the change of page left waiting takes it, or the page, back.
  */
 test("a focus moved by no key and no pointer once a change of page's panel has read stays where it was moved, in view", async ({
   page,
@@ -529,9 +530,10 @@ test("a focus moved by no key and no pointer once a change of page's panel has r
 });
 
 /**
- * A focus moved by no key and no pointer while a change of page waits for its panel: GainA's link to Gain_t opens the Types tab, whose types are held back, the
- * page's heading holding the focus meanwhile. An assistive technology moves the focus on to the
- * Units tab: the type's panel, drawn once the types are read, leaves it there.
+ * A focus moved by no key and no pointer while a change of page waits for its panel: GainA's link
+ * to Gain_t opens the Types tab, whose types are held back, the page's heading holding the focus
+ * meanwhile. An assistive technology moves the focus on to the Units tab: the type's panel, drawn
+ * once the types are read, leaves it there.
  */
 test("a focus moved by no key and no pointer while a type a panel links to is read stays where it was moved", async ({
   page,

@@ -100,7 +100,7 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   page,
   gui,
 }) => {
-  // `V ` and Enter wrote "unit": "V ", while the Units tab refuses that spelling.
+  // `V ` and Enter would write "unit": "V ", while the Units tab refuses that spelling.
   const files = [SENSOR_HUB, CONTROLLER].map((file) => join(gui.directory, file));
   const before = files.map((file) => readFileSync(file));
   await page.goto(gui.address);

@@ -10,12 +10,12 @@ import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fix
  * `breakPressureTrend` write a file, so that PumpSpeed's own `"raster": "1ms"` two lines below
  * stays where it is and the copy keeps exactly one thing wrong with it.
  *
- * The component's own default and not a definition's is the point of this journey: `Use.kind` has a second word, `"component"`, for exactly this shape, and breaking
- * PumpSpeed's own `raster` instead would file the very same check through the arm of a
- * definition's - a journey over a definition's would pass whether or not a regression touched the
- * component arm at all. `Analysis._check_rasters` (src/ddd/analysis.py:1236) is what walks
- * `component.raster` first and every definition's own `raster` second; this breaks only the
- * first.
+ * The component's own default and not a definition's is the point of this journey: `Use.kind` has a
+ * second word, `"component"`, for exactly this shape, and breaking PumpSpeed's own `raster` instead
+ * would file the very same check through the arm of a definition's - a journey over a definition's
+ * would pass whether or not a regression touched the component arm at all.
+ * `Analysis._check_rasters` (src/ddd/analysis.py:1236) is what walks `component.raster` first and
+ * every definition's own `raster` second; this breaks only the first.
  *
  * Throws where nothing matched, for the reason `misplacePumpSpeed`'s own docstring gives: a
  * replace that found no `raster` key would leave a copy that checks clean, and every assertion

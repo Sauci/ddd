@@ -299,20 +299,20 @@ export async function openValues(
  * target that never comes within the box's own bounds fails here, in words that say why, rather
  * than at whatever assertion happens to be next.
  *
- * Then waits for `target` to take the pointer again, so that the click its caller sends next
- * lands on it. React Aria's own ScrollView sets `pointer-events: none` on a long table's content,
- * which `target` inherits, from a scroll until a timer runs out: 300 ms from the scroll that armed
- * it, re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`).
- * Measured in Chrome on the Linux development PC, the pointer came back 310 to 313 ms after a lone
- * scroll, and anything from 65 to 316 ms after the last of a burst of scrolls a frame apart, by
- * where the burst ended against that timer. Settled on `scrollTop` alone, this returned inside
- * that window every time: the wheel's one scroll event came at about 30 ms, `scrollTop` settled
- * by 65 to 98 ms, and the window closed at about 345 ms. Every click after it found the table in
- * the way of its hit-test three or four times, and Playwright retried it with the box scrolled
- * to other alignments (end, center, start), each of those scrolls opening the window again; a
- * retry aimed before the page had caught up with its own scroll lost its press to the table, and
- * the grid never opened (CI: run 37688993981 on ubuntu chromium, run 37697917866 on windows
- * msedge). Waited for, the click's first attempt scrolls nothing, and lands. */
+ * Then waits for `target` to take the pointer again, so that the click its caller sends next lands
+ * on it. React Aria's own ScrollView sets `pointer-events: none` on a long table's content, which
+ * `target` inherits, from a scroll until a timer runs out: 300 ms from the scroll that armed it,
+ * re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`). Measured in
+ * Chrome on the Linux development PC, the pointer came back 310 to 313 ms after a lone scroll, and
+ * anything from 65 to 316 ms after the last of a burst of scrolls a frame apart, by where the burst
+ * ended against that timer. Settled on `scrollTop` alone, this returned inside that window every
+ * time: the wheel's one scroll event came at about 30 ms, `scrollTop` settled by 65 to 98 ms, and
+ * the window closed at about 345 ms. Every click after it found the table in the way of its
+ * hit-test three or four times, and Playwright retried it with the box scrolled to other alignments
+ * (end, center, start), each of those scrolls opening the window again; a retry aimed before the
+ * page had caught up with its own scroll lost its press to the table, and the grid never opened (on
+ * ubuntu chromium and on windows msedge). Waited for, the click's first attempt scrolls nothing,
+ * and lands. */
 export async function scrolledIntoView(page: Page, label: string, target: Locator): Promise<void> {
   const box = page.getByRole("grid", { name: label });
   const container = await box.boundingBox();
@@ -947,16 +947,15 @@ function matching(matcher: Matcher): (url: URL) => boolean {
 
 /**
  * Holds the page's next request that `matcher` matches until the function it answers is called,
- * then lets it through to the server; any later one goes straight through (`{ times: 1 }`: a
- * route left registered meets the teardown on Windows as `ECONNRESET`). With `every`,
- * each one is held until the release, for a journey whose claim is about every answer, not the
- * next one. With `onAnswer`, the server's answer is fetched and handed to it before the page
- * gets it: what a journey reads of an answer the page has not drawn yet. Under `every` the route
- * stays registered until the page closes, so with `onAnswer` as well it fetches every later
- * request it matches with `route.fetch`, the teardown's own included: the route that meets `ECONNRESET` on
- * Windows. Combine the two only for a path the page never asks on its own. For a state the page
- * shows while it waits: release in a `finally`, so that a
- * failed assertion never leaves the page waiting.
+ * then lets it through to the server; any later one goes straight through (`{ times: 1 }`: a route
+ * left registered meets the teardown on Windows as `ECONNRESET`). With `every`, each one is held
+ * until the release, for a journey whose claim is about every answer, not the next one. With
+ * `onAnswer`, the server's answer is fetched and handed to it before the page gets it: what a
+ * journey reads of an answer the page has not drawn yet. Under `every` the route stays registered
+ * until the page closes, so with `onAnswer` as well it fetches every later request it matches with
+ * `route.fetch`, the teardown's own included: the route that meets `ECONNRESET` on Windows. Combine
+ * the two only for a path the page never asks on its own. For a state the page shows while it
+ * waits: release in a `finally`, so that a failed assertion never leaves the page waiting.
  */
 export async function held(
   page: Page,

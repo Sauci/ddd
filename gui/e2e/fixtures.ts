@@ -87,7 +87,7 @@ const MANY: readonly string[] = [
  * one chain 2,000 deep. dagre overflows its stack in the layout worker on a chain that deep, and
  * the canvas is laid out in ranks only (`ranked`'s doc, gui/src/lib/layout.ts). In Chrome on the
  * Linux development PC a chain of 907 components laid out in full and one of 908 in ranks only,
- * four times each, at 110accb: 2,000 is more than twice that, the room left for the Windows legs,
+ * four times each: 2,000 is more than twice that, the room left for the Windows legs,
  * where no one has measured it. Never `--unread`: it turns inputs into outputs, and the chain
  * would break where it did.
  */
@@ -522,11 +522,11 @@ export async function caughtUpAfter<T>(
 
 /**
  * The address `ddd gui` prints on its stdout once it serves (pytest pins the stream). Its stderr is
- * read too, each line passed on as it was when stderr was inherited, so that an address that
- * never comes is an error naming what each stream gave, rather than a journey waiting out its
- * timeout and its teardown another. That is how a project naming a plugin met it on Windows: a
- * plugin's hook ran with stdout bound to stderr for the whole process as the address was printed,
- * which `run` (server.py) now guards against.
+ * read too, each line passed on as it was when stderr was inherited, so that an address that never
+ * comes is an error naming what each stream gave, rather than a journey waiting out its timeout and
+ * its teardown another. That is how a project naming a plugin shows on Windows: a plugin's hook
+ * would run with stdout bound to stderr for the whole process as the address is printed, which
+ * `run` (server.py) guards against.
  */
 function served(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {

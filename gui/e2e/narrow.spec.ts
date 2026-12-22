@@ -304,9 +304,10 @@ test("a page loaded anew at an address naming a variable, in a window 800 by 600
 });
 
 /**
- * The same address loaded anew while Controller's file is read slowly: an assistive technology moves the focus on to the masthead's go-to meanwhile, by no key
- * and no pointer. The panel, drawn once the file is read, is left where it stands, out of view:
- * the page stays where the focus was moved.
+ * The same address loaded anew while Controller's file is read slowly: an assistive technology
+ * moves the focus on to the masthead's go-to meanwhile, by no key and no pointer. The panel, drawn
+ * once the file is read, is left where it stands, out of view: the page stays where the focus was
+ * moved.
  */
 test("a variable's address loaded anew, the focus moved meanwhile by no key and no pointer, leaves the page where the focus is", async ({
   page,
@@ -358,12 +359,13 @@ test("the Graph loaded anew at a variable's address, in a window 800 by 600, has
 });
 
 /**
- * The wheel turned before the panel a change of page opens takes the focus: the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
- * Controller's file held back, and the reader turns the wheel once over the page as it reads - a
- * page still too short to scroll. A wheel counts as a key or the pointer does: the reader has taken
- * the page, and nothing the change asked for is left. The focus stays in the go-to, in view,
- * nothing is scrolled, and the panel, drawn once the file is read, stays where it falls. The file
- * is let through only once the page has had the wheel's event, however late the browser hands it.
+ * The wheel turned before the panel a change of page opens takes the focus: the go-to from the
+ * Graph opens ParameterA on Controller's page, in a window 800 by 600, Controller's file held back,
+ * and the reader turns the wheel once over the page as it reads - a page still too short to scroll.
+ * A wheel counts as a key or the pointer does: the reader has taken the page, and nothing the
+ * change asked for is left. The focus stays in the go-to, in view, nothing is scrolled, and the
+ * panel, drawn once the file is read, stays where it falls. The file is let through only once the
+ * page has had the wheel's event, however late the browser hands it.
  */
 test("a wheel turned as the go-to's change of page reads its file, in a window 800 by 600, leaves the focus and the page where they were", async ({
   page,
@@ -394,13 +396,13 @@ test("a wheel turned as the go-to's change of page reads its file, in a window 8
 });
 
 /**
- * The wheel still turning as the panel a change of page opens is drawn: the go-to from the Graph opens ParameterA on Controller's page, in a window 800 by 600,
- * Controller's file held back. The declarations' table above the panel sizes its box in the very
- * step that draws the panel and gives its heading the focus, a microtask after the focus: the
- * heading is shown in that step, once the table has, before any of the wheel's events can come.
- * The reader's wheel turns from the moment the heading takes the focus, in each of the frames after,
- * and scrolls nothing itself: the panel stands in view, its heading focused, and the wheel moves
- * neither.
+ * The wheel still turning as the panel a change of page opens is drawn: the go-to from the Graph
+ * opens ParameterA on Controller's page, in a window 800 by 600, Controller's file held back. The
+ * declarations' table above the panel sizes its box in the very step that draws the panel and gives
+ * its heading the focus, a microtask after the focus: the heading is shown in that step, once the
+ * table has, before any of the wheel's events can come. The reader's wheel turns from the moment
+ * the heading takes the focus, in each of the frames after, and scrolls nothing itself: the panel
+ * stands in view, its heading focused, and the wheel moves neither.
  */
 test("a wheel turning as the go-to's change of page draws its panel, in a window 800 by 600, leaves the panel's heading focused in view", async ({
   page,
@@ -470,10 +472,10 @@ test("a type drawn past a short wait under a table taller than a window 800 by 6
 });
 
 /**
- * A Files address naming a file the project does not hold yet, loaded anew: the Files tab of a project with twenty more components, in a window 800 by 600. The
- * file is written past the short time after the tab has drawn its table, and its row's panel,
- * drawn then under the table, stays where it falls: the page is not scrolled to it, and no focus
- * is moved.
+ * A Files address naming a file the project does not hold yet, loaded anew: the Files tab of a
+ * project with twenty more components, in a window 800 by 600. The file is written past the short
+ * time after the tab has drawn its table, and its row's panel, drawn then under the table, stays
+ * where it falls: the page is not scrolled to it, and no focus is moved.
  */
 test("a Files address whose row comes past a short wait after the tab loaded anew at it leaves the page where it stands", async ({
   page,

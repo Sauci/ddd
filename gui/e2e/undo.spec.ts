@@ -874,10 +874,10 @@ test("an Undo button of a long label is drawn on one line, cut short, in a windo
 });
 
 /**
- * The Undo control joins a heading's row after the controls in it, just before the row's status,
- * as the project's own heading has it: drawn before Add a declaration and the way back to
- * the tab the page was reached from, it moved both by its width as an Apply's edit reached the
- * state, and a press made on either then opened the strip.
+ * The Undo control joins a heading's row after the controls in it, just before the row's status, as
+ * the project's own heading has it: drawn before Add a declaration and the way back to the tab the
+ * page was reached from, it would move both by its width as an Apply's edit reaches the state, and
+ * a press made on either would then open the strip.
  */
 test("Add a declaration and the way back keep their place in a component's heading as the Undo control joins it", async ({
   page,

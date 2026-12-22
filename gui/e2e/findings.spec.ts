@@ -175,8 +175,8 @@ test("a finding's words dragged over are selected, and open no panel, where a cl
   page,
   gui,
 }) => {
-  // A press on a row turned text selection off on it, and selected the row as it went
-  // down, its panel opening under a drag over its words.
+  // A press on a row that turned text selection off on it, and selected the row as it went down,
+  // would open its panel under a drag over its words.
   drift(gui.directory);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();

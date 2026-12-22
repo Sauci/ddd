@@ -281,11 +281,11 @@ async function openedAtRow(page: Page, gui: Gui, file: string): Promise<string[]
 }
 
 /**
- * The row the page was loaded with waits for the reader: a Remove plan
- * re-analyses the project, running its plugins, so the panel of a row an address chose - a link
- * from elsewhere, a bookmark, a typed address, a reload - asks for none until the reader presses
- * for it. A fragment navigation, which another window can make, leaves it waiting;
- * the reader's press asks it, and keeps the keyboard's focus in the panel. A row the reader selects within the page is planned at once, as before.
+ * The row the page was loaded with waits for the reader: a Remove plan re-analyses the project,
+ * running its plugins, so the panel of a row an address chose - a link from elsewhere, a bookmark,
+ * a typed address, a reload - asks for none until the reader presses for it. A fragment navigation,
+ * which another window can make, leaves it waiting; the reader's press asks it, and keeps the
+ * keyboard's focus in the panel. A row the reader selects within the page is planned at once.
  */
 test("the row the page was opened on waits for the reader before its removal is planned", async ({
   page,
@@ -329,16 +329,17 @@ test("the row the page was opened on waits for the reader before its removal is 
   await expect(unitsRemoving).toHaveCSS("outline-offset", "2px");
   expect(planned).toHaveLength(1);
 
-  // A row the reader selects in the table is planned at once, as before.
+  // A row the reader selects in the table is planned at once.
   await page.getByRole("row", { name: "constants.ddd.json" }).click();
   await expect.poll(() => planned.length).toBe(2);
   await expect(page.getByRole("button", { name: "Plan its removal" })).toHaveCount(0);
 });
 
 /**
- * The row the page was opened on, pressed in the table rather than by its button: the table presses a selected row off, so its panel closes and nothing is asked;
- * pressed again, the row is the reader's own selection, planned at once with no button - though
- * its route is the very one the page was loaded with.
+ * The row the page was opened on, pressed in the table rather than by its button: the table presses
+ * a selected row off, so its panel closes and nothing is asked; pressed again, the row is the
+ * reader's own selection, planned at once with no button - though its route is the very one the
+ * page was loaded with.
  */
 test("the row the page was opened on, pressed off and on again in the table, is planned at once", async ({
   page,
@@ -368,11 +369,11 @@ test("the row the page was opened on, pressed off and on again in the table, is 
 });
 
 /**
- * A move back or forward within the page to another route is the reader's own (`arrivedAfter` in lib/route.ts), so a row reached by Back is planned at once - even in a page
- * reloaded since. There Back is the first move the reloaded page makes, the address it was loaded
- * with being the Findings tab's: Chrome goes back to the row's entry within that same page, firing
- * `popstate` with no load of its own (a value set on `window` before Back was still there after
- * it, in Chrome 153 on the Linux development PC).
+ * A move back or forward within the page to another route is the reader's own (`arrivedAfter` in
+ * lib/route.ts), so a row reached by Back is planned at once - even in a page reloaded since. There
+ * Back is the first move the reloaded page makes, the address it was loaded with being the Findings
+ * tab's: Chrome goes back to the row's entry within that same page, firing `popstate` with no load
+ * of its own (a value set on `window` before Back is still there after it).
  */
 test("a row reached by going back within the page is planned at once, even after a reload", async ({
   page,
@@ -1266,8 +1267,8 @@ test("an entry dragged over is selected, and opens no panel, where a click on it
   page,
   gui,
 }) => {
-  // A press on a row turned text selection off on it, and selected the row as it went
-  // down, its panel opening under a drag over its entry.
+  // A press on a row that turned text selection off on it, and selected the row as it went down,
+  // would open its panel under a drag over its entry.
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Files", exact: true }).click();
   const row = page.getByRole("row", { name: "components/controller.ddd.json", exact: true });

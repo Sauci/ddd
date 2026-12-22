@@ -40,7 +40,6 @@ import pytest
 from conftest import source_files
 
 SOURCE: Final = Path(__file__).resolve().parents[1] / "src"
-PACKAGE: Final = SOURCE / "ddd"
 PLUGINS: Final = "ddd.plugins"
 """The one module that may load another by name at run time: it loads what a description file or
 an installed distribution names, which no import statement can say."""
@@ -608,11 +607,12 @@ class TestTheWalkReadsEverySpelling:
             "    from ddd.backends import base\n"
             "    import ddd.nowhere\n"
             "    __import__('ddd.lsp')\n"
+            "    from importlib import import_module\n"
             "else:\n"
             "    import ddd.lsp.navigation\n"
         )
         walked = walk(source, "ddd.elf", False, KNOWN)
-        assert walked.imports == (("ddd.names", 1), ("ddd.lsp.navigation", 8))
+        assert walked.imports == (("ddd.names", 1), ("ddd.lsp.navigation", 9))
         assert walked.for_the_checker == (("ddd.backends.base", 4),)
         assert walked.unknown == ()
         assert walked.dynamic == ()

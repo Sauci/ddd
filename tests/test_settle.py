@@ -333,6 +333,20 @@ class TestLimitsNobodyStates:
             (),
         )
 
+    def test_a_variable_with_one_reader_and_no_producer_is_settled_for_what_a_reader_states(
+        self, tmp_path: Path
+    ) -> None:
+        """The reader alone is every declaration there is: a unit nobody states is given to it,
+        and its limits, which a reader leaves to the producer, are refused, no declaration being the
+        one to state them."""
+        idx = built(tmp_path, **{"a.ddd.json": component("A", declare("input", "Speed"))})
+        assert settled(idx, "unit", '"rpm"') == Settlement(
+            (Settled(site_in(idx, "a.ddd.json"), '"rpm"'),), ()
+        )
+        assert settled(idx, "limits", '{"min": 0, "max": 100}') == Settlement(
+            (), (Unsettled(site_in(idx, "a.ddd.json"), "unproduced"),)
+        )
+
 
 class TestWhatRefuses:
     def test_a_declaration_whose_type_fixes_another_unit_refuses(self, tmp_path: Path) -> None:

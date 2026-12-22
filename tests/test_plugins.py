@@ -21,6 +21,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from conftest import (
+    SAYING_PLUGIN,
     TEMPLATES,
     checks,
     component,
@@ -403,24 +404,6 @@ class TestLoading:
         write_plugin(tmp_path, "wrong.py", "PLUGIN = object()\n")
         with pytest.raises(PluginInvalidError, match="exposes no PLUGIN"):
             load_plugin("wrong.py", tmp_path)
-
-
-SAYING_PLUGIN = """
-from ddd.diagnostics import CheckInfo, Severity
-from ddd.plugins import CheckContext, Plugin
-
-
-def check(context: CheckContext) -> None:
-    context.bag.add("plug/say", "{words}")
-
-
-PLUGIN = Plugin(
-    name="plug",
-    checks=(CheckInfo("plug/say", Severity.WARNING, "says the words its file holds"),),
-    check=check,
-)
-"""
-"""A plugin filing ``plug/say`` in the words its file holds, ``{words}`` filled in."""
 
 
 def saying(words: str) -> str:

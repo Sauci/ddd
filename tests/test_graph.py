@@ -63,9 +63,15 @@ def an_object(name: str, owner: str | None, *consumers: str, local: bool = False
 def an_instance(
     name: str, owner: str | None, *consumers: str, local: bool = False
 ) -> ResolvedInstance:
-    """A structured variable naming its owner and its consumers, as ``an_object`` does."""
+    """A structured variable naming its owner and its consumers, as ``an_object`` does, of the
+    structure its name followed by ``_t`` names."""
     return ResolvedInstance(
-        name=name, type="Inlet_t", kind="measurement", owner=owner, consumers=consumers, local=local
+        name=name,
+        type=f"{name}_t",
+        kind="measurement",
+        owner=owner,
+        consumers=consumers,
+        local=local,
     )
 
 

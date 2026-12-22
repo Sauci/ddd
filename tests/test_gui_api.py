@@ -38,7 +38,9 @@ from conftest import (
     TABLED,
     TEXT,
     TOO_MANY_DIGITS,
+    FailingSecond,
     Gated,
+    Unwritable,
     begun,
     build_record,
     collected_project,
@@ -1110,10 +1112,10 @@ def unresolvable(
         return directory
     resolve = Path.resolve
 
-    def refusing(path: Path, strict: bool = False) -> Path:
+    def refusing(path: Path) -> Path:
         if directory.name in path.parts:
             raise RuntimeError(f"Symlink loop from {str(path)!r}")
-        return resolve(path, strict=strict)
+        return resolve(path)
 
     monkeypatch.setattr(Path, "resolve", refusing)
     return directory
@@ -1855,14 +1857,11 @@ class TestState:
         filed = Filed(
             Path("a.ddd.json"), Diagnostic("schema", Severity.ERROR, "m", None, (("n", None),))
         )
-        assert _finding(filed, None, {})["notes"] == [{"message": "n", "file": None, "pointer": ""}]
-        assert _finding(filed, None, {})["pointer"] == ""
-        assert (_finding(filed, None, {})["line"], _finding(filed, None, {})["column"]) == (
-            None,
-            None,
-        )
+        found = _finding(filed, None, {})
+        assert found["notes"] == [{"message": "n", "file": None, "pointer": ""}]
+        assert (found["pointer"], found["line"], found["column"]) == ("", None, None)
         # A file the analysis did not list has no kind to route by, so the finding leads nowhere.
-        assert _finding(filed, None, {})["route"] is None
+        assert found["route"] is None
 
     def test_asking_for_a_newer_version_waits_for_one(self, api: Api, root: Path) -> None:
         version = get(api, "/api/state").body["version"]
@@ -1894,16 +1893,8 @@ class TestState:
         it, as though no analysis had been asked for. It stands beside that revision now, until
         an analysis succeeds."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("the plugin's hook raised")
-                return super()._analysed(project)
-
-        session = Failing(root)
+        session = FailingSecond(root)
+        session.words = "the plugin's hook raised"
         session.open(root / "p.ddd.json")
         api = Api(session, root / "p.ddd.json", wait_seconds=0.05)
         assert get(api, "/api/state").body["failed"] is None
@@ -1956,12 +1947,10 @@ class TestState:
     def test_a_finding_carries_the_line_and_column_the_loader_found(self, tmp_path: Path) -> None:
         findings = every_finding(opened(tmp_path, HALF_SAVED))
         half = next(finding for finding in findings if finding["check"] == "json-syntax")
-        # The place `ddd check` prints for it, `b.ddd.json:L:C`, as numbers.
-        text = (tmp_path / "b.ddd.json").read_text(encoding="utf-8")
-        assert (half["line"], half["column"]) == (
-            text.count("\n") + 1,
-            len(text.split("\n")[-1]) + 1,
-        )
+        # The place `ddd check` prints for it, `b.ddd.json:L:C`, as numbers: the file ends on its
+        # fifth line, after five spaces, where the text stops short of what a value needs.
+        assert (tmp_path / "b.ddd.json").read_text(encoding="utf-8").endswith("[\n     ")
+        assert (half["line"], half["column"]) == (5, 6)
         # A finding the loader gave no line to says so, with both keys present.
         loaded = next(finding for finding in every_finding(opened(tmp_path, TEXT_READER)))
         assert (loaded["line"], loaded["column"]) == (None, None)
@@ -3922,20 +3911,7 @@ class TestEdit:
         terminal can be written: where it cannot, the line is lost and the answer is still the
         refusal's ``409``, never the failing print's server error."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        class Unwritable(io.StringIO):
-            def write(self, text: str) -> int:
-                raise OSError("standard error is closed")
-
-        session = Failing(root)
+        session = FailingSecond(root)
         session.open(root / "p.ddd.json")
         api = Api(session, root / "p.ddd.json", wait_seconds=0.05)
         edit = unit_edit(api, root, "Hz")
@@ -8287,6 +8263,62 @@ class TestTheTypesTab:
         assert reply.status == 200
         assert "error" not in reply.body
 
+    def test_a_conversion_whose_derived_range_is_no_finite_one_is_refused_in_the_models_words(
+        self, tmp_path: Path
+    ) -> None:
+        """A double scaled by two derives limits past the largest float: the type is refused as
+        the models refuse it, before anything is written, and a scale that keeps them finite is
+        planned."""
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "t.ddd.json"),
+                "t.ddd.json": types(scalar_type("Wide_t", "float64")),
+            },
+        )
+        before = contents(tmp_path)
+        reply = get(
+            api,
+            "/api/type-plan",
+            action="set",
+            name="Wide_t",
+            key="conversion",
+            raw='{"kind": "linear", "factor": 2}',
+        )
+        assert (reply.status, reply.body["error"]) == (409, "invalid")
+        assert reply.body["message"].startswith(
+            "the type 'Wide_t' in t.ddd.json would not load with that conversion: the limits "
+            "derived from 'float64' and this conversion are not finite"
+        )
+        assert contents(tmp_path) == before
+        kept = get(
+            api,
+            "/api/type-plan",
+            action="set",
+            name="Wide_t",
+            key="conversion",
+            raw='{"factor": 0.5}',
+        )
+        assert kept.status == 200, kept.body
+
+    def test_an_external_type_s_header_is_set_where_its_entry_names_it(self, structures) -> None:
+        """The header is the one key an external type has to set: planned as one operation on
+        the entry, and not as a rename, which the header's definition forbids."""
+        api, _ = structures
+        reply = get(
+            api,
+            "/api/type-plan",
+            action="set",
+            name="DriverStatus_t",
+            key="header",
+            raw='"other_driver.h"',
+        )
+        assert reply.status == 200, reply.body
+        assert [
+            (Path(change["file"]).name, [op["raw"] for op in change["operations"]])
+            for change in reply.body["changes"]
+        ] == [("types.ddd.json", ['"other_driver.h"'])]
+
     def test_renaming_rewrites_the_type_and_every_name_reaching_it(self, structures) -> None:
         api, root = structures
         preview = get(api, "/api/type-plan", action="rename", name="Sensor_t", to="Probe_t").body
@@ -10567,6 +10599,36 @@ class TestAPlanWhosePlaceMovedSinceTheAnalysis:
         assert planned.status == 200, planned.body
         left_waiting(api, self.putting_in(root, file))
         assert get(api, route, **asked) == waiting_for(file)
+
+    @pytest.mark.parametrize(("route", "query", "file"), [plan[:3] for plan in PLANS])
+    def test_each_plan_an_edit_moved_is_made_where_the_place_is_once_that_analysis_lands(
+        self,
+        gated: Callable[[Path], Api],
+        tmp_path: Path,
+        route: str,
+        query: dict[str, str],
+        file: str,
+    ) -> None:
+        """The plan an edit's waiting analysis refused is answered once it lands, against the
+        revision it made: the same change, at the place the entry put in above it moved it to."""
+        root = self.written(tmp_path)
+        asked = {
+            key: posix(root, value) if key == "file" else value for key, value in query.items()
+        }
+        api = gated(root / "p.ddd.json")
+        before = get(api, route, **asked)
+        assert before.status == 200, before.body
+        left_waiting(api, self.putting_in(root, file))
+        assert get(api, route, **asked) == waiting_for(file)
+        api.session.gate.set()
+        landed(api.session)
+        after = get(api, route, **asked)
+        assert after.status == 200, after.body
+        assert after.body["revision"] == before.body["revision"] + 1
+        # A plan that writes the file the entry went into has its hunks where the place moved to;
+        # a variable read into another file writes that alone, and reads this one's declaration.
+        if file in {Path(change["file"]).name for change in after.body["changes"]}:
+            assert after.body["changes"] != before.body["changes"]
 
     def test_a_plan_a_save_moved_is_stale_while_an_edit_of_a_file_it_does_not_read_waits(
         self, gated: Callable[[Path], Api], tmp_path: Path

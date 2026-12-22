@@ -891,13 +891,14 @@ PAIRS = {
 }
 
 
-def filed_about(bag: Any, word: str) -> list[str]:
-    """What ``ddd check`` files about ``word`` of ``V``: a ``definition-mismatch`` naming it, and
-    ``type-kind``, which refuses a declaration of an external type whatever its neighbours say."""
+def filed_about(bag: Any, key: str, word: str) -> list[str]:
+    """What ``ddd check`` files about the ``key`` of ``V``, which it names ``word``: a
+    ``definition-mismatch`` naming it, and, for the ``typename`` row alone, ``type-kind``, which
+    refuses a declaration of an external type whatever its neighbours say."""
     return [
         diagnostic.check
         for diagnostic in bag
-        if diagnostic.check == "type-kind"
+        if (key == "typename" and diagnostic.check == "type-kind")
         or (diagnostic.check == "definition-mismatch" and f"({word}:" in diagnostic.message)
     ]
 
@@ -909,9 +910,27 @@ class TestThePanelAgreesWithTheCheck:
         _, bag = run_analysis(
             tmp_path, {"p.ddd.json": project("P", *files), **files}, root="p.ddd.json"
         )
-        assert filed_about(bag, word) == filed
+        assert filed_about(bag, key, word) == filed
         idx = built(tmp_path, **files)
         assert offered(idx, "V", key).disagrees is disagrees
+
+    def test_the_check_asks_which_type_a_declaration_is_as_its_datatype(
+        self, tmp_path: Path
+    ) -> None:
+        """The panel's ``typename`` row and its ``datatype`` row are one question to the check,
+        which words a mismatch of two declarations' types as a mismatch of their ``datatype``: the
+        word the table above names the ``typename`` rows by."""
+        files = pair(
+            W=declare("output", "V", typename="Speed_t"),
+            R=declare("input", "V", typename="Torque_t"),
+        )
+        _, bag = run_analysis(
+            tmp_path, {"p.ddd.json": project("P", *files), **files}, root="p.ddd.json"
+        )
+        mismatches = [d.message for d in bag if d.check == "definition-mismatch"]
+        assert len(mismatches) == 1, mismatches
+        assert "(datatype:" in mismatches[0]
+        assert "typename" not in mismatches[0]
 
     def test_kind_has_no_row_though_the_check_names_it(self, tmp_path: Path) -> None:
         """No edit carries ``kind``, so the panel offers no row to disagree on."""

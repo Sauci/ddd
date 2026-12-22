@@ -25,8 +25,11 @@ from conftest import (
     LONG_WHOLE,
     MARK,
     MARK_SAID,
+    SAYING_PLUGIN,
     TOO_MANY_DIGITS,
+    FailingSecond,
     Gated,
+    Unwritable,
     begun,
     build_record,
     collected_project,
@@ -44,7 +47,7 @@ from conftest import (
     write_tree,
 )
 from ddd.build_info import BUILD_INFO_FORMAT, BuildInfo, build_info_text
-from ddd.diagnostics import Diagnostic, Severity, SeverityPolicy, UnknownCheckError
+from ddd.diagnostics import Severity, SeverityPolicy, UnknownCheckError
 from ddd.editing import (
     INVALID,
     STALE,
@@ -802,15 +805,27 @@ class TestOpening:
             "late.ddd.json": (False, True),
         }
 
+    @pytest.mark.parametrize(
+        ("check", "loaded"), [("schema", False), ("definition-mismatch", True)]
+    )
     def test_a_load_error_that_names_no_place_is_the_file_it_is_filed_on(
-        self, tmp_path: Path
+        self, tmp_path: Path, check: str, loaded: bool
     ) -> None:
-        """A finding with no place goes on the project description, and is about it."""
-        project_file = tmp_path / "p.ddd.json"
-        refusal = Diagnostic("schema", Severity.ERROR, "refused")
-        warning = Diagnostic("schema", Severity.WARNING, "only a warning")
-        assert module._unloaded({project_file: [refusal]}) == {project_file}
-        assert module._unloaded({project_file: [warning]}) == set()
+        """A finding with no place goes on the project description, and is about it: where a
+        plugin files ``schema`` with no place, the description is a file that did not load; any
+        other check it files so leaves it loaded."""
+        plugin = (
+            "from ddd.plugins import CheckContext, Plugin\n\n\n"
+            "def check(context: CheckContext) -> None:\n"
+            f'    context.bag.add("{check}", "refused")\n\n\n'
+            'PLUGIN = Plugin(name="plug", checks=(), check=check)\n'
+        )
+        write_tree(tmp_path, {"p.ddd.json": project("P", plugins=["plug.py"]), "plug.py": plugin})
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert [
+            (f.file.name, f.diagnostic.check, f.diagnostic.location) for f in revision.findings
+        ] == [("p.ddd.json", check, None)]
+        assert {f.path.name: f.loaded for f in revision.files}["p.ddd.json"] is loaded
 
     def test_a_file_that_cannot_be_read_is_described_as_empty(self, tmp_path: Path) -> None:
         described = module._described(tmp_path / "gone.ddd.json", [], None)
@@ -1231,6 +1246,16 @@ class Recording(Session):
         self.left.append(self._snapshot())
 
 
+class FirstFails(Gated):
+    """A gated session whose first analysis raises ``boom``."""
+
+    def _analysed(self, project: Path) -> Revision:
+        revision = super()._analysed(project)
+        if self.analyses == 1:
+            raise RuntimeError("boom")
+        return revision
+
+
 class SecondFails(Gated):
     """A gated session whose second analysis raises ``boom``."""
 
@@ -1391,14 +1416,7 @@ class TestTheAnalyser:
     def test_an_analysis_failing_on_the_thread_is_printed_and_asked_for_again(
         self, shared: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        class Failing(Gated):
-            def _analysed(self, project: Path) -> Revision:
-                revision = super()._analysed(project)
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return revision
-
-        session = Failing(shared.parent)
+        session = SecondFails(shared.parent)
         session.gate.set()
         session.start()
         try:
@@ -1442,13 +1460,6 @@ class TestTheAnalyser:
         """14:M7. Before any revision the page was told the project was being analysed, and
         nothing else, for as long as each analysis failed."""
 
-        class FirstFails(Gated):
-            def _analysed(self, project: Path) -> Revision:
-                revision = super()._analysed(project)
-                if self.analyses == 1:
-                    raise RuntimeError("boom")
-                return revision
-
         session = FirstFails(shared.parent)
         session.gate.set()
         session.start()
@@ -1466,16 +1477,7 @@ class TestTheAnalyser:
         """The call that asked for the analysis is told by the exception, and every other reader
         of the session by what it says, as from the analyser's thread."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
         session.open(shared)
         with pytest.raises(RuntimeError, match=r"^boom$"):
             session.edit([unit_of_b(shared, "Hz")], "the unit of Speed")
@@ -1516,13 +1518,6 @@ class TestTheAnalyser:
         its own first analysis runs."""
         write_tree(shared.parent, {"other/q.ddd.json": project("Q")})
 
-        class FirstFails(Gated):
-            def _analysed(self, project: Path) -> Revision:
-                revision = super()._analysed(project)
-                if self.analyses == 1:
-                    raise RuntimeError("boom")
-                return revision
-
         session = FirstFails(shared.parent)
         session.gate.set()
         session.start()
@@ -1546,16 +1541,7 @@ class TestTheAnalyser:
         call did before the analyser: the failure is that call's to report, printed by nothing
         here, and leaves no analysis running - the next poll asks again."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
         session.open(shared)
         first = session.revision
         with pytest.raises(RuntimeError, match=r"^boom$"):
@@ -1614,10 +1600,6 @@ class TestTheAnalyser:
     ) -> None:
         """Nothing raised outside the analysis ends the analyser - the line it could not print
         included: the next poll's analysis is made all the same."""
-
-        class Unwritable(io.StringIO):
-            def write(self, text: str) -> int:
-                raise OSError("standard error is closed")
 
         session = SecondFails(shared.parent)
         session.gate.set()
@@ -1797,16 +1779,7 @@ class TestWhatTheSessionSays:
     def test_an_analysis_that_failed_moves_the_version_as_one_published_does(
         self, shared: Path
     ) -> None:
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
         session.open(shared)
         with pytest.raises(RuntimeError, match=r"^boom$"):
             session.edit([unit_of_b(shared, "Hz")], "the unit of Speed")
@@ -2740,10 +2713,6 @@ class TestWhatThePollWatches:
         where no analyser runs - and lost where standard error cannot be written, as a failure's
         is: the call is answered all the same, and the revision published (14:M11)."""
 
-        class Unwritable(io.StringIO):
-            def write(self, text: str) -> int:
-                raise OSError("standard error is closed")
-
         write_tree(
             tmp_path,
             {
@@ -2801,25 +2770,6 @@ class TestWhatThePollWatches:
         session.open(project_file)
         assert session.revision is not None and session.revision.number == 1
         assert session.poll() is False
-
-
-SAYING_PLUGIN = """
-from ddd.diagnostics import CheckInfo, Severity
-from ddd.plugins import CheckContext, Plugin
-
-
-def check(context: CheckContext) -> None:
-    context.bag.add("plug/say", "{words}")
-
-
-PLUGIN = Plugin(
-    name="plug",
-    checks=(CheckInfo("plug/say", Severity.WARNING, "says the words its file holds"),),
-    check=check,
-)
-"""
-"""A plugin filing ``plug/say`` in the words its file holds, ``{words}`` filled in: what a revision
-says of it tells which bytes of it the analysis ran."""
 
 
 def a_saying_plugin(base: Path, words: str) -> Path:
@@ -3377,16 +3327,7 @@ class TestReadingAndEditing:
         still gets the ``stale`` refusal, the failure is printed as the analyser prints its own,
         and the next poll asks again."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
         session.open(shared)
         old = unit_of_b(shared, "Hz")
         (shared.parent / "b.ddd.json").write_text("{}", encoding="utf-8")
@@ -3405,16 +3346,8 @@ class TestReadingAndEditing:
         """The refusal's line says the reason in the words the session says it: an exception
         raised with nothing to say by its class's name, never an empty reason (14:M7)."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError()
-                return super()._analysed(project)
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
+        session.words = ""
         session.open(shared)
         old = unit_of_b(shared, "Hz")
         (shared.parent / "b.ddd.json").write_text("{}", encoding="utf-8")
@@ -3432,20 +3365,7 @@ class TestReadingAndEditing:
         line is lost, as the analyser loses its own, and the caller still gets the ``stale``
         refusal: what the page acts on, never the failing print in its place."""
 
-        class Failing(Session):
-            analyses = 0
-
-            def _analysed(self, project: Path) -> Revision:
-                self.analyses += 1
-                if self.analyses == 2:
-                    raise RuntimeError("boom")
-                return super()._analysed(project)
-
-        class Unwritable(io.StringIO):
-            def write(self, text: str) -> int:
-                raise OSError("standard error is closed")
-
-        session = Failing(shared.parent)
+        session = FailingSecond(shared.parent)
         session.open(shared)
         old = unit_of_b(shared, "Hz")
         (shared.parent / "b.ddd.json").write_text("{}", encoding="utf-8")
@@ -3628,10 +3548,10 @@ class TestCreatingAFile:
         created, described = adoption(shared)
         resolve = Path.resolve
 
-        def refusing(path: Path, strict: bool = False) -> Path:
+        def refusing(path: Path) -> Path:
             if path.name == "units.ddd.json":
                 raise OSError("the system will not look this name up")
-            return resolve(path, strict=strict)
+            return resolve(path)
 
         monkeypatch.setattr(Path, "resolve", refusing)
         assert module._confined(revision, created, [created, described]) == FileChange(

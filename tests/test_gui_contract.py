@@ -493,6 +493,9 @@ class TestTheContractSaysWhatHolds:
         )
 
     def test_every_plan_route_but_the_files_tab_s_answers_the_one_plan_reply(self) -> None:
+        """The eleven plan routes are the ten the contract's page names and the Files tab's, whose
+        ``files-plan`` is left out of that list for answering the plan reply with more: it says so
+        itself, as ``FilesPlanReply``."""
         from ddd.gui.api import ROUTES
 
         plans = sorted(
@@ -509,6 +512,11 @@ class TestTheContractSaysWhatHolds:
             "``description-plan``, ``value-plan``, ``cells-plan`` and ``values-plan`` - the "
             "preview of one change of what the route plans."
         )
+        assert (
+            "The Files tab's ``files-plan`` answers one too, as :class:`FilesPlanReply`, with what "
+            "its change would bring."
+        ) in said
+        assert issubclass(contract.FilesPlanReply, contract.PlanReply)
 
     def test_a_shared_entry_s_findings_are_the_ones_its_panel_lists(self) -> None:
         """14:M8: a later entry repeating the name is listed on the first's panel, and what a

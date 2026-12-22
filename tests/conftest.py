@@ -1029,12 +1029,68 @@ def _gated() -> type[Session]:
     return Gated
 
 
+@functools.cache
+def _failing_second() -> type[Session]:
+    """The class :data:`FailingSecond` names, built on the first ask, for the reason
+    :func:`_gated` is."""
+    from ddd.gui.session import Session
+
+    class FailingSecond(Session):
+        """A session whose second analysis raises ``words``, as a plugin's hook does that raises
+        in the middle of one: the first, which opening the project asks for, succeeds. Nothing
+        starts it, so the analysis is made in the call that asks for it. ``words`` empty, what is
+        raised says nothing."""
+
+        words = "boom"
+        analyses = 0
+
+        def _analysed(self, project: Path) -> Revision:
+            self.analyses += 1
+            if self.analyses == 2:
+                raise RuntimeError(self.words) if self.words else RuntimeError()
+            return super()._analysed(project)
+
+    return FailingSecond
+
+
+_BUILT_WHEN_ASKED: Final = {"Gated": _gated, "FailingSecond": _failing_second}
+"""The sessions of ``ddd gui`` these helpers hand out: each is built by the function named here
+when a test first imports it, and not before."""
+
+
 def __getattr__(name: str) -> Any:
-    """``Gated``, built when a test first imports it (PEP 562): the three suites of ``ddd gui``
-    that name it keep their ``from conftest import Gated``."""
-    if name == "Gated":
-        return _gated()
+    """``Gated`` and ``FailingSecond``, built when a test first imports one (PEP 562): the suites
+    of ``ddd gui`` that name them keep their ``from conftest import Gated``."""
+    if name in _BUILT_WHEN_ASKED:
+        return _BUILT_WHEN_ASKED[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class Unwritable(io.StringIO):
+    """A standard error nothing can be written to, as a closed one or a pipe nobody reads any
+    more: what a line the tool prints there is lost to."""
+
+    def write(self, text: str) -> int:
+        raise OSError("standard error is closed")
+
+
+SAYING_PLUGIN = """
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("plug/say", "{words}")
+
+
+PLUGIN = Plugin(
+    name="plug",
+    checks=(CheckInfo("plug/say", Severity.WARNING, "says the words its file holds"),),
+    check=check,
+)
+"""
+"""A plugin filing ``plug/say`` in the words its file holds, ``{words}`` filled in: what a revision
+says of it tells which bytes of it the analysis ran."""
 
 
 def begun(session: Any) -> None:

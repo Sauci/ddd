@@ -176,6 +176,55 @@ def _private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__")
 
 
+def _dotted(node: ast.expr) -> str | None:
+    """``a.b.c`` for the names and attributes spelling it, ``None`` for anything else."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        head = _dotted(node.value)
+        return None if head is None else f"{head}.{node.attr}"
+    return None
+
+
+def _private_names_reached(tree: ast.Module, where: str) -> list[str]:
+    """Every private name of a module of the package that ``tree`` reaches: imported by name,
+    read as an attribute off a module an import binds - ``a._c``, or ``ddd.a.b._c`` through a
+    plain ``import ddd.a.b`` - or asked of one by ``getattr(a, "_c")``."""
+    reached: list[str] = []
+    bound: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("ddd"):
+            for alias in node.names:
+                if _private(alias.name):
+                    reached.append(f"{where}:{node.lineno} {node.module}.{alias.name}")
+                elif _a_module(f"{node.module}.{alias.name}"):
+                    bound.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("ddd."):
+                    bound.add(alias.asname or alias.name)
+
+    def a_module(node: ast.expr) -> bool:
+        spelled = _dotted(node)
+        return spelled is not None and spelled in bound
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and a_module(node.value) and _private(node.attr):
+            reached.append(f"{where}:{node.lineno} {_dotted(node.value)}.{node.attr}")
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) >= 2
+            and a_module(node.args[0])
+            and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[1].value, str)
+            and _private(node.args[1].value)
+        ):
+            reached.append(f"{where}:{node.lineno} {_dotted(node.args[0])}.{node.args[1].value}")
+    return reached
+
+
 def _a_module(dotted: str) -> bool:
     """Whether ``dotted`` names a module or a package of ``ddd`` rather than a name inside one."""
     path = SOURCE.parent.joinpath(*dotted.split("."))
@@ -369,30 +418,38 @@ class TestLayering:
         reached: list[str] = []
         for path in sorted(SOURCE.rglob("*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
-            where = path.relative_to(SOURCE.parent).as_posix()
-            bound: set[str] = set()
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("ddd"):
-                    for alias in node.names:
-                        if _private(alias.name):
-                            reached.append(f"{where}:{node.lineno} {node.module}.{alias.name}")
-                        elif _a_module(f"{node.module}.{alias.name}"):
-                            bound.add(alias.asname or alias.name)
-                elif isinstance(node, ast.Import):
-                    bound.update(
-                        alias.asname
-                        for alias in node.names
-                        if alias.name.startswith("ddd.") and alias.asname is not None
-                    )
-            for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Attribute)
-                    and isinstance(node.value, ast.Name)
-                    and node.value.id in bound
-                    and _private(node.attr)
-                ):
-                    reached.append(f"{where}:{node.lineno} {node.value.id}.{node.attr}")
+            reached += _private_names_reached(tree, path.relative_to(SOURCE.parent).as_posix())
         assert not reached, f"private names reached from another module: {reached}"
+
+    @pytest.mark.parametrize(
+        ("source", "reached"),
+        [
+            ("from ddd import analysis\nanalysis._c", ["m.py:2 analysis._c"]),
+            ("from ddd.analysis import _c", ["m.py:1 ddd.analysis._c"]),
+            ("import ddd.analysis\nddd.analysis._c", ["m.py:2 ddd.analysis._c"]),
+            ("import ddd.analysis as a\na._c", ["m.py:2 a._c"]),
+            ("from ddd import analysis\ngetattr(analysis, '_c')", ["m.py:2 analysis._c"]),
+            ("import ddd.analysis\ngetattr(ddd.analysis, '_c', None)", ["m.py:2 ddd.analysis._c"]),
+            ("from ddd import analysis\nanalysis.public\ngetattr(analysis, 'public')", []),
+            ("from ddd import analysis\nanalysis.__doc__", []),
+            ("class A:\n    _c = 1\nA._c\nself._c\ngetattr(A, '_c')", []),
+        ],
+        ids=[
+            "an-attribute",
+            "an-import-by-name",
+            "an-attribute-of-a-dotted-import",
+            "an-attribute-of-an-alias",
+            "a-getattr",
+            "a-getattr-of-a-dotted-import",
+            "a-public-name",
+            "a-dunder",
+            "a-name-of-no-module",
+        ],
+    )
+    def test_the_guard_of_private_names_sees_each_way_of_reaching_one(
+        self, source: str, reached: list[str]
+    ) -> None:
+        assert _private_names_reached(ast.parse(source), "m.py") == reached
 
 
 class TestContract:

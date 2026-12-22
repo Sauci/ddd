@@ -861,12 +861,13 @@ class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
             if name in {"ddd.gui", "ddd.lsp"} or name.startswith(("ddd.gui.", "ddd.lsp."))
         ] == []
 
-    def test_the_gated_session_is_still_there_to_import(self) -> None:
+    @pytest.mark.parametrize("name", ["Gated", "FailingSecond"])
+    def test_a_session_built_when_asked_for_is_still_there_to_import(self, name: str) -> None:
         import conftest
 
-        gated = conftest.Gated
-        assert gated is conftest.Gated
-        assert [base.__name__ for base in gated.__mro__[1:2]] == ["Session"]
+        built = getattr(conftest, name)
+        assert built is getattr(conftest, name)
+        assert [base.__name__ for base in built.__mro__[1:2]] == ["Session"]
 
     def test_the_helpers_module_has_no_other_names_to_give(self) -> None:
         import conftest

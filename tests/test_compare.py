@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -2221,7 +2222,7 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
 
     @pytest.mark.parametrize(
         ("candidate", "held", "spelled"),
-        [(-0.0, True, ""), (0.0, False, "'F': init: 0.0 != -0.0")],
+        [(-0.0, True, None), (0.0, False, "'F': init: 0.0 != -0.0")],
         ids=["the same negative zero", "a zero without its sign"],
     )
     def test_a_negative_zero_archived_in_a_dump_is_what_the_next_delivery_is_held_to(
@@ -2230,17 +2231,23 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
         capsys: pytest.CaptureFixture[str],
         candidate: float,
         held: bool,
-        spelled: str,
+        spelled: str | None,
     ) -> None:
+        """The baseline's zero keeps its sign in the dump, and the next delivery is held to it:
+        a zero without its sign is a finding that spells both, and the same zero is none, the
+        report with nothing of the init in it."""
         old = one_component(tree, "old", declare("local", "F", "float32", init=-0.0))
         new = one_component(tree, "new", declare("local", "F", "float32", init=candidate))
         assert (checks(verdict(old, new)) == []) is held, messages(verdict(old, new))
         for code, report in self.rulings(tree, capsys):
             assert (code == EXIT_OK) is held, report
             assert ("cannot replace" not in report) is held, report
-            assert spelled in report
+            if spelled is not None:
+                assert spelled in report
         archived = json.loads((tree / "old.json").read_text(encoding="utf-8"))
-        assert str(archived).count("-0.0") >= 1
+        (stored,) = archived["objects"]
+        assert stored["init"] == 0.0
+        assert math.copysign(1.0, stored["init"]) == -1.0
 
     def test_an_integers_minus_zero_is_zero(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

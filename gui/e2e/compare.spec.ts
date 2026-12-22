@@ -622,8 +622,8 @@ test("a finding's panel closes by itself once a comparison no longer reports the
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
   await expect(panel).toHaveCount(0);
-  // And without a word: no banner at all, whatever it would say, and the sentence the Findings tab
-  // shows where the finding it had open went is nowhere on this page.
+  // No banner comes with the close, whatever its words, and the sentence the Findings tab shows
+  // where the finding it had open went is nowhere on this page.
   const banners = page.locator(".banner");
   const gone = page.getByText("This finding is no longer reported.");
   await expect(banners).toHaveCount(0);
@@ -637,7 +637,7 @@ test("a finding's panel closes by itself once a comparison no longer reports the
   });
   await expect(row).toBeVisible();
   await expect(panel).toHaveCount(0);
-  // Nor since: no word of the panel that closed has come in the meantime.
+  // Nor is either there once the finding is back.
   await expect(banners).toHaveCount(0);
   await expect(gone).toHaveCount(0);
 });

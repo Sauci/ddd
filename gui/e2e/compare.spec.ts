@@ -622,6 +622,9 @@ test("a finding's panel closes by itself once a comparison no longer reports the
     timeout: CHANGE_ANALYSIS_WAIT_MS,
   });
   await expect(panel).toHaveCount(0);
+  // And without a word: the sentence the Findings tab shows where the finding it had open went is
+  // nowhere on this page.
+  await expect(page.getByText("This finding is no longer reported.")).toHaveCount(0);
 
   // Widened again, the very same finding comes back - a finding's key is its severity, check,
   // pointer and message - and its panel does not: nobody asked for it.

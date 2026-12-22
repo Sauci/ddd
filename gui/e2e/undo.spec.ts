@@ -858,11 +858,15 @@ test("an Undo button of a long label is drawn on one line, cut short, in a windo
       font: Number.parseFloat(style.fontSize),
       cut: element.scrollWidth > element.clientWidth,
       ellipsis: style.textOverflow,
+      hides: style.overflowX,
     };
   });
   expect(drawn.height).toBeLessThan(drawn.font * 2);
   expect(drawn.cut).toBe(true);
   expect(drawn.ellipsis).toBe("ellipsis");
+  // A browser draws the ellipsis only where the box hides what overflows it: left visible, the
+  // label would run on past its button with none.
+  expect(drawn.hides).not.toBe("visible");
   // And the button stays inside the window.
   const box = await undo.boundingBox();
   if (box === null) throw new Error("the Undo button draws no box");

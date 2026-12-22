@@ -2319,6 +2319,36 @@ test("a cell's apply the server fails on says so in its words, keeps its Apply, 
   expect(failed()).toBe(1);
 });
 
+test("a block of values pasted that the server fails on says so in its words, keeps its Apply, and is sent once", async ({
+  page,
+  gui,
+}) => {
+  const before = readFileSync(join(gui.directory, CONTROLLER));
+  await openValues(page, gui.address, "CurveA");
+  await paste(page, "12.004\t9.5\t8.5\t8\t7.5\t7");
+  const replacing = page.getByRole("region", { name: "Replace the values" });
+  await expect(
+    replacing.getByText("Replaces every value of CurveA. Changes 1 file: controller.ddd.json", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const apply = replacing.getByRole("button", { name: "Apply to 1 file" });
+  await expect(apply).toBeEnabled();
+  // Registered once the plan is drawn: `/api/value-plan`, which draws it, goes through either way.
+  const failed = await failing(page, "/api/edit", "http");
+  await apply.click();
+
+  // The pasted block's offer says the failure where it offers, as a typed cell's does.
+  await expect(replacing.getByRole("status")).toHaveText(
+    `The change was refused: ${SERVER_FAILED}`,
+  );
+  await expect(apply).toBeEnabled();
+  // The POST is answered by `failing`, not the server: the file is as it was.
+  expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+  // A POST is never sent again.
+  expect(failed()).toBe(1);
+});
+
 test("a values address naming a file the project does not include still draws the grid, and goes back to the component", async ({
   page,
   gui,

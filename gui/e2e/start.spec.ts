@@ -73,10 +73,21 @@ async function answeredOnce(
 }
 
 /** What a component's page says in its own place once its findings come in a reply it cannot draw
- * (`routesLeftOut`): `undrawnSentence`'s line (lib/undrawn.ts), the page's own words and then those
- * of what was thrown - the browser's, which differ from one browser to the next, so that only
- * that some are shown is asked of them. */
-const UNDRAWN = /^This page could not be drawn: \S/;
+ * (`routesLeftOut`): `undrawnSentence`'s line (lib/undrawn.ts), the page's own words and then the
+ * message of what was thrown, a property `kind` read of `undefined`. The browser's words for that
+ * differ from one browser to the next, so they are not written here: the same read is made in the
+ * page, and the line is compared with the message the browser gives for it, whole. */
+async function undrawnLine(page: Page): Promise<string> {
+  const message = await page.evaluate(() => {
+    try {
+      const reply = [].find(() => false) as unknown as { kind: string };
+      return reply.kind;
+    } catch (thrown) {
+      return (thrown as Error).message;
+    }
+  });
+  return `This page could not be drawn: ${message}`;
+}
 
 /** Answers the page's asks for the findings of the file whose path ends in `/${name}` - a
  * component's page asks for its own file's - with the server's own answer, every finding's `route`
@@ -1570,7 +1581,7 @@ test("a page that cannot be drawn says why in its own place, under the masthead,
   });
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   const undrawn = page.getByRole("alert").filter({ hasText: "could not be drawn" });
-  await expect(undrawn).toHaveText(UNDRAWN);
+  await expect(undrawn).toHaveText(await undrawnLine(page));
   // What is gone is what the page's main region held, and nothing above it: the masthead is drawn,
   // and the address is the component's still.
   const project = page.getByRole("banner").getByRole("button", { name: "DemoDevice", exact: true });
@@ -1584,7 +1595,7 @@ test("a page that cannot be drawn says why in its own place, under the masthead,
   await expect(undrawn).toHaveCount(0);
   // And back on the component's page, whose reply still cannot be drawn, it is caught again.
   await page.goBack();
-  await expect(undrawn).toHaveText(UNDRAWN);
+  await expect(undrawn).toHaveText(await undrawnLine(page));
   await page.unrouteAll({ behavior: "wait" });
 });
 
@@ -1600,7 +1611,7 @@ test("a page that cannot be drawn offers a reload while the server answers, none
   });
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   const undrawn = page.getByRole("alert").filter({ hasText: "could not be drawn" });
-  await expect(undrawn).toHaveText(UNDRAWN);
+  await expect(undrawn).toHaveText(await undrawnLine(page));
   const reload = page.getByRole("button", { name: "Reload the page", exact: true });
   await expect(reload).toBeVisible();
 
@@ -1610,7 +1621,7 @@ test("a page that cannot be drawn offers a reload while the server answers, none
   restamp(gui.directory, CONTROLLER);
   const stopped = page.getByRole("alert").filter({ hasText: "has stopped" });
   await expect(stopped).toHaveText(STOPPED);
-  await expect(undrawn).toHaveText(UNDRAWN);
+  await expect(undrawn).toHaveText(await undrawnLine(page));
   await expect(reload).toHaveCount(0);
 
   // The server answering again, and the findings with their routes: the banner lifts, the reload

@@ -35,33 +35,41 @@ function contrast(foreground: string, ground: string): number {
 }
 
 /** What every element a selector matches draws its stroke and its outline in, and what is behind
- * it (the first opaque background up its ancestors), read from computed styles. */
-function drawnBy(page: Page, selector: string) {
-  return page.locator(selector).evaluateAll((nodes) =>
-    nodes.map((node) => {
-      let ground = "rgb(255, 255, 255)";
-      for (let at: Element | null = node; at !== null; at = at.parentElement) {
-        const colour = getComputedStyle(at).backgroundColor;
-        if (!/, 0\)$/.test(colour) && colour !== "transparent") {
-          ground = colour;
-          break;
+ * it (the first opaque background up its ancestors), read from computed styles. Where `around` is
+ * set, what is behind the outline of an element that paints its own background, which the outline
+ * stands clear of: the ground starts at the element's parent. */
+function drawnBy(page: Page, selector: string, around = false) {
+  return page.locator(selector).evaluateAll(
+    (nodes, around) =>
+      nodes.map((node) => {
+        let ground = "rgb(255, 255, 255)";
+        for (
+          let at: Element | null = around ? node.parentElement : node;
+          at !== null;
+          at = at.parentElement
+        ) {
+          const colour = getComputedStyle(at).backgroundColor;
+          if (!/, 0\)$/.test(colour) && colour !== "transparent") {
+            ground = colour;
+            break;
+          }
         }
-      }
-      const style = getComputedStyle(node);
-      return {
-        stroke: style.stroke,
-        outlineStyle: style.outlineStyle,
-        outlineWidth: Number.parseFloat(style.outlineWidth),
-        outlineColour: style.outlineColor,
-        ground,
-      };
-    }),
+        const style = getComputedStyle(node);
+        return {
+          stroke: style.stroke,
+          outlineStyle: style.outlineStyle,
+          outlineWidth: Number.parseFloat(style.outlineWidth),
+          outlineColour: style.outlineColor,
+          ground,
+        };
+      }),
+    around,
   );
 }
 
 /** The one ring a selector matches, outline style, width and colour with its ground. */
-async function ringOf(page: Page, selector: string) {
-  const [ring, ...others] = await drawnBy(page, selector);
+async function ringOf(page: Page, selector: string, around = false) {
+  const [ring, ...others] = await drawnBy(page, selector, around);
   expect(others).toHaveLength(0);
   if (ring === undefined) throw new Error(`${selector} matches nothing`);
   return ring;
@@ -387,11 +395,14 @@ for (const forced of [false, true]) {
     await page.keyboard.press("Shift");
     await open.focus();
     await expect(open).toBeFocused();
-    // No box around the link clips anything, so what can fail here is the ring itself: drawn, and
-    // as wide as the page's other rings (the ring of the button above is measured the same way).
-    const ring = await clippedBy(page);
-    expect(ring.by).toBe("");
-    expect(ring.ring).toBeGreaterThanOrEqual(2);
+    // The link's ring is held to what the button's is above: drawn, 2px wide or more, and at 3:1
+    // from its ground, which is what is around the link, the link being painted in the ring's own
+    // colour. Nothing around the link may cut it either, as in the two steps above.
+    const ring = await ringOf(page, ".button:focus-visible", true);
+    expect(ring.outlineStyle).not.toBe("none");
+    expect(ring.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(contrast(ring.outlineColour, ring.ground)).toBeGreaterThanOrEqual(GRAPHIC);
+    expect((await clippedBy(page)).clip).toBeLessThanOrEqual(0);
   });
 }
 

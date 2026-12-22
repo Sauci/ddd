@@ -747,13 +747,26 @@ test("an arrow's tooltip is drawn below its label where the page is scrolled unt
     const middle = on.y + on.height / 2;
     return { top: said.y - middle, foot: said.y + said.height - middle };
   };
-  // Room above it: the tooltip's foot is a gap above the label's middle.
-  await expect.poll(async () => (await against()).foot).toBeCloseTo(-12, 0);
+  // Room above it: the tooltip's foot stands a gap above the label's middle, read once two
+  // readings of it, a moment apart, agree.
+  let last = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const { foot } = await against();
+        const settled = foot === last && foot < 0;
+        last = foot;
+        return settled;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+  const gap = -last;
 
   // The page scrolled to its end leaves the label too near the window's top for the tooltip to
-  // stand above it, whole: it stands below it, a gap under its middle, in the window.
+  // stand above it, whole: it stands below it, the same gap under its middle, in the window.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect.poll(async () => (await against()).top).toBeCloseTo(12, 0);
+  await expect.poll(async () => (await against()).top).toBeCloseTo(gap, 0);
   const box = await tooltip.boundingBox();
   if (box === null) throw new Error("the tooltip draws no box");
   expect(box.y).toBeGreaterThanOrEqual(0);

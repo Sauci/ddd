@@ -1043,8 +1043,7 @@ test("the add form's apply that is out of date is refused, nothing is written, a
  * typed into it. The section's is its Alignment, a plain field, where its Access is taken from a
  * chooser. `outside` is a change made to the entry's file from outside the page, each text of it
  * replaced by one as long, the field's own value first and a word of the description second: the
- * key the saved field is stored under, the number it is changed to, and the text the row's States
- * cell then shows. */
+ * key the saved field is stored under, and the text the row's States cell then shows. */
 const SAVES = [
   {
     kind: "constant",
@@ -1055,7 +1054,6 @@ const SAVES = [
     saved: 32,
     outside: {
       key: "value",
-      to: 17,
       texts: [
         ['"value": 16', '"value": 17'],
         ["sample slots", "sample cells"],
@@ -1072,7 +1070,6 @@ const SAVES = [
     saved: 8,
     outside: {
       key: "alignment",
-      to: 2,
       texts: [
         ['"access": "read-only", "alignment": 4', '"access": "read-only", "alignment": 2'],
         ["calibration flash", "calibration flush"],
@@ -1089,7 +1086,6 @@ const SAVES = [
     saved: 5,
     outside: {
       key: "event",
-      to: 3,
       texts: [
         ['"event": 2,', '"event": 3,'],
         ["diagnostic task", "diagnostic mask"],
@@ -1116,11 +1112,9 @@ for (const { kind, vocabulary, name, region, text, saved, outside } of SAVES) {
     // its description, one word for another as long, and the field's own value, written where the
     // session's own watcher does not see it (`writeUnseen`), so only the Apply's own fresh read of
     // the bytes does.
-    const unchanged = readFileSync(path, "utf8");
-    let changed = unchanged;
-    for (const [from, to] of outside.texts) changed = changed.replace(from, to);
-    if (outside.texts.some(([, to]) => !changed.includes(to)) || changed === unchanged) {
-      throw new Error(`${name} no longer reads as this journey expects in ${path}`);
+    let changed = readFileSync(path, "utf8");
+    for (const [from, to] of outside.texts) {
+      changed = replaced(FILES[vocabulary].file, changed, from, to);
     }
     writeUnseen(vocabularyGui.directory, FILES[vocabulary].file, changed);
     await caughtUpAfter(page, vocabularyGui, () => save.click());

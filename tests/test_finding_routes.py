@@ -723,16 +723,16 @@ class TestASection:
     ) -> None:
         """`PRODUCER_KEYS` gives `consumer-storage` exactly two keys, `init` and `section` - the
         other three entries there are `consumer-raster`, `consumer-identity` and
-        `consumer-extension`, one key each. Either copy is filed on a reader, which states what
-        only the producer may: the values grid `WITHIN_INIT` opens is the producer's, read from
-        another file and listing the findings at the producer's own `init` alone, so it never
-        listed this one. Both of this check's keys lead to the declaration that states
-        them, whose variable's panel lists every finding under it.
+        `consumer-extension`, one key each. Either copy is filed on a reader, which states what only
+        the producer may: the values grid `WITHIN_INIT` opens is the producer's, read from another
+        file and listing the findings at the producer's own `init` alone, so it never lists this
+        one. Both of this check's keys lead to the declaration that states them, whose variable's
+        panel lists every finding under it.
 
-        That is the argument `ABOUT_THE_DECLARATION`'s docstring makes. This test once aimed at
-        `definition.raster`, `consumer-raster`'s key and not this check's at all, and later at a
-        producer's `init`, where the analysis never files it: each passed, and could not have
-        failed for the right reason."""
+        That is the argument `ABOUT_THE_DECLARATION`'s docstring makes. Aimed at
+        `definition.raster`, `consumer-raster`'s key and not this check's at all, or at a producer's
+        `init`, where the analysis never files it, this test would pass and could not fail for the
+        right reason."""
         root = built(tmp_path, **READ_WITH_AN_INIT)
         assert route_of(
             "consumer-storage",
@@ -1093,9 +1093,9 @@ def test_every_kind_a_route_answers_is_one_the_contract_publishes() -> None:
 
     `_finding` builds a `contract.FindingRoute` for every finding of every request, so a kind
     `route_of` answers that the contract's `Literal` leaves out raises a `pydantic.ValidationError`
-    for every finding carrying it -a crash, not a finding that merely leads nowhere. A new kind of
-    route is caught by whichever api test happens to build a finding with it, which is luck rather
-    than a guard.
+    for every finding carrying it - a crash, not a finding that merely leads nowhere. Left to the
+    api tests, a new kind of route would be caught by whichever of them happens to build a finding
+    with it, which is luck rather than a guard.
 
     Two tables of one fact, and this is the assertion that makes them one. They cannot be shared:
     `ddd.gui.contract` is the wire format and imports nothing of `ddd.finding_routes`, so the list

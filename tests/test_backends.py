@@ -338,10 +338,8 @@ class TestLayering:
 
     def test_no_module_reaches_a_private_name_of_another(self) -> None:
         """A name a module keeps private is one it may change without asking anyone, and reached
-        from another module it is a rule two modules share and neither has named: the session's
-        rules the api and the comparison asked - a path allowed, a document read, the files a
-        project's own includes name - were reached so. Every import of the package is read, and
-        every attribute read off a module of it that an import binds."""
+        from another module it would be a rule two modules share and neither has named. Every import
+        of the package is read, and every attribute read off a module of it that an import binds."""
         reached: list[str] = []
         for path in sorted(SOURCE.rglob("*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -883,9 +881,9 @@ class TestTheWorkGrowsWithTheProject:
         )
 
     def test_the_names_the_a2l_addresses_are_not_a_second_model(self, tree: Path) -> None:
-        """Which symbols a build's address map is weighed against comes off the same two
-        selections the file is rendered from. It comes off no second model, built
-        and thrown away - which would build the a2l twice for every build that has a map."""
+        """Which symbols a build's address map is weighed against comes off the same two selections
+        the file is rendered from. It comes off no second model, built and thrown away - which would
+        build the a2l twice for every build that has a map."""
         from ddd.backends.a2l.model import addressed_symbols
 
         dictionary, counted = counting(self.project_of(tree, 4), "objects", "leaves")

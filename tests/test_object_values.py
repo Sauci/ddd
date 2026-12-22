@@ -251,11 +251,10 @@ class TestWhatTheGridShows:
         )
 
     def test_a_shape_of_more_than_two_dimensions_is_refused(self, tmp_path) -> None:
-        # `dimensions: [2, 3, 4]` is ordinary DDD: the loader takes it and the analysis says
-        # nothing about it. A grid is rows of cells and nothing deeper, so drawing it would
-        # drop a dimension silently - else rows of 2 x 3 for a
-        # 2 x 3 x 4 object, a ValidationError out of the contract for a written nested init,
-        # and three indices unpacked into two names in set_cell.
+        # `dimensions: [2, 3, 4]` is ordinary DDD: the loader takes it and the analysis says nothing
+        # about it. A grid is rows of cells and nothing deeper, so drawing it would drop a dimension
+        # silently: rows of 2 x 3 for a 2 x 3 x 4 object, a ValidationError out of the contract for
+        # a written nested init, and three indices unpacked into two names in set_cell.
         write_tree(
             tmp_path,
             {
@@ -439,8 +438,9 @@ class TestChangingOne:
         return session, built, tmp_path / "a.ddd.json"
 
     def test_an_element_is_named_with_its_brackets_or_not_at_all(self, tmp_path) -> None:
-        # `1` is not read as `[1]`: the plan's pointer would be `...definition.init1`, a key of its
-        # own, which the model refuses ("Extra inputs are not permitted") once it is written.
+        # `1` is not read as `[1]`: read so, the plan's pointer would be `...definition.init1`, a
+        # key of its own, which the model refuses ("Extra inputs are not permitted") once it is
+        # written.
         session, built, _ = self._producing(tmp_path, dimensions=[3], init=[1, 2, 3])
         try:
             revision = session.revision
@@ -818,9 +818,9 @@ class TestChangingOne:
     def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
         self, demo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Which way a value is wrong for its storage is ``init_problem``'s, the rule the
-        init check asks too; the grid's words for each way are its own, and nothing else is
-        refused but the page's own 2^53."""
+        """Which way a value is wrong for its storage is ``init_problem``'s, the rule the init check
+        asks too; the grid's words for each way are its own, and nothing else is refused but the
+        page's own 2^53."""
         dictionary, built = demo
         asked: list[tuple[object, Datatype]] = []
 
@@ -1215,13 +1215,13 @@ class TestSetValues:
         )
 
     def test_every_refusal_kind_is_quoted_whole_not_reshaped(self, tmp_path) -> None:
-        # _all_of_them quotes _acceptable's own message, not reshaped by stripping "does not " -
-        # which would only match the "does not fit into ..." phrasing. Every other refusal
-        # either broke ("do not is written as a fractional number...") or, for rounds_to_zero,
-        # inverted its own meaning ("do not rounds to zero" says the opposite of why float32
-        # refused it). Quoting the message whole reads for all of them; examples/demo has
-        # neither an integer object fed a fraction nor a boolean one, so both are built here,
-        # the same way the zero-producer test above builds its own project.
+        # _all_of_them quotes _acceptable's own message whole, rather than reshaping it by stripping
+        # "does not ", which would match only the "does not fit into ..." phrasing: every other
+        # refusal would break ("do not is written as a fractional number...") or, for
+        # rounds_to_zero, invert its own meaning ("do not rounds to zero" says the opposite of why
+        # float32 refuses it). Quoted whole, the message reads for all of them; examples/demo has
+        # neither an integer object fed a fraction nor a boolean one, so both are built here, the
+        # same way the zero-producer test above builds its own project.
         write_tree(
             tmp_path,
             {
@@ -1523,11 +1523,10 @@ class TestSettingSeveral:
 
 
 class TestAnAxisKeepsItsPointsRising:
-    """A cell set, the cells typed together or a table pasted that would leave the points of
-    an axis not rising, where they rose before it, are refused, in the sentence ``init-invalid``
-    reports such points in; an axis whose points do not rise is mended a cell at a time, whatever
-    each cell leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and
-    200."""
+    """A cell set, the cells typed together or a table pasted that would leave the points of an axis
+    not rising, where they rose before it, are refused, in the sentence ``init-invalid`` reports
+    such points in; an axis whose points do not rise is mended a cell at a time, whatever each cell
+    leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and 200."""
 
     FALLS = "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50"
 

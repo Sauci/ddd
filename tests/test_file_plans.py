@@ -1049,10 +1049,10 @@ class TestIncludedEntries:
         "entry", ["gone.ddd.json", "gone/*.ddd.json"], ids=["a path", "a pattern"]
     )
     def test_an_entry_whose_file_is_gone_names_nothing(self, tmp_path: Path, entry: str) -> None:
-        """A plain entry naming no file is that missing file, which ``ddd check``
-        reports ``file-not-found``, and one holding a wildcard is a pattern matching nothing,
-        reported ``include-empty``. Either way it names nothing - ``names`` is False and
-        ``files`` is empty - and nothing raises."""
+        """A plain entry naming no file is that missing file, which ``ddd check`` reports
+        ``file-not-found``, and one holding a wildcard is a pattern matching nothing, reported
+        ``include-empty``. Either way it names nothing - ``names`` is False and ``files`` is empty -
+        and nothing raises."""
         write_tree(tmp_path, {"p.ddd.json": project("P", entry)})
         (found,) = included_entries(tmp_path / "p.ddd.json", {})
         assert (found.index, found.entry, found.names, found.files) == (0, entry, False, ())
@@ -2028,8 +2028,8 @@ class TestAdd:
         assert (refused.value.code, refused.value.message) == (code, says)
 
     def test_a_file_a_pattern_already_pulls_in_is_refused_naming_it(self, tmp_path: Path) -> None:
-        """Added again as a literal, the file would be listed twice and the pattern
-        would still pull it in - so the reader is told the pattern already does."""
+        """Added again as a literal, the file would be listed twice and the pattern would still pull
+        it in - so the reader is told the pattern already does."""
         write_tree(
             tmp_path,
             {

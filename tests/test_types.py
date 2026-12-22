@@ -366,10 +366,9 @@ class TestTypesFile:
     def test_a_file_declaring_no_type_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A types file may declare nothing: it loads, and the analysis says so.
 
-        ``{"types": []}`` is accepted on purpose: the
-        page cannot delete a file, so a reader could never take a project from one
-        type to none else. A structure's ``members`` keep theirs - an empty struct is not c - which
-        is ``test_a_structure_needs_a_member`` above.
+        ``{"types": []}`` is accepted on purpose: the page cannot delete a file, so were it refused,
+        a reader could never take a project from one type to none. A structure's ``members`` keep
+        theirs - an empty struct is not c - which is ``test_a_structure_needs_a_member`` above.
         """
         dictionary, bag = run_analysis(
             tree,

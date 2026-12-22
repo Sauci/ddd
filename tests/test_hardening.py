@@ -936,10 +936,9 @@ class TestInputTheToolMustSurvive:
     ) -> None:
         """How deep is too deep belongs to the interpreter, and it moves.
 
-        Python 3.12 and 3.13 give up a few thousand levels down; 3.14 reads a hundred
-        thousand without pausing. What has to hold on every one of them is that the parser
-        giving up is a finding rather than a traceback - so the refusal is
-        asked for here rather than waited for.
+        Python 3.12 and 3.13 give up a few thousand levels down; 3.14 reads a hundred thousand
+        without pausing. What has to hold on every one of them is that the parser giving up is a
+        finding rather than a traceback - so the refusal is asked for here rather than waited for.
         """
 
         def giving_up(*args: Any, **kwargs: Any) -> Any:
@@ -990,9 +989,9 @@ class TestInputTheToolMustSurvive:
     def test_assigning_ids_to_a_document_nested_beyond_what_python_can_read(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``ddd id --assign`` delegates its parse to ``Document``, which catches
-        more than ``ValueError`` - or a ``RecursionError`` from a document nested this deeply
-        would end the run instead of being reported the way any other unparsable file is.
+        """``ddd id --assign`` delegates its parse to ``Document``, which catches more than
+        ``ValueError`` - or a ``RecursionError`` from a document nested this deeply would end the
+        run instead of being reported the way any other unparsable file is.
 
         Which reason the line gives is the interpreter's, as the loader's finding is above:
         too deep to read where the parser gives up on the depth, and nowhere to point where
@@ -1070,10 +1069,10 @@ class TestInputTheToolMustSurvive:
     def test_a_non_utf8_compare_candidate_is_a_finding_not_a_usage_error(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``_holds_a_description`` does not raise the bare ``UnicodeDecodeError`` its own
-        read hits, which is a ``ValueError`` that ``main`` already catches - or the file would be
-        refused as a usage error (exit 2) instead of the located finding every other
-        unreadable file gets."""
+        """``_holds_a_description`` does not raise the bare ``UnicodeDecodeError`` its own read
+        hits, which is a ``ValueError`` that ``main`` already catches - or the file would be refused
+        as a usage error (exit 2) instead of the located finding every other unreadable file
+        gets."""
         write_tree(tree, {"a.ddd.json": component("A", declare("local", "X"))})
         (tree / "candidate.json").write_bytes(b"\xff\xfe\x00")
         code = main(["compare", str(tree / "a.ddd.json"), str(tree / "candidate.json")])
@@ -1087,10 +1086,10 @@ class TestInputTheToolMustSurvive:
     def test_a_key_that_looks_numeric_does_not_break_the_pointer_sort(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``str.isdigit`` is true of a superscript two, which ``int`` refuses; sorting the
-        findings of this file by pointer raises no bare ``ValueError`` - which
-        ``main`` already catches - or the file would be refused as a usage error (exit 2) instead
-        of reporting the extra key it actually has."""
+        """``str.isdigit`` is true of a superscript two, which ``int`` refuses; sorting the findings
+        of this file by pointer raises no bare ``ValueError`` - which ``main`` already catches - or
+        the file would be refused as a usage error (exit 2) instead of reporting the extra key it
+        actually has."""
         document = component("A", declare("local", "X"))
         document["²"] = 1
         write_tree(tree, {"a.ddd.json": document})
@@ -1108,11 +1107,11 @@ class TestInputTheToolMustSurvive:
     def test_a_key_holding_a_long_bracketed_number_is_an_ordinary_finding(
         self, tree: Path, capsys: pytest.CaptureFixture[str], report: list[str]
     ) -> None:
-        """The pointer of the key read the bracketed run as an index, and sorting the
-        findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
-        limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
-        any index is text, and the key is the unknown key it is: named in the message, quoted
-        and cut as a value is, at the object holding it, since no pointer spells it."""
+        """A bracketed run of digits longer than any index is text, and the key holding it the
+        unknown key it is: named in the message, quoted and cut as a value is, at the object holding
+        it, since no pointer spells it. Read as an index, the run would go to ``int()`` when the
+        findings are sorted by pointer, and its refusal - advice to raise python's own limit - would
+        end the run as a usage error, exit 2 with nothing on stdout."""
         document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
         write_tree(tree, {"a.ddd.json": document})
         code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
@@ -1510,9 +1509,9 @@ class TestOneMistakeIsOneFinding:
     def test_a_list_emptied_by_a_rejected_entry_is_not_reported_as_well(self, tree: Path) -> None:
         """pydantic drops the bad entry and then calls the list too short; one mistake.
 
-        Written against a component's own ``constants``, a list that is ``min_length=1``,
-        not a sections file's list, which may be empty: pydantic says nothing
-        more about that one, and a test over it would pass without exercising anything.
+        Written against a component's own ``constants``, a list that is ``min_length=1``, not a
+        sections file's list, which may be empty: pydantic says nothing more about that one, and a
+        test over it would pass without exercising anything.
         """
         _, bag = run_analysis(
             tree,
@@ -1855,8 +1854,8 @@ class TestDiagnosticPlumbing:
         assert index_order("a[10].b") > index_order("a[2].b")
 
     def test_a_bracketed_run_longer_than_any_index_sorts_as_text(self) -> None:
-        """As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
-        index; one more is text, and so is a run ``int()`` would refuse to read at all."""
+        """As many digits as an index of a list can have - as ``sys.maxsize`` has - is an index; one
+        more is text, and so is a run ``int()`` would refuse to read at all."""
         bound = len(str(sys.maxsize))
         longest = "9" * bound
         assert index_order(f"a[{longest}]") == ((True, "a"), (False, int(longest)))
@@ -1920,9 +1919,10 @@ class TestTheA2lClosure:
         assert "'Ax' has a dimension of 70000 elements, but the MaxAxisPoints" in messages(bag)
 
     def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
-        """The dimension warning would follow the closure for an input of four dimensions kept out
-        of the file. An axis's input is a scalar: the array is refused as the input, the axis goes
-        with it, and nothing pulls the array into the file, so it warns of nothing."""
+        """An axis's input is a scalar: the array is refused as the input, the axis goes with it,
+        and nothing pulls the array into the file, so it warns of nothing. Pulled in by the closure,
+        an input of four dimensions kept out of the file would bring the dimension warning with
+        it."""
         _, bag = run_analysis(
             tree,
             {

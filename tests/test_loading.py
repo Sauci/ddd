@@ -141,11 +141,11 @@ def test_glob_does_not_include_the_project_itself(tree: Path) -> None:
 
 
 def test_an_entry_naming_an_existing_file_is_that_file(tree: Path) -> None:
-    """A checkout under a directory whose name carries a bracket - ``C:/work/proj [v2]``, a
-    copy Windows or a user names that way - must not make every include of the collected project
-    file match nothing and every build fail: the cmake module writes its includes as literal
-    absolute paths, and a path carrying one of ``*``, ``?`` or ``[`` is no pattern.
-    A name that is a file is that file, whatever characters are in it."""
+    """A checkout under a directory whose name carries a bracket - ``C:/work/proj [v2]``, a copy
+    Windows or a user names that way - must not make every include of the collected project file
+    match nothing and every build fail: the cmake module writes its includes as literal absolute
+    paths, and a path carrying one of ``*``, ``?`` or ``[`` is no pattern. A name that is a file is
+    that file, whatever characters are in it."""
     write_tree(
         tree,
         {
@@ -356,10 +356,11 @@ def refused_alone(path: Path, text: str) -> Diagnostic:
 
 class TestARefusalOfTheReaderIsWhereItIsWritten:
     """What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``, ``Infinity``, a
-    number no double holds - would be reported at the file alone: a file of a thousand declarations,
-    each with a ``name``, would leave the reader to find the one spelling it twice, which is the
-    very cost the refusal exists to spare. A second parse that holds each refusal where it meets it,
-    rather than raising, finds the place, and the finding points at it."""
+    number no double holds - is located where it is written: a second parse that holds each refusal
+    where it meets it, rather than raising, finds the place, and the finding points at it. Reported
+    at the file alone, a key spelled twice in a file of a thousand declarations, each with a
+    ``name``, would leave the reader to find the one spelling it twice, which is the very cost the
+    refusal exists to spare."""
 
     def test_a_key_spelled_twice_is_refused_at_that_key(self, tree: Path) -> None:
         declarations = [declare("local", f"X{index}") for index in range(1000)]
@@ -570,9 +571,9 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
 
 
 class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
-    """A key holding a ``.`` or a bracket is no step of a pointer,
-    which reads ``a.b`` as two keys and ``c[1]`` as an index into ``c``, so a refusal at or under
-    such a key is located at the object holding it, and its message names the key."""
+    """A key holding a ``.`` or a bracket is no step of a pointer, which reads ``a.b`` as two keys
+    and ``c[1]`` as an index into ``c``, so a refusal at or under such a key is located at the
+    object holding it, and its message names the key."""
 
     @pytest.mark.parametrize(
         ("text", "pointer", "message"),
@@ -633,12 +634,12 @@ def lone_said(half: str) -> str:
 
 
 class TestALoneSurrogateIsRefusedWhereItIsWritten:
-    """Json escapes a character past the basic plane as the two halves of a
-    surrogate pair, and spells one half alone as readily: python's reader keeps that half, and no
-    utf-8 text holds it. Such a file checked clean, and ``ddd list``, ``dump`` and ``generate``
-    then ended at 2 on python's codec error, with no location. Refused by the parser, as
-    ``json-syntax`` where it is written, for every reader of a description alike, the half named
-    by its escape: no report, answer or file DDD writes could carry the character itself."""
+    """Json escapes a character past the basic plane as the two halves of a surrogate pair, and
+    spells one half alone as readily: python's reader keeps that half, and no utf-8 text holds it.
+    Taken, such a file would check clean, and ``ddd list``, ``dump`` and ``generate`` would then end
+    at 2 on python's codec error, with no location. It is refused by the parser, as ``json-syntax``
+    where it is written, for every reader of a description alike, the half named by its escape: no
+    report, answer or file DDD writes could carry the character itself."""
 
     DEFINITION = "component.interface[0].definition"
 
@@ -778,8 +779,8 @@ class TestALoneSurrogateIsRefusedWhereItIsWritten:
 
 
 class TestASecondByteOrderMark:
-    """One byte order mark is read past, as Windows editors write one; a second is left at
-    the head of the text, where python's reader refused it with advice on which codec to decode
+    """One byte order mark is read past, as Windows editors write one; a second is left at the head
+    of the text, and refused in the tool's words, not with python's advice on which codec to decode
     with, which a reader of a description can do nothing with."""
 
     def test_two_marks_are_refused_in_the_tools_words(self, tree: Path) -> None:
@@ -812,11 +813,11 @@ class TestASecondByteOrderMark:
 
 
 class TestAWholeNumberOfMoreDigitsThanPythonReads:
-    """Python converts at most 4,300 digits to an integer by default, and its reader refused
-    a longer whole number with advice for a programmer: ``json-syntax`` at the file alone. Such a
-    number is past 64 bits, which SPEC 3 refuses as ``schema`` where it is written. It is refused
-    there by the loader, quoting none of its digits, and the file is read no further: no stand-in
-    for the number reaches a model, a block, a plugin or a dump."""
+    """Python converts at most 4,300 digits to an integer by default, and its reader refuses a
+    longer whole number with advice for a programmer, which would be ``json-syntax`` at the file
+    alone. Such a number is past 64 bits, which SPEC 3 refuses as ``schema`` where it is written. It
+    is refused there by the loader, quoting none of its digits, and the file is read no further: no
+    stand-in for the number reaches a model, a block, a plugin or a dump."""
 
     @pytest.mark.parametrize(
         ("written", "pointer"),
@@ -881,9 +882,9 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
     def test_a_text_holding_no_run_past_the_bound_is_read_with_no_call_a_number(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Only a text holding a run of more digits than python converts has its whole
-        numbers counted, a call each; python's own reader reads every other text's, the longest
-        number it converts among them."""
+        """Only a text holding a run of more digits than python converts has its whole numbers
+        counted, a call each; python's own reader reads every other text's, the longest number it
+        converts among them."""
 
         def asked(literal: str) -> int:
             raise AssertionError(f"the hook was asked of {literal}")
@@ -1497,9 +1498,10 @@ def test_an_entry_is_reported_for_depth_only_where_it_crosses_on_every_route(
     three, and ``shared`` includes ``middle.ddd.json``, which includes ``bottom.ddd.json``. On the
     deeper chain the entry that crosses the cap is ``shared``'s, on the other ``middle``'s:
     ``bottom`` is the one file no route reaches within the cap, and ``middle``'s entry the one
-    crossing it on every route. Read the deeper chain first, the loader reported ``shared``'s
-    entry, ``middle`` left out with it; read the other first, ``middle``'s. Now ``middle``'s alone,
-    either way."""
+    crossing it on every route. An entry is reported for depth only where it crosses the cap on
+    every route, so ``middle``'s alone is, whichever chain is read first: reported where the first
+    route read crosses the cap, it would be ``shared``'s entry, ``middle`` left out with it, with
+    the deeper chain read first, and ``middle``'s with the other."""
     files = {
         "shared.ddd.json": project("Shared", "middle.ddd.json"),
         "middle.ddd.json": project("Middle", "bottom.ddd.json"),
@@ -1650,9 +1652,9 @@ def test_a_project_is_walked_again_once_a_level_it_rises_and_not_once_a_route(
 def test_a_project_included_back_under_a_second_spelling_is_a_cycle_at_once(
     tree: Path,
 ) -> None:
-    """A file is known by its resolved path, so a project including a sibling that includes
-    it back under another spelling of its path is ``include-cycle`` the first time round, and
-    never a tree that grows a level a spelling until the depth cap stops it."""
+    """A file is known by its resolved path, so a project including a sibling that includes it back
+    under another spelling of its path is ``include-cycle`` the first time round, and never a tree
+    that grows a level a spelling until the depth cap stops it."""
     write_tree(
         tree,
         {
@@ -1827,11 +1829,11 @@ INCLUDE_ORDERS = [
 
 
 class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
-    """Of a name declared twice the loader keeps one declaration, whatever
-    its duplicate's severity, and it is the one in the file whose resolved path sorts first by code
-    point, the one written first of two in one file - never the one read first. The one dropped is
-    the finding, with a note at the one kept and a note naming what went with it; relaxed to
-    ``ignore``, each declaration dropped is ``incomplete-project`` instead."""
+    """Of a name declared twice the loader keeps one declaration, whatever its duplicate's severity,
+    and it is the one in the file whose resolved path sorts first by code point, the one written
+    first of two in one file - never the one read first. The one dropped is the finding, with a note
+    at the one kept and a note naming what went with it; relaxed to ``ignore``, each declaration
+    dropped is ``incomplete-project`` instead."""
 
     @staticmethod
     def read(
@@ -1991,11 +1993,11 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_relaxed_to_ignore_each_declaration_the_dropped_file_holds_is_said(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """The first case: the objects of the file dropped would be gone with nothing said. Each is
-        said, and only for what holds of it: what the component kept declares too is dropped for
-        that one, noted where it is, the object the component kept lacks is not in the data
-        dictionary, and the type it lacks goes with its component, which no file of the project may
-        declare but another may."""
+        """The first case: each object of the file dropped is said, where it would otherwise be gone
+        with nothing said, and only for what holds of it: what the component kept declares too is
+        dropped for that one, noted where it is, the object the component kept lacks is not in the
+        data dictionary, and the type it lacks goes with its component, which no file of the project
+        may declare but another may."""
         dictionary, bag = run_analysis(
             tree,
             {"project.ddd.json": project("P", *order), **self.DUPLICATED},
@@ -2123,8 +2125,9 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_a_type_declared_twice_lays_out_its_objects_one_way_in_either_order(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """The second case: an object of the type would be a byte or a word by the order of the
-        two includes."""
+        """The second case: an object of the type is laid out as the declaration kept says, in
+        either order, where it would otherwise be a byte or a word by the order of the two
+        includes."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -2344,10 +2347,9 @@ DEFINITION = "component.interface[0].definition"
 
 
 class TestARefusalOfTheModelsIsWhereTheFileHasIt:
-    """A finding of the models is located at a place of the document, the key it is
-    about: not at the object above it because the key that is missing is spelled like the variant
-    of a union, not under a string the model read as an object, and not at a pointer that cannot
-    spell the key."""
+    """A finding of the models is located at a place of the document, the key it is about: not at
+    the object above it because the key that is missing is spelled like the variant of a union, not
+    under a string the model read as an object, and not at a pointer that cannot spell the key."""
 
     @pytest.mark.parametrize(
         ("kind", "missing", "stated"),
@@ -2517,10 +2519,10 @@ python's spelling of ``null``, ``true``, ``false``, a string and an infinity, an
 
 
 class TestARefusalOfTheModelsIsSaidInDDDsWords:
-    """What a model refuses is said in words for the reader of a json file, the value
-    quoted as the file spells it: not python's names for an object and an array, its spelling of
-    ``null`` and ``true``, an enumeration's ``repr``, a rule's sentence behind ``Value error,``, or
-    whichever branch of a union pydantic tried first."""
+    """What a model refuses is said in words for the reader of a json file, the value quoted as the
+    file spells it: not python's names for an object and an array, its spelling of ``null`` and
+    ``true``, an enumeration's ``repr``, a rule's sentence behind ``Value error,``, or whichever
+    branch of a union pydantic tried first."""
 
     @pytest.mark.parametrize(
         ("definition", "said"),
@@ -2696,8 +2698,9 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
         definition: dict[str, Any],
         constants: list[dict[str, Any]] | None,
     ) -> None:
-        """Read as infinity, it would be refused in the words of the first branch of a union -
-        a valid integer, of a constant and of an ``init`` - quoting python's ``inf``."""
+        """A number of a magnitude no float64 holds is refused as such, where it is written: read as
+        infinity, it would be refused in the words of the first branch of a union - a valid integer,
+        of a constant and of an ``init`` - quoting python's ``inf``."""
         stated = written_out(kind="value_block", dimensions=[2], **definition)
         extra = {} if constants is None else {"constants": constants}
         text = json.dumps(component("A", {"scope": "local", "definition": stated}, **extra))
@@ -2820,11 +2823,11 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
     def test_a_block_nested_deeper_than_a_model_reads_is_refused_before_it_is_read(
         self, tree: Path
     ) -> None:
-        """pydantic gives up on a model holding itself as deep as its guard against recursion
-        lets it, which is set per platform, and said it found a cycle - or, in pydantic-core 2.50,
-        that it went past its maximum validation depth, under another type - at a pointer as deep
-        as it went. The block is held to DDD's own depth first, and refused at the block in
-        DDD's sentence: the plugin's model is not asked."""
+        """pydantic gives up on a model holding itself as deep as its guard against recursion lets
+        it, which is set per platform, and said it found a cycle - or, in pydantic-core 2.50, that
+        it went past its maximum validation depth, under another type - at a pointer as deep as it
+        went. The block is held to DDD's own depth first, and refused at the block in DDD's
+        sentence: the plugin's model is not asked."""
         write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
         nested: dict[str, Any] = {}
         for _ in range(300):
@@ -2995,12 +2998,12 @@ def deep_block(depth: int) -> dict[str, Any]:
 
 
 class TestABlockHoldsOnlyWhatItsWritersCarry:
-    """No model of DDD reads an ``extensions`` block: its plugin's model reads it,
-    or nothing does, and it is carried as written. A number no double holds read as infinity
-    there, which ``ddd dump`` writes as ``null``, and a block nested past the serializer's depth
-    checked clean, and ``ddd dump`` then ended at 2. Each is ``schema`` now, before any model is
-    asked: the number where it is written, and the nesting at the block, held to the depth of
-    DDD's own an ``init`` is held to."""
+    """No model of DDD reads an ``extensions`` block: its plugin's model reads it, or nothing does,
+    and it is carried as written. A number no double holds, and a block nested past the serializer's
+    depth, are each ``schema`` before any model is asked: the number where it is written, and the
+    nesting at the block, held to the depth of DDD's own an ``init`` is held to. Carried as written,
+    the number would be read as infinity, which ``ddd dump`` writes as ``null``, and the nesting
+    would check clean and end ``ddd dump`` at 2."""
 
     RELAXED = ("missing-id=ignore", "unknown-extension=ignore")
     """The run a block no plugin owns is carried in: as a project relaxing the check asks for."""
@@ -3104,9 +3107,9 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
         self, tree: Path, number: int, quoted: str
     ) -> None:
         """Every integer a description states fits 64 bits, a block's as much as any other: one past
-        them would be carried as its digits, a number no datatype holds and no consumer reading 64
-        bits reads, and check clean. Refused where it is written, in the sentence the models refuse
-        every other such integer with, and quoted as they quote it."""
+        them is refused where it is written, in the sentence the models refuse every other such
+        integer with, and quoted as they quote it. Carried as its digits, it would be a number no
+        datatype holds and no consumer reading 64 bits reads, and would check clean."""
         files = {
             "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": {"top": number}}),
             "a.ddd.json": component(
@@ -3669,9 +3672,9 @@ class TestWhatEachFileIsReadAs:
 
 
 class TestAReadThatRunsNoPlugin:
-    """``load_workspace(..., run_plugins=False)``, which ``--no-plugins`` reads with: no
-    module a description names is imported, each entry naming one is ``plugin-skipped`` where it
-    is written, and a block is carried as written."""
+    """``load_workspace(..., run_plugins=False)``, which ``--no-plugins`` reads with: no module a
+    description names is imported, each entry naming one is ``plugin-skipped`` where it is written,
+    and a block is carried as written."""
 
     def test_no_module_a_description_names_is_imported(self, tree: Path) -> None:
         root = naming_the_marker(tree)

@@ -38,9 +38,9 @@ class TestTheFile:
     def test_an_empty_vocabulary_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A units file may declare nothing: it loads, and the analysis says so.
 
-        A list of none is how a project declares nothing - not "not writing the
-        file" - on purpose: the page cannot delete a file, so a reader could never take a project
-        from one unit to none else.
+        A list of none is how a file declares nothing, not leaving the file unwritten, and on
+        purpose: the page cannot delete a file, so a reader could otherwise never take a project
+        from one unit to none.
         """
         dictionary, bag = run_analysis(
             tree,

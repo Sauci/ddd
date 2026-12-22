@@ -277,10 +277,10 @@ class TestDisagreements:
         assert flow.severity is Severity.ERROR
 
     def test_a_disagreement_is_named_by_its_place_not_its_position_among_those_kept(self) -> None:
-        """B reads a structure, then ``Other`` of a type nobody declares, which the
-        analysis drops - it is in the index, where B writes it, and not among the dictionary's
-        declarations of B - then ``Speed``, which disagrees, then ``Temp``. The finding points
-        into the third declaration B writes, ``Speed``; the third the analysis kept is ``Temp``."""
+        """B reads a structure, then ``Other`` of a type nobody declares, which the analysis drops -
+        it is in the index, where B writes it, and not among the dictionary's declarations of B -
+        then ``Speed``, which disagrees, then ``Temp``. The finding points into the third
+        declaration B writes, ``Speed``; the third the analysis kept is ``Temp``."""
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(
             components=(
@@ -306,9 +306,9 @@ class TestDisagreements:
     def test_a_disagreement_read_by_its_place_stays_on_the_flow_that_carries_its_object(
         self,
     ) -> None:
-        """Past ``Other``, dropped, the second declaration the analysis kept
-        of B is its own local ``Mine``, which no flow carries: read by position, the disagreement
-        left every flow, and the arrow read as agreeing."""
+        """Past ``Other``, dropped, the second declaration the analysis kept of B is its own local
+        ``Mine``, which no flow carries: read by position, the disagreement would leave every flow,
+        and the arrow would read as agreeing."""
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(
             components=(a_component("B", declared("Speed", "input"), declared("Mine", "local")),),

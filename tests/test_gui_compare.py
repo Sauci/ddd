@@ -154,12 +154,11 @@ class TestThePathRule:
         in: a description under the root whose ``includes`` climb out of it is read, and one of
         its own findings comes back filed outside the root.
 
-        Deliberate, and the reason is that the include tree is the baseline project's own
-        business - ``ddd compare`` reads it the same way, and a second reading of "which files a
-        delivery is made of" here is the drift to remove. It is no
-        file-read primitive either: it needs a description *under* the root
-        already pointing where somebody wants to look, and whoever can reach the port cannot put
-        one there.
+        Deliberate, and the reason is that the include tree is the baseline project's own business -
+        ``ddd compare`` reads it the same way, and a second reading here of "which files a delivery
+        is made of" would drift from it. It is no file-read primitive either: it needs a description
+        *under* the root already pointing where somebody wants to look, and whoever can reach the
+        port cannot put one there.
         """
         root = tmp_path / "project"
         revision = _revision(
@@ -302,8 +301,8 @@ class TestTheRefusals:
     ) -> None:
         """A description's plugins are loaded and run while it is read, and a defect in one raises
         instead of reporting - past the guard around the comparison's own hooks, which is reached
-        later. It would be a traceback in the terminal and a 500 telling the reader to go and read
-        it, where the page promises a reason."""
+        later. The baseline is refused with the reason the page promises: thrown, the error would be
+        a traceback in the terminal and a 500 telling the reader to go and read it."""
         root = tmp_path / "project"
         revision = _revision(
             root,
@@ -462,7 +461,7 @@ class TestTheComparison:
         """A verdict must not depend on an image's name. Two build records disagreeing about
         ``changed-interface``'s severity must not produce opposite verdicts for the identical
         comparison depending on which one ``build_files``' own sort (by path, which orders by
-        image name) put first in ``revision.builds`` - here, deliberately, the lenient one."""
+        image name) puts first in ``revision.builds`` - here, deliberately, the lenient one."""
         root = tmp_path / "project"
         old = tmp_path / "old"
         write_tree(
@@ -492,7 +491,7 @@ class TestTheComparison:
         session.open(root / "p.ddd.json")
         revision = session.revision
         assert revision is not None
-        # Proof the lenient record really is the one `revision.builds[0]` is.
+        # The lenient record sorts first: it is `revision.builds[0]`.
         assert [build.image for build in revision.builds] == ["aaa_lenient", "zzz_strict"]
         result = compared(revision, dump, root, {})
         assert result.verdict is False
@@ -538,15 +537,15 @@ class TestTheComparison:
     def test_a_baseline_finding_never_routes_even_when_its_file_is_also_the_open_projects(
         self, tmp_path: Path
     ) -> None:
-        """Comparing a project against itself is the first thing a reader
-        tries, and a baseline only has to be read from under the session root - it is not
-        required to sit outside the candidate's own files, so ``?baseline=`` may legally name
-        the project already open. When it does, a baseline finding's file is, path for path, a
-        real file of ``revision.files`` - proved below rather than assumed. Answering a route
-        by asking "is this file one of the open project's" would get that case wrong: a message that
-        says "in the baseline: ..." would wire a live link into the candidate. What actually marks a
-        finding as the baseline's is being in ``baseline_findings`` rather than ``findings``,
-        which is a fact about which list it is in, not about where its path resolves to.
+        """Comparing a project against itself is the first thing a reader tries, and a baseline only
+        has to be read from under the session root - it is not required to sit outside the
+        candidate's own files, so ``?baseline=`` may legally name the project already open. When it
+        does, a baseline finding's file is, path for path, a real file of ``revision.files`` -
+        proved below rather than assumed. Answering a route by asking "is this file one of the open
+        project's" would get that case wrong: a message that says "in the baseline: ..." would wire
+        a live link into the candidate. What actually marks a finding as the baseline's is being in
+        ``baseline_findings`` rather than ``findings``, which is a fact about which list it is in,
+        not about where its path resolves to.
         """
         root = tmp_path / "project"
         revision = _revision(
@@ -714,10 +713,10 @@ class TestTheCache:
         assert len(cache) == 1
 
     def test_an_edit_to_a_file_the_baseline_includes_is_read_again(self, tmp_path: Path) -> None:
-        """A dumped dictionary is its own file; a project description is its whole include tree,
-        and that tree is the delivery being compared against. Keyed on the named file alone, an
-        edit to a file that file includes left the entry looking untouched and a stale verdict
-        was served - a comparison answering ``True`` about bytes no longer on disk."""
+        """A dumped dictionary is its own file; a project description is its whole include tree, and
+        that tree is the delivery being compared against, so an edit to a file the baseline includes
+        has it read again. Keyed on the named file alone, the entry would look untouched and a stale
+        verdict would be served - a comparison answering ``True`` about bytes no longer on disk."""
         root = tmp_path / "project"
         revision = _revision(
             root,
@@ -743,12 +742,13 @@ class TestTheCache:
 
     def test_a_project_can_replace_itself_however_warm_the_cache(self, tmp_path: Path) -> None:
         """The first thing anyone compares against, and the sharpest form of the staleness above:
-        with the baseline the open project's own description, a warm entry read before an edit would
-        be compared against the revision made after it, and the tab would say a project could not
-        replace itself. Which of the two answers a reader got would depend on nothing but whether
-        the cache happened to be warm, and nothing short of restarting the server could clear it - a
-        cache "in the strict sense: discarding it changes speed and nothing else" may never decide
-        an answer."""
+        with the baseline the open project's own description, a project can replace itself however
+        warm the cache. Served from an entry read before an edit, the comparison would weigh it
+        against the revision made after it, and the tab would say a project could not replace
+        itself; which of the two answers a reader got would depend on nothing but whether the cache
+        happened to be warm, and nothing short of restarting the server could clear it. A cache is
+        one in the strict sense - discarding it changes speed and nothing else - and may never
+        decide an answer."""
         root = tmp_path / "project"
         api = opened(
             root,

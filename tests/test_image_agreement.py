@@ -1,10 +1,10 @@
 """``elf-mismatch``: the image an a2l takes its addresses from, held to the description.
 
-The C a build compiles is written by templates the project owns and edited by
-hand, so what the generator promises of it holds only of the shipped templates. The run that
-reads the image sees the C that was compiled: each placed variable is compared on the size and
-encoding of an element, the qualifiers its kind carries and its shape, as a warning, and a
-variable that agrees is not said a word of.
+The C a build compiles is written by templates the project owns and edited by hand, so what the
+generator promises of it holds only of the shipped templates. The run that reads the image sees the
+C that was compiled: each placed variable is compared on the size and encoding of an element, the
+qualifiers its kind carries and its shape, as a warning, and a variable that agrees is not said a
+word of.
 
 Three layers, each asking what the others cannot. Images written by hand state every type a
 compiler can make of one declaration, and the exact sentence of each difference; the address

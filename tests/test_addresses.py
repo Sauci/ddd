@@ -206,9 +206,8 @@ class TestTheMap:
         assert "\\" not in said
 
     def test_every_entry_is_kept_whatever_its_value(self, tree: Path) -> None:
-        """The reader checks how an address is written, never what it is; which
-        addresses the a2l can state is ``weigh_addresses``' question, for the symbols it
-        carries."""
+        """The reader checks how an address is written, never what it is; which addresses the a2l
+        can state is ``weigh_addresses``' question, for the symbols it carries."""
         path = tree / "addresses.json"
         path.write_text('{"X": -16, "Y": "0x1FFFFFFFF"}', encoding="utf-8")
         assert load_address_map(path) == {"X": -16, "Y": 0x1_FFFF_FFFF}
@@ -412,8 +411,7 @@ class TestTheVariable:
         assert placed(img, "_Cal_Gain_2") == Placed({"_Cal_Gain_2": 0x2000_0100}, {})
 
     def test_a_static_of_a_global_s_name_never_stands_for_it(self) -> None:
-        """The static comes first, in a unit of its own, and the global is the
-        one placed."""
+        """The static comes first, in a unit of its own, and the global is the one placed."""
         img = image(
             stored("Gain", unit="a.c", address=0x200, external=False),
             stored("Gain", unit="b.c", address=0x100),
@@ -421,8 +419,8 @@ class TestTheVariable:
         assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
 
     def test_a_global_only_a_static_of_its_name_outlives_is_not_placed(self) -> None:
-        """A global renamed while a static of its old name lives on is
-        reported missing rather than given the static's address."""
+        """A global renamed while a static of its old name lives on is reported missing rather than
+        given the static's address."""
         img = image(stored("Gain", unit="a.c", address=0x200, external=False))
         assert reason(img, "Gain") == (
             "the image holds 'Gain' only as a static, and every object a dictionary describes "
@@ -645,8 +643,8 @@ class TestThePath:
     def test_bitfields_before_value_members_leave_each_value_member_at_its_own_offset(
         self,
     ) -> None:
-        """Each value member is where its own offset says, never where the
-        sizes before it add up to, and a path naming a bitfield is refused."""
+        """Each value member is where its own offset says, never where the sizes before it add up
+        to, and a path naming a bitfield is refused."""
         img = image(stored("Mixed", MIXED, address=0x500))
         symbols = ("Mixed.value", "Mixed.level", "Mixed.count", "Mixed.b", "Mixed.e")
         assert placed(img, *symbols) == Placed(
@@ -665,8 +663,8 @@ class TestThePath:
         )
 
     def test_an_array_of_structures_in_two_dimensions_is_indexed_row_major(self) -> None:
-        """``Grid[1][2].v`` is ``(1 * 3 + 2) * sizeof(Cell_s) + offsetof(Cell_s,
-        v)``. The column-major sum would put ``Grid[0][1]`` and ``Grid[1][0]`` elsewhere."""
+        """``Grid[1][2].v`` is ``(1 * 3 + 2) * sizeof(Cell_s) + offsetof(Cell_s, v)``. The
+        column-major sum would put ``Grid[0][1]`` and ``Grid[1][0]`` elsewhere."""
         img = image(stored("Grid", Array(CELL, (2, 3)), address=0x600))
         assert placed(img, "Grid[0][1].v", "Grid[1][0].v", "Grid[1][2].v") == Placed(
             {"Grid[0][1].v": 0x606, "Grid[1][0].v": 0x60E, "Grid[1][2].v": 0x616}, {}

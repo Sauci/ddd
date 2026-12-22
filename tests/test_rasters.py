@@ -131,8 +131,8 @@ class TestTheFile:
     def test_a_file_declaring_no_raster_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A rasters file may declare nothing: it loads, and the analysis says so.
 
-        ``rasters`` is not ``min_length=1`` and the empty list no schema error, or the page
-        would refuse to remove the last raster a file declares, having no way to delete the file.
+        ``rasters`` is not ``min_length=1`` and the empty list no schema error, or the page would
+        refuse to remove the last raster a file declares, having no way to delete the file.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -436,8 +436,8 @@ class TestTheReferenceChecks:
         """A name no rasters file could declare is refused where it is written.
 
         ``unknown-raster`` does not answer for it - ``'X' is measured in ''`` - which would send
-        the reader looking for a declaration that could not exist, the way a mistyped
-        ``section`` has always been refused by its own spelling rule instead.
+        the reader looking for a declaration that could not exist, where a mistyped ``section``
+        is refused by its own spelling rule instead.
         """
         _, bag = run_analysis(tree, self.files(declare("local", "X", raster=spelling)))
         assert checks(bag) == ["schema"]

@@ -332,9 +332,9 @@ class TestResolution:
     def test_an_array_or_a_string_input_quantity_is_refused(
         self, tree: Path, measured: dict[str, Any], said: str
     ) -> None:
-        """An axis is indexed by one value: the a2l writes ``COM_AXIS`` over a record whose
-        input quantity is a measurement, named whole, so an array leaves no element named, and a
-        string holds text. Refused as a structure is, which drops the axis and the curve over it."""
+        """An axis is indexed by one value: the a2l writes ``COM_AXIS`` over a record whose input
+        quantity is a measurement, named whole, so an array leaves no element named, and a string
+        holds text. Refused as a structure is, which drops the axis and the curve over it."""
         dictionary, bag = run_analysis(
             tree,
             {

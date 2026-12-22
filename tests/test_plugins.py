@@ -195,10 +195,10 @@ class TestThePluginObject:
     def test_a_checks_default_severity_is_held_to_a_severity(
         self, stated: object, named: str
     ) -> None:
-        """``"warning"`` is a string and no severity: a check registered with one would fail the
-        first run that reported it as an unexpected ``AttributeError``, and ``ddd checks`` once it
-        had listed the built-in checks. Refused where the entry is made, in the words the bag
-        refuses a finding's severity in."""
+        """``"warning"`` is a string and no severity, and a check registered with one is refused
+        where the entry is made, in the words the bag refuses a finding's severity in: taken, it
+        would fail the first run that reports it as an unexpected ``AttributeError``, and
+        ``ddd checks`` once it had listed the built-in checks."""
         with pytest.raises(
             TypeError,
             match=rf"^the default severity of check 'tag/x' must be a Severity, not {named}$",
@@ -302,11 +302,10 @@ class TestLoading:
     def test_a_plugin_exiting_during_import_is_not_cached_so_a_second_load_reports_again(
         self, tmp_path: Path
     ) -> None:
-        """``SystemExit`` is not an
-        ``Exception``, yet it must not skip the pop that keeps a failed import from being cached,
-        or a second load in the same process - the language server re-analysing after every
-        keystroke - would find the half-run module already registered and report 'exposes no
-        PLUGIN' instead of the real failure."""
+        """``SystemExit`` is not an ``Exception``, yet it must not skip the pop that keeps a failed
+        import from being cached, or a second load in the same process - the language server
+        re-analysing after every keystroke - would find the half-run module already registered and
+        report 'exposes no PLUGIN' instead of the real failure."""
         write_plugin(tmp_path, "exits.py", "import sys\n\nsys.exit(3)\n")
         exited = r"exited during import at line 3 of '[^']*exits\.py': SystemExit\(3\)"
         with pytest.raises(PluginInvalidError, match=exited):
@@ -377,10 +376,9 @@ class TestLoading:
     def test_a_module_package_that_exits_during_import_is_invalid_not_a_process_exit(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """For the dotted-name path:
-        ``SystemExit`` is not an ``Exception``, yet it must not escape ``_import`` uncaught,
-        taking ``ddd``'s own exit code and process down with it instead of being reported as
-        the plugin's own failure."""
+        """For the dotted-name path: ``SystemExit`` is not an ``Exception``, yet it must not escape
+        ``_import`` uncaught, taking ``ddd``'s own exit code and process down with it instead of
+        being reported as the plugin's own failure."""
         package = tmp_path / "exits_pkg"
         package.mkdir()
         (package / "__init__.py").write_text("import sys\n\nsys.exit(2)\n", encoding="utf-8")
@@ -419,9 +417,9 @@ def stamped_back(path: Path) -> None:
 
 class TestWhatAProcessImported:
     """A module is imported once per process, and a plugin named by its path is one module object
-    per file, handed out again by every later load: a file edited since holds other bytes
-    than the module was run from. What each was run from is kept as it is imported, for ``ddd
-    gui`` to tell such a plugin changed (:func:`ddd.plugins.changed_since_imported`)."""
+    per file, handed out again by every later load: a file edited since holds other bytes than the
+    module was run from. What each was run from is kept as it is imported, for ``ddd gui`` to tell
+    such a plugin changed (:func:`ddd.plugins.changed_since_imported`)."""
 
     def test_a_plugin_saved_with_other_bytes_since_is_changed(self, tmp_path: Path) -> None:
         path = write_plugin(tmp_path, "plug.py", saying("OLD WORDS"))
@@ -738,8 +736,8 @@ class TestThePolicy:
             policy.verify({})
 
     def test_an_override_is_accepted_unverified_while_a_plugin_did_not_run(self) -> None:
-        """Which checks a plugin registers is known once it ran: while one the run names
-        was skipped, an override naming a plugin's check may name one of its own."""
+        """Which checks a plugin registers is known once it ran: while one the run names was
+        skipped, an override naming a plugin's check may name one of its own."""
         policy = SeverityPolicy.from_strings(["tag/bad-prefix=error"])
         policy.verify({}, ("tools/tag_plugin.py",))
         with pytest.raises(UnknownCheckError, match="no loaded plugin registers it"):
@@ -1745,13 +1743,12 @@ PLUGIN = Plugin(name="mover", check=check)
 
 
 class TestAPluginsChdirMovesNoPathOfTheRun:
-    """A plugin's own code may change the working directory, at its import or in a hook, and a
-    relative path of the command line read or written after it would name a place under the plugin's
-    directory: ``generate`` would find no template directory at a ``-t`` that is there, or write its
-    files there while it reported them written where they were asked for. Every path the command
-    line gives is made absolute before the first plugin is imported, the findings are spelled
-    against the directory the run started in, and what is printed spells each path as it was
-    typed."""
+    """A plugin's own code may change the working directory, at its import or in a hook, so every
+    path the command line gives is made absolute before the first plugin is imported, the findings
+    are spelled against the directory the run started in, and what is printed spells each path as it
+    was typed. Read or written after such a change, a relative path would name a place under the
+    plugin's directory: ``generate`` would find no template directory at a ``-t`` that is there, or
+    write its files there while it reports them written where they were asked for."""
 
     @staticmethod
     def moving(tree: Path, monkeypatch: pytest.MonkeyPatch, source: str = MOVING_AT_IMPORT) -> None:
@@ -1870,8 +1867,8 @@ class TestAPluginsChdirMovesNoPathOfTheRun:
 
 class TestWhatTheLanguageServerIsHanded:
     """``ddd gui`` is handed its project and its ``-b`` made absolute before it runs any plugin
-    (``TestGui`` in ``tests/test_cli.py``). ``ddd lsp`` reads a relative ``-b`` against
-    each workspace folder an editor names, and is handed it as typed."""
+    (``TestGui`` in ``tests/test_cli.py``). ``ddd lsp`` reads a relative ``-b`` against each
+    workspace folder an editor names, and is handed it as typed."""
 
     def test_ddd_lsp_is_handed_its_build_directories_as_typed(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -2162,8 +2159,8 @@ class TestThePluginModelBoundary:
     so a ``@field_validator`` on that model runs on the reader's own files. Pydantic gives two
     of its verdicts back as a ``ValidationError`` - a ``ValueError`` or an ``AssertionError``
     from a validator - and those are the block's problem, a finding. Everything else the model
-    raises would leave the boundary raw, so the tests below are one per branch of
-    ``guarding_plugin_model``: a wrapped raise, a wrapped exit, and a verdict left alone.
+    raises would leave the boundary raw were it not guarded, so the tests below are one per branch
+    of ``guarding_plugin_model``: a wrapped raise, a wrapped exit, and a verdict left alone.
     """
 
     def broken(self, tree: Path, body: str) -> str:
@@ -2523,8 +2520,8 @@ class TestTheCompareHook:
     def test_a_plugin_the_baseline_records_is_missing_unless_the_candidate_skipped_one(
         self, tree: Path
     ) -> None:
-        """A plugin the candidate's read skipped has a name only its module knows, so
-        any the baseline records may be it."""
+        """A plugin the candidate's read skipped has a name only its module knows, so any the
+        baseline records may be it."""
         from ddd.plugins import run_compare_hooks
 
         recorded, _ = analysed(tree, declare("local", "X"))
@@ -2659,13 +2656,13 @@ the block the project states, ``None`` for none, and the settings a hook is hand
 
 
 class TestAHookIsHandedTheSettingsTheProjectStates:
-    """Settings that were the dictionary's dump of the block, validated once more, would fail, since
-    a model reads its own dump only as far as it was written to: a field the dump leaves out, a
-    validator changing a value each time it reads one, a strict field the dump writes as a string, a
-    serializer of another shape. Each would stop a run with a hook in it at exit 2, or hand the hook
-    a value nobody stated, over a block the loader had taken. A hook over a project is handed the
-    settings validated from the block the project states; an archived dictionary alone, which states
-    none, has its own block read back."""
+    """Settings read back from the dictionary's dump of the block, validated once more, would fail,
+    since a model reads its own dump only as far as it was written to: a field the dump leaves out,
+    a validator changing a value each time it reads one, a strict field the dump writes as a string,
+    a serializer of another shape. Each would stop a run with a hook in it at exit 2, or hand the
+    hook a value nobody stated, over a block the loader had taken. A hook over a project is handed
+    the settings validated from the block the project states; an archived dictionary alone, which
+    states none, has its own block read back."""
 
     @pytest.mark.parametrize("case", sorted(HANDED))
     def test_the_check_hook(
@@ -2985,9 +2982,9 @@ reporting that check on every run."""
 
 
 class TestAPluginsCheckIsHeldToWhatItDeclares:
-    """A check a plugin registers as fixed is fixed against a ``-W`` as a built-in one is,
-    and a check whose default severity is no ``Severity`` makes its plugin ``plugin-invalid``,
-    with the reason, where a run reporting it failed as an unexpected ``AttributeError``."""
+    """A check a plugin registers as fixed is fixed against a ``-W`` as a built-in one is, and a
+    check whose default severity is no ``Severity`` makes its plugin ``plugin-invalid``, with the
+    reason, where a run reporting it would fail as an unexpected ``AttributeError``."""
 
     @staticmethod
     def naming(tree: Path, name: str, source: str) -> str:
@@ -4090,9 +4087,9 @@ SKIPPED = (
 
 
 class TestARunThatRunsNoPlugin:
-    """``--no-plugins`` imports no plugin a description names, and says of each that it did
-    not run (``plugin-skipped``), so that its checks did not run and its blocks were not validated.
-    Each test that says a plugin did not run says, without the switch, that it did."""
+    """``--no-plugins`` imports no plugin a description names, and says of each that it did not run
+    (``plugin-skipped``), so that its checks did not run and its blocks were not validated. Each
+    test that says a plugin did not run says, without the switch, that it did."""
 
     @pytest.mark.parametrize("command", ["check", "list", "dump", "sources"])
     def test_the_command_runs_no_plugin_and_says_so(
@@ -5044,9 +5041,9 @@ class TestAPluginCheckThatNeedsEveryComponent:
 
 
 class TestAPluginsFilesAreRecordedUnderItsName:
-    """A plugin's files are stamped with the plugin's name, whatever its backend calls itself:
-    a backend that calls itself ``c`` keys nothing under ``c``, the artefact the c
-    sources are recorded under, so a run that produces the plugin takes none of them back."""
+    """A plugin's files are stamped with the plugin's name, whatever its backend calls itself: a
+    backend that calls itself ``c`` keys nothing under ``c``, the artefact the c sources are
+    recorded under, so a run that produces the plugin takes none of them back."""
 
     BACKEND_CALLED_C = TAG_PLUGIN.replace('name = "tag"', 'name = "c"')
 

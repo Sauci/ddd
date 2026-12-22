@@ -666,9 +666,9 @@ class TestRefusals:
         )
 
     def test_a_lone_surrogate_is_refused_in_the_loaders_words(self):
-        """A file holding half of a surrogate pair alone would be edited as json, and a value
-        holding one would be written as no utf-8 text holds it: each is refused as the loader
-        refuses the string."""
+        """A file holding half of a surrogate pair alone, and a value holding one, are refused as
+        the loader refuses the string: taken, the file would be edited as json, and the value
+        written as no utf-8 text holds it."""
         with pytest.raises(EditError) as refused:
             edited(json.dumps({"a": LONE}), Operation("set", "a", "1"))
         assert (refused.value.code, str(refused.value)) == (
@@ -684,8 +684,9 @@ class TestRefusals:
         )
 
     def test_an_edit_that_would_spell_a_key_twice_is_unverified(self, monkeypatch):
-        """Read back by python's parser, the text kept the last spelling of the key and compared
-        equal to the intended document, and a file ``ddd check`` refuses was written."""
+        """An edit whose text spells a key twice is refused as unverified: read back by python's
+        parser, the text would keep the last spelling of the key and compare equal to the intended
+        document, and a file ``ddd check`` refuses would be written."""
         monkeypatch.setattr(editing, "lay_out", lambda raw, **layout: '2, "b": 2')
         with pytest.raises(EditError) as refused:
             edited('{"a": 1}', Operation("set", "b", "2"))
@@ -872,9 +873,9 @@ class TestWritingFiles:
         assert stat.S_IMODE(path.stat().st_mode) == before
 
     def test_an_edited_file_is_given_back_to_its_owner(self, tmp_path, monkeypatch):
-        """An edit made as another user - root, in a container over a checkout mounted from the
-        host - would leave the file to that user, and its owner could no longer save it, so the file
-        is given back to its owner."""
+        """An edit made as another user gives the file back to its owner: left to root, as an edit
+        in a container over a checkout mounted from the host would leave it, the file could not be
+        saved again by its owner."""
         given = []
         monkeypatch.setattr(
             editing.os, "chown", lambda _, uid, gid: given.append((uid, gid)), raising=False
@@ -1179,8 +1180,8 @@ class TestWritingFiles:
 
     def test_a_write_that_fails_takes_away_its_own_stage_and_no_other(self, tmp_path, monkeypatch):
         """The stage of the write that failed is the one file it deletes: another writer's - here
-        under the name a fixed stage would have, in the middle of its own
-        write - is still there, still holding its bytes."""
+        under the name a fixed stage would have, in the middle of its own write - is still there,
+        still holding its bytes."""
         path = tmp_path / "a.ddd.json"
         path.write_bytes(b"{}")
         other = tmp_path / (path.name + STAGING_SUFFIX)

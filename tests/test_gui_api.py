@@ -763,9 +763,9 @@ class TestTheRouteTable:
 
 
 class TestEveryPlanIsAnsweredOneWay:
-    """What a route answers of a plan, and of an edit engine's refusal, is written once:
-    copied into each route, each copy drifted from its neighbours, and a route added copied the
-    one beside it. Read off the api's own source, which is where a copy would come back."""
+    """What a route answers of a plan, and of an edit engine's refusal, is written once: copied into
+    each route, each copy would drift from its neighbours, and a route added would copy the one
+    beside it. Read off the api's own source, which is where a copy would come back."""
 
     TREE: Final = ast.parse(Path(api_module.__file__).read_text(encoding="utf-8"))
 
@@ -796,9 +796,9 @@ class TestEveryPlanIsAnsweredOneWay:
 
 class TestAPlanChangingNoLineIsAnsweredWithItsFile:
     """A plan of the unit, type, shared and declaration routes keeps, in its reply, a file its edit
-    leaves as it was, where the value and description routes leave it out. Which
-    way each route answers is the route's own, and a route moved to the other way answers a page
-    something different: the Types tab plans a row's current value at each keystroke."""
+    leaves as it was, where the value and description routes leave it out. Which way each route
+    answers is the route's own, and a route moved to the other way answers a page something
+    different: the Types tab plans a row's current value at each keystroke."""
 
     @pytest.mark.parametrize(
         ("example", "project_file", "route", "query", "file"),
@@ -1086,8 +1086,8 @@ class TestNoMalformedValueIsA500:
     def test_a_body_nested_three_thousand_deep_is_refused_at_the_parsers_own_limit(
         self, api: Api
     ) -> None:
-        """Json in a body keeps pydantic's own limit on depth, which refuses the
-        request whole, never a ``RecursionError``."""
+        """Json in a body keeps pydantic's own limit on depth, which refuses the request whole,
+        never a ``RecursionError``."""
         body = ('{"changes": ' + "[" * 3000 + "]" * 3000 + ', "label": "x"}').encode("utf-8")
         assert api.handle("POST", "/api/edit", {}, body) == Reply(
             400,
@@ -1626,11 +1626,11 @@ def walks(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 class TestOpeningWithoutTheWalk:
-    """``POST /api/open`` answers the project named on the command line, the open
-    project, or one the last listing found, without walking for the projects under the start
-    directory, which parses every description there. It walks for a path none of those holds,
-    and one held is answered only where the walk would find it now: a description deleted or
-    replaced since is walked for, and refused where the walk does not find it."""
+    """``POST /api/open`` answers the project named on the command line, the open project, or one
+    the last listing found, without walking for the projects under the start directory, which parses
+    every description there. It walks for a path none of those holds, and one held is answered only
+    where the walk would find it now: a description deleted or replaced since is walked for, and
+    refused where the walk does not find it."""
 
     def test_the_project_named_on_the_command_line_is_opened_without_the_walk(
         self, api: Api, root: Path, walks: list[Path]
@@ -1739,8 +1739,8 @@ class TestState:
     def test_a_key_of_a_long_bracketed_number_is_listed_as_any_finding(
         self, tmp_path: Path
     ) -> None:
-        """The project's ``schema`` finding of the unknown key is counted in its state and
-        listed among its findings, at the object holding the key, as any other finding is."""
+        """The project's ``schema`` finding of the unknown key is counted in its state and listed
+        among its findings, at the object holding the key, as any other finding is."""
         long_key = "includes[" + "1" * 4301 + "]"
         api = opened(
             tmp_path, {"p.ddd.json": {"project": {"name": "P", "includes": [], long_key: 1}}}
@@ -1889,9 +1889,9 @@ class TestState:
     def test_the_state_says_why_the_last_analysis_failed_until_one_succeeds(
         self, root: Path
     ) -> None:
-        """The reason is the terminal's alone, and the state would read as the revision before it,
-        as though no analysis had been asked for. It stands beside that revision, until an analysis
-        succeeds."""
+        """The state says why the last analysis failed, beside the revision analysed before it,
+        until an analysis succeeds: with the reason the terminal's alone, the state would read as
+        that revision, as though no analysis had been asked for."""
 
         session = SecondFailsInTheCall(root)
         session.words = "the plugin's hook raised"
@@ -1909,9 +1909,9 @@ class TestState:
     def test_the_state_lists_the_refused_build_records_as_the_start_page_does(
         self, root: Path
     ) -> None:
-        """A record this DDD cannot use would be told on the start page alone, which a project
-        opened on the command line never draws; the state lists it beside the revision analysed
-        without it, in the start page's own words."""
+        """The state lists a record this DDD cannot use beside the revision analysed without it, in
+        the start page's own words: told on the start page alone, it would reach no project opened
+        on the command line, which never draws that page."""
         from conftest import build_record
         from ddd.build_info import BUILD_INFO_FORMAT
 
@@ -2058,8 +2058,8 @@ first."""
 
 
 class TestAFindingLeadsToAPanelThatListsIt:
-    """The panel a finding leads to lists it - the copy pressed, at its own file and
-    place, not another copy of it, or nothing."""
+    """The panel a finding leads to lists it - the copy pressed, at its own file and place, not
+    another copy of it, or nothing."""
 
     @staticmethod
     def unlisted(api: Api) -> list[tuple[str, str, str]]:
@@ -2371,9 +2371,9 @@ class TestFindingsAPageAtATime:
     def test_a_text_filter_leaves_the_findings_whose_check_words_or_file_s_name_hold_it(
         self, demo: Api, text: str, expected: list[tuple[str, str]]
     ) -> None:
-        """What the Findings tab's filter asks: each finding whose check, words or file's
-        own name - as its File column names it - holds the text, whatever its case, in the tab's
-        order, keys and all."""
+        """What the Findings tab's filter asks: each finding whose check, words or file's own name -
+        as its File column names it - holds the text, whatever its case, in the tab's order, keys
+        and all."""
         wanted = text.lower()
 
         def holds(found: dict[str, Any]) -> bool:
@@ -2562,10 +2562,10 @@ listed; ``speed_raw``, B's own local; and ``Torque``, which C reads and nothing 
 
 
 class TestNamesFoundForTheGoTo:
-    """``GET /api/names``: what the masthead's go-to asks as a reader types - every
-    variable whose name holds the text, whatever its case, the one it spells exactly first, then
-    the others by name, at most :data:`NAMES_ANSWERED` of them, each with its kind and the
-    component the page opens its panel on, and how many hold the text in all."""
+    """``GET /api/names``: what the masthead's go-to asks as a reader types - every variable whose
+    name holds the text, whatever its case, the one it spells exactly first, then the others by
+    name, at most :data:`NAMES_ANSWERED` of them, each with its kind and the component the page
+    opens its panel on, and how many hold the text in all."""
 
     @pytest.fixture
     def demo(self, tmp_path: Path) -> tuple[Api, Path]:
@@ -3607,8 +3607,8 @@ class TestGraph:
         return Api(session, tmp_path / "p.ddd.json")
 
     def test_a_disagreement_names_the_declaration_it_is_filed_at(self, tmp_path: Path) -> None:
-        """The third of R's declarations is ``Speed``, though the third the analysis kept
-        is ``Temp``."""
+        """The third of R's declarations is ``Speed``, though the third the analysis kept is
+        ``Temp``."""
         api = self.disagreeing_past_a_dropped_declaration(
             tmp_path, declare("input", "Temp", unit="degC")
         )
@@ -3621,9 +3621,8 @@ class TestGraph:
     def test_a_disagreement_stays_on_its_arrow_where_the_name_kept_there_flows_nowhere(
         self, tmp_path: Path
     ) -> None:
-        """The third declaration R's analysis kept is its own local, which
-        flows nowhere, so read by position the disagreement left the arrow, which read as
-        agreeing."""
+        """The third declaration R's analysis kept is its own local, which flows nowhere, so read by
+        position the disagreement would leave the arrow, which would read as agreeing."""
         api = self.disagreeing_past_a_dropped_declaration(tmp_path, declare("local", "Mine"))
         (flow,) = get(api, "/api/graph").body["flows"]
         assert flow["severity"] == "error"
@@ -4419,10 +4418,10 @@ def creating_doc(root: Path, name: str, raw: str, *, at: int = 1) -> dict[str, A
 
 
 class TestAnEditCannotChangeWhichPluginsTheDescriptionsName:
-    """``POST /api/edit`` refuses an edit after which the project's descriptions would name
-    plugins other than they name now, so the token names no code they do not name already.
-    A plugin here is a ``.py`` path that imports to nothing - no plugin DDD runs is
-    built: these assert the refusal, which is reached before a file is read for its hooks."""
+    """``POST /api/edit`` refuses an edit after which the project's descriptions would name plugins
+    other than they name now, so the token names no code they do not name already. A plugin here is
+    a ``.py`` path that imports to nothing - no plugin DDD runs is built: these assert the refusal,
+    which is reached before a file is read for its hooks."""
 
     def test_setting_a_plugins_list_is_refused_and_nothing_is_written(
         self, api: Api, root: Path
@@ -5155,8 +5154,7 @@ class TestUndoing:
     ) -> None:
         """A Put back refused because a file it would put back cannot be read, and the preview the
         strip asks again at the analysis that refusal asks for, name the file alike, by its own
-        name, as the page names a file: the two are one refusal, which the strip says
-        once."""
+        name, as the page names a file: the two are one refusal, which the strip says once."""
         b = root / "b.ddd.json"
         assert post(api, "/api/edit", unit_edit(api, root, "Hz")).status == 200
         with read_refused(b, monkeypatch):
@@ -5551,8 +5549,8 @@ class TestAnsweredOnceWritten:
 class TestAPlanWhileAnEditWaits:
     """A plan changing a file an edit wrote that no analysis has read yet is refused, naming the
     file - computed, it would carry the fingerprint the analysis read the file at, and be refused
-    stale on Apply - while a plan changing only other files is made at once. Each plan
-    below changes one file, or the files named; the edit waiting writes that file, or another."""
+    stale on Apply - while a plan changing only other files is made at once. Each plan below changes
+    one file, or the files named; the edit waiting writes that file, or another."""
 
     @pytest.mark.parametrize(
         ("touched", "pointer", "refused"),
@@ -6493,11 +6491,12 @@ class TestSettle:
     def test_limits_nobody_states_are_planned_on_the_producer_and_applied(
         self, tmp_path: Path, reader: dict[str, str]
     ) -> None:
-        """A Min and a Max typed on a variable no declaration states limits of would read "Nothing
-        to change", and no declaration made in the panel could ever be given any: the producer
-        states them, the reader leaving them to it, and the project checks clean. A reader naming a
-        type that states none leaves them too, where it would be refused for its type fixing them,
-        and the panel's settlement with it."""
+        """A Min and a Max typed on a variable no declaration states limits of are planned on the
+        producer, the reader leaving them to it, and the project checks clean: planned on nobody,
+        they would read "Nothing to change", and no declaration made in the panel could ever be
+        given any. A reader naming a type that states none leaves them to the producer too: stated
+        on that reader, they would be refused, its type fixing them, and the panel's settlement with
+        them."""
         api = opened(
             tmp_path,
             {
@@ -6911,17 +6910,16 @@ class TestCompare:
     def test_comparing_a_project_against_itself_with_its_own_conflict_never_routes_into_it(
         self, tmp_path: Path
     ) -> None:
-        """Comparing a project against itself is the
-        first thing a reader tries, and a baseline only has to sit under the session root - it
-        is not required to be a file other than the candidate's own. Here the open project has
-        a `multiple-producers` conflict of its own, so reading it a second time as its own
-        baseline forwards that same conflict, once per producer, at files that really are
-        `revision.files`' own. Neither answers a route, though the api might ask
-        "is this file one of the open project's" and answer honestly for a message that
-        says "in the baseline: ...": a baseline finding is carried in its own field of the
-        reply, `baseline_findings`, never in `findings` - marked by which one it is in, not by
-        where its path happens to resolve to, and a page reading the wire is told the same way
-        a test reading this reply's body is."""
+        """Comparing a project against itself is the first thing a reader tries, and a baseline only
+        has to sit under the session root - it is not required to be a file other than the
+        candidate's own. Here the open project has a `multiple-producers` conflict of its own, so
+        reading it a second time as its own baseline forwards that same conflict, once per producer,
+        at files that really are `revision.files`' own. Neither carries a route, though an api that
+        asked "is this file one of the open project's" would answer yes, honestly, for a message
+        that says "in the baseline: ...". A baseline finding is carried in its own field of the
+        reply, `baseline_findings`, never in `findings` - marked by which one it is in, not by where
+        its path happens to resolve to, and a page reading the wire is told the same way a test
+        reading this reply's body is."""
         api = opened(
             tmp_path,
             {
@@ -6948,9 +6946,9 @@ class TestCompare:
     def test_a_comparison_counts_each_statement_once_as_ddd_compare_does(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """On the Compare tab, a baseline of two components writing one
-        variable forwards its ``multiple-producers``, which is filed on each producer. The reply
-        lists both copies, and its ``statements`` count the one ``ddd compare`` prints."""
+        """On the Compare tab, a baseline of two components writing one variable forwards its
+        ``multiple-producers``, which is filed on each producer. The reply lists both copies, and
+        its ``statements`` count the one ``ddd compare`` prints."""
         speed = declare("output", "Speed", unit="rpm", id="aaaaaaaaaaaa")
         api = opened(
             tmp_path,
@@ -7013,8 +7011,8 @@ class TestCompare:
     def test_a_baseline_outside_is_refused_in_the_words_the_tab_says_its_reach_in(
         self, api: Api, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The tab says a baseline is read under "the directory ddd gui was started in",
-        and a baseline outside it is refused in those words, naming that directory."""
+        """The tab says a baseline is read under "the directory ddd gui was started in", and a
+        baseline outside it is refused in those words, naming that directory."""
         monkeypatch.chdir(root)
         outside = (root / ".." / "elsewhere.json").resolve().as_posix()
         assert get(api, "/api/compare", baseline="../elsewhere.json") == Reply(
@@ -7030,10 +7028,10 @@ class TestCompare:
     def test_a_baseline_in_quotes_is_the_path_between_them(
         self, api: Api, root: Path, monkeypatch: pytest.MonkeyPatch, quote: str
     ) -> None:
-        """A path copied with the quotes around it - Windows' Copy as path writes double
-        ones, a shell's quoting single ones - is read as the path between them, absolute or
-        relative: kept, the quotes made it a path relative to the root, the first quote its first
-        character, and refused as unreadable, naming the root and the path one after the other."""
+        """A path copied with the quotes around it - Windows' Copy as path writes double ones, a
+        shell's quoting single ones - is read as the path between them, absolute or relative: kept,
+        the quotes would make it a path relative to the root, the first quote its first character,
+        refused as unreadable, naming the root and the path one after the other."""
         monkeypatch.chdir(root)
         dumped(root / "p.ddd.json", root / "baseline.json")
         for baseline in (posix(root, "baseline.json"), "baseline.json"):
@@ -8480,11 +8478,11 @@ class TestShared:
         assert (rows["TREND_SAMPLES"]["uses"], rows["TREND_SAMPLES"]["findings"]) == (1, 0)
 
     def test_a_finding_on_a_shape_naming_a_constant_counts_on_its_row(self, tmp_path: Path) -> None:
-        """Every fixture elsewhere in this class checks clean, so a row's own `findings` count is
-        never asked to be anything but 0 - a mutation that hard-codes it to 0 would pass the whole
-        file. `dimension-value` is filed at the shape naming the constant, not at its own entry
-        (`located_on` counts both), so breaking `TREND_SAMPLES`'s value files exactly one finding,
-        on the one row, without disturbing `PRESSURE_CELLS`'s."""
+        """Every fixture elsewhere in this class checks clean, so this is the one test that asks a
+        row's own `findings` count to be anything but 0: a mutation that hard-codes it to 0 would
+        pass every other test of the file. `dimension-value` is filed at the shape naming the
+        constant, not at its own entry (`located_on` counts both), so breaking `TREND_SAMPLES`'s
+        value files exactly one finding, on the one row, without disturbing `PRESSURE_CELLS`'s."""
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
         text = (root / "constants.ddd.json").read_text(encoding="utf-8")
         (root / "constants.ddd.json").write_text(
@@ -8525,12 +8523,12 @@ def reading(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 
 
 class TestASharedPlanReadsTheProjectOnlyToAdd:
-    """Of the four verbs a vocabulary of the Shared files tab plans, only ``add`` needs to
-    know where the vocabulary's own files are, which reads every file the project description
-    includes - and a panel asks for a plan at each keystroke. The other three read only what they
-    plan: over a generated project of 100,000 declarations given one constants file, setting its
-    one constant's value read the description and the 1,683 files it includes first, in 1.30 to
-    1.38 s, and takes under 5 ms without them (Linux development PC)."""
+    """Of the four verbs a vocabulary of the Shared files tab plans, only ``add`` needs to know
+    where the vocabulary's own files are, which reads every file the project description includes -
+    and a panel asks for a plan at each keystroke. The other three read only what they plan: over a
+    generated project of 100,000 declarations given one constants file, setting its one constant's
+    value takes under 5 ms, where reading the description and the 1,683 files it includes first
+    takes 1.30 to 1.38 s (Linux development PC)."""
 
     @pytest.mark.parametrize(
         ("route", "query", "status", "files"),
@@ -8624,12 +8622,11 @@ class TestConstant:
     def test_a_dimension_value_finding_routes_back_to_the_constant_and_nowhere_else(
         self, tmp_path: Path
     ) -> None:
-        """Pins the fix that belongs beside this route: ``FindingRoute.kind`` has a
-        ``"constant"`` member, or building this very finding for the panel
-        would raise a ``pydantic.ValidationError`` before a test ever reached the assertion below -
-        every other test of this class happens to ask about a constant with no finding on it,
-        which is why only this one catches it. Also checks the finding does not bleed into a
-        different constant's own count."""
+        """``FindingRoute.kind`` has a ``"constant"`` member: without it, building this very finding
+        for the panel would raise a ``pydantic.ValidationError`` before a test reached the assertion
+        below, and every other test of this class happens to ask about a constant with no finding on
+        it, which is why only this one would catch the member left out. Also checks the finding does
+        not bleed into a different constant's own count."""
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
         text = (root / "constants.ddd.json").read_text(encoding="utf-8")
         (root / "constants.ddd.json").write_text(
@@ -8992,11 +8989,10 @@ class TestSection:
         definition's `section` key - a use site, never the entry - so making `.fast_ram` read-only
         files one finding per measurement it holds, on that panel, and leaves `.calib`'s empty.
 
-        Each leads back to the section it is shown on, which is `PLACEMENT_KEY` reaching through
-        the api: both findings name `.fast_ram`, the `access` they complain about is the one this
-        panel edits, and the two variables they are also about are in the `uses` list beside them.
-        The route is pointer shaped, so the same request does not answer
-        `{"kind": "variable", ...}`."""
+        Each leads back to the section it is shown on, which is `PLACEMENT_KEY` reaching through the
+        api: both findings name `.fast_ram`, the `access` they complain about is the one this panel
+        edits, and the two variables they are also about are in the `uses` list beside them. The
+        route is pointer shaped, so the same request does not answer `{"kind": "variable", ...}`."""
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
         text = (root / "sections.ddd.json").read_text(encoding="utf-8")
         (root / "sections.ddd.json").write_text(
@@ -9020,15 +9016,15 @@ class TestSection:
         assert get(api, "/api/section", name=".calib").body["findings"] == []
 
     def test_a_duplicate_section_finding_routes_back_to_the_section(self, tmp_path: Path) -> None:
-        """The fix that belongs beside the route: `FindingRoute.kind` has a `"section"` member,
-        and `_finding` builds that model for every finding of every request - or
-        this panel would raise a `pydantic.ValidationError` before a test could reach the assertion,
-        as a kind of route nearly shipped. Every other test of this class asks about a
-        section carrying no section-routed finding, which is why only this one catches it.
+        """`FindingRoute.kind` has a `"section"` member, and `_finding` builds that model for every
+        finding of every request: without the member, this panel would raise a
+        `pydantic.ValidationError` before a test could reach the assertion. Every other test of this
+        class asks about a section carrying no section-routed finding, which is why only this one
+        would catch the member left out.
 
-        Both copies are listed, each leading back here: the repeat's, filed at the later
-        entry and naming this one by its note, and the one filed again at this entry's own
-        record, where the note points."""
+        Both copies are listed, each leading back here: the repeat's, filed at the later entry and
+        naming this one by its note, and the one filed again at this entry's own record, where the
+        note points."""
         api = opened(
             tmp_path,
             {
@@ -9054,10 +9050,10 @@ class TestSection:
         screens.
 
         `consumer-storage` is filed at `component.interface[i].definition.section`, so it matches
-        every pointer test `located_on` makes: counted so, this project's `.ram` row
-        would read `findings: 1` and its panel list a finding whose route leaves the panel, with
-        nothing in it a reader can act on. The Findings column is what a reader scans for what needs
-        attention, so a count they cannot act on is worse than no count.
+        every pointer test `located_on` makes: counted so, this project's `.ram` row would read
+        `findings: 1` and its panel list a finding whose route leaves the panel, with nothing in it
+        a reader can act on. The Findings column is what a reader scans for what needs attention, so
+        a count they cannot act on is worse than no count.
 
         The finding is not lost, only re-attributed, which the third assertion holds: the project
         still reports it, at the declaration that states the key, where the fix is. And the `uses`
@@ -9261,10 +9257,9 @@ class TestSection:
     def test_a_change_the_project_refuses_says_why_in_the_format_s_own_words(
         self, tmp_path: Path, query: dict[str, str], says: str
     ) -> None:
-        """The refusals of the route, each asserted by its sentence and not only by its code.
-        Each is a substring long enough that a rewording fails here, which
-        the other refusal tests of this module do not do - every one of them checks a file name
-        or a clause and would pass a sentence rewritten around it.
+        """The refusals of the route, each asserted by its sentence and not only by its code. Each
+        is a substring long enough that a rewording fails here, where a test that checks a file name
+        or a clause would pass a sentence rewritten around it.
 
         Nothing is written either: a refusal that had already touched a file would be the one
         outcome none of these codes can describe."""
@@ -9543,7 +9538,7 @@ class TestRaster:
 
     Every refusal below is asserted whole, with ``==``: a tail reworded in
     :data:`~ddd.project_shared.RASTERS` fails here rather than passing a substring check. Each
-    sentence is what the current source renders, not one copied from elsewhere.
+    sentence is what the source renders, not one copied from elsewhere.
     """
 
     def test_the_panel_names_its_entry_its_keys_and_the_component_measuring_in_it(
@@ -9605,17 +9600,16 @@ class TestRaster:
         assert (body["event"], body["cycle"], body["description"]) == ("2", "", "")
 
     def test_a_duplicate_raster_finding_routes_back_to_the_raster(self, tmp_path: Path) -> None:
-        """The fix that belongs beside the route: `FindingRoute.kind` has a `"raster"` member,
-        and `_finding` builds that model for every finding of every request - or
-        this panel would raise a `pydantic.ValidationError` before a test could reach the assertion,
-        as a kind of route nearly shipped. Every other
-        test of this class asks about a raster carrying no raster-routed finding, which is why only
-        this one catches it.
+        """`FindingRoute.kind` has a `"raster"` member, and `_finding` builds that model for every
+        finding of every request: without the member, this panel would raise a
+        `pydantic.ValidationError` before a test could reach the assertion. Every other test of this
+        class asks about a raster carrying no raster-routed finding, which is why only this one
+        would catch the member left out.
 
-        The panel is the *first* entry's, the one the index registers, and lists both copies
-        - `duplicate-raster` is filed at the repeat and again at the entry it repeats: the
-        repeat's, at an entry no place the index records is, by its note naming the first, and the
-        other at the first's own pointer."""
+        The panel is the *first* entry's, the one the index registers, and lists both copies, since
+        `duplicate-raster` is filed at the repeat and again at the entry it repeats: the repeat's,
+        at an entry no place the index records is, by its note naming the first, and the other at
+        the first's own pointer."""
         body = get(opened(tmp_path, DECLARED_TWICE), "/api/raster", name="10ms").body
         assert body["pointer"] == "rasters[0]"
         assert [(f["check"], f["pointer"], f["route"]) for f in body["findings"]] == [
@@ -9634,9 +9628,9 @@ class TestRaster:
     ) -> None:
         """The raster's copy of the same rule end to end, and a case of its own, not one inherited
         from the sections pair: `consumer-raster` is filed at
-        `component.interface[i].definition.raster`, which is a shape naming the raster, so `10ms`'s
-        row would read `findings: 1` for a finding whose route leaves the panel - and the panel
-        would list it.
+        `component.interface[i].definition.raster`, which is a shape naming the raster, so that,
+        counted at every shape naming it, `10ms`'s row would read `findings: 1` for a finding
+        whose route leaves the panel - and the panel would list it.
 
         The finding is not lost, only attributed: the project still reports it, at the declaration
         that states the key, where the fix is. The `uses` count stays at two - the consumer's key
@@ -9867,20 +9861,20 @@ class TestRaster:
         """Every refusal a raster has, each asserted whole rather than by a substring: a tail
         reworded in `RASTERS.judge` or a clause dropped from `shared_plans` fails here.
 
-        The two rows a substring would have let through are the interesting ones. `cycle`'s tail
-        would be `"a json string, or nothing"` copied from the plan, which is the annotation and not
-        the rule - and `"potato"` *is* a json string, so the one sentence a reader with a mistyped
-        period ever sees would have refuted itself. `event`'s named neither half of what its field
-        refuses. Every sentence here is what the current source renders, rather than copied from
-        the plan or from the sections pair beside it.
+        The rows of `cycle` and of `event` are those a substring would let through. `cycle`'s tail
+        names the period rule and not the annotation: `"potato"` *is* a json string, so a tail of
+        `"a json string, or nothing"` would make the one sentence a reader with a mistyped period
+        ever sees refute itself. `event`'s names both halves of what its field refuses, a channel
+        number xcp addresses and a number written without a decimal point. Every sentence here is
+        what the source renders, rather than copied from the sections pair beside it.
 
-        The `cycle` pair is why there are two rows for one tail. The tail's own `or nothing`, left
-        standing, would still make the sentence met on the likelier keystroke end by naming the
-        state that has just been refused, since the field a reader clears sends `""`. `""` is what
-        the panel sends for an emptied Cycle field (`rasterRaw`), and `"potato"` what it sends for a
-        mistyped period; both are here because a fix at one does not cover the other. The key is
-        taken out for a `raw` of `None` alone, which this field has no way to send - the open item
-        the tail points at instead of promising.
+        The `cycle` pair is two rows for one tail: `"potato"` is what the panel sends for a
+        mistyped period, and `""` what it sends for an emptied Cycle field (`rasterRaw`), the
+        likelier keystroke. Both are asked because the tail has to hold for each: a tail ending
+        `or nothing` would answer the reader who cleared the field by naming the state just
+        refused. The key is taken out for a `raw` of `None` alone, which this field has no way to
+        send, so the tail says what a raster that is not cyclic is, its entry with the key left
+        out, and that no value set here reaches one.
 
         The two `already claimed` rows are the raster's own refusal, which neither of the other
         vocabularies has: a value, not a name, that is the project's alone. Both verbs that write
@@ -12156,10 +12150,9 @@ class TestWhatAComponentMayAdd:
     def test_no_producer_s_file_is_read_to_name_its_component(
         self, demo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Each producer is named as the analysis loaded its component, which the index
-        holds. Read off each producer's file instead, the panel of the largest component of a
-        generated project of 100,000 declarations, offering 46,666 names, took 1.60 to 1.96 s to
-        answer (Linux development PC)."""
+        """Each producer is named as the analysis loaded its component, which the index holds, and
+        no producer's file is read to name it, however many names the panel offers: the largest
+        component of a generated project of 100,000 declarations is offered 46,666."""
         api, root = demo
         read: list[Path] = []
         as_bytes, as_text = Path.read_bytes, Path.read_text
@@ -12185,10 +12178,10 @@ class TestWhatAComponentMayAdd:
     def test_a_name_another_component_keeps_local_is_neither_offered_nor_planned(
         self, tmp_path: Path
     ) -> None:
-        """``Loc`` is ``W``'s ``local``. It would be offered to ``R`` as an ``input``, planned and
-        applied, and the project that reported nothing would report a ``local-conflict``. Not
-        offered, a read of it is refused in the sentence that says why; what ``W`` outputs is
-        offered still."""
+        """``Loc`` is ``W``'s ``local``, so it is not offered to ``R``, and a read of it is refused
+        in the sentence that says why; what ``W`` outputs is offered still. Offered as an ``input``,
+        planned and applied, it would have the project that reports nothing report a
+        ``local-conflict``."""
         api = opened(
             tmp_path,
             {"p.ddd.json": project("P", *LOCAL_BESIDE_OUTPUT), **LOCAL_BESIDE_OUTPUT},
@@ -12256,11 +12249,11 @@ class TestWhatAComponentMayAdd:
     def test_the_project_s_constants_come_with_it_for_a_value_block_s_dimensions(
         self, tmp_path
     ) -> None:
-        # The panel reads these off no `dimensions` offer, which
-        # `variable_keys` answers with `editor: "none"` and no choices - the variable's panel
-        # shares that answer, so the field could never offer what a dimension may
-        # name. examples/vocabulary is the example that declares any: one in the project's own
-        # constants file and one inside the component, both of which a size may name.
+        # The panel reads these off no `dimensions` offer: `variable_keys` answers that one with
+        # `editor: "none"` and no choices - the variable's panel shares that answer - so a field
+        # reading it would never offer what a dimension may name. examples/vocabulary is the example
+        # that declares any: one in the project's own constants file and one inside the component,
+        # both of which a size may name.
         api, root = copied(tmp_path, "vocabulary", "project.ddd.json")
         body = get(api, "/api/declarable", file=(root / "pump.ddd.json").as_posix()).body
         assert body["constants"] == ["PRESSURE_CELLS", "TREND_SAMPLES"]
@@ -12553,9 +12546,9 @@ class TestAPlanThatChangesNothing:
 
 
 class TestAUnitSettledWithSpacesAroundIt:
-    """``GET /api/settle`` wrote ``"unit": "V "``, while ``GET /api/unit-plan`` refuses that
-    spelling; it is refused now in the same words, and nothing is planned - and ``GET
-    /api/type-plan`` refuses a type's unit alike, as it refuses a type's limits as a variable's."""
+    """``GET /api/settle`` refuses a unit with spaces around it in the words ``GET /api/unit-plan``
+    refuses that spelling in, and plans nothing; ``GET /api/type-plan`` refuses a type's unit alike,
+    as it refuses a type's limits as a variable's."""
 
     @pytest.mark.parametrize("unit", ["rpm ", " rpm"])
     def test_is_refused_as_the_units_tab_refuses_it(self, api: Api, root: Path, unit: str) -> None:
@@ -13391,9 +13384,8 @@ class TestTheValuesGrid:
         #
         # `Second` is declared beside it, in the same file, with its own bad value: a pointer
         # ending `.definition.init` is not enough to tell the two objects' findings apart, both
-        # answer at `…interface[N].definition.init` for their own N - a defect
-        # reproduced here so it stays fixed. `Bad`'s own request must not carry `Second`'s
-        # finding, and `Second`'s must not carry `Bad`'s.
+        # answer at `…interface[N].definition.init` for their own N, so `Bad`'s own request must
+        # not carry `Second`'s finding, and `Second`'s must not carry `Bad`'s.
         api = opened(
             tmp_path,
             {
@@ -13762,8 +13754,8 @@ out."""
 class TestAWholeNumberPastWhatADoubleHolds:
     """Past 2^53 a double, the number the page holds, no longer holds every whole number:
     ``9007199254740993`` reaches it as ``9007199254740992``, and ``18446744073709551615``, the
-    most a uint64 holds, as ``18446744073709551616``, which none holds. Drawn and
-    planned from, they would make a value the grid shows or is given not the file's. Rather than
+    most a uint64 holds, as ``18446744073709551616``, which none holds. Drawn, and planned from,
+    such numbers would leave a value the grid shows, or is given, other than the file's. Rather than
     carry every cell across as exact text, the page refuses such a number, the values route marks a
     block holding one so that the grid says it cannot show it, and the server refuses a 64 bit
     integer any whole number at or past 2^53: a number it is sent there may be another the page
@@ -14106,7 +14098,7 @@ class TestALimitPastWhatADoubleHolds:
         self, tmp_path: Path, route: str, query: dict[str, str]
     ) -> None:
         """A 1e21 sent as the page spells it, an exponent, is weighed as its whole number's digits
-        are: refused, not planned (200)."""
+        are, and refused, where a check that let the exponent's spelling by would plan the range."""
         api = wide_limits(tmp_path)
         before = contents(tmp_path)
         said = LIMIT_AT_OR_PAST.format(value="1e+21", side="", datatype="uint64")
@@ -15843,9 +15835,8 @@ def as_listed(api: Api, found: Iterable[Filed]) -> list[dict[str, Any]]:
 
 
 def places_as_read(built: Index, unit: str) -> list[dict[str, Any]]:
-    """Every place stating ``unit`` as ``GET /api/unit`` answers it: a
-    variable's component and role read by :func:`ddd.variables.declarations_of`, and one its file
-    no longer declares left out."""
+    """Every place stating ``unit`` as ``GET /api/unit`` answers it: a variable's component and role
+    read by :func:`ddd.variables.declarations_of`, and one its file no longer declares left out."""
     cache: dict[Path, Document] = {}
     sites = []
     for stated in built.units.get(unit, ()):
@@ -16694,10 +16685,10 @@ BARE_PLUGIN_SOURCE = 'from ddd.plugins import Plugin\n\nPLUGIN = Plugin(name="pl
 
 
 class TestWhilePluginChangedStands:
-    """``plugin-changed``, an error by default, is filed once the analysis has
-    run, and no plan or edit of ``ddd gui`` is refused because an error stands - each judges what
-    a change does, never what is standing. The one answer it changes is the Compare tab's, whose
-    verdict counts the project's own errors as ``ddd compare`` counts them."""
+    """``plugin-changed``, an error by default, is filed once the analysis has run, and no plan or
+    edit of ``ddd gui`` is refused because an error stands - each judges what a change does, never
+    what is standing. The one answer it changes is the Compare tab's, whose verdict counts the
+    project's own errors as ``ddd compare`` counts them."""
 
     def test_a_plan_an_edit_and_a_removal_are_answered_and_the_verdict_alone_refuses(
         self, tmp_path: Path

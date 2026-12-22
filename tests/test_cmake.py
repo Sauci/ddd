@@ -298,12 +298,12 @@ class Dropped:
 class TestAComponentThatLeavesTheImage:
     """The header of a component dropped from the link graph goes with it.
 
-    ``ddd generate`` writes what it renders and removes nothing, and the module declares the headers
-    of the components an image links as it finds them when configured - so once a component is
-    dropped from ``target_link_libraries`` and the configure has run again, nothing declares its
-    header any more. It would stay in the output directory, on the include path of every component,
-    and a translation unit would go on compiling against the interface of a component the image no
-    longer links. ``ninja -t clean`` does not take it either.
+    The module declares the headers of the components an image links as it finds them when
+    configured, so once a component is dropped from ``target_link_libraries`` and the configure has
+    run again, nothing declares its header, and ``ninja -t clean`` does not take it.
+    ``ddd generate`` takes it back: a generate that wrote what it rendered and removed nothing would
+    leave it in the output directory, on the include path of every component, where a translation
+    unit would go on compiling against the interface of a component the image no longer links.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -927,15 +927,14 @@ class AfterAnEdit:
 class TestTheBuildAfterAnEdit:
     """A build after an edit rebuilds what the edit changed, and no more.
 
-    The object of a component reading a generated header waited for the generation and did
-    not depend on what it rewrote, since the module declared no per-component header: ninja
-    looks at every input before it runs anything, so the build after a datatype change
-    compiled the writer and the definitions, relinked, and kept the reader compiled for the
-    old type - exit 0, and only the build after that one compiled the reader again. Both
-    modes, an image linked after the call that generates it, which is the link graph the
-    module can only read once the directory is done, and an image generated in a directory of
-    its own; and an image reaching its components only once that directory is done, which the
-    configure refuses.
+    The object of a component reading a generated header depends on the header the module declares
+    for that component: ninja looks at every input before it runs anything, so an object that only
+    waited for the generation would not see what it rewrote, and the build after a datatype change
+    would compile the writer and the definitions, relink, and keep the reader compiled for the old
+    type - exit 0, with only the build after that one compiling the reader again. Both modes, an
+    image linked after the call that generates it, which is the link graph the module can only read
+    once the directory is done, and an image generated in a directory of its own; and an image
+    reaching its components only once that directory is done, which the configure refuses.
     """
 
     @pytest.fixture(
@@ -1168,12 +1167,12 @@ class TestTheBuildAfterAnEdit:
         self, tmp_path: Path, generator: str
     ) -> None:
         """A component named ``ddd_types`` has ``{component}.h.jinja2`` render ``ddd_types.h``,
-        which ``ddd_types.h.jinja2`` renders too: ninja refuses to load a build declaring that
-        file twice, naming no component, and would go on refusing once the description was put
-        right, the build being one that could no longer configure itself again; under make the
-        tool refuses to write the file twice, when the build runs it. The configure refuses it
-        instead, under either, naming the component and the template, and giving both reasons;
-        the build after the repair configures again by itself."""
+        which ``ddd_types.h.jinja2`` renders too. The configure refuses it, under either generator,
+        naming the component and the template, and giving both reasons; the build after the repair
+        configures again by itself. Left to the build, ninja would refuse to load a build declaring
+        that file twice, naming no component, and would go on refusing once the description was put
+        right, the build being one that could no longer configure itself again; under make the tool
+        would refuse to write the file twice, when the build ran it."""
         story = Story(tmp_path, STORY_SHAPES["collected"], generator)
         assert story.build().code == 0
         spare = tmp_path / "spare.ddd.json"
@@ -2031,9 +2030,9 @@ ddd_generate(img
     def test_no_a2l_keeps_the_plugins_artefact(self, tmp_path: Path) -> None:
         """NO_A2L subtracts the a2l from the run; it does not narrow the run to the c artefact.
 
-        Narrowing would be wrong, since 'all' is the only artefact that produces the
-        plugins' output, so a build asking for no a2l would silently get no plugin artefact either -
-        and nothing failed, because a plugin's files are not declared outputs.
+        'all' is the only artefact that produces the plugins' output, so narrowed, a build asking
+        for no a2l would silently get no plugin artefact either - and nothing would fail, because a
+        plugin's files are not declared outputs.
         """
         self.write(tmp_path, options="\n             NO_A2L")
         configure(tmp_path, tmp_path / "build")
@@ -2255,16 +2254,15 @@ ddd_generate(img
 class TestEveryGeneratedHeaderCompilesAlone:
     """``docker/compile.sh``'s own proof, over the projects that stress it.
 
-    The shipped verification writes one translation unit per generated header - the header
-    included twice, and nothing else - so that every header is shown to be self contained and
-    to survive being included a second time. That leaves a header with nothing in it a
-    translation unit with nothing in it, which ``-Wpedantic -Werror`` refuses (``ISO C
-    forbids an empty translation unit``), and three legitimate projects ended there: one whose
-    objects are all floating point, one that declares no object at all, and the layout
-    example, whose plugin writes a table naming objects no include of its own declares.
-    Compiled through cmake rather than by hand so that the flag set is the one every other
-    test in this file uses, and so that MSVC - where the same defect is ``C4206`` - is
-    answered for as well.
+    The shipped verification writes one translation unit per generated header - the header included
+    twice, and nothing else - so that every header is shown to be self contained and to survive
+    being included a second time. A header with nothing in it would make a translation unit with
+    nothing in it, which ``-Wpedantic -Werror`` refuses
+    (``ISO C forbids an empty translation unit``), and three legitimate projects would end there:
+    one whose objects are all floating point, one that declares no object at all, and the layout
+    example, whose plugin writes a table naming objects no include of its own declares. Compiled
+    through cmake rather than by hand so that the flag set is the one every other test in this file
+    uses, and so that MSVC - where the same defect is ``C4206`` - is answered for as well.
     """
 
     def generated(self, tmp_path: Path, project: Path) -> Path:
@@ -2930,10 +2928,10 @@ class TestTheDocumentedAddressMapRecipe:
         assert "no work to do" in build(tmp_path / "build")
 
     def test_two_file_local_statics_of_one_name_do_not_collide(self, tmp_path: Path) -> None:
-        """Two translation units, each with its own ``static int cntr_50ms_decimate_5`` - the
-        report this recipe was fixed for. Without ``--extern-only`` the listing carries both
-        under the same name, and ``load_address_map`` refuses a symbol named twice with two
-        addresses; kept to global symbols only, the file-local statics never reach the map."""
+        """Two translation units, each with its own ``static int cntr_50ms_decimate_5``. Without
+        ``--extern-only`` the listing carries both under the same name, and ``load_address_map``
+        refuses a symbol named twice with two addresses; kept to global symbols only, the file-local
+        statics never reach the map."""
         source = self.write(tmp_path)
         for suffix, function in (("a", "bump_a"), ("b", "bump_b")):
             (source / f"statics_{suffix}.c").write_text(
@@ -2955,7 +2953,7 @@ class TestTheDocumentedAddressMapRecipe:
         listing.write_text(text, encoding="utf-8")
 
         configure(source, tmp_path / "build")
-        # One build links, extracts the map and reads it: the read a duplicate would fail.
+        # One build links, extracts the map and reads it: a symbol named twice would fail the read.
         build(tmp_path / "build")
         generated = tmp_path / "build" / "ddd" / "firmware.elf"
         extracted = json.loads((generated / "addresses.json").read_text(encoding="utf-8"))
@@ -3151,9 +3149,9 @@ message(STATUS "DDD_A2L=${{a2l}}")
     def test_the_step_after_the_link_leaves_what_the_step_before_it_wrote(
         self, story: FromTheImage
     ) -> None:
-        """The a2l is written into the directory the run before the link wrote
-        the c, the headers and the dictionary into, and the relink's step left every one of
-        them as it was - not rewritten, not taken back - so nothing was compiled again."""
+        """The a2l is written into the directory the run before the link wrote the c, the headers
+        and the dictionary into, and the relink's step leaves every one of them as it is - not
+        rewritten, not taken back - so nothing is compiled again."""
         if not story.linked_elf():
             return
         first, _, relinked, _ = story.builds
@@ -4193,10 +4191,10 @@ class TestTheA2lModuleFragment:
     """``A2L_MODULE_FRAGMENT``: a project's file pasted at the head of the a2l's ``MODULE``.
 
     The shipped example, built twice over: with the a2l written before the link, and with
-    ``ADDRESS_MAP`` naming a map in the build tree - seeded empty at configure time, which is
-    all this needs - so that it is written after the link, by the step of its own. Each is
-    told the way the stale-build tests tell theirs: build, build again, edit an input,
-    and read what the build did.
+    ``ADDRESS_MAP`` naming a map in the build tree - seeded empty at configure time, which is all
+    this needs - so that it is written after the link, by the step of its own. Each is told the way
+    the stale-build tests tell theirs: build, build again, edit an input, and read what the build
+    did.
     """
 
     TEXT = '/begin A2ML\n  block "IF_DATA" taggedunion if_data {\n  };\n/end A2ML\n'

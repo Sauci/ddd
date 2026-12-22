@@ -237,10 +237,10 @@ class TestTheKindATypeIsListedWith:
 
 
 class TestATypeDeclaredTwice:
-    """A type repeated in a second file is refused at the later entry, of which the
-    analysis keeps nothing, with a note naming the first, and the finding is filed at both: the
-    later entry and the first's own record. The later copy led to the type's panel, which listed
-    the other alone, and its row counted one of the two."""
+    """A type repeated in a second file is refused at the later entry, of which the analysis keeps
+    nothing, with a note naming the first, and the finding is filed at both: the later entry and the
+    first's own record. The later copy is the first's by its note, so the type's panel lists both
+    copies, and its row counts both."""
 
     def test_the_later_entry_s_copy_is_the_first_entry_s_by_its_note(self, built) -> None:
         temperature = built.types["Temperature_t"]

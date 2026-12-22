@@ -465,8 +465,9 @@ class TestDiscovery:
     def test_a_relative_configured_directory_is_read_against_the_root(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Read against the directory the process runs in, it named the build of none of
-        the workspace folders but the one an editor started the server in."""
+        """A relative build directory is read against the workspace folder: read against the
+        directory the process runs in, it would name the build of none of the workspace folders but
+        the one an editor started the server in."""
         record = build_record(tmp_path / "folder", tmp_path / "folder" / "p.ddd.json")
         (tmp_path / "elsewhere").mkdir()
         monkeypatch.chdir(tmp_path / "elsewhere")
@@ -2047,8 +2048,8 @@ class TestHover:
     def test_an_enumeration_s_limits_are_not_said_to_be_the_datatype_s_range(
         self, tmp_path: Path
     ) -> None:
-        """A ``uint8`` enumeration of 0 and 1 reads ``0 .. 1``, the span of its table:
-        that is the range the conversion covers, which is not the range of the datatype."""
+        """A ``uint8`` enumeration of 0 and 1 reads ``0 .. 1``, the span of its table: that is the
+        range the conversion covers, which is not the range of the datatype."""
         from ddd.lsp.hover import describe
 
         dictionary = self.resolved(
@@ -3341,8 +3342,8 @@ class TestSectionsAndRasters:
 class TestARasterNameIsWrittenAsJson:
     """A raster's name is any printable ASCII but a space, a quote and a backslash among it, and a
     rename writing it raw between the quotes would end the string at a quote, so that no file it
-    rewrote parsed, and begin an escape at a backslash, so that the name read back would be another.
-    It is written as json spells it, and read back it is the name typed."""
+    rewrote would parse, and begin an escape at a backslash, so that the name read back would be
+    another. It is written as json spells it, and read back it is the name typed."""
 
     @pytest.mark.parametrize(
         "name", ['a"b', "a\\b", "a\\nb"], ids=["quote", "backslash", "backslash-n"]
@@ -3389,8 +3390,9 @@ def sized_under(condition: str) -> dict[str, Any]:
 class TestAConditionSpellingAConstant:
     """The shipped templates define each constant as a macro in the types header, so a
     ``condition`` may spell one, and ``#if`` reads a name nothing defines as 0: a rename that left
-    the condition spelling the old name compiled the object out, with every check clean. The index
-    records the word apart from the shapes, and the rename rewrites that word, and no other."""
+    the condition spelling the old name would compile the object out, with every check clean. The
+    index records the word apart from the shapes, and the rename rewrites that word, and no
+    other."""
 
     def renamed(self, tmp_path: Path, w: Any) -> dict[str, str]:
         """The files renaming ``CELLS`` to ``SLOT_COUNT`` from its entry rewrites, by name, with the
@@ -3776,14 +3778,14 @@ def documents_built(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) 
 
 
 class TestAUnitPlanRendersInLinearTime:
-    """A unit's plan is rendered as text edits without making its operations one after another,
-    a document built of the whole file after each: that would build 1,000 documents for a rename
-    over one file stating the unit 1,000 times, answer four times slower for each doubling, and
-    render each rename a code action at an unknown unit offers so. A batch of sets none of which can
+    """A unit's plan is rendered as text edits without its operations made one after another, a
+    document built of the whole file after each. Made so, a rename over one file stating the unit
+    1,000 times would build 1,000 documents, and answer four times slower for each doubling, and so
+    would each rename a code action at an unknown unit offers. A batch of sets none of which can
     depend on another is made against the text as it was read, as the edit engine makes it for
     ``ddd gui``, and read back once per file as it reads it; the vocabulary's removals are still
-    made in turn. Pinned by the documents built, the same for a plan of N statings and of 4N, and
-    by the measuring of the lines around a value, which a literal's edit makes none of."""
+    made in turn. Pinned by the documents built, the same for a plan of N statings and of 4N, and by
+    the measuring of the lines around a value, which a literal's edit makes none of."""
 
     @pytest.mark.parametrize("statings", [10, 40])
     def test_a_plan_of_sets_builds_one_document_of_its_file_to_read_it_back(
@@ -4110,9 +4112,9 @@ class TestPropagating:
         assert [entry["code"] for entry in action["diagnostics"]] == ["definition-mismatch"]
 
     def test_an_action_carries_the_findings_it_settles_and_no_others(self, tmp_path: Path) -> None:
-        """One action settles one key, so of the findings a client sends on a
-        declaration it carries the ones naming that key alone: a finding naming two keys is
-        settled by neither fix, and one naming none this server knows is carried as ever."""
+        """One action settles one key, so of the findings a client sends on a declaration it carries
+        the ones naming that key alone: a finding naming two keys is settled by neither fix, and one
+        naming none this server knows is carried as ever."""
         from ddd.lsp.edits import actions
 
         built = self.built(
@@ -5682,10 +5684,9 @@ class TestServer:
     ) -> None:
         """A squiggle that disappears when the reader opens another file is worse than none.
 
-        The component was reached through the project above it and reported everything; the
-        project file, reached as a root, is not read under the policy for a lone
-        component, or the second refresh would republish the same files without the two checks the
-        project exists to answer.
+        The component was reached through the project above it and reported everything; the project
+        file, reached as a root, is not read under the policy for a lone component, or the second
+        refresh would republish the same files without the two checks the project exists to answer.
 
         One check per document, driven message by message: opened together, the two are one
         check, in which the project the component's search finds reports on the project file,
@@ -5728,9 +5729,9 @@ class TestServer:
         """One badly shaped message is not the end of the conversation, framing or not.
 
         The loop already survives a body that is not a request. A body that *is* one, framed
-        correctly, and simply missing the ``params`` an editor always sends raises no
-        KeyError out of the loop - which would let a client with one bug take every DDD finding
-        off the screen until somebody restarted the server.
+        correctly, and simply missing the ``params`` an editor always sends raises no KeyError out
+        of the loop - which would let a client with one bug take every DDD finding off the screen
+        until somebody restarted the server.
         """
         writer = io.BytesIO()
         stream = session(
@@ -5760,10 +5761,10 @@ class TestServer:
     ) -> None:
         """A hover is a keypress, and it rescans no build tree and reloads no project.
 
-        Worse, it would do so several times over: the external type lookup and the resolution each
-        would walk the projects from scratch. Nothing on disk can have changed between two hovers -
-        the server reads files at open and at save and says so in its capabilities - so the
-        second one is entitled to the first one's answer.
+        Rescanning, it would do so several times over: the external type lookup and the resolution
+        would each walk the projects from scratch. Nothing on disk can have changed between two
+        hovers - the server reads files at open and at save and says so in its capabilities - so
+        the second one is entitled to the first one's answer.
         """
         write_tree(
             tmp_path,
@@ -7163,11 +7164,11 @@ class TestServer:
         assert [main(["check", image]) for image in checked] == [EXIT_OK] * 3, "half renamed"
 
     def test_a_condition_two_images_share_has_its_word_rewritten_once(self, tmp_path: Path) -> None:
-        """From the constants file: the writer guarding ``Big`` with
-        ``CELLS > 2`` is in both images, so each image's edits rewrite the condition's word at the
-        same place, and the answer carries it once - twice, a client writes the longer name over
-        the start of itself. Both images check clean before and after, as they did with the
-        condition left behind: only the condition's own text tells."""
+        """From the constants file: the writer guarding ``Big`` with ``CELLS > 2`` is in both
+        images, so each image's edits rewrite the condition's word at the same place, and the answer
+        carries it once - twice, a client writes the longer name over the start of itself. Both
+        images check clean before and after, as they would with the condition left behind: only the
+        condition's own text tells."""
         images = self.linked(
             tmp_path,
             {
@@ -7522,8 +7523,8 @@ class TestServer:
         assert list(action["edit"]["changes"]) == [(tmp_path / "b.ddd.json").as_uri()]
 
     def test_a_body_that_is_not_json_does_not_end_the_conversation(self, tmp_path: Path) -> None:
-        """One malformed frame kills no server: it is one refusal on the wire,
-        and the hover that follows it is answered as if nothing had happened."""
+        """One malformed frame kills no server: it is one refusal on the wire, and the hover that
+        follows it is answered as if nothing had happened."""
         consumer = self.shared_workspace(tmp_path)
         position = Document(consumer.read_text(encoding="utf-8")).range_of(
             "component.interface[0].definition.name"
@@ -8466,8 +8467,8 @@ class TestServer:
     def test_an_edit_reaching_two_files_asks_the_client_to_confirm_it(
         self, tmp_path: Path, answer: str
     ) -> None:
-        """A client applies a code action's edit and saves every file it touches, so
-        an edit across files is marked for the preview, and every edit of it names the mark."""
+        """A client applies a code action's edit and saves every file it touches, so an edit across
+        files is marked for the preview, and every edit of it names the mark."""
         got = self.edit_answers(tmp_path, self.ANNOUNCED, 3)
         edit = got[answer]
         assert "changes" not in edit
@@ -8646,10 +8647,10 @@ class TestServer:
             assert not action["title"].startswith("Take the unit"), action["title"]
 
     def alone(self, tmp_path: Path) -> Path:
-        """A reader no record claims, no description includes and no project holds, beside a
-        writer of its input that it knows nothing of: one folder with no project
-        file and no record. It states a variable, a type, a constant, a section, a raster, a unit
-        and a local (:attr:`RENAMES`, and the local at interface 2)."""
+        """A reader no record claims, no description includes and no project holds, beside a writer
+        of its input that it knows nothing of: one folder with no project file and no record. It
+        states a variable, a type, a constant, a section, a raster, a unit and a local
+        (:attr:`RENAMES`, and the local at interface 2)."""
         write_tree(
             tmp_path,
             {
@@ -9237,10 +9238,10 @@ def one_line(document: dict[str, Any]) -> str:
 
 
 class TestAnEditCarriesTheFilesOwnNewline:
-    """The server reads a closed file through universal newlines, so an edit it
-    builds says ``\\n`` wherever its text has a line to end; a client writing it into a file of
-    ``\\r\\n`` or bare ``\\r`` mixes. Every edit carries the newline of the file it is made
-    in, and the fix giving an object an id writes what ``ddd id`` writes."""
+    """The server reads a closed file through universal newlines, so an edit it builds says ``\\n``
+    wherever its text has a line to end; a client writing it into a file of ``\\r\\n`` or bare
+    ``\\r`` mixes. Every edit carries the newline of the file it is made in, and the fix giving an
+    object an id writes what ``ddd id`` writes."""
 
     NEWLINES: ClassVar[list[str]] = ["\r\n", "\r"]
 
@@ -9582,7 +9583,7 @@ class TestFixingAnUnknownUnit:
     def test_a_unit_in_another_case_is_offered_the_spelling_the_vocabulary_lists(
         self, tmp_path: Path
     ) -> None:
-        """The design's own example: 'RPM' against a vocabulary listing 'rpm'."""
+        """'RPM' against a vocabulary listing 'rpm': the rename offered is to the one listed."""
         root = self.stating(tmp_path, "RPM", "rpm", "Nm")
         offered = self.offered(root)
         assert self.titles(offered) == [
@@ -10199,8 +10200,8 @@ class TestAFixThatWouldNotLoad:
     ) -> None:
         """The buffer is read as python reads json, which takes a key typed twice and keeps the
         last; the value an action would spread is its text, and the loader refuses that text as
-        ``json-syntax``. The server does not exit: it answers, leaves that
-        action out, and the next request is read."""
+        ``json-syntax``. The server does not exit: it answers, leaves that action out, and the next
+        request is read."""
         files = {
             "w.ddd.json": component(
                 "W", declare("output", "V", "float32", limits={"min": 0, "max": 100})
@@ -10271,10 +10272,10 @@ readers state two units between them, and the writer's silence is neither."""
 
 
 class TestAKeyATypeStates:
-    """A declaration naming a declared type states, as the checks read it, every key the
-    type fixes, though its file holds none of them: a writer naming a type gives its reader the
-    type's unit, and no fix takes a key out of the declarations around a type stating it, which
-    would go on stating it whatever the others lose."""
+    """A declaration naming a declared type states, as the checks read it, every key the type fixes,
+    though its file holds none of them: a writer naming a type gives its reader the type's unit, and
+    no fix takes a key out of the declarations around a type stating it, which would go on stating
+    it whatever the others lose."""
 
     def test_a_reader_is_offered_the_unit_its_writer_s_type_states(self, tmp_path: Path) -> None:
         """The writer's file says nothing of a unit and the writer means rpm. Read from the file
@@ -10582,12 +10583,12 @@ of ``V`` names ``Other`` there now."""
 
 
 class TestAFixUnderAMovedBuffer:
-    """A quick fix whose edit would leave out a declaration a buffer has moved - the
-    pointer the index found naming another object there now - is not offered, rather than
-    performed in part: the fixes taking another declaration's answer withhold so already, and a
-    rename beside it is refused. Asked at every move of the caret, the fix is not refused with an
-    error either, which a client shows as a failed request each time, and no sentence is logged:
-    the buffer is the reader's own, and saving it brings the fix back."""
+    """A quick fix whose edit would leave out a declaration a buffer has moved - the pointer the
+    index found naming another object there now - is not offered, rather than performed in part: the
+    fixes taking another declaration's answer withhold so already, and a rename beside it is
+    refused. Asked at every move of the caret, the fix is not refused with an error either, which a
+    client shows as a failed request each time, and no sentence is logged: the buffer is the
+    reader's own, and saving it brings the fix back."""
 
     def test_a_value_sent_out_is_not_offered_past_a_moved_declaration(self, tmp_path: Path) -> None:
         """From the writer, 'Apply this unit to 1 other declaration' edited the first reader alone,
@@ -10672,12 +10673,12 @@ TYPED_PER_IMAGE: Final = {
 
 
 class TestAFixInTwoImages:
-    """A component linked into two images is in two projects, each of which offered its
-    fixes: every fix offered twice, both copies preferred, where the two images offer it alike, and
-    a fix sending a writer's answer out offered once per image under one title, each reaching
-    that image's reader and none reaching both. A fix is offered once now, a value sent out reaching
-    every declaration of the variable in every image holding the document, and in every image
-    holding a file it writes, until none is new, the closure a rename reaches by."""
+    """A component linked into two images is in two projects, and a fix is offered once: a value
+    sent out reaches every declaration of the variable in every image holding the document, and in
+    every image holding a file it writes, until none is new, the closure a rename reaches by.
+    Offered by each project, every fix would be offered twice, both copies preferred, where the two
+    images offer it alike, and a fix sending a writer's answer out once per image under one title,
+    each reaching that image's reader and none reaching both."""
 
     def test_a_fix_both_images_offer_alike_is_offered_once(self, tmp_path: Path) -> None:
         imaged(
@@ -11319,12 +11320,12 @@ def renamed_at(root: Path, path: Path, pointer: str, name: str, *before: dict[st
 
 
 class TestAnExternalTypeIsNotRenamed:
-    """An external type names a c type the header beside it defines, and its name is that
-    header's, not the project's: renamed, the header went on defining the old name, the generated
-    types header spelled the new one, and the build stopped at the first compile, while ``ddd
-    check`` said nothing. A rename of one is refused, from its entry or from any ``typename``
+    """An external type names a c type the header beside it defines, and its name is that header's,
+    not the project's, so a rename of one is refused, from its entry or from any ``typename``
     spelling it, wherever a project the rename reaches declares it so, and the page's Types tab
-    refuses it in the same words (``tests/test_type_plans.py``)."""
+    refuses it in the same words (``tests/test_type_plans.py``). Renamed, the header would go on
+    defining the old name, the generated types header would spell the new one, and the build would
+    stop at the first compile, with ``ddd check`` saying nothing."""
 
     def structures(self, tmp_path: Path) -> Path:
         """A copy of ``examples/structures``, whose types file declares ``DriverStatus_t`` as an
@@ -11551,9 +11552,8 @@ class TestAUnitPlanTheEngineCannotMakeInAText:
 class TestMessagesTheClientGetsWrong:
     """Somebody else's bytes, in the shapes a client actually sends them wrong.
 
-    None of these is a defect in the checks, and every one of them would end the
-    conversation - which costs the reader every DDD finding on screen until the client gives
-    up restarting the server.
+    None of these is a defect in the checks, and none of them ends the conversation, which would
+    cost the reader every DDD finding on screen until the client gives up restarting the server.
     """
 
     def shutdown(self) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -11844,8 +11844,11 @@ class TestAMalformedFieldIsRefused:
         position: dict[str, Any],
         message: str,
     ) -> None:
-        """A line before the first ends no hover with ``IndexError``, nor any request at a position;
-        a character before the first is the line's start."""
+        """A position whose line or character comes before the first, or is no whole number, is
+        refused for every method that takes one, by the invalid-parameters error naming that
+        coordinate. Read as it is, a line before the first would end a hover, and any request at a
+        position, with ``IndexError``, or land on a line counted from the end, and a character
+        before the first would be read as the line's start."""
         write_tree(tmp_path, {"a.ddd.json": component("A", declare("local", "V"))})
         request = self.positioned(method, tmp_path / "a.ddd.json", position, newName="W")
         assert self.refused(tmp_path, capsys, request) == error(7, INVALID_PARAMS, message)
@@ -11865,9 +11868,11 @@ class TestAMalformedFieldIsRefused:
     def test_a_uri_whose_path_no_file_system_takes(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: str, escaped: str
     ) -> None:
-        """A null character in a uri, escaped or not, ended every request reading the document with
-        ``embedded null character``, and so did a surrogate standing alone - ``\\ud800`` written
-        into the uri's json - wherever a path is spelled in utf-8."""
+        """A null character in a uri, escaped or not, and a surrogate standing alone - ``\\ud800``
+        written into the uri's json - are refused for every request reading the document, by the
+        error naming the uri: asked of the file system, the null would end the request with
+        ``embedded null character``, and so would the surrogate wherever a path is spelled in
+        utf-8."""
         uri = (tmp_path / "a.ddd.json").as_uri().replace(".ddd.json", f"{escaped}.ddd.json")
         request = (
             self.code_action(tmp_path / "a.ddd.json")
@@ -11895,8 +11900,8 @@ class TestAMalformedFieldIsRefused:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], method: str, held: str
     ) -> None:
         """``file://`` then a host, a network share's: the host is the start of the path it names,
-        and one holding a null character or a lone surrogate was asked of the file system all the
-        same, the path being checked before the host was put in front of it."""
+        so one holding a null character or a lone surrogate is refused as such a path is, and never
+        asked of the file system."""
         uri = f"file://ho{held}st/share/a.ddd.json"
         request = (
             self.code_action(tmp_path / "a.ddd.json")
@@ -12288,13 +12293,12 @@ class TestTheLifecycle:
 
 
 class TestADefectInAnsweringOneMessage:
-    """A defect in answering one message costs that answer, not the
-    session.
+    """A defect in answering one message costs that answer, not the session.
 
     The front end reports through findings rather than raising, but what translates them is code
-    like any other, and a hover that raised ended the session: every finding on screen went with
-    it, and a client gives up restarting a server that the next hover ends again. Each test makes
-    one handler raise, as a defect would.
+    like any other: a hover that raised and ended the session would take every finding on screen
+    with it, and a client gives up restarting a server that the next hover ends again. Each test
+    makes one handler raise, as a defect would.
     """
 
     @staticmethod
@@ -12377,9 +12381,10 @@ class TestADefectInAnsweringOneMessage:
 
 
 class TestHoversThatEndedTheSession:
-    """Hovers that would raise out of the session, each answered with what the object is.
+    """Hovers on objects whose answer would otherwise raise out of the session, each answered with
+    what the object is.
 
-    Asked through a session, as a client asks: each of these would end it.
+    Asked through a session, as a client asks: raising, each of these would end it.
     """
 
     def hovered(self, tmp_path: Path, *declarations: dict[str, Any]) -> str:
@@ -12866,12 +12871,12 @@ class TestAWatchedFileChanging:
 
 
 class TestWhatNoRunReportsOnLeavesTheScreen:
-    """A check withdraws the findings of a file its run reported on, and keeps
-    those of a file no run of it looked at; but a file a run reported on before, which no run
-    reports on now - a component taken out of its project's ``includes`` - keeps no findings for
-    the session once ``ddd check`` no longer reports them. And a description a pull rewrites, in
-    a project no open document belongs to, is checked again while a document of another
-    project is open, so its findings do not go on describing it as it was.
+    """A check withdraws the findings of a file its run reported on, and keeps those of a file no
+    run of it looked at; and a file a run reported on before, which no run reports on now - a
+    component taken out of its project's ``includes`` - keeps no findings for the session once
+    ``ddd check`` no longer reports them. And a description a pull rewrites, in a project no open
+    document belongs to, is checked again while a document of another project is open, so its
+    findings do not go on describing it as it was.
 
     Each message is handled on its own, one check per message that marks a document, and the
     findings are read as the last word published for each file."""
@@ -13150,15 +13155,14 @@ class Typing(Arrivals):
 
 
 class TestDocumentsMarkedTogetherAreCheckedTogether:
-    """The documents that messages queued together mark are checked together, each
-    project once.
+    """The documents that messages queued together mark are checked together, each project once.
 
     A save reaches the server twice, as a ``didSave`` and as the watch event the extension sends for
     the file the editor wrote, and an event checking every open document on its own would, with ten
     documents open, analyse the project once for the save and ten times more for the event that
-    followed it, while every hover and rename waited behind them. Most of these hand the server what
-    was read arrival by arrival (:class:`Arrivals`), so that what came together is the test's to
-    say.
+    follows it, while every hover and rename would wait behind them. Most of these hand the server
+    what was read arrival by arrival (:class:`Arrivals`), so that what came together is the test's
+    to say.
     """
 
     def tabs(self, tmp_path: Path) -> list[Path]:
@@ -13416,9 +13420,9 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
     def test_a_defect_in_a_check_costs_that_check_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Answered as a defect in a notification is: with nothing, and its trace on
-        stderr, naming the messages that marked the documents. The next message is handled, and
-        the documents are not checked again for it."""
+        """Answered as a defect in a notification is: with nothing, and its trace on stderr, naming
+        the messages that marked the documents. The next message is handled, and the documents are
+        not checked again for it."""
         tabs = self.tabs(tmp_path)
         checked: list[tuple[Path, ...]] = []
         original = Server.refresh
@@ -13721,8 +13725,8 @@ class TestDocumentsMarkedTogetherAreCheckedTogether:
 
 
 class TestAHoverResolvesOncePerCheck:
-    """The dictionary a hover answers from is kept per description until what was read
-    from disk is dropped, where every hover would resolve the whole project again."""
+    """The dictionary a hover answers from is kept per description until what was read from disk is
+    dropped, where every hover would resolve the whole project again."""
 
     def workspace(self, tmp_path: Path, *extra: str) -> Path:
         """``b`` reading what ``a`` writes, in a project a build record names, which also includes
@@ -14205,9 +14209,9 @@ class TestAHoverSpeaksForEveryProjectHoldingTheDocument:
 
 
 class TestOneSpellingPerFile:
-    """A file the client opens through a junction or a link has two spellings: the one the
-    client opened it under, and the one the loader resolves it to, under which the server publishes
-    it until the client opens it. Its findings go out under one of them at a time, the other's
+    """A file the client opens through a junction or a link has two spellings: the one the client
+    opened it under, and the one the loader resolves it to, under which the server publishes it
+    until the client opens it. Its findings go out under one of them at a time, the other's
     withdrawn when they move, and an open document is the declaration the index found there
     whichever way the client spelled it."""
 
@@ -14609,11 +14613,12 @@ def codes(writer: io.BytesIO, path: Path) -> list[str]:
 
 
 class TestTheServerRegistersTheWatcher:
-    """A watcher of the extension's own would leave a client launching the server itself - Neovim,
-    Helix, Emacs - hearing of no file changed behind the editor, and the extension's would watch the
-    descriptions alone: a configure that rewrote only a build record would leave the old severities
-    on screen until the next save. The server asks the client to watch both, where the client takes
-    registrations while the session runs, once it has said it is initialized."""
+    """The server asks the client to watch the descriptions and the build records both, where the
+    client takes registrations while the session runs, once it has said it is initialized. A watcher
+    of the extension's own would leave a client launching the server itself - Neovim, Helix, Emacs -
+    hearing of no file changed behind the editor, and one watching the descriptions alone would
+    leave the old severities on screen after a configure that rewrites only a build record, until
+    the next save."""
 
     def registrations(self, writer: io.BytesIO) -> list[dict[str, Any]]:
         return [
@@ -14740,11 +14745,11 @@ class TestAnAnswerFromTheClient:
 
 
 class TestABuildRecordChangingOnDisk:
-    """A build record is watched as the descriptions are, and its change is a change
-    of which projects there are and of their severities: what was found is forgotten, and what is
-    open is checked again, or what is on screen where nothing is open. A record is never checked
-    as a description: reached as one, it would be read as a component and given a finding of its
-    own, and so would any json of another name."""
+    """A build record is watched as the descriptions are, and its change is a change of which
+    projects there are and of their severities: what was found is forgotten, and what is open is
+    checked again, or what is on screen where nothing is open. A record is never checked as a
+    description: reached as one, it would be read as a component and given a finding of its own, and
+    so would any json of another name."""
 
     def workspace(self, tmp_path: Path, *severities: str) -> tuple[Path, Path]:
         """``r`` stating another unit than ``w``, which writes ``V``: a ``definition-mismatch``,
@@ -15071,10 +15076,10 @@ class TestFoldersAddedAndRemovedLater:
 
 
 class TestARelativeBuildDirectoryIsReadInEachFolder:
-    """A relative ``-b`` read against the server's working directory, which VS Code makes its first
-    workspace folder, would leave the build of every other folder, and of a folder added later,
-    unfound, and an editor started elsewhere would find none. It is read against each workspace
-    folder, and a record two folders reach is counted once."""
+    """A relative ``-b`` is read against each workspace folder, and a record two folders reach is
+    counted once: read against the server's working directory, which VS Code makes its first
+    workspace folder, it would leave the build of every other folder, and of a folder added later,
+    unfound, and an editor started elsewhere would find none."""
 
     def folder(self, base: Path, name: str) -> Path:
         """A folder holding a project and the record of its build, ``build/ddd/<name>.elf``."""
@@ -15156,10 +15161,10 @@ class TestARelativeBuildDirectoryIsReadInEachFolder:
 
 
 class TestAServerRunningNoPlugin:
-    """``ddd lsp --no-plugins`` imports no plugin a description names at any read the
-    server makes - a build's project, a description above an opened file, the file itself, what a
-    question reads and what a refresh reads again - and publishes each entry naming one as
-    ``plugin-skipped``. Each test that says a plugin did not run says, with them, that it did."""
+    """``ddd lsp --no-plugins`` imports no plugin a description names at any read the server makes -
+    a build's project, a description above an opened file, the file itself, what a question reads
+    and what a refresh reads again - and publishes each entry naming one as ``plugin-skipped``. Each
+    test that says a plugin did not run says, with them, that it did."""
 
     @staticmethod
     def opened(path: Path) -> dict[str, Any]:

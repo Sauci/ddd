@@ -253,10 +253,10 @@ ONE_OF_EACH = {
 }
 
 
-# The trigger: `UNUSED`, which no shape names and one condition spells, beside `CELLS`, which a
-# shape names and a condition spells twice, which is one use - the shapes come first in the uses,
-# then the conditions. The shipped templates define each constant as a macro in the types header,
-# so `#if` reads the word as it.
+# A constant only a condition spells: `UNUSED`, which no shape names and one condition spells,
+# beside `CELLS`, which a shape names and a condition spells twice, which is one use - the shapes
+# come first in the uses, then the conditions. The shipped templates define each constant as a macro
+# in the types header, so `#if` reads the word as it.
 _UNDER_CONDITIONS = {
     "c.ddd.json": {"constants": [{"name": "CELLS", "value": 4}, {"name": "UNUSED", "value": 3}]},
     "w.ddd.json": component(
@@ -308,9 +308,10 @@ class TestTheRows:
         }
 
     def test_a_row_counts_the_conditions_that_spell_it(self, tmp_path: Path) -> None:
-        """Counted by its shapes alone, a constant only a condition spells read as used by
-        nothing, and its removal went through: the condition then reads a name nothing defines,
-        and compiles its object out."""
+        """A row counts the conditions that spell its constant: counted by its shapes alone, a
+        constant only a condition spells would read as used by nothing, and its removal would go
+        through, the condition then reading a name nothing defines, which compiles its object
+        out."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
         cache: dict[Path, Document] = {}
         assert {row.name: row.uses for row in shared_rows(built, FindingsByFile(()), cache)} == {
@@ -533,10 +534,10 @@ def _repeating(
 
 
 class TestALaterEntryRepeatingAName:
-    """A name declared twice is refused at the later entry, of which the analysis reads no
-    more, with a note naming the first, and the finding is filed at both: the later entry, and the
-    first's own record, where its note points. The later entry's copy led to the first's panel,
-    which listed the other copy alone, and its row counted one of the two."""
+    """A name declared twice is refused at the later entry, of which the analysis reads no more,
+    with a note naming the first, and the finding is filed at both: the later entry, and the first's
+    own record, where its note points. The later entry's copy is the first's by its note, so both
+    copies lead to the first's panel, and its row counts both."""
 
     def test_the_later_entry_s_copy_is_the_first_entry_s_by_its_note(self, tmp_path: Path) -> None:
         """In the first's own file or in another: no place the index records is the later
@@ -740,9 +741,9 @@ class TestOneConstantsPanel:
     def test_a_condition_spelling_it_is_a_use_of_the_variable_it_guards(
         self, tmp_path: Path
     ) -> None:
-        """The panel's Used by list read the shapes alone, so a constant only a condition
-        spells listed nothing. A condition's use is the variable's whose declaration it guards,
-        and comes after the shapes."""
+        """The panel's Used by list reads the conditions as well as the shapes: a condition's use is
+        the variable's whose declaration it guards, and comes after the shapes. Read off the shapes
+        alone, a constant only a condition spells would list nothing."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
         cache: dict[Path, Document] = {}
         assert [

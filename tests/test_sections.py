@@ -92,8 +92,8 @@ class TestTheFile:
     def test_a_file_declaring_no_section_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A sections file may declare nothing: it loads, and the analysis says so.
 
-        ``sections`` is not ``min_length=1`` and the empty list no schema error, or the page
-        would refuse to remove the last section a file declares, having no way to delete the file.
+        ``sections`` is not ``min_length=1`` and the empty list no schema error, or the page would
+        refuse to remove the last section a file declares, having no way to delete the file.
         """
         dictionary, bag = run_analysis(
             tree,

@@ -55,8 +55,8 @@ class TestApiSchema:
 
 
 class TestRequestsAreStrict:
-    """``extra="forbid", strict=True``: what a hand-written ``_changes``/``_operation``/
-    ``_single``/``_integer`` would check is the model's own configuration."""
+    """``extra="forbid", strict=True``: the model's own configuration checks what a hand-written
+    check of each field would."""
 
     def test_an_unknown_field_is_refused(self) -> None:
         with pytest.raises(ValidationError):
@@ -164,8 +164,9 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_says_why_the_last_analysis_failed(self) -> None:
-        """An analysis that raised would be told in the terminal alone, and the page would read the
-        revision before it, or none, as though nothing had gone wrong."""
+        """The state says why the last analysis raised, in the words the terminal prints it in,
+        while the revision before it stands: told in the terminal alone, the failure would leave the
+        page reading the revision before it, or none, as though nothing had gone wrong."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["failed"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
         assert _described("State")["failed"] == (
@@ -176,8 +177,9 @@ class TestThePageFollowsTheAnalyser:
         )
 
     def test_the_state_lists_the_build_records_refused_as_the_start_page_does(self) -> None:
-        """A record this DDD cannot use would be listed on the start page alone, and a project
-        opened on the command line analysed without it in silence."""
+        """The state lists every build record this DDD cannot use, as the start page does: listed on
+        the start page alone, such a record would leave a project opened on the command line
+        analysed without it in silence."""
         state = contract.api_schema()["$defs"]["State"]
         assert state["properties"]["refused"]["items"] == {"$ref": "#/$defs/RefusedBuild"}
         assert (
@@ -252,8 +254,8 @@ class TestFindingsComeAPageAtATime:
         assert contract.State.model_fields["counts"].annotation is contract.FindingCounts
 
     def test_the_state_counts_each_statement_once_as_ddd_check_does(self) -> None:
-        """What the page's lines say: each finding once, where ``counts`` counts
-        a disagreement on each of its files, which the Findings tab's table lists."""
+        """What the page's lines say: each finding once, where ``counts`` counts a disagreement on
+        each of its files, which the Findings tab's table lists."""
         assert _described("State")["statements"] == (
             "How many findings of each severity the revision makes, in all: each once, however "
             "many files it is filed on, as ``ddd check`` counts them."
@@ -261,8 +263,8 @@ class TestFindingsComeAPageAtATime:
         assert contract.State.model_fields["statements"].annotation is contract.FindingCounts
 
     def test_a_comparison_counts_each_statement_once_as_ddd_compare_does(self) -> None:
-        """The Compare tab's line too: a baseline's disagreement is filed on each
-        of its files, and listed so, and is one statement."""
+        """The Compare tab's line too: a baseline's disagreement is filed on each of its files, and
+        listed so, and is one statement."""
         reply = contract.api_schema()["$defs"]["CompareReply"]
         assert list(reply["properties"]) == [
             "revision",

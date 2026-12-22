@@ -203,8 +203,8 @@ def test_the_findings_are_asked_a_page_from_the_first_and_the_first_component_s_
 def test_the_edit_moves_to_the_next_unit_of_the_projects_own_sorted_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The next unit of the project's own ``revision.index.units``, sorted, wrapping -
-    not the generator's own unsorted ``UNITS``."""
+    """The next unit of the project's own ``revision.index.units``, sorted, wrapping - not the
+    generator's own unsorted ``UNITS``."""
     made = generate(tmp_path / "p", 120, "many")
     session = Session(made.project.parent)
     session.open(made.project)
@@ -708,10 +708,10 @@ def test_a_measure_under_load_answered_while_its_analysis_runs_is_a_figure(
 def test_a_measure_under_load_answered_once_its_analysis_had_ended_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, late: str
 ) -> None:
-    """Asked halfway through by the clock, a measure can still come back once its
-    analysis has landed, and its time would read as one taken while an analysis ran. Refused
-    with the sentence saying so, the other two kept, and the project left as it was found - the
-    edit's own refusal included, undone like the edit it is."""
+    """Asked halfway through by the clock, a measure can still come back once its analysis has
+    landed, and its time would read as one taken while an analysis ran. Refused with the sentence
+    saying so, the other two kept, and the project left as it was found - the edit's own refusal
+    included, undone like the edit it is."""
     made = generate(tmp_path / "p", 120, "many")
     before = as_found(tmp_path / "p")
     held_under_load(monkeypatch, late)

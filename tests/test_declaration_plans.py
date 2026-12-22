@@ -139,9 +139,9 @@ class TestWhatMayBeRead:
         )
 
     def test_a_name_another_component_keeps_local_is_not_offered(self, tmp_path: Path) -> None:
-        # `Loc` is W's `local`, which keeps it from every other component, and
-        # it would be offered to R with the one scope `input` - which is `local-conflict` exactly, a
-        # local beside another declaration. What W *outputs* is still R's to read.
+        # `Loc` is W's `local`, which keeps it from every other component: offered to R, its one
+        # scope would be `input`, which is `local-conflict` exactly, a local beside another
+        # declaration. What W *outputs* is still R's to read.
         built, root = built_of(tmp_path, **LOCAL_BESIDE_OUTPUT)
         assert declarable(built, root / "r.ddd.json") == (Declarable("Out", "measurement", "W"),)
 
@@ -164,9 +164,9 @@ class TestWhatMayBeRead:
     def test_a_producer_is_named_as_the_analysis_loaded_it_and_its_file_is_not_read(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """By the index, which holds each component's name as the analysis loaded it:
-        renamed in its file since, the producer is named as it was loaded until the next analysis
-        reads the file again, and no file is read to answer."""
+        """By the index, which holds each component's name as the analysis loaded it: renamed in its
+        file since, the producer is named as it was loaded until the next analysis reads the file
+        again, and no file is read to answer."""
         built, root = built_of(
             tmp_path,
             **{
@@ -244,8 +244,8 @@ class TestWhatAKindAsksFor:
     def test_another_components_local_is_not_offered_to_a_new_declaration(
         self, tmp_path: Path
     ) -> None:
-        """The add form knows the component it writes into: a local is its owner's alone,
-        and chosen from any other component it is a ``local-conflict``."""
+        """The add form knows the component it writes into: a local is its owner's alone, and chosen
+        from any other component it is a ``local-conflict``."""
         built, _ = built_of(
             tmp_path,
             **{
@@ -320,10 +320,10 @@ class TestReadingWhatTheProjectHas:
     def test_a_reader_carries_none_of_the_five_keys_only_a_producer_may_state(
         self, tmp_path, cache
     ) -> None:
-        # The rule above holds across the examples, where every producer stating a `section`, a
-        # `raster` or an `extensions` block is `local` - and a local is never declarable elsewhere,
-        # so the examples cannot say whether the set is right for them. A producer stating all five,
-        # which the examples have nowhere, is what says whether the set is right.
+        # The examples cannot tell whether the rule above is right: every producer there stating a
+        # `section`, a `raster` or an `extensions` block is `local`, and a local is never declarable
+        # elsewhere. A producer stating all five, which the examples have nowhere, is what says
+        # whether the set is right.
         write_tree(
             tmp_path,
             {
@@ -542,10 +542,10 @@ class TestReadingWhatTheProjectHas:
     def test_a_name_another_component_keeps_local_is_refused_in_every_scope(
         self, tmp_path: Path, cache: dict[Path, Document], scope: str
     ) -> None:
-        # Reading it would be planned as an `input`, written, and reported by `ddd check` as `'Loc'
+        # Planned as an `input`, reading it would be written, and reported by `ddd check` as `'Loc'
         # is local to component 'W' but is also declared as input by component 'R'`, in a project
-        # that reported nothing. The refusal says why, in the sentence the check uses for what it
-        # is.
+        # that reported nothing. It is refused in every scope, and the refusal says why, in the
+        # sentence the check uses for what it is.
         built, root = built_of(tmp_path, **LOCAL_BESIDE_OUTPUT)
         with pytest.raises(PlanRefusalError) as refused:
             read_object(built, root / "r.ddd.json", "Loc", scope, cache)
@@ -944,15 +944,14 @@ class TestDeclaringSomethingNew:
     def test_what_is_written_says_nothing_about_itself_to_the_checks(
         self, copied_demo, cache, scope, reported
     ) -> None:
-        # The result is analysed, not only loaded, since three
-        # bugs would pass else - a file can parse perfectly and still be a finding. A pristine
-        # examples/demo analyses with nothing reported, so whatever is reported here is this
-        # declaration's doing, and each of the three answers below is a statement about how
-        # complete the *project* now is, never about the shape of what was written: an object
-        # only this component may touch completes it, a producer nobody reads yet is the
-        # consumer the second verb adds, and a reader with no producer is
-        # the same sentence the other way round. Nothing here is a `missing-id`, a `schema` or
-        # a `consumer-*`, which are the ways a written file is wrong in itself.
+        # The result is analysed, not only loaded: a file can parse perfectly and still be a
+        # finding. A pristine examples/demo analyses with nothing reported, so whatever is reported
+        # here is this declaration's doing, and each of the three answers below is a statement about
+        # how complete the *project* now is, never about the shape of what was written: an object
+        # only this component may touch completes it, a producer nobody reads yet is the consumer
+        # the second verb adds, and a reader with no producer is the same sentence the other way
+        # round. Nothing here is a `missing-id`, a `schema` or a `consumer-*`, which are the ways a
+        # written file is wrong in itself.
         built, root = copied_demo
         plan = declare_object(
             built,

@@ -142,9 +142,10 @@ class TestSettingAKey:
     def test_a_value_the_entry_would_not_load_with_is_refused_in_the_models_words(
         self, built, cache, key, raw, says
     ) -> None:
-        """Planned and applied, each of these left a types file the loader refuses, and every
-        type it declares went with it: the entry as the plan would leave it is asked of the models
-        (``type_problem``), as a variable's settlement asks them of a definition."""
+        """Each of these is refused in the models' words: the entry as the plan would leave it is
+        asked of the models (``type_problem``), as a variable's settlement asks them of a
+        definition. Planned and applied, each would leave a types file the loader refuses, and every
+        type it declares would go with it."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", key, raw, cache)
         assert (refused.value.code, refused.value.message) == (
@@ -231,8 +232,7 @@ class TestSettingAKey:
         )
 
     def test_a_lone_surrogate_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """A unit holding half of a surrogate pair alone, which no file
-        holds."""
+        """A unit holding half of a surrogate pair alone, which no file holds."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "unit", '"' + LONE + '"', cache)
         assert (refused.value.code, refused.value.message) == (
@@ -387,10 +387,10 @@ class TestRenaming:
 
     @pytest.mark.parametrize("to", ["DriverState_t", "Sample_t"], ids=["free", "taken"])
     def test_an_external_type_is_refused_in_the_editor_s_own_words(self, built, cache, to) -> None:
-        """The header beside an external type defines its name, which no plan of the
-        descriptions reaches: the page renamed it through the editor's ``rename_sites`` and left
-        the header defining the old name. Refused in the sentence the editor's ``F2`` refuses it
-        with (``tests/test_lsp.py``), so the two clients cannot disagree about it - and whatever
+        """The header beside an external type defines its name, which no plan of the descriptions
+        reaches: renamed through the editor's ``rename_sites``, the type would leave the header
+        defining the old name. A rename of it is refused in the sentence the editor's ``F2`` refuses
+        it with (``tests/test_lsp.py``), so the two clients cannot disagree about it - and whatever
         it would be renamed onto, since no new name would do."""
         with pytest.raises(PlanRefusalError) as refused:
             rename_type(built, "DriverStatus_t", to, cache)

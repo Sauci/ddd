@@ -113,8 +113,8 @@ class TestDatatype:
 
 
 class TestWhichWayAValueIsWrongForItsStorage:
-    """One rule says which way a value is wrong for the storage it is written into, and both
-    the init check and the values grid ask it (``test_analysis.py``, ``test_object_values.py``)."""
+    """One rule says which way a value is wrong for the storage it is written into, and both the
+    init check and the values grid ask it (``test_analysis.py``, ``test_object_values.py``)."""
 
     @pytest.mark.parametrize(
         ("value", "datatype", "way"),
@@ -170,9 +170,9 @@ class TestWhichWayAValueIsWrongForItsStorage:
 
 
 class TestWherePointsFirstFailToRise:
-    """One rule says where the points of an axis first fail to rise, each above the one
-    before it: ``ddd check`` reports the points of an axis by it, and the values grid of ``ddd gui``
-    keeps the points of an axis rising by it (``test_analysis.py``, ``test_object_values.py``)."""
+    """One rule says where the points of an axis first fail to rise, each above the one before it:
+    ``ddd check`` reports the points of an axis by it, and the values grid of ``ddd gui`` keeps the
+    points of an axis rising by it (``test_analysis.py``, ``test_object_values.py``)."""
 
     @pytest.mark.parametrize(
         ("points", "at"),
@@ -229,8 +229,8 @@ class TestIdentifiers:
 
 
 class TestWhoKeepsANameFromAProject:
-    """C11 7.1.3 reserves a name by where it is written, and DDD keeps a double
-    underscore further in for the names it generates, as a rule of its own rather than of c."""
+    """C11 7.1.3 reserves a name by where it is written, and DDD keeps a double underscore further
+    in for the names it generates, as a rule of its own rather than of c."""
 
     @pytest.mark.parametrize("name", ["_speed", "_x", "_"])
     def test_a_leading_underscore_is_reserved_at_file_scope_alone(self, name: str) -> None:
@@ -592,11 +592,11 @@ class TestLimits:
             assert not is_below(old, high)
 
     def test_the_tolerance_is_one_part_in_1e11(self) -> None:
-        """One unit in the twelfth significant digit of a number starting with 1, and never
-        less than a unit of any other: 9e-6 under 1e6 is the same number, 1.1e-5 under it is not,
-        where 1e-9 took up to 1e-3 for the arithmetic. At the top of a ``uint64`` it spans 1.8e8
-        counts, which is why ``limits-out-of-range`` holds a limit to an integer's raw end
-        exactly."""
+        """One unit in the twelfth significant digit of a number starting with 1, and never less
+        than a unit of any other: 9e-6 under 1e6 is the same number, 1.1e-5 under it is not, where a
+        tolerance of 1e-9 would take up to 1e-3 for the arithmetic. At the top of a ``uint64`` it
+        spans 1.8e8 counts, which is why ``limits-out-of-range`` holds a limit to an integer's raw
+        end exactly."""
         assert not is_below(1e6 - 0.9e-5, 1e6)
         assert is_below(1e6 - 1.1e-5, 1e6)
         top = 18446744073709551615
@@ -658,8 +658,8 @@ class TestLimits:
 
 
 class TestTheReadingOfAnInitAgainstALimit:
-    """``reads_outside``: an init's reading weighed against limits with the tolerance of
-    the magnitudes that produce it, the count times the factor, the offset and the limit."""
+    """``reads_outside``: an init's reading weighed against limits with the tolerance of the
+    magnitudes that produce it, the count times the factor, the offset and the limit."""
 
     @pytest.mark.parametrize(
         ("factor", "offset", "count", "low", "high"),
@@ -706,8 +706,8 @@ class TestTheReadingOfAnInitAgainstALimit:
         assert reads_outside(LinearConversion(factor=1e300), 1e10, 0, 1)
 
     def test_a_reading_is_said_with_the_words_that_lead_to_it(self) -> None:
-        """``raw_reading`` says a number or a name after an ``=``, and a reading past the
-        largest float, which no number spells, in words, on either side, never python's ``inf``."""
+        """``raw_reading`` says a number or a name after an ``=``, and a reading past the largest
+        float, which no number spells, in words, on either side, never python's ``inf``."""
         from ddd.models import raw_reading
 
         degf = LinearConversion(factor=1.8, offset=32)
@@ -733,9 +733,9 @@ class TestTheReadingOfAnInitAgainstALimit:
     def test_one_count_past_a_limit_of_zero_is_outside_at_the_top_of_32_bits(
         self, top: int
     ) -> None:
-        """Under 0.1 and the offset that takes the top count to 0,
-        the terms near 4.3e8 and 2.1e8 hide ``top`` x 1e-11 counts, under one; at 1e-9 they hid
-        4 counts of a ``uint32`` and 2 of a ``sint32``."""
+        """Under 0.1 and the offset that takes the top count to 0, the terms near 4.3e8 and 2.1e8
+        hide ``top`` x 1e-11 counts, under one; at 1e-9 they would hide 4 counts of a ``uint32`` and
+        2 of a ``sint32``."""
         conversion = LinearConversion(factor=0.1, offset=-(top * 0.1))
         assert not reads_outside(conversion, top, 0, 0)
         assert reads_outside(conversion, top - 1, 0, 0)
@@ -856,8 +856,8 @@ class TestInitIsWrittenAsItIsMeant:
     def test_a_json_boolean_on_an_integer_datatype_is_read_as_written_and_refused(
         self, tree: Path
     ) -> None:
-        """``true`` is a truth value in every mode, so it reaches the analysis as written
-        rather than as the count 1 - and the analysis refuses a truth value on a number."""
+        """``true`` is a truth value in every mode, so it reaches the analysis as written rather
+        than as the count 1 - and the analysis refuses a truth value on a number."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -933,10 +933,9 @@ class TestContractStrictness:
 
     @pytest.mark.parametrize("condition", ["defined(FEAT_X) ??/", "defined(FEAT_X) ??/ \t"])
     def test_a_condition_may_not_end_in_the_trigraph_of_a_backslash(self, condition: str) -> None:
-        """``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under
-        the CI flags, so it splices the next generated line into the ``#if`` as a trailing
-        backslash does - whitespace after it included, which is stripped before it is
-        written."""
+        """``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under the CI
+        flags, so it splices the next generated line into the ``#if`` as a trailing backslash does -
+        whitespace after it included, which is stripped before it is written."""
         with pytest.raises(ValidationError) as refused:
             ComponentFile.model_validate(
                 component("C", declare("output", "X", condition=condition))
@@ -1227,8 +1226,9 @@ def written_conditions() -> dict[str, str]:
 
 
 class TestAConditionAPreprocessorRefuses:
-    """A condition is written behind ``#if``, so one no preprocessor takes passed every
-    check and stopped the compiler in a generated header, at a line nobody wrote."""
+    """A condition is written behind ``#if``, so one no preprocessor takes is refused, naming the
+    problem: taken, it would pass every check and stop the compiler in a generated header, at a line
+    nobody wrote."""
 
     @pytest.mark.parametrize(("condition", "problem"), REFUSED_CONDITIONS)
     def test_it_is_refused_naming_the_problem(self, condition: str, problem: str) -> None:
@@ -1786,8 +1786,8 @@ class TestSixtyFourBitBound:
     def test_an_init_past_64_bits_is_told_so_whatever_the_datatype(
         self, tree: Path, datatype: str
     ) -> None:
-        """The order of the union's arms decides nothing here, the bound answering before
-        any of them is tried."""
+        """The order of the union's arms decides nothing here, the bound answering before any of
+        them is tried."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -1805,9 +1805,9 @@ class TestSixtyFourBitBound:
 
         ``init`` is a raw value, not a physical one, so the consequence of missing this band
         is worse than for ``limits``: were this check not run ahead of the union, ``2**64``
-        here would be quietly reinterpreted as a ``float`` and reached
-        ``_check_init``'s "is written as a fractional number" branch - misleading, since the
-        author wrote a plain integer.
+        here would be quietly reinterpreted as a ``float`` and reach ``_check_init``'s "is
+        written as a fractional number" branch - misleading, since the author wrote a plain
+        integer.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -1822,11 +1822,11 @@ class TestSixtyFourBitBound:
         assert "does not fit 64 bits" in messages(bag), messages(bag)
 
     def test_a_huge_section_alignment_is_a_schema_finding(self, tree: Path) -> None:
-        """A power of two, so the pre-existing "not a power of two" check cannot catch it.
+        """A power of two, so the "not a power of two" check cannot catch it.
 
-        ``2**500`` is a legal power of two and gets a finding all the same, not sailing through -
-        no crash, but no complaint either, which is worse: a project could ship a linker
-        section aligned to something no real target could satisfy.
+        ``2**500`` is a legal power of two and gets a finding all the same: sailing through, it
+        would cause no crash, but no complaint either, which is worse - a project could ship a
+        linker section aligned to something no real target could satisfy.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -2968,8 +2968,8 @@ def deepest_validated() -> int:
 
 
 class TestTheDepthOfAValue:
-    """How deep a value a description states may nest, counted from the value: each array
-    or object in it is a level."""
+    """How deep a value a description states may nest, counted from the value: each array or object
+    in it is a level."""
 
     @pytest.mark.parametrize(
         ("value", "depth"),

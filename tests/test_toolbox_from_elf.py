@@ -1831,8 +1831,8 @@ class TestTheCheckByDdd:
         assert (*STANDALONE_POLICY, "missing-id=ignore") == POLICY
 
     def test_a_load_error_then_an_analysis_error_each_refuse_their_variable(self) -> None:
-        """The schema error stops DDD before its analysis, so the enumerator
-        wider than an int is only found on the second pass."""
+        """The schema error stops DDD before its analysis, so the enumerator wider than an int is
+        only found on the second pass."""
         wide = Enum("Wide_e", 8, False, (("SMALL", 1), ("HUGE", 1 << 40)))
         long_name = "L" * 130
         img = image(

@@ -715,11 +715,10 @@ def plan_of(tmp_path: Path, text: str, operations: tuple[Operation, ...]) -> Any
 
 
 class TestAPlansLinesComeFromItsSpans:
-    """The lines a plan shows are read off the spans its operations replace, which the
-    engine knows, rather than found by comparing the whole file before and after: that comparison
-    took 6.8 s over the 48,350 lines of the largest component of a generated project of 100,000
-    declarations, and the plan of a variable declared there and in a component as large 13.4 s
-    (Linux development PC)."""
+    """The lines a plan shows are read off the spans its operations replace, which the engine knows,
+    rather than found by comparing the whole file before and after, a comparison that grows with the
+    file: the largest component of a generated project of 100,000 declarations holds 48,350
+    lines."""
 
     @pytest.mark.parametrize(("text", "operations"), PLANS.values(), ids=PLANS.keys())
     def test_no_plan_asks_difflib(

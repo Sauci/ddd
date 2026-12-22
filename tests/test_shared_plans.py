@@ -623,9 +623,9 @@ class TestRenaming:
     def test_a_condition_spelling_the_constant_has_that_word_rewritten(
         self, tmp_path: Path
     ) -> None:
-        """On the page, which renames through the editor's sites: the condition is set
-        with the constant's word rewritten in it, each of the two times it spells it, and once
-        applied, it reads the new name."""
+        """On the page, which renames through the editor's sites: the condition is set with the
+        constant's word rewritten in it, each of the two times it spells it, and once applied, it
+        reads the new name."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
         plan = rename_entry(project_shared.CONSTANTS, built, "CELLS", "SLOTS", {})
         assert {edit.path.name: edit.operations for edit in plan.edits} == {
@@ -1555,8 +1555,8 @@ class TestSectionRefusals:
         it - so `("bogus",)` would leave `files` empty and answer a two-edit plan creating a
         *second* sections file beside the project description. `name_key` is the first key of the
         entry text: `"name"` would declare `{"name": ".fresh", ...}`, which `extra="forbid"`
-        rejects, so the file this wrote would no longer load. The api is not needed to meet it,
-        so it is pinned here."""
+        rejects, so the file this wrote would no longer load. The api is not needed to meet it, so
+        it is pinned here."""
         built, _root = built_of(tmp_path, **PLACED)
         cache: dict[Path, Document] = {}
         found = vocabulary_project(
@@ -1726,26 +1726,24 @@ class TestRasterRefusals:
     def test_a_value_the_model_would_refuse_is_refused_here(
         self, tmp_path: Path, key: str, raw: str, says: str
     ) -> None:
-        """Every one of them measured against `RasterDeclaration` on this checkout, and three of
-        them are why both judges wrap the whole model rather than a field's annotation. `1e3` is
-        the float `1000.0`, which the published schema accepts and `strict=True` on the field
-        refuses - `TypeAdapter(int)` would have coerced it to `1000` and waved it through.
-        `"1234ms"` and `"potato"` are strings, so `TypeAdapter(str | None)` would take both, and
-        the rule that refuses them is `_cycle_is_a_period_xcp_carries`, a model validator no
-        adapter over the annotation can reach. Written, the file stops loading and every tab
-        empties over one keystroke in this one.
+        """Every one of them is held to what `RasterDeclaration` refuses, and three of them are why
+        both judges wrap the whole model rather than a field's annotation. `1e3` is the float
+        `1000.0`, which the published schema accepts and `strict=True` on the field refuses -
+        `TypeAdapter(int)` would coerce it to `1000` and wave it through. `"1234ms"` and `"potato"`
+        are strings, so `TypeAdapter(str | None)` would take both, and the rule that refuses them is
+        `_cycle_is_a_period_xcp_carries`, a model validator no adapter over the annotation can
+        reach. Written, the file stops loading and every tab empties over one keystroke in this one.
 
         The *whole* sentence is asserted, not the code and the file name. A `Judgement` is two
         values, and pinning only the adapter would let all three tails be replaced by `XXROTXX` with
-        the suite passing, because the tail is everything after the colon and nothing would read it.
-        So `cycle`'s could ship as `a json string, or nothing` - which is what `"potato"` already
-        is, so the one actionable sentence a reader with a mistyped period ever sees would tell them
-        to write what they had just written. The `cycle-cleared` row is the same defect's second
-        half, and is why `""` is here beside `"potato"`: a corrected tail that kept its `or nothing`
-        would, once the field is cleared - which sends `""`, not the `raw=None` that would take the
-        key out, and is the commoner keystroke of the two - still end by offering the reader what
-        they had just asked for and been refused. Sections escape by accident, their clauses being
-        pinned at the http layer by
+        the suite passing, because the tail is everything after the colon and nothing would read it:
+        `cycle`'s could then end `a json string, or nothing` - which is what `"potato"` already is,
+        so the one actionable sentence a reader with a mistyped period ever sees would tell them to
+        write what they had just written. The `cycle-cleared` row is why `""` is here beside
+        `"potato"`: a tail ending `or nothing` would, once the field is cleared - which sends `""`,
+        not the `raw=None` that would take the key out, and is the commoner keystroke of the two -
+        still end by offering the reader what they had just asked for and been refused. Sections
+        escape by accident, their clauses being pinned at the http layer by
         `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`; these rows stand
         beside the http test, `TestRaster`'s own copy of that name, which asserts the same three
         tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan refused here
@@ -1793,9 +1791,9 @@ class TestRasterRefusals:
         )
 
     def test_an_event_another_raster_claims_is_refused(self, tmp_path: Path) -> None:
-        """`duplicate-event` is a check, not a schema error, so the file would load and
-        the project would be wrong in a way only the analysis names. The reader can pick another
-        channel, so the interface refuses."""
+        """`duplicate-event` is a check, not a schema error, so the file would load and the project
+        would be wrong in a way only the analysis names. The reader can pick another channel, so the
+        interface refuses."""
         built, _root = built_of(tmp_path, **TWO_RASTERS)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:

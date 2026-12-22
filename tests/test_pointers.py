@@ -34,9 +34,10 @@ class TestSegments:
         "run", [f"{LONGEST_INDEX}9", "1" * 4301], ids=["one digit more", "more than int() reads"]
     )
     def test_a_bracketed_run_longer_than_any_index_is_text(self, run):
-        """Read as an index, a run of more than 4,300 digits went to ``int()``, which
-        refuses it with advice to raise python's limit, and the reader of the pointer - the
-        graph of ``ddd gui``, the editor's value at a place - ended there."""
+        """A bracketed run longer than any index is text: read as an index, a run of more than 4,300
+        digits would go to ``int()``, which refuses it with advice to raise python's limit, and the
+        reader of the pointer - the graph of ``ddd gui``, the editor's value at a place - would end
+        there."""
         assert segments(f"x[{run}].y") == ["x", run, "y"]
 
 

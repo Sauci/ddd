@@ -646,8 +646,8 @@ class TestTheModels:
         assert (query.file, query.check) == ("", "")
 
     def test_a_text_is_read_as_typed_and_a_blank_one_as_the_empty_text(self) -> None:
-        """A text filter holds what the reader typed, its case and its spaces; a blank one
-        is the empty text, which every finding holds."""
+        """A text filter holds what the reader typed, its case and its spaces; a blank one is the
+        empty text, which every finding holds."""
         assert FindingsQuery.model_validate({"text": " ValueE "}).text == " ValueE "
         assert FindingsQuery.model_validate({"text": ""}).text == ""
 

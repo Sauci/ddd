@@ -502,8 +502,9 @@ class TestWhatDisagrees:
     def test_two_ranges_one_double_holds_disagree_as_the_checker_files_them(
         self, tmp_path: Path
     ) -> None:
-        """Past 2^53 a double holds every other whole number: the two maxima would be read as one,
-        the row would show one value and no disagreement, and ``ddd check`` files the two."""
+        """Past 2^53 a double holds every other whole number, so the two maxima are read as the
+        numbers they are: read as doubles, they would be one, and the row would show one value and
+        no disagreement where ``ddd check`` files the two."""
         idx = built(
             tmp_path,
             **{
@@ -555,8 +556,8 @@ class TestWhatAnEditorOffers:
     def test_an_input_is_offered_every_measurement_the_check_then_weighs(
         self, tmp_path: Path
     ) -> None:
-        """A structured instance, an array and a string are measurements, listed beside
-        the scalar: what an ``input`` may name beyond its kind is the next analysis's answer."""
+        """A structured instance, an array and a string are measurements, listed beside the scalar:
+        what an ``input`` may name beyond its kind is the next analysis's answer."""
         idx = built(
             tmp_path,
             **{
@@ -576,8 +577,8 @@ class TestWhatAnEditorOffers:
     def test_another_components_local_is_not_offered_to_an_axis_or_an_input(
         self, tmp_path: Path
     ) -> None:
-        """A local is the owner's alone: chosen from another component's declaration, the
-        offer wrote a ``local-conflict``."""
+        """A local is the owner's alone: chosen from another component's declaration, the offer
+        would write a ``local-conflict``."""
         files = {
             "a.ddd.json": component(
                 "A",
@@ -703,9 +704,9 @@ class TestWhatAnEditorOffers:
 
 
 class TestAUnitWithSpacesAroundIt:
-    """A unit settled with a space around it would be written, while the Units tab refuses that
-    spelling - and without a units file no finding would say the project holds two spellings of one
-    unit."""
+    """A unit settled with a space around it is refused, in the words the Units tab refuses that
+    spelling in: written, it would leave the project holding two spellings of one unit, which
+    without a units file no finding would say."""
 
     @pytest.mark.parametrize(
         ("raw", "unit"),

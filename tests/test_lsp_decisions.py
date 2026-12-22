@@ -73,8 +73,9 @@ class TestWhatATypeFixes:
         assert settled_at(built, a, "Speed", "datatype", '"uint16"', {}) is None
 
     def test_a_key_the_type_states_cannot_be_removed_here(self, tmp_path: Path) -> None:
-        # A removal that settles nothing is not offered: `a` states no `unit` of its own,
-        # so removing the unit "everywhere" left `a` still meaning rpm and the mismatch standing.
+        # A removal that settles nothing is not offered: `a` states no `unit` of its own, so
+        # removing the unit "everywhere" would leave `a` still meaning rpm and the mismatch
+        # standing.
         built, a, _ = drifted(tmp_path)
         refused = settled_at(built, a, "Speed", "unit", None, {})
         assert (refused.site, refused.reason) == (a, "type")
@@ -435,8 +436,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
 
     def test_a_lone_surrogate_is_said_in_the_loaders_words(self, tmp_path: Path) -> None:
-        """A unit holding half of a surrogate pair alone, which no file
-        holds."""
+        """A unit holding half of a surrogate pair alone, which no file holds."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         assert loading_problem(document, DEFINITION, "unit", '"' + LONE + '"') == LONE_SAID

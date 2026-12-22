@@ -134,9 +134,9 @@ class TestTheFindingsAtEachEntry:
         assert made.at_entry == {int(longest): 1}
 
     def test_a_key_holding_a_long_bracketed_number_is_no_entry(self, tmp_path: Path) -> None:
-        """The unknown key is the ordinary finding it is: read as an entry's index, its run
-        of digits went to ``int()``, which refuses one of more than 4,300 with advice to raise
-        python's limit, and ``GET /api/state`` could answer nothing for the project."""
+        """The unknown key is the ordinary finding it is, and no entry: read as an entry's index,
+        its run of digits would go to ``int()``, which refuses one of more than 4,300 with advice to
+        raise python's limit, and ``GET /api/state`` would answer nothing for the project."""
         long_key = "includes[" + "1" * 4301 + "]"
         description = {"project": {"name": "P", "includes": [], long_key: 1}}
         write_tree(tmp_path, {"p.ddd.json": description})

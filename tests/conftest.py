@@ -536,11 +536,11 @@ def created_while_resolved(
     """``Path.resolve`` as Windows answers it, with ``directory`` created by a second actor
     during the ``at``-th resolution from now on; the paths resolved, in order, are handed back.
 
-    Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix
-    off its answer only where both looks failed alike: a directory on the way created between
-    them turns "no such directory" into "no such file", and the prefix stays. So, on
-    every system here, a path that is not there, whose directory is not there at the first look
-    and is at the second, answers with that prefix, spelled ``//?/``."""
+    Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix off
+    its answer only where both looks failed alike: a directory on the way created between them turns
+    "no such directory" into "no such file", and the prefix stays. So, on every system here, a path
+    that is not there, whose directory is not there at the first look and is at the second, answers
+    with that prefix, spelled ``//?/``."""
     real = Path.resolve
     resolved: list[Path] = []
 

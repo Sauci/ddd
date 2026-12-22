@@ -304,8 +304,8 @@ class TestCheck:
         """The unknown-type finding survives the structure being instantiated.
 
         A declaration naming the broken structure must not crash with a KeyError, which would
-        swallow every finding of the run: the instance is dropped from
-        resolution and every command finishes with the finding on record.
+        swallow every finding of the run: the instance is dropped from resolution and every command
+        finishes with the finding on record.
         """
         write_tree(
             tmp_path,
@@ -635,8 +635,8 @@ class TestGenerateOwnsItsOutputDirectory:
     ) -> None:
         """A file DDD recorded that no longer holds the bytes recorded for it - here a header
         written by hand where the generated one was - is no longer DDD's to take back: the run
-        leaves it, and a note names it, after the files written. The note says what is
-        known, and nothing of why the bytes differ."""
+        leaves it, and a note names it, after the files written. The note says what is known, and
+        nothing of why the bytes differ."""
         assert main(self.project(tree, "A", "B")) == EXIT_OK
         header = tree / "gen" / "B.h"
         header.write_text("mine\n", encoding="utf-8")
@@ -840,12 +840,12 @@ class TestGenerate:
     def test_refuses_an_array_too_large_to_carry(self, tmp_path: Path) -> None:
         """A billion elements with a scalar ``init`` would be a run that never came back.
 
-        ``initializer_of`` broadcasts the scalar over the shape and renders one literal per
-        element, so this project would produce no file and no message for as long as anybody
-        cared to wait. The analysis refuses the array, and `schema` is an error, so the
-        run stops before any backend is asked for anything - and ``--force``, which
-        generates over findings, writes the header without the declaration, because a
-        refused declaration is not in the dictionary at all.
+        ``initializer_of`` broadcasts the scalar over the shape and renders one literal per element,
+        so this project would produce no file and no message for as long as anybody cared to wait.
+        The analysis refuses the array, and `schema` is an error, so the run stops before any
+        backend is asked for anything - and ``--force``, which generates over findings, writes the
+        header without the declaration, because a refused declaration is not in the dictionary at
+        all.
         """
         write_tree(
             tmp_path,
@@ -2887,8 +2887,8 @@ class TestBuildInfo:
     def test_a_record_whose_format_is_no_whole_number_of_at_least_one_is_declined(
         self, stamp: object, tmp_path: Path
     ) -> None:
-        """A ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` is no record of
-        format 1, since SPEC 3.6 has a reader decline what it does not understand.
+        """A ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` is no record of format 1, since
+        SPEC 3.6 has a reader decline what it does not understand.
 
         Declined as every record this version cannot validate is, in silence: nobody writes one,
         the CMake module stamps 1 or 2, and a reader that guessed would read it as format 1.
@@ -4336,9 +4336,9 @@ class TestAClosedPipe:
     def test_a_system_with_no_null_device_still_gets_its_streams_back(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A sandbox with no ``/dev/null`` refuses the null device the streams are pointed at:
-        what they still hold stays where they point, and the run ends at its code with the very
-        streams it was handed given back. The refusal escaped ``main``, which left the streams it
+        """A sandbox with no ``/dev/null`` refuses the null device the streams are pointed at: what
+        they still hold stays where they point, and the run ends at its code with the very streams
+        it was handed given back, where a refusal that escaped ``main`` would leave the streams it
         watched in place of those."""
         opened = os.open
         asked: list[Any] = []
@@ -4521,10 +4521,10 @@ class TestATargetWithNoName:
 
 
 class TestATargetThatIsALinkOrNoFile:
-    """``-o`` naming a symbolic link would leave a copy of the dictionary in its place, reported
-    ``updated``, while the file the link names kept what it held; ``-o /dev/null`` would be refused,
-    the stage beside the device not to be made. The file a link names is written, and the link kept;
-    a device is written through."""
+    """``-o`` naming a symbolic link writes the file the link names and keeps the link, and
+    ``-o /dev/null`` writes through the device. A writer that replaced the path would put a copy of
+    the dictionary in the link's place, reported ``updated``, while the file the link names kept
+    what it held, and would refuse ``/dev/null``, the stage beside the device not to be made."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "project.ddd.json": project("P", "a.ddd.json"),
@@ -4572,8 +4572,8 @@ class TestATargetThatIsALinkOrNoFile:
 
 
 class TestAnOutputKeepsItsMode:
-    """``dump -o`` over a dictionary kept readable by its group alone left one readable by
-    everybody, the mode any new file gets: the file keeps its own."""
+    """``dump -o`` over a dictionary kept readable by its group alone keeps the file's own mode:
+    written anew, it would be readable by everybody, the mode any new file gets."""
 
     def test_dump_keeps_the_mode_of_the_file_it_writes_again(self, tree: Path) -> None:
         write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
@@ -4587,10 +4587,9 @@ class TestAnOutputKeepsItsMode:
 
 
 class TestWhatIsPrintedSpellsAPathAsTyped:
-    """Every path the command line gives is made absolute before any plugin runs, and
-    what a run prints still spells each one as it was typed: relative where it was typed so,
-    its ``..`` kept. Each test types a relative path, from ``tree``, and reads the line naming
-    it."""
+    """Every path the command line gives is made absolute before any plugin runs, and what a run
+    prints still spells each one as it was typed: relative where it was typed so, its ``..`` kept.
+    Each test types a relative path, from ``tree``, and reads the line naming it."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "p.ddd.json": project("P", "a.ddd.json"),
@@ -4744,9 +4743,9 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
 
 
 class TestARunStartedInADirectoryTakenAway:
-    """The paths of a run are made absolute against the directory it started in; a run
-    started in a directory taken away since has none to make them absolute against, and a
-    command that needs no directory still answers."""
+    """The paths of a run are made absolute against the directory it started in; a run started in a
+    directory taken away since has none to make them absolute against, and a command that needs no
+    directory still answers."""
 
     def test_a_command_that_reads_no_path_still_answers(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -5302,8 +5301,8 @@ class TestTheFormatOfAReport:
 
 
 class TestIdExpandsAPatternTheShellLeftAlone:
-    """``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
-    bash expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
+    """``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where bash
+    expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
     character as a pattern, against the directory the run started in."""
 
     @staticmethod
@@ -5673,9 +5672,9 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
 
 
 def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_words(tree, capsys):
-    """The reason a file is skipped is the loader's own (SPEC 7), and ``parse_json_text``,
-    which ``ddd id`` reads with, gave python's advice to raise its bound for a whole number of more
-    digits than it converts, where ``ddd check`` says the loader's sentence."""
+    """``ddd id`` skips a file holding a whole number of more digits than python converts, and the
+    reason it gives is the loader's own (SPEC 7), the sentence ``ddd check`` says, never python's
+    advice to raise its bound."""
     path = tree / "a.ddd.json"
     text = json.dumps(component("A", declare("local", "X")), indent=2)
     path.write_text(text.replace('"volatile": false', '"volatile": false, "init": ' + LONG_WHOLE))
@@ -5690,9 +5689,9 @@ def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_w
 
 
 def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys):
-    """``ddd id`` read a description holding half of a surrogate pair alone
-    as json and stamped it, where ``ddd check`` now refuses the string: the reason it skips the
-    file is the loader's own (SPEC 7)."""
+    """``ddd id`` skips a file whose description holds half of a surrogate pair alone, a string
+    ``ddd check`` refuses, and leaves the file as it is: the reason it gives is the loader's own
+    (SPEC 7), where a reader that took the string as json would stamp the file."""
     path = tree / "a.ddd.json"
     path.write_text(json.dumps(component("A", declare("local", "X", description=LONE)), indent=2))
     before = path.read_bytes()
@@ -6110,9 +6109,9 @@ class TestDisplayedPath:
     def test_a_path_is_spelled_as_typed_when_the_directory_is_created_meanwhile(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The output directory is resolved as the renderer resolves the files it measures,
-        through what exists of it: a ``-o build/gen`` another process creates while it
-        is resolved is still the directory the written path is under."""
+        """The output directory is resolved as the renderer resolves the files it measures, through
+        what exists of it: a ``-o build/gen`` another process creates while it is resolved is still
+        the directory the written path is under."""
         monkeypatch.chdir(tmp_path)
         written = tmp_path.resolve() / "build" / "gen" / "x.h"
         created_while_resolved(monkeypatch, tmp_path / "build" / "gen", at=1)
@@ -7007,8 +7006,9 @@ class TestToolFromElf:
     def test_an_old_pyelftools_is_named_and_not_the_image(
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An environment still holding pyelftools 0.31 answers every image
-        with "not an ELF image this tool can read: TypeError: ... 'strict'"."""
+        """An environment still holding pyelftools 0.31 ends a read of any image at exit 2, with the
+        sentence that names the pyelftools installed and the version an image needs, and the command
+        that upgrades it: the image is not the one blamed."""
         monkeypatch.setattr(elftools, "__version__", "0.31")
         code, _, err = from_elf(capsys, str(X86), "Cal_Gain")
         assert (code, err) == (
@@ -7031,8 +7031,8 @@ class TestToolFromElf:
     def test_the_toolbox_without_a_tool_is_a_usage_error_listing_the_tools(
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Section 5.3 of the design: the error lists the tools, as 'ddd' alone lists its
-        commands, rather than a placeholder naming none of them.
+        """The error lists the tools, as 'ddd' alone lists its commands, rather than a
+        placeholder naming none of them.
 
         PYTHON_COLORS=0 keeps this independent of the environment's own colour settings:
         Python 3.14's argparse colours its usage text, which 'can_colorize' decides from
@@ -7164,8 +7164,8 @@ def with_a_ghost(described: dict[str, Any]) -> None:
 
 
 class TestASignedEnumFromAnImage:
-    """200 and 40000 stay 200 and 40000 in what the reader says of a signed
-    enum, and in everything generated from it."""
+    """200 and 40000 stay 200 and 40000 in what the reader says of a signed enum, and in everything
+    generated from it."""
 
     @pytest.mark.parametrize("row", sorted(FIXTURE_ROWS))
     def test_every_row_reads_200_and_40000_positive_and_minus_128_and_32768_negative(
@@ -7411,9 +7411,9 @@ class TestGenerateFromAnImage:
     def test_a_byte_order_the_image_contradicts_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str
     ) -> None:
-        """The image states the target's byte order, so an option saying the
-        other one is a mistake about the target, refused rather than obeyed into an a2l whose
-        every value a calibration tool would read byte-swapped."""
+        """The image states the target's byte order, so an option saying the other one is a mistake
+        about the target, refused rather than obeyed into an a2l whose every value a calibration
+        tool would read byte-swapped."""
         stated = ADDRESS_ROWS[row]["byte_order"]
         other = {"little": "big", "big": "little"}[stated]
         image = ADDRESS_FIXTURES / f"{row}.elf"
@@ -7848,12 +7848,12 @@ class TestGenerateFromAnImage:
     def test_the_a2l_run_after_the_link_leaves_what_generate_all_wrote_untouched(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``generate all
-        --without a2l --dictionary`` before the link, then ``generate a2l --image`` into the same
-        directory. The second run produces the a2l alone, and the output directory's manifest
-        weighs only the a2l's files: the c sources, the headers and the dictionary of the first
-        are neither taken back nor written again. ``tests/test_cmake.py`` builds the same story
-        where the host's toolchain links ELF; this runs on every host."""
+        """``generate all --without a2l --dictionary`` before the link, then
+        ``generate a2l --image`` into the same directory. The second run produces the a2l alone, and
+        the output directory's manifest weighs only the a2l's files: the c sources, the headers and
+        the dictionary of the first are neither taken back nor written again.
+        ``tests/test_cmake.py`` builds the same story where the host's toolchain links ELF; this
+        runs on every host."""
         output = tmp_path / "gen"
         dictionary = output / "AddressFixture.dictionary.json"
         before = ["generate", "all", str(ADDRESS_PROJECT), "-o", str(output), "-t", str(TEMPLATES)]
@@ -8014,10 +8014,10 @@ class TestTheLastResort:
 class TestAPrintThatFailsKeepsTheFindings:
     """What ``list``, ``dump``, ``sources`` and ``artefacts`` print to stdout after their analysis
     can fail: a stream that refuses the write, as a full disk does under a redirect, or text it
-    cannot encode, as a lone surrogate in a description is. The findings of the run went with
-    it, though a failed run is the one whose findings its reader needs; each print now reports
-    them first. A reader gone is no such failure: the run ends at its verdict and says
-    nothing, as a closed pipe does elsewhere."""
+    cannot encode, as a lone surrogate in a description is. Each reports the findings of its run
+    before it prints, so that a failed print takes none of them with it: a failed run is the one
+    whose findings its reader needs. A reader gone is no such failure: the run ends at its verdict
+    and says nothing, as a closed pipe does elsewhere."""
 
     COMMANDS: ClassVar[dict[str, tuple[list[str], str, int]]] = {
         "list": (["list", "{inconsistent}"], "error[", EXIT_FINDINGS),
@@ -8084,15 +8084,16 @@ class TestAPrintThatFailsKeepsTheFindings:
 class TestTheStandardStreams:
     """What ``main`` makes of the two standard streams before it reads the command line.
 
-    stdout ends each line with a line feed alone on every system: on Windows a
-    carriage return came before each, so a shell reading ``ddd sources`` line by line met every
-    path with a ``\\r`` on its end, and ``ddd dump > d.json`` wrote other bytes than ``ddd dump
-    -o d.json``. stderr writes what it cannot encode as its escape: turned to utf-8 it
-    turned strict too, so a finding quoting a lone surrogate ended the run at 2, a codec error in
-    place of the finding, and a usage error quoting one escaped ``main``.
+    stdout ends each line with a line feed alone on every system: with the carriage return Windows
+    puts before each, a shell reading ``ddd sources`` line by line would meet every path with a
+    ``\\r`` on its end, and ``ddd dump > d.json`` would write other bytes than
+    ``ddd dump -o d.json``. stderr, turned to utf-8, writes what it cannot encode as its escape, one
+    handed over strict included: strict, it would end a run whose finding quotes a lone surrogate
+    at 2, a codec error in place of the finding, and a usage error quoting one would escape
+    ``main``.
 
-    Each stream here is a ``TextIOWrapper``, as python's own are, in a code page: the one ending
-    its lines with ``\\r\\n`` is Windows' stdout, on every leg.
+    Each stream here is a ``TextIOWrapper``, as python's own are, in a code page: the one ending its
+    lines with ``\\r\\n`` is Windows' stdout, on every leg.
     """
 
     @staticmethod
@@ -8145,9 +8146,9 @@ class TestTheStandardStreams:
     def test_a_finding_quoting_a_lone_surrogate_is_reported_with_its_escape(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A path is where a finding meets one, now that no description holds one (decision
-        17.3): the run reports the file it cannot find and ends at 1, where it ended at 2 on a
-        codec error and said nothing of the file."""
+        """A path is where a finding meets a lone surrogate, since the loader refuses a description
+        that holds one: the run reports the file it cannot find and ends at 1, where a strict stderr
+        would end it at 2 on a codec error and say nothing of the file."""
         stderr = self._handed(errors="backslashreplace", newline=None)
         monkeypatch.setattr("sys.stderr", stderr)
         named = tree / f"{self.UNDECODED}.ddd.json"
@@ -8207,8 +8208,8 @@ class TestTheStandardStreams:
     def test_stderr_keeps_the_line_ending_it_was_handed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A line feed alone is stdout's rule: stderr, which a person reads, ends
-        its lines as the system it was handed by ends them."""
+        """A line feed alone is stdout's rule: stderr, which a person reads, ends its lines as the
+        system it was handed by ends them."""
         stderr = self._handed(errors="backslashreplace")
         monkeypatch.setattr("sys.stderr", stderr)
         assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
@@ -8275,12 +8276,12 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
 
 
 class TestAFindingIsOneLine:
-    """The text report writes each control character of a finding - C0, DEL and C1, the line
-    feed and the escape that opens a terminal sequence among them - as ``\\xNN``, the rule the
-    ELF reader writes an image's names by. A key, a unit or an include holding a line
-    feed printed one finding as two lines, the second shaped as a finding of its own, and an
-    escape sequence in one reached the terminal. The json carries the text as it is, which a
-    json string escapes already."""
+    """The text report writes each control character of a finding - C0, DEL and C1, the line feed
+    and the escape that opens a terminal sequence among them - as ``\\xNN``, the rule the ELF reader
+    writes an image's names by. Written as it is, a key, a unit or an include holding a line feed
+    would print one finding as two lines, the second shaped as a finding of its own, and an escape
+    sequence in one would reach the terminal. The json carries the text as it is, which a json
+    string escapes already."""
 
     FORGED = "x\nforged.ddd.json: warning[made-up]: a finding of nobody's"
     """A key whose second line reads as a finding of its own."""
@@ -8378,11 +8379,10 @@ class TestAFindingIsOneLine:
 
 
 class TestTheJsonOfARunThatStoppedEarly:
-    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1:
-    a run that read no project carries the listing's keys with nothing in them, and a
-    ``generate`` stopped before it wrote carries ``generated`` empty. A script reading
-    ``doc["variables"]`` met a ``KeyError`` on an ordinary failing run, where ``sources`` and
-    ``artefacts`` always carried theirs."""
+    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1: a run
+    that read no project carries the listing's keys with nothing in them, and a ``generate`` stopped
+    before it wrote carries ``generated`` empty. A script reading ``doc["variables"]`` meets no
+    ``KeyError`` on an ordinary failing run, as ``sources`` and ``artefacts`` carry theirs too."""
 
     @staticmethod
     def _roots(tmp_path: Path) -> dict[str, Path]:
@@ -8489,10 +8489,10 @@ class TestALineToAClosedStderr:
 
 class TestALineWhoseMessageCannotBeRead:
     """An exception's message is what its own ``__str__`` answers, and an exception class of a
-    plugin's may have one that raises. Read where the clause built its line, outside the guard that
-    prints it, the message raised out of ``main``, which ended in a traceback at 1, the code of
-    findings. Each clause that says an exception's message now says, beside the type, what reading
-    it raised, and ends at its own code."""
+    plugin's may have one that raises. Each clause that says an exception's message says, beside the
+    type, what reading it raised, and ends at its own code: read where the clause builds its line,
+    outside the guard that prints it, the message would raise out of ``main`` and end in a traceback
+    at 1, the code of findings."""
 
     UNREADABLE: ClassVar[str] = "Unreadable: <its message raised LookupError>"
     """What a line says of the exception below in place of its message."""
@@ -8523,10 +8523,10 @@ class TestALineWhoseMessageCannotBeRead:
 
 class TestAClausesLineIsOneLine:
     """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
-    control character in it is written as the text report writes one, ``\\xNN``. The last resort
-    would print an exception's message whole, a line feed in it starting a second line the pages
-    promise none of, and an escape sequence in it would reach the terminal; a usage error would
-    print what was typed the same way."""
+    control character in it is written as the text report writes one, ``\\xNN``, at the last resort
+    as in a usage error, which says what was typed. Printed whole, a line feed in the message would
+    start a second line, which the pages promise none of, and an escape sequence in it would reach
+    the terminal."""
 
     @pytest.mark.parametrize(
         ("error", "said"),
@@ -8799,8 +8799,9 @@ class TestOverridesWithABaselineWhenTheRootWasNotRead:
 
 
 class TestAnOutputPathNamingNothing:
-    """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` would write into it
-    and exit 0 where ``dump`` refuses. Refused for every path option, at parse."""
+    """``-o ""`` is ``Path("")``, which is the working directory, and is refused for every path
+    option, at parse: taken as the path it is, it would have ``generate`` write into the working
+    directory and exit 0."""
 
     @pytest.mark.parametrize(
         "arguments",

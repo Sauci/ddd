@@ -333,9 +333,9 @@ class TestFindingProjects:
         assert reason == f"does not parse: {TOO_MANY_DIGITS}"
 
     def test_a_lone_surrogate_is_listed_in_the_loaders_words(self, tmp_path: Path) -> None:
-        """A project description holding half of a surrogate pair alone
-        would be listed as one to open, which the loader refuses: the start page says why it does
-        not parse, as every other reader says it."""
+        """A project description holding half of a surrogate pair alone is listed as unreadable, not
+        as one to open, since the loader refuses it: the start page says why it does not parse, as
+        every other reader says it."""
         lone = json.dumps({"project": {"name": "Q", "description": LONE}})
         write_tree(tmp_path, {"good/p.ddd.json": project("P"), "lone/q.ddd.json": lone})
         ((path, reason),) = find_projects(tmp_path).unreadable
@@ -345,7 +345,7 @@ class TestFindingProjects:
     def test_a_file_of_two_byte_order_marks_is_listed_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """Python's words for the second mark were advice on the codec to decode with."""
+        """Said as the loader says it, not in python's words, advice on the codec to decode with."""
         write_tree(tmp_path, {"good/p.ddd.json": project("P")})
         (tmp_path / "marked").mkdir()
         (tmp_path / "marked" / "q.ddd.json").write_text(
@@ -436,9 +436,9 @@ class TestFindingProjects:
 
 
 class TestWhatTheWalkFindsAskedOfOnePath:
-    """``walk_finds``, which ``POST /api/open`` asks of a path it holds before it walks:
-    held to the walk's own answer over every path of a tree holding each kind of place the walk
-    leaves out, and each one's reason asked of it alone."""
+    """``walk_finds``, which ``POST /api/open`` asks of a path it holds before it walks: held to the
+    walk's own answer over every path of a tree holding each kind of place the walk leaves out, and
+    each one's reason asked of it alone."""
 
     TREE: Final = {
         "p.ddd.json": project("Top"),
@@ -1456,9 +1456,9 @@ class TestTheAnalyser:
     def test_an_analysis_failing_on_the_thread_is_said_until_one_succeeds(
         self, shared: Path
     ) -> None:
-        """The reason an analysis raised is part of what the session says, the revision
-        before it standing as the newest meanwhile - not that revision alone, as though no
-        analysis had been asked for - until an analysis succeeds."""
+        """The reason an analysis raised is part of what the session says, the revision before it
+        standing as the newest meanwhile - not that revision alone, as though no analysis had been
+        asked for - until an analysis succeeds."""
         session = GatedSecondFails(shared.parent)
         session.gate.set()
         session.start()
@@ -1477,8 +1477,9 @@ class TestTheAnalyser:
             stopped(session)
 
     def test_a_first_analysis_failing_is_said_with_no_revision_to_stand(self, shared: Path) -> None:
-        """Before any revision the page would be told the project is being analysed, and nothing
-        else, for as long as each analysis failed."""
+        """The failure of a first analysis is said with no revision to stand, until an analysis
+        succeeds: otherwise, before any revision, the page would be told the project is being
+        analysed, and nothing else, for as long as each analysis fails."""
 
         session = FirstFails(shared.parent)
         session.gate.set()
@@ -2046,10 +2047,10 @@ class TestWhatTheSessionSays:
 
 class TestStamps:
     def test_opening_a_project_analyses_it_once(self, shared: Path) -> None:
-        """Opening stamps the description and every file its own includes name before the
-        analysis reads one, so the first poll finds nothing changed. Were the files the project has
-        learnt from the analysis that read them, none would be stamped before it
-        was read, and the first poll would analyse the whole project once more."""
+        """Opening stamps the description and every file its own includes name before the analysis
+        reads one, so the first poll finds nothing changed. Were the files the project has learnt
+        from the analysis that read them, none would be stamped before it was read, and the first
+        poll would analyse the whole project once more."""
         session = Session(shared.parent)
         session.open(shared)
         assert session.poll() is False
@@ -2194,11 +2195,11 @@ def record_beside(project_file: Path) -> Path:
 
 
 class TestWhatThePollWatches:
-    """Beside the files an analysis read, the poll stamps what decides which files there are and
-    how they are graded: the directory each wildcard include expands in, every file a
-    ``plugins`` list names by its path, loaded or not, and every build record the search finds, a
-    refused one among them. A change none of the files shows makes a new revision all the same,
-    and it says what ``ddd check`` says then."""
+    """Beside the files an analysis read, the poll stamps what decides which files there are and how
+    they are graded: the directory each wildcard include expands in, every file a ``plugins`` list
+    names by its path, loaded or not, and every build record the search finds, a refused one among
+    them. A change none of the files shows makes a new revision all the same, and it says what
+    ``ddd check`` says then."""
 
     def test_a_component_added_on_a_pattern_makes_a_new_revision(self, tmp_path: Path) -> None:
         """``comps/*.ddd.json`` matches a second writer of ``Speed`` once it is saved there, which
@@ -2656,10 +2657,10 @@ class TestWhatThePollWatches:
     def test_a_refused_build_record_is_carried_by_its_revision_and_printed_once(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A record this DDD cannot use would be said on the start page alone, which a project
-        opened on the command line never draws, and the terminal would say nothing: the revision
-        carries it, with its reason, and the terminal gets its line as the language server logs one
-        - once, and again whenever that changes, never at every analysis."""
+        """The revision carries a record this DDD cannot use, with its reason, and the terminal gets
+        its line as the language server logs one - once, and again whenever that changes, never at
+        every analysis: said on the start page alone, which a project opened on the command line
+        never draws, the record would leave the terminal saying nothing."""
         write_tree(
             tmp_path,
             {
@@ -2698,8 +2699,8 @@ class TestWhatThePollWatches:
     def test_a_record_refused_again_for_another_reason_is_told_again(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The line says why the record is ignored, so the same record refused for
-        another reason, with no mending between, is a new line."""
+        """The line says why the record is ignored, so the same record refused for another reason,
+        with no mending between, is a new line."""
         write_tree(
             tmp_path,
             {
@@ -2833,10 +2834,10 @@ def changed_words(name: str) -> str:
 
 
 class TestAPluginChangedSinceItWasImported:
-    """A module is imported once per process: a plugin saved with other
-    bytes once the server imported it is noticed by the poll, which stamps its file, and the
-    revision that follows runs the module imported first. It carries ``plugin-changed`` on the
-    plugin's file, an error by default, saying the server has to be restarted."""
+    """A module is imported once per process: a plugin saved with other bytes once the server
+    imported it is noticed by the poll, which stamps its file, and the revision that follows runs
+    the module imported first. It carries ``plugin-changed`` on the plugin's file, an error by
+    default, saying the server has to be restarted."""
 
     def test_a_plugin_edited_is_told_changed_on_its_file_as_an_error(self, tmp_path: Path) -> None:
         """``plug.py`` files ``OLD WORDS``, then is saved filing ``NEW WORDS``: the next revision
@@ -4503,9 +4504,9 @@ class TestFindingsWith:
         assert revision.findings == ()
 
     def test_each_build_is_run_again_under_its_own_severities(self, tmp_path: Path) -> None:
-        """The revision was made through a build record raising ``unused-output`` to an
-        error. Run under the project's defaults instead, the list unchanged would already answer
-        other errors than the revision's, for a reason no change of the list made."""
+        """The revision was made through a build record raising ``unused-output`` to an error. Run
+        under the project's defaults instead, the list unchanged would already answer other errors
+        than the revision's, for a reason no change of the list made."""
         write_tree(
             tmp_path,
             {

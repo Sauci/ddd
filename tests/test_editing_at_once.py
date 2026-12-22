@@ -940,8 +940,8 @@ def spans_make(text: str, operations: Sequence[Operation]) -> int:
 
 
 class TestTheSpansReplaced:
-    """What a plan's lines are read off: the spans of the text as it was given that a
-    batch replaced, made at once or one operation after another, each of the text given."""
+    """What a plan's lines are read off: the spans of the text as it was given that a batch
+    replaced, made at once or one operation after another, each of the text given."""
 
     def test_a_batch_made_at_once_replaces_its_own_edits_spans(self) -> None:
         text = json.dumps(declarations(3), indent=2) + "\n"

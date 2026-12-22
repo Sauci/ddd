@@ -240,13 +240,12 @@ class TestAMismatch:
         ]
 
     def test_a_consumer_s_fix_reaches_every_other_declaration_too(self, tmp_path: Path) -> None:
-        # The reach is the whole variable, not the declaration the finding happened to be filed
-        # on. `b` and `c` both disagree with the producer `a`; pressing the button on `b`'s own
-        # finding must also clear `c`'s, or the page would leave a sibling finding behind the
-        # spec says one press should settle. `_from_producer` (the editor's own, untouched)
-        # changes only the declaration under the cursor - right for a cursor, wrong for a
-        # finding - so `reconciliations` widens the kept `taken` action across the variable
-        # before handing it back.
+        # The reach is the whole variable, not the declaration the finding happened to be filed on.
+        # `b` and `c` both disagree with the producer `a`; pressing the button on `b`'s own finding
+        # must also clear `c`'s, since one press settles the variable, or the page would leave a
+        # sibling finding behind. `_from_producer`, the editor's own, changes only the declaration
+        # under the cursor - right for a cursor, wrong for a finding - so `reconciliations` widens
+        # the kept `taken` action across the variable before handing it back.
         built, root = built_of(
             tmp_path,
             **{
@@ -315,13 +314,13 @@ class TestAMismatch:
     ) -> None:
         # `b` states a real `datatype` and an explicit `"typename": null` beside it - a plain
         # declaration, since pydantic reads the explicit null the same as leaving the key out
-        # (`check_storage_named_once` never sees the two as stated together). Read by the json
-        # text rather than by value, the null still has text, so a declaration naming no type
-        # must not be read as naming one, or the only fix that settles this shape would be withheld
-        # with a refusal claiming the file "would not load" - false for exactly this shape. Applying
-        # the button is asserted too, not just its presence: a fix a regression withholds is one
-        # thing, one that would break the file if it were not withheld is another, and
-        # this one is no such fix.
+        # (`check_storage_named_once` never sees the two as stated together). Read by the json text
+        # rather than by value, the null still has text, so a declaration naming no type must not be
+        # read as naming one, or the only fix that settles this shape would be withheld with a
+        # refusal claiming the file "would not load" - false for exactly this shape. Applying the
+        # button is asserted too, not just its presence: a fix a regression withholds is one thing,
+        # one that would break the file if it were not withheld is another, and this one is no such
+        # fix.
         b = declare("input", "Speed", datatype="uint8")
         b["definition"]["typename"] = None
         built, root = built_of(

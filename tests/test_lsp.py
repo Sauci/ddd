@@ -1910,8 +1910,8 @@ class TestHover:
         inside that name lives in another file, and what each member *means* - the unit and
         the limits the project worked out - is in neither.
 
-        It answers something: a structured variable is not among the objects, yet
-        the hover does not look only there.
+        A structured variable is not among the objects, so a hover that looked there alone
+        would answer nothing.
         """
         from ddd.lsp.hover import describe
 
@@ -3309,8 +3309,7 @@ class TestSectionsAndRasters:
     def test_a_raster_name_with_an_excluded_character_is_refused(self, tmp_path: Path) -> None:
         """The length is not why: ``10 ms`` is five characters, well inside the limit. A
         short-circuiting ``or`` records one branch for the whole ``if``, not one per operand, so
-        a case only the pattern half refuses is the one thing that proves it runs at all -
-        nothing else here is refused for its length alone."""
+        a case only the pattern half refuses is the one thing that proves it runs at all."""
         from ddd.lsp.navigation import rename_problem
 
         built, _ = built_of(tmp_path)
@@ -3777,10 +3776,10 @@ def documents_built(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) 
 
 
 class TestAUnitPlanRendersInLinearTime:
-    """A unit's plan was rendered as text edits by making its operations one after another,
-    a document built of the whole file after each: a rename over one file stating the unit 1,000
-    times built 1,000 documents of it, and answered four times slower for each doubling, and a code
-    action at an unknown unit rendered each rename it offered so. A batch of sets none of which can
+    """A unit's plan is rendered as text edits without making its operations one after another,
+    a document built of the whole file after each: that would build 1,000 documents for a rename over one
+    file stating the unit 1,000 times, answer four times slower for each doubling, and render each
+    rename a code action at an unknown unit offers so. A batch of sets none of which can
     depend on another is made against the text as it was read, as the edit engine makes it for
     ``ddd gui``, and read back once per file as it reads it; the vocabulary's removals are still
     made in turn. Pinned by the documents built, the same for a plan of N statings and of 4N, and
@@ -8110,7 +8109,7 @@ class TestServer:
         self, tmp_path: Path, pointer: str, name: str
     ) -> None:
         """A file that is on screen and not on disk is read by no project, so there is nothing
-        to plan: the rename is not answered with no edit at all, which a client applies
+        to plan: the rename is refused rather than answered with no edit, which a client would apply
         without a word."""
         write_tree(tmp_path, {"new.ddd.json": component("N", declare("input", "X", unit="rpm"))})
         new = tmp_path / "new.ddd.json"

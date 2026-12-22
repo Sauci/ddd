@@ -27,8 +27,8 @@ from conftest import (
     MARK_SAID,
     SAYING_PLUGIN,
     TOO_MANY_DIGITS,
-    FailingSecond,
     Gated,
+    SecondFailsInTheCall,
     Unwritable,
     begun,
     build_record,
@@ -1276,8 +1276,8 @@ class FirstFails(Gated):
         return revision
 
 
-class SecondFails(Gated):
-    """A gated session whose second analysis raises ``boom``."""
+class GatedSecondFails(Gated):
+    """A gated session whose second analysis raises ``boom`` on the thread the gate holds."""
 
     def _analysed(self, project: Path) -> Revision:
         revision = super()._analysed(project)
@@ -1436,7 +1436,7 @@ class TestTheAnalyser:
     def test_an_analysis_failing_on_the_thread_is_printed_and_asked_for_again(
         self, shared: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        session = SecondFails(shared.parent)
+        session = GatedSecondFails(shared.parent)
         session.gate.set()
         session.start()
         try:
@@ -1459,7 +1459,7 @@ class TestTheAnalyser:
         """14:M7. The reason an analysis raised is part of what the session says, the revision
         before it standing as the newest meanwhile - not that revision alone, as though no
         analysis had been asked for - until an analysis succeeds."""
-        session = SecondFails(shared.parent)
+        session = GatedSecondFails(shared.parent)
         session.gate.set()
         session.start()
         try:
@@ -1497,7 +1497,7 @@ class TestTheAnalyser:
         """The call that asked for the analysis is told by the exception, and every other reader
         of the session by what it says, as from the analyser's thread."""
 
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.open(shared)
         with pytest.raises(RuntimeError, match=r"^boom$"):
             session.edit([unit_of_b(shared, "Hz")], "the unit of Speed")
@@ -1512,7 +1512,7 @@ class TestTheAnalyser:
         name, in the terminal and in what the session says alike, rather than as nothing: an
         empty reason reads as no failure at all."""
 
-        class Wordless(SecondFails):
+        class Wordless(GatedSecondFails):
             def _analysed(self, project: Path) -> Revision:
                 try:
                     return super()._analysed(project)
@@ -1561,7 +1561,7 @@ class TestTheAnalyser:
         call did before the analyser: the failure is that call's to report, printed by nothing
         here, and leaves no analysis running - the next poll asks again."""
 
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.open(shared)
         first = session.revision
         with pytest.raises(RuntimeError, match=r"^boom$"):
@@ -1598,7 +1598,7 @@ class TestTheAnalyser:
                     self.running.append(session._running)
                 return super().write(text)
 
-        session = SecondFails(shared.parent)
+        session = GatedSecondFails(shared.parent)
         recording = Recording()
         session.gate.set()
         session.start()
@@ -1621,7 +1621,7 @@ class TestTheAnalyser:
         """Nothing raised outside the analysis ends the analyser - the line it could not print
         included: the next poll's analysis is made all the same."""
 
-        session = SecondFails(shared.parent)
+        session = GatedSecondFails(shared.parent)
         session.gate.set()
         session.start()
         try:
@@ -1799,7 +1799,7 @@ class TestWhatTheSessionSays:
     def test_an_analysis_that_failed_moves_the_version_as_one_published_does(
         self, shared: Path
     ) -> None:
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.open(shared)
         with pytest.raises(RuntimeError, match=r"^boom$"):
             session.edit([unit_of_b(shared, "Hz")], "the unit of Speed")
@@ -3347,7 +3347,7 @@ class TestReadingAndEditing:
         still gets the ``stale`` refusal, the failure is printed as the analyser prints its own,
         and the next poll asks again."""
 
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.open(shared)
         old = unit_of_b(shared, "Hz")
         (shared.parent / "b.ddd.json").write_text("{}", encoding="utf-8")
@@ -3366,7 +3366,7 @@ class TestReadingAndEditing:
         """The refusal's line says the reason in the words the session says it: an exception
         raised with nothing to say by its class's name, never an empty reason (14:M7)."""
 
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.words = ""
         session.open(shared)
         old = unit_of_b(shared, "Hz")
@@ -3385,7 +3385,7 @@ class TestReadingAndEditing:
         line is lost, as the analyser loses its own, and the caller still gets the ``stale``
         refusal: what the page acts on, never the failing print in its place."""
 
-        session = FailingSecond(shared.parent)
+        session = SecondFailsInTheCall(shared.parent)
         session.open(shared)
         old = unit_of_b(shared, "Hz")
         (shared.parent / "b.ddd.json").write_text("{}", encoding="utf-8")

@@ -1070,12 +1070,12 @@ def _gated() -> type[Session]:
 
 
 @functools.cache
-def _failing_second() -> type[Session]:
-    """The class :data:`FailingSecond` names, built on the first ask, for the reason
+def _second_fails_in_the_call() -> type[Session]:
+    """The class :data:`SecondFailsInTheCall` names, built on the first ask, for the reason
     :func:`_gated` is."""
     from ddd.gui.session import Session
 
-    class FailingSecond(Session):
+    class SecondFailsInTheCall(Session):
         """A session whose second analysis raises ``words``, as a plugin's hook does that raises
         in the middle of one: the first, which opening the project asks for, succeeds. Nothing
         starts it, so the analysis is made in the call that asks for it. ``words`` empty, what is
@@ -1090,17 +1090,17 @@ def _failing_second() -> type[Session]:
                 raise RuntimeError(self.words) if self.words else RuntimeError()
             return super()._analysed(project)
 
-    return FailingSecond
+    return SecondFailsInTheCall
 
 
-_BUILT_WHEN_ASKED: Final = {"Gated": _gated, "FailingSecond": _failing_second}
+_BUILT_WHEN_ASKED: Final = {"Gated": _gated, "SecondFailsInTheCall": _second_fails_in_the_call}
 """The sessions of ``ddd gui`` these helpers hand out: each is built by the function named here
 when a test first imports it, and not before."""
 
 
 def __getattr__(name: str) -> Any:
-    """``Gated`` and ``FailingSecond``, built when a test first imports one (PEP 562): the suites
-    of ``ddd gui`` that name them keep their ``from conftest import Gated``."""
+    """``Gated`` and ``SecondFailsInTheCall``, built when a test first imports one (PEP 562): the
+    suites of ``ddd gui`` that name them keep their ``from conftest import Gated``."""
     if name in _BUILT_WHEN_ASKED:
         return _BUILT_WHEN_ASKED[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

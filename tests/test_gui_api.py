@@ -38,8 +38,8 @@ from conftest import (
     TABLED,
     TEXT,
     TOO_MANY_DIGITS,
-    FailingSecond,
     Gated,
+    SecondFailsInTheCall,
     Unwritable,
     begun,
     build_record,
@@ -1893,7 +1893,7 @@ class TestState:
         it, as though no analysis had been asked for. It stands beside that revision now, until
         an analysis succeeds."""
 
-        session = FailingSecond(root)
+        session = SecondFailsInTheCall(root)
         session.words = "the plugin's hook raised"
         session.open(root / "p.ddd.json")
         api = Api(session, root / "p.ddd.json", wait_seconds=0.05)
@@ -3911,7 +3911,7 @@ class TestEdit:
         terminal can be written: where it cannot, the line is lost and the answer is still the
         refusal's ``409``, never the failing print's server error."""
 
-        session = FailingSecond(root)
+        session = SecondFailsInTheCall(root)
         session.open(root / "p.ddd.json")
         api = Api(session, root / "p.ddd.json", wait_seconds=0.05)
         edit = unit_edit(api, root, "Hz")

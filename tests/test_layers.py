@@ -967,7 +967,7 @@ class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
             if name in {"ddd.gui", "ddd.lsp"} or name.startswith(("ddd.gui.", "ddd.lsp."))
         ] == []
 
-    @pytest.mark.parametrize("name", ["Gated", "FailingSecond"])
+    @pytest.mark.parametrize("name", ["Gated", "SecondFailsInTheCall"])
     def test_a_session_built_when_asked_for_is_still_there_to_import(self, name: str) -> None:
         import conftest
 

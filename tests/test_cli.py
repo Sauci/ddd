@@ -3942,9 +3942,10 @@ class TestWhatAFailedReadOrWriteSays:
 class TestADumpHandedToTheWrongCommand:
     """A dumped dictionary is the one json a user of DDD has at hand beside a description.
 
-    Handed to ``check``, the top-level keys it carries were read as a vocabulary file stating
-    too many kinds at once - "file has 'types' and 'constants' and 'rasters' at the top level;
-    it must have exactly one" - which describes a file nobody wrote.
+    Handed to ``check``, ``list`` or ``dump``, it is said to be a dumped data dictionary, with
+    the command that takes it. Read as a vocabulary file, the top-level keys it carries would
+    state too many kinds at once - "file has 'types' and 'constants' and 'rasters' at the top
+    level; it must have exactly one" - which describes a file nobody wrote.
     """
 
     FILES: ClassVar[dict[str, Any]] = {

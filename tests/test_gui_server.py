@@ -1061,14 +1061,14 @@ class TestWhoMayAsk:
         ("origin", "content_type", "message"),
         [
             # No Origin and no Sec-Fetch-Site: the gate lets it through, same as a script or
-            # curl would; the POST rule (step 5) is what refuses it, with _FORBIDDEN.
+            # curl would; the POST rule is what refuses it, with _FORBIDDEN.
             (None, "application/json", _FORBIDDEN),
-            # A foreign Origin, no Sec-Fetch-Site: the gate (step 3) catches it first, with
+            # A foreign Origin, no Sec-Fetch-Site: the gate catches it first, with
             # _ELSEWHERE - before the POST rule is ever reached.
             ("http://evil.example", "application/json", _ELSEWHERE),
             ("http://127.0.0.1:1", "application/json", _ELSEWHERE),
             # This server's own Origin, but the wrong content type: the gate lets it through,
-            # and the POST rule (step 5) refuses it, with _FORBIDDEN.
+            # and the POST rule refuses it, with _FORBIDDEN.
             ("OWN", "text/plain", _FORBIDDEN),
         ],
     )

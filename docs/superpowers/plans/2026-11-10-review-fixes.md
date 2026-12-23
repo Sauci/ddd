@@ -21,6 +21,11 @@ reviews' fixes used: the 2026-09-15 review's were PRs #34 to #42.
 - **Wave 3, branches 14 to 16:** the structure, the documents and the tests. They come last, so that
   they describe and pin the code as fixed.
 
+**Where it stands:** the sixteen branches are done, the last of them by the merge that carries this
+line onto master. What they leave open stands under *Left open by the implementers*, branch by
+branch, and every entry there that is still the maintainer's, open or done in part, is listed again
+by subject in the maintainer's list at the end of that section.
+
 **Tech stack:**
 - **Core:** Python 3.12 to 3.14, pydantic v2, jinja2, pytest with a 100 % line-and-branch gate, ruff,
   mypy strict.
@@ -119,8 +124,9 @@ Every task's requirements include this section.
   finding's reason. Then the fix, then the run.
   - Where the review left a probe, port it into the suite and start from it (decision 22.1). The probe
     named in a task is the one to port.
-  - A task whose finding needs a second actor builds that actor in its test: a second writer, a save
-    inside the window, a second image, a buffer unlike the disk, or a closed stream.
+  - Where a finding shows only with two parties, the task's test makes the other one itself: a
+    stream already closed, a buffer that differs from the file on disk, an image beside the first, a
+    save that lands between a read and the write it leads to, or another writer of the same file.
 - **Ablation:**
   - Ablate Python in a scratch `git worktree`, run pytest from inside it with
     `PYTHONDONTWRITEBYTECODE=1`, and restore by exact edit.
@@ -378,7 +384,10 @@ has its test in the task named after it.
    moment (*Left open*, branch 1). *(Branch 1, task 2: an undo and a create, each raced by a
    save.)*
 2. **Windows.** A held handle, the read-only flag, the console's code page, a path past 260
-   characters. *(Branch 1, task 5; branch 2, task 6; branch 16, task 6: on the windows legs.)*
+   characters. *(Branch 1, task 5; branch 2, task 6; branch 16, task 6: the Windows machines of CI
+   accept long paths, so the longest names run there show nothing of a Windows as installed; every
+   leg runs them beside a stand-in that turns down any path longer than 259 characters, and a stock
+   Windows is met on the maintainer's Windows PC alone (R532).)*
 3. **A project with one file that does not load.** Every plan, panel and count must say so, rather
    than act on the files that did load. *(Branch 1, task 7: a parametrised test over every plan
    route; branch 11, task 7: the banner.)*
@@ -1286,6 +1295,19 @@ The tests the review showed missing, beyond those each fix landed with.
 
 **Files:** `tests/*`, `gui/e2e/*`, `gui/playwright.config.ts`, `pyproject.toml` (the `slow` marker),
 and `docs/developer_documentation.rst`.
+**Beyond the list,** as the branch landed:
+- `.github/workflows/ci.yml`: the journeys' job is given forty minutes in place of thirty, and the
+  comment above its limit gives the times the limit was set from (`549c4157`; R523);
+- `docs/templates.rst` and `docs/a2l.rst`: a sentence each on an order neither had stated, the
+  entries of `model.sections` ordered by the sections' names, and the record layouts, compu methods
+  and verbal tables each in the order of their names (`8d3229a1`; R528);
+- `gui/playwright.setup.ts`, new: it refuses a run of the journeys over pages older than their
+  sources (`c9d3633c`, then `ab0a5c63`, `be6705a5` and `a205c69e`; R538);
+- four panels' stories, the constant's, the raster's, the section's and the type's
+  (`gui/src/components/*PanelView.stories.tsx`), each given a story of its findings being updated
+  (`b7e3f777`, and `6862a4be` for two of their comments), and the four reference pictures of those
+  stories under `gui/screenshots/references/` (`5526141a`; R519);
+- this plan: D0's two commits (`9dd25e57`, `c8aaee6b`; R517) and these records.
 
 - [ ] **Task 1 (`21:I1`, `21:I2`, `21:I3`; decision 21.2):** every datatype is pinned through both
       writers' tables. An a2l reader runs over every a2l the suite generates: names unique, references
@@ -1383,6 +1405,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   created under stages a name of 255 bytes in the test's own temporary directory, a full path that
   a Windows without long paths refuses. Branch 16, task 6, the longest-name tests on a stock
   Windows, takes it with them.
+  *(Done by branch 16, part 6d (R532): the longest-name tests size the names they create by what the
+  host takes in their directory, less a stage's 21 bytes (`longest_name_in` of `tests/conftest.py`),
+  and every leg runs a stand-in that turns down any path longer than 259 characters (`cdde8e08`,
+  `c89f62b6`). A run of the three on a stock Windows is the maintainer's, in branch 16's entry on a
+  path past what such a Windows takes.)*
 - **A unit rename's plan parses each file twice** (task 3, `13:C1`): the in-place guard and the
   plan each parse every file, so the plan of a unit stated in 1,167 files takes 1.55 s where it
   took 1.14 s, widening a budget the plans already miss (spec §3). Branch 10, task 5 owns it,
@@ -1774,6 +1801,12 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   value in a dumped baseline; the message of a condition replaced on an object nobody reads; and,
   in `tests/test_compare_deliveries.py`, a `tmp_path` and a `capsys` nothing uses and a module
   imported in the body of a test. Branch 16 lists `tests/*`.
+  *(Done by branch 16, part 8a: tests compare a single variable whose structure ends in a nested
+  structure that grew, a nested array's size respelled against a dump, and a `-0.0` initial value in
+  a dumped baseline, and `tests/test_compare_deliveries.py` lost its unused `tmp_path` and `capsys`
+  and imports at its head (`992caec1`, `48692028`). The comparing page's three runs, and the message
+  of a condition replaced on an object nobody reads, were held before the branch, by
+  `tests/test_transcripts.py` and `tests/test_hardening.py`.)*
 - **The cost of reading a float** (task 4; R93): the loader reads every float literal through a
   Python hook, `_read_float`, which takes the mantissa to tell a non-zero literal that reads as 0
   from a zero. The gap is the hook against the C reader alone, and the mantissa is part of it
@@ -1897,11 +1930,21 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   stop only when `select` returns, as `socketserver`'s loop did, so every server-backed test waits
   up to the poll interval as it ends; a wake-up the selector watches would end it at once.
   Branch 16, whose task 6 makes the short loop, owns it.
+  *(Done by branch 16, part 0a (R521): every server a test starts looks for its stop every hundredth
+  of a second (`SERVER_POLL` of `tests/conftest.py`, `533c5bf4`), and a test holds the half second
+  an idle server of the product takes (`eebad56d`); the wake-up, a change of the code, was not
+  made.)*
 - **The walk's Windows stand-in** (task 5, `12:M1`): its `strict` branch is never taken. Branch 16
   lists `tests/*`.
+  *(Done by branch 16, part 8a: the stand-ins of `tests/test_gui_api.py` and
+  `tests/test_gui_session.py` take no `strict`, which nothing of `src/ddd` asks for (`ea795b4e`).)*
 - **A member's kind hold** (D0): it rests on the member's instance being paired, which every case
   built here meets, a leaf's identity being its instance's id and its path below. No later branch
   lists `compare.py`, so it is the maintainer's, or branch 16's for a probe.
+  *(Done by branch 16, in part, part 8a: the probe found an input that reaches the hold, a
+  dictionary whose `instances` were taken out, against which a structured variable's change of kind
+  passes; no test pins it (R520). The fault is the maintainer's, in branch 16's entry on a
+  dictionary that lists its leaves without their variables.)*
 - **Lines past 100 columns** (D0): D0's rewordings run lines of SPEC's section 4.1, of the
   comparing page and of the check reference past 100 columns, beside branch 6's entry on the
   comparison's words. Branch 15 lists the pages.
@@ -1944,6 +1987,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   refusal of `gui/scripts/licenses.mjs` where the installed packages and the lock file disagree
   was shown once, by hand. Branch 16 lists `tests/*`, for the Python half; no later branch lists
   `gui/scripts/`, so the script's is the maintainer's.
+  *(Done by branch 16, in part, part 8a: tests of `tests/test_documentation.py` hold each refusal of
+  `tools/installed_wheel.py` and `tools/dev_version.py` that the entry names (`dd0c39c9`, then
+  `a5afcf10` and `2bfa2b63`). The refusal of `gui/scripts/licenses.mjs` stays the maintainer's.)*
 - **`installed_wheel.main()` blaming the wheel** (task 4): it reports any `OSError` or
   `ValueError` of its checks as the wheel's fault, though only a fault of the environment
   reaches it: the step is a failure whichever is blamed, and its message names what went
@@ -2057,6 +2103,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   image a plugin stops, `edit_answers` relies on a rename's answer carrying id 11 without saying so,
   and task 2's probe runs `ddd check` after the server where, run first, it would say the tree is
   clean before the server answers. Branch 16 lists `tests/*`.
+  *(Done by branch 16, in part, part 8a (`837688df`): the uri whose host part no file system takes
+  is tried on all five notifications, a test holds that find references lists the reader of an image
+  a plugin stops, `edit_answers` names the id of the rename it asks for and finds the answer by it,
+  and the probe runs `ddd check` before the server as well. The split of `tests/test_lsp.py` and a
+  check for python 3.12 were declined (R542) and stay the maintainer's.)*
 - **The extension manifest's version for a candidate** (R189): the maintainer's, as branch 8's
   entry says; branch 9 changed the manifest's activation and its settings, not its version.
 - **A VS Code session end to end** (task 10, `10:M7`, `10:M8`, `10:M10`; R188): CI's `extension`
@@ -2096,6 +2147,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   *(Done by branch 15, in part, part 8c: the editor page has no line past 100 columns. The
   extension's README has three, two table rows and a link, which stay the maintainer's (R499); the
   tests that pin phrases split mid-way stay branch 16's, `tests/*`.)*
+  *(Not taken by branch 16 (R542): the pins that split a phrase mid-way are words no person meets in
+  the tool, and they stay the maintainer's.)*
 - **The progress log's rows** (D0): branch 8's row names its ids by the headings of its tasks and
   may miss some, and says it is not merged, which #94 since was; that row and branch 9's are branch
   10's D0's (R228). Corrected by branch 10's D0, which filled
@@ -2265,6 +2318,17 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   private `_unloaded`; `FirstFails` is written twice, `Failing` three times and `Unwritable`
   twice; and the pin of `PlanReply` skips `files-plan` unsaid. Branch 16 lists `tests/*` and
   `gui/e2e/*`.
+  *(Done by branch 16, parts 8a and 7a: tests settle a variable with one reader and no producer, and
+  ask `/api/type-plan` for a refused derived range and an external type's header; `an_instance`
+  names the type after its variable; the table of pairs counts `type-kind` for a typename row alone,
+  a test saying why such rows read `datatype`; thirteen cases make a plan whose place moved once the
+  waiting edit's analysis lands; `_finding` is asked once, the column is written out, and
+  `_unloaded` is reached through a plugin (`ea795b4e`, `b3a5d477`); `SAYING_PLUGIN` and each
+  stand-in have one home, in `tests/conftest.py` where two files share one, and the two sessions
+  whose second analysis fails are named by where it fails (`ea795b4e`, `ae38a32b`); the guard of
+  private names follows a chain of attributes and a `getattr` (`ea795b4e`, `9c18e99b`, `3b366663`);
+  the pin of `PlanReply` says why `files-plan` is left out; and `writeUnseen`'s comment states what
+  it needs of the served project, and that nothing there can check it (`d8148f50`).)*
 - **The changelog's long entries** (the last D; R312): the entry on limits written on the producer
   says "Nothing to migrate", where a client of the api that sets limits on a variable nobody
   produces meets a refusal; and the entries on what the poll notices, on `plugin-changed` and on a
@@ -2432,6 +2496,18 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   the start page lists, untested; and the doc of a narrow journey that has a table size its box in a
   wheel's frames, where it does so in the focus's own step. Branch 16 lists `tests/*` and
   `gui/e2e/*`; Vitest's tests are under `gui/src`, which branch 14 moves.
+  *(Done by branch 16, parts 8b and 5 (R539, R534): the three calls of `offerShown` were found held
+  by journeys already, and journeys now paste into a read-only grid, see that the files are being
+  read while `Read the files again` is, and hold the Findings box's modified keys and its wait for a
+  row's page, a finding's link that leads to a component's page, the tooltip drawn below its arrow,
+  the go-to once the server stops, the outline's Open link by its ring, the Undo label on one line
+  in a window 375 wide, the page's own words without V8's after them, an ask of the session kept to
+  the one answer it changes, the controller's json read through one helper of `gui/e2e/demo.ts`,
+  task 4's journey below the spec's helpers, the mouse pressing Limits as well as Unit, and a
+  dangling link to a description; the narrow journey's doc says where the table sizes its box
+  (`be7c04ac` and its rounds). Part 5 types every chooser by keys (`491ba84d` to `4ce48d18`). Two
+  clauses are closed as they stand: no row holds a field, and a story's picture holds the footed
+  list.)*
 - **The declare form's new line and its empty field** (task 5; the whole-branch review): no story
   draws the line the form gained, or the form with a required field left empty, so that the
   references show neither. The maintainer's: no later branch lists `gui/src` for behaviour, branch
@@ -2454,6 +2530,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **A journey's precondition** (the final wave; `gui/e2e/canvas.spec.ts`, near line 722): it reads
   the label's box once, with no poll, after a drag, so that it can fail. Branch 16's
   (`gui/e2e/*`).
+  *(Done by branch 16, part 0b (R522): the journey polls its whole look at the label's place until
+  the page has put back the scroll that focusing the arrow made (`3d044a52`).)*
 - **Comments and code the branch has outgrown** (tasks 2 to 11): `GoToView`'s `onGo` doc,
   `app/useRoute.ts`'s on a filter's text, two comments of `TypePanel.tsx`, `ValuesPlotView.tsx`'s
   on how readings are keyed, `opensAt` left `null` unsaid, and `refusalOf`'s list of callers
@@ -2552,6 +2630,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   failing and not the server's hold, which sets `SO_REUSEADDR` and binds through `TIME_WAIT`, so
   that the test's premise fails now and then; and `gui/e2e/canvas.spec.ts:722` reads a label's box
   once after a drag, with no poll. Branch 16's: `tests/*` and `gui/e2e/*`.
+  *(Done by branch 16, parts 0a and 0b (R521, R522): `holding`, the stand-in for another program,
+  reuses its address on `[::1]` everywhere but on Windows and listens, and `given` starts its server
+  at a port both loopback addresses have just bound (`c69a98f8`, `9dbab206`); the canvas journey
+  polls its look at the label (`3d044a52`).)*
 - **The strip, as D0a leaves it** (D0a, `16:M23`; R381): nothing pins the screen's side of its first
   round's Minor 1, and every screen mounts a strip of its own, so that a person who moves to another
   screen while a preview is on its way costs a second request, a rare one. The gates' notices of
@@ -2565,6 +2647,13 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   cases, and its `id` case runs twice, real processes standing for Windows; no test belongs to the
   pair of 5a and 9b, the code being untouched; and two of 8c's tests patch `os.open` for the whole
   process, other calls passing through. Branch 16 lists `tests/*`.
+  *(Done by branch 16, part 8a: the test of `sources` looks at every marker the plugin prints and
+  holds that the copy a hook is handed is not made there, a test runs a hook that prints while
+  `dump --format json` reports, the closed-pipe pair runs one of its two cases as Windows and asks
+  `id` once, and the two tests of 8c replace `os.open` in the module under test alone, through
+  `os_opening` of `tests/conftest.py` (`40f932aa`, `57aa3edd`). The settings copy was shown to fail
+  tests of its own without its guard, and the pair of 5a and 9b changed no code, so neither needed a
+  test.)*
 - **Behaviour the branch leaves as it is** (tasks 1, 7b, 8c, 9a, 9d and the last D): a plugin that
   overrides `model_copy` and raises a `ValidationError` escapes with no plugin named; the json
   findings that `_reported_on_failure` writes again go to a stdout that has just failed, and are
@@ -2662,6 +2751,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   *(Done by branch 15, in part, part 7b: SPEC 4's sentence on the two pairs says that a scalar
   type's name is held by no generated file and is a member of neither pair (R493). The two test
   docstrings stay branch 16's.)*
+  *(Done by branch 16, part 8a: the docstrings of `TestTypeNamesInTheCNamespace` and of
+  `test_a_variable_may_not_share_a_name_with_a_type` give the reasons the code gives, a case for
+  each kind holding its whole message (`124c36ef`, `065f8b6f`).)*
 - **The grid's falling point** (task 5a, `1:M4`; R424): the page's grid judges one value at a time,
   so it can write a point that makes an axis fall, which the next analysis reports as `init-invalid`
   until the points rise. A rule across the values belongs with branch 14's one `init_problem()`.
@@ -2685,6 +2777,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   green; `TestIPv6Held` did not fail on CI, only when whole suites ran side by side on one machine,
   one of them finding a port taken, so its premise is what fails. Branch 16's: `gui/e2e/*` and
   `tests/*`.
+  *(Done by branch 16, parts 0a and 0b (R521, R522): the canvas journey polls its look at the label
+  (`3d044a52`), and `TestIPv6Held`'s stand-ins no longer meet a port a closed connection holds
+  (`c69a98f8`, `9dbab206`).)*
 - **Pushed messages** (the final wave; R442): three commit messages already pushed say of `ddd gui`
   more than ruling B7-7 allows. They cannot be changed, and the pull request's body says none of it.
   The controller's.
@@ -2701,6 +2796,16 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   relaxed duplicate, a type that both copies declare and a constant that the kept component lacks
   have no test; the test of a noted start of a filter is weak where the ablations of the behaviour
   cover it; and two negative asserts of branch 12's are unablated. Branch 16 lists `tests/*`.
+  *(Done by branch 16, in part, part 8a: tests hold a conversion of an enum and one between two
+  components, an entry whose glob reaches one file twice, and a relaxed duplicate's type and
+  constant (`124c36ef`); the test of a noted start counts what each start of the walk reads
+  (`065f8b6f`); each case of the page pin on a new component's name reaches a refusal of its own, so
+  that a name listed twice no longer slips past its count (`15ed8c82`); the two negative asserts and
+  the shallower level were found to fail already without their rule, and the severity of a check a
+  project may not relax is held by the suite. What stays is the maintainer's: a stray measurement
+  reported at every calibration object of its section, conditions that exclude each other, a hostile
+  condition read eight times, `??=` and `%:` inside a macro's arguments, and a page's whole-sentence
+  pins beside its self-consistent transcripts.)*
 - **Behaviour the branch leaves as it is** (tasks 4, 5a, 5b, 6a, 7, 9a, 9b, 10 and 13): the editor's
   rename holds a scalar type's name to the file-scope rule and so refuses more than the check does,
   which errs on the safe side; `math_errhandling` is named in `reserved.py` alone, and the README's
@@ -2725,6 +2830,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   *(Done by branch 15, in part: SPEC 5.1's split links are rejoined (7c), the two examples that say
   "read by nobody" are mended (8e), and the changelog gives python's default limit for the digits of
   a number (task 11). The test docstring's number stays branch 16's.)*
+  *(Done by branch 16, part 8a: the number in a docstring of `tests/test_compare.py` is corrected
+  (`15ed8c82`), and the FAQ's runs over `sensor_hub.json` are read by a test since branch 15's
+  `6a2cd291`. `_check_unused`'s wrap stays with branch 14's entry on docstrings a test pins.)*
 - **The progress log's rows** (D0; R415, R444): branch 13's own row, its pull request and its merge,
   is branch 14's first task, as row 12 was D0's of this branch; row 12 stands as D0 wrote it. *(Done
   by branch 14, D0 and these records: row 13 is written, with its pull request #101 and its merge on
@@ -2745,6 +2853,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   the Windows Edge leg, at `19a66674` (run 49110930613), was not rerun, the next head's run, at
   `7ea27532` (49113413989), passing every leg. Branch 16's (`gui/e2e/*`); R443 and branch 13's entry
   on the two flakes stand.
+  *(Done by branch 16, part 0b (R522): the journey polls its whole look at the label's place
+  (`3d044a52`).)*
 - **Pushed messages that say more or less than their commits did** (R472): some two dozen of the
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
   holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
@@ -2757,6 +2867,12 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that test is reworded.
   *(Branch 15's tests name findings of its own as well, 28 ids that no test named before, and those
   go to branch 16 with the others; the 18 stand as they stood.)*
+  *(Done by branch 16, part 8c (R541): no file below `tests/` or `gui/e2e/` carries a finding's id,
+  or the label of a plan's item or of a part's or a branch's ruling, and
+  `TestNoTestNamesTheFindingOfAReview` of `tests/test_documentation.py` holds that none comes back
+  (`c961d6e3` to `dd23ccbe`, then `b2f00d82` and `5127886c`). The sentence of
+  `src/ddd/models/conversion.py` that a test quotes stays with branch 14's entry on docstrings a
+  test pins.)*
 - **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
   `models/conversion.py` still cites a decision and a ruling, pinned at
   `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs
@@ -2830,6 +2946,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   forbidden-import guards beside the table of `tests/test_layers.py`, which states the same layers
   as data; B14-13 left them where they are, for branch 16's `tests/*` to drop or keep as a second
   line.
+  *(Done by branch 16, part 8a (R540): `TestLayering` lost its import guards and their two helpers,
+  each import they refused having been shown refused by the table of `tests/test_layers.py`
+  (`6ce02303`); the table holds what the type checker alone reads where the old guards did
+  (`d2e50c49`, `5fd93353`), and the developer page and the class's docstring say which rules each
+  holds (`d44b97c0`, `494fabb1`, `46741d5f`).)*
 - **Lines over 100 columns that the branch did not write**: `docs/developer_documentation.rst` (two
   lines) and `docs/command_line_interface.rst` (14, examples and a transcript) go past 100 columns
   as they did at the base, and this branch's own lines were rewrapped in the wave. Branch 15 lists
@@ -2842,6 +2963,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   test and the `PYTHONPATH` its subprocess is given in `tests/test_layers.py`; 4c's sentences with
   no pin of their own; and the docstring of a test in `tests/test_shared_plans.py` that says what
   `json_text`'s callers are. Each is a test's, so branch 16's, and none was reread at the head.
+  *(Done by branch 16, in part, part 8a (`6ce02303`): the comment above `MUTANTS` gives no count,
+  the docstring on `json_text`'s callers says what holds, and the closure test's process keeps the
+  `PYTHONPATH` it inherits. 4c's sentences with no pin of their own were declined (R542) and stay
+  the maintainer's.)*
 - **Small repeats that have not drifted** (R460, R461): `file_plans._SUFFIX` repeats `DDD_SUFFIX`;
   `session._WILDCARDS` equals `loading._GLOB_CHARACTERS`; `project_types.fixed_by` repeats
   `variables._stated`; two `json_text` functions remain, `plans.json_text` and
@@ -2902,11 +3027,17 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **The journey on a datatype widened from outside** (R514): `gui/e2e/keys.spec.ts:517` lost a press
   once to a revision bump while the page withdraws Apply and asks the plan again, and passed on its
   rerun. The journey's side is branch 16's, `gui/e2e/*`; the page's the maintainer's.
+  *(Done by branch 16, in part, part 0b (R522): the journey waits until the page has read the change
+  before its press (`cc997357`), as the journeys that change a served file and then press now do.
+  The page's side stays the maintainer's, in branch 16's entry on a press held down as a revision
+  comes in.)*
 - **The canvas journey, again** (R475, R514): `gui/e2e/canvas.spec.ts:730` reads the box of the
   arrow's label once after the drag, where focusing the arrow scrolls the wrapper of React Flow and
   the scroll is undone a frame later; it failed four times more on this branch's CI, the last two at
   `56d6df66`, the records' head, both on the windows Edge leg, one journey of 568. Each of the four
   passed on its one rerun. Branch 16's, `gui/e2e/*`; branch 14's entry on it stands.
+  *(Done by branch 16, part 0b (R522): the journey polls its whole look at the label's place
+  (`3d044a52`).)*
 - **A note that names a project that is not there** (`src/ddd/cli.py`): `ddd artefacts --plugin ...`
   with no project, for a plugin that provides no artefact of its own and for no other, prints "note:
   the project also names ...", though the plugins were named on the command line. The maintainer's.
@@ -2936,11 +3067,26 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `net::ERR_NO_BUFFER_SPACE` in three runs, never in two in a row; and the slowest Windows leg takes
   22 to 30 minutes of its job's 40. Branch 16's, `tests/*`, `gui/e2e/*` and
   `gui/playwright.config.ts`.
+  *(Done by branch 16, in part, parts 0a and 0b (R521, R522, R523): `holding` reuses its address on
+  `[::1]` everywhere but on Windows and listens, and `given` starts its server at a port both
+  loopback addresses have just bound without address reuse (`c69a98f8`, `9dbab206`); on Windows a
+  journey whose first page fails to load for want of buffer space carries in its result the ports
+  the system gives out, the ranges it keeps back and every socket with its state (`ab1e219b`,
+  `4313f480`), the cause staying unknown and unmended; and every test server stops at once
+  (`533c5bf4`). A Windows python leg still took up to 28.9 minutes of its 40, at `79952bf8` (run
+  51090074340); splitting `tests/test_cmake.py` into a job of its own, or running the tests in
+  parallel, would change the workflow and is the maintainer's.)*
 - **Tests that read TypeScript, and remarks that tell a past** (R504):
   `test_the_guide_refuses_a_bound_in_the_page_s_words` reads lines of `variableKeys.ts`, and
   `test_the_compare_tab_closes_a_finding_s_panel_without_a_word` a flattened source, where each
   could read what a page shows; some docstrings, `tests/test_structures.py`'s among them, say what a
   thing once did. Branch 16's, `tests/*`.
+  *(Done by branch 16, in part, parts 8a and 8c (R540, R541): the guide's test of a bound names the
+  Vitest describes that hold it, and the Compare tab's test rests on what the page shows and on a
+  journey of `gui/e2e/compare.spec.ts` (`6ce02303`, `240e9d7d`, `f87b3715`, `3eaf7409`); the
+  docstrings and comments that told a past in the words that tell one were put in the present
+  (`c961d6e3` to `dd23ccbe`). A past told in other verbs stands in blocks no commit rewrote, and the
+  pull request names some of them; the maintainer's.)*
 - **Comments that tell a past** (R504): in `cmake/Ddd.cmake`, `.github/workflows/ci.yml` and
   `docs.yml`, `src/ddd/component_table.py`, `src/ddd/editing.py` and `src/ddd/analysis.py`. No page
   or behaviour depends on them. The maintainer's.
@@ -2967,15 +3113,399 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   names, just before it opens the project, and `moved()`, which the other tests of a pattern's
   directories call, is not called by it. The mend is one line, `moved(late.parent)` after the write
   in the test's stand-in for the run. Branch 16's, `tests/*`.
+  *(Done by branch 16, part 0a (R521): the test calls `moved(late.parent)` after its write
+  (`9f1c12fa`).)*
 - **The progress log's rows** (R480): the row for branch 15, with its pull request and its merge, is
   the first thing branch 16 writes, as D0 wrote row 14 on this branch; row 14's merge cell is open
   while #102 is. *(Done by branch 16, D0: row 15 is written, with #105, open into master, which
   holds branch 14 through #102's merge as `46457039`; its merge cell stays open while #105 is, and
   row 14's merge cell is written.)*
+  *(Done by branch 16, the last D: row 15's merge cell is written, #105 having been merged on
+  2026-12-22 into master as `079cf330`, whose tree is the one at branch 15's head; row 16 is
+  written, with #106.)*
 - **Pushed messages that say more or less than their commits did** (R483, R504): some of the
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
   holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
   be changed, and the pull request carries the notes. The controller's, with the pull request.
+
+**Branch 16:**
+- **A port of `[::1]` a connection has just left** (part 0a; R521): asked for a port of `[::1]`
+  where a connection closed less than a minute before, `ddd gui --port` refuses it as held by
+  another program, though no program holds it. The tests' stand-ins no longer run into it (R521);
+  what the refusal tells a person is the code's to change. The maintainer's.
+- **A press held down as a revision comes in** (part 0b; R522): while the page asks for the state a
+  new revision brings, it takes Apply, Save and Put back away, so that a press already held down on
+  one of them is lost: nothing is written, and the page says nothing of it. The journeys let a
+  change be read before they press (`changedAndAnalysed`, `caughtUpAfter`); the page's side, beside
+  branch 15's entry on the journey of a datatype widened from outside, is the maintainer's.
+- **An answer in two sends on a kept connection** (part 0b; R522): on a connection kept open,
+  `ddd gui` writes an answer's headers and its body in two sends (`_send`,
+  `src/ddd/gui/server.py:984`), and the body is held back until the headers are acknowledged, so
+  that each answer arrives later than it could. Setting the handler's `disable_nagle_algorithm`
+  would send the body at once: a line of the code and a test. The maintainer's.
+- **Where the page goes after a declaration** (part 0b's review; R522): once a variable or a shared
+  entry is declared, the page waits for its own requests for the new state to answer before it moves
+  to the new item, and then moves there from wherever the reader has gone
+  (`gui/src/screens/SharedPage.tsx`, `gui/src/screens/DeclarePanel.tsx`): a reader who went to
+  Findings meanwhile is taken back, and one who returned to Shared files finds the entry's panel
+  opened for them, which their press on its row then closes. Moving before those requests would mend
+  both, and no test shows either. The first journey of `gui/e2e/sections.spec.ts` waits for the
+  browser's own navigation, which would still come after the mend. The maintainer's.
+- **An empty mapping of enumerators quoted as a list** (part 3b; R529): an enum whose `enumerators`
+  is `{}` is rightly refused for naming none, but the finding shows the value as `[]`, its quote
+  being taken after the mapping became a list. No test holds the quote either way. The maintainer's.
+- **The walk of `_poison_of`** (part 4c; R531): `_Analysis._poison_of` (`src/ddd/analysis.py`) keeps
+  no record of the types it has walked and found clean, so each call walks again everything nested
+  under its type: over a deep nesting with nothing poisoned, the walks together grow with the square
+  of the types. It reads `_nested_types`, which the counts of the walks do not watch, and stays
+  outside them until it keeps such a record. The maintainer's.
+- **A path past what a stock Windows takes** (part 6d; R532): where Windows stops a path at 259
+  characters, as it does unless long paths are switched on, a name `ddd gui` accepts can put the
+  stage of its file past that length, and the refusal then says that the file could not be written,
+  quoting the system's report that no such file or directory exists, with nothing to tell a person
+  that the path was too long. Every leg holds that answer, the whole message, through a stand-in
+  (`test_a_path_longer_than_the_system_takes_is_a_file_that_could_not_be_written` of
+  `tests/test_gui_api.py`), so a mend of the message changes that test with it; and the three
+  longest-name tests have run on no stock Windows, which only the maintainer's PC is. The
+  maintainer's.
+- **A dictionary that lists its leaves without their variables** (part 8a; R540, R520): the schema
+  of a data dictionary lets `instances` be left out, and `ddd compare` judges what belongs to a
+  structured variable itself, such as its kind, its type and its layout, only for variables listed
+  in `instances` on both sides. A baseline dumped by DDD and then stripped of `instances` can so be
+  replaced by a candidate whose structured variable changed its kind, which the same baseline with
+  `instances` refuses. DDD's own dumps always list them; a file edited by hand or made by another
+  tool may not, and refusing a dictionary where a leaf names a variable missing from its `instances`
+  would close the gap. No test pins today's answer (R520). The maintainer's, beside branch 7's entry
+  on a member's kind hold.
+- **A member added at the end of a nested structure** (part 8a; R540): `ddd compare` calls a member
+  appended to a structured variable's own type an addition, but calls a member appended to a nested
+  structure that ends that type a change of the interface. `_Layouts.moved` exempts only the first,
+  and the reason its docstring gives is that the second shifts what comes after the nested
+  structure, though nothing does. The one thing that can shift is the nested structure itself,
+  should the new member need a stricter alignment than it had; no alignment is weighed by the
+  comparison, so the harmless case gets the cautious answer as well. A test of `992caec1` holds the
+  answer as it is; a truer reason in the docstring, or a comparison that weighs alignment, is the
+  maintainer's.
+- **A test of the contract that cannot fail** (part 8a; R540): a test of `tests/test_backends.py`,
+  meant to keep a finding's phrasing out of the contract, looks in `src/ddd/models/objects.py` for
+  `storage_signature`, `interface_signature` and `describe_field`, names that nothing in the
+  repository's history has ever defined, so that as written it cannot fail; the developer page says
+  what it reads (`f87b3715`). Whether it should check a rule that can break, or go, is the
+  maintainer's.
+- **The ring of a selected row** (parts 7b and 8b; R539): a selected row's focus ring lies within
+  the row, on top of the tint its cells are given and, on an error's row, the red mark of its first
+  cell, but the journeys take the white of the table as its ground. At the head it keeps 3:1 against
+  its true ground; only a journey that reads the pixels under the ring, as the long table's journey
+  does, would hold it there. The maintainer's.
+- **Two walks bounded by a clock** (parts 4c and 6d; R531): two tests of `tests/test_compare.py`, at
+  lines 1479 and 3199, bound a walk to five seconds by the clock (`elapsed < 5.0`), where 4c made
+  the bounds of task 4's two performance tests counts. Whether these become counts too is the
+  maintainer's.
+- **`caughtUpAfter`'s two frames** (part 0b, the final wave; R545): when the answer to the page's
+  request for the state has come, `caughtUpAfter` (`gui/e2e/fixtures.ts`) lets two more frames go
+  by, so that the page can act on the answer and draw it. No journey is known to need them: in
+  `gui/e2e/helpers.spec.ts`, those that read the page as soon as the helper returns pass with the
+  frames taken out, and the comment beside the wait says so (`ef677e79`). Whether they stay is the
+  maintainer's.
+- **A system constant named twice** (part 1b, the whole-branch review; R525): the reader of the
+  suite's a2l files (`tests/a2l_reader.py`) holds names to one of a kind in five spaces, and a
+  `SYSTEM_CONSTANT`'s name is in none of them, so a name written twice there would pass it; DDD
+  already refuses a constant declared twice, as an error (`duplicate-constant`). The maintainer's,
+  should the writer ever come to write one twice.
+- **Test names that tell a past** (part 8c; R541): the class `TestTakenReplacesTheNameJudge`, with
+  the test `test_a_name_is_judged_through_the_map_it_now_lives_in` at lines 1284 and 1285 of
+  `tests/test_project_shared.py`, carry names that tell what the code did before, and stay, since
+  `2026-09-28-gui-rasters.md`, a plan beside this one, cites both. Names with a "still" in them stay
+  as well, each contrasting what a check lets pass with what it reports alongside: four in
+  `tests/test_models.py` (lines 1847, 1868, 1906 and 1923) and one in `tests/test_analysis.py` (line
+  1138). The maintainer's.
+- **What `src/` and the page's frame still tell of a past** (part 8c; R541): this branch changed
+  only tests and journeys, and parts of `src/` still describe the code's earlier behaviour: 38 lines
+  in 26 of its files use "used to", "until now", "once did" or "always did", and three lines more
+  tell what a text was once read as. Docstrings that do so include `_refuse_a_directory` and
+  `_point_at_the_null_device` in `src/ddd/cli.py`, `_axis_range`, `rows` and `sparkline` in
+  `src/ddd/lsp/hover.py`, `uri_to_path` in `src/ddd/lsp/server.py` and `_already` in
+  `src/ddd/lsp/edits.py`; and in `src/ddd/gui/server.py` the comment at lines 1205 to 1208, just
+  before `stdout = sys.stdout`, recounts where the address went while a plugin's hook ran. A comment
+  of `gui/index.html`, line 10, holds the label of an item of a plan, where the guard of labels,
+  which reads `tests/` and `gui/e2e/` alone, does not look. The sentence of
+  `src/ddd/models/conversion.py` that names a decision and a ruling stays with branch 14's entry on
+  docstrings a test pins. The maintainer's, beside branch 15's entry on comments that tell a past.
+- **The journeys' setup and what it weighs** (part 7a; R538): the check that refuses a run of the
+  journeys over pages older than their sources (`gui/playwright.setup.ts`) weighs sources listed by
+  hand rather than the files a build read, which a plugin of `gui/vite.config.ts` could report; it
+  would miss a `.env` or a PostCSS configuration, though `gui/` has neither;
+  `gui/playwright.bench.config.ts`, which also runs over the compiled pages, skips it; and the
+  screenshots' stories and `gui/bench` were not tried against it. The test of
+  `tests/test_documentation.py` that counts, file by file, the journeys' fetches whose path it
+  cannot read would not see one such fetch take another's place in the same file, which its design
+  accepts. The maintainer's.
+- **The journeys' report, and the test job's comment** (part 7a, the whole-branch review; R523): a
+  journeys job that reaches its limit ends cancelled, and the step that uploads the journeys' report
+  has `if: failure()` alone as its condition (line 297 of `.github/workflows/ci.yml`), so the run
+  that most needs the report loses it; a condition that also takes a cancelled job would keep it.
+  The comment above the test job's limit (`ci.yml:53`), older than the branch, gives 15.9 to 20.9
+  minutes for the Windows legs, while on this branch a Windows python leg ran as long as 28.9
+  minutes of the 40 it is given, at `79952bf8` (run 51090074340). The workflows are the
+  maintainer's.
+- **Choices of this branch the maintainer may undo** (R519, R523, R533): three choices of the branch
+  go beyond its plan's text or its files: only `tests/test_cmake.py` carries the `slow` marker,
+  while decision 22.3 also put the server's file under it (R533); the journeys' job is given forty
+  minutes in place of thirty (R523); and four stories and their pictures stand beyond the branch's
+  list (R519). The pull request names each; whether to keep it is the maintainer's.
+- **Pushed messages that say more or less than their commits did** (R545): some of the branch's
+  commit messages went out before a review or a ruling changed their commit, or before the commit
+  was whole, and tell more or less than it holds. A pushed message stays as it is, so neither a sha
+  nor a wording is given here, and the pull request carries the notes. The controller's, with the
+  pull request.
+
+**The maintainer's list** (R547): the entries of *Left open*, whatever their branch, that are still
+open or only done in part and that the head leaves to the maintainer, 197 of them, gathered by
+subject, each with a few words on what it holds, the group it stands in and its lead, or the start
+of it.
+- *The edits and the files DDD writes*, 8:
+  - An existing file named 235 to 255 bytes cannot be edited: branch 1, "Long file names".
+  - Syncs not batched: branch 1, "`ddd id --assign` syncs the files it stamps one after another".
+  - A file another writer created is replaced: branch 1, "A create racing another writer's create".
+  - Files said put back where none was written: branch 1, "What a refused write says".
+  - Refused at its own stage: branch 1, "A folder a stage cannot be made in, and a umask without the
+    owner's write bit".
+  - A stage no later run writes over: branch 12, "A killed run's stage".
+  - An undo free of an edit's refusals: branch 15, "Whether an undo meets the refusals of an edit".
+  - The stage's refusal says no such file: branch 16, "A path past what a stock Windows takes".
+- *The build and CMake*, 7:
+  - A record that does not parse, and `build-info --output`: branch 1, "A generated project left
+    unrecognised".
+  - A plugin's file, a build late: branch 2, "A plugin's file reaches a component compiling it a
+    build late under Ninja".
+  - CMake 3.20 and 3.30 untried: branch 2, "The CMake floors are run nowhere".
+  - Refused only at the next configure: branch 2, "A component's file turned into a project after
+    the configure".
+  - Not written again until its step runs: branch 2, "A generated file deleted by hand under make".
+  - A `CMakeLists.txt` named that may not be there: branch 10, "The line offered for a description
+    added to a generated project".
+  - Still open, as branch 2's entry says: branch 12, "A plugin's file reaching a component a build
+    late under Ninja".
+- *Images, addresses and `from-elf`*, 11:
+  - A `float32` init written past FLT_MAX: branch 3, "FLT_MAX read out of an image".
+  - Four Important findings of 6a's review: branch 4, "The bound of a line table's header".
+  - Damaged debug information: branch 4, "8b".
+  - Damaged images, end to end: branch 4, "6b".
+  - Externals of a toolchain that prefixes symbols: branch 4, "A leading underscore on C symbols".
+  - No external taken from it: branch 4, "An image with debug information and no symbol table".
+  - Refused whatever the scope: branch 4, "A debug-only companion under `--scope input`".
+  - What `from-elf` tells a split image: branch 4, "A declaration alone in a split image".
+  - Its qualifiers and not its type: branch 15, "What `--image` compares of an extern".
+  - A pair `--image` could report: branch 15, "A variable two units of an image define".
+  - A hexadecimal one ends in python's words: branch 15, "An address of thousands of digits".
+- *The a2l and the templates*, 8:
+  - False unless given: branch 2, "The a2l options' flag for an address source".
+  - Every address 0 passes: branch 2, "`STRICT` passes an empty map read after the link".
+  - A fragment's own `MOD_PAR` refused: branch 5, "`EPK` beside named constants".
+  - Written from the grammar: branch 5, "Whether the keyword list is the standard's".
+  - Objects a run drops after the checks: branch 5, "What the a2l checks cannot see".
+  - Counted as written, not as escaped: branch 5, "A string's escapes against `MAX_STRING`".
+  - A member's path at offset 0: branch 5, "The `SYMBOL_LINK` of a member, written from a map".
+  - Whether DDD strips it: branch 15, "A template that begins with a byte order mark".
+- *The loader, the models and the checks*, 14:
+  - Checked as the file, read as a pattern: branch 1, "A pattern character typed through a link".
+  - Every float literal through a hook: branch 6, "The cost of reading".
+  - Its place follows the include order: branch 13, "The declaration-form `local-conflict`".
+  - A rule DDD keeps for itself: branch 13, "Variable and scalar type of one name".
+  - C11's reserved prefixes: branch 13, "Library directions not refused".
+  - A header no description names: branch 13, "A vendor's header, and a subdirectory".
+  - An axis and its measurement: branch 13, "A conversion that differs under one unit".
+  - What branch 16 left of it: branch 13, "Tests branch 13 leaves".
+  - Behaviours left as they are: branch 13, "Behaviour the branch leaves as it is".
+  - Behaviours left as they are: branch 14, "Behaviour the branch left as it is".
+  - Not compared by `name-collision`: branch 15, "An enum or an enumerator named like a structure or
+    an external type".
+  - The initial value's message: branch 15, "A refusal that is untrue of a constant parameter".
+  - `{}` quoted as `[]`: branch 16, "An empty mapping of enumerators quoted as a list".
+  - Quadratic in the types: branch 16, "The walk of `_poison_of`".
+- *The comparison*, 4:
+  - `examples/plugins/ddd_layout.py`: branch 6, "An example plugin's account of
+    `changed-interface`".
+  - Reached by a dictionary without `instances`: branch 7, "A member's kind hold".
+  - A change of kind can replace it: branch 16, "A dictionary that lists its leaves without their
+    variables".
+  - `_Layouts.moved`'s reason: branch 16, "A member added at the end of a nested structure".
+- *The command line, the plugins and the streams*, 13:
+  - What `plugin-changed` digests: branch 10, "The plugin's digest and the bytes run".
+  - Only a reader gone is pointed at the null device: branch 12, "A stream that fails without a
+    reader gone".
+  - Findings owed to stderr dropped: branch 12, "What a closed stdout costs the findings".
+  - Control characters printed as written: branch 12, "`list`'s cells, and a path that holds a line
+    feed".
+  - Written over: branch 12, "`schema -o` and a description under another name".
+  - `DDD_TRACEBACK` on the command line alone: branch 12, "A traceback past the command line".
+  - Relative paths printed absolute: branch 12, "The five readers' absolute spelling".
+  - Behaviours left as they are: branch 12, "Behaviour the branch leaves as it is".
+  - Pydantic's lines in one message: branch 13, "The pydantic text of a `PluginError`".
+  - A plugin model's unusual types: branch 13, "Pydantic's words, kept".
+  - Python's position in the reason: branch 13, "What `ddd id` says of a text that is no json".
+  - `ddd artefacts --plugin` with no project: branch 15, "A note that names a project that is not
+    there".
+  - `_FORMAT_HELP` names `dump` alone: branch 15, "The docstring that names the formats".
+- *The language server and the editor*, 25:
+  - Always breaks the line: branch 1, "The editor's own id fix".
+  - The first fix left: branch 1, "The editor's preferred fix".
+  - No sentence on the readers' code: branch 5, "The editor's quick-fix titles".
+  - A condition's references and renames: branch 9, "What the editor reads of a condition beyond a
+    rename".
+  - Offered by some images alone: branch 9, "A fix taking another image's answer, and a unit added".
+  - The first project's shape and limits: branch 9, "The hover's summary across images".
+  - Two producers in one sentence: branch 9, "Two images' writers in one hover".
+  - Known by its name alone: branch 9, "Components of one name in two images".
+  - Drawn over another item: branch 9, "A finding over the item its place holds".
+  - A cost per position: branch 9, "A one-line description in quadratic time".
+  - Read out of the sentence: branch 9, "The keys of a mismatch in its data".
+  - Nothing runs VS Code: branch 9, "A VS Code session end to end".
+  - Ctrl-C taken at the next message: branch 9, "An interrupt on a Windows console".
+  - Refused while any image fails to read: branch 9, "A rename and a broken plugin".
+  - Named alike: branch 9, "Two folders' project files in a refusal".
+  - Each parsed at every rename: branch 9, "What a rename reads of the open documents".
+  - A project kept until it reads whole: branch 9, "What the log of withheld fixes keeps".
+  - "Rename" alone: branch 9, "A rename's label in the preview".
+  - Dropped without a line: branch 9, "A refused watch registration".
+  - Findings withdrawn at the next check: branch 9, "A new file closed unsaved".
+  - Announced and not analysed: branch 9, "A record whose project is gone".
+  - The other project's findings withdrawn: branch 9, "A component two projects include, taken out
+    of one".
+  - A plugin's child on the wire: branch 12, "The language server's descriptor 1".
+  - Clients other than VS Code, and one route: branch 14, "What is not measured".
+  - Neovim, Helix and Emacs: branch 15, "The editor configurations that nobody tried".
+- *The server of `ddd gui`*, 29:
+  - Where the others say `stale`: branch 1, "A settled value whose declaration moved is refused
+    `unreadable`".
+  - Unseen by a plan: branch 1, "A file saved half way after the analysis".
+  - A `local-conflict` once it loads: branch 1, "An input stays answered while a file does not
+    load".
+  - Its words: branch 1, "The would-not-load sentence".
+  - A question of the plugins a repair lets run: branch 7, "Whether repairing a description's schema
+    may let the plugins it names run".
+  - A question of what the token runs: branch 7, "Whether the token should run what other projects
+    and baselines name".
+  - The sign-in's all-clear: branch 7, "The all-clear where the launched browser held the token
+    already".
+  - Every network a container joins: branch 7, "What `--host 0.0.0.0` costs a container on several
+    networks".
+  - Whose token it names: branch 8, "The terminal's line on a launch code presented again".
+  - `variables._fixed` trusts the index: branch 9, "The panel's check of a type's key".
+  - Told apart by a sentence: branch 10, "The type judge's sentence, and the spread of limits across
+    images".
+  - `.git` and build trees watched: branch 10, "A `**` at a project's root".
+  - Records written where none was found: branch 10, "What the poll does not notice".
+  - A rename's plan over budget: branch 10, "The budgets a rename of every component misses".
+  - Refused `stale` before its analysis: branch 10, "The Files tab's judge and the page's own
+    waiting edit".
+  - Two files of one name: branch 10, "Two refusals naming less than they could".
+  - A reset on Windows: branch 10, "An edit past its limit read as `ddd gui` not answering".
+  - Its error stays with the description: branch 10, "An entry whose pattern names several files,
+    and the description read after the analysis".
+  - Printed bare: branch 10, "The poller's own failure print".
+  - A row's findings counted by its panel's rule: branch 10, "The Types tab's row count".
+  - Left of the entries naming branch 10: branch 10, "What branch 10 left of the entries naming it".
+  - A preview that changes the stack: branch 11, "An undo's preview on the token alone".
+  - Named by the whole path: branch 11, "The undo's other refusals of a file".
+  - Garbled where one path holds another: branch 11, "A refusal's name for a file".
+  - `_expanded_in`'s own reading: branch 13, "The watch's reading and the address guard".
+  - `409 fixed-by-type`: branch 15, "A settling that asks the type first".
+  - "127.0.0.1 alone": branch 15, "The `--host` refusal's wording".
+  - Said to be another program's: branch 16, "A port of `[::1]` a connection has just left".
+  - The body waits on the headers: branch 16, "An answer in two sends on a kept connection".
+- *The page of `ddd gui`*, 24:
+  - Remove withdrawn while a refusal stands: branch 1, "A removal refused as stale waits for the
+    panel to close, or a key to settle".
+  - Bodies the server turns away: branch 11, "An edit past its limit, in part".
+  - Asked anew once the revision lands: branch 11, "Three panels and the plan before a stale
+    refusal".
+  - The rows the page holds: branch 11, "Typeahead in the Findings window".
+  - Remove drawn under a refusal: branch 11, "P19b-24's question".
+  - A late panel: branch 11, "What a change of page leaves past the bound".
+  - No WCAG level claimed: branch 11, "Field borders at 1.32:1".
+  - Measured in no page: branch 11, "The page's own budget for a key".
+  - `FocusedRowLayout`: branch 11, "React Aria's protected members".
+  - Scroll or break the words: branch 11, "The box of a panel's table".
+  - Keys, routes and the declare form: branch 11, "The page as tasks 3 to 7 leave it".
+  - Where the focus lands: branch 11, "Where the focus goes, as task 8 leaves it".
+  - Compare, the panels and the Graph: branch 11, "Compare, the panels and the Graph, as task 9
+    leaves them".
+  - The panels, the Findings window, the undo: branch 11, "The panels, the Findings window and the
+    undo, as tasks 10 to 12 leave them".
+  - No story draws them: branch 11, "The declare form's new line and its empty field".
+  - Nothing says it reads: branch 11, "The strip while the files are read again".
+  - The status unseen: branch 11, "The strip and the heading's status".
+  - Read as a refusal: branch 11, "A cut answer to an undo's preview".
+  - Comments and code outgrown: branch 11, "Comments and code the branch has outgrown".
+  - A strip of each screen's own: branch 12, "The strip, as D0a leaves it".
+  - Not told from a component: branch 14, "A vocabulary file that does not parse, drawn as a
+    module".
+  - The page's side: branch 15, "The journey on a datatype widened from outside".
+  - Does nothing and says nothing: branch 16, "A press held down as a revision comes in".
+  - The reader taken back: branch 16, "Where the page goes after a declaration".
+- *The code's structure and its words*, 16:
+  - The language server's module: branch 9, "The orchestration in `server.py`".
+  - `vocabulary_project`: branch 10, "Two readings of an unparsed file".
+  - Copies and shapes of an edit: branch 10, "What is left of `2:I10`".
+  - What branches 14 and 15 left of it: branch 10, "Docstrings and a default the code has outgrown".
+  - `gui/session.py` and `gui/api.py`: branch 10, "Two modules grown".
+  - In `backends/base.py`: branch 12, "The writer's copies of the edit engine's rules".
+  - Three docstrings and their pins: branch 14, "Docstrings a test pins".
+  - The rest of `3:I5`: branch 14, "Task 5's items".
+  - Five small readings in views: branch 14, "Decisions still in a view, and history in words".
+  - Five pairs of `ui` into `lib`: branch 14, "The page's layer lists".
+  - Into five modules of `lsp`: branch 14, "The ratchet's 28 pairs and what it does not see".
+  - Moves not made: branch 14, "The orchestration in `lsp/server.py` and the writer's copies".
+  - `removesuffix` and `removeprefix`: branch 14, "Pointers read with string methods".
+  - Constants written twice: branch 14, "Small repeats that have not drifted".
+  - `cmake/`, the workflows and `src/ddd`: branch 15, "Comments that tell a past".
+  - Docstrings, a comment and a label: branch 16, "What `src/` and the page's frame still tell of a
+    past".
+- *The documents*, 9:
+  - As `docs/gui_security.rst` draws it: branch 1, "One case the threat model sets aside".
+  - Table rows and transcripts: branch 7, "Lines past 100 columns".
+  - 10,000 counts against 8,000: branch 10, "Decision 3.6's figure".
+  - What the reference page names: branch 11, "The pages and a docstring".
+  - What stays of branch 12's: branch 12, "The pages, as the branch leaves them".
+  - The command page's ten: branch 14, "Lines over 100 columns that the branch did not write".
+  - A null `owner`, and the editor's words: branch 15, "What stays on the pages".
+  - Counted at branch 15's head: branch 15, "Lines over 100 columns that the pages still hold".
+  - Whether the site keeps them: branch 15, "The wrapped cells of the site's tables".
+- *The releases, the workflows and the tools*, 16:
+  - Vite's and Biome's: branch 7, "Two notes the page's gates print".
+  - `gui/scripts/licenses.mjs`'s: branch 8, "The release tools' refusals".
+  - Any `OSError` called the wheel's: branch 8, "`installed_wheel.main()` blaming the wheel".
+  - Their words: branch 8, "The licence walk's two refusals".
+  - Unpinned: branch 8, "ci's two `pip install build`".
+  - Its first weekly runs: branch 8, "What Dependabot reaches".
+  - `0.12.0rc1` is no semver: branch 8, "A candidate's version in the extension's manifest".
+  - Re-runs, the tag, time limits, a `.vsix`: branch 8, "Four suggestions on Publish".
+  - Publish as GitHub starts it: branch 8, "What only a release shows".
+  - As branch 8's entry says: branch 9, "The extension manifest's version for a candidate".
+  - The other case's message: branch 10, "The bench's arm for a variable that moved".
+  - Four notices: branch 10, "The page gates' notices".
+  - Biome's, Vite's and Vitest's: branch 11, "The gates' notices".
+  - Which user the image runs as: branch 12, "The Docker image's `USER`".
+  - Citing a plan and a design: branch 14, "Two scripts under `tools/`".
+  - A cancelled job's report, and old times: branch 16, "The journeys' report, and the test job's
+    comment".
+- *The suite and the journeys*, 13:
+  - The split, and a check for 3.12: branch 9, "The language server's tests".
+  - Pins split mid-phrase, and the README's lines: branch 9, "Lines past the wrap".
+  - 4c's unpinned sentences: branch 14, "The tests' deferred minors".
+  - The buffer space, and the legs' time: branch 15, "A test that asks for a port, a first load that
+    fails, and the Windows legs' time".
+  - A past in other verbs: branch 15, "Tests that read TypeScript, and remarks that tell a past".
+  - Three names never defined: branch 16, "A test of the contract that cannot fail".
+  - Measured against white: branch 16, "The ring of a selected row".
+  - `elapsed < 5.0`: branch 16, "Two walks bounded by a clock".
+  - Needed by no journey: branch 16, "`caughtUpAfter`'s two frames".
+  - Unseen by the reader: branch 16, "A system constant named twice".
+  - Cited by another plan, or a "still": branch 16, "Test names that tell a past".
+  - A list written by hand: branch 16, "The journeys' setup and what it weighs".
+  - `slow`, forty minutes, four stories: branch 16, "Choices of this branch the maintainer may
+    undo".
 
 ## Rulings taken
 
@@ -6116,6 +6646,318 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   14's records, and no row for branch 15. What the records state, the shas, run ids, counts and line
   numbers, was checked at the head, `faae7482`, which is on the remote branch.
 
+**Branch 16:**
+- **R516.** Branch 16 ran its seven tasks, and the entries of *Left open* that named it, in parts,
+  each with its own brief, commits and review, one agent at a time (B16-1 and B16-2, as
+  `b16-rulings.md` amended them). Two parts that no task of the plan names came first: 0a, the
+  Python tests that failed for nothing and the half second a test's server took to stop, and 0b, two
+  journeys, the wait for a change and the sockets' report on Windows, so that every later run of CI
+  tried their mends. Three more that no task names came at the end, 8a, 8b and 8c, as though a task
+  8 stood beside the seven: what earlier branches left to the Python tests and to the journeys, and
+  the finding ids and remarks of a past in both. Four pairs of parts went out together, each part
+  with its own commits and one review reading both, since the two of a pair share files or
+  machinery: 1a and 4b, 6b and 6c, 4c and 6d, 7b and 8b. Part 5 ran after 7a and before 7b and 8b,
+  whose journeys could then type into a chooser through its helper from their first commit. Task 2
+  had no part (R527). They landed in this order: D0, 0a, 0b, 1a and 4b together, 1b, 3a, 3b, 4a, 6a,
+  6b and 6c together, 4c and 6d together, 7a, 5, 7b and 8b together, 8a and 8c, then the review of
+  the whole branch, a single wave, the pull request and this last D. At `5127886c` the branch holds
+  207 commits over 116 files.
+- **R517.** D0 is two commits (B16-4). `9dd25e57` wrote row 15 of the progress log while #105 was
+  still open, and filled row 14's merge cell; it gave decision 23.2 its line under *Decisions*,
+  which the global constraints, task 5, branch 11's entry and R46 cited where nothing stated it;
+  told as two the failures of `TestIPv6Held` that R514 had told as one, the failure CI showed being
+  the stand-in's own bind and the one a local run met being `given`'s; and mended places of branch
+  15's records that read two ways or pointed at nothing. Its fix round, `c8aaee6b`, mended four
+  places more. *Review focus* 2 and the files beyond branch 16's list were left to this last D,
+  which can say what was done rather than what was meant (R532, and the branch's **Files**).
+- **R518.** A commit whose every word the controller had given and checked had no agent's re-review,
+  the whole-branch review reading it again with the rest (B16-48). D0's fix round was the first. The
+  controller's own commits went the same way, the ledger naming each as the controller's: the mends
+  of two red runs (`98d78d4f`, `4313f480`), the Minors that reviews left to it (`8dd73c1c`,
+  `0fb735c0`, `3f848669`, `4ce48d18` and `dd23ccbe` among them), the stand-in's handler of SIGINT
+  (`557b8e7c`, B16-105), and the three after the final wave (R545). What departs is the re-review
+  every other fix round had; the whole-branch review read four of these commits, `4ce48d18`,
+  `dd23ccbe`, `557b8e7c` and `4313f480`, and found fault with none of them.
+- **R519.** Part 7b took four files beyond the branch's list, with their pictures (B16-5, B16-40):
+  the stories of four panels, the constant's, the raster's, the section's and the type's, each given
+  a story of its findings being updated (`b7e3f777`), and the four reference pictures of those
+  stories (`5526141a`). The last line of task 7 wants a screen's states held by screenshots, and the
+  screenshot job takes pictures of stories and of nothing else; "a screen's states" was read as a
+  panel's, no screen having a story. The pictures were copied byte for byte from CI's run, each
+  looked at first, in a commit of their own that closed the part (B16-94), so that the screenshot
+  job is red at `b7e3f777` and `be7c04ac` (R544). Whole screens in pictures would be a design of the
+  maintainer's.
+- **R520.** The branch changes no file of `src/`, so each fault of the code its parts met is the
+  maintainer's, in branch 16's group of *Left open*, and a test pins what the code does only where
+  that is right (B16-6): none holds a fault in place, since such a test would have to be undone by
+  the fault's mend. The quote of an empty mapping of enumerators and a dictionary that lists its
+  leaves without their variables have no test either way; the member added at the end of a nested
+  structure has one that holds today's cautious answer. The pull request names each.
+- **R521.** Part 0a mended the causes of its failures, not the runs (B16-7 to B16-9). Every server a
+  test starts looks for its stop every hundredth of a second (`SERVER_POLL` of `tests/conftest.py`,
+  `533c5bf4`), while the product's loop keeps its half second, which a test now holds (`eebad56d`);
+  the wake-up that branch 7's entry proposed would have changed the code. `holding`, the stand-in
+  for another program on `[::1]`, reuses its address as the server's own hold does, everywhere but
+  on Windows, and listens, as a program serving there would: a port a connection has just left no
+  longer refuses it, and it still refuses the server's hold. The stranger on the wildcard is left as
+  it was, never listening (B7-11). `given` now hands its server a port that `free_port` bound on
+  both loopback addresses, neither bind reusing the address, where a retry used to wrap the server
+  (`c69a98f8`, `9dbab206`). The test of a file saved after the run moves its directory's time with
+  `moved` (`9f1c12fa`). What `ddd gui --port` says at a port a connection has just left is the
+  maintainer's (R520).
+- **R522.** Part 0b took the journeys' failures that its entries named, and the wait beneath them
+  (B16-10 to B16-12). The canvas journey polls its whole look at the label until the page has put
+  back the scroll that focusing the arrow made, with no `preventScroll`, a reader's focus scrolling
+  too (`3d044a52`). Two helpers of `gui/e2e/fixtures.ts`, where the ruling foresaw one, wait for a
+  change to be read: `changedAndAnalysed` before the page is open and `caughtUpAfter` while it is,
+  each until a later revision has been analysed, the second until the page has its answer too
+  (`cc997357`). A probe that kept back each press of every journey until the revision after it had
+  come to the page found the journeys that lose one, and each was mended; two races of another kind
+  were mended in the same part, with three more that a bounded search found (B16-50), and a narrow
+  journey that measured a panel still reading now waits for its contents (B16-53). One journey of
+  the shared files, which time alone can fail, stays as it is (B16-52), and so does a change made of
+  two writes, whose second revision could land on a press were the server to look between them
+  (B16-55). The first journey of `gui/e2e/sections.spec.ts` waits for the browser's own sign that
+  the page moved after a declaration, the one sign there is (B16-57), the page's late move being the
+  maintainer's (B16-56). On Windows, a journey whose first page fails to load for lack of buffer
+  space carries how the machine's sockets stood, as netsh and netstat print it (`ab1e219b`); the
+  cause is still unknown.
+- **R523.** After 0a, nothing else in the suite was changed for its time (B16-13). The journeys'
+  job, a workflow B16-5 had kept out of the branch's files, is given forty minutes in place of
+  thirty (B16-59, `549c4157`): the windows chromium leg had taken 27.2 of the thirty at `f695fa73`,
+  and parts 5, 7b and 8b were still to add journeys; before 7a made the change, a run had been cut
+  off at thirty minutes with 88 journeys never reached (run 50072281559 at `e7830602`, green on its
+  rerun). With forty it took up to 29.2, at `6b8652e1` (run 51058957906). A limit is there for a job
+  that hangs and says nothing of how long the suite should take; the comment above it gives the runs
+  it was set from. A job of its own for `tests/test_cmake.py`, or parallel runs, stays the
+  workflow's and the maintainer's.
+- **R524.** Task 1's datatypes are pinned by one test over all eleven, its expectations written out
+  in it (B16-14): what the C side declares and spells as a literal, the a2l's datatype, record
+  layout and limits, and what `DatatypeInfo` states, each read from what both writers render, since
+  a table compared with itself would hold nothing. The developer page gives `SPELLINGS` with the
+  datatypes' rows (B16-61). For 4b's older formats, B16-60 put in place of B16-26's stripped dump a
+  dictionary written by hand, of the oldest format that has every list, stating the least with a
+  record in each, read and compared whole with a literal; no `ddd compare` runs over it, no DDD
+  having written such a file. The messages the finding names are asserted whole, each once where a
+  run prints it, and no test holds every message the tool can print (B16-27), which would fix every
+  sentence in place. Two Minors of the last re-review were taken in `8dd73c1c` (B16-62).
+- **R525.** Every a2l the suite makes is read by a reader of the tests' own, `tests/a2l_reader.py`
+  (B16-15): `pytest_configure` of `tests/conftest.py` wraps `A2lBackend.generate`, hands the reader
+  each file it writes and keeps what is wrong for the end of the test, since a run turns a raise
+  into a message and an exit code, which a test may be waiting for. The files a process writes, out
+  of the hook's sight, are read where the tests meet them: after each build that succeeds, and in
+  the directory a page's transcript leaves (B16-15, B16-63). One is left unread, the build of a test
+  that fails on purpose, its project being built whole and read by the next test of its class
+  (B16-65). Three things a reader cannot see have tests of their own (B16-16): a chain of two hops,
+  the head and `MOD_COMMON` line by line, and a project whose every description, unit and annotation
+  holds a quote and a backslash. Two rounds widened what the reader refuses (B16-66 to B16-68).
+- **R526.** The reader first refused an object of more than three dimensions, its `MATRIX_DIM`
+  holding four numbers, as the pre-flight expected it to (B16-15). That is what DDD means to write
+  (B16-63): the a2l page shows `MATRIX_DIM 5 4 3 2`, says that every dimension is written for a 1.7
+  reader, and has `a2l-unrepresentable` warn of it. The reader takes three numbers at least, and the
+  page's example is a test of its own, which no test rendered before
+  (`TestAnObjectOfMoreDimensionsThanTheFormatHasRoomFor` of `tests/test_a2l.py`, `e1128361`).
+- **R527.** Task 2 had no part (B16-17). Its finding was closed at the head by branch 13's
+  `29800e5a`, which holds the grade each page gives a check to the registry's, and the one assertion
+  left went to 3a, whose `74e605ed` holds that an object still read, once removed, is an error where
+  no severity is given; grading every check again in a test would only copy what the pages list. The
+  ruling had this last D tick the task's box; the box stays as every box from branch 4 on stands,
+  and this entry names the commit in its place.
+- **R528.** Part 3a holds `needs_stdint` and `needs_stdbool` through a template of the test's own
+  that writes both out (B16-18), since the example template includes the header whatever they answer
+  and the templates' page offers both names. Neither `declare` nor any other builder the tests share
+  had a default moved, since moving one would change what tests pin for their own reasons; each rule
+  that survived got an input of its own (B16-19). Its first round widened the branch's files to
+  `docs/templates.rst` and `docs/a2l.rst`, one sentence each on an order the tests hold
+  (`8d3229a1`), and took out the test of the order in which an enum's repeated values are reported,
+  which no page states (B16-69). That a second render gives the first's bytes is compared in
+  processes of their own, each child rendering twice, since `ddd generate` renders once a process
+  and a person only ever gets a first render (B16-71).
+- **R529.** Part 3b held both sides of each boundary that the finding named and no test failed on,
+  and of those the pre-flight added, and for the rest of the survivors, which the finding counts
+  without naming them, had a script move by one each ordered comparison and each bound of a length
+  or a value in `analysis.py`, `loading.py`, `compare.py`, `backends/` and `models/`, taking each
+  shift that failed nothing (B16-20); where only the committed schemas held a bound, a test now
+  holds its refusal. Its first round added the two ends of C's `int`, the names offered after "did
+  you mean", the weight the C model starts from and the empty names of a raster and of a type, and,
+  where a run showed them reached, held the private helpers that find a place through a plugin's
+  project rather than by calling them (B16-73); the second gave numbers to the members of a
+  comparison's side in format 3 (B16-74). A row that would have pinned an empty mapping of
+  enumerators quoted as a list was taken out, the quote being a fault of the code (R520).
+- **R530.** Part 4a has `gcc` compile what the templates generate on every leg, with CI's flags,
+  through `compiled` of `tests/conftest.py`, rather than only where a compiler is found: a machine
+  without `gcc` fails by name, as other places of the suite did already, and the developer page says
+  so (B16-21). A single project puts a measurement and a calibration object, both conditional, next
+  to an axis, a curve, a map, an enum, a structure and a section. That project's C file is compiled
+  once with every condition true; with every condition false, it and each header it generates are
+  compiled each in a unit where the guarded names are already declared as something else, so that a
+  guard left out shows as a name declared twice. A project with nothing in it still gets a C file
+  with a typedef, so that the file is no empty unit; the typedef is held by its text, since with the
+  example's header the file compiles without it as well (B16-22). Two rounds followed (B16-76,
+  B16-77).
+- **R531.** Decision 21.4 gave the two performance tests a bound; part 4c made the bound a count
+  (B16-23, B16-83). Each walk counts what it reads on ladders of 3, 6 and 12 rungs, and the growth
+  from six rungs to twelve may be no more than twice that from three to six, and two, so that a walk
+  which no longer remembers what it has entered is caught on a short ladder; the docstrings say
+  nothing of a clock (R419). `_poison_of` stays outside the counts (R520). For a run that only
+  collects, `tests/conftest.py` sets what `--no-cov` sets, so that the coverage plugin prints no
+  table and holds the run to no gate, and `addopts` stays whole, which a test holds (B16-24).
+  `tests/test_constants.py` takes its helpers from `tests/conftest.py`, and a test holds that a
+  module of the tests imports the editor's or the page's tests only where it tests that front end
+  itself and is listed with its reason (`FRONT_ENDS_TESTS_BORROWED`, B16-25); the other pairs that
+  share a builder stay.
+- **R532.** Decision 22.2 named two longest-name tests, there are three, and *Review focus* 2 sent
+  them to CI's Windows legs, whose machines take long paths, so that a run there shows nothing of a
+  Windows as it is installed (B16-33). The three size the names they create by what the host takes
+  in their directory, less a stage's 21 bytes and at most 234 (`longest_name_in` of
+  `tests/conftest.py`, where the final wave put it, `c89f62b6`), and hold on Linux that the
+  directory takes 255, naming it where it does not (`5127886c`); a fourth test runs on every leg
+  against a stand-in for a system that turns down any path longer than 259 characters (`cdde8e08`).
+  The developer page says that long paths need not be switched on. A run of the three on a stock
+  Windows, which only the maintainer's PC is, is left open.
+- **R533.** Decision 22.3 had `slow` mark `tests/test_cmake.py` and `tests/test_gui_server.py`; the
+  marker is set on the first alone (B16-34, `cdde8e08`). The second took its time from the poll that
+  0a shortened (R521), and a marker calling it slow would have kept its tests out of the short loop
+  for nothing. The decision stands under *Taken here*, and this entry and the pull request say why
+  it was applied so. Nothing in `addopts` or in CI's pytest line deselects the marker, which a test
+  holds, and the developer page gives the short loop as `python -m pytest --no-cov -m "not slow"`.
+- **R534.** Part 5 found every probe of the two files already in the suite and ported none (B16-28).
+  Under the heading of what a change has to touch, the developer page now says that when a fault
+  shows only beside a second actor, its fix comes with a test that makes that actor, and its rules
+  for the journeys no longer let a chooser be filled: each chooser is typed into and cleared one key
+  at a time through `typedIntoChooser` of `gui/e2e/demo.ts` (`491ba84d`), the page saying what keys
+  bring that a fill does not, and the test that keeps the rule counts a chooser's text selected
+  whole outside the helper as a fill (B16-91, B16-92). It ran after 7a and before 7b and 8b (R516).
+- **R535.** In part 5's second fix round two commits stood in the checkout, not yet pushed, the
+  earlier holding in its message and its diff a sentence that a review had suggested, the later
+  putting that sentence in other words. `git reset --soft 011d2b51` and a message written anew made
+  them one, `6d91e13d`, with the later one's tree (B16-93): a departure from the rule that no commit
+  is amended, as R34, R57, R62 and R115 were; nothing pushed was rewritten.
+- **R536.** Task 6 found much of its list held at the head already, among it the hunks, the drain,
+  the request's `Host`, the bound of a body, the undo read from the bottom, the workspace folder,
+  the case of the served directory, stdout's UTF-8, the byte order by default and the flush of the
+  address line; those lines left its briefs, each named in a report with the test that holds it
+  (B16-29). Part 6a's tests of the token and of the `Host` say each refused form by the rule it
+  breaks (B16-30, `32d037a5`). Parts 6a to 6c write out what their tests expect rather than read it
+  from the code under test (B16-31): the page's Content-Security-Policy directive by directive, the
+  type each file of the pages is served as and the idle deadline of thirty seconds on the handler's
+  own attribute (`548fc966`), and the seven codes of the language server protocol by their numbers
+  and the range of a finding that names no place (`15cf5e03`). A serving `ddd gui` is interrupted by
+  Ctrl+C in a process of its own (B16-49), its stand-in run taking python's own handler of SIGINT
+  first, so that it ends even where the process that started the suite ignores the signal
+  (`557b8e7c`, B16-105); and the final wave holds that `run` leaves the port it served on free
+  (`cc34f335`).
+- **R537.** `22:M7` asked for two tests in processes of their own, and parts 6b and 6c wrote one
+  (B16-32, B16-80): when the environment gives a pipe another encoding, a dump written to it holds
+  the same bytes as the dump written to a file
+  (`test_a_dump_to_a_pipe_is_the_bytes_the_same_dump_writes_to_a_file`), the file's dump made in the
+  test's own process, so that the test starts one child and waits for it two minutes at most, as
+  `_ran` of the same class now does (`14250222`). The flush of the address line is held already by
+  the release tool's tests, which read it through a pipe.
+- **R538.** Part 7a refuses a run of the journeys over pages older than their sources, by a
+  `globalSetup` beyond the branch's list (`gui/playwright.setup.ts`) that compares times and builds
+  nothing (B16-35); the generated types were left out of what stops a run (`ab0a5c63`), and a source
+  dated at the pages' own instant stops nothing (`be6705a5`). The fixtures wait 60 seconds for an
+  address and 120 for a first analysis (B16-36), and its rounds gave whatever of a journey waits on
+  an analysis the time of one: a first analysis its 120 seconds beside the journey's minute, a
+  change's 30 within it (`CHANGE_ANALYSIS_WAIT_MS`, B16-86 to B16-88). `actionTimeout` is 15 seconds
+  (B16-37), and the drift helpers throw where they would change nothing (`d8148f50`, B16-39). The
+  developer page names what B16-51, B16-61 and B16-64 sent it: 0b's helpers, the sockets' report,
+  `SPELLINGS` and the a2l reader with its hook. Five fix rounds followed (B16-85 to B16-89), and
+  three commits of the controller's closed the part (B16-90).
+- **R539.** Part 7b drives the stale save of each shared panel through the `SAVES` its file already
+  had, and leaves the add form's journey as it was, one form serving the three kinds (B16-38). The
+  pair's rounds measure a ring against the ground it is drawn over, at the opacity it is drawn at
+  (`ringOf` and `contrast` of `gui/e2e/legible.spec.ts`, which read `rgb()` and `rgba()` alone and
+  refuse a ground that anything above it fades), find the links a journey makes by a scan of its
+  code, its comments and strings left out (`e2e_links` of `tests/test_documentation.py`), and have
+  the setting-up page name the journey that makes a symbolic link, which passes only where the
+  account holds the privilege or Developer Mode is on (B16-95 to B16-100).
+- **R540.** Parts 8a and 8b began each entry by asking whether a test held it already, and closed it
+  by naming the test where one did (B16-41): the comparing page's runs, the message of a condition
+  replaced on an object nobody reads, the shallower level named for an entry past the cap, and the
+  settings guard were found held. `TestLayering` lost its import guards, each import they refused
+  being shown refused by the table of `tests/test_layers.py` (`6ce02303`); since the guards also
+  read the imports made under `if TYPE_CHECKING:`, which the table's walk passed over, the table was
+  given those of the modules the guards had read, and no more, `src/ddd/plugins.py` staying out
+  (B16-102, `d2e50c49`), and the developer page and the class say which rules each keeps. The probe
+  for a member's kind hold found an input that reaches it (R520), and the five Minors of the last
+  re-review went into the controller's commits (B16-103).
+- **R541.** Part 8c took out of `tests/` and `gui/e2e/` every finding's id, and every label of a
+  plan's item or of a part's or a branch's ruling, three titles among them, saying in words what
+  each stood for where a sentence needs it (B16-42); a test of `tests/test_documentation.py` holds
+  that none comes back. From D0 on no part wrote a new one there; a commit's message could still
+  name one, but none of pass 12. A plan's own decisions and R entries are not looked for: a test
+  quotes a sentence of `src/ddd/models/conversion.py` that names one of each, and an R and digits
+  name rasters and components in the tests (B16-110). Its rounds took the search for a sentence that
+  tells a past through every docstring and comment the part's own commits had opened, and some
+  beyond them (B16-104, B16-106 to B16-108), and gave new names to the classes and tests that were
+  named after a review, a branch, a pass or an earlier part, and two classes named for what the code
+  once did, so that each is named for what it asserts; the controller's own commits closed it
+  (B16-109).
+- **R542.** Declined, each staying in its entry and the maintainer's (B16-43): `tests/test_lsp.py`
+  split by class, which moves the whole file and shows nothing red; a check that no test needs a
+  python newer than 3.12, which CI's legs on 3.12 already make; the pins that split a phrase
+  mid-way; pins of sentences nobody meets in the tool (R477); and the sentences of branch 14's part
+  4c that have no pin of their own. None changes what the tool does.
+- **R543.** The tests and the journeys are read by whoever reads the repository, so decision M4 and
+  ruling B7-7 went into the briefs of parts 5, 6a to 6c, 7a, 7b and 8a to 8c and of this last D,
+  with a scan of each message and diff (B16-44). The branch adds no entry to the changelog, whose
+  preamble keeps entries for the public interface, which neither the tests nor the developer page
+  are. The pull request carries the four new pictures and names the failures for nothing it mends
+  and those it leaves.
+- **R544.** CI ran whole, one run at a time: 54 runs that the controller dispatched after its pushes
+  (B16-3), and #106's own run at `5127886c`; of those 55, four were red. At `7c8b7197` (run
+  50151972950) the three Windows legs of the tests failed: ten tests from `33f9bf64` and `1183d137`
+  wrote the location they expect with Windows' backslashes, while DDD prints it with forward
+  slashes, and `98d78d4f` writes each as the older tests do, resolved and in posix form (B16-75). At
+  `15cf5e03` (run 50192996488) the Edge leg's journey of the sockets failed, netsh's first run in
+  the job outlasting its ten seconds, and `4313f480` has the journey ask again while a program is
+  said to have run past its time (B16-81). At `be7c04ac` (run 50979821879) no reference picture yet
+  existed for the four new stories, so the screenshot job failed until `5526141a` (R519). At
+  `6b8652e1` (run 51058957906) the three Windows legs of the tests failed: the guard of private
+  names took the class `gui.Session` for a module where file names ignore letter case, and
+  `3b366663` tells a module by its name as the tree's files spell it. Two jobs passed on their one
+  rerun: at `c206be16` the Edge leg, the first time netsh outlasted its ten seconds (run
+  50171920758, B16-78), and at `e7830602` the windows chromium leg, which its thirty minutes had cut
+  off (run 50072281559, R523). Middle commits leave a gate red and stay so, as R475 and R513 said of
+  theirs: the Windows legs of the tests fail from `33f9bf64` to `37624615`, mended by `98d78d4f`,
+  and from `9c18e99b` to `6b8652e1`, mended by `3b366663`, and the screenshot job fails at
+  `b7e3f777` and `be7c04ac`, mended by `5526141a`. The Edge leg's failure at `15cf5e03` came of how
+  long a program took, not of a commit. No middle commit's gates were run.
+- **R545.** The whole-branch review found no ruling wrong and six points, none above Minor
+  (B16-110). The final wave took five, each in a commit of its own: the longest-name helpers moved
+  into `tests/conftest.py` (`c89f62b6`); the developer page's sentences on what
+  `tests/test_backends.py` holds (`d44b97c0`); the guard of labels saying what it looks for and what
+  a writer does instead (`b2f00d82`); a comment on the two frames `caughtUpAfter` waits, and a
+  journey titled for what it checks (`ef677e79`); and a test that `run` leaves the port it served on
+  free (`cc34f335`). The rest went to the controller, in the pull request's text and these records;
+  `typed`'s `clear()` of a grid cell was judged to stand outside the rule on choosers, and the netsh
+  retry of `4313f480` sound. Two sentences that the wave's implementer found untrue were set right
+  in the controller's `494fabb1`. The wave's review approved it with five Minors (B16-111): the
+  controller took four in `46741d5f` and `5127886c`, and the fifth, about a message already pushed
+  that claims more than its commit holds, went to the pull request's list (R546). What stays is the
+  maintainer's, in branch 16's group of *Left open*.
+- **R546.** The pull request, #106, was opened before these records were written, so that row 16
+  could give its number; this commit goes onto it, and the request's text is brought up to date
+  after it (B16-45). Row 16's merge cell holds what will still be true once it is on master: the
+  merge of #106 brought the row there. What the branch leaves is written here, in its group of *Left
+  open*, or named by the pull request: none is left to a later branch, there being none.
+- **R547.** *Left open* closes on a single list, by subject, of the entries that are still open or
+  only done in part and that the head leaves to the maintainer, a line for each, so that an entry
+  under an early branch is found without reading the whole section (B16-46). The head of the plan
+  tells that all sixteen branches are done and points to what is still open; the records' index
+  gives this plan's first pull request and its last. The plan stays where it is.
+- **R548.** This dispatch writes these records and nothing else: in the plan, branch 16's rulings
+  and its group of *Left open*, the marks on earlier entries, the maintainer's list, the merge cell
+  of row 15 and row 16, the line at the head, and the three wordings left to it, *Review focus* 2,
+  branch 16's **Files** and the sentence of the global constraints on a second actor, written anew;
+  and in the records' index, this plan's row. What the records state, the shas, run ids, counts and
+  line numbers, was checked at the head, `5127886c`, which is on the remote branch. Its first
+  writing, never pushed, was made again before its review by `git reset --soft 5127886c`, with
+  places put in other words or set right, three of them holding phrases that reviews had suggested
+  (B16-112), as R535 tells of part 5.
+
 ## Progress log
 
 | Branch | Pull request | Merged | Notes |
@@ -6134,7 +6976,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
 | 13, `fix/loader-and-checks` | #101 | 2026-12-03, into master (`27778ca3`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
 | 14, `refactor/layers` | #102 | 2026-12-16, into master (`46457039`) | What branch 14 covers: the code in layers, each name taken from the module that holds it, and the page asking the server for what it shows: the layers, a table the imports are walked against, and the modules that sat above or below their layer (`2:I4`, `2:I2`, `2:M1`); each name taken from the module that holds it, what a file is, a value, what a plan writes and the pointer grammar (`2:M4`, `5:M14`, `14:M10`, `17:M5`, `2:M5`, `1:M4`, `2:M6`, `2:I10`, `2:M3`, `2:M8`); the page asking the server for what it shows, the component's table, the plans' machinery and the decisions the views made, now in `lib` under the unit tests (`3:M2`, `3:I5`, `3:M7`, `3:I3`, `3:I4`, `3:M3`, `3:M6`, `3:I6`, `3:I7`, `23:I2`, `3:M1`); the tables, the account of how the browser interface is put together, and the citations and the history that comments and docstrings no longer carry (`2:I5`, `4:I5`, `2:M9`, `2:M10`, `3:M10`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R475) |
-| 15, `docs/review-corrections` | #105 | open into master, which holds branch 14 through #102's merge (`46457039`) | What branch 15 covers: the pages that no earlier branch had corrected, and the guides that were missing. The guides: the README, cut to what DDD is, installing, a quick start and where everything is, the guide to `ddd gui`, a page on adopting DDD in a project that has code, and the contributor's set-up (`4:I10` with decision M6, `4:I1` with decision 4.5, `4:I2` with decision 1.4, `4:I6`, `4:M16`), what an integrator does with the generated a2l (`4:I3`), and SPEC 7.4, on what a project may rely on from `ddd gui` (`4:I9`, decision 4.1). SPEC on its own: the point counts, with the one change of behaviour of the branch, the loader refusing `point_counts` in a sub-project (`5:I2`, `5:M1`, `5:M2`, decision 5.4), its words, its first sections and what it says of the outputs, the address map, the templates and the json (`5:M3`, `5:M5`, `5:M6`, `5:M7`, `5:M19`, `5:M9`, `5:M11`, `5:M12`, `5:M13`, `5:M18`, `5:M20`, decision 5.3). The site, as pass 4 read it: its frame, running it, the editor, what a page promises, the passages that tell a past, and the pages' shape (`4:M1`, `4:M8`, `4:M15`, `4:M3`, `4:M5`, `4:M7`, `4:M9`, `4:M6`, `4:M10`, `4:M11`, `4:M4`, `4:M13`, `4:M14`, `4:M17`, `4:M18`, `4:M19`, `4:M20`, decisions 4.2 and 4.4). Who can write a foreign variable, and what the front end knows of the C and the a2l (`1:I1` in part, `1:M1`, `1:M2`, `1:M11`). The a2l keyword table, `from-elf --format json` and the extension's README as a pointer (`20:M10`, `25:M1`, decisions 25.1 and 25.2). The changelog's entry for the whole review closes the branch. Named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R513) |
+| 15, `docs/review-corrections` | #105 | 2026-12-22, into master (`079cf330`) | What branch 15 covers: the pages that no earlier branch had corrected, and the guides that were missing. The guides: the README, cut to what DDD is, installing, a quick start and where everything is, the guide to `ddd gui`, a page on adopting DDD in a project that has code, and the contributor's set-up (`4:I10` with decision M6, `4:I1` with decision 4.5, `4:I2` with decision 1.4, `4:I6`, `4:M16`), what an integrator does with the generated a2l (`4:I3`), and SPEC 7.4, on what a project may rely on from `ddd gui` (`4:I9`, decision 4.1). SPEC on its own: the point counts, with the one change of behaviour of the branch, the loader refusing `point_counts` in a sub-project (`5:I2`, `5:M1`, `5:M2`, decision 5.4), its words, its first sections and what it says of the outputs, the address map, the templates and the json (`5:M3`, `5:M5`, `5:M6`, `5:M7`, `5:M19`, `5:M9`, `5:M11`, `5:M12`, `5:M13`, `5:M18`, `5:M20`, decision 5.3). The site, as pass 4 read it: its frame, running it, the editor, what a page promises, the passages that tell a past, and the pages' shape (`4:M1`, `4:M8`, `4:M15`, `4:M3`, `4:M5`, `4:M7`, `4:M9`, `4:M6`, `4:M10`, `4:M11`, `4:M4`, `4:M13`, `4:M14`, `4:M17`, `4:M18`, `4:M19`, `4:M20`, decisions 4.2 and 4.4). Who can write a foreign variable, and what the front end knows of the C and the a2l (`1:I1` in part, `1:M1`, `1:M2`, `1:M11`). The a2l keyword table, `from-elf --format json` and the extension's README as a pointer (`20:M10`, `25:M1`, decisions 25.1 and 25.2). The changelog's entry for the whole review closes the branch. Named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R513) |
+| 16, `test/review-gaps` | #106 | into master by the merge of #106, which brought this row there | What branch 16 covers: the tests that the review showed to be missing, and what was wrong with the suite itself. Every datatype pinned through both writers, and every a2l the suite makes read back by a reader of the tests' own (`21:I1`, `21:I2`, `21:I3`, decision 21.2); each check's default severity, which branch 13 had pinned (`21:I4`, decision 21.3); the tests that passed without their rule, fixtures out of square and out of order, and the boundaries (`21:I5`, `21:I6`, `21:I7`); the reserved words, the example templates compiled, what is asserted, the walks counted and the suite's housekeeping (`21:M1` to `21:M9`, decisions 21.1 and 21.4); the probes, and the rules on a second actor and on typing key by key (`22:I1`, `23:I1`, decisions 22.1 and 23.2); the server, the page's state, expectations written out, the gaps of coverage, what only a process of its own shows, a stock Windows and the short loop (`22:I2`, `22:I3`, `22:M2` to `22:M9`, decisions 22.2 and 22.3); and the journeys' page and machinery (`23:M1` to `23:M6`, decision 23.3). Beyond its tasks, what branches 1 and 6 to 15 left to the tests and the journeys: the failures for nothing of the runs it inherited, mended at their cause, the tests and journeys those branches left, and every label of a finding out of the tests and the journeys. Named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R544), and these records came once it was open (R546) |
 
 ## Self-review
 

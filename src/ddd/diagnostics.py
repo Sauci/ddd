@@ -63,6 +63,17 @@ _SEVERITY_RANK: Final[dict[Severity, int]] = {
 }
 
 
+LISTED_LIMIT: Final = 5
+"""How many names a finding spells out before it starts counting instead."""
+
+
+def listed(names: Sequence[str]) -> str:
+    """``'A', 'B' and 3 others``: enough to recognise, never a screenful."""
+    spelled = ", ".join(f"'{name}'" for name in names[:LISTED_LIMIT])
+    rest = len(names) - LISTED_LIMIT
+    return f"{spelled} and {rest} other{'s' if rest != 1 else ''}" if rest > 0 else spelled
+
+
 def _refused(what: str, wanted: str, given: object) -> str:
     return f"{what} must be {wanted}, not {type(given).__name__}"
 

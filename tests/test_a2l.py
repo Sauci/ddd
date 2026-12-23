@@ -1990,6 +1990,25 @@ class TestABitfieldsRecord:
         assert carried_bitfields(dictionary, frozenset({"X.flag"})) == {"P.flag": 2, "X.bias": 1}
         assert addressed_symbols(dictionary) == ("P.plain", "X.plain")
 
+    def test_carried_bitfields_are_sorted_as_text_whatever_the_order_of_the_leaves(
+        self, tree: Path
+    ) -> None:
+        """``X[10]`` follows ``X[2]`` among the leaves, and precedes it as text."""
+        files = {
+            "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+            "t.ddd.json": types(struct_type("S_t", bits_member())),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", typename="S_t", dimensions=[11]),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        paths = list(carried_bitfields(dictionary))
+        assert len(paths) == 11
+        assert paths == sorted(paths)
+
     def test_a_conditional_structure_lists_its_bitfields_among_its_symbols(
         self, tree: Path
     ) -> None:

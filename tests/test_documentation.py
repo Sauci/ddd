@@ -11433,6 +11433,7 @@ class TestThreeClaimsOfTheReleaseNoteSayWhatARunShows:
             "has_address_source",
             "left_out",
             "module_fragment",
+            "masks",
         ]
         assert (
             "gains five fields in this release: `module_fragment`, `links`, which a member's "

@@ -2180,12 +2180,14 @@ class TestGeneratingAStructure:
         assert "/begin CHARACTERISTIC X.table" in content
         assert "VAL_BLK 0x00000000" in content
 
-    def test_a_bitfield_member_reaches_no_a2l(self, tree: Path) -> None:
+    def test_a_bitfield_member_reaches_no_a2l_without_its_mask(self, tree: Path) -> None:
         """``&s.flag`` does not compile, so no build can report where that member is.
 
         A ``SYMBOL_LINK`` carries a byte offset and has nowhere to put a bit position; leaving
         the mask out would claim the whole word and writing zero would claim nothing. Both are
-        wrong answers dressed as output, so the member waits for a build that can say.
+        wrong answers dressed as output. Only an image says where a field's bits are (the
+        ``--image`` run, which hands the backend a mask), so a run given no mask leaves the
+        member out.
         """
         files = self.render(
             tree,

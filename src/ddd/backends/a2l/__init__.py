@@ -4,6 +4,7 @@ from ddd.backends.a2l.backend import A2lBackend
 from ddd.backends.a2l.model import (
     ConditionalObject,
     addressed_symbols,
+    carried_bitfields,
     conditional_objects,
     dragged_with,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "ConditionalObject",
     "ModuleFragment",
     "addressed_symbols",
+    "carried_bitfields",
     "conditional_objects",
     "dragged_with",
     "load_module_fragment",

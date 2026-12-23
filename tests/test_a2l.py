@@ -12,6 +12,7 @@ import pytest
 
 from a2l_reader import a2l_blocks, a2l_lines
 from conftest import (
+    bits_member,
     component,
     declare,
     project,
@@ -27,7 +28,10 @@ from ddd.backends import (
     A2lBackend,
     A2lOptions,
     ByteOrder,
+    ConditionalObject,
     ModuleFragment,
+    addressed_symbols,
+    carried_bitfields,
     conditional_objects,
     dragged_with,
     load_module_fragment,
@@ -1763,3 +1767,243 @@ class TestOneOrderForRecordsAndGroups:
         (listed,) = group.blocks
         assert listed.keyword == "REF_MEASUREMENT"
         assert [word.text for word in listed.words] == [f"{name}.v" for name in sorted(names)]
+
+
+MASKED = {
+    "addresses": {"X.flag": 0x1002},
+    "links": {"X.flag": ("X", 2)},
+    "masks": {"X.flag": 0x0004},
+}
+"""What an image's placement hands the backend for ``X.flag``: its word, its link, its bits."""
+
+
+class TestABitfieldsRecord:
+    """A bitfield is written where the run holds its mask, and a signed one of a parameter never."""
+
+    @staticmethod
+    def dictionary(tree: Path, *members: dict[str, Any], **declaring: Any) -> Any:
+        files = {
+            "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+            "t.ddd.json": types(struct_type("S_t", value_member("plain", "uint16"), *members)),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", typename="S_t", **declaring),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        return dictionary
+
+    def content(
+        self, tree: Path, *members: dict[str, Any], kind: str = "measurement", **options: Any
+    ) -> str:
+        dictionary = self.dictionary(tree, *members, kind=kind)
+        rendered = render_files(dictionary, tree / "gen", **options)
+        return next(file.content for file in rendered if file.path.name == "Device.a2l")
+
+    @staticmethod
+    def record(content: str, keyword: str, name: str) -> str:
+        head = f"/begin {keyword} {name} "
+        assert head in content, name
+        return content.split(head, 1)[1].split(f"/end {keyword}", 1)[0]
+
+    def test_an_unsigned_bitfield_of_a_measurement_is_written_at_its_word_with_its_mask(
+        self, tree: Path
+    ) -> None:
+        text = self.content(tree, bits_member("flag"), **MASKED)
+        assert self.record(text, "MEASUREMENT", "X.flag") == (
+            '"X.flag"\n'
+            "      UWORD NO_COMPU_METHOD 0 0 0 1\n"
+            "      ECU_ADDRESS 0x00001002\n"
+            '      SYMBOL_LINK "X" 2\n'
+            "      BIT_MASK 0x0004\n"
+            "    "
+        )
+
+    def test_an_unsigned_bitfield_of_a_parameter_is_a_value_characteristic_with_its_mask(
+        self, tree: Path
+    ) -> None:
+        text = self.content(tree, bits_member("flag"), kind="parameter", **MASKED)
+        assert self.record(text, "CHARACTERISTIC", "X.flag") == (
+            '"X.flag"\n'
+            "      VALUE 0x00001002 RL_VALUES_UWORD 0 NO_COMPU_METHOD 0 1\n"
+            '      SYMBOL_LINK "X" 2\n'
+            "      BIT_MASK 0x0004\n"
+            "    "
+        )
+
+    def test_a_signed_bitfield_of_a_measurement_states_its_shift_and_its_sign(
+        self, tree: Path
+    ) -> None:
+        text = self.content(
+            tree,
+            bits_member("flag", "sint8", 4),
+            addresses={"X.flag": 0x1002},
+            links={"X.flag": ("X", 2)},
+            masks={"X.flag": 0x1E},
+        )
+        assert self.record(text, "MEASUREMENT", "X.flag") == (
+            '"X.flag"\n'
+            "      SBYTE NO_COMPU_METHOD 0 0 -8 7\n"
+            "      ECU_ADDRESS 0x00001002\n"
+            '      SYMBOL_LINK "X" 2\n'
+            "      BIT_MASK 0x1E\n"
+            "      /begin BIT_OPERATION\n"
+            "        RIGHT_SHIFT 1\n"
+            "        SIGN_EXTEND\n"
+            "      /end BIT_OPERATION\n"
+            "    "
+        )
+
+    @pytest.mark.parametrize(("datatype", "bits", "mask"), [("sint8", 4, 0x0F), ("sint8", 8, 0xFF)])
+    def test_a_signed_bitfield_at_bit_0_states_a_shift_of_0(
+        self, tree: Path, datatype: str, bits: int, mask: int
+    ) -> None:
+        text = self.content(
+            tree,
+            bits_member("flag", datatype, bits),
+            addresses={"X.flag": 0x1002},
+            masks={"X.flag": mask},
+        )
+        record = self.record(text, "MEASUREMENT", "X.flag")
+        assert "        RIGHT_SHIFT 0\n        SIGN_EXTEND\n" in record
+
+    def test_a_signed_bitfield_of_a_parameter_is_left_out_whatever_its_mask(
+        self, tree: Path
+    ) -> None:
+        text = self.content(
+            tree,
+            bits_member("flag", "sint8", 4),
+            kind="parameter",
+            addresses={"X.flag": 0x1002},
+            masks={"X.flag": 0x1E},
+        )
+        assert "X.flag" not in text
+        assert "/begin CHARACTERISTIC X.plain " in text
+
+    @pytest.mark.parametrize(
+        ("datatype", "bits", "mask", "spelled"),
+        [
+            ("uint8", 4, 0x1E, "0x1E"),
+            ("uint16", 9, 0x01FF, "0x01FF"),
+            ("uint64", 40, 0xFFFFFFFFFF, "0x000000FFFFFFFFFF"),
+            ("uint64", 64, 2**64 - 1, "0xFFFFFFFFFFFFFFFF"),
+        ],
+    )
+    def test_a_mask_is_written_two_digits_a_byte_of_its_word(
+        self, tree: Path, datatype: str, bits: int, mask: int, spelled: str
+    ) -> None:
+        text = self.content(
+            tree,
+            bits_member("flag", datatype, bits),
+            addresses={"X.flag": 0x1000},
+            masks={"X.flag": mask},
+        )
+        assert f"      BIT_MASK {spelled}\n" in self.record(text, "MEASUREMENT", "X.flag")
+
+    def test_an_enum_bitfield_gets_its_compu_vtab_once_its_record_is_written(
+        self, tree: Path
+    ) -> None:
+        member = bits_member(
+            "flag",
+            "uint8",
+            2,
+            conversion={"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1}},
+        )
+        assert self.content(tree, member, **MASKED).count("/begin COMPU_VTAB") == 1
+        assert self.content(tree, member).count("/begin COMPU_VTAB") == 0
+
+    def test_the_components_group_names_a_bitfield_record(self, tree: Path) -> None:
+        text = self.content(tree, bits_member("flag"), **MASKED)
+        group = text.split("/begin GROUP A", 1)[1].split("/end GROUP", 1)[0]
+        assert "X.flag" in group
+
+    def test_a_bitfield_of_a_rastered_measurement_keeps_its_event_format_and_display(
+        self, tree: Path
+    ) -> None:
+        files = {
+            "project.ddd.json": project("Device", "r.ddd.json", "t.ddd.json", "a.ddd.json"),
+            "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}]},
+            "t.ddd.json": types(
+                struct_type(
+                    "S_t",
+                    value_member("plain", "uint16"),
+                    bits_member("flag", a2l={"format": "%4.0", "display_identifier": "Flag"}),
+                )
+            ),
+            "a.ddd.json": component(
+                "A", declare("local", "X", typename="S_t", raster="10ms"), description="a component"
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        rendered = render_files(dictionary, tree / "gen", **MASKED)
+        text = next(file.content for file in rendered if file.path.name == "Device.a2l")
+        event = (
+            "      /begin IF_DATA XCP\n"
+            "        /begin DAQ_EVENT VARIABLE\n"
+            "          /begin DEFAULT_EVENT_LIST\n"
+            "            EVENT 1\n"
+            "          /end DEFAULT_EVENT_LIST\n"
+            "        /end DAQ_EVENT\n"
+            "      /end IF_DATA\n"
+            "    "
+        )
+        assert self.record(text, "MEASUREMENT", "X.plain").endswith(event)
+        assert self.record(text, "MEASUREMENT", "X.flag") == (
+            '"X.flag"\n'
+            "      UWORD NO_COMPU_METHOD 0 0 0 1\n"
+            "      ECU_ADDRESS 0x00001002\n"
+            '      SYMBOL_LINK "X" 2\n'
+            "      BIT_MASK 0x0004\n"
+            '      FORMAT "%4.0"\n'
+            "      DISPLAY_IDENTIFIER Flag\n" + event
+        )
+
+    def test_a_run_without_masks_writes_no_bitfield(self, tree: Path) -> None:
+        text = self.content(tree, bits_member("flag"), addresses={"X.flag": 0x1002})
+        assert "X.flag" not in text
+
+    def test_carried_bitfields_are_every_bitfield_an_image_is_asked_about(self, tree: Path) -> None:
+        files = {
+            "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+            "t.ddd.json": types(
+                struct_type(
+                    "S_t",
+                    value_member("plain", "uint16"),
+                    bits_member("flag"),
+                    bits_member("bias", "sint8", 3),
+                    bits_member("quiet", "uint8", 2, a2l={"export": False}),
+                )
+            ),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", typename="S_t"),
+                declare("local", "P", typename="S_t", kind="parameter"),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        assert carried_bitfields(dictionary) == {"P.flag": 2, "X.bias": 1, "X.flag": 2}
+        assert carried_bitfields(dictionary, frozenset({"X.flag"})) == {"P.flag": 2, "X.bias": 1}
+        assert addressed_symbols(dictionary) == ("P.plain", "X.plain")
+
+    def test_a_conditional_structure_lists_its_bitfields_among_its_symbols(
+        self, tree: Path
+    ) -> None:
+        files = {
+            "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+            "t.ddd.json": types(struct_type("S_t", value_member("plain", "uint16"), bits_member())),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", typename="S_t", condition="defined(F)"),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        assert conditional_objects(dictionary) == (
+            ConditionalObject("X", "defined(F)", ("X.flag", "X.plain")),
+        )

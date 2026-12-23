@@ -101,6 +101,11 @@ class A2lOptions:
     written in, a module level ``IF_DATA``, and in a project that declares no named constant
     the ``MOD_PAR`` carrying ``EPK``, ``ADDR_EPK`` and ``MEMORY_SEGMENT``. ddd models none of it."""
 
+    masks: dict[str, int] = field(default_factory=dict)
+    """Bitfield symbol to the bits of its field in its word, as the linked image placed it
+    (``Placed.masks``), read as an integer of the word's size in the image's byte order. A
+    bitfield that holds none is not written: only an image says where a field's bits are."""
+
     @property
     def wide_alignment(self) -> int:
         """``ALIGNMENT_INT64`` and ``ALIGNMENT_FLOAT64_IEEE``: 8, unless the image's ABI aligns
@@ -119,6 +124,12 @@ class A2lOptions:
         only the image knows.
         """
         return self.links.get(symbol, (symbol, 0))
+
+    def mask_of(self, symbol: str, size: int) -> str | None:
+        """What ``BIT_MASK`` states for ``symbol``: two hex digits for each byte of its word of
+        ``size`` bytes, or ``None`` where :attr:`masks` holds none."""
+        mask = self.masks.get(symbol)
+        return None if mask is None else "0x" + f"{mask:x}".upper().zfill(2 * size)
 
     def address_of(self, symbol: str) -> str:
         return f"0x{self.addresses.get(symbol, 0):08X}"

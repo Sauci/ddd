@@ -44,6 +44,7 @@ from ddd.models import (
     ObjectKind,
     PointCounts,
     StringConversion,
+    cannot_sign_extend,
     format_number,
 )
 
@@ -121,6 +122,13 @@ class MeasurementView:
     object's properties, and no finding is raised for what the author cannot change.
     """
 
+    bit_mask: str | None = None
+    """The bits of a bitfield in its word (``BIT_MASK``), spelled for the word's size."""
+
+    right_shift: int | None = None
+    """How far a signed bitfield's bits are shifted down before they are sign extended
+    (``BIT_OPERATION``); ``None`` for every other measurement."""
+
 
 @dataclass(frozen=True, slots=True)
 class AxisDescrView:
@@ -158,6 +166,9 @@ class CharacteristicView:
     1.61 demo file and Vector's generator both emit ``NUMBER`` for a string and every reader
     of a 1.6.1 file understands it. The two are never written together.
     """
+
+    bit_mask: str | None = None
+    """The bits of a bitfield in its word (``BIT_MASK``), spelled for the word's size."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,15 +253,32 @@ def addressed_symbols(
     ``left_out`` symbols of a run: what the file leaves out is not among them, nor what only
     an axis among them pulled in.
 
+    It lists value members alone. The bitfields are :func:`carried_bitfields`', since only an
+    image places them.
+
     Asked of the builder that renders the file rather than worked out again, because "which
     objects reach the file" is a question with several parts - what asked to be exported, what
-    an exported record refers to, which members are bitfields - and a second answer to it
-    would be a second thing to keep in step. It used to be read off a whole model, built and
+    an exported record refers to - and a second answer to it would be a second thing to keep
+    in step. It used to be read off a whole model, built and
     thrown away, which is the a2l built twice for every build that has an address map: 1.2
     seconds on top of a 1.7 second render at a thousand components. The selections are the
     same two; only the record views are not built.
     """
     return _A2lModelBuilder(dictionary, A2lOptions(left_out=left_out)).addressed()
+
+
+def carried_bitfields(
+    dictionary: DataDictionary, left_out: frozenset[str] = frozenset()
+) -> dict[str, int]:
+    """Every bitfield an image is asked about, sorted by path, each with the size in bytes of
+    its datatype, which is its word's.
+
+    Asked of the builder for the reason :func:`addressed_symbols` is, under the same
+    ``left_out`` symbols. The bitfields are the members that reach the file but for a mask,
+    which only an image gives: a signed one of a parameter is not among them, since no record
+    of it can be written.
+    """
+    return _A2lModelBuilder(dictionary, A2lOptions(left_out=left_out)).bitfields()
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,7 +292,7 @@ class ConditionalObject:
 
     symbols: tuple[str, ...]
     """What an image or a map is asked about: the object's name, or one access path per
-    member the file carries."""
+    member the file carries, bitfields included."""
 
 
 def conditional_objects(dictionary: DataDictionary) -> tuple[ConditionalObject, ...]:
@@ -342,17 +370,37 @@ class _A2lModelBuilder:
         )
         return tuple(sorted({entry.name for entry in entries}))
 
+    def bitfields(self) -> dict[str, int]:
+        """The bitfields that reach the file but for a mask, by path, sorted, each with the size
+        of its word."""
+        return {
+            leaf.name: leaf.datatype.size
+            for leaf in sorted(
+                (
+                    leaf
+                    for leaf in self._dictionary.leaves
+                    if leaf.bits is not None and self._reaches(leaf)
+                ),
+                key=lambda leaf: leaf.name,
+            )
+        }
+
     def conditional(self) -> tuple[ConditionalObject, ...]:
         """:meth:`addressed`'s objects that state a condition, a structured one gathered from
-        its members."""
+        its members, a bitfield among them.
+
+        The members are those that reach the file, not those it carries: an object a feature
+        compiled out is told by its bitfields as by its values, whether or not the run holds
+        their masks.
+        """
         symbols: dict[str, list[str]] = {}
         conditions: dict[str, str] = {}
         for entry in self._exported_objects():
             if entry.condition:
                 symbols[entry.name] = [entry.name]
                 conditions[entry.name] = entry.condition
-        for leaf in self._carried_leaves():
-            if leaf.condition:
+        for leaf in self._dictionary.leaves:
+            if leaf.condition and self._reaches(leaf):
                 symbols.setdefault(leaf.instance, []).append(leaf.name)
                 conditions[leaf.instance] = leaf.condition
         return tuple(
@@ -484,22 +532,33 @@ class _A2lModelBuilder:
         return names
 
     def _carries(self, leaf: ResolvedLeaf) -> bool:
-        """Whether this member can be described at all, and was asked to be.
+        """Whether the file writes a record for this member.
 
-        A bitfield cannot. ``&s.ready`` does not compile, so no build can report an address for
-        it, and ``SYMBOL_LINK`` carries a byte offset with nowhere to put a bit position -
-        leaving the mask out means the whole word and writing zero means nothing, so both are
-        wrong answers dressed up as output. Such a member waits for a build that reports where
-        its bits are; the analysis says so once per object it happens to.
+        Two questions. A value member is carried where it :meth:`_reaches` the file. A bitfield
+        is carried where it reaches the file and the run holds its mask, which only an image
+        gives: ``&s.ready`` does not compile, so no map can report an address for it, and
+        ``SYMBOL_LINK`` carries a byte offset with nowhere to put a bit position - leaving the
+        mask out means the whole word and writing zero means nothing, so both are wrong
+        answers dressed up as output.
 
         The export question is already answered: the analysis resolves the variable's answer
         and the member's into the one the leaf carries, so this backend and ``ddd compare``
         cannot reach different conclusions about which members reach the file - bar the
         members a run's own :attr:`A2lOptions.left_out` takes out, which no comparison sees.
         """
-        if leaf.bits is not None or leaf.name in self._options.left_out:
+        if leaf.bits is not None and leaf.name not in self._options.masks:
             return False
-        return leaf.a2l.exported
+        return self._reaches(leaf)
+
+    def _reaches(self, leaf: ResolvedLeaf) -> bool:
+        """Whether this member is asked to be exported and can be described: not left out by
+        the run, and not a signed bitfield of a ``CHARACTERISTIC``, which nothing in the file
+        can sign extend (:func:`~ddd.models.cannot_sign_extend`)."""
+        return (
+            leaf.a2l.exported
+            and leaf.name not in self._options.left_out
+            and not cannot_sign_extend(leaf.kind, leaf.datatype, leaf.bits)
+        )
 
     def _leaf_characteristic(self, leaf: ResolvedLeaf) -> CharacteristicView:
         """A calibratable member, which is a ``VALUE`` or a ``VAL_BLK`` and never a curve.
@@ -524,7 +583,14 @@ class _A2lModelBuilder:
             axis_descrs=(),
             condition=leaf.condition,
             number=leaf.shape[0] if string else None,
+            bit_mask=self._bit_mask(leaf),
         )
+
+    def _bit_mask(self, entry: ResolvedObject | ResolvedLeaf) -> str | None:
+        """The ``BIT_MASK`` of a bitfield, spelled for its word; ``None`` for any other member."""
+        if entry.bits is None:
+            return None
+        return self._options.mask_of(entry.name, entry.datatype.size)
 
     def _measurement(self, entry: ResolvedObject | ResolvedLeaf) -> MeasurementView:
         return MeasurementView(
@@ -545,7 +611,16 @@ class _A2lModelBuilder:
             annotation=_string_note(entry)
             if isinstance(entry.conversion, StringConversion)
             else None,
+            bit_mask=self._bit_mask(entry),
+            right_shift=self._right_shift(entry),
         )
+
+    def _right_shift(self, entry: ResolvedObject | ResolvedLeaf) -> int | None:
+        """How far a signed bitfield's bits sit above its word's bit 0: its mask's lowest bit."""
+        if entry.bits is None or not entry.datatype.info.is_signed:
+            return None
+        mask = self._options.masks[entry.name]
+        return (mask & -mask).bit_length() - 1
 
     def _characteristic(self, entry: ResolvedObject) -> CharacteristicView:
         references = entry.references

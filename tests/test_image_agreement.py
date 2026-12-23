@@ -23,7 +23,16 @@ from typing import Any
 
 import pytest
 
-from conftest import component, declare, messages, project, run_analysis, struct_type, types
+from conftest import (
+    bits_member,
+    component,
+    declare,
+    messages,
+    project,
+    run_analysis,
+    struct_type,
+    types,
+)
 from conftest import value_member as member_of
 from ddd.addresses import addresses_from_image
 from ddd.agreement import disagreements
@@ -87,11 +96,14 @@ def described(*declarations: dict[str, Any], tmp_path: Path, **files: Any) -> Da
 
 
 def judged(
-    dictionary: DataDictionary, held: Image, *symbols: str
+    dictionary: DataDictionary,
+    held: Image,
+    *symbols: str,
+    bitfields: dict[str, int] | None = None,
 ) -> tuple[list[str], list[tuple[str, ...]]]:
-    """What the comparison says of ``symbols`` as ``held`` holds them: the sentences, and the
-    notes of each."""
-    placed = addresses_from_image(held, symbols)
+    """What the comparison says of ``symbols`` as ``held`` holds them, and of ``bitfields``, each
+    with the size of its datatype: the sentences, and the notes of each."""
+    placed = addresses_from_image(held, symbols, bitfields)
     assert placed.reasons == {}
     found = disagreements(dictionary, placed, held)
     return [entry.message for entry in found], [entry.notes for entry in found]
@@ -545,6 +557,90 @@ class TestAStructuredVariable:
         wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (4,)), 32)))
         said, _ = judged(self.dictionary(tmp_path), image(stored("S", wide)), "S.seen", "S.raw")
         assert [text.split("'")[1] for text in said] == ["S.raw", "S.seen"]
+
+
+BITS = (
+    "the a2l takes the field's bits from the image and its limits from the description, so "
+    "a calibration tool reads the field as the image holds it, against the description's limits"
+)
+TODAY = (
+    "the a2l is written from the description, so a calibration tool reads this variable as "
+    "the image does not hold it"
+)
+
+
+class TestABitfieldMember:
+    """``S`` of ``Flags_t`` holds a value ``raw`` and a bitfield ``f``: the field is held to the
+    width its description states as well, and its note says what the a2l then does."""
+
+    def judged(
+        self, tmp_path: Path, stated: dict[str, Any], held: CType, width: int | None, size: int
+    ) -> tuple[list[str], list[tuple[str, ...]]]:
+        flags = struct_type("Flags_t", member_of("raw", "uint8"), stated)
+        dictionary = described(
+            declare("local", "S", typename="Flags_t"),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(flags)},
+        )
+        layout = Struct("Flags_t", 4, (Member("raw", U8, 0), Member("f", held, 8, width)))
+        return judged(dictionary, image(stored("S", layout)), bitfields={"S.f": size})
+
+    def test_a_bitfield_of_another_width_says_both(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint8", 4), U8, 5, 1)
+        assert said == [says("S.f", differs("width", "4 bits", "5 bits"))]
+        assert notes == [(BITS,)]
+
+    def test_a_width_of_one_bit_is_spelled_in_the_singular(self, tmp_path: Path) -> None:
+        said, _ = self.judged(tmp_path, bits_member("f", "uint8", 1), U8, 2, 1)
+        assert said == [says("S.f", differs("width", "1 bit", "2 bits"))]
+
+    def test_a_bitfield_of_another_size_has_the_note_of_its_bits(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 4, 2)
+        assert said == [says("S.f", differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"))]
+        assert notes == [(BITS,)]
+
+    def test_a_bitfield_of_another_encoding_keeps_todays_note(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "sint8", 4), U8, 4, 1)
+        assert said == [says("S.f", differs("encoding", "a signed integer", "an unsigned integer"))]
+        assert notes == [(TODAY,)]
+
+    def test_the_width_follows_the_size(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 5, 2)
+        assert said == [
+            says(
+                "S.f",
+                differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"),
+                differs("width", "4 bits", "5 bits"),
+            )
+        ]
+        assert notes == [(BITS,)]
+
+    def test_a_bool_bitfield_agrees_with_a_uint8_one(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint8", 1), BOOL, 1, 1)
+        assert (said, notes) == ([], [])
+
+    def test_a_bool_bitfield_is_held_to_a_uint16_one(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 1), BOOL, 1, 2)
+        assert said == [
+            says(
+                "S.f",
+                differs("size", "2 bytes (uint16)", "1 byte (_Bool)"),
+                differs("encoding", "an unsigned integer", "a boolean"),
+            )
+        ]
+        assert notes == [(TODAY,)]
+
+    def test_a_bool_value_member_is_still_held_to_a_uint8_one(self, tmp_path: Path) -> None:
+        flags = struct_type("Flags_t", member_of("raw", "uint8"), member_of("f", "uint8"))
+        dictionary = described(
+            declare("local", "S", typename="Flags_t"),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(flags)},
+        )
+        layout = Struct("Flags_t", 2, (Member("raw", U8, 0), Member("f", BOOL, 8)))
+        said, notes = judged(dictionary, image(stored("S", layout)), "S.f")
+        assert said == [says("S.f", differs("encoding", "an unsigned integer", "a boolean"))]
+        assert notes == [(TODAY,)]
 
 
 class TestUnitsOfHandBuiltImages:

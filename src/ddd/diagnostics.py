@@ -279,8 +279,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "its object, or, where none are, outside the span of its enumeration"),
         _check("elf-mismatch", Severity.WARNING,
                "the image the a2l takes its addresses from holds a variable with another size, "
-               "encoding, qualifiers or shape than its description states, or describes it in "
-               "two ways"),
+               "encoding, width, qualifiers or shape than its description states, or describes it "
+               "in two ways"),
         _check("name-similar", Severity.WARNING,
                "two variables differ only in upper/lower case"),
         _check("a2l-unrepresentable", Severity.WARNING,

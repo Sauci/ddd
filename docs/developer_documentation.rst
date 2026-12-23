@@ -433,9 +433,10 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_layers.py`` holds every import rule of the layered modules, as rows of the table
-above. All of them but the one for ``plugins.py`` read the imports under ``if TYPE_CHECKING:``
-as well as the ones that run; the rule for ``plugins.py`` is about what runs:
+``tests/test_layers.py`` holds the rules of which layered module may import which, as rows of the
+table above. All of them but the one for ``plugins.py`` read the imports under
+``if TYPE_CHECKING:`` as well as the ones that run; the rule for ``plugins.py`` is about what
+runs:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,

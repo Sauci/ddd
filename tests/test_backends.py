@@ -235,7 +235,11 @@ def _a_module(dotted: str) -> bool:
 
 
 class TestLayering:
-    """The split is only real if the import graph enforces it."""
+    """The rules beside the table of ``tests/test_layers.py``, which says which module may import
+    which: both backends meet the protocol and spell every datatype, the contracts spell no
+    output format, the loader's tags come from the unions, ``src/ddd/models/objects.py`` holds
+    none of three names of a finding's phrasing, and no module reaches a private name of
+    another."""
 
     def test_the_core_contracts_know_no_output_format(self) -> None:
         # reserved.py is the documented exception: which names a c compiler claims is a

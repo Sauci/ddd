@@ -729,15 +729,17 @@ Options
        says so itself; a map that names some objects and not others raises it, once, for the
        objects it lacks, save a conditional one of which it names neither the object nor a
        member, which is left out of the a2l and reported at ``info``: a structure the map names
-       by its own name, as ``nm`` lists it, keeps its members ``address-missing``.
+       by its own name, as ``nm`` lists it, keeps its members ``address-missing``. A map
+       places no bitfield, so the a2l written from one leaves them out and says so once, as
+       ``bitfield-left-out``.
        What the a2l leaves out with that object is not raised either: a curve or a map over an
        axis so left out, and a measurement that asked to stay out of the file and was in it only
        as the input of such an axis.
    * - ``ADDRESSES_FROM_IMAGE``
-     - write the a2l once the image is linked, every address it carries read out of the
-       image's debug information, so that one build gives the complete a2l: the run before the
-       link leaves the a2l out, as ``NO_A2L`` does, and ``<stem>_ddd_a2l``, built by default,
-       writes it after the link - again whenever the image relinks or a description changes,
+     - write the a2l once the image is linked, every address it carries, and the word and the
+       mask of every bitfield, read out of the image's debug information, so that one build gives
+       the complete a2l: the run before the link leaves the a2l out, as ``NO_A2L`` does, and
+       ``<stem>_ddd_a2l``, built by default, writes it after the link - again whenever the image relinks or a description changes,
        and never otherwise. ``DDD_A2L`` names it here too, and ``STRICT``,
        ``SEVERITY`` and ``BYTE_ORDER`` apply to it. The image has to be ELF with DWARF, built
        with ``-g`` and without ``-flto``. Refused together with ``ADDRESS_MAP`` or ``NO_A2L``.
@@ -809,8 +811,9 @@ artefact a build cannot finish before the link. ``ADDRESSES_FROM_IMAGE`` gives i
 own after the link: the generation before the link leaves the a2l out, as ``NO_A2L`` does, and
 ``<stem>_ddd_a2l``, built by default, runs ``ddd generate a2l --image`` over the linked image,
 which reads every address the a2l carries out of the image's debug information - an object by
-its name, a structure member by its access path, at the offset the compiler gave it. One build
-gives the complete a2l, with no map to extract and no member offset to work out by hand:
+its name, a structure member by its access path, at the offset the compiler gave it, and a
+bitfield by the word that holds it and the mask of its bits. One build gives the complete a2l, with
+no map to extract and no member offset to work out by hand:
 
 .. code-block:: cmake
 
@@ -834,6 +837,12 @@ tool does not read; build it without -flto". A project that links with ``-flto``
 takes its addresses from a map instead (``ADDRESS_MAP``, below), with the offset of each
 structure member worked out beside it, since the a2l has to describe the image that is
 flashed.
+
+The image route is also the only one that carries bitfields. A bitfield's record states the word
+that holds the field and a ``BIT_MASK`` of its bits, which only the image's debug information says,
+so the a2l written from a map, or with no address source, leaves every bitfield out and says so
+once at ``info``, as ``bitfield-left-out``. A project that wants them in its a2l reads the image
+(:doc:`a2l`, *Bitfields*).
 
 The step holds the image to the description as well. Each variable it places is compared with
 its object on the size and encoding of an element, its shape and the qualifiers the generated c

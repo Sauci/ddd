@@ -4879,9 +4879,9 @@ class TestWhatThePagesSayOfSymbolLink:
         assert "The offset in ``SYMBOL_LINK`` is ``0`` and means it" not in types
         page = flattened(PAGES[A2L_PAGE])
         assert (
-            "a structure member names the variable and its own offset when ``--image`` placed "
-            "it, and its path at offset 0 before the link or with a map, which is a path no "
-            "linker map can answer."
+            "a structure member names the variable and its own offset, a bitfield its word's, "
+            "when ``--image`` placed it, and its path at offset 0 before the link or with a "
+            "map, which is a path no linker map can answer."
         ) in page
 
     def test_a_patcher_is_promised_every_object_that_is_no_member(
@@ -4919,6 +4919,64 @@ class TestWhatThePagesSayOfSymbolLink:
         )
         assert linked == [(name, name, "0") for name, _, _ in linked]
         assert {"." in name for name, _, _ in linked} == {False, True}
+
+
+class TestWhatThePagesSayOfBitfields:
+    """A bitfield reaches the a2l with ``--image``: the record the a2l page shows, and the two
+    findings it quotes, are what the address fixtures' project writes and says."""
+
+    PROJECT = ROOT / "tests" / "fixtures" / "addresses" / "project" / "project.ddd.json"
+    IMAGE = ROOT / "tests" / "fixtures" / "addresses" / "x86_64.elf"
+
+    def test_the_a2l_page_shows_the_record_the_image_run_writes(self, tmp_path: Path) -> None:
+        args = ["generate", "a2l", str(self.PROJECT), "-o", str(tmp_path), "--image"]
+        assert main([*args, str(self.IMAGE)]) == EXIT_OK
+        [file] = tmp_path.glob("*.a2l")
+        lines = file.read_text(encoding="utf-8").splitlines()
+        first = next(at for at, line in enumerate(lines) if "MEASUREMENT Status.trim " in line)
+        last = next(at for at in range(first, len(lines)) if "/end MEASUREMENT" in lines[at])
+        record = lines[first - 1 : last + 1][1:]
+        assert record[2:5] == [
+            "      ECU_ADDRESS 0x00004030",
+            '      SYMBOL_LINK "Status" 0',
+            "      BIT_MASK 0x1E",
+        ]
+        assert "\n".join(f"   {line}" for line in record) in PAGES[A2L_PAGE]
+
+    def test_the_findings_the_a2l_page_quotes_are_the_ones_the_fixtures_give(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["generate", "a2l", str(self.PROJECT), "-o", str(tmp_path)]) == EXIT_OK
+        captured = capsys.readouterr()
+        said = captured.out + captured.err
+        page = PAGES[A2L_PAGE]
+        for check in ("a2l-unrepresentable", "bitfield-left-out"):
+            [line] = (line for line in said.splitlines() if f"[{check}]" in line)
+            assert line[line.index(f"[{check}]") :] in page
+        names = re.findall(r"'([^']+)'", said.split("[bitfield-left-out]")[1])
+        assert names == sorted(names)
+
+    def test_the_pages_name_the_bitfields_sorted_by_path(self) -> None:
+        assert "five of them, sorted by path, and the rest counted" in flattened(SPEC)
+        assert "five by name, sorted by path, and the rest counted" in flattened(
+            PAGES["docs/consistency_checks.rst"]
+        )
+
+    def test_an_image_run_files_the_bitfields_it_cannot_place_as_a_finding_of_their_own(
+        self,
+    ) -> None:
+        said = flattened(SPEC)
+        assert (
+            "A bitfield the image does not place is a finding of its own, beside the one for the "
+            "values and located the same way"
+        ) in said
+        assert "its last words are `left out of the a2l`" in said
+        assert "A map is never asked about a bitfield" in said
+        row = flattened(PAGES["docs/consistency_checks.rst"])
+        assert (
+            "ending ``left out of the a2l`` where that one ends ``reach the a2l at address 0``"
+            in row
+        )
 
 
 class TestWhatThePagesSayTheImageIsHeldTo:
@@ -11436,10 +11494,11 @@ class TestThreeClaimsOfTheReleaseNoteSayWhatARunShows:
             "masks",
         ]
         assert (
-            "gains five fields in this release: `module_fragment`, `links`, which a member's "
+            "gains six fields in this release: `module_fragment`, `links`, which a member's "
             "`SYMBOL_LINK` below is written from, `alignment_cap`, which `MOD_COMMON`'s "
-            "alignments below are, `left_out`, named above, and `has_address_source`, which "
-            "says whether the run had a source of addresses"
+            "alignments below are, `left_out`, named above, `has_address_source`, which "
+            "says whether the run had a source of addresses, and `masks`, which holds each "
+            "placed bitfield's mask"
         ) in self.TEXT
         entry = piece_of_the_changelog(self.ON_THE_OPTIONS)
         assert "gains three fields in this release" not in entry
@@ -11456,8 +11515,9 @@ class TestThreeClaimsOfTheReleaseNoteSayWhatARunShows:
         assert shifted.addresses == {"Y": ("X", 4)}
         assert (
             "`alignment_cap` stands second, after `byte_order`, and `links`, `has_address_source`, "
-            "`left_out` and `module_fragment` after `addresses`, so code that builds the options "
-            'by position meets them there: in `A2lOptions(ByteOrder.BIG, "1 61")` the version '
+            "`left_out`, `module_fragment` and `masks` after `addresses`, so code that builds the "
+            "options by position meets them there: in "
+            '`A2lOptions(ByteOrder.BIG, "1 61")` the version '
             "0.11.0 took second is taken for `alignment_cap`, in a third position the addresses "
             "0.11.0 took there are taken for `version`, and in a fourth, which 0.11.0 refused, "
             "they are the `addresses`"
@@ -19434,7 +19494,10 @@ class TestSpecKeepsToItsTerms:
         assert "it compares only a curve or a map and an axis that each have a producer" in said
         assert "Only a curve or a map and an axis that each have a producer in the run" in said
         assert "reaches `ddd list` as a listing one row short" in said
-        assert "gets no `COMPU_VTAB`." in said
+        assert (
+            "gets no `COMPU_VTAB`: the conversion of a bitfield member a run leaves out, say. "
+            "An enum bitfield the file carries gets its table as any record's enum does."
+        ) in said
         assert "two arrays that differ in any element" in said
 
     def test_the_reference_declaration_is_named_where_a_note_points_at_it(self) -> None:
@@ -28748,7 +28811,8 @@ class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
         row = PAGES["docs/concept.rst"].split("\n   * - leaf\n")[1].split("\n   * - ")[0]
         for claim in (
             "what appears in ``ddd list``, in the a2l and in an address map.",
-            "A ``bits`` member appears in the first alone",
+            "A ``bits`` member appears in the first, and in the a2l of a run given an image, but "
+            "never in an address map",
             "a member that an ``export: false`` keeps out of the a2l needs no address in the map "
             "either",
         ):

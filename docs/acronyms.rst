@@ -319,12 +319,14 @@ fragment meets them.
        on the a2l <a2l-addresses>`.
    * - ``BIT_MASK``
      - The bits of its word a bitfield member occupies, written after its ``SYMBOL_LINK`` in
-       hexadecimal, two digits for each byte of the word. Only a run given the linked image
-       (``--image``) writes a bitfield, since only an image says where its bits are.
+       upper case hexadecimal, two digits for each byte of the word, on a ``MEASUREMENT`` or a
+       ``CHARACTERISTIC``. Only a run given the linked image (``--image``) writes a bitfield,
+       since only an image says where its bits are; any other run leaves it out.
    * - ``BIT_OPERATION``
-     - What a tool does to the bits it has read before it shows them. DDD writes one on the
-       ``MEASUREMENT`` of a signed bitfield: ``RIGHT_SHIFT`` moves the field down to bit 0, and
-       ``SIGN_EXTEND`` makes the result the signed number the field holds.
+     - What a tool does to the bits it has read before it shows them. A run given the linked
+       image writes one on the ``MEASUREMENT`` of a signed bitfield: ``RIGHT_SHIFT`` moves the
+       field down to bit 0, and ``SIGN_EXTEND`` makes the result the signed number the field
+       holds. A ``CHARACTERISTIC`` has none, so a signed bitfield of a parameter is left out.
    * - ``FORMAT``
      - The display format of one record, written on a ``MEASUREMENT``, an ``AXIS_PTS`` or a
        ``CHARACTERISTIC`` only where the object's ``a2l.format`` states one, and then in

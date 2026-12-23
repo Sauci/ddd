@@ -248,7 +248,8 @@ c declares them in. Every member states which shape it has, in the ``member`` ke
        ``typename`` names a structure *is* that structure, laid out inside this one.
    * - ``bits``
      - a base ``datatype`` and a width in ``bits``: a c bitfield. Consecutive bit members
-       share a storage unit.
+       share a storage unit. It reaches the a2l, with a ``BIT_MASK``, in a run given the linked
+       image (``--image``) and in no other.
 
 Each shape permits exactly the keys it needs and refuses the rest, and the refusal is worth
 more than it looks. ``bits`` together with ``dimensions`` has no single meaning, since an array
@@ -339,6 +340,15 @@ A ``bits`` member gives a width and no position, and that too is deliberate. C l
 allocation order within a storage unit implementation defined: whether ``ready : 1`` lands in
 the least or the most significant bit is a property of the compiler and the target, not of the
 description. Stating a position here would be stating something DDD cannot honour.
+
+The position the a2l needs is therefore read back from the build. With ``--image``, a bitfield
+becomes a record of its own, at the word of its datatype's size that holds the field, with a
+``BIT_MASK`` of the field's bits in that word, the image's byte order deciding where they sit; a
+signed field of a measurement adds a ``BIT_OPERATION`` that sign extends it, and a signed field of
+a parameter is left out, which ``ddd check`` says as ``a2l-unrepresentable``, since a
+``CHARACTERISTIC`` cannot be sign extended. A run without the image, with a map or with no address
+source, leaves every bitfield out of the a2l and says so, as ``bitfield-left-out``. The record is
+shown on :doc:`the page on the a2l </a2l>`.
 
 Member order is significant
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -434,8 +444,8 @@ project, and its generated types header opens like this:
 
 Three consequences follow from the layout being unknown, and all three are silences rather
 than findings. The member reaches **no a2l** - the format cannot describe storage whose
-layout DDD does not know - exactly as a ``bits`` member reaches none. A structure containing
-such a member gets **no section-alignment estimate**, because the strictest of the *other*
+layout DDD does not know - as a ``bits`` member reaches none in a run without an image. A
+structure containing such a member gets **no section-alignment estimate**, because the strictest of the *other*
 members would be an estimate of part of the structure dressed up as the whole. And the member
 contributes **no leaf**: it does not appear in ``ddd list`` or in the dictionary's
 ``leaves``, because there is no datatype, unit or range to compare; a delivery comparison
@@ -580,15 +590,17 @@ the kind is the variable's and every leaf of one variable has it:
    /end CHARACTERISTIC
 
 .. note::
-   A ``bits`` member reaches no a2l at all. ``&s.ready`` does not compile, so no build can
-   report where that member is, and a ``SYMBOL_LINK`` carries a byte offset with nowhere to put
-   a bit position: leaving the mask out would claim the whole word, and writing zero would
-   claim nothing. Both are wrong answers dressed up as output, so the member waits for a build
-   that can say. Everything else about it is generated as usual - the c declaration, the width,
+   A ``bits`` member reaches the a2l only in a run given the linked image. ``&s.ready`` does not
+   compile, so nothing but the image's debug information can report where that member is, and a
+   ``SYMBOL_LINK`` carries a byte offset with nowhere to put a bit position: leaving the mask out
+   would claim the whole word, and writing zero would claim nothing. Both are wrong answers
+   dressed up as output, so a run without the image leaves the member out and says so, as
+   ``bitfield-left-out``, where a run with it writes the member's record with its ``BIT_MASK``
+   (:doc:`/a2l`). Everything else about it is generated as usual - the c declaration, the width,
    the limits derived from that width - and ``Status_t`` in the example is therefore fully
-   described in ``ddd_types.h`` and absent from ``StructuredDevice.a2l``. A member of an
-   external type reaches no a2l either, for a reason one step earlier: the format cannot
-   describe storage whose layout DDD does not know.
+   described in ``ddd_types.h`` and absent from ``StructuredDevice.a2l``, which is written without
+   an image. A member of an external type reaches no a2l in any run, for a reason one step
+   earlier: the format cannot describe storage whose layout DDD does not know.
 
 Checks over the types
 ---------------------

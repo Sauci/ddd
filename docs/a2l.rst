@@ -78,11 +78,11 @@ What is emitted for what
 
 Every object that ends up in the file - which is every object of the project unless its
 description asks otherwise, see `Keeping an object out of the a2l`_ - becomes exactly one
-record, and the kind of the object decides which. Two structure members are the exception
-and produce no record at all: a ``bits`` member, which waits for a build that can report
-where its bits sit, and a member of an :doc:`external type <file_formats/types>`, because
-the format cannot describe storage whose layout DDD does not know; neither appears in any
-``GROUP`` either.
+record, and the kind of the object decides which. Two kinds of structure member are the
+exception. A member of an :doc:`external type <file_formats/types>` produces no record at all,
+because the format cannot describe storage whose layout DDD does not know, and appears in no
+``GROUP`` either. A ``bits`` member produces a record only in a run given the linked image, which
+alone says where its bits sit, and only where the format can describe it: see `Bitfields`_.
 
 .. list-table::
    :header-rows: 1
@@ -594,9 +594,9 @@ Three mechanisms exist to fix that up, and DDD offers all three because projects
 between them. The first is ``SYMBOL_LINK``, which names the linker symbol the record lies in,
 with the offset from it, and is emitted for **every** object, always, whether or not an address
 is known. A variable that is not a member names itself at offset 0; a structure member names the
-variable and its own offset when ``--image`` placed it, and its path at offset 0 before the link
-or with a map, which is a path no linker map can answer. It is what an a2l
-address patcher - a tool that reads the map file or the debug information of the linked image
+variable and its own offset, a bitfield its word's, when ``--image`` placed it, and its path at
+offset 0 before the link or with a map, which is a path no linker map can answer. It is what an
+a2l address patcher - a tool that reads the map file or the debug information of the linked image
 and rewrites the ``ECU_ADDRESS`` fields - matches on, so a build that patches its a2l after
 linking needs no configuration on the DDD side for a variable that is not a member.
 
@@ -605,7 +605,8 @@ ELF image with DWARF debug information, in which every object the a2l carries is
 name and every structure member by its access path, at the offset the compiler gave it. The a2l
 takes the byte order the image states, and an object the image does not place keeps address 0
 and is reported, as ``address-missing``, with why: no variable of that name, or a member the
-image's type does not have. An image linked position independent (``-pie``, or ``-static-pie``,
+image's type does not have, though a bitfield it does not place is left out of the a2l
+instead (`Bitfields`_). An image linked position independent (``-pie``, or ``-static-pie``,
 which a hosted toolchain's default often is) holds offsets from where it loads, not the
 addresses of a run: the a2l states them as they are, which is right for a project that adds its
 load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
@@ -710,6 +711,72 @@ range is checked when the map is read, where the offending symbol can still be n
 than at formatting time where it could not. The exit code is 2, the one that means the tool
 was asked to do something it cannot do, as opposed to 1, which means the project has
 findings.
+
+Bitfields
+---------
+
+A ``bits`` member of a structure, a c bitfield, is a record of its own in a run given the linked
+image (``--image``), and in no other: the offset of a field's bits is the build's to say, and
+only the image's debug information says it. The record is the member's, as any member's is, with
+three differences. It sits at the *word* that holds the field, as many bytes as the member's
+``datatype``: ``ECU_ADDRESS`` is the word's address, and ``SYMBOL_LINK`` names the variable and the
+word's offset in it. The word is the most aligned window of that size, starting at a byte of the
+variable and ending inside it, that holds the field, which is the storage unit a System V or an ARM
+compiler gives the field. A ``BIT_MASK`` follows the ``SYMBOL_LINK``, naming the field's bits in that
+word as an integer of the record's datatype in the image's byte order, in upper case hexadecimal
+with two digits for each byte of the word. And a signed field of a measurement adds a
+``BIT_OPERATION``. ``Status.trim`` of the address fixtures is a ``sint8 : 4`` of a measurement, which
+the x86_64 image holds at bits 1 to 4 of the first byte of ``Status``:
+
+.. code-block:: text
+
+       /begin MEASUREMENT Status.trim "Four signed bits after it"
+         SBYTE NO_COMPU_METHOD 0 0 -8 7
+         ECU_ADDRESS 0x00004030
+         SYMBOL_LINK "Status" 0
+         BIT_MASK 0x1E
+         /begin BIT_OPERATION
+           RIGHT_SHIFT 1
+           SIGN_EXTEND
+         /end BIT_OPERATION
+       /end MEASUREMENT
+
+A calibration tool masks the value it reads with ``BIT_MASK``, then shifts it right to the lowest
+bit of the mask, so the field reads as its own number, whose limits are those of its width: ``-8``
+to ``7`` here, and not those of an ``SBYTE``. Where a ``BIT_OPERATION`` is present its own
+``RIGHT_SHIFT`` replaces that shift, which is why DDD states it even where it is 0, and
+``SIGN_EXTEND`` copies the field's top bit to every bit on its left, so that a stored ``0b1101``
+reads as ``-3``. The a2l format allows ``BIT_MASK`` on a ``MEASUREMENT`` and on a
+``CHARACTERISTIC``, and ``BIT_OPERATION`` on a ``MEASUREMENT`` alone (ASAM MCD-2 MC 1.7.1,
+sections 4.7.29, 4.7.30, 4.7.37 and 4.7.99; ASAP2 1.51, sections 6.3.21 and 6.3.22). A
+``CHARACTERISTIC`` therefore has no way to say that its field is to be sign extended, and the a2l
+leaves out a signed bitfield of a parameter, in every run. ``ddd check`` says so, as
+``a2l-unrepresentable``, once per member and variable:
+
+.. code-block:: text
+
+   tests/fixtures/addresses/project/engine.ddd.json#component.interface[16].definition: warning[a2l-unrepresentable]: 'Tuning.bias' is a signed bitfield of a parameter, and a CHARACTERISTIC cannot sign-extend it, so the a2l leaves it out
+
+On the big endian images the same field of ``Status`` is ``BIT_MASK 0x78`` with ``RIGHT_SHIFT 3``,
+the image's byte order deciding where the field's bits sit in the word. A field that crosses every
+window of its datatype, as one of a packed structure can, is not placed, and neither is one a
+description states otherwise than the image holds it; the run says ``address-missing`` of such a
+bitfield, in a finding of its own beside the one for the other objects, and the a2l leaves it out
+where it would write an object at address 0, because a record at 0 without its mask would claim the
+whole word. ``elf-mismatch`` also holds a placed bitfield to the width its description states, and
+lets a ``_Bool`` bitfield of the image agree with the ``uint8`` one ``ddd tool from-elf`` describes
+it by.
+
+A run with an address map, or with no address source, writes no bitfield, and says so once at
+``info``, naming five of them in the order of their paths and counting the rest, as
+``bitfield-left-out``:
+
+.. code-block:: text
+
+   <project>: info[bitfield-left-out]: the a2l leaves out 'Cells[0].bias', 'Cells[0].valid', 'Cells[1].bias', 'Cells[1].valid', 'Cells[2].bias' and 29 others: only --image says where a bitfield's bits are
+
+A project that wants its bitfields in the a2l therefore links the image first and gives it to the
+second run (:doc:`build_integration`).
 
 .. _a2l-conditional-objects:
 

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUMP } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** Pump's own `raster` - the component's default, stated once in `component` itself
  * (examples/vocabulary/pump.ddd.json:6) - moved from `"10ms"`, a raster the project declares, to
@@ -10,13 +10,12 @@ import { expect, test } from "./fixtures";
  * `breakPressureTrend` write a file, so that PumpSpeed's own `"raster": "1ms"` two lines below
  * stays where it is and the copy keeps exactly one thing wrong with it.
  *
- * The component's own default and not a definition's is the point of this journey (ruling 5,
- * task 9): `Use.kind` gained a second word, `"component"`, for exactly this shape, and breaking
- * PumpSpeed's own `raster` instead would file the very same check through the arm this part did
- * not add - a journey over a definition's would pass whether or not a regression touched the
- * component arm at all. `Analysis._check_rasters` (src/ddd/analysis.py:1236) is what walks
- * `component.raster` first and every definition's own `raster` second; this breaks only the
- * first.
+ * The component's own default and not a definition's is the point of this journey: `Use.kind` has a
+ * second word, `"component"`, for exactly this shape, and breaking PumpSpeed's own `raster` instead
+ * would file the very same check through a definition's arm - a journey over a definition's would
+ * pass whether or not a regression touched the component arm at all. `Analysis._check_rasters`
+ * (src/ddd/analysis.py) is what walks `component.raster` first and every definition's own `raster`
+ * second; this breaks only the first.
  *
  * Throws where nothing matched, for the reason `misplacePumpSpeed`'s own docstring gives: a
  * replace that found no `raster` key would leave a copy that checks clean, and every assertion
@@ -34,7 +33,7 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
   page,
   vocabularyGui,
 }) => {
-  breakPumpDefault(vocabularyGui.directory);
+  await changedAndAnalysed(vocabularyGui, () => breakPumpDefault(vocabularyGui.directory));
 
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Findings" }).click();
@@ -56,9 +55,9 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
 
   // The Shared files tab, the add form open and pre-filled: `20ms` names nothing the project
   // declares yet, which is what sends the one route to the form rather than a panel - the same
-  // address a declared raster's own panel opens from, and the same shape the sections and
-  // constants journeys land on with their own kind. "One route kind, and the page decides" is
-  // part 13's design saying it, which this part inherits rather than restates.
+  // address a declared raster's own panel opens from, and the same shape the sections and constants
+  // journeys land on with their own kind. The route is of one kind for every entry of the tab, and
+  // the page decides between the form and a panel.
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=20ms$/);
   const form = page.getByRole("complementary", { name: "Declare a raster" });
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("20ms");
@@ -84,7 +83,7 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
   // journey exists to exercise (`rasterUseWhat`).
   const panel = page.getByRole("complementary", { name: "20ms" });
   const used = panel.getByRole("row", { name: "Pump" });
-  await expect(used).toContainText("everything it produces");
+  await expect(used).toContainText("everything it produces", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   const row = page.getByRole("row", { name: "20ms" });
   await expect(row).toContainText("rasters");
   await expect(row).toContainText("event 3");

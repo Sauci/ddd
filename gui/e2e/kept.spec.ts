@@ -8,15 +8,16 @@ import {
   held,
   openPanel,
   openValues,
+  replaced,
   restamp,
   SERVER_FAILED,
   UNITS,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
-// A screen whose read of a new revision fails keeps its last good answer, with the error above it
-// (spec 2026-10-21 §5). Each journey fails every read of the screen's own answer once the screen
-// is drawn, then restamps a file of its project, as the units' own says why.
+// A screen whose read of a new revision fails keeps its last good answer, with the error above it.
+// Each journey fails every read of the screen's own answer once the screen is drawn, then restamps
+// a file of its project, as the units' own says why.
 
 /** The types file of a copy of examples/structures, as types.spec.ts names it. */
 const TYPES = "types.ddd.json";
@@ -35,11 +36,13 @@ test("the units failing on a new revision keep the table, with the error above i
   await page.getByRole("link", { name: "Units" }).click();
   const ms = page.getByRole("row", { name: "ms", exact: true });
   await expect(ms).toBeVisible();
-  // Every read of the units fails from here; the restamp makes a new revision at once (P19b-9),
-  // whose units the tab asks for under a new key - the read P19b-20 found dropped the table.
+  // Every read of the units fails from here; the restamp makes a new revision at once,
+  // whose units the tab asks for under a new key - which must not drop the table.
   const failed = await failing(page, "/api/units", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(ms).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -54,7 +57,9 @@ test("the types failing on a new revision keep the table, with the error above i
   await expect(temperature).toBeVisible();
   const failed = await failing(page, "/api/types", "http");
   restamp(structuresGui.directory, TYPES);
-  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(temperature).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -69,7 +74,9 @@ test("the shared files failing on a new revision keep the table, with the error 
   await expect(raster).toBeVisible();
   const failed = await failing(page, "/api/shared", "http");
   restamp(vocabularyGui.directory, UNITS);
-  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(raster).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -83,7 +90,9 @@ test("the graph failing on a new revision keeps the canvas, with the error above
   await expect(controller).toBeVisible();
   const failed = await failing(page, "/api/graph", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(alertAbove(page, 'section[aria-label="Modules"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, 'section[aria-label="Modules"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(controller).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -98,7 +107,9 @@ test("the files failing on a new revision keep the table, with the error above i
   await expect(units).toBeVisible();
   const failed = await failing(page, "/api/files", "http");
   restamp(vocabularyGui.directory, UNITS);
-  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, '[role="grid"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(units).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -117,6 +128,7 @@ test("a component's file failing on a new revision keeps the page and its open p
   restamp(gui.directory, CONTROLLER);
   await expect(alertAbove(page, '[aria-label="Declarations of Controller"]')).toHaveText(
     SERVER_FAILED,
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByRole("grid", { name: "Declarations of Controller" })).toBeVisible();
   await expect(panel).toBeVisible();
@@ -138,12 +150,14 @@ test("a component's file failing on a new revision keeps the parse error it last
   const before = readFileSync(file);
   writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
   const parsed = `${file} is not json: Unterminated string starting at: line 110 column 27 (char 3427)`;
-  await expect(page.getByRole("alert")).toHaveText(parsed);
+  await expect(page.getByRole("alert")).toHaveText(parsed, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   // Every read of the file fails from here, and the restamp makes a new revision at once: the
   // parse error is kept, under the failure - never alone, as if it were the new revision's.
   const failed = await failing(page, "/api/component", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(page.getByRole("alert")).toHaveText([SERVER_FAILED, parsed]);
+  await expect(page.getByRole("alert")).toHaveText([SERVER_FAILED, parsed], {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
 
@@ -158,9 +172,9 @@ test("the values refused on one revision show nothing from before the refusal on
   // CurveA renamed from outside, as an editor saving its file would: the next revision's read of
   // its values is refused, and the page says so in the grid's place.
   const path = join(gui.directory, CONTROLLER);
-  writeFileSync(path, readFileSync(path, "utf8").replaceAll('"CurveA"', '"CurveZ"'));
+  writeFileSync(path, replaced(path, readFileSync(path, "utf8"), /"CurveA"/g, '"CurveZ"'));
   const refusal = page.getByRole("alert");
-  await expect(refusal).toContainText("CurveA");
+  await expect(refusal).toContainText("CurveA", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(grid).toHaveCount(0);
 
   // The next revision's read held: while it is asked, nothing from before the refusal is drawn,
@@ -170,6 +184,7 @@ test("the values refused on one revision show nothing from before the refusal on
   try {
     const asked = page.waitForRequest(
       (request) => new URL(request.url()).pathname === "/api/values",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
     restamp(gui.directory, CONTROLLER);
     await asked;
@@ -181,10 +196,10 @@ test("the values refused on one revision show nothing from before the refusal on
   await expect(refusal).toContainText("CurveA");
 
   // And the read after that failing outright: the failure alone, never the grid kept from before
-  // the refusal under it (P19c-15).
+  // the refusal under it.
   const failed = await failing(page, "/api/values", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(refusal).toHaveText(SERVER_FAILED);
+  await expect(refusal).toHaveText(SERVER_FAILED, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(grid).toHaveCount(0);
   expect(failed()).toBeGreaterThanOrEqual(1);
 });
@@ -198,7 +213,9 @@ test("the values failing on a new revision keep the grid, with the error above i
   await expect(grid).toBeVisible();
   const failed = await failing(page, "/api/values", "http");
   restamp(gui.directory, CONTROLLER);
-  await expect(alertAbove(page, '[aria-label="Values of CurveA"]')).toHaveText(SERVER_FAILED);
+  await expect(alertAbove(page, '[aria-label="Values of CurveA"]')).toHaveText(SERVER_FAILED, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("heading", { name: "CurveA" })).toBeVisible();
   await expect(grid).toBeVisible();
   expect(failed()).toBeGreaterThanOrEqual(1);

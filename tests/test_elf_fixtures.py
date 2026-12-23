@@ -142,8 +142,8 @@ def named(said: str) -> str:
 
 
 def test_spec_names_the_linkers_the_fixtures_are_linked_by() -> None:
-    """Decision 11.5: the sentence of section 6 naming the linkers holds each one the manifest
-    records, with its version, and no other."""
+    """The sentence of section 6 naming the linkers holds each one the manifest records, with its
+    version, and no other."""
     linked = {
         *(row["linker"] for row in MANIFEST["rows"].values()),
         *(negative["linker"] for negative in MANIFEST["negatives"].values()),

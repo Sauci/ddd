@@ -336,7 +336,7 @@ class TestRefusal:
         )
 
     def test_a_variable_nobody_produces_is_refused_limits_nobody_states(self) -> None:
-        """3:I2. Not one declaration's fault but the variable's: every one reads it, and a reader
+        """Not one declaration's fault but the variable's: every one reads it, and a reader
         leaves its limits to the declaration producing it, which none does."""
         refused = Unsettled(Site(Path("/w/b.ddd.json"), DEFINITION), "unproduced")
         assert refusal(refused, "Speed", "limits") == (
@@ -558,10 +558,8 @@ class TestHunks:
     ) -> None:
         """Each line changed is replaced by one the old text holds nowhere, and is itself held
         nowhere in the new text - as renaming a unit everywhere, to a spelling nothing uses,
-        replaces its every statement.
-        Before, difflib took 0.95 of the 0.97 ms ``hunks`` took over one such file - a component
-        of 455 lines of a generated project, one unit renamed in it, the best of nine rounds of
-        two hundred calls each - on the Linux development PC."""
+        replaces its every statement. Handed to difflib, such a change would be nearly all of what
+        ``hunks`` costs over a component of a few hundred lines with one unit renamed in it."""
         reference = _reference_hunks(BASE, after)
 
         def refused(*arguments: object, **keywords: object) -> None:
@@ -715,11 +713,10 @@ def plan_of(tmp_path: Path, text: str, operations: tuple[Operation, ...]) -> Any
 
 
 class TestAPlansLinesComeFromItsSpans:
-    """14:I6. The lines a plan shows are read off the spans its operations replace, which the
-    engine knows, rather than found by comparing the whole file before and after: that comparison
-    took 6.8 s over the 48,350 lines of the largest component of a generated project of 100,000
-    declarations, and the plan of a variable declared there and in a component as large 13.4 s
-    (Linux development PC)."""
+    """The lines a plan shows are read off the spans its operations replace, which the engine knows,
+    rather than found by comparing the whole file before and after, a comparison that grows with the
+    file: the largest component of a generated project of 100,000 declarations holds 48,350
+    lines."""
 
     @pytest.mark.parametrize(("text", "operations"), PLANS.values(), ids=PLANS.keys())
     def test_no_plan_asks_difflib(
@@ -778,8 +775,8 @@ class TestAPlansLinesComeFromItsSpans:
 @pytest.fixture
 def compared(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """How many lines each comparison a plan's lines are found by is handed, both texts' lines
-    together: difflib's, the comparison of each line in place, and the comparison of the lines
-    at each end of the lines a span lies on, which is the only one a plan makes now."""
+    together: difflib's, the comparison of each line in place, and the comparison of the lines at
+    each end of the lines a span lies on, which is the only one a plan makes."""
     counted: list[int] = []
     matcher = difflib.SequenceMatcher
     in_place = variables._replaced_in_place
@@ -827,9 +824,9 @@ CHANGES = {
 
 
 class TestTheLinesAPlanComparesStayAroundItsSpans:
-    """14:I6. Counted, never timed: the lines a plan's comparisons are handed are those its spans
-    lie on, the same few whether the file holds a thousand declarations or four thousand. Before,
-    every line of the file was compared - in place, or by difflib."""
+    """Counted, never timed: the lines a plan's comparisons are handed are those its spans lie on,
+    the same few whether the file holds a thousand declarations or four thousand. Were every line of
+    the file compared - in place, or by difflib - the count would grow with the file."""
 
     @pytest.mark.parametrize("change", CHANGES.values(), ids=CHANGES.keys())
     def test_however_long_the_file(self, tmp_path: Path, compared: list[int], change: Any) -> None:

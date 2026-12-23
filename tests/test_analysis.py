@@ -98,9 +98,9 @@ class TestProducersAndConsumers:
     def test_an_output_only_referred_to_is_said_to_be_declared_as_input_by_nobody(
         self, tree: Path
     ) -> None:
-        """Decision 18.2: a reference is not a use, and the message says what the check counts.
-        B's curve is over A's axis, which no ``input`` declaration names: B reads the curve, and
-        the axis it is bound to was said to be read by nobody."""
+        """A reference is not a use, and the message says what the check counts. B's curve is over
+        A's axis, which no ``input`` declaration names: B reads the curve, and the axis it is bound
+        to is said to be declared as input by nobody, never to be read by nobody."""
         _, bag = run_analysis(
             tree,
             two_components(
@@ -127,28 +127,86 @@ class TestProducersAndConsumers:
         )
         assert checks(bag) == ["local-conflict"]
 
+    @pytest.mark.parametrize(
+        ("scope", "check", "message", "note"),
+        [
+            (
+                "output",
+                "multiple-producers",
+                "'X' is written by component 'A' and by component 'B'; exactly one writer is "
+                "allowed",
+                "also written here",
+            ),
+            (
+                "local",
+                "local-conflict",
+                "'X' is local to component 'B' but is also declared as local by component 'A'",
+                "declared local here",
+            ),
+        ],
+        ids=["output", "local"],
+    )
+    def test_a_clash_stands_at_the_declaration_loaded_second_and_notes_the_first(
+        self, tree: Path, scope: str, check: str, message: str, note: str
+    ) -> None:
+        """The finding stands at the declaration the project loads second, and its note at the
+        one it loads first: the checks page tells it of the two writers of
+        ``examples/inconsistent``, and it holds of two ``local`` declarations alike. The project
+        includes ``b.ddd.json`` before ``a.ddd.json``, so that the order of loading is not the
+        order of the components' names, and the two declarations are alike, so that no
+        difference between them adds a finding. That nobody reads the output is a finding of
+        its own, set aside here."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "b.ddd.json", "a.ddd.json"),
+                "a.ddd.json": component("A", declare(scope, "X")),
+                "b.ddd.json": component("B", declare(scope, "X")),
+            },
+            severities=["unused-output=ignore"],
+        )
+        found = [
+            (
+                finding.check,
+                finding.location and finding.location.path.name,
+                finding.message,
+                [(text, where and where.path.name) for text, where in finding.notes],
+            )
+            for finding in bag
+        ]
+        assert found == [(check, "a.ddd.json", message, [(note, "b.ddd.json")])]
+
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
+    @pytest.mark.parametrize("local", ["A", "B"])
     def test_a_silenced_clash_leaves_the_local_declaration_owning_the_object(
-        self, tree: Path, order: tuple[str, str]
+        self, tree: Path, local: str, order: tuple[str, str]
     ) -> None:
         """With the finding relaxed, whose definition is generated is still a decision.
 
-        Two producing declarations of one name, one of them ``local``: the owner used to be
-        whichever of them the project included first, so the same two files generated a
-        different header depending on the order a third file lists them in.
+        Two producing declarations of one name, one of them ``local``: the ``local`` one owns
+        the object, whichever of the two files the project includes first, so the same two
+        files generate the same header whatever order a third file lists them in. It is
+        declared by the component first by name, and by the one last by name, so that it owns
+        by its scope and not by its name.
         """
+
+        def declaring(name: str) -> dict[str, Any]:
+            if name == local:
+                return component(name, declare("local", "X", unit="rpm"))
+            return component(name, declare("output", "X", unit="Hz"))
+
         dictionary, _ = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", *order),
-                "a.ddd.json": component("A", declare("local", "X", unit="rpm")),
-                "b.ddd.json": component("B", declare("output", "X", unit="Hz")),
+                "a.ddd.json": declaring("A"),
+                "b.ddd.json": declaring("B"),
             },
             severities=["local-conflict=ignore", "definition-mismatch=ignore"],
         )
         assert dictionary is not None
         entry = dictionary.by_name["X"]
-        assert (entry.owner, entry.local, entry.unit) == ("A", True, "rpm")
+        assert (entry.owner, entry.local, entry.unit) == (local, True, "rpm")
 
     @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
     def test_two_locals_of_one_name_are_owned_by_the_first_component_in_name_order(
@@ -212,6 +270,11 @@ class TestDefinitionAgreement:
         )
         assert "definition-mismatch" in checks(bag)
         assert "datatype: uint16 != uint8" in messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition",
+        )
 
     def test_unit_mismatch(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -435,6 +498,47 @@ class TestInputUnits:
         assert finding.notes[0][1] is not None
         assert finding.notes[1][1] is None
 
+    def test_the_conversion_of_an_enum_is_named_in_the_note_beside_an_identity(
+        self, tree: Path
+    ) -> None:
+        """An enum is a conversion of its own, which differs from the identity of the axis and
+        is told by its name."""
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1}}
+        bag = self.indexed(
+            tree, {"unit": "rpm", "datatype": "uint8", "conversion": enum}, {"unit": "Hz"}
+        )
+        (finding,) = bag
+        assert [text for text, _ in finding.notes][1:] == [
+            "the conversions differ too: 'Ax' is identity, 'Speed' is enum(Mode_t)"
+        ]
+
+    def test_an_axis_and_the_input_of_another_component_are_compared_too(self, tree: Path) -> None:
+        """The two are one quantity wherever each is declared: the finding is filed on the
+        axis's declaration, and the note leads to the declaration of the input, which is in the
+        other file."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Speed", "uint8", unit="rpm"),
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare("input", "Speed", "uint8", unit="rpm"),
+                    declare("local", "Ax", "uint16", kind="axis", size=2, input="Speed", unit="Hz"),
+                ),
+            },
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert finding.location.path == tree / "b.ddd.json"
+        assert finding.location.pointer == "component.interface[1].definition.input"
+        (_, input_location), *_ = finding.notes
+        assert input_location is not None
+        assert input_location.path == tree / "a.ddd.json"
+
     def test_the_same_conversion_leaves_one_note_only(self, tree: Path) -> None:
         bag = self.indexed(tree, {"unit": "rpm"}, {"unit": "Hz"})
         (finding,) = bag
@@ -501,9 +605,9 @@ class TestInputUnits:
 
 
 class TestAReadersPresentationUnderASilentProducer:
-    """Decision 18.3: the a2l takes how it presents an object from the producer alone, so a
-    reader's ``format`` or ``display_identifier`` the producer leaves unstated reaches nothing,
-    and nothing said so. ``presentation-ignored`` does, an info, at the key the reader wrote."""
+    """The a2l takes how it presents an object from the producer alone, so a reader's ``format`` or
+    ``display_identifier`` that the producer leaves unstated reaches nothing:
+    ``presentation-ignored`` says so, an info, at the key the reader wrote."""
 
     @staticmethod
     def shared(
@@ -637,10 +741,10 @@ class TestAReadersPresentationUnderASilentProducer:
         assert checks(bag) == []
 
     def test_a_structured_objects_two_answers_are_not_compared(self, tree: Path) -> None:
-        """18:M8: nor is ``storage-mismatch`` told of a structured object, whose message said the
-        producer's value was used, though the a2l describes the members and presents the object
-        by none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two
-        display identifiers, are no finding."""
+        """Nor is ``storage-mismatch`` told of a structured object, whose message would say the
+        producer's value is used, though the a2l describes the members and presents the object by
+        none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two display
+        identifiers, are no finding."""
         _, bag = run_analysis(
             tree,
             {
@@ -769,6 +873,15 @@ class TestValueChecks:
             "wrong this way, the others: 301, 302, 303" in messages(bag)
         ), messages(bag)
 
+    def test_the_folded_finding_names_three_of_the_others_and_no_more(self, tree: Path) -> None:
+        bag = self._table(tree, "uint8", [300, 301, 302, 303, 304])
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value 300 does not fit into uint8 (0 .. 255); 5 of the 5 init values are "
+            "wrong this way, the others: 301, 302, 303" in messages(bag)
+        ), messages(bag)
+        assert "304" not in messages(bag), messages(bag)
+
     def test_one_offending_value_still_reads_as_one(self, tree: Path) -> None:
         bag = self._table(tree, "uint8", [1, 300, 3])
         assert checks(bag) == ["init-invalid"]
@@ -885,11 +998,43 @@ class TestValueChecks:
         assert checks(bag) == ["init-invalid"]
         assert "element [1] has 3 elements, expected 2" in messages(bag)
 
+    @pytest.mark.parametrize(
+        ("dimensions", "init", "said"),
+        [
+            ([2, 3], [[1, 2], [3, 4], [5, 6]], "init has 3 elements, expected 2"),
+            ([3, 2], [[1, 2, 3], [4, 5, 6]], "init has 2 elements, expected 3"),
+            (
+                [2, 3, 4],
+                [1, 2],
+                "element [0] must be a list of 3 elements; only the whole init may be a single "
+                "scalar",
+            ),
+        ],
+    )
+    def test_an_init_is_counted_against_the_first_dimension_left_at_each_level(
+        self, tree: Path, dimensions: list[int], init: list[Any], said: str
+    ) -> None:
+        """An init is a list of the first dimension's count, each element of it a list of the
+        next one's, and so on. The first two inits hold their rows the other way round from
+        their shapes, and neither shape is square, so the count the top is held to is the first
+        dimension and not the last. In the third, a number stands where a list of three rows
+        of four belongs, and it is asked to be a list of the three, the dimension next in line,
+        and not of the last one's four."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", dimensions=dimensions, init=init)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert said in messages(bag)
+
     def test_a_conversion_whose_derived_limits_overflow_is_refused(self, tree: Path) -> None:
         """float64 under a factor of 1.8 runs past the largest float there is.
 
-        Resolving it used to construct limits of infinity, which aborted the whole run with
-        a validation error; now the pair is refused where it is written and the run reports
+        Resolving it would construct limits of infinity, which would abort the whole run with
+        a validation error; the pair is refused where it is written and the run reports
         everything else.
         """
         dictionary, bag = run_analysis(
@@ -901,7 +1046,7 @@ class TestValueChecks:
         )
         assert checks(bag) == ["schema"]
         (refused,) = bag
-        # The remedy named: stated limits take the pair (8:M8).
+        # The remedy named: stated limits take the pair.
         assert refused.message == (
             "the limits derived from 'float64' and this conversion are not finite; state finite "
             "limits beside it"
@@ -911,9 +1056,9 @@ class TestValueChecks:
         assert [entry.name for entry in dictionary.objects] == ["Y"]
 
     def test_limits_stated_beside_a_conversion_that_overflows_are_taken(self, tree: Path) -> None:
-        """8:M8. A ``float64`` in degF derives limits past the largest float, and stated limits
-        are what the object resolves to: nothing infinite reaches the dictionary or the a2l, so
-        the declaration that states them is taken."""
+        """A ``float64`` in degF derives limits past the largest float, and stated limits are what
+        the object resolves to: nothing infinite reaches the dictionary or the a2l, so the
+        declaration that states them is taken."""
         degf = {"factor": 1.8, "offset": 32}
         dictionary, bag = run_analysis(
             tree,
@@ -993,13 +1138,12 @@ class TestValueChecks:
     def test_a_limit_stated_as_the_unrounded_product_is_still_on_the_range(
         self, tree: Path
     ) -> None:
-        """Rounding the derived end would otherwise report every file written before it.
+        """A limit stated as the unrounded product is on the range the rounded end bounds.
 
-        ``7.6499999999999995`` is what 255 counts of 0.03 computed to, so it is what an
-        earlier ddd wrote into an a2l and into a dumped dictionary, and what an author copied
-        from there into a ``limits``. The derived end is now ``7.65``, a hair below it, and
-        the tolerance both this check and the delivery comparison weigh a derived limit with
-        is what keeps that from becoming a finding on a file nobody changed.
+        ``7.6499999999999995`` is what 255 counts of 0.03 compute to, so it is what an a2l and a
+        dumped dictionary hold wherever that product was written unrounded, and what an author
+        copies from there into a ``limits``. The derived end is ``7.65``, a hair above it, so a
+        limit stated as the product is on the range, and a file stating it has no finding.
         """
         _, bag = run_analysis(
             tree,
@@ -1065,10 +1209,10 @@ class TestValueChecks:
 
 
 class TestTheRawEndsOfAnIntegerAreExact:
-    """18:M5. Under the identity an integer datatype's derived ends are its raw ends, which
-    nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
-    tolerance a computed end is weighed with is 1.8e8 counts wide at the top of a ``uint64``,
-    and the a2l wrote such a limit as it was stated."""
+    """Under the identity an integer datatype's derived ends are its raw ends, which nothing
+    computes or rounds, so a stated limit is held to them exactly: the relative tolerance a computed
+    end is weighed with is 1.8e8 counts wide at the top of a ``uint64``, and the a2l writes such a
+    limit as it is stated."""
 
     @staticmethod
     def stated(tree: Path, datatype: str, limits: dict[str, Any]) -> DiagnosticBag:
@@ -1137,7 +1281,7 @@ class TestTheRawEndsOfAnIntegerAreExact:
         """A whole end is held exactly at either end: ``sint64-5e7-past``, ``uint64-as-a-float``,
         ``sint64-min-as-a-float`` and ``sint32-a-fraction-under`` lie inside the relative
         tolerance of 1e-11 a computed end is weighed with (5.4e-12, 5.4e-20, 2.2e-16 and 4.7e-12
-        of the end), so only the exact comparison of a whole end reports them (18:M5, 7:M8)."""
+        of the end), so only the exact comparison of a whole end reports them."""
         bag = self.stated(tree, datatype, limits)
         assert checks(bag) == ["limits-out-of-range"]
         assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
@@ -1223,7 +1367,7 @@ class TestTheRawEndsOfAnIntegerAreExact:
         """An enumeration's span runs between two enumerators' values, whole numbers that
         nothing computed, so a limit is held to it as to an integer's raw end: the fractions
         past 3 and under 1 lie inside the relative tolerance of 1e-11 (3.3e-13 and 1e-12 of the
-        end), so only the exact comparison reports them, at either end (18:M5, 7:M8)."""
+        end), so only the exact comparison reports them, at either end."""
         enum = {"kind": "enum", "name": "Mode_t", "enumerators": enumerators}
         _, bag = run_analysis(
             tree,
@@ -1293,11 +1437,10 @@ class TestTheRawEndsOfAnIntegerAreExact:
 
 
 class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
-    """Carried with 7:M8 from 1:M4. A derived end that a raw end and an offset cancel to is weighed
-    with the tolerance taken of the larger of the two, as an init's reading is: ``sint8`` under
-    factor 0.7 and offset -88.9 computes a top of ``-1.4210854715202004e-14``, the tail of terms
-    near 88.9, and a tolerance taken of the end alone refused a ``max`` of 0, at 1e-9 as at
-    1e-11."""
+    """A derived end that a raw end and an offset cancel to is weighed with the tolerance taken of
+    the larger of the two, as an init's reading is: ``sint8`` under factor 0.7 and offset -88.9
+    computes a top of ``-1.4210854715202004e-14``, the tail of terms near 88.9, and a tolerance
+    taken of the end alone would refuse a ``max`` of 0, at 1e-9 as at 1e-11."""
 
     CANCELLING: ClassVar[dict[str, float]] = {"factor": 0.7, "offset": -88.9}
     SWAPPED: ClassVar[dict[str, float]] = {"factor": -0.7, "offset": 88.9}
@@ -1358,9 +1501,9 @@ class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
 
 
 class TestATruthValueAndANumberAreTwoSpellings:
-    """5:M17. A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other
-    datatype as a number: ``true`` on a ``uint8`` reached the c as ``1U`` and the dictionary as
-    ``true``, and ``1.0`` on a ``boolean`` passed where ``1.0`` on a ``uint8`` is refused."""
+    """A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other datatype as a
+    number: ``true`` on a ``uint8`` and ``1.0`` on a ``boolean`` are refused. Taken, ``true`` on a
+    ``uint8`` would reach the c as ``1U`` and the dictionary as ``true``."""
 
     @staticmethod
     def initialised(tree: Path, datatype: str, init: Any, **definition: Any) -> DiagnosticBag:
@@ -1429,7 +1572,7 @@ class TestATruthValueAndANumberAreTwoSpellings:
 
 
 class TestTheInitCheckAsksTheOneRule:
-    """2:M5: which way an init value is wrong for its storage is ``init_problem``'s, the rule the
+    """Which way an init value is wrong for its storage is ``init_problem``'s, the rule the
     values grid asks too; what ``init-invalid`` says of each way is the check's own."""
 
     def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
@@ -1458,8 +1601,8 @@ class TestTheInitCheckAsksTheOneRule:
 
 
 class TestTheInitOfAnAxisRises:
-    """1:M4. The points an axis's init states rise strictly: ASAP2 describes an axis by rising
-    points, and an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` passed ``--strict``."""
+    """The points an axis's init states rise strictly, as ASAP2 describes an axis by rising points:
+    an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` is refused."""
 
     @staticmethod
     def axis(
@@ -1507,6 +1650,14 @@ class TestTheInitOfAnAxisRises:
         assert "the points of axis 'Ax' do not rise strictly: the init 0 fills all 4 of them" in (
             messages(bag)
         )
+
+    def test_a_scalar_filling_two_points_is_refused_and_one_point_is_kept(self, tree: Path) -> None:
+        """Two points are the least that can fail to rise, so the same init is refused over two
+        and kept over one."""
+        refused = self.axis(tree, 5, size=2)
+        assert checks(refused) == ["init-invalid"]
+        assert "do not rise strictly: the init 5 fills all 2 of them" in messages(refused)
+        assert checks(self.axis(tree, 5, size=1)) == []
 
     def test_the_size_a_constant_names_is_counted(self, tree: Path) -> None:
         bag = self.axis(tree, 7, size="POINTS")
@@ -1558,7 +1709,7 @@ class TestTheInitOfAnAxisRises:
     ) -> None:
         """One mistake, one finding: a point the storage does not hold is ``init-invalid``'s
         alone, as an init is weighed against its limits only where the storage holds it, and the
-        points are not compared beside it (1:M4)."""
+        points are not compared beside it."""
         bag = self.axis(tree, init, size=len(init))
         assert checks(bag) == ["init-invalid"]
         assert f"error[init-invalid]: {said}" in messages(bag), messages(bag)
@@ -1568,7 +1719,7 @@ class TestTheInitOfAnAxisRises:
         self, tree: Path
     ) -> None:
         """The fill compares no point with another: a scalar for an axis is a second mistake
-        beside its value, and each is told (1:M4)."""
+        beside its value, and each is told."""
         bag = self.axis(tree, 300, size=4)
         assert checks(bag) == ["init-invalid", "init-invalid"]
         assert "init value 300 does not fit into uint8 (0 .. 255)" in messages(bag)
@@ -1666,9 +1817,9 @@ ZERO_READING_IDS: Final = [f"{count}x{factor}{offset:+}" for factor, offset, cou
 
 
 class TestAnInitAgainstTheLimitsOfItsObject:
-    """1:M4. An init the storage holds, whose reading lies outside the limits its object states:
-    ``init-outside-limits``, a warning, weighed on the reading ``ddd list`` and the hover already
-    state, where an init of 250 under limits of 10 .. 20 passed ``--strict``."""
+    """An init the storage holds, whose reading lies outside the limits its object states, is
+    ``init-outside-limits``, a warning, weighed on the reading that ``ddd list`` and the hover
+    state: an init of 250 under limits of 10 .. 20 is told at the init."""
 
     @staticmethod
     def initialised(
@@ -1795,10 +1946,9 @@ class TestAnInitAgainstTheLimitsOfItsObject:
         limits: dict[str, Any],
         said: str,
     ) -> None:
-        """Stated limits take a pair whose derived limits are infinite (8:M8), so an init whose
-        product with the factor runs past the largest float reads as infinity: outside any
-        limits, every one of them finite. The reading is said in words, never python's ``inf``
-        (1:M4)."""
+        """Stated limits take a pair whose derived limits are infinite, so an init whose product
+        with the factor runs past the largest float reads as infinity: outside any limits, every one
+        of them finite. The reading is said in words, never python's ``inf``."""
         bag = self.initialised(tree, datatype, init, limits, unit="degF", conversion=conversion)
         assert checks(bag) == ["init-outside-limits"], messages(bag)
         assert said in messages(bag), messages(bag)
@@ -2123,11 +2273,10 @@ def _scope(place: str) -> str:
 
 
 class TestWhoKeepsANameByWhereItIsWritten:
-    """1:M3, 7:M10 and 6:M11: ``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C
-    library, ``time`` or ``log``, and a leading underscore, ``_speed``, are refused at file scope
-    alone; a double underscore further in, ``Speed__raw``, is refused everywhere as DDD's own rule,
-    in words that say so; an external type's name is refused only as a keyword, its header
-    declaring it."""
+    """``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C library, ``time`` or
+    ``log``, and a leading underscore, ``_speed``, are refused at file scope alone; a double
+    underscore further in, ``Speed__raw``, is refused everywhere as DDD's own rule, in words that
+    say so; an external type's name is refused only as a keyword, its header declaring it."""
 
     @pytest.mark.parametrize(
         ("place", "name"),
@@ -2138,6 +2287,69 @@ class TestWhoKeepsANameByWhereItIsWritten:
         found = [d.message for d in bag if d.check == "reserved-identifier"]
         why = _KEPT[name][_scope(place)]
         assert found == ([] if why is None else [f"{_SAID[place].format(name)} {why}"])
+
+
+C11_KEYWORDS: Final = [
+        "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+        "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+        "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch",
+        "typedef", "union", "unsigned", "void", "volatile", "while", "_Alignas", "_Alignof",
+        "_Atomic", "_Bool", "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert",
+        "_Thread_local",
+]  # fmt: skip
+"""The 44 keywords of C11, clause 6.4.1, written out."""
+
+C23_KEYWORDS: Final = [
+        "alignas", "alignof", "auto", "bool", "break", "case", "char", "const", "constexpr",
+        "continue", "default", "do", "double", "else", "enum", "extern", "false", "float",
+        "for", "goto", "if", "inline", "int", "long", "nullptr", "register", "restrict",
+        "return", "short", "signed", "sizeof", "static", "static_assert", "struct", "switch",
+        "thread_local", "true", "typedef", "typeof", "typeof_unqual", "union", "unsigned",
+        "void", "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_BitInt", "_Bool",
+        "_Complex", "_Decimal128", "_Decimal32", "_Decimal64", "_Generic", "_Imaginary",
+        "_Noreturn", "_Static_assert", "_Thread_local",
+]  # fmt: skip
+"""The keywords of C23, clause 6.4.1 of ISO/IEC 9899:2024, written out: it spells ``alignas``,
+``alignof``, ``bool``, ``static_assert`` and ``thread_local`` as plain words, keeps C11's
+underscore-and-capital spellings of them as alternatives, and adds ``constexpr``, ``false``,
+``nullptr``, ``true``, ``typeof``, ``typeof_unqual``, ``_BitInt`` and the three ``_Decimal``
+ones."""
+
+
+class TestEveryKeywordOfCIsRefusedAsAName:
+    """A keyword of C11 or of C23 may not be used as a name: the finding says which word.
+
+    The words are those of the two standards, written out here: they are what the table in
+    :mod:`ddd.models.reserved` has to hold, not something read back from it. Each is tried
+    twice. A name that starts with an underscore and an upper-case letter is reserved for any
+    use, which is why a variable is refused the 14 words spelled so whatever the table holds.
+    The name of an external type meets the table and no such rule, its header declaring it: there
+    each word's entry in the table is the only thing that refuses it. The last test holds what
+    neither can see, a word in the table that neither standard has.
+    """
+
+    WORDS = sorted({*C11_KEYWORDS, *C23_KEYWORDS})
+
+    @pytest.mark.parametrize("word", WORDS)
+    def test_a_variable_of_that_name_is_refused(self, tree: Path, word: str) -> None:
+        _, bag = run_analysis(tree, _named("variable", word))
+        found = [(d.check, d.message) for d in bag]
+        assert found == [
+            ("reserved-identifier", f"variable name '{word}' is reserved by the c language")
+        ]
+
+    @pytest.mark.parametrize("word", WORDS)
+    def test_an_external_type_of_that_name_is_refused(self, tree: Path, word: str) -> None:
+        _, bag = run_analysis(tree, _named("external type", word))
+        found = [(d.check, d.message) for d in bag]
+        assert found == [
+            ("reserved-identifier", f"type name '{word}' is reserved by the c language")
+        ]
+
+    def test_the_table_holds_no_word_that_neither_standard_has(self) -> None:
+        from ddd.models.reserved import C_KEYWORDS
+
+        assert {*C11_KEYWORDS, *C23_KEYWORDS} == C_KEYWORDS
 
 
 class TestEnums:
@@ -2174,11 +2386,10 @@ class TestEnums:
     def test_reordered_enumerators_are_one_finding(self, tree: Path) -> None:
         """A reordering is ``enum-conflict``'s mistake alone, not ``definition-mismatch``'s too.
 
-        ``_conversion_value`` used to fold the enumerators into the compared value, so this
-        same reordering also failed the interface table's ``conversion`` field - reported a
-        second time, and uselessly: that field explains itself with
-        ``EnumConversion.describe``, which names only the enum, so the second message printed
-        identical text (``enum(Mode)``) on both sides.
+        ``_conversion_value`` folds no enumerators into the compared value, or this same reordering
+        would also fail the interface table's ``conversion`` field - reported a second time, and
+        uselessly: that field explains itself with ``EnumConversion.describe``, which names only the
+        enum, so the second message would print identical text (``enum(Mode)``) on both sides.
         """
         _, bag = run_analysis(
             tree,
@@ -2312,11 +2523,12 @@ class TestEnums:
         assert where.path.name == "a.ddd.json"
 
     def test_a_conflicting_copy_screens_the_enumerators_it_adds(self, tree: Path) -> None:
-        """Only the first registration used to screen its enumerators.
+        """Every registration screens its enumerators, a conflicting copy's as well as the first.
 
-        The names of a second copy reach the same header, so an enumerator only that copy
-        introduces takes a c identifier like any other - and took it in silence, because the
-        conflict returned before the screening.
+        The names of a second copy reach the same header, so an enumerator only that copy introduces
+        takes a c identifier like any other: ``EXTRA``, which only ``B``'s copy holds, collides with
+        the variable of that name. A screening that stopped at the conflict would let it take the
+        identifier in silence.
         """
         _, bag = run_analysis(
             tree,
@@ -2335,7 +2547,18 @@ class TestEnums:
             },
         )
         assert sorted(checks(bag)) == ["enum-conflict", "name-collision"], messages(bag)
-        assert "'EXTRA' is declared as a variable and is also an enumerator" in messages(bag)
+        assert (
+            "'EXTRA' is declared as a variable and is also an enumerator of enum 'Mode'; "
+            "both become the same c identifier"
+        ) in messages(bag)
+        collision = next(finding for finding in bag if finding.check == "name-collision")
+        ((note, place),) = collision.notes
+        assert note == "enumerator declared here"
+        assert place is not None
+        assert (place.path.name, place.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition.conversion",
+        )
 
     def test_an_identical_copy_collides_with_nothing(self, tree: Path) -> None:
         """Screening the second copy must not report its enumerators against its own."""
@@ -2361,12 +2584,83 @@ class TestEnums:
         assert "do not fit into sint32" in messages(bag)
         assert "c 'int'" not in messages(bag)
 
+    @pytest.mark.parametrize(
+        ("datatype", "value"),
+        [
+            ("sint64", -(2**63)),
+            ("sint64", 2**63 - 1),
+            ("uint32", 2**32 - 1),
+            ("uint64", 2**64 - 1),
+        ],
+    )
+    def test_an_enumerator_at_an_end_of_its_datatype_is_held_to_the_c_int_alone(
+        self, tree: Path, datatype: str, value: int
+    ) -> None:
+        """The datatype holds it, so the one finding is that a c ``int`` does not."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype=datatype, conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert "do not fit into a c 'int'" in messages(bag)
+        assert datatype not in messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "value"),
+        [("uint32", 2**32), ("sint32", -(2**31) - 1), ("sint32", 2**31), ("uint8", 256)],
+    )
+    def test_an_enumerator_one_past_its_datatype_is_held_to_the_datatype_alone(
+        self, tree: Path, datatype: str, value: int
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype=datatype, conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        where = (tree / "a.ddd.json").resolve().as_posix()
+        assert messages(bag) == (
+            f"{where}#component.interface[0].definition.conversion: "
+            f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
+            f"do not fit into {datatype}"
+        )
+
+    @pytest.mark.parametrize(
+        ("value", "taken"),
+        [(-(2**31), True), (2**31 - 1, True), (-(2**31) - 1, False), (2**31, False)],
+    )
+    def test_an_enumerator_is_taken_from_the_lowest_to_the_highest_c_int_holds(
+        self, tree: Path, value: int, taken: bool
+    ) -> None:
+        """A 64 bit datatype holds all four, so only the c ``int`` every enumerator has to be
+        one of decides."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype="sint64", conversion=self.enum(("EDGE", value)))],
+                b=[declare("local", "Y")],
+            ),
+        )
+        if taken:
+            assert checks(bag) == []
+        else:
+            where = (tree / "a.ddd.json").resolve().as_posix()
+            assert messages(bag) == (
+                f"{where}#component.interface[0].definition.conversion: "
+                f"error[init-invalid]: enumerator(s) EDGE={value} of enum 'Mode' "
+                "do not fit into a c 'int', which every enumerator has to"
+            )
+
 
 class TestATypesNameBesideAVariablesOrAConstants:
-    """7:M15. A variable or a constant named like a declared type is ``name-collision``, and the
-    finding names the kind of the type and the reason that holds of it: c's for a structure, whose
-    name the shipped types header makes a typedef name, and for an external type, whose header
-    declares it; DDD's own for a scalar type, whose name no generated file holds."""
+    """A variable or a constant named like a declared type is ``name-collision``, and the finding
+    names the kind of the type and the reason that holds of it: c's for a structure, whose name the
+    shipped types header makes a typedef name, and for an external type, whose header declares it;
+    DDD's own for a scalar type, whose name no generated file holds."""
 
     KINDS: ClassVar[dict[str, dict[str, Any]]] = {
         "structure": struct_type("V"),
@@ -2461,9 +2755,9 @@ def _a(kind: str) -> str:
 
 
 class TestAnEnumNamedLikeAnEnumerator:
-    """5:M8. An enum's name and an enumerator's are one c namespace's: the types header makes the
-    enum a typedef name beside the enumerators, so an enumerator spelling an enum's name, of that
-    enum or another, is a header gcc refuses ("redeclared as different kind of symbol"). Filed as
+    """An enum's name and an enumerator's are one c namespace's: the types header makes the enum a
+    typedef name beside the enumerators, so an enumerator spelling an enum's name, of that enum or
+    another, is a header gcc refuses ("redeclared as different kind of symbol"). Filed as
     ``name-collision`` at the enum stating the enumerator, with a note at the enum it names."""
 
     @staticmethod
@@ -2744,11 +3038,11 @@ class TestArraysTooLarge:
 
     The generated code writes one literal per element of an ``init`` a scalar fills: a scalar
     ``init`` on a billion element array is a billion initialisers to render, which is what
-    ``ddd generate c`` used to sit down and try to do - no output, no finding, no end. The array
-    is refused at its dimensions instead, and the declaration is dropped like any other that cannot
-    resolve, so nothing downstream ever sees the shape. A map states no ``dimensions`` of its
-    own - its shape is the product of the two axes it is interpolated over, only known once
-    both have resolved - so it is weighed then, and refused at its whole declaration instead.
+    ``ddd generate c`` would sit down and try to do - no output, no finding, no end. The array is
+    refused at its dimensions instead, and the declaration is dropped like any other that cannot
+    resolve, so nothing downstream ever sees the shape. A map states no ``dimensions`` of its own -
+    its shape is the product of the two axes it is interpolated over, only known once both have
+    resolved - so it is weighed then, and refused at its whole declaration instead.
     """
 
     def declaring(self, **definition: object) -> dict[str, object]:
@@ -2770,8 +3064,8 @@ class TestArraysTooLarge:
     def test_an_array_of_too_many_dimensions_is_refused_at_its_dimensions(self, tree: Path) -> None:
         """Six hundred dimensions of one element each multiply out to one, so the element cap
         never sees them; the walks that expand a shape descend once per dimension, and a
-        scalar ``init`` over that many used to end ``ddd generate c`` in a ``RecursionError``
-        - a traceback where a finding was owed."""
+        scalar ``init`` over that many would end ``ddd generate c`` in a ``RecursionError``
+        - a traceback where a finding is owed."""
         dictionary, bag = run_analysis(tree, self.declaring(dimensions=[1] * 600, init=0))
         assert checks(bag) == ["schema"]
         rendered = messages(bag)
@@ -2890,10 +3184,10 @@ class TestArraysTooLarge:
 class TestDroppedDeclarations:
     """A declaration that cannot resolve is still a declaration.
 
-    Dropping one used to erase it from every census, so the ownership checks reasoned about
-    a project in which it had never been written: a producer of an unknown type made every
-    consumer a `missing-producer`, pointing at a file another team owns and telling them to
-    add a producer that exists.
+    Dropping one erases it from no census, or the ownership checks would reason about a project in
+    which it had never been written: a producer of an unknown type would make every consumer a
+    `missing-producer`, pointing at a file another team owns and telling them to add a producer that
+    exists.
     """
 
     def test_a_dropped_producer_is_not_a_missing_producer(self, tree: Path) -> None:
@@ -3494,6 +3788,27 @@ class TestConsumerOrder:
         assert dictionary is not None, messages(bag)
         assert dictionary.by_name["S"].consumers == ("Alpha", "Zeta")
 
+    def test_the_consumers_of_a_structured_variable_are_sorted_whatever_the_include_order(
+        self, tree: Path
+    ) -> None:
+        """The dictionary's format lists the readers of a variable of a structure sorted too,
+        and ``Zeta`` is included before ``Alpha``."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "types.ddd.json", "p.ddd.json", "z.ddd.json", "a.ddd.json"
+                ),
+                "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "p.ddd.json": component("Prod", declare("output", "S", typename="S_t")),
+                "z.ddd.json": component("Zeta", declare("input", "S", typename="S_t")),
+                "a.ddd.json": component("Alpha", declare("input", "S", typename="S_t")),
+            },
+        )
+        assert dictionary is not None, messages(bag)
+        (instance,) = dictionary.instances
+        assert instance.consumers == ("Alpha", "Zeta")
+
 
 class TestLocalReferences:
     """A local object may not be used by another component, and a reference is a use.
@@ -3576,9 +3891,9 @@ class TestLocalReferences:
     def test_a_curve_another_component_only_reads_over_a_local_axis_is_fine(
         self, tree: Path
     ) -> None:
-        """7:M11. Referred to by a curve another component *produces* is the conflict; a curve
-        it reads, which names the axis of the component that produces it, is not, or such a curve
-        could have no reader."""
+        """Referred to by a curve another component *produces* is the conflict; a curve it reads,
+        which names the axis of the component that produces it, is not, or such a curve could have
+        no reader."""
         _, bag = run_analysis(
             tree,
             {
@@ -3809,6 +4124,20 @@ class TestStringInit:
         _, found, text = self.one(tree, self.string_object(init="V1\t2é"))
         assert found == ["init-invalid"]
         assert "U+0009, U+00E9" in text
+
+    def test_the_space_and_the_tilde_are_the_ends_of_the_printable_range(self, tree: Path) -> None:
+        dictionary, found, _ = self.one(tree, self.string_object(init=" ~"))
+        assert found == []
+        assert dictionary is not None
+        assert dictionary.by_name["Label"].init == " ~"
+
+    @pytest.mark.parametrize(("character", "spelled"), [("\x1f", "U+001F"), ("\x7f", "U+007F")])
+    def test_the_characters_beside_the_printable_range_are_refused(
+        self, tree: Path, character: str, spelled: str
+    ) -> None:
+        _, found, text = self.one(tree, self.string_object(init=f"a{character}"))
+        assert found == ["init-invalid"]
+        assert f"the init of 'Label' contains {spelled}, which is not printable ASCII" in text
 
     def test_a_string_init_on_a_number_is_refused(self, tree: Path) -> None:
         _, found, text = self.one(
@@ -4071,9 +4400,8 @@ DRAWN_AT: dict[str, tuple[str, dict[str, Any], str]] = {
         },
         "a.ddd.json#component",
     ),
-    # At the list that is empty, which is the key making the file one of its kind - where the
-    # schema error the same file used to be refused with was drawn - rather than at the whole
-    # file, which an editor would underline from its first line to its last.
+    # At the list that is empty, which is the key making the file one of its kind, rather than at
+    # the whole file, which an editor would underline from its first line to its last.
     "empty-vocabulary": (
         "empty-vocabulary",
         {
@@ -4301,11 +4629,11 @@ class TestWhereEachFindingIsDrawn:
 
 
 class TestEachSuggestionIsMadeOncePerSpelling:
-    """A project-wide mistake names one spelling at every use, and every use used to be a
-    sweep of the whole vocabulary of its own - sorted again, and compared again - so 5,000 uses
-    of one missing typename among 3,000 types took ten seconds to say so. The answer
-    for a spelling does not change within a run: it is asked once, and the vocabulary is sorted
-    once. Counted in calls, never in seconds."""
+    """A project-wide mistake names one spelling at every use, and a use that swept the whole
+    vocabulary of its own - sorted again, and compared again - would take ten seconds to say so
+    for 5,000 uses of one missing typename among 3,000 types. The answer for a spelling does not
+    change within a run: it is asked once, and the vocabulary is sorted once. Counted in calls,
+    never in seconds."""
 
     USES = 30
 
@@ -4406,6 +4734,29 @@ class TestEachSuggestionIsMadeOncePerSpelling:
     def test_a_memoised_answer_is_the_answer_every_use_is_given(self, tree: Path) -> None:
         _, bag = run_analysis(tree, self.project_of("type", ["Sped_t"]))
         assert all(diagnostic.message.endswith(" - did you mean 'Speed_t'?") for diagnostic in bag)
+
+    def test_the_nearest_types_are_three_at_most(self, tree: Path) -> None:
+        """Four types are close to the one misspelt, and a reader is given three."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    *(
+                        scalar_type(name, "uint16")
+                        for name in ("Speed_t", "Speed_u", "Speed_v", "Speed_w")
+                    )
+                ),
+                "a.ddd.json": component("A", declare("local", "X", typename="Sped_t")),
+            },
+        )
+        where = (tree / "a.ddd.json").resolve().as_posix()
+        assert messages(bag) == (
+            f"{where}#component.interface[0].definition.typename: "
+            "error[unknown-type]: 'X' is declared as 'Sped_t', which is neither a base datatype "
+            "nor a type any file of this project declares - did you mean 'Speed_t' or 'Speed_w' "
+            "or 'Speed_v'?"
+        )
 
     def test_a_vocabulary_nobody_is_asked_about_is_not_sorted(self) -> None:
         sorted_how_often = 0

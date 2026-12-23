@@ -9,14 +9,21 @@ import {
   renameValueA,
   SENSOR_HUB,
   scrolledIntoView,
+  typedIntoChooser,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 test("a disagreement written from outside is resolved from the component page", async ({
   page,
   gui,
 }) => {
-  const before = drift(gui.directory);
+  const before = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -28,7 +35,7 @@ test("a disagreement written from outside is resolved from the component page", 
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
   // Filed on both of the files it concerns, the disagreement is still one sentence here.
   await expect(panel.getByText("is declared differently by component 'Controller'")).toHaveCount(1);
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   await panel
     .getByRole("region", { name: "Settle the key" })
@@ -41,14 +48,16 @@ test("a disagreement written from outside is resolved from the component page", 
   await expect(panel.getByText("Nothing to change")).toBeVisible();
 
   await page.getByRole("button", { name: "DemoDevice" }).click();
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("a unit typed and confirmed with Enter is the unit chosen, listed or not", async ({
   page,
   gui,
 }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -58,11 +67,11 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
 
   // Listed: since the drift, Controller's own reading of ValueA states rpm.
-  await picker.fill("rpm");
+  await typedIntoChooser(picker, "rpm");
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
   await expect(panel.getByText("Changes 1 file: sensor_hub.ddd.json")).toBeVisible();
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   await panel
     .getByRole("region", { name: "Settle the key" })
@@ -71,7 +80,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(added).toHaveText(['+ "unit": "rpm",']);
 
   // In no list at all: taken exactly as typed.
-  await picker.fill("kPa");
+  await typedIntoChooser(picker, "kPa");
   await picker.press("Enter");
   await expect(picker).toHaveValue("kPa");
   await expect(
@@ -80,7 +89,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   await expect(added).toHaveText(['+ "unit": "kPa",', '+ "unit": "kPa",']);
 
   // An entry reached with ArrowDown is the one Enter takes, not the text that narrowed the list.
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await picker.press("ArrowDown");
   await picker.press("Enter");
   await expect(picker).toHaveValue("rpm");
@@ -91,7 +100,8 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   page,
   gui,
 }) => {
-  // 15:M10: `V ` and Enter wrote "unit": "V ", while the Units tab refuses that spelling.
+  // `V ` and Enter are refused, as the Units tab refuses that spelling: taken, they would write
+  // "unit": "V ".
   const files = [SENSOR_HUB, CONTROLLER].map((file) => join(gui.directory, file));
   const before = files.map((file) => readFileSync(file));
   await page.goto(gui.address);
@@ -99,9 +109,7 @@ test("a unit with spaces around it is refused, as the Units tab refuses it, and 
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.click();
-  await picker.clear();
-  await picker.pressSequentially("V ");
+  await typedIntoChooser(picker, "V ");
   await picker.press("Enter");
   await expect(picker).toHaveAccessibleDescription("'V ' has spaces around it");
   // The field reads what was chosen, and the note under it why it is refused.
@@ -129,21 +137,21 @@ test("text left without Enter chooses nothing, and the field reads the chosen un
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
 
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await expect(picker).toHaveAttribute("aria-expanded", "true");
   await picker.press("Escape");
   await expect(picker).toHaveValue("%");
   await expect(picker).toHaveAttribute("aria-expanded", "false");
 
   // An Enter that takes nothing - a blank field - keeps the text; Escape puts the unit back.
-  await picker.fill("");
+  await typedIntoChooser(picker, "");
   await picker.press("Enter");
   await expect(picker).toHaveValue("");
   await expect(picker).toHaveAttribute("aria-expanded", "false");
   await picker.press("Escape");
   await expect(picker).toHaveValue("%");
 
-  await picker.fill("r");
+  await typedIntoChooser(picker, "r");
   await picker.press("Tab");
   await expect(picker).not.toBeFocused();
   await expect(picker).toHaveValue("%");
@@ -220,8 +228,7 @@ test("a unit settled into a read-only file is refused in the server's words, wri
   // Writable again, the same unit chosen again - typed and taken with Enter, the field reading
   // it already - is applied to both files.
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.clear();
-  await picker.pressSequentially("rpm");
+  await typedIntoChooser(picker, "rpm");
   await picker.press("Enter");
   await settle.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByRole("gridcell", { name: "rpm", exact: true })).toHaveCount(2);
@@ -246,7 +253,7 @@ test("the picker lists the variable's units, then the project's, narrowed by wha
   const field = await panel.locator(".combo-field").boundingBox();
   const list = await page.locator(".combo-popover").boundingBox();
   expect([list?.x, list?.width]).toEqual([field?.x, field?.width]);
-  await picker.fill("h");
+  await typedIntoChooser(picker, "h");
   await expect(page.getByRole("option", { name: "Hz", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "%", exact: true })).toHaveCount(0);
 });
@@ -404,6 +411,7 @@ test("the heading says what an Apply wrote, until another page is drawn", async 
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(said).toHaveText(
     "Wrote 2 files for the unit of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   // Another page has news of its own to say, and none of this one's; nor does this page, drawn
   // again, say it twice.
@@ -416,9 +424,9 @@ test("the heading says what an Apply wrote, until another page is drawn", async 
 });
 
 /**
- * A second write saying what the first said (16:I13): ValueA's unit set to rpm, then to mV, each
- * Apply writing both files - the heading's line says the same sentence of both, and a screen reader
- * is told of the second as it was of the first, the region given the sentence anew, not left as it
+ * A second write saying what the first said: ValueA's unit set to rpm, then to mV, each Apply
+ * writing both files - the heading's line says the same sentence of both, and a screen reader is
+ * told of the second as it was of the first, the region given the sentence anew, not left as it
  * stood while only "Updating the findings…" came and went beside it.
  */
 test("a second write saying what the first said is told again", async ({ page, gui }) => {
@@ -428,7 +436,7 @@ test("a second write saying what the first said is told again", async ({ page, g
     "Wrote 2 files for the unit of ValueA: controller.ddd.json, sensor_hub.ddd.json.";
   await chooseUnit(page, "rpm");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
-  await expect(said).toHaveText(sentence);
+  await expect(said).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // What the region is given from here on, each node it gains by its words.
   await said.evaluate((region) => {
@@ -445,7 +453,7 @@ test("a second write saying what the first said is told again", async ({ page, g
   await expect
     .poll(() => readFileSync(join(gui.directory, CONTROLLER), "utf8"))
     .toContain('"unit": "mV"');
-  await expect(said).toHaveText(sentence);
+  await expect(said).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { given: string[] }).given))
     .toContain(sentence);
@@ -468,7 +476,7 @@ test("a panel the page closes while the focus is in it gives the focus back to w
   await expect(unit).toBeFocused();
   // Renamed from outside, ValueA is no longer declared, and its panel closes, the focus in it.
   renameValueA(gui.directory, "ValueZ");
-  await expect(panel).toHaveCount(0);
+  await expect(panel).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(table.getByRole("row", { name: /ValueZ/ })).toBeFocused();
 });
 
@@ -516,7 +524,7 @@ test("a variable no longer declared closes its panel, and the page says so", asy
   const gone = page
     .getByRole("status")
     .filter({ hasText: "ValueA is no longer declared in the open project." });
-  await expect(gone).toBeVisible();
+  await expect(gone).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/variable=/);
 
@@ -538,7 +546,7 @@ test("a variable no longer declared closes its panel, and the page says so", asy
 });
 
 test("the same disagreement is resolved from its arrow on the canvas", async ({ page, gui }) => {
-  const before = drift(gui.directory);
+  const before = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await page.locator(".flow-label.error").click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
@@ -546,7 +554,9 @@ test("the same disagreement is resolved from its arrow on the canvas", async ({ 
   await expect(page).toHaveURL(/\/project\?variable=ValueA$/);
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("an arrow in disagreement about two variables asks which, from the keyboard too", async ({
@@ -558,7 +568,7 @@ test("an arrow in disagreement about two variables asks which, from the keyboard
   drift(gui.directory, "ValueB", "mV");
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   // Reached the way a keyboard reaches it, one Tab at a time.
   for (let stop = 0; stop < 50; stop += 1) {
     if (await arrow.evaluate((element) => element === document.activeElement)) break;
@@ -582,7 +592,7 @@ test("Close puts the focus back on the arrow a panel was opened from, through th
   drift(gui.directory, "ValueB", "mV");
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await arrow.focus();
+  await arrow.focus({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await page.keyboard.press("Enter");
   // The chooser's own Close, then the variable's panel the chooser opened in its place.
   const chooser = page.getByRole("complementary", { name: "SensorHub to Controller" });
@@ -599,7 +609,7 @@ test("Close puts the focus back on the arrow a panel was opened from, through th
 
 test("no page reports a violation of its content security policy", async ({ page, gui }) => {
   // A disagreement, so that an arrow opens a panel and the panel has changes to show.
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.addInitScript(() => {
     const seen: string[] = [];
     Object.assign(window, { violations: seen });
@@ -622,7 +632,7 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("row", { name: "rpm", exact: true }).click();
   const unit = page.getByRole("complementary", { name: "rpm" });
   const rename = unit.getByRole("combobox", { name: "Rename rpm to" });
-  await rename.fill("%");
+  await typedIntoChooser(rename, "%");
   await rename.press("Enter");
   await unit.getByRole("button", { name: "Show changes" }).click();
   await expect(unit.locator(".hunk")).toBeVisible();
@@ -634,18 +644,18 @@ test("no page reports a violation of its content security policy", async ({ page
   const adoption = page.getByRole("complementary", { name: "Adopt a vocabulary" });
   await expect(adoption.getByText("units.ddd.json, new")).toBeVisible();
 
-  // The Findings tab (part 4): its table and the panel a row opens, on the page too - visited
-  // here, still on the project screen, rather than from the component page below, which carries
-  // no tabs of its own to follow back to it.
+  // The Findings tab: its table and the panel a row opens, on the page too - visited here, still on
+  // the project screen, rather than from the component page below, which carries no tabs of its own
+  // to follow back to it.
   await page.getByRole("link", { name: "Findings" }).click();
   await page.getByRole("row", { name: "definition-mismatch" }).first().click();
   await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
 
-  // The Types tab (part 6), on the page too - visited here for the same reason as Findings
-  // above, while the project's own tabs are still there to follow it from. The demo's only two
-  // types are DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers part 1's
-  // chooser; a rename is the one write path every kind of type offers, and its own preview is
-  // what stands in for it here.
+  // The Types tab, on the page too - visited here for the same reason as Findings above, while the
+  // project's own tabs are still there to follow it from. The demo's only two types are
+  // DriverState_t and SensorDiagnosis_t, neither a scalar, so neither offers the unit chooser; a
+  // rename is the one write path every kind of type offers, and its own preview is what stands in
+  // for it here.
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "SensorDiagnosis_t", exact: true }).click();
   const diagnosis = page.getByRole("complementary", { name: "SensorDiagnosis_t" });
@@ -656,7 +666,7 @@ test("no page reports a violation of its content security policy", async ({ page
   // The type's own entry and the declaration naming it both change: two hunks, one file.
   await expect(diagnosis.locator(".hunk")).toHaveCount(2);
 
-  // The values grid (part 8), on the component page too - visited here for the same reason as
+  // The values grid, on the component page too - visited here for the same reason as
   // Types above, while the project's own tabs are still there to follow it from.
   await page.getByRole("link", { name: "Table" }).click();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -670,14 +680,14 @@ test("no page reports a violation of its content security policy", async ({ page
   // panel section below returns through the masthead before its own "Table" click.
   await page.getByRole("button", { name: "DemoDevice" }).click();
 
-  // The add panel (part 7), on the component page. Opened and filled far enough to draw its
-  // preview - the panel's own chooser, its consequence and its hunks are the three things a
-  // policy would otherwise catch - then closed, so the walk below starts where it did.
+  // The add panel, on the component page. Opened and filled far enough to draw its preview - the
+  // panel's own chooser, its consequence and its hunks are the three things a policy would
+  // otherwise catch - then closed, so the walk below starts where it did.
   await page.getByRole("link", { name: "Table" }).click();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
-  await adding.getByRole("combobox", { name: "Name" }).fill("ValueC");
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Name" }), "ValueC");
   await adding.getByRole("combobox", { name: "Name" }).press("Enter");
   await adding.getByRole("button", { name: "Show changes" }).click();
   await expect(adding.locator(".hunk")).toHaveCount(1);
@@ -693,20 +703,27 @@ test("no page reports a violation of its content security policy", async ({ page
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
 
-  // The undo strip (part 5), whose Show changes prints the same hunks the panels do: settling
-  // ValueA's unit here - the journey drifted it at the very top - gives the session something
-  // to offer.
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  // The undo strip, whose Show changes prints the same hunks the panels do: settling ValueA's unit
+  // here - the journey drifted it at the very top - gives the session something to offer. The page
+  // has the revision that follows before the strip is opened: at a new one the strip asks for its
+  // changes again, and its Show changes is gone until they are answered.
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await page.getByRole("button", { name: "Undo the unit of ValueA" }).click();
   const undone = page.getByRole("region", { name: "Undo" });
   await undone.getByRole("button", { name: "Show changes" }).click();
   await expect(undone.locator(".hunk")).toBeVisible();
 
-  await panel.getByRole("combobox", { name: "Unit of ValueA" }).press("ArrowDown");
+  // Disabled while the panel reads the change just applied, the chooser takes no focus: a key
+  // pressed for it then would go to the button pressed last.
+  const chooser = panel.getByRole("combobox", { name: "Unit of ValueA" });
+  await expect(chooser).toBeEnabled();
+  await chooser.press("ArrowDown");
   await expect(page.getByRole("option", { name: "%", exact: true })).toBeVisible();
-  await panel.getByRole("combobox", { name: "Unit of ValueA" }).press("Escape");
+  await chooser.press("Escape");
 
-  // The keys table's other rows and choosers (part 3), open on the page too.
+  // The keys table's other rows and choosers, open on the page too.
   await panel.getByRole("row", { name: /^limits/ }).click();
   await panel.getByRole("combobox", { name: "Limits of ValueA" }).press("ArrowDown");
   await expect(panel.getByLabel("Max")).toBeVisible();
@@ -735,7 +752,9 @@ test("a file saved half-edited leaves open the panel of a variable only it decla
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
   writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
-  await expect(panel.getByText("controller.ddd.json did not load")).toBeVisible();
+  await expect(panel.getByText("controller.ddd.json did not load")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?variable=ValueH$/);
   await expect(page.getByText("ValueH is no longer declared")).toHaveCount(0);
 

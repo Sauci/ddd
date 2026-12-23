@@ -217,7 +217,8 @@ The model
    * - ``model.sections``
      - The placed objects grouped per :doc:`linker section <file_formats/sections>`, one
        entry per section with ``.name`` and ``.objects``, strictest alignment first so that
-       data of one section packs without padding. A placed object is in its component's group
+       data of one section packs without padding. The entries come in the order of the
+       sections' names. A placed object is in its component's group
        as well, so a template that walks ``model.groups`` and ``model.sections`` and defines
        every object it meets defines it twice: take the definitions from ``model.groups`` and
        the placement from here. An object without a ``section`` is in its group only, and the

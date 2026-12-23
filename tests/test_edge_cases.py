@@ -18,6 +18,7 @@ from pydantic import TypeAdapter, ValidationError
 from conftest import (
     DEMO,
     checks,
+    child_environment,
     component,
     declare,
     messages,
@@ -209,6 +210,25 @@ class TestModelEdges:
         assert format_number(True) == "1"
         assert format_number(False) == "0"
 
+    @pytest.mark.parametrize(
+        ("value", "spelled"),
+        [
+            (9999999999999998.0, "9999999999999998"),
+            (-9999999999999998.0, "-9999999999999998"),
+            (1e16, "1e+16"),
+            (-1e16, "-1e+16"),
+            (2.0, "2"),
+            (2.5, "2.5"),
+            (-0.0, "0"),
+        ],
+    )
+    def test_a_whole_float_is_spelled_as_a_whole_number_below_1e16(
+        self, value: float, spelled: str
+    ) -> None:
+        """A whole float is spelled without its ``.0`` up to the last one below ten to the
+        sixteenth; from there on it is spelled as python spells it."""
+        assert format_number(value) == spelled
+
     def test_a_scalar_inside_a_nested_init_is_rejected(self, tree: Path) -> None:
         """A scalar only fills the whole init from the top; nested, it describes no shape."""
         assert check_shape((1, (2, 3)), (2, 2)) is not None
@@ -243,11 +263,11 @@ class TestMismatchMessages:
         assert "shape: scalar != from the axes" in messages(bag)
 
     def test_a_consumer_saying_nothing_about_storage_is_not_disagreeing(self, tree: Path) -> None:
-        """Silence is not a claim, and used to be read as one.
+        """Silence is not a claim.
 
-        A consumer that left ``init`` out was reported as specifying "none" against the
-        producer's value, so every reader of a variable had to restate an initial value it had
-        no say in just to keep the run quiet.
+        A consumer that leaves ``init`` out is not reported as specifying "none" against the
+        producer's value, or every reader of a variable would have to restate an initial value
+        it has no say in just to keep the run quiet.
         """
         _, bag = run_analysis(
             tree,
@@ -571,16 +591,7 @@ class TestCommandLineEdges:
             text=True,
             check=False,
             cwd=Path(__file__).resolve().parents[1],
-            env={**_source_env()},
+            env=child_environment(),
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.startswith("ddd ")
-
-
-def _source_env() -> dict[str, str]:
-    import os
-
-    root = Path(__file__).resolve().parents[1]
-    environment = dict(os.environ)
-    environment["PYTHONPATH"] = str(root / "src")
-    return environment

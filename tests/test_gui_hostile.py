@@ -1,8 +1,8 @@
 """Every parameter of every route, and every string field of a POST body, sent every hostile
-value spec section 5 names: none of them is answered 500.
+value :data:`HOSTILE` names: none of them is answered 500.
 
 For a plain route, the keys are its query model's own :attr:`~pydantic.BaseModel.model_fields`.
-For an action route - a query of one model per action (ruling P18-3) - every member's own
+For an action route - a query of one model per action - every member's own
 :attr:`~pydantic.BaseModel.model_fields` is walked, the ``action`` given its member's own value
 while another key is the one under test, so that each key reaches the model that reads it. A
 route whose query takes no key at all (:class:`~ddd.gui.queries.NoQuery`) gets one stray key
@@ -13,44 +13,44 @@ action requires given a well-formed value - a real file of the open project, or 
 objects, wherever the handler reads a value this walk gives rather than only its model - so a
 500 the walk finds is about the key under test, not about a baseline this walk got wrong.
 
-A ``POST``'s body is walked the same way, over and above its query (ruling P18-6): every field
-of :class:`~ddd.gui.contract.OpenRequest`, :class:`~ddd.gui.contract.Changes`,
+A ``POST``'s body is walked the same way, over and above its query: every field of
+:class:`~ddd.gui.contract.OpenRequest`, :class:`~ddd.gui.contract.Changes`,
 :class:`~ddd.gui.contract.Change`, :class:`~ddd.gui.contract.Operation` and
 :class:`~ddd.gui.contract.UndoRequest` whose own annotation admits a string
-(:func:`_admits_string`) - read off each model's own ``model_fields``, as the query walk reads
-a query model's, rather than named by hand, so a field these models gain later is swept in
-without this file changing. ``Operation.op`` is a ``Literal`` of four strings and so is one of
-them, beside the plain ``str`` fields; ``Operation.to`` and :class:`~ddd.gui.contract.UndoRequest`'s
-only field, ``at``, are both ``int`` and admit none - :class:`~ddd.gui.contract.UndoRequest`
-contributes no case, which is named and asserted, not left to be noticed by its absence.
+(:func:`_admits_string`) - read off each model's own ``model_fields``, as the query walk reads a
+query model's, rather than named by hand, so a field these models gain later is swept in without
+this file changing. ``Operation.op`` is a ``Literal`` of four strings and so is one of them, beside
+the plain ``str`` fields; ``Operation.to`` and :class:`~ddd.gui.contract.UndoRequest`'s only field,
+``at``, are both ``int`` and admit none - :class:`~ddd.gui.contract.UndoRequest` contributes no
+case, which is named and asserted, not left to be noticed by its absence.
 
-Every body case starts from the demo exactly as the walk found it (ruling P18-23): each file a
-case wrote is given back the bytes it held, and a session opened afresh over them, so that the
-fingerprint the well-formed edit carries - taken once, from the file as found - is always the
-file's own. The walk this replaced carried each case on from the last: its hostile ``pointer``
-``""``, which names the whole file, left the demo's project description a single json string,
-and from then on every edit whose value was json met that string, not the description it was
-written to replace, before its value was laid out - so that a value nested 3,000 deep, which the
-engine's layout failed on, never reached it. So every model's well-formed body is first shown to
-be answered as a good request is - a project opened, an edit applied, that edit undone - and each
-case then differs from that request in its one field alone; and no case is answered the
-fingerprint's own refusal but a case of ``fingerprint`` itself, which is what a case meeting a file
-other than the one found would be answered. A lone surrogate reaches no field at all: json carries
-one only as an escape, ``\\ud800``, which the body's own reader refuses, ``400``, before any field
-is read. And a hostile number goes into a pointer's array index as well as into its own field,
-spelled as the index of the well-formed edit's element (:data:`INDEXED`): sent whole, a value
-never reaches a grammar inside another, where a 4,301-digit index once reached ``int()``.
+Every body case starts from the demo exactly as the walk found it: each file a case wrote is given
+back the bytes it held, and a session opened afresh over them, so that the fingerprint the
+well-formed edit carries - taken once, from the file as found - is always the file's own. Were each
+case carried on from the last, a hostile ``pointer`` ``""``, which names the whole file, would leave
+the demo's project description a single json string, and from then on every edit whose value is json
+would meet that string, not the description it is written to replace, before its value is laid out -
+so that a value nested 3,000 deep, which the engine's layout fails on, would never reach it. So
+every model's well-formed body is first shown to be answered as a good request is - a project
+opened, an edit applied, that edit undone - and each case then differs from that request in its one
+field alone; and no case is answered the fingerprint's own refusal but a case of ``fingerprint``
+itself, which is what a case meeting a file other than the one found would be answered. A lone
+surrogate reaches no field at all: json carries one only as an escape, ``\\ud800``, which the body's
+own reader refuses, ``400``, before any field is read. And a hostile number goes into a pointer's
+array index as well as into its own field, spelled as the index of the well-formed edit's element
+(:data:`INDEXED`): sent whole, a value never reaches a grammar inside another, where a 4,301-digit
+index would reach ``int()``.
 
-The walk asserts no answer is 500 - never one of 400, 404 or 409 (ruling P18-7). The state
-route's ``?after=`` is lenient: none of these values is a whole number, so it is answered at
-once every time, and the walk's ``wait_seconds=0`` (as ``tests/test_gui_api.py``'s own fixtures
-construct the api) means nothing here could wait regardless.
+The walk asserts no answer is 500 - never one of 400, 404 or 409. The state route's ``?after=`` is
+lenient: none of these values is a whole number, so it is answered at once every time, and the
+walk's ``wait_seconds=0`` (as ``tests/test_gui_api.py``'s own fixtures construct the api) means
+nothing here could wait regardless.
 
 Both walks run with the working directory at the demo's root, as ``ddd gui`` serves from the
-directory it was started in, so that a relative path lands where a real run's would (12:M1). The
-query walk runs twice: resolving every path as the system the suite runs on resolves it, and as
-Windows resolves it (:func:`_resolving_as_windows_does`), so that every system the suite runs on
-asks what a run on Windows is asked.
+directory it was started in, so that a relative path lands where a real run's would. The query walk
+runs twice: resolving every path as the system the suite runs on resolves it, and as Windows
+resolves it (:func:`_resolving_as_windows_does`), so that every system the suite runs on asks what a
+run on Windows is asked.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ from typing import Any, Final, Literal
 import pytest
 from pydantic import BaseModel
 
-from conftest import EXAMPLES, project, write_tree
+from conftest import EXAMPLES, SERVER_POLL, project, write_tree
 from ddd.editing import fingerprint
 from ddd.gui import queries as queries_module
 from ddd.gui.api import ROUTES, Api, Reply
@@ -93,18 +93,17 @@ HOSTILE: tuple[str, ...] = (
     "",
     "x" * 65536,
 )
-"""Every value spec section 5 names, with one more: a network path holding dot segments
-(``//server/share/p/../../x.ddd.json``), which Task 4's ``_under`` refuses in its own words
-before anything resolves it - a rule spec section 5 predates, and so a value beyond its list
-that this walk owes the same hostility the rest get."""
+"""Every hostile value the walk tries, among them a network path holding dot segments
+(``//server/share/p/../../x.ddd.json``), which ``_under`` refuses in its own words before
+anything resolves it."""
 
 
 NUMBERS: Final = tuple(
     value for value in HOSTILE if re.fullmatch(r"-?\d+(\.\d+)?([eE][-+]?\d+)?", value)
 )
-"""Each hostile value that spells a number, which the body walk sends in its own field and spells
-as well into a pointer's array index: ``int()`` refuses 4,301 digits with a plain ``ValueError``,
-which a pointer's grammar met before anything refused the index."""
+"""Each hostile value that spells a number, which the body walk sends in its own field and spells as
+well into a pointer's array index: ``int()`` refuses 4,301 digits with a plain ``ValueError``, which
+a pointer's grammar would meet were the index not refused before it."""
 
 INDEXED: Final = "project.includes[0]"
 """A well-formed pointer naming an array's element: the demo's first include, which the walk's
@@ -339,17 +338,17 @@ def test_every_key_of_every_route_s_query_is_never_answered_500(
 def test_every_string_field_of_a_post_body_is_never_answered_500(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ruling P18-6: every field of :class:`~ddd.gui.contract.OpenRequest`,
+    """Every field of :class:`~ddd.gui.contract.OpenRequest`,
     :class:`~ddd.gui.contract.Changes`, :class:`~ddd.gui.contract.Change`,
     :class:`~ddd.gui.contract.Operation` and :class:`~ddd.gui.contract.UndoRequest` that
     :func:`_string_fields` finds, each sent every hostile value in an otherwise well-formed
     body - the fields found, not a list typed by hand, are what fixes this test to the models
     rather than to this file's own memory of them.
 
-    Ruling P18-23: every case asked of the demo as the walk found it, after a control of every
-    model, and none answered the fingerprint's own refusal but a case of ``fingerprint``. Every
-    case is asked before any is judged, and anything the api raises is answered ``500``, as the
-    server answers it, so that one run names every case that fails."""
+    Every case is asked of the demo as the walk found it, after a control of every model, and none
+    is answered the fingerprint's own refusal but a case of ``fingerprint``. Every case is asked
+    before any is judged, and anything the api raises is answered ``500``, as the server answers it,
+    so that one run names every case that fails."""
     _, root = demo_api(tmp_path)
     monkeypatch.chdir(root)
     found = _files(root)
@@ -433,10 +432,9 @@ def test_every_string_field_of_a_post_body_is_never_answered_500(
     )
 
     # Each model with a string field: the route that reads it, its well-formed body, and where in
-    # that body the model's own fields sit. Operation.op is a Literal of four strings, found
-    # beside pointer and raw: the gap a review of this walk's first commit found - op hardcoded
-    # out of a by-hand field list - which reading the fields off each model closes by
-    # construction.
+    # that body the model's own fields sit. Operation.op is a Literal of four strings, found beside
+    # pointer and raw: the fields are read off each model, so that none is left out, as a field list
+    # kept by hand could leave one.
     walked = (
         (OpenRequest, "/api/open", lambda: {"path": demo_json}, lambda body: body),
         (Changes, "/api/edit", edit, lambda body: body),
@@ -498,7 +496,7 @@ def test_a_baseline_no_file_can_bear_is_refused_400_from_the_directory_served(
 ) -> None:
     """``GET /api/compare`` over the wire, with the working directory at the project's root, as
     ``run`` serves from it, and the session's root that directory: refused ``400``, saying the
-    baseline is unreadable, and nothing printed on the terminal (12:M1)."""
+    baseline is unreadable, and nothing printed on the terminal."""
     root = tmp_path / "demo"
     shutil.copytree(EXAMPLES / "demo", root)
     monkeypatch.chdir(root)
@@ -508,7 +506,7 @@ def test_a_baseline_no_file_can_bear_is_refused_400_from_the_directory_served(
     pages.mkdir()
     (pages / "index.html").write_text("stand-in", encoding="utf-8")
     server = GuiServer(Api(session, root / "demo.ddd.json", wait_seconds=0.05), pages)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         if windows:
@@ -524,7 +522,7 @@ def test_a_baseline_no_file_can_bear_is_refused_400_from_the_directory_served(
     assert capsys.readouterr().err == ""
 
 
-# What the start page reads of a build record (12:I4): a record's project is read under the rule a
+# What the start page reads of a build record: a record's project is read under the rule a
 # request's path meets, and only a description's name, whatever the record writes.
 
 
@@ -534,7 +532,7 @@ def _start_page(root: Path) -> Iterator[tuple[GuiServer, Path]]:
     pages.mkdir(exist_ok=True)
     (pages / "index.html").write_text("stand-in", encoding="utf-8")
     server = GuiServer(Api(Session(root), None, wait_seconds=0.05), pages)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         yield server, root

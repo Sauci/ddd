@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from a2l_reader import a2l_lines
 from conftest import (
     TEXT_TYPE,
     checks,
@@ -79,7 +80,7 @@ class TestAnArray:
         assert dictionary is not None
         rendered = render_files(dictionary, tree / "gen")
         text = next(file.content for file in rendered if file.path.name == "P.a2l")
-        assert "MATRIX_DIM 65536 1 1" in text
+        assert "MATRIX_DIM 65536 1 1" in a2l_lines(text)
 
     def test_one_finding_for_one_object_whatever_its_dimensions(self, tree: Path) -> None:
         bag = one(tree, declare("local", "V", dimensions=[OVER, 2]))
@@ -183,7 +184,7 @@ class TestAnArray:
         assert dictionary is not None
         rendered = render_files(dictionary, tree / "gen")
         text = next(file.content for file in rendered if file.path.name == "P.a2l")
-        assert "MATRIX_DIM 65536 1 1" in text
+        assert "MATRIX_DIM 65536 1 1" in a2l_lines(text)
 
     def test_a_member_at_the_limit_is_clean(self, tree: Path) -> None:
         files = {
@@ -293,3 +294,21 @@ class TestAMemberWithTooManyDimensions:
         assert checks(bag) == ["a2l-unrepresentable"]
         assert "w.ddd.json#component.interface[0].definition" in messages(bag)
         assert "'V' has 4 dimensions" in messages(bag)
+
+    def test_three_dimensions_are_the_most_a_member_or_a_declaration_carries_clean(
+        self, tree: Path
+    ) -> None:
+        """``MATRIX_DIM`` has three places: a member of three dimensions and a declaration of
+        three say nothing, the fourth is what is named."""
+        files = self.files()
+        files["t.ddd.json"] = types(
+            struct_type(
+                "Slot_t", value_member("tensor", "uint8", dimensions=[2, 2, 2]), value_member("raw")
+            )
+        )
+        files["w.ddd.json"] = component(
+            "W",
+            declare("local", "A", typename="Slot_t"),
+            declare("local", "V", dimensions=[2, 2, 2]),
+        )
+        assert checks(run_analysis(tree, files)[1]) == []

@@ -11,11 +11,13 @@ import http.client
 import json
 import math
 import os
+import queue
 import re
 import select
 import selectors
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -30,8 +32,10 @@ import pytest
 import ddd
 from conftest import (
     EXAMPLES,
+    SERVER_POLL,
     Gated,
     begun,
+    child_environment,
     component,
     declare,
     directory_link,
@@ -140,7 +144,7 @@ def serving(
     connections: int = MAX_CONNECTIONS,
 ) -> Iterator[GuiServer]:
     server = GuiServer(api, static, clock=clock, connections=connections)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         yield server
@@ -204,6 +208,22 @@ def exchange(
 REFUSED: Final = {"error": "forbidden", "message": _SIGN_IN}
 """What ``POST /open`` answers a secret that signs nothing in."""
 
+NOT_THE_SECRET: Final[dict[str, Callable[[str], str]]] = {
+    "the-empty-text": lambda secret: "",
+    "its-beginning": lambda secret: secret[:-1],
+    "its-end": lambda secret: secret[1:],
+    "a-part-from-its-middle": lambda secret: secret[1:-1],
+    "a-character-replaced": lambda secret: secret[:-1] + ("B" if secret.endswith("A") else "A"),
+    "one-more-at-its-start": lambda secret: f"A{secret}",
+    "one-more-at-its-end": lambda secret: f"{secret}A",
+    "in-another-case": str.swapcase,
+    "a-text-as-long": lambda secret: "A" * len(secret),
+}
+"""Each form of a secret - the token, or a launch code - that is not the whole of it: the empty
+text; its beginning and its end, each a character short of it, and a part from its middle; the
+secret with its last character replaced, or with one more at either end; the secret in another case;
+and a text as long as it."""
+
 
 def raw_answer(server: GuiServer, sent: bytes, *, address: str = "127.0.0.1") -> tuple[int, bytes]:
     """The status and body ``server`` answers ``sent`` with, over a connection of its own to
@@ -259,9 +279,9 @@ class FakeClock:
 class Opened:
     """A stand-in for ``webbrowser.open``: records what it is given, and signals once it is.
 
-    A launch now runs its opener off the thread that serves (so a browser that never returns
-    cannot hold that up), so a test cannot assume the call already happened just because
-    ``run()`` has returned - it waits for this instead.
+    A launch runs its opener off the thread that serves, so that a browser that never returns cannot
+    hold that up, and a test cannot assume the call already happened just because ``run()`` has
+    returned: it waits for this instead.
     """
 
     def __init__(self) -> None:
@@ -300,8 +320,8 @@ def code_from(printed_line: str, opened_address: str) -> str:
 
 class TestSigningIn:
     def test_a_code_is_as_strong_as_the_token(self, server) -> None:
-        """The ruling's two numbers, pinned by literal: 32 random bytes behind each - the
-        strength secrets.token_urlsafe(32) always renders as a 43-character string."""
+        """Two numbers, pinned by literal: 32 random bytes behind each of the code and the token -
+        the strength secrets.token_urlsafe(32) always renders as a 43-character string."""
         assert TOKEN_BYTES == 32
         assert len(server.issue_code()) == 43
         assert len(server.token) == 43
@@ -405,6 +425,17 @@ class TestTheSignInExchange:
         assert capsys.readouterr().err == ""
         assert exchange(server, {"code": code})[0].status == 200
 
+    @pytest.mark.parametrize("form", list(NOT_THE_SECRET.values()), ids=list(NOT_THE_SECRET))
+    def test_nothing_but_the_whole_code_signs_in(self, server, form, capsys) -> None:
+        """The whole launch code and nothing else signs in: each form of it that is not the whole
+        is refused as a wrong code is, in the same words and with nothing printed, and the code
+        itself signs in after it."""
+        code = server.issue_code()
+        response, data = exchange(server, {"code": form(code)})
+        assert (response.status, json.loads(data)) == (403, REFUSED)
+        assert capsys.readouterr().err == ""
+        assert exchange(server, {"code": code})[0].status == 200
+
     def test_the_tokens_own_value_is_no_code(self, server) -> None:
         server.issue_code()
         response, data = exchange(server, {"code": server.token})
@@ -437,6 +468,14 @@ class TestTheSignInExchange:
 
     def test_a_wrong_token_is_refused(self, server) -> None:
         response, data = exchange(server, {"token": "wrong"})
+        assert (response.status, json.loads(data)) == (403, REFUSED)
+
+    @pytest.mark.parametrize("form", list(NOT_THE_SECRET.values()), ids=list(NOT_THE_SECRET))
+    def test_nothing_but_the_whole_token_signs_in(self, server, form) -> None:
+        """The whole token and nothing else signs in: each form of it that is not the whole is
+        refused as a wrong token is, in the same words, and no token is in the body of the
+        answer."""
+        response, data = exchange(server, {"token": form(server.token)})
         assert (response.status, json.loads(data)) == (403, REFUSED)
 
     @pytest.mark.parametrize(
@@ -680,6 +719,27 @@ class TestTheBearerHeader:
             {"error": "unauthorised", "message": _SIGN_IN},
         )
 
+    @pytest.mark.parametrize(
+        "form",
+        [form for name, form in NOT_THE_SECRET.items() if name != "the-empty-text"],
+        ids=[name for name in NOT_THE_SECRET if name != "the-empty-text"],
+    )
+    def test_nothing_but_the_whole_token_is_a_bearer(self, server, form) -> None:
+        """The whole token and nothing else, after the scheme and its one space, signs a request
+        in: each form of it that is not the whole is unauthorised as a wrong token is, in the
+        same words. The scheme with nothing after it is ``test_anything_else_is_unauthorised``'s."""
+        response, data = ask(
+            server,
+            "GET",
+            "/api/session",
+            signed_in=False,
+            headers={"Authorization": f"Bearer {form(server.token)}"},
+        )
+        assert (response.status, json.loads(data)) == (
+            401,
+            {"error": "unauthorised", "message": _SIGN_IN},
+        )
+
     def test_no_cross_origin_preflight_is_answered(self, server) -> None:
         """A page on another origin can send ``Authorization`` only past a CORS preflight,
         which this server answers with nothing a browser accepts."""
@@ -702,7 +762,7 @@ class TestTheBearerHeader:
 
 class TestACookie:
     """A cookie is no credential: a browser sends every cookie of 127.0.0.1 to every port of
-    it, and so to every other server there (part 18b)."""
+    it, and so to every other server there."""
 
     @pytest.mark.parametrize(
         "cookie",
@@ -790,11 +850,11 @@ def asked_at(
 
 
 class TestPortEighty:
-    """``ddd gui --port 80`` (12:M4): a browser leaves HTTP's own port out of an address it opens,
-    and so out of the ``Host`` and the ``Origin`` it sends. The address ``ddd gui`` prints, and
-    the one it opens a browser on, leave it out too, and the host with no port is this server's
-    own there. The server binds a port of loopback the system picks, and reads as port 80 here:
-    nothing binds port 80 itself."""
+    """``ddd gui --port 80``: a browser leaves HTTP's own port out of an address it opens, and so
+    out of the ``Host`` and the ``Origin`` it sends. The address ``ddd gui`` prints, and the one it
+    opens a browser on, leave it out too, and the host with no port is this server's own there. The
+    server binds a port of loopback the system picks, and reads as port 80 here: nothing binds port
+    80 itself."""
 
     @pytest.fixture
     def eighty(self, server: GuiServer, monkeypatch: pytest.MonkeyPatch) -> tuple[GuiServer, int]:
@@ -860,13 +920,42 @@ class TestWhoMayAsk:
         response, _ = ask(server, "GET", "/api/session", host=f"localhost:{server.port}")
         assert response.status == 200
 
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "127.0.0.1:{other}",
+            "localhost:{other}",
+            "127.0.0.1:{elsewhere}",
+            "localhost:{elsewhere}",
+            "localhost",
+            "127.0.0.1.example.com:{port}",
+            "localhost.example.com:{port}",
+            "127.0.0.1:{port}x",
+            "localhost:{port}x",
+        ],
+    )
+    def test_a_host_is_this_servers_own_name_and_port_and_nothing_else(self, server, host) -> None:
+        """The ``Host`` of a request is this server's own name, 127.0.0.1 or localhost, with its
+        own port, and nothing else: the name with another port, with the port another server on
+        this computer listens on, or with no port, a longer name that begins with it, and the name
+        and port with a text after them are each answered as a request for another host is. Each
+        is sent signed in, so that its ``Host`` is all that is refused. 127.0.0.1 with no port is
+        ``test_on_any_other_port_the_host_without_it_is_misdirected``'s."""
+        with socket.socket() as another:
+            another.bind(("127.0.0.1", 0))
+            another.listen()
+            elsewhere = another.getsockname()[1]
+            named = host.format(port=server.port, other=server.port + 1, elsewhere=elsewhere)
+            response, data = ask(server, "GET", "/api/session", host=named)
+        assert (response.status, data) == (421, b"misdirected request")
+
     @pytest.mark.parametrize("site", ["same-site", "cross-site"])
     @pytest.mark.parametrize("path", ["/api/session", "/api/compare?baseline=x"])
     def test_an_api_request_from_another_page_is_refused(self, server, site, path) -> None:
-        """A page served from another port of 127.0.0.1 is the same site to a browser, which
-        sent it this server's SameSite=Strict cookie while the token was one: probed against
-        a1da6ce, its GET of /api/compare ran the comparison, plugins and all. Such a page has
-        no token any more, and the gate refuses it even carrying the token."""
+        """The gate refuses a request the browser says comes from another page, same-site or
+        cross-site, even one carrying the token: a page served from another port of 127.0.0.1 is the
+        same site to a browser, and no page but this server's own may ask it anything, a comparison
+        that runs the plugins of a project among them."""
         response, data = ask(server, "GET", path, headers={"Sec-Fetch-Site": site})
         assert (response.status, json.loads(data)) == (
             403,
@@ -972,14 +1061,14 @@ class TestWhoMayAsk:
         ("origin", "content_type", "message"),
         [
             # No Origin and no Sec-Fetch-Site: the gate lets it through, same as a script or
-            # curl would; the POST rule (step 5) is what refuses it, with _FORBIDDEN.
+            # curl would; the POST rule is what refuses it, with _FORBIDDEN.
             (None, "application/json", _FORBIDDEN),
-            # A foreign Origin, no Sec-Fetch-Site: the gate (step 3) catches it first, with
+            # A foreign Origin, no Sec-Fetch-Site: the gate catches it first, with
             # _ELSEWHERE - before the POST rule is ever reached.
             ("http://evil.example", "application/json", _ELSEWHERE),
             ("http://127.0.0.1:1", "application/json", _ELSEWHERE),
             # This server's own Origin, but the wrong content type: the gate lets it through,
-            # and the POST rule (step 5) refuses it, with _FORBIDDEN.
+            # and the POST rule refuses it, with _FORBIDDEN.
             ("OWN", "text/plain", _FORBIDDEN),
         ],
     )
@@ -1066,10 +1155,10 @@ class TestTheBodyAnEditPosts:
     """An Apply posts every change of its plan as ``POST /api/edit``'s body, each file's path,
     fingerprint and operations: renaming the unit stated in the most files of a generated project
     of 100,000 declarations posts up to 4,725,352 bytes, the chain shape's at its worst density of
-    findings, the most of the generator's four shapes, and up to 1,948,716 from the mixed, large
-    and many shapes clean or findings-heavy, the benchmark's largest applied rename (15:I4). Over
-    the socket, as the page posts it: the benchmark applies through ``Api.handle``, which no limit
-    on a body reaches."""
+    findings, the most of the generator's four shapes, and up to 1,948,716 from the mixed, large and
+    many shapes clean or findings-heavy, the benchmark's largest applied rename. Over the socket, as
+    the page posts it: the benchmark applies through ``Api.handle``, which no limit on a body
+    reaches."""
 
     @staticmethod
     def unit_set(project_file: Path, size: int) -> bytes:
@@ -1214,7 +1303,7 @@ class TestThePagePolicy:
         )
 
     def test_a_page_written_with_crlf_is_hashed_as_the_browser_reads_it(self) -> None:
-        # Review Focus 1: the browser's parser turns every CRLF and every lone CR into LF before
+        # The browser's parser turns every CRLF and every lone CR into LF before
         # it hashes a script, so a page whose bytes carry either - saved by an editor on Windows,
         # say - is hashed as its LF text. (.gitattributes checks index.html out with LF on every
         # system, the windows runners included.)
@@ -1252,6 +1341,13 @@ INLINE_PAGE: Final = (
 holds the boot script that asks for the page's own module once more."""
 
 
+def policy_of(response: http.client.HTTPResponse) -> list[str]:
+    """The directives of the ``Content-Security-Policy`` that ``response`` carries, sorted:
+    which ones it holds is compared, not the order they come in."""
+    policy = response.getheader("Content-Security-Policy", "")
+    return sorted(directive.strip() for directive in policy.split(";"))
+
+
 class TestWhatIsServed:
     def test_every_response_carries_the_security_headers(self, server) -> None:
         for method, path in (("GET", "/"), ("GET", "/api/session"), ("GET", "/api/nothing")):
@@ -1276,6 +1372,30 @@ class TestWhatIsServed:
         assert response.status == 200
         assert response.getheader("Content-Security-Policy") == page_policy(INLINE_PAGE)
 
+    POLICY: Final = (
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    )
+    """The ``Content-Security-Policy`` of every answer of a server whose page holds no script
+    inline, directive by directive."""
+
+    @pytest.mark.parametrize("path", ["/", "/api/session"], ids=["the-page", "the-api"])
+    def test_the_policy_is_whole_directive_by_directive(self, server, path) -> None:
+        """The page and an answer that is no page carry the whole policy and nothing more: a
+        directive taken out, or one more, is another policy."""
+        assert policy_of(ask(server, "GET", path)[0]) == sorted(self.POLICY)
+
+    @pytest.mark.parametrize("path", ["/", "/api/session"], ids=["the-page", "the-api"])
+    def test_a_script_inline_in_the_page_adds_its_hash_and_nothing_else(self, inline, path) -> None:
+        """A page that holds a script inline adds one directive to the policy and leaves the
+        others as they are: ``script-src``, allowing this server's own scripts and that one by
+        its hash."""
+        expected = [*self.POLICY, f"script-src 'self' {_hashed('again();')}"]
+        assert policy_of(ask(inline, "GET", path)[0]) == sorted(expected)
+
     def test_the_api_is_never_cached_and_the_pages_are_not_told_so(self, server) -> None:
         assert ask(server, "GET", "/api/session")[0].getheader("Cache-Control") == "no-store"
         assert ask(server, "GET", "/")[0].getheader("Cache-Control") is None
@@ -1296,6 +1416,27 @@ class TestWhatIsServed:
     ) -> None:
         response, data = ask(server, "GET", path)
         assert (response.status, response.getheader("Content-Type"), data) == (200, kind, text)
+
+    SERVED_AS: Final = {
+        ".css": "text/css; charset=utf-8",
+        ".ico": "image/x-icon",
+        ".json": "application/json; charset=utf-8",
+        ".map": "application/json; charset=utf-8",
+        ".png": "image/png",
+        ".svg": "image/svg+xml",
+        ".txt": "text/plain; charset=utf-8",
+        ".woff2": "font/woff2",
+    }
+    """The type a file of the pages is served as, by its extension. The page's own ``.html``, a
+    script's ``.js``, and an extension no type is named for are asked for in
+    ``test_a_page_is_served_with_its_own_content_type_or_the_index``."""
+
+    @pytest.mark.parametrize(("extension", "kind"), list(SERVED_AS.items()), ids=list(SERVED_AS))
+    def test_each_kind_of_file_is_served_as_its_own_type(
+        self, server, pages, extension, kind
+    ) -> None:
+        (pages / f"file{extension}").write_bytes(b"the file's own bytes")
+        assert served(server, f"/file{extension}") == (200, kind, b"the file's own bytes")
 
     def test_a_page_is_not_posted_to(self, server) -> None:
         response, _ = ask(
@@ -1335,9 +1476,9 @@ class TestWhatIsServed:
     def test_a_request_that_fails_unexpectedly_is_answered_and_its_traceback_printed(
         self, server, monkeypatch, capsys
     ) -> None:
-        """Answered as json like every other error. The connection used to drop instead, and the
-        page then said the server was not answering - or, waiting for a revision, had stopped -
-        about a server that was running."""
+        """Answered as json like every other error. The connection is not dropped, which the
+        page would take for a server not answering - or, waiting for a revision, stopped -
+        though it is running."""
 
         def failing(api: Api, query: object, body: object) -> None:
             raise RuntimeError("a defect")
@@ -1462,9 +1603,9 @@ class TestWhatIsServed:
     def test_a_page_that_stops_reading_mid_answer_is_let_go_too(
         self, server, monkeypatch, capsys
     ) -> None:
-        """A connection left open is given up on rather than held, so the socket carries a
-        deadline now - and a page that stopped reading trips it the way a closed tab trips the
-        one above. Neither is a defect of this server's, and neither is printed."""
+        """A connection left open is given up on rather than held, so the socket carries a deadline,
+        and a page that stopped reading trips it the way a closed tab trips the one above. Neither
+        is a defect of this server's, and neither is printed."""
 
         def stalled(api: Api, query: object, body: object) -> None:
             raise TimeoutError("the page stopped reading")
@@ -1500,11 +1641,11 @@ class TestWhatIsServed:
 
 
 class TestWhatTheDirectoriesServedGuard:
-    """What the directories ``ddd gui`` serves guard (12:M2): a file the page names by its path -
-    read by ``GET /api/file``, written by an edit - lies in one of them, or is refused, ``404``.
-    They bound nothing the analysis reads: an edit may add a file above them to the project's
-    ``includes``, the analysis reads it there, as ``ddd check`` does, and the routes answering
-    from the analysis answer what it states."""
+    """What the directories ``ddd gui`` serves guard: a file the page names by its path - read by
+    ``GET /api/file``, written by an edit - lies in one of them, or is refused, ``404``. They bound
+    nothing the analysis reads: an edit may add a file above them to the project's ``includes``, the
+    analysis reads it there, as ``ddd check`` does, and the routes answering from the analysis
+    answer what it states."""
 
     def test_a_file_included_from_above_is_answered_from_the_analysis_and_never_by_its_path(
         self, tmp_path: Path, pages: Path
@@ -1664,13 +1805,12 @@ def looked_up(monkeypatch: pytest.MonkeyPatch, links: Collection[Path] = ()) -> 
 class TestAPagePath:
     """A page path is read as plain names under the pages, and nothing it names is resolved.
 
-    It used to be resolved, then statted, and each step had a way to fail, answered 500 with a
-    traceback: on POSIX a NUL made ``Path.resolve()`` raise ``ValueError``; on 3.12 and 3.13 a
-    name over 255 bytes made ``Path.is_file()`` raise ``OSError``; on 3.12 a loop of links
-    made ``resolve()`` raise ``RuntimeError``, and a long chain of links ``RecursionError``.
-    On Windows, resolving opened a network or device spelling before anything checked where
-    it led. Every path here that names no file is answered the index, as any unknown path is,
-    with nothing printed."""
+    Resolved and then statted, it would have a way to fail at each step, answered 500 with a
+    traceback: on POSIX a NUL makes ``Path.resolve()`` raise ``ValueError``; on 3.12 and 3.13 a name
+    over 255 bytes makes ``Path.is_file()`` raise ``OSError``; on 3.12 a loop of links makes
+    ``resolve()`` raise ``RuntimeError``, and a long chain of links ``RecursionError``. On Windows,
+    resolving opens a network or device spelling before anything checks where it leads. Every path
+    here that names no file is answered the index, as any unknown path is, with nothing printed."""
 
     @pytest.fixture
     def assets(self, pages: Path) -> Path:
@@ -1743,10 +1883,9 @@ class TestAPagePath:
     def test_a_link_inside_the_pages_to_a_directory_outside_them_is_never_followed(
         self, server, pages, capsys
     ) -> None:
-        """The confinement spec section 2 keeps, which ``resolve()`` and ``is_relative_to``
-        gave before: a file outside the pages is never served, here ``secret.txt``, reached
-        through a link inside them. A link to a directory, which is a junction on Windows: a
-        link to a file needs a privilege there that an ordinary account does not hold."""
+        """The pages are confined: a file outside them is never served, here ``secret.txt``, reached
+        through a link inside them. A link to a directory, which is a junction on Windows: a link to
+        a file needs a privilege there that an ordinary account does not hold."""
         directory_link(pages / "outside", pages.parent)
         assert served(server, "/outside/secret.txt") == INDEX
         assert capsys.readouterr().err == ""
@@ -1871,13 +2010,13 @@ class TestAPagePath:
 
 
 class TestAMalformedAbsoluteFormTarget:
-    """The absolute form of a target names its host before its path - ``http://host/path`` -
-    and a malformed one, a bracket opened for an IPv6 address and never closed, makes
-    ``urlsplit`` itself raise. That used to happen after the Host check, but before the gate
-    ever read where the request claims to come from, and before anything answered it:
-    ``_answer``'s catch-all split the same text again to print it, raised the same way, and
-    socketserver printed a traceback and closed the connection with nothing written - no
-    token needed, since the gate and the token's check are both later than this."""
+    """The absolute form of a target names its host before its path - ``http://host/path`` - and a
+    malformed one, a bracket opened for an IPv6 address and never closed, makes ``urlsplit`` itself
+    raise. It happens after the Host check, but before the gate reads where the request claims to
+    come from, and before anything answers it: unguarded, ``_answer``'s catch-all would split the
+    same text again to print it, raise the same way, and socketserver would print a traceback and
+    close the connection with nothing written - no token needed, since the gate and the token's
+    check are both later than this."""
 
     @pytest.mark.parametrize(
         "line",
@@ -1967,15 +2106,14 @@ class Sending:
 
 
 class TestABodyLeftUnread:
-    """A ``POST`` refused before its body is read left that body on the connection, where the
-    server read it as the next request and answered that too. Such a refusal now reads the body
-    its ``Content-Length`` declares first, and throws it away: nothing of it is ever read as a
-    request, and nothing is left unread to reset the connection (P18-31) - a reset that can
-    throw the answer away before the client reads it. A body this server would not read - too
-    long, of no length to read by, or sent with a ``Transfer-Encoding`` - is left: the answer
-    says ``Connection: close``, and what still arrives is drained before the close. The smuggled
-    request carries no token, so this was never more than a confusion - but the body is anyone's
-    text."""
+    """A ``POST`` refused before its body is read reads the body its ``Content-Length`` declares
+    first, and throws it away: left on the connection, that body would be read as the next request
+    and answered too. Nothing of it is ever read as a request, and nothing is left unread to reset
+    the connection - a reset that can throw the answer away before the client reads it. A body this
+    server would not read - too long, of no length to read by, or sent with a ``Transfer-Encoding``
+    - is left: the answer says ``Connection: close``, and what still arrives is drained before the
+    close. The smuggled request carries no token, so it could never be more than a confusion - but
+    the body is anyone's text."""
 
     SMUGGLED: Final = b"GET /api/session HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
 
@@ -2046,12 +2184,12 @@ class TestABodyLeftUnread:
     def test_a_refused_post_sent_with_a_transfer_encoding_is_answered_once_and_closed(
         self, server, encoding
     ) -> None:
-        """A body sent with any ``Transfer-Encoding`` - chunked, chunked after another coding,
-        or another coding alone - has no ``Content-Length`` to be read by: refused before it is
-        read, it is left, and the connection closed after the answer, as one too long is
-        (P19a-10). Drained as a length of none instead, the connection would be kept and what
-        follows read as the next request - its first chunk's size line, here, answered with the
-        base class's bare 400 page. Nothing follows the one answer's body."""
+        """A body sent with any ``Transfer-Encoding`` - chunked, chunked after another coding, or
+        another coding alone - has no ``Content-Length`` to be read by: refused before it is read,
+        it is left, and the connection closed after the answer, as one too long is. Drained as a
+        length of none instead, the connection would be kept and what follows read as the next
+        request - its first chunk's size line, here, answered with the base class's bare 400 page.
+        Nothing follows the one answer's body."""
         chunked = f"{len(self.SMUGGLED):x}\r\n".encode("ascii") + self.SMUGGLED + b"\r\n0\r\n\r\n"
         refused = (
             f"POST /api/edit HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
@@ -2063,9 +2201,10 @@ class TestABodyLeftUnread:
         assert rest == json.dumps({"error": "unauthorised", "message": _SIGN_IN}).encode()
 
     def test_a_chunked_post_let_through_to_its_body_reads_it_as_one_of_none(self, server) -> None:
-        """P19a-10 leaves it so: let through to :meth:`_body`, it has its body read by its
-        ``Content-Length``, of which it has none - answered by the api as an edit of nothing,
-        and its connection kept - rather than refused for the length it does not declare."""
+        """A chunked ``POST`` let through to :meth:`_body`, signed in and from this server's own
+        origin, has its body read by its ``Content-Length``, of which it has none: it is answered by
+        the api as an edit of nothing, and its connection kept, rather than refused for the length
+        it does not declare."""
         sent = (
             f"POST /api/edit HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
             f"Authorization: Bearer {server.token}\r\n"
@@ -2083,18 +2222,17 @@ class TestABodyLeftUnread:
     def test_a_post_too_long_to_read_keeps_its_answer_while_more_of_its_body_arrives(
         self, server
     ) -> None:
-        """Refused before a byte of its body is read, its answer arrived but not yet read when 64
-        KiB of that body are sent: what arrives is taken - drained before the close
-        (``finish``), not refused with a reset - and the answer is read whole after it (P18-31).
+        """Refused before a byte of its body is read, its answer arrived but not yet read when
+        64 KiB of that body are sent: what arrives is taken - drained before the close
+        (``finish``), not refused with a reset - and the answer is read whole after it.
 
-        Before the drain (``b4ee603``, run 37720964591), this read is where windows lost the
-        answer: on python 3.12 and 3.14 it raised ``ConnectionAbortedError`` (WinError 10053)
-        without a byte of it, and 3.13 read it whole. Linux read it whole on all three, since it
-        delivers what it holds before a reset, and shows the reset at the sender instead: one of
-        these sends fails (``BrokenPipeError``), which pins the lingering close there. A thread
-        still sending 4 MiB while the answer is read, as a browser posting a large body would,
-        never lost the answer on any of the six legs: hence this order, which no thread's timing
-        decides."""
+        Closed with the body unread, the close would be a reset. Windows can lose the answer to it
+        at this read, with a ``ConnectionAbortedError`` (WinError 10053) and not a byte of the
+        answer; Linux delivers what it holds before a reset, and would show the reset at the
+        sender instead: one of these sends would fail (``BrokenPipeError``), which pins the
+        lingering close there. The body is sent before the answer is read, rather than by a thread
+        still sending 4 MiB while the answer is read, as a browser posting a large body would:
+        this order is one no thread's timing decides."""
         head = posted(server, str(EDIT_BODY + 1)).replace(b"Connection: close\r\n", b"")
         with socket.create_connection(("127.0.0.1", server.port), timeout=10) as connection:
             connection.sendall(head)
@@ -2298,7 +2436,7 @@ class TestABodyLeftUnread:
     def test_the_lingering_close_drains_no_more_than_max_body(self, monkeypatch) -> None:
         """A client that has sent more than ``MAX_BODY`` bytes - four here - is read those four
         and no more, though its time is not up and it never closed: the rest is left for the
-        close (P19a-11)."""
+        close."""
         monkeypatch.setattr(module, "MAX_BODY", 4)
         monkeypatch.setattr(module, "LINGER_SECONDS", 60)
         ours, theirs = socket.socketpair()
@@ -2329,7 +2467,7 @@ class TestABodyLeftUnread:
     ) -> None:
         """A client sending faster than it is read is read 64 KiB at a time, and never asked for
         more than what is left of ``MAX_BODY`` - 100,000 bytes here - so that the lingering
-        close reads ``MAX_BODY`` bytes at most (P19a-11), its time never up meanwhile."""
+        close reads ``MAX_BODY`` bytes at most, its time never up meanwhile."""
         clock = FakeClock()
         monkeypatch.setattr(module, "time", types.SimpleNamespace(monotonic=clock))
         monkeypatch.setattr(module, "MAX_BODY", 100_000)
@@ -2398,6 +2536,12 @@ class TestOneConnectionCarriesManyAsks:
                 pytest.fail("the connection was held open")
         finally:
             connection.close()
+
+    def test_a_connection_nobody_is_using_is_given_up_after_thirty_seconds(self) -> None:
+        """The deadline the handler gives the socket of every connection it answers, pinned by its
+        literal: the tests that close an idle connection put a shorter one of their own in its
+        place, and wait for that."""
+        assert module._Handler.timeout == 30
 
 
 class Held:
@@ -2541,13 +2685,13 @@ and its page asks the API with none at all."""
 
 
 class TestTheCap:
-    """Spec §6: a connection takes one of sixty-four slots before it gets a thread, and with
-    none free the thread that accepts it answers 503 itself and closes it, starting no thread.
+    """A connection takes one of sixty-four slots before it gets a thread, and with none free the
+    thread that accepts it answers 503 itself and closes it, starting no thread.
 
     The refusal is read off a ``socket.socketpair`` handed to ``process_request`` directly,
     rather than a sixty-fifth network connection: whether a refused client reads its answer
     before the close would then turn on whether its request had arrived when it was accepted,
-    a race no assertion can pin (the plan's ruling 2)."""
+    a race no assertion can pin."""
 
     @pytest.fixture
     def one_slot(self, project_file: Path, pages: Path) -> Iterator[GuiServer]:
@@ -2634,13 +2778,15 @@ class TestTheCap:
     def test_at_the_cap_itself_the_sixty_fifth_is_refused_and_a_freed_slot_serves_the_next(
         self, project_file, pages
     ) -> None:
-        """Spec §9's case at the real cap: a server built without ``connections``, sixty-four
-        connections held by a handler waiting on an event. They are opened one at a time, each
-        held before the next is opened: the server listens with a backlog of five, and a burst
-        past it waits on Linux and may be refused on Windows."""
+        """The real cap: a server built without ``connections``, sixty-four connections held by a
+        handler waiting on an event. They are opened one at a time, each held before the next is
+        opened: the server listens with a backlog of five, and a burst past it waits on Linux and
+        may be refused on Windows."""
         api = Held(Session(project_file.parent))
         server = GuiServer(api, pages)
-        serving_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        serving_thread = threading.Thread(
+            target=server.serve_forever, args=(SERVER_POLL,), daemon=True
+        )
         serving_thread.start()
         try:
             held = []
@@ -2732,8 +2878,8 @@ class TestTheCap:
     def test_a_connection_nobody_is_using_gives_its_slot_back(
         self, project_file, pages, monkeypatch
     ) -> None:
-        """Spec §6: a connection kept open and left idle still gives its slot up once the
-        deadline every connection is given has passed - shortened here, as in
+        """A connection kept open and left idle still gives its slot up once the deadline every
+        connection is given has passed - shortened here, as in
         ``TestOneConnectionCarriesManyAsks``."""
         monkeypatch.setattr(module._Handler, "timeout", 0.05)
         api = Held(Session(project_file.parent))
@@ -2791,9 +2937,9 @@ class Waiting:
 class TestALongPollWhoseClientHasGone:
     """A long poll waits for the state to change in slices, and between two it looks whether its
     client has gone - closed its connection, or reset it - and if so answers at once, which gives
-    its connection's slot back (12:M3, ruling B7-6): a page that reloads leaves its long poll
-    behind, and a tab reloading never fills the cap. The slice is shortened here, so that a slot
-    given back within one is given back at once."""
+    its connection's slot back: a page that reloads leaves its long poll behind, and a tab reloading
+    never fills the cap. The slice is shortened here, so that a slot given back within one is given
+    back at once."""
 
     def test_the_poll_waits_twenty_five_seconds_a_second_at_a_time(self) -> None:
         assert (api_module.WAIT_SECONDS, api_module.SLICE_SECONDS) == (25.0, 1.0)
@@ -2977,7 +3123,7 @@ def status_of(server: GuiServer, sent: bytes) -> int:
 
 
 class TestTheStandardLibrarysLimits:
-    """Spec §6 leaves a request's own size to the standard library, ahead of anything of this
+    """A request's own size is left to the standard library, ahead of anything of this
     server's: the length of its request line and of each header line, and the number of its
     headers. Pinned here, each on a connection of its own, so that a server that stopped
     answering them would be caught.
@@ -3039,13 +3185,13 @@ def page_limit(source: str, name: str) -> int:
 
 
 class TestThePageHoldsThisServersLimits:
-    """3:I8 and 15:I4. The page refuses, before sending them, an address this server would answer
-    ``414`` and a body it would refuse ``413`` unread, each by a copy of a limit written into
-    ``client.ts``: ``LINE_LIMIT``, the standard library's request line, and ``EDIT_BODY`` and
-    ``MAX_BODY``, this server's bodies, the edit's and any other route's. A copy left behind when
-    its limit moves refuses what the server would take, or sends what it refuses unread, which
-    on Windows can lose the refusal to a reset. The request line is read off this server's own
-    answers, as ``TestTheStandardLibrarysLimits`` reads it."""
+    """The page refuses, before sending them, an address this server would answer ``414`` and a body
+    it would refuse ``413`` unread, each by a copy of a limit written into ``client.ts``:
+    ``LINE_LIMIT``, the standard library's request line, and ``EDIT_BODY`` and ``MAX_BODY``, this
+    server's bodies, the edit's and any other route's. A copy left behind when its limit moves would
+    refuse what the server takes, or send what it refuses unread, which on Windows can lose the
+    refusal to a reset. The request line is read off this server's own answers, as
+    ``TestTheStandardLibrarysLimits`` reads it."""
 
     def test_each_limit_the_page_refuses_past_is_this_servers(self, server) -> None:
         source = PAGE_CLIENT.read_text(encoding="utf-8")
@@ -3094,7 +3240,7 @@ def refusals_of(server: GuiServer) -> dict[str, tuple[int, bytes]]:
 class TestTheStandardLibrarysAnswers:
     """What the standard library answers a request it cannot read or does not handle carries
     the headers every answer of this server carries, as ``ddd gui``'s own refusals do: the
-    page's policy, ``nosniff``, no referrer, and ``no-store`` (12:M7). Each is a status line and
+    page's policy, ``nosniff``, no referrer, and ``no-store``. Each is a status line and
     headers, whatever the request named for its version, and its page as the standard library
     writes it."""
 
@@ -3131,11 +3277,11 @@ class TestTheStandardLibrarysAnswers:
         self, server, refused
     ) -> None:
         """Its answer arrived but not yet read when 64 KiB more of the request are sent: what
-        arrives is taken - drained before the close, as a refusal of ``ddd gui``'s own is (12:M7,
-        the plan's *Left open* entry) - not refused with a reset, and the answer is read whole
-        after it. Closed with them unread, the close is a reset: on Linux one of these sends
-        fails (``BrokenPipeError``), and on Windows it can lose the answer before the browser
-        reads it, as it lost a refusal too long to read before ``ddd gui``'s own were drained."""
+        arrives is taken - drained before the close, as a refusal of ``ddd gui``'s own is - not
+        refused with a reset, and the answer is read whole after it. Closed with them unread, the
+        close is a reset: on Linux one of these sends fails (``BrokenPipeError``), and on Windows it
+        can lose the answer before the browser reads it, as it would lose a refusal too long to read
+        were ``ddd gui``'s own not drained."""
         code, sent = refusals_of(server)[refused]
         with socket.create_connection(("127.0.0.1", server.port), timeout=10) as connection:
             connection.sendall(sent)
@@ -3232,7 +3378,7 @@ def demo(tmp_path: Path, pages: Path) -> Iterator[tuple[GuiServer, Path]]:
 
 
 class TestEveryEndpointOnTheDemo:
-    """Spec 6.11: every endpoint through real HTTP, on a copy of examples/demo."""
+    """Every endpoint through real HTTP, on a copy of examples/demo."""
 
     COMPONENTS: Final = {"Controller", "SensorHub", "UserInterface", "EventLogger"}
 
@@ -3451,8 +3597,8 @@ class TestBlankParameters:
 
 
 class TestAMalformedQueryOverTheWire:
-    """What spec §2 sent over HTTP, read off the request line as the page's own requests are:
-    ``%00`` decoded into a NUL, and a number of more digits than one holds."""
+    """What a malformed query sent over HTTP is, read off the request line as the page's own
+    requests are: ``%00`` decoded into a NUL, and a number of more digits than one holds."""
 
     def test_a_file_filter_holding_a_nul_is_refused_not_failed(self, server) -> None:
         assert answered(server, "GET", "/api/findings?file=%00", status=400) == {
@@ -3476,8 +3622,8 @@ class TestAMalformedQueryOverTheWire:
 
 
 class TestAProjectWithAFileThatDoesNotParse:
-    """Spec 6.10: the project still opens, the file is marked as not loaded, its findings say
-    why, and reading it answers the reason instead of a document."""
+    """The project still opens, the file is marked as not loaded, its findings say why, and reading
+    it answers the reason instead of a document."""
 
     @pytest.fixture
     def broken(self, tmp_path: Path, pages: Path) -> Iterator[tuple[GuiServer, Path]]:
@@ -3555,6 +3701,38 @@ class TestLoopback:
         assert is_loopback("300.300.300.300") is False
 
 
+INTERRUPTED_RUN: Final = """\
+import signal
+import sys
+import threading
+from pathlib import Path
+
+import ddd
+from ddd.cli import main
+from ddd.gui import server
+
+print(ddd.__file__, flush=True)
+server.static_directory = lambda: Path(sys.argv[1])
+# Python leaves SIGINT ignored where the parent ignored it, as a job a shell starts without job
+# control does; the handler a terminal's Ctrl+C reaches is its own.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def interrupt() -> None:
+    sys.stdin.readline()
+    signal.raise_signal(signal.SIGINT)
+
+
+threading.Thread(target=interrupt, daemon=True).start()
+sys.exit(main(["gui", sys.argv[2], "--no-browser"]))
+"""
+"""``ddd gui`` on the main thread of a process of its own, over the project ``sys.argv[2]``
+with no browser, and over the pages ``sys.argv[1]`` in place of the compiled ones, which the
+suite runs without. It prints the file of the ``ddd`` it imported, takes Python's own handler of
+``SIGINT`` whatever its parent ignores, and once its standard input ends, another of its threads
+raises ``SIGINT`` in it."""
+
+
 class TestRunning:
     def test_an_installation_without_compiled_pages_is_a_usage_error(
         self, tmp_path, capsys
@@ -3601,9 +3779,9 @@ class TestRunning:
         """An address the server cannot be made on: refused the way a taken port is.
 
         The construction is patched, standing in for whatever the platform's socket would have
-        refused: a real server listening on the wildcard can raise a firewall dialog on Windows,
-        and no test listens beyond loopback (ruling B7-3). It resolves to itself (it is already
-        numeric), so it is what run() hands the fake."""
+        refused: a real server listening on the wildcard can raise a firewall dialog on Windows, and
+        no test listens beyond loopback. It resolves to itself (it is already numeric), so it is
+        what run() hands the fake."""
 
         def refuses_the_address(self, api, static, port=0, host="127.0.0.1"):
             raise OSError("Cannot assign requested address")
@@ -3619,9 +3797,9 @@ class TestRunning:
     def test_a_host_that_cannot_be_resolved_is_a_usage_error_not_a_crash(
         self, pages, capsys
     ) -> None:
-        """A non-ASCII --host used to reach the bind unresolved and raise a bare TypeError
+        """A non-ASCII --host must not reach the bind unresolved and raise a bare TypeError
         past every usage-error handler, exit 1 with a traceback. Resolving it explicitly,
-        instead of leaving that to the bind, turns the same address into a plain
+        instead of leaving that to the bind, turns the address into a plain
         UnicodeEncodeError - a ValueError - caught here like any other usage error."""
         result = run(None, [], 8123, open_browser=False, static=pages, host="é..x")
         assert result == EXIT_USAGE
@@ -3724,9 +3902,8 @@ class TestRunning:
     def test_uppercase_localhost_resolving_to_loopback_is_loopback(
         self, pages, monkeypatch, capsys
     ) -> None:
-        """The review that found this asked for it directly: LOCALHOST resolves like
-        localhost, since a resolver does not care about case, and this now reads the
-        resolver rather than the spelling of --host."""
+        """LOCALHOST resolves like localhost, since a resolver does not care about case: the address
+        is read from the resolver, not from the spelling of --host."""
 
         def getaddrinfo(host, port, family, kind):
             assert host == "LOCALHOST"
@@ -3796,16 +3973,20 @@ class TestRunning:
 
     @pytest.mark.parametrize("open_browser", [True, False])
     def test_it_prints_its_address_serves_and_exits_cleanly_when_interrupted(
-        self, project_file, pages, monkeypatch, capsys, open_browser
+        self, tmp_path, project_file, pages, monkeypatch, capsys, open_browser
     ) -> None:
         opener = Opened()
         stopped: list[bool] = []
+        served: list[GuiServer] = []
         monkeypatch.setattr(module.webbrowser, "open", opener)
         monkeypatch.setattr(Session, "start", lambda self: None)
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
         monkeypatch.setattr(Session, "stop", lambda self: stopped.append(True))
 
-        def interrupted(self, poll_interval=0.5):
+        # Takes no wait: ``run`` tells the loop none, and the loop's own half second is the
+        # longest an interrupt is kept waiting where it does not end the selector's wait.
+        def interrupted(self):
+            served.append(self)
             raise KeyboardInterrupt
 
         monkeypatch.setattr(GuiServer, "serve_forever", interrupted)
@@ -3818,16 +3999,92 @@ class TestRunning:
         else:
             assert opener.addresses == []
         assert stopped == [True]
+        # Held here, as the thread that opens a browser holds it until the opener returns, the
+        # server has its socket closed by run itself: the port it listened on is free to be served
+        # on again.
+        (server,) = served
+        GuiServer(Api(Session(tmp_path)), pages, server.port).server_close()
+
+    def test_ctrl_c_ends_ddd_gui_serving_in_a_process_of_its_own(
+        self, tmp_path, project_file, pages
+    ) -> None:
+        """``ddd gui`` serves until Ctrl+C, then ends by itself: with status 0, nothing on its
+        error stream, and its port free to be served on again. The run is
+        :data:`INTERRUPTED_RUN`, asked for its page once, so that its loop is known to be
+        waiting, then sent ``SIGINT``, the signal of Ctrl+C, by another thread of its own
+        process, as every system can send it. Python runs the handler of a signal on the main
+        thread, whichever thread the signal reached, and the loop waits on the main thread.
+        Raised by another thread, the interrupt is taken in when the loop's wait next ends,
+        within half a second; on Linux, the Ctrl+C of a terminal reaches the main thread and
+        cuts that wait short, a path this run does not take."""
+        errors = tmp_path / "errors.txt"
+        with errors.open("wb") as stream:
+            process = subprocess.Popen(
+                [sys.executable, "-c", INTERRUPTED_RUN, str(pages), str(project_file)],
+                cwd=project_file.parent,
+                env=child_environment(PYTHONIOENCODING="utf-8"),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stream,
+            )
+        assert process.stdin is not None and process.stdout is not None
+        lines: queue.Queue[bytes] = queue.Queue()
+
+        def read(stdout: Iterator[bytes]) -> None:
+            for line in stdout:
+                lines.put(line)
+            lines.put(b"")
+
+        def printed() -> str:
+            try:
+                line = lines.get(timeout=60)
+            except queue.Empty:
+                pytest.fail("ddd gui printed nothing for a minute")
+            if not line:
+                pytest.fail(f"ddd gui ended before it served: {errors.read_bytes()!r}")
+            return line.decode("utf-8").rstrip("\r\n")
+
+        reader = threading.Thread(target=read, args=(process.stdout,), daemon=True)
+        reader.start()
+        try:
+            assert Path(printed()).resolve() == Path(ddd.__file__).resolve()
+            address = printed()
+            assert address.startswith("ddd gui (preview) serving http://127.0.0.1:")
+            port = urlsplit(address.split()[-1]).port
+            assert port is not None
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                connection.request("GET", "/")
+                response = connection.getresponse()
+                assert (response.status, response.read()) == (200, b"stand-in")
+            finally:
+                connection.close()
+            process.stdin.close()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pytest.fail("ddd gui still served 30 seconds after it was interrupted")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+            process.stdin.close()
+            reader.join(timeout=10)
+            # A read still under way holds the pipe's lock, which closing it would wait for.
+            if not reader.is_alive():
+                process.stdout.close()
+        assert (process.returncode, errors.read_bytes()) == (0, b"")
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
 
     def test_its_address_goes_to_stdout_while_a_plugin_hook_holds_stdout(
         self, project_file, pages, monkeypatch, capsys
     ) -> None:
-        """The first analysis runs on the analyser's own thread while the address is printed,
-        and a plugin's hook there runs with stdout bound to stderr (``ddd.plugins._call``) - for
-        every thread, since ``contextlib.redirect_stdout`` swaps the process's own
-        ``sys.stdout``. The address still goes to the stdout ``ddd gui`` was started with. A
-        program reading it there met it on stderr instead, on Windows, for a project naming a
-        plugin (P19c-18). Here the hook holds stdout from the session's start to its stop."""
+        """The first analysis runs on the analyser's own thread while the address is printed, and a
+        plugin's hook there runs with stdout bound to stderr (``ddd.plugins._call``) - for every
+        thread, since ``contextlib.redirect_stdout`` swaps the process's own ``sys.stdout``. The
+        address still goes to the stdout ``ddd gui`` was started with: printed to the one the hook
+        holds, it would reach a program reading stdout on stderr instead, on Windows, for a project
+        naming a plugin. Here the hook holds stdout from the session's start to its stop."""
         hook = contextlib.redirect_stdout(sys.stderr)
         monkeypatch.setattr(Session, "start", lambda self: hook.__enter__())
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
@@ -3845,7 +4102,7 @@ class TestRunning:
         """A BROWSER line with no trailing '&' makes webbrowser.open build a GenericBrowser,
         whose open() waits for the browser to exit (p.wait()) before returning - and headless
         Chrome never exits on its own. A console browser such as lynx or w3m waits the same
-        way. The launch now runs its opener off the thread that serves, so a browser that
+        way. The launch runs its opener off the thread that serves, so a browser that
         blocks here - simulated with an Event nothing sets - never holds run() up before it
         reaches serve_forever()."""
         monkeypatch.setattr(Session, "start", lambda self: None)
@@ -3939,9 +4196,8 @@ HOSTS_TAKEN: Final = (
 
 class TestTheHostsServedOn:
     """``--host`` takes loopback's ``127.0.0.1``, the default, and the wildcard ``0.0.0.0``, or a
-    name resolving to either (12:M5, 9:M8). Any other host is refused, exit 2, saying what to give
-    instead, before anything binds or the session starts. Only the refusals run here, and nothing
-    binds."""
+    name resolving to either. Any other host is refused, exit 2, saying what to give instead, before
+    anything binds or the session starts. Only the refusals run here, and nothing binds."""
 
     @pytest.fixture
     def nothing_starts(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -4022,22 +4278,73 @@ class TestTheHostsServedOn:
 
 
 def free_port() -> int:
-    """A port of 127.0.0.1 that nothing holds, picked by the system and let go at once: for a
-    test that must name a port before anything serves on it."""
-    with socket.socket() as picked:
-        picked.bind(("127.0.0.1", 0))
-        return int(picked.getsockname()[1])
+    """A port that nothing holds on 127.0.0.1 or on ``[::1]``, for a test that must name one
+    before anything serves on it: picked by the system on the first, bound on the second as well,
+    and let go at once. Neither bind sets ``SO_REUSEADDR``, so that a socket that does not set it
+    can be bound there too: on ``[::1]``, everywhere but on Windows, a socket that does not reuse
+    its address is refused the port :func:`just_closed_port` leaves, and the system still picks
+    that port for 127.0.0.1. Where ``[::1]`` refuses a port, another is asked for, up to ten in
+    all; on a computer with no IPv6 loopback there is no ``[::1]`` to ask, and the first pick is
+    handed out."""
+    for _ in range(10):
+        with socket.socket() as picked:
+            picked.bind(("127.0.0.1", 0))
+            port = int(picked.getsockname()[1])
+            try:
+                with socket.socket(socket.AF_INET6) as beside:
+                    beside.bind(("::1", port))
+            except OSError as error:
+                if error.errno not in (errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL):
+                    refused = error
+                    continue
+            return port
+    raise refused
+
+
+def just_closed_port() -> int:
+    """A port of ``[::1]`` where a connection has just closed, the side that listened there first,
+    as ``ddd gui`` closes one it answered ``Connection: close``. Nothing else holds the port, on
+    ``[::1]`` or on 127.0.0.1. Each side has seen the other close, so what is left is the
+    ``TIME_WAIT`` of the side that listened: for a minute, Linux refuses the port of ``[::1]`` to a
+    socket unless both that side and the socket set ``SO_REUSEADDR``. Windows refuses it to none,
+    and the option, which means another thing there, is not set."""
+    port = free_port()
+    with socket.socket(socket.AF_INET6) as listening:
+        if sys.platform != "win32":
+            listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listening.bind(("::1", port))
+        listening.listen()
+        with socket.create_connection(("::1", port), timeout=10) as client:
+            accepted, _ = listening.accept()
+            with accepted:
+                accepted.settimeout(10)
+                accepted.shutdown(socket.SHUT_WR)
+                assert client.recv(1) == b""
+                client.close()
+                assert accepted.recv(1) == b""
+    return port
 
 
 def holding(port: int, address: str = "::1") -> socket.socket:
-    """A stranger's socket bound at ``port`` on ``address`` - by default ``[::1]``, where the
-    server would hold it - and never listened on: another program holding it. It sets
-    ``IPV6_V6ONLY`` and nothing else, so that on ``[::]`` it takes no IPv4 port from the
-    server's own. The caller closes it."""
+    """A stranger's socket at ``port`` on ``address``: another program holding it. It sets
+    ``IPV6_V6ONLY``, so that on ``[::]`` it takes no IPv4 port from the server's own. The caller
+    closes it.
+
+    On ``[::1]``, the default, where the server would hold the port, it listens, as a program
+    serving there does, and sets ``SO_REUSEADDR`` where the server's hold does, everywhere but on
+    Windows: a socket that does not reuse its address is refused the port :func:`just_closed_port`
+    leaves. With the option set on both, Linux refuses the server's hold beside the stranger only
+    because the stranger listens. On any other address it does neither: nothing here listens
+    beyond loopback, and Linux would let the hold in beside a stranger that set the option and did
+    not listen."""
     stranger = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     try:
         stranger.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        if address == "::1" and sys.platform != "win32":
+            stranger.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         stranger.bind((address, port))
+        if address == "::1":
+            stranger.listen()
     except OSError:
         stranger.close()
         raise
@@ -4045,12 +4352,11 @@ def holding(port: int, address: str = "::1") -> socket.socket:
 
 
 class TestIPv6Held:
-    """On loopback, ``ddd gui`` holds ``[::1]`` on its port beside its IPv4 socket, on every
-    system, and listens there, answering it as it answers ``127.0.0.1`` (12:I1, ruling B7-2): a
-    browser opening ``localhost:<port>`` may try ``[::1]`` first, and reaches ``ddd gui``
-    itself. Real sockets, except where a test says otherwise: nothing listens beyond loopback,
-    and a stranger on the wildcard ``[::]`` sets ``IPV6_V6ONLY`` and never listens (ruling
-    B7-11)."""
+    """On loopback, ``ddd gui`` holds ``[::1]`` on its port beside its IPv4 socket, on every system,
+    and listens there, answering it as it answers ``127.0.0.1``: a browser opening
+    ``localhost:<port>`` may try ``[::1]`` first, and reaches ``ddd gui`` itself. Real sockets,
+    except where a test says otherwise: nothing listens beyond loopback, and a stranger on the
+    wildcard ``[::]`` sets ``IPV6_V6ONLY`` and never listens."""
 
     @pytest.fixture
     def started(self, tmp_path: Path, pages: Path) -> Iterator[GuiServer]:
@@ -4081,14 +4387,14 @@ class TestIPv6Held:
             yield bound
 
     def test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it(self, server) -> None:
-        """The hold is ``[::1]`` itself, on every system, listened on, and bound as the IPv4
-        socket is: with ``SO_REUSEADDR`` where that takes it, everywhere but Windows (ruling
-        B7-10). No stranger can bind ``[::1]`` on the port beside it, with ``SO_REUSEADDR`` or
-        without: Linux shares no port a socket listens on, whatever the other sets, and Windows
-        none bound with ``SO_EXCLUSIVEADDRUSE``. Nor can one bind the wildcard ``[::]`` there on
-        Linux. On Windows one can, as run 37737377854 measured beside an exclusive ``[::1]`` (part
-        19a), and a connection to ``[::1]`` made while any stranger is held is answered by
-        ``ddd gui`` all the same. Every stranger sets ``IPV6_V6ONLY`` and never listens.
+        """The hold is ``[::1]`` itself, on every system, listened on, and bound as the IPv4 socket
+        is: with ``SO_REUSEADDR`` where that takes it, everywhere but Windows. No stranger can bind
+        ``[::1]`` on the port beside it, with ``SO_REUSEADDR`` or without: Linux shares no port a
+        socket listens on, whatever the other sets, and Windows none bound with
+        ``SO_EXCLUSIVEADDRUSE``. Nor can one bind the wildcard ``[::]`` there on Linux. On Windows
+        one can beside an exclusive ``[::1]``, and a connection to ``[::1]`` made while any stranger
+        is held is answered by ``ddd gui`` all the same. Every stranger sets ``IPV6_V6ONLY`` and
+        never listens.
 
         The hold reads ``IPV6_V6ONLY``. Linux turns that on itself for any socket bound to
         ``::1`` (a fresh socket there reads 0, and 1 once bound), so the option's own call is
@@ -4243,13 +4549,24 @@ class TestIPv6Held:
         are closed after it, never under it - and returns then, rather than never: bounded, so
         that a shutdown that hangs fails here instead of in every other test's teardown. Through
         a selector whose wait ends when the test says, as the loop's wait ends when the stop is
-        looked for."""
+        looked for.
+
+        The loop is told no wait here, as ``run`` tells it none, and asks its selector for half a
+        second: the longest an idle server goes without looking for its stop. Nothing in
+        ``ddd gui`` asks for that stop: Ctrl+C ends it, and on Linux the signal of Ctrl+C ends the
+        selector's wait at once. On a system where an interrupt does not end the selector's wait,
+        the half second is the longest the interrupt is kept waiting. It is the half second Python
+        documents for ``socketserver``, ``serve_forever(poll_interval=0.5)``, the model that the
+        method's own docstring names. The loop waits once, the stop being asked for before that
+        wait ends."""
         selector = selectors.DefaultSelector
+        waits: list[float | None] = []
         waiting = threading.Event()
         let_go = threading.Event()
 
         class Stalling(selector):
             def select(self, timeout: float | None = None) -> list[Any]:
+                waits.append(timeout)
                 waiting.set()
                 assert let_go.wait(10), "the test never let the wait end"
                 return super().select(0)
@@ -4260,6 +4577,7 @@ class TestIPv6Held:
         assert waiting.wait(10), "the loop never waited"
         stopping = threading.Thread(target=started.shutdown, daemon=True)
         stopping.start()
+        assert started._stop.wait(10), "shutdown never asked for the stop"
         stopping.join(0.5)
         assert stopping.is_alive(), "shutdown returned while the loop was still waiting"
         let_go.set()
@@ -4267,6 +4585,7 @@ class TestIPv6Held:
         assert not stopping.is_alive(), "shutdown did not return"
         serving_thread.join(10)
         assert not serving_thread.is_alive(), "serve_forever did not end"
+        assert waits == [0.5]
 
     def test_the_ipv4_port_is_not_shared_either(self, started) -> None:
         """Windows lets a socket that sets ``SO_REUSEADDR`` bind a port another socket listens
@@ -4278,7 +4597,8 @@ class TestIPv6Held:
                 stranger.bind(("127.0.0.1", started.port))
 
     def test_the_hold_ends_with_the_server(self, tmp_path, pages) -> None:
-        """``[::1]`` free again once the server is closed."""
+        """``[::1]`` is free again once the server is closed: another program listens there, which a
+        hold left open would refuse."""
         server = GuiServer(Api(Session(tmp_path)), pages)
         try:
             assert server.held is not None
@@ -4300,10 +4620,10 @@ class TestIPv6Held:
 
     def test_a_program_already_on_ipv6_loopback_refuses_the_start(self, tmp_path, pages) -> None:
         """The order ``test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it`` does
-        not take: a program bound on ``[::1]`` before the server starts on that port, where it
-        could listen and take the connections to ``localhost``. The server's own ``[::1]`` is
-        refused beside it, on Linux and, bound exclusively, on Windows. The refusal names the
-        port on IPv6, the same sentence whatever socket refused the hold."""
+        not take: a program listening on ``[::1]`` before the server starts on that port, where a
+        browser opening ``localhost`` may reach it. The server's own ``[::1]`` is refused beside
+        it, on Linux and, bound exclusively, on Windows. The refusal names the port on IPv6, the
+        same sentence whatever socket refused the hold."""
         port = free_port()
         with holding(port), pytest.raises(module.IPv6HeldError) as refused:
             GuiServer(Api(Session(tmp_path)), pages, port)
@@ -4312,16 +4632,27 @@ class TestIPv6Held:
             f"localhost:{port} may reach it"
         )
 
+    def test_a_program_listening_where_a_connection_has_just_closed_refuses_the_start_too(
+        self, tmp_path, pages
+    ) -> None:
+        """The stranger these tests start takes the port that :func:`just_closed_port` leaves as
+        it takes any other, and the server's own hold is refused beside it. The stranger is what
+        refuses it, and not the port: once the stranger is gone, a server starts there."""
+        port = just_closed_port()
+        with holding(port), pytest.raises(module.IPv6HeldError):
+            GuiServer(Api(Session(tmp_path)), pages, port).server_close()
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
+
     def test_after_a_program_bound_the_ipv6_wildcard_ddd_gui_refuses_to_start_or_answers_localhost(
         self, tmp_path, pages
     ) -> None:
-        """The other address: a program bound on the wildcard ``[::]`` before ``ddd gui`` starts
-        on that port, ``IPV6_V6ONLY`` and never listened on, and what each system makes of it.
-        On Linux the server's own ``[::1]`` is refused beside it, and the refusal names the port
-        and no address: the program holds ``[::]``, and the server tried ``[::1]``. On Windows
-        the exclusive ``[::1]`` binds beside it, as CI run 44242978861 found on 3.12, 3.13 and
-        3.14, and listens, and a request to ``[::1]`` made while the program stays bound is
-        answered by ``ddd gui`` itself. Whatever happens, a server started here is closed."""
+        """The other address: a program bound on the wildcard ``[::]`` before ``ddd gui`` starts on
+        that port, ``IPV6_V6ONLY`` and never listened on, and what each system makes of it. On Linux
+        the server's own ``[::1]`` is refused beside it, and the refusal names the port and no
+        address: the program holds ``[::]``, and the server tried ``[::1]``. On Windows the
+        exclusive ``[::1]`` binds beside it, on 3.12, 3.13 and 3.14, and listens, and a request to
+        ``[::1]`` made while the program stays bound is answered by ``ddd gui`` itself. Whatever
+        happens, a server started here is closed."""
         port = free_port()
         api = Api(Session(tmp_path))
         with holding(port, "::"):
@@ -4334,7 +4665,9 @@ class TestIPv6Held:
                 )
                 return
             server = GuiServer(api, pages, port)
-            serving_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            serving_thread = threading.Thread(
+                target=server.serve_forever, args=(SERVER_POLL,), daemon=True
+            )
             serving_thread.start()
             try:
                 assert server.held is not None
@@ -4351,10 +4684,9 @@ class TestIPv6Held:
     def test_a_fixed_port_held_on_ipv6_is_refused_naming_it(
         self, pages, monkeypatch, capsys
     ) -> None:
-        """Spec §6.2: refused as a taken ``--port`` is, naming the port on IPv6 rather than
-        ``[::1]`` as the spec has it (ruling P19a-30). A port given is that port or nothing, so it
-        is tried once. Each of these tests of the retry runs ``run`` bounded, so that a loop that
-        never ends fails it rather than hang the suite."""
+        """Refused as a taken ``--port`` is, naming the port on IPv6 rather than ``[::1]``. A port
+        given is that port or nothing, so it is tried once. Each of these tests of the retry runs
+        ``run`` bounded, so that a loop that never ends fails it rather than hang the suite."""
         port = free_port()
         held_beside = module._held_beside
         asked: list[int] = []
@@ -4373,8 +4705,8 @@ class TestIPv6Held:
         )
 
     def test_port_zero_tries_again_when_ipv6_is_held(self, pages, monkeypatch, capsys) -> None:
-        """Spec §6.2: ``--port 0`` serves on a port free on both addresses. The first pick held,
-        it picks again, holds ``[::1]`` on the second for real, and says nothing of the first."""
+        """``--port 0`` serves on a port free on both addresses. The first pick held, it picks
+        again, holds ``[::1]`` on the second for real, and says nothing of the first."""
         held_beside = module._held_beside
         asked: list[int] = []
 
@@ -4401,8 +4733,8 @@ class TestIPv6Held:
         assert captured.err == ""
 
     def test_port_zero_gives_up_after_its_tries(self, pages, monkeypatch, capsys) -> None:
-        """Every pick held, by a stranger bound where the server would hold it before the server
-        looks: refused after ``PORT_TRIES`` picks, naming the last."""
+        """Every pick held, by a stranger listening where the server would hold it before the
+        server looks: refused after ``PORT_TRIES`` picks, naming the last."""
         held_beside = module._held_beside
         asked: list[int] = []
         strangers: dict[int, socket.socket] = {}
@@ -4473,10 +4805,10 @@ class TestIPv6Held:
         ids=["in-use", "access", "not-permitted"],
     )
     def test_a_socket_refused_its_bind_is_closed(self, monkeypatch, refusal, held) -> None:
-        """Through a socket whose bind is refused. ``EADDRINUSE`` and ``EACCES`` - the errno
-        CPython gives Windows' ``WSAEACCES`` - are a port another socket holds; any other refusal
-        says nothing of a program, and is raised as an ``OSError`` naming the address (P19a-12).
-        Either way the socket is closed, and the system's own refusal is the cause."""
+        """Through a socket whose bind is refused. ``EADDRINUSE`` and ``EACCES`` - the errno CPython
+        gives Windows' ``WSAEACCES`` - are a port another socket holds; any other refusal says
+        nothing of a program, and is raised as an ``OSError`` naming the address. Either way the
+        socket is closed, and the system's own refusal is the cause."""
         made: list[socket.socket] = []
 
         class Refused(socket.socket):
@@ -4493,11 +4825,11 @@ class TestIPv6Held:
         assert [one.fileno() for one in made] == [-1]
 
     def test_a_hold_that_cannot_be_made_refuses_the_start(self, pages, monkeypatch, capsys) -> None:
-        """P19a-12: nothing is held in silence only where the system says there is no IPv6
-        loopback. Any other error making the hold's socket - here too many files open - refuses
-        the start in the system's own words, naming the address, and is not retried on ``--port 0``,
-        where another pick would meet it again. The IPv4 port is let go before the refusal is
-        printed, while the error still holds the server it was raised in."""
+        """Nothing is held in silence only where the system says there is no IPv6 loopback. Any
+        other error making the hold's socket - here too many files open - refuses the start in the
+        system's own words, naming the address, and is not retried on ``--port 0``, where another
+        pick would meet it again. The IPv4 port is let go before the refusal is printed, while the
+        error still holds the server it was raised in."""
         real_socket = socket.socket
         made: list[int] = []
         bound: list[int] = []
@@ -4551,10 +4883,10 @@ class TestIPv6Held:
     def test_a_hold_refused_for_another_reason_refuses_the_start(
         self, pages, monkeypatch, capsys
     ) -> None:
-        """P19a-12: only a port another socket holds is held. A bind of the IPv6 hold's own
-        address, ``[::1]``, refused for any other reason, here ``EPERM`` as a security module or
-        a cgroup's bind hook answers, is no proof of another program: it refuses the start in the
-        system's own words, naming the address held, and is not retried on ``--port 0``."""
+        """Only a port another socket holds is held. A bind of the IPv6 hold's own address,
+        ``[::1]``, refused for any other reason, here ``EPERM`` as a security module or a cgroup's
+        bind hook answers, is no proof of another program: it refuses the start in the system's own
+        words, naming the address held, and is not retried on ``--port 0``."""
         asked: list[int] = []
 
         class NotPermitted(socket.socket):
@@ -4608,7 +4940,9 @@ class TestIPv6Held:
         it, then its bind, then its listen - with both of a system's flags, ``_EXCLUSIVE`` and
         ``GuiServer.allow_reuse_address``, set as Windows sets them or as every other system
         does, as ``windows`` says. Through a socket that notes each, and sets each but Windows'
-        own exclusive option, whose value Linux refuses."""
+        own exclusive option, whose value Linux refuses. At a port from :func:`free_port`, since
+        neither socket sets ``SO_REUSEADDR`` where the flags are Windows'."""
+        port = free_port()
         given: dict[str, list[tuple[Any, ...]]] = {}
 
         class Noting(socket.socket):
@@ -4633,7 +4967,7 @@ class TestIPv6Held:
         monkeypatch.setattr(module, "_EXCLUSIVE", windows)
         monkeypatch.setattr(GuiServer, "allow_reuse_address", not windows)
         monkeypatch.setattr(socket, "socket", Noting)
-        GuiServer(Api(Session(tmp_path)), pages).server_close()
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
         return given
 
     def test_windows_binds_both_sockets_exclusively_and_listens_on_both(
@@ -4656,8 +4990,8 @@ class TestIPv6Held:
         self, tmp_path, pages, monkeypatch
     ) -> None:
         """Everywhere but Windows both sockets take ``SO_REUSEADDR`` before their bind, as
-        ``http.server`` gives it the socket it serves on (ruling B7-10), and neither is
-        exclusive. Both are listened on, with the same backlog."""
+        ``http.server`` gives it the socket it serves on, and neither is exclusive. Both are
+        listened on, with the same backlog."""
         given = self.given(tmp_path, pages, monkeypatch, windows=False)
         reusing = (socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         v6only = (socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
@@ -4667,22 +5001,48 @@ class TestIPv6Held:
             "::1": [v6only, reusing, ("bind",), listened],
         }
 
+    def test_a_port_named_for_a_server_is_free_to_sockets_that_reuse_no_address(
+        self, tmp_path, pages, monkeypatch
+    ) -> None:
+        """The system is made to pick first, for 127.0.0.1, the port that :func:`just_closed_port`
+        leaves. ``free_port`` hands out another, and so a server given Windows' flags, which make
+        neither of its sockets reuse its address, starts. On Windows itself that port refuses
+        nothing, and is the one handed out."""
+        just_closed = just_closed_port()
+        picked: list[int] = []
+
+        class FirstPicked(socket.socket):
+            def bind(self, address: Any) -> None:
+                if address == ("127.0.0.1", 0) and not picked:
+                    picked.append(just_closed)
+                    address = ("127.0.0.1", just_closed)
+                super().bind(address)
+
+        monkeypatch.setattr(socket, "socket", FirstPicked)
+        assert (free_port() == just_closed) is (sys.platform == "win32")
+        assert picked == [just_closed]
+        picked.clear()
+        assert list(self.given(tmp_path, pages, monkeypatch, windows=True)) == ["127.0.0.1", "::1"]
+        assert picked == [just_closed]
+
     @pytest.mark.parametrize("address", ["127.0.0.1", "::1"], ids=["ipv4", "ipv6"])
     def test_a_port_served_on_is_served_on_again_at_once(self, tmp_path, pages, address) -> None:
         """A fixed ``--port`` given again the moment ``ddd gui`` stopped, after a connection to
         either address, named ``localhost`` as a browser names both. Microsoft documents that a
         port whose listening socket was bound with ``SO_EXCLUSIVEADDRUSE`` cannot be bound again
-        while a connection it accepted is still active. Here the server closes first, having
-        answered ``Connection: close`` to a client that reads to its end, so the server's end of
-        that connection waits out ``TIME_WAIT`` on the port itself - measured with ``ss`` on
-        Linux, where ``SO_REUSEADDR``, set on both sockets there, is what lets the port be bound
-        again (ruling B7-10)."""
-        first = GuiServer(Api(Session(tmp_path)), pages)
+        while a connection it accepted is still active, so the server is stopped here only once
+        its end of the connection is closed: it has one slot, given back after that close, and the
+        test takes it. That end closes first, the server having answered ``Connection: close`` to a
+        client that reads the answer to its end, and so it waits out ``TIME_WAIT`` on the port
+        itself - measured with ``ss`` on Linux, where ``SO_REUSEADDR``, set on both sockets there,
+        is what lets the port be bound again."""
+        first = GuiServer(Api(Session(tmp_path)), pages, connections=1)
         asked = f"GET / HTTP/1.1\r\nHost: localhost:{first.port}\r\nConnection: close\r\n\r\n"
-        thread = threading.Thread(target=first.serve_forever, daemon=True)
+        thread = threading.Thread(target=first.serve_forever, args=(SERVER_POLL,), daemon=True)
         thread.start()
         try:
             status, _ = raw_answer(first, asked.encode("ascii"), address=address)
+            assert first.slots.acquire(timeout=10), "the server's end never closed"
         finally:
             first.shutdown()
             first.server_close()

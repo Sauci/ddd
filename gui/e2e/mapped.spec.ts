@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONTROLLER, chooseUnit, openPanel } from "./demo";
-import { expect, test } from "./fixtures";
+import { CONTROLLER, chooseUnit, openPanel, typedIntoChooser } from "./demo";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 /** ValueA's own definition in `file` of the copy on the drive, read back as written. */
 function valueA(directory: string, file: string): { unit?: string } {
@@ -18,7 +18,7 @@ test("a project on a mapped drive is served by its network path, and edited thro
   const token = new URL(mappedGui.address).searchParams.get("token");
   const headers = { authorization: `Bearer ${token}` };
 
-  // Windows names a mapped drive's directory by the network path it maps (P18-12): every file
+  // Windows names a mapped drive's directory by the network path it maps: every file
   // the server answers is named so, and the page sends those names back.
   const state = (await (
     await fetch(new URL("/api/state", mappedGui.address), { headers })
@@ -50,13 +50,15 @@ test("a project on a mapped drive is served by its network path, and edited thro
   await page.getByRole("button", { name: "New file" }).click();
   const creating = page.getByRole("complementary", { name: "New file" });
   const kind = creating.getByRole("combobox", { name: "Kind" });
-  await kind.fill("component");
+  await typedIntoChooser(kind, "component");
   await kind.press("Enter");
   await creating.getByRole("textbox", { name: "File name" }).fill("valve");
   await creating.getByRole("textbox", { name: "Component name" }).fill("Valve");
   await expect(creating.getByText("Changes 2 files: demo.ddd.json, valve.ddd.json")).toBeVisible();
   await creating.getByRole("button", { name: "Apply to 2 files" }).click();
-  await expect(page.getByRole("row", { name: "valve.ddd.json" })).toContainText("component");
+  await expect(page.getByRole("row", { name: "valve.ddd.json" })).toContainText("component", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   expect(existsSync(join(mappedGui.directory, "valve.ddd.json"))).toBe(true);
 
   // The route a component's page reads its file by answers the project's own description by the

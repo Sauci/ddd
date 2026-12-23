@@ -1,8 +1,8 @@
 """One ``compare_deliveries``, which ``ddd compare``, ``ddd check --baseline`` and the Compare tab
 all call, and so one verdict on one pair.
 
-Each caller used to run its own copy of "compare, then the plugins' hooks, then the verdict", and
-the copies disagreed: the tab did not count the project's own errors, and said "can replace" of a
+Were each caller to run its own copy of "compare, then the plugins' hooks, then the verdict", the
+copies could disagree: the tab not counting the project's own errors, and saying "can replace" of a
 candidate both commands exit 1 on. These tests put the three on one pair and hold them to one
 answer.
 """
@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from conftest import component, declare, project, write_tree
+from conftest import build_record, component, declare, project, write_tree
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, main
 from ddd.compare import renames
 from ddd.deliveries import (
@@ -78,8 +78,8 @@ OWN_ERRORS: dict[str, dict[str, object]] = {
         )
     },
 }
-"""``definition-mismatch``, ``missing-producer`` and ``init-invalid``: the three the review's
-trigger names, none of which ``compare`` reports."""
+"""``definition-mismatch``, ``missing-producer`` and ``init-invalid``: three errors of the
+project's own, none of which ``compare`` reports."""
 
 
 def _baseline(tmp_path: Path) -> Path:
@@ -99,7 +99,7 @@ def _candidate(tmp_path: Path, change: dict[str, object]) -> Api:
     return Api(session, root / "p.ddd.json", wait_seconds=0.05)
 
 
-def _the_three(tmp_path: Path, baseline: Path, api: Api) -> tuple[int, int, Reply]:
+def _the_three(baseline: Path, api: Api) -> tuple[int, int, Reply]:
     """What ``ddd compare``, ``ddd check --baseline`` and ``GET /api/compare`` say of one pair."""
     candidate = api.session.root / "p.ddd.json"
     return (
@@ -112,11 +112,11 @@ def _the_three(tmp_path: Path, baseline: Path, api: Api) -> tuple[int, int, Repl
 class TestTheCandidatesOwnErrors:
     @pytest.mark.parametrize("case", sorted(OWN_ERRORS))
     def test_a_candidate_with_an_error_of_its_own_cannot_replace_on_any_of_the_three(
-        self, tmp_path: Path, case: str, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, case: str
     ) -> None:
         baseline = _baseline(tmp_path)
         api = _candidate(tmp_path, OWN_ERRORS[case])
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert compared == EXIT_FINDINGS
         assert checked == EXIT_FINDINGS
         assert reply.status == 200
@@ -157,8 +157,6 @@ class TestTheCandidatesOwnErrors:
         of the build that does not, which is what the state counts, and ``ddd check --baseline``
         under that build's own ``-W`` exits 1. The tab answered ``true`` from the first build's
         policy alone."""
-        from conftest import build_record
-
         baseline = _baseline(tmp_path)
         root = tmp_path / "new"
         write_tree(root, {**CLEAN, **OWN_ERRORS["a reader that disagrees with its producer"]})
@@ -200,7 +198,7 @@ class TestOneVerdictOnOnePair:
     def test_the_three_callers_agree(self, tmp_path: Path, change: dict[str, object]) -> None:
         baseline = _baseline(tmp_path)
         api = _candidate(tmp_path, change)
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert reply.status == 200
         assert compared == checked
         assert (compared == EXIT_OK) is reply.body["verdict"]
@@ -340,10 +338,10 @@ class TestCompareDeliveries:
 
 
 class TestACompareHookIsHandedWhatTheCandidateStates:
-    """19:I1. Every caller hands a compare hook the settings validated from the block the
-    candidate project states, and none the dictionary's dump of that block validated once more:
-    a model reads its dump back only as far as it was written to, and the one here doubles what
-    its validator is given, so a value read twice doubles twice."""
+    """Every caller hands a compare hook the settings validated from the block the candidate project
+    states, and none the dictionary's dump of that block validated once more: a model reads its dump
+    back only as far as it was written to, and the one here doubles what its validator is given, so
+    a value read twice doubles twice."""
 
     def test_the_three_hand_the_hook_the_block_the_candidate_states(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -359,7 +357,7 @@ class TestACompareHookIsHandedWhatTheCandidateStates:
             extensions={"set": {"a": 5}},
         )
         api = _candidate(tmp_path, {"p.ddd.json": stated})
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert (compared, checked) == (EXIT_OK, EXIT_OK)
         assert capsys.readouterr().err.count("compare was handed S(a=10)") == 2
         assert reply.status == 200
@@ -379,7 +377,7 @@ class TestACompareHookIsHandedWhatTheCandidateStates:
         write_plugin(tmp_path / "new" / "tools", "set_plugin.py", plugin)
         named = project("P", "a.ddd.json", "b.ddd.json", plugins=["tools/set_plugin.py"])
         api = _candidate(tmp_path, {"p.ddd.json": named})
-        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        compared, checked, reply = _the_three(baseline, api)
         assert (compared, checked) == (EXIT_OK, EXIT_OK)
         said = re.findall(r"(check|compare) was handed (S\(a=\d+\))", capsys.readouterr().err)
         assert [hook for hook, _ in said] == ["check", "compare", "check", "compare"]
@@ -498,9 +496,9 @@ UNPRODUCED: dict[str, object] = {
 
 
 class TestADumpFromAFailingProject:
-    """``ddd dump`` exits 1 on a project with an input nobody produces and writes the file all
-    the same; compared as a candidate it used to be a ``changed-owner`` warning and a verdict
-    of "can replace"."""
+    """``ddd dump`` exits 1 on a project with an input nobody produces and writes the file all the
+    same; compared as a candidate, it is told by its ``missing-producer`` alone, with no
+    ``changed-owner`` beside it, and it cannot replace its baseline."""
 
     def _dumps(self, tmp_path: Path) -> tuple[Path, Path]:
         write_tree(tmp_path / "old", CLEAN)
@@ -597,7 +595,7 @@ class TestTwoVersionsOfAComponentWithInputs:
         assert "d2.json can replace d1.json" in report
 
     def test_check_baseline_standalone_is_the_command_that_judges_the_two_files(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path
     ) -> None:
         one, two = _versions(tmp_path)
         assert main(["check", str(two), "--baseline", str(one), "--standalone"]) == EXIT_OK
@@ -680,8 +678,8 @@ class TestABrokenBaselineWithholdsNothingOfTheCandidates:
     def test_a_baseline_that_cannot_be_read_still_has_the_candidates_findings_reported(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Decision 5.2's other branch: nothing to compare, so no verdict - and the candidate,
-        analysed all the same, says what it has of its own."""
+        """Nothing to compare, so no verdict - and the candidate, analysed all the same, says what
+        it has of its own."""
         _, new = self._trees(tmp_path)
         assert main(["compare", str(tmp_path / "gone.json"), str(new)]) == EXIT_FINDINGS
         report = capsys.readouterr().err
@@ -824,9 +822,9 @@ class TestADescriptionStatingTwoKinds:
 
 
 class TestAJsonHoldingOnlyANameIsNoDelivery:
-    """A lone ``name`` used to validate as an empty dictionary, the stamp of the format being a
-    field with a default: every object of the other side was an addition, or a removal. A file
-    that is neither a dump nor a description is refused, on either side."""
+    """A lone ``name`` is no empty dictionary, though the stamp of the format is a field with a
+    default: taken for one, it would make every object of the other side an addition, or a removal.
+    A file that is neither a dump nor a description is refused, on either side."""
 
     def _almost(self, tmp_path: Path) -> Path:
         write_tree(tmp_path, {**CLEAN, "almost.json": {"name": "P"}})
@@ -983,10 +981,10 @@ def _plain_dump(tmp_path: Path) -> Path:
 
 
 class TestADeliveryReadWithNoPlugin:
-    """1:I15. ``ddd compare --no-plugins`` imports no plugin a description on either side names,
-    and ``ddd check --baseline --no-plugins`` none on either side: each is said not to have run,
-    a baseline's as the baseline's, graded as the run grades its own. Each test that says a plugin
-    did not run says, without the switch, that it did."""
+    """``ddd compare --no-plugins`` imports no plugin a description on either side names, and
+    ``ddd check --baseline --no-plugins`` none on either side: each is said not to have run, a
+    baseline's as the baseline's, graded as the run grades its own. Each test that says a plugin did
+    not run says, without the switch, that it did."""
 
     @pytest.mark.parametrize(
         ("side", "said"),

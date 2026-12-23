@@ -55,6 +55,184 @@ identifier, while its member ``k``, over two, leaves them out of the a2l: the pr
 release note's entry."""
 
 
+BYTE: dict[str, Any] = {"min": 0, "max": 255}
+
+STATING_THE_LEAST: dict[str, Any] = {
+    "format": 7,
+    "name": "P",
+    "components": [
+        {"name": "A", "declarations": [{"name": "Speed", "scope": "output"}]},
+        {"name": "B"},
+    ],
+    "objects": [
+        {
+            "name": "Speed",
+            "kind": "measurement",
+            "datatype": "uint8",
+            "conversion": {"kind": "linear"},
+            "limits": BYTE,
+        }
+    ],
+    "enums": [{"name": "Mode_t", "enumerators": [{"name": "OFF", "value": 0}]}],
+    "constants": [{"name": "N", "value": 4}],
+    "rasters": [{"raster": "10ms", "event": 1}],
+    "types": [
+        {"name": "E_t"},
+        {
+            "name": "S_t",
+            "members": [{"name": "v", "datatype": "uint8"}, {"name": "e", "type": "E_t"}],
+        },
+    ],
+    "instances": [{"name": "V", "type": "S_t", "kind": "measurement"}],
+    "leaves": [
+        {
+            "path": "V.v",
+            "instance": "V",
+            "kind": "measurement",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+            "limits": BYTE,
+        }
+    ],
+    "plugins": ["tag"],
+}
+"""A dictionary written by hand, each record stating the keys its model asks for and no other.
+
+Format 7 is the oldest that has every list it states: ``rasters`` came with format 5, and
+``plugins`` with format 7. Component ``A`` states its ``declarations`` and ``B`` leaves them out;
+structure ``S_t`` states its ``members`` and ``E_t``, which comes first because ``S_t`` nests it,
+leaves them out. No project has such a structure, since each states a member at least: it is here
+for the key alone."""
+
+READ_AS: dict[str, Any] = {
+    "format": 7,
+    "name": "P",
+    "description": "",
+    "source": "",
+    "components": [
+        {
+            "name": "A",
+            "description": "",
+            "source": "",
+            "declarations": [{"name": "Speed", "scope": "output", "condition": None}],
+        },
+        {"name": "B", "description": "", "source": "", "declarations": []},
+    ],
+    "objects": [
+        {
+            "name": "Speed",
+            "id": None,
+            "extensions": {},
+            "kind": "measurement",
+            "datatype": "uint8",
+            "description": "",
+            "unit": "",
+            "conversion": {"kind": "linear", "factor": 1.0, "offset": 0.0},
+            "limits": {"min": 0, "max": 255},
+            "shape": [],
+            "dimensions": [],
+            "init": None,
+            "section": None,
+            "raster": None,
+            "point_counts": "none",
+            "volatile": False,
+            "condition": None,
+            "references": {},
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "enums": [
+        {
+            "kind": "enum",
+            "name": "Mode_t",
+            "enumerators": [{"name": "OFF", "value": 0, "description": ""}],
+        }
+    ],
+    "constants": [{"name": "N", "value": 4, "description": ""}],
+    "rasters": [{"raster": "10ms", "event": 1, "cycle": None, "cycle_ns": None, "description": ""}],
+    "types": [
+        {"name": "E_t", "description": "", "members": []},
+        {
+            "name": "S_t",
+            "description": "",
+            "members": [
+                {
+                    "name": "v",
+                    "description": "",
+                    "datatype": "uint8",
+                    "type": None,
+                    "external": None,
+                    "header": None,
+                    "dimensions": [],
+                    "bits": None,
+                },
+                {
+                    "name": "e",
+                    "description": "",
+                    "datatype": None,
+                    "type": "E_t",
+                    "external": None,
+                    "header": None,
+                    "dimensions": [],
+                    "bits": None,
+                },
+            ],
+        },
+    ],
+    "instances": [
+        {
+            "name": "V",
+            "id": None,
+            "extensions": {},
+            "type": "S_t",
+            "kind": "measurement",
+            "description": "",
+            "shape": [],
+            "dimensions": [],
+            "volatile": False,
+            "section": None,
+            "raster": None,
+            "condition": None,
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "leaves": [
+        {
+            "path": "V.v",
+            "instance": "V",
+            "instance_id": None,
+            "kind": "measurement",
+            "datatype": "uint8",
+            "description": "",
+            "unit": "",
+            "conversion": {"kind": "identity"},
+            "limits": {"min": 0, "max": 255},
+            "shape": [],
+            "dimensions": [],
+            "bits": None,
+            "volatile": False,
+            "section": None,
+            "raster": None,
+            "condition": None,
+            "owner": None,
+            "consumers": [],
+            "local": False,
+            "a2l": {"export": None, "format": None, "display_identifier": None},
+        }
+    ],
+    "plugins": ["tag"],
+    "extensions": {},
+}
+"""What :data:`STATING_THE_LEAST` reads as, every default spelled out: each record's, and the
+document's own ``description``, ``source`` and ``extensions``."""
+
+
 def dumped(tree: Path, files: dict[str, Any]) -> tuple[DataDictionary, Path]:
     dictionary, bag = run_analysis(tree, files)
     assert dictionary is not None, [finding.render() for finding in bag]
@@ -165,6 +343,45 @@ class TestADumpReadsBack:
         assert loaded.format == 9
         assert loaded.leaves == dictionary.leaves
         assert loaded.leaves[0].a2l.display_identifier == "Raw"
+
+    def test_a_dictionary_stating_the_least_each_record_asks_reads_as_the_literal(
+        self, tree: Path
+    ) -> None:
+        """What a file does not state reads as the default of its field, so a default is what the
+        dictionaries in the archives say wherever they say nothing: changing one changes what
+        they mean.
+
+        What the hand written dictionary reads as is compared whole with a literal that spells
+        out every default, of each record and of the document. So a key added with a default is
+        missing from the literal; and one added without, like one that loses its default, is
+        asked of every file, and this one no longer loads."""
+        target = tree / "archived.json"
+        target.write_text(json.dumps(STATING_THE_LEAST), encoding="utf-8")
+        assert read_back(target).model_dump(mode="json") == READ_AS
+
+    def test_a_dictionary_stating_only_its_name_reads_with_every_list_empty(
+        self, tree: Path
+    ) -> None:
+        """The lists and the text of the document itself, which the dictionary above states, read
+        as the default of each where a file states none."""
+        target = tree / "archived.json"
+        target.write_text(json.dumps({"format": 7, "name": "P"}), encoding="utf-8")
+        assert read_back(target).model_dump(mode="json") == {
+            "format": 7,
+            "name": "P",
+            "description": "",
+            "source": "",
+            "components": [],
+            "objects": [],
+            "enums": [],
+            "constants": [],
+            "rasters": [],
+            "types": [],
+            "instances": [],
+            "leaves": [],
+            "plugins": [],
+            "extensions": {},
+        }
 
 
 class TestTheTwoBlocks:

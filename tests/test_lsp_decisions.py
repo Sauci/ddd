@@ -73,8 +73,9 @@ class TestWhatATypeFixes:
         assert settled_at(built, a, "Speed", "datatype", '"uint16"', {}) is None
 
     def test_a_key_the_type_states_cannot_be_removed_here(self, tmp_path: Path) -> None:
-        # How a removal that settled nothing used to be offered: `a` states no `unit` of its own,
-        # so removing the unit "everywhere" left `a` still meaning rpm and the mismatch standing.
+        # A removal that settles nothing is not offered: `a` states no `unit` of its own, so
+        # removing the unit "everywhere" would leave `a` still meaning rpm and the mismatch
+        # standing.
         built, a, _ = drifted(tmp_path)
         refused = settled_at(built, a, "Speed", "unit", None, {})
         assert (refused.site, refused.reason) == (a, "type")
@@ -418,7 +419,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_whole_number_past_pythons_digits_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """6:M3. Python's words for it were advice to raise its bound."""
+        """The loader's words for it, not python's advice to raise its bound."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
@@ -427,7 +428,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
     def test_a_byte_order_mark_the_value_begins_with_is_said_in_the_loaders_words(
         self, tmp_path: Path
     ) -> None:
-        """6:M3. Python's words for it were advice on the codec to decode with."""
+        """The loader's words for it, not python's advice on the codec to decode with."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         limits = MARK + '{"min": 0, "max": 5}'
@@ -435,8 +436,7 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
 
     def test_a_lone_surrogate_is_said_in_the_loaders_words(self, tmp_path: Path) -> None:
-        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
-        holds."""
+        """A unit holding half of a surrogate pair alone, which no file holds."""
         _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
         document = read(root / "r.ddd.json", {})
         assert loading_problem(document, DEFINITION, "unit", '"' + LONE + '"') == LONE_SAID
@@ -476,12 +476,12 @@ class TestOneDeclaration:
 
 
 class TestWhatTheSpellingRefuses:
-    """`_assign` and `_erase` kept their own refusals for a kind that does not accept the key,
-    a named type that fixes it, and the one member of an object - the first two now made
-    for the three single-declaration builders by :func:`settled_at` instead, before either
-    is ever called. Tested here directly, the way the suite already tests the third: nothing
-    left in `_on_the_declaration`'s call graph still asks `_assign` a question `settled_at`
-    has not already asked, or asks `_erase` anything but the one question that stayed.
+    """`_assign` has refusals of its own for a kind that does not accept the key and a named type
+    that fixes it, and `_erase` for the one member of an object; for the three single-declaration
+    builders, :func:`settled_at` makes the first two before either is called. Tested here directly,
+    the way the suite tests the third: nothing in `_on_the_declaration`'s call graph asks `_assign`
+    a question `settled_at` has not asked, or asks `_erase` anything but whether the key is the
+    object's one member.
     """
 
     def test_a_kind_that_does_not_accept_the_key_refuses_it(self) -> None:
@@ -541,13 +541,13 @@ class TestTheOtherDeclarations:
 
 
 class TestReconciliations:
-    """`reconciliations` repeats the two guards `_on_the_declaration` already made before ever
-    calling it, so that the function reads the same whichever caller reaches it - the editor,
-    through `_on_the_declaration`, or the page, directly. That duplication means neither guard
-    is reachable through `actions()` any more: `_on_the_declaration` already returned before
-    `reconciliations` is called, for both a pointer outside a definition and one whose
-    declaration states no name. Covered here the way `TestOneDeclaration` covers `settled_at`
-    directly, rather than only through whatever caller happens to reach it today.
+    """`reconciliations` repeats the two guards `_on_the_declaration` makes before calling it, so
+    that the function reads the same whichever caller reaches it - the editor, through
+    `_on_the_declaration`, or the page, directly. Neither guard is reachable through `actions()`,
+    then: `_on_the_declaration` has returned before `reconciliations` is called, for both a pointer
+    outside a definition and one whose declaration states no name. Covered here the way
+    `TestOneDeclaration` covers `settled_at` directly, rather than only through whatever caller
+    happens to reach it today.
     """
 
     def test_outside_a_definition_nothing_is_settled(self, tmp_path: Path) -> None:

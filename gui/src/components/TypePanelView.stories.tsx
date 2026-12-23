@@ -32,6 +32,8 @@ interface Props {
   /** When the chooser's list opens (`TypePanelView`'s own prop): as the panel opens it, unless a
    * scenario means to show what the list would cover. */
   pickerTrigger?: "input" | "focus" | undefined;
+  /** The panel while the findings are being brought up to date. */
+  updating?: boolean;
 }
 
 /** The panel over one scenario's fixtures, with its own selection, typing, description and rename
@@ -48,6 +50,7 @@ function PanelStory({
   refusal,
   renameTo: renameSeed = null,
   pickerTrigger = "focus",
+  updating = false,
 }: Props) {
   const [selected, setSelected] = useState<string | undefined>(on);
   const [typed, setTyped] = useState<string | undefined>(undefined);
@@ -74,6 +77,7 @@ function PanelStory({
   return (
     <TypePanelView
       type={reply}
+      updating={updating}
       units={PROJECT_UNITS}
       selected={selected}
       onSelect={select}
@@ -160,3 +164,7 @@ export const RenameRefused = () => (
     refusal="'Sample_t' is the name of the type 'Sample_t', which shares c's namespace with the variables"
   />
 );
+
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them,
+ * and lists them below as they were. */
+export const FindingsUpdating = () => <PanelStory reply={STRUCT_TYPE} updating />;

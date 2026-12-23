@@ -251,11 +251,10 @@ class TestWhatTheGridShows:
         )
 
     def test_a_shape_of_more_than_two_dimensions_is_refused(self, tmp_path) -> None:
-        # `dimensions: [2, 3, 4]` is ordinary DDD: the loader takes it and the analysis says
-        # nothing about it. A grid is rows of cells and nothing deeper, so drawing it would
-        # drop a dimension silently - measured, before this refusal: rows of 2 x 3 for a
-        # 2 x 3 x 4 object, a ValidationError out of the contract for a written nested init,
-        # and three indices unpacked into two names in set_cell.
+        # `dimensions: [2, 3, 4]` is ordinary DDD: the loader takes it and the analysis says nothing
+        # about it. A grid is rows of cells and nothing deeper, so drawing it would drop a dimension
+        # silently: rows of 2 x 3 for a 2 x 3 x 4 object, a ValidationError out of the contract for
+        # a written nested init, and three indices unpacked into two names in set_cell.
         write_tree(
             tmp_path,
             {
@@ -333,8 +332,8 @@ class TestWhatTheGridShows:
         assert (grid.file, grid.pointer) == (None, None)
 
     def test_an_object_nothing_produces_has_no_file_or_pointer(self, tmp_path) -> None:
-        # `file=sites[0]... if sites else None` used to be a ternary whose `else None` arm no
-        # test reached - invisible to the gate the same way as everywhere else on this branch.
+        # `file=sites[0]... if sites else None` is a ternary whose `else None` arm this test
+        # reaches.
         # Ghost is declared as an input only, produced by nobody, and still resolves: reading
         # it is a grid that can be shown, and `file`/`pointer` say there is nothing to write.
         write_tree(
@@ -439,8 +438,9 @@ class TestChangingOne:
         return session, built, tmp_path / "a.ddd.json"
 
     def test_an_element_is_named_with_its_brackets_or_not_at_all(self, tmp_path) -> None:
-        # `1` was read as `[1]`: the plan's pointer was then `...definition.init1`, a key of its
-        # own, which the model refuses ("Extra inputs are not permitted") once it is written.
+        # `1` is not read as `[1]`: read so, the plan's pointer would be `...definition.init1`, a
+        # key of its own, which the model refuses ("Extra inputs are not permitted") once it is
+        # written.
         session, built, _ = self._producing(tmp_path, dimensions=[3], init=[1, 2, 3])
         try:
             revision = session.revision
@@ -706,7 +706,7 @@ class TestChangingOne:
     def test_a_cell_of_a_three_dimensional_object_is_refused_before_it_is_unpacked(
         self, tmp_path
     ) -> None:
-        # `at=[1][2][3]` used to reach `row, column = found` and raise ValueError - a 500 out
+        # `at=[1][2][3]` must not reach `row, column = found` and raise ValueError - a 500 out
         # of the endpoint. grid_of refuses the shape first, so the refusal is the one the page
         # renders and it says the same thing the grid itself says.
         write_tree(
@@ -818,9 +818,9 @@ class TestChangingOne:
     def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
         self, demo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """2:M5: which way a value is wrong for its storage is ``init_problem``'s, the rule the
-        init check asks too; the grid's words for each way are its own, and nothing else is
-        refused but the page's own 2^53."""
+        """Which way a value is wrong for its storage is ``init_problem``'s, the rule the init check
+        asks too; the grid's words for each way are its own, and nothing else is refused but the
+        page's own 2^53."""
         dictionary, built = demo
         asked: list[tuple[object, Datatype]] = []
 
@@ -1090,7 +1090,7 @@ class TestSetValues:
         assert refused.value.code == "not-found"
 
     def test_an_object_no_single_declaration_produces_is_refused(self, tmp_path) -> None:
-        # The read-only grid of part 8: two producers, so no one file holds these numbers.
+        # The read-only grid: two producers, so no one file holds these numbers.
         from conftest import component, declare, project, write_tree
 
         write_tree(
@@ -1215,13 +1215,13 @@ class TestSetValues:
         )
 
     def test_every_refusal_kind_is_quoted_whole_not_reshaped(self, tmp_path) -> None:
-        # _all_of_them used to reshape _acceptable's own message by stripping "does not " -
-        # which only ever matched the "does not fit into ..." phrasing. Every other refusal
-        # either broke ("do not is written as a fractional number...") or, for rounds_to_zero,
-        # inverted its own meaning ("do not rounds to zero" says the opposite of why float32
-        # refused it). Quoting the message whole reads for all of them; examples/demo has
-        # neither an integer object fed a fraction nor a boolean one, so both are built here,
-        # the same way the zero-producer test above builds its own project.
+        # _all_of_them quotes _acceptable's own message whole, rather than reshaping it by stripping
+        # "does not ", which would match only the "does not fit into ..." phrasing: every other
+        # refusal would break ("do not is written as a fractional number...") or, for
+        # rounds_to_zero, invert its own meaning ("do not rounds to zero" says the opposite of why
+        # float32 refuses it). Quoted whole, the message reads for all of them; examples/demo has
+        # neither an integer object fed a fraction nor a boolean one, so both are built here, the
+        # same way the zero-producer test above builds its own project.
         write_tree(
             tmp_path,
             {
@@ -1267,16 +1267,16 @@ class TestSetValues:
         assert boolean.value.message == "element 1 of 'Flags' is refused: 2 is not a valid bool"
 
     def test_a_shape_mismatch_of_more_than_one_row_reads_in_the_plural(self, demo) -> None:
-        # _table's own 's' arm: every shape-mismatch test above names a one-row object
-        # (CurveA), so "row" never had to become "rows" - a conditional expression, so the
-        # coverage gate could not see the gap either.
+        # _table's own 's' arm: every shape-mismatch test above names a one-row object (CurveA), so
+        # with them alone "row" would never have to become "rows" - and the arm is a conditional
+        # expression, whose arms the coverage gate does not count.
         dictionary, built = demo
         with pytest.raises(PlanRefusalError) as refused:
             set_values(dictionary, built, "MapA", [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]], {})
         assert refused.value.message == "'MapA' takes 4 rows of 6 values, and this is 2 rows of 6"
 
     def test_a_ragged_block_is_told_that_its_rows_differ(self, demo) -> None:
-        # Measured against `wanted` alone this used to read "'MapA' takes 4 rows of 6 values,
+        # Measured against `wanted` alone this would read "'MapA' takes 4 rows of 6 values,
         # and this is 4 rows of 6" - the same shape twice, since `given`'s width is the first
         # row's and the short row is further down. The page refuses a ragged block before it
         # ever asks, and `_folded` cannot answer one, so this is what the third caller the
@@ -1290,9 +1290,9 @@ class TestSetValues:
         )
 
     def test_no_rows_at_all_is_a_shape_mismatch_too(self, demo) -> None:
-        # `given`'s own ternary: an empty `rows` is falsy, so `len(rows[0]) if rows else 0`
-        # takes its other arm - untested until now, since the endpoint's own `_folded` never
-        # answers an empty list of rows.
+        # `given`'s own ternary: an empty `rows` is falsy, so `len(rows[0]) if rows else 0` takes
+        # its other arm, which no request reaches: the endpoint's own `_folded` never answers an
+        # empty list of rows.
         dictionary, built = demo
         with pytest.raises(PlanRefusalError) as refused:
             set_values(dictionary, built, "CurveA", [], {})
@@ -1300,8 +1300,8 @@ class TestSetValues:
 
     def test_an_object_that_is_both_shapeless_and_text_is_told_one_thing(self, tmp_path) -> None:
         # A measurement whose init is a string and whose dimensions are absent is both, and the
-        # two functions used to ask their two questions in opposite orders - so a reader reached
-        # the same object by two paths and was told two different things about it. Nothing in
+        # two functions ask their two questions in the same order - or a reader would reach
+        # the same object by two paths and be told two different things about it. Nothing in
         # `examples/demo` is both, which is why the orders could differ unnoticed.
         from conftest import component, declare, project, write_tree
 
@@ -1523,11 +1523,10 @@ class TestSettingSeveral:
 
 
 class TestAnAxisKeepsItsPointsRising:
-    """1:M4: a cell set, the cells typed together or a table pasted that would leave the points of
-    an axis not rising, where they rose before it, are refused, in the sentence ``init-invalid``
-    reports such points in; an axis whose points do not rise is mended a cell at a time, whatever
-    each cell leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and
-    200."""
+    """A cell set, the cells typed together or a table pasted that would leave the points of an axis
+    not rising, where they rose before it, are refused, in the sentence ``init-invalid`` reports
+    such points in; an axis whose points do not rise is mended a cell at a time, whatever each cell
+    leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and 200."""
 
     FALLS = "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50"
 
@@ -1769,8 +1768,8 @@ class TestAProducerMovedSinceTheAnalysis:
 
 
 class TestAFloatIsWrittenAsAFloat:
-    """Task 1's n2: a float's value given as a whole number was written as one - 1e19 as
-    ``10000000000000000000``, a whole number past 2^53, which the grid then marked as one it cannot
+    """A float's value given as a whole number is written as a float - 1e19 not as
+    ``10000000000000000000``, a whole number past 2^53, which the grid would mark as one it cannot
     show (:func:`~ddd.object_values._unshowable`), though a float holds 1e19 as it is."""
 
     @staticmethod
@@ -1895,9 +1894,8 @@ class TestABooleanIsWrittenAsABoolean:
 
 class TestLimitsRefusal:
     """What a range the page sends is refused for: a bound at or past 2^53 where a 64 bit integer is
-    among the declarations' datatypes, however the bound is written (task 1's n4) - a float's
-    spelling among them, which 1e21 sent from the page is, where only a whole number's was
-    weighed."""
+    among the declarations' datatypes, however the bound is written - a float's spelling among them,
+    which 1e21 sent from the page is, weighed as a whole number's is."""
 
     SAID = (
         "{bound} is at or past {side}2^53, where the page cannot hold every whole number exactly, "

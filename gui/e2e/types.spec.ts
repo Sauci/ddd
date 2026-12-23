@@ -1,7 +1,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { driftIn, failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  driftIn,
+  failing,
+  held,
+  PUMP,
+  replaced,
+  SERVER_FAILED,
+  typedIntoChooser,
+  writeUnseen,
+} from "./demo";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 const MONITORING = "monitoring.ddd.json";
 const SENSING = "sensing.ddd.json";
@@ -11,20 +20,19 @@ const TYPES = "types.ddd.json";
  * Sensing's own `Inlet` output drifted from `Sensor_t` (a structure) to `DriverStatus_t` (an
  * external type), saved from outside.
  *
- * Measured directly (see the task's report): this is the substitution that actually lands a
- * `type-kind` finding inside a type's own entry. The refusal is filed on the declaration
- * itself, but its "declared here" note points at `DriverStatus_t`'s entry in types.ddd.json,
- * and the analysis mirrors every finding onto each place named in its notes
- * (`ddd.lsp.diagnostics._mirrors`) - which is the copy `ddd.finding_routes.route_of` matches
- * against `types[N]` and routes to the type. Naming a structure where a scalar belongs - the
- * brief's first suggestion for this journey - produces a `definition-mismatch` between the two
- * components declaring `Inlet` instead, filed on their two declarations, neither of which is
- * inside a type's own entry, so it never routes to a type.
+ * This is the substitution that lands a `type-kind` finding inside a type's own entry. The refusal
+ * is filed on the declaration itself, but its "declared here" note points at `DriverStatus_t`'s
+ * entry in types.ddd.json, and the analysis mirrors every finding onto each place named in its
+ * notes (`ddd.lsp.diagnostics._mirrors`) - which is the copy `ddd.finding_routes.route_of` matches
+ * against `types[N]` and routes to the type. Naming a structure where a scalar belongs produces a
+ * `definition-mismatch` between the two components declaring `Inlet` instead, filed on their two
+ * declarations, neither of which is inside a type's own entry, so it never routes to a type.
  */
 function driftToExternalType(directory: string): void {
   const path = join(directory, SENSING);
   const before = readFileSync(path, "utf8");
-  writeFileSync(path, before.replace('"typename": "Sensor_t"', '"typename": "DriverStatus_t"'));
+  const external = '"typename": "DriverStatus_t"';
+  writeFileSync(path, replaced(path, before, '"typename": "Sensor_t"', external));
 }
 
 test("a finding inside a type leads to it", async ({ page, structuresGui }) => {
@@ -37,7 +45,7 @@ test("a finding inside a type leads to it", async ({ page, structuresGui }) => {
   // exist is what waits for the once-a-second watcher to have noticed the drift above; a plan's
   // fingerprint is never in play here, so nothing more is needed before the click.
   const row = page.getByRole("row", { name: "type-kind" }).filter({ hasText: "types.ddd.json" });
-  await expect(row).toBeVisible();
+  await expect(row).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await row.click();
 
   const panel = page.getByRole("complementary", { name: "type-kind" });
@@ -55,11 +63,11 @@ test("a finding inside a type leads to it", async ({ page, structuresGui }) => {
 });
 
 test("a key a declared type fixes leads to that type", async ({ page, vocabularyGui }) => {
-  // No declaration of examples/structures names a scalar type directly: Temperature_t, the
-  // brief's own example, is only ever reached through a structure's member, and a member fixes
-  // no key a chooser edits, so no "from" link is ever drawn for it. examples/vocabulary's
-  // TorqueLimit names the scalar Torque_t directly - the same declaration keys.spec.ts's own "a
-  // key a declared type fixes is refused" is built on - which is what this journey needs.
+  // No declaration of examples/structures names a scalar type directly: Temperature_t is only ever
+  // reached through a structure's member, and a member fixes no key a chooser edits, so no "from"
+  // link is ever drawn for it. examples/vocabulary's TorqueLimit names the scalar Torque_t directly
+  // - the same declaration keys.spec.ts's own "a key a declared type fixes is refused" is built on
+  // - which is what this journey needs.
   await page.goto(vocabularyGui.address);
   await page.getByRole("button", { name: "Pump", exact: true }).click();
   await page.getByRole("row", { name: "TorqueLimit", exact: true }).click();
@@ -86,12 +94,14 @@ test("a type's unit settled from its panel is written, then undone", async ({
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
   await expect(picker).toHaveValue("degC");
-  await picker.fill("K");
+  await typedIntoChooser(picker, "K");
   await picker.press("Enter");
   await expect(panel.getByText("Changes 1 file: types.ddd.json")).toBeVisible();
   await panel.getByRole("button", { name: "Show changes" }).click();
   await expect(panel.getByText('+ "unit": "K",')).toBeVisible();
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, structuresGui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => readFileSync(typesFile, "utf8")).toContain('"unit": "K"');
 
   const undo = page.getByRole("button", { name: "Undo the unit of Temperature_t" });
@@ -111,7 +121,7 @@ test("a type's unit with spaces around it is refused, as the Units tab refuses i
   page,
   structuresGui,
 }) => {
-  // 15:M10, on a type's own unit picker.
+  // A unit with spaces around it is refused on a type's own picker, as a variable's refuses it.
   const before = readFileSync(join(structuresGui.directory, TYPES));
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -119,9 +129,7 @@ test("a type's unit with spaces around it is refused, as the Units tab refuses i
   const panel = page.getByRole("complementary", { name: "Temperature_t" });
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
-  await picker.click();
-  await picker.clear();
-  await picker.pressSequentially(" K");
+  await typedIntoChooser(picker, " K");
   await picker.press("Enter");
   await expect(picker).toHaveAccessibleDescription("' K' has spaces around it");
   // The field reads what was chosen, and the note under it why it is refused.
@@ -162,7 +170,9 @@ test("a type is renamed everywhere, and a rename onto another type's name is ref
   // Onto a name already in use elsewhere in c's own namespace: refused before anything is
   // written, and nothing left to press to write it anyway.
   const moved = page.getByRole("complementary", { name: "Probe_t" });
-  await moved.getByRole("textbox", { name: "Rename Probe_t to" }).fill("Sample_t");
+  await moved
+    .getByRole("textbox", { name: "Rename Probe_t to" })
+    .fill("Sample_t", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(
     moved.getByText(
       "'Sample_t' is the name of the type 'Sample_t', which shares c's namespace with the variables",
@@ -185,7 +195,7 @@ function entryOf(directory: string, name: string): Record<string, unknown> {
   return entry;
 }
 
-/** A rename's plan on its way (16:M17): the panel says so where its consequence will stand, and
+/** A rename's plan on its way: the panel says so where its consequence will stand, and
  * says the consequence once the plan has come, held until then. */
 test("a type's rename says it is planning while its plan is on its way", async ({
   page,
@@ -219,12 +229,10 @@ test("text typed past a type's chosen unit offers no Apply for the earlier one, 
   const panel = page.getByRole("complementary", { name: "Temperature_t" });
   await panel.getByRole("row", { name: "Unit", exact: true }).click();
   const picker = panel.getByRole("combobox", { name: "Unit of Temperature_t" });
-  await picker.clear();
-  await picker.pressSequentially("K");
+  await typedIntoChooser(picker, "K");
   await picker.press("Enter");
   await expect(panel.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
-  await picker.clear();
-  await picker.pressSequentially("Pa");
+  await typedIntoChooser(picker, "Pa");
   await expect(picker).toHaveValue("Pa");
   await expect(
     panel.getByRole("button", { name: /^Apply to/, disabled: false, includeHidden: true }),
@@ -268,7 +276,7 @@ test("a type's range that is no range says so under the chooser, and offers no A
   page,
   structuresGui,
 }) => {
-  // 16:M5 stays closed: a bound that is no number is told, where the list and Apply once went.
+  // A bound that is no number is told, where the list and Apply are.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -283,11 +291,12 @@ test("a type's range that is no range says so under the chooser, and offers no A
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
-test("a key row, pressed by the mouse or by Enter, hands the focus to its chooser with the list closed", async ({
+test("a key row of each kind, pressed by the mouse or by Enter, hands the focus to its chooser with the list closed", async ({
   page,
   structuresGui,
 }) => {
-  // 16:M6: the keyboard once opened the list over the panel, the mouse gave no focus at all.
+  // The mouse and Enter alike hand the focus to the row's chooser with its list closed: no list
+  // opens over the panel, and no press leaves the focus nowhere.
   await page.goto(structuresGui.address);
   await page.getByRole("link", { name: "Types" }).click();
   await page.getByRole("row", { name: "Temperature_t", exact: true }).click();
@@ -299,14 +308,23 @@ test("a key row, pressed by the mouse or by Enter, hands the focus to its choose
   await expect(chooser).toBeFocused();
   await expect(chooser).toHaveAttribute("aria-expanded", "false");
 
+  // The panel's other kind of row, pressed by the mouse as well: its own chooser takes the focus
+  // with its list closed.
+  const limitsChooser = panel.getByRole("combobox", { name: "Limits of Temperature_t" });
   const limits = panel.getByRole("row", { name: "Limits", exact: true });
+  await limits.click();
+  await expect(limitsChooser).toBeFocused();
+  await expect(limitsChooser).toHaveAttribute("aria-expanded", "false");
+
+  // And by Enter, from the row of the other kind it was not on.
+  await unit.focus();
+  await unit.press("Enter");
+  await expect(chooser).toBeFocused();
+  await expect(chooser).toHaveAttribute("aria-expanded", "false");
   await limits.focus();
   await limits.press("Enter");
-  await expect(panel.getByRole("combobox", { name: "Limits of Temperature_t" })).toBeFocused();
-  await expect(panel.getByRole("combobox", { name: "Limits of Temperature_t" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  await expect(limitsChooser).toBeFocused();
+  await expect(limitsChooser).toHaveAttribute("aria-expanded", "false");
   await expect(panel.getByRole("textbox", { name: "Rename Temperature_t to" })).toBeVisible();
 });
 
@@ -315,8 +333,8 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
     page,
     structuresGui,
   }) => {
-    // 16:M4: the words were dropped without a sound, nothing written, so no undo could bring them
-    // back.
+    // The words typed stay in their field: dropped, they would go without a sound, nothing written,
+    // so no undo could bring them back.
     const before = entryOf(structuresGui.directory, "Temperature_t");
     const words = "Warmth_t";
     await page.goto(structuresGui.address);
@@ -336,12 +354,13 @@ for (const typed of ["Description", "Rename Temperature_t to"]) {
  * written as text: as a number here the maximum would already be the double nearest it. */
 function wideTemperature(directory: string): void {
   const path = join(directory, TYPES);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "Temperature_t",[\s\S]*?"datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}([\s\S]*?"limits": )\{[^}]*\}/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}([\s\S]*?"limits": )\{[^}]*\}/,
     '$1"uint64"$2{ "kind": "identity" }$3{ "min": 0, "max": 18446744073709551615 }',
+    "Temperature_t",
   );
-  if (changed === text) throw new Error(`${TYPES} declares no Temperature_t of uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -385,12 +404,13 @@ test("a type's limit past 2^53 is shown as its file writes it, and no range hold
 /** Temperature_t made a float64 read as it is stored, its limits -40 to 150. */
 function floatTemperature(directory: string): void {
   const path = join(directory, TYPES);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "Temperature_t",[\s\S]*?"datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"conversion": )\{[^}]*\}/,
     '$1"float64"$2{ "kind": "identity" }',
+    "Temperature_t",
   );
-  if (changed === text) throw new Error(`${TYPES} declares no Temperature_t of uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -398,8 +418,8 @@ test("a float type's range takes any number a double holds, and is written as fl
   page,
   copiedGui,
 }) => {
-  // A float64 holds 1e19 as it is: its digits past 2^53 were refused, and a bound past 2^53 the
-  // page sent was written as a whole number (task 1's n3 and n2).
+  // A float64 holds 1e19 as it is: a bound past 2^53 is taken, not refused as an integer's is, and
+  // the bounds the page sends are written as floats, not as whole numbers.
   const gui = await copiedGui("structures", floatTemperature);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Types" }).click();
@@ -536,7 +556,9 @@ test("a type nothing declares any longer closes its panel, and the tab says so",
   writeFileSync(path, `${JSON.stringify(declared, null, 2)}\n`);
 
   const gone = page.getByRole("status").filter({ hasText: "no longer declared" });
-  await expect(gone).toHaveText("Sample_t is no longer declared in the open project.");
+  await expect(gone).toHaveText("Sample_t is no longer declared in the open project.", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=types$/);
   await expect(page.getByRole("row", { name: "Sample_t", exact: true })).toHaveCount(0);
@@ -566,6 +588,7 @@ test("a type whose file does not load keeps its panel, naming the file, until th
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
   await expect(panel.getByRole("alert")).toHaveText(
     "'Temperature_t' is not declared in any file that loaded, and types.ddd.json did not load",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(panel.getByRole("heading", { name: "Temperature_t" })).toBeVisible();
   await expect(page).toHaveURL(/\/project\?view=types&type=Temperature_t$/);
@@ -573,7 +596,7 @@ test("a type whose file does not load keeps its panel, naming the file, until th
 
   // Written back whole, the file loads again and the panel shows the type again.
   writeFileSync(path, whole);
-  await expect(renaming).toBeVisible();
+  await expect(renaming).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(gone).toHaveCount(0);
 });
@@ -604,7 +627,7 @@ test("an apply made from a type's panel that is out of date is refused, and goes
   const changed = original.replace("agrees to see it", "agrees to log it");
   if (changed === original) throw new Error(`Temperature_t is described otherwise in ${path}`);
   writeUnseen(structuresGui.directory, TYPES, changed);
-  await apply.click();
+  await caughtUpAfter(page, structuresGui, () => apply.click());
   const refused = panel.getByRole("status").filter({ hasText: "A file changed on disk" });
   await expect(refused).toHaveText(STALE);
   // Nothing was written: the type's entry is as the outside change left it.
@@ -628,8 +651,7 @@ test("an apply made from a type's panel that is out of date is refused, and goes
   // Text typed into the chooser is no choice, yet it is past the value the refusal was about: the
   // sentence is not drawn beside the way out the panel says instead.
   const chooser = panel.getByRole("combobox", { name: "Limits of Temperature_t" });
-  await chooser.clear();
-  await chooser.pressSequentially("-4");
+  await typedIntoChooser(chooser, "-4");
   // Enter takes only text spelling an entry exactly here, so the sentence offers the list alone.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText("Press Enter to take")).toHaveCount(0);
@@ -882,10 +904,11 @@ test("a types file saved half-written is named above the table, whatever it decl
   // only say that whatever was declared there is missing, not that its own types are.
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so whatever is declared there is not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("This project declares no types", { exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
@@ -912,16 +935,13 @@ test("a types file that parses but breaks its model is named above the table, it
   // `(st_mtime_ns, st_size)` alone (`stamped`, session.py), sees the write by its modification
   // time: the copy was written seconds before.
   const before = readFileSync(path, "utf8");
-  const after = before.replace(
-    /("name": "Temperature_t"[\s\S]*?"datatype": )"uint16"/,
-    '$1"uint17"',
-  );
-  if (after === before) throw new Error(`${path} no longer gives Temperature_t a uint16 datatype`);
+  const after = replaced(path, before, /("datatype": )"uint16"/, '$1"uint17"', "Temperature_t");
   writeFileSync(path, after, "utf8");
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   const banner = page.getByRole("status").filter({ hasText: "not listed" });
   await expect(banner).toHaveText(
     "types.ddd.json did not load, so the types declared there are not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("This project declares no types", { exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
@@ -966,9 +986,9 @@ test("a type's Where it is used leads from a structure's member to the structure
   await expect(panel.getByRole("heading", { name: "Where it is used" })).toBeVisible();
 
   // A use by a structure's member, not by a variable: `routeOfUse`'s other arm, in a `.tsx` with no
-  // Vitest, so this journey is the only press of it (P19c-10). The use's name is
-  // `<structure>.<member>` (`TypeUse.name`) and its row says "member" under What. Three structures
-  // name Temperature_t, each by one member.
+  // Vitest, so this journey is the only press of it. The use's name is `<structure>.<member>`
+  // (`TypeUse.name`) and its row says "member" under What. Three structures name Temperature_t,
+  // each by one member.
   const use = panel.getByRole("row", { name: /^Sample_t\.value/ });
   await expect(use.getByRole("cell")).toHaveText(["Sample_t.value", "types.ddd.json", "member"]);
   await use.getByRole("button", { name: "Sample_t.value", exact: true }).click();

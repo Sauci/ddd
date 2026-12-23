@@ -646,8 +646,8 @@ class TestTheModels:
         assert (query.file, query.check) == ("", "")
 
     def test_a_text_is_read_as_typed_and_a_blank_one_as_the_empty_text(self) -> None:
-        """A text filter (16:I14) holds what the reader typed, its case and its spaces; a blank one
-        is the empty text, which every finding holds."""
+        """A text filter holds what the reader typed, its case and its spaces; a blank one is the
+        empty text, which every finding holds."""
         assert FindingsQuery.model_validate({"text": " ValueE "}).text == " ValueE "
         assert FindingsQuery.model_validate({"text": ""}).text == ""
 
@@ -1557,7 +1557,7 @@ class TestThePlanRoutesQueries:
 
     def test_a_definition_is_read_by_json_text_s_rules(self) -> None:
         """Its value, where json text is one ``json_text`` takes; else ``parse_raw``'s refusal,
-        which declaration-plan's handler answers in its own words (ruling 5)."""
+        which declaration-plan's handler answers in its own words."""
         assert json_value('{"name": "P", "init": 1.5}') == {"name": "P", "init": 1.5}
         for text in (nested(MAX_DEPTH + 1), "1" * 4301, "1e999", "NaN", '{"a": 1, "a": 2}', ""):
             with pytest.raises(EditError):

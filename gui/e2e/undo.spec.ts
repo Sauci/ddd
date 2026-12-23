@@ -12,9 +12,17 @@ import {
   placed,
   renameValueA,
   SERVER_FAILED,
+  typedIntoChooser,
   UNITS,
 } from "./demo";
-import { expect, type Gui, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  type Gui,
+  test,
+} from "./fixtures";
 
 /** The strip the Undo button opens. */
 function strip(page: Page) {
@@ -24,16 +32,15 @@ function strip(page: Page) {
 test("a unit settled from a panel is put back exactly as the file was", async ({ page, gui }) => {
   // `drift` answers the file as it was before it drifted - which is what settling gives it
   // back, and so what the undo has to take away again.
-  const agreed = drift(gui.directory);
+  const agreed = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // The analysis notices a file changed on disk on its own cadence, a moment after it happens;
-  // waiting for the disagreement here is what keeps the settle preview clicked below from being
-  // computed against the read from before the drift.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(agreed)).toBe(true);
 
   const undo = page.getByRole("button", { name: "Undo the unit of ValueA" });
@@ -50,7 +57,9 @@ test("a unit settled from a panel is put back exactly as the file was", async ({
     .toContain('"unit": "rpm"');
   await expect(undo).toBeHidden();
   await page.getByRole("button", { name: "DemoDevice" }).click();
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("Put back pressed from the keyboard leaves the focus on the page's heading", async ({
@@ -59,7 +68,9 @@ test("Put back pressed from the keyboard leaves the focus on the page's heading"
 }) => {
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
-  await panel.getByRole("button", { name: "Apply to 2 files" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 2 files" }).click(),
+  );
   const undo = page.getByRole("button", { name: "Undo the unit of ValueA" });
   await undo.click();
   // Put back, and the Undo control beside it, are disabled while the files are put back, and the
@@ -71,6 +82,7 @@ test("Put back pressed from the keyboard leaves the focus on the page's heading"
   // And the heading says what was put back, as it said what Apply wrote.
   await expect(page.locator(".heading").getByRole("status")).toHaveText(
     "Undid the unit of ValueA, putting back 2 files: controller.ddd.json, sensor_hub.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 });
 
@@ -80,13 +92,15 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Units" }).click();
   const banner = page.getByRole("status").filter({ hasText: "This project has no units file" });
-  await banner.getByRole("button", { name: "Adopt 5 units" }).click();
+  await caughtUpAfter(page, gui, () =>
+    banner.getByRole("button", { name: "Adopt 5 units" }).click(),
+  );
   await expect.poll(() => existsSync(adopted)).toBe(true);
 
   const undo = page.getByRole("button", { name: "Undo the vocabulary adopted" });
   await undo.click();
   // The file it takes away is counted apart from the one it puts back, as the heading says them
-  // once the undo is answered (16:I13).
+  // once the undo is answered.
   await expect(
     strip(page).getByText("Puts back 1 file: demo.ddd.json, and removes 1 file: units.ddd.json", {
       exact: true,
@@ -98,9 +112,11 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
 
   await expect.poll(() => existsSync(adopted)).toBe(false);
   expect(readFileSync(join(gui.directory, "demo.ddd.json")).equals(described)).toBe(true);
-  await expect(page.getByText("5 units · no units file")).toBeVisible();
+  await expect(page.getByText("5 units · no units file")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   // The heading says what the undo did to each file, in the strip's own word for the one it took
-  // away (16:I13).
+  // away.
   await expect(page.locator(".heading").getByRole("status")).toHaveText(
     "Undid the vocabulary adopted, putting back 1 file: demo.ddd.json, and removing 1 file: units.ddd.json.",
   );
@@ -110,10 +126,8 @@ test("an undo of an edit whose file was changed by hand is refused, and the edit
   page,
   gui,
 }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // As above: wait for the drift to be noticed before settling, or the preview settled here can
-  // still be the one read before it.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -160,9 +174,13 @@ test("an edit whose file was saved from outside leaves the stack, and the strip 
   await expect(undo).toBeVisible();
   await expect(page.locator(".updating-status")).toHaveText(/^Wrote 2 files for the vocabulary/);
 
-  // Saved from outside, a file the second edit wrote is somebody else's now.
+  // Saved from outside, a file the second edit wrote is somebody else's now. The page has caught
+  // up with the save before the strip is opened: its revision, landing later, would have the strip
+  // ask for the first edit's preview again, and withdraw its Put back meanwhile.
   const description = join(gui.directory, "demo.ddd.json");
-  writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
+  await caughtUpAfter(page, gui, () =>
+    writeFileSync(description, `${readFileSync(description, "utf8")}\n`),
+  );
   await undo.click();
   // The edit before it is the one to undo now, offered whole in the strip still open, under the
   // sentence that says why the other went - asked once the state names the next, so that it is
@@ -207,8 +225,9 @@ test("a revision landing while an edit's preview is on its way asks it no second
   await expect(page.locator(".updating-status")).toHaveText(/^Wrote 2 files for the vocabulary/);
 
   // The first preview of edit 2 held on its way; any later one answered as the server answers an
-  // edit it has taken off already, refused as no longer on top - what CI's run of the journey
-  // above met, made to happen here on purpose.
+  // edit it has taken off already, refused as no longer on top. A revision lands while the preview
+  // is held: what the journey above keeps from happening by catching up with its save before it
+  // opens the strip, made to happen here on purpose.
   const release = await held(page, "/api/undo");
   let asked = 0;
   await page.route(
@@ -237,7 +256,7 @@ test("a revision landing while an edit's preview is on its way asks it no second
     const before = newest;
     const description = join(gui.directory, "demo.ddd.json");
     writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
-    await expect.poll(() => newest, { timeout: 15_000 }).toBeGreaterThan(before);
+    await expect.poll(() => newest, { timeout: CHANGE_ANALYSIS_WAIT_MS }).toBeGreaterThan(before);
   } finally {
     release();
   }
@@ -343,8 +362,8 @@ test("a window behind the server names the edit it asked to preview, once anothe
       release();
     }
     // Answered now, the other window's preview is refused as of the edit it named, which it says
-    // can no longer be undone, where a preview of whatever was on top answered that nothing was
-    // left and it said nothing at all.
+    // can no longer be undone, where a preview of whatever was on top would answer that nothing was
+    // left and say nothing at all.
     await expect(other.getByRole("button", { name: "Nothing left to undo" })).toBeVisible();
     await expect(strip(other).getByRole("status")).toContainText(
       "edit 2 is not the one to undo any more, so the limits of ValueA can no longer be undone. " +
@@ -403,8 +422,11 @@ test("an edit a newer one covered, back on top once another window undoes the ne
     // brings, and asked after the undo, it is refused as no longer on top.
     await expect(page.locator(".updating-status")).toHaveText(
       "Wrote 2 files for the limits of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
+      { timeout: CHANGE_ANALYSIS_WAIT_MS },
     );
-    await expect.poll(analysedThere).toBeGreaterThanOrEqual(2);
+    await expect
+      .poll(analysedThere, { timeout: CHANGE_ANALYSIS_WAIT_MS })
+      .toBeGreaterThanOrEqual(2);
 
     // This window undoes the newer edit: the first is back on top, and the second window offers it
     // whole - its preview and its Put back, nothing said of a refusal no longer true.
@@ -460,7 +482,7 @@ test("a preview refused for a file that cannot be read is read again from the st
   gui,
 }) => {
   await settledAndAnalysed(page, gui);
-  // The server refuses the preview of a file it cannot read, and keeps the edit (R22). The route
+  // The server refuses the preview of a file it cannot read, and keeps the edit. The route
   // answers this one preview as it does, word for word: a mode does not stop a read on Windows,
   // and a journey runs there too. Every later request goes to the server, each preview counted.
   let asked = 0;
@@ -499,9 +521,30 @@ test("a preview refused for a file that cannot be read is read again from the st
   await expect(strip(page).getByRole("button", { name: "Read the files again" })).toBeVisible();
   expect(asked).toBe(1);
 
-  // The file mended, the strip reads it again, never closed, and offers the edit whole.
-  await strip(page).getByRole("button", { name: "Read the files again" }).click();
+  // The file mended, the strip reads it again, never closed, and offers the edit whole. While the
+  // files are read it says so, and offers no button to ask again.
+  let release = (): void => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/undo",
+    async (route) => {
+      if (route.request().method() === "GET") await released;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const again = strip(page).getByRole("button", { name: "Read the files again" });
+  try {
+    await again.click();
+    await expect(strip(page).getByText("Reading the files…", { exact: true })).toBeVisible();
+    await expect(again).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+  await expect(strip(page).getByText("Reading the files…")).toHaveCount(0);
   await expect(strip(page).getByRole("status")).toHaveCount(0);
   await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
   await expect.poll(() => unitOfValueA(gui)).toBe("rpm");
@@ -513,7 +556,7 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
   gui,
 }) => {
   await settledAndAnalysed(page, gui);
-  // The server refuses the Put back of a file it cannot read, and keeps the edit (R22), answered
+  // The server refuses the Put back of a file it cannot read, and keeps the edit, answered
   // here as it is, as the preview's refusal is above. Every preview is counted: the strip asks
   // none while it holds this refusal, which leaves it no answer kept to give an ask instead.
   let asked = 0;
@@ -540,7 +583,7 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
   );
   await page.getByRole("button", { name: "Undo the unit of ValueA" }).click();
   await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
-  // Said beside the edit, offered again as the strip read it (R22).
+  // Said beside the edit, offered again as the strip read it.
   await expect(strip(page).getByRole("status")).toHaveText(
     "controller.ddd.json can no longer be read. Nothing was put back; the page shows the files " +
       "as they are.",
@@ -565,9 +608,8 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
 });
 
 test("the control stands beside a component's name too", async ({ page, gui }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // As above: wait for the drift to be noticed before settling.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -589,7 +631,7 @@ test("the control stands beside a component's name too", async ({ page, gui }) =
  * one asked before that analysis lands is asked again when it does: a journey that holds or
  * fails the preview waits for the heading to stop saying the findings are updating first. */
 async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -598,9 +640,10 @@ async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect(panel.getByText("Nothing to change")).toBeVisible();
   // Analysed: the heading's status says what Apply wrote, and no longer that the findings are
-  // updating (16:I13).
+  // updating.
   await expect(page.locator(".updating-status")).toHaveText(
     "Wrote 1 file for the unit of ValueA: controller.ddd.json.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 }
 
@@ -626,6 +669,7 @@ function analysedEdits(page: Page): () => number {
 async function revisionLanded(page: Page, gui: Gui): Promise<void> {
   const asked = page.waitForRequest(
     (request) => new URL(request.url()).pathname === "/api/component",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   const description = join(gui.directory, "demo.ddd.json");
   writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
@@ -670,7 +714,7 @@ test("an undo the server fails on is refused in the strip in its words, and offe
   const failed = await failing(page, "/api/undo", "http", 1);
   await putBack.click();
   // The refusal is said, and the entry, still on the stack, is offered again under it, whole: the
-  // reader presses again with no need to close the strip (R22).
+  // reader presses again with no need to close the strip.
   await expect(strip(page).getByRole("status")).toHaveText(
     `The undo was refused: ${SERVER_FAILED}`,
   );
@@ -774,7 +818,7 @@ test("an Undo button of a long label appearing moves neither Add a declaration n
   await page.getByRole("button", { name: `Set the unit of ${variable}` }).click();
   const panel = page.getByRole("complementary", { name: variable });
   const picker = panel.getByRole("combobox", { name: `Unit of ${variable}` });
-  await picker.fill("rpm");
+  await typedIntoChooser(picker, "rpm");
   await page.getByRole("option", { name: "rpm", exact: true }).first().click();
   await panel.getByRole("button", { name: /^Apply to/ }).click();
   const undo = page.getByRole("button", { name: /^Undo / });
@@ -784,11 +828,57 @@ test("an Undo button of a long label appearing moves neither Add a declaration n
   expect((await table.boundingBox())?.y).toBe(tableBefore?.y);
 });
 
+test("an Undo button of a long label is drawn on one line, cut short, in a window 375 wide", async ({
+  page,
+  copiedGui,
+}) => {
+  // A variable of 86 characters: its unit's undo reads "Undo the unit of" and the name.
+  const variable = "V".repeat(86);
+  const gui = await copiedGui("demo", (directory) => renameValueA(directory, variable));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(gui.address);
+  await page.getByRole("button", { name: "Controller", exact: true }).click();
+  await page.getByRole("button", { name: `Set the unit of ${variable}` }).click();
+  const panel = page.getByRole("complementary", { name: variable });
+  const picker = panel.getByRole("combobox", { name: `Unit of ${variable}` });
+  await typedIntoChooser(picker, "rpm");
+  await page.getByRole("option", { name: "rpm", exact: true }).first().click();
+  await panel.getByRole("button", { name: /^Apply to/ }).click();
+  const undo = page.getByRole("button", { name: /^Undo / });
+  await expect(undo).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+
+  const label = undo.locator(".undo-label");
+  // The whole label is the button's tooltip, and what is drawn of it is cut with an ellipsis: one
+  // line of the label's own font, cut where its box ends.
+  await expect(label).toHaveAttribute("title", `Undo the unit of ${variable}`);
+  const drawn = await label.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      font: Number.parseFloat(style.fontSize),
+      cut: element.scrollWidth > element.clientWidth,
+      ellipsis: style.textOverflow,
+      hides: style.overflowX,
+    };
+  });
+  expect(drawn.height).toBeLessThan(drawn.font * 2);
+  expect(drawn.cut).toBe(true);
+  expect(drawn.ellipsis).toBe("ellipsis");
+  // A browser draws the ellipsis only where the box hides what overflows it: left visible, the
+  // label would run on past its button with none.
+  expect(drawn.hides).not.toBe("visible");
+  // And the button stays inside the window.
+  const box = await undo.boundingBox();
+  if (box === null) throw new Error("the Undo button draws no box");
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+});
+
 /**
- * The Undo control joins a heading's row after the controls in it, just before the row's status,
- * as the project's own heading has it (16:M23): drawn before Add a declaration and the way back to
- * the tab the page was reached from, it moved both by its width as an Apply's edit reached the
- * state, and a press made on either then opened the strip.
+ * The Undo control joins a heading's row after the controls in it, just before the row's status, as
+ * the project's own heading has it: drawn before Add a declaration and the way back to the tab the
+ * page was reached from, it would move both by its width as an Apply's edit reaches the state, and
+ * a press made on either would then open the strip.
  */
 test("Add a declaration and the way back keep their place in a component's heading as the Undo control joins it", async ({
   page,

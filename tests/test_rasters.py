@@ -82,11 +82,28 @@ class TestTheFile:
         with pytest.raises(ValidationError, match="is not a period"):
             RastersFile.model_validate(rasters(raster(cycle=cycle)))
 
-    @pytest.mark.parametrize("cycle", ["1234ms", "256s", "0ms"])
+    @pytest.mark.parametrize("cycle", ["1234ms", "256s", "2550s", "0ms"])
     def test_a_period_no_xcp_event_can_carry_is_refused(self, cycle: str) -> None:
         """A count of 1 to 255 times a decade from 1ns to 1s, and nothing else."""
         with pytest.raises(ValidationError, match="no xcp event period"):
             RastersFile.model_validate(rasters(raster(cycle=cycle)))
+
+    @pytest.mark.parametrize(
+        ("digits", "said"), [(18, "no xcp event period"), (19, "is not a period")]
+    )
+    def test_a_count_is_read_to_eighteen_digits_and_a_longer_one_is_no_period(
+        self, digits: int, said: str
+    ) -> None:
+        """Eighteen digits are a count that is too large for any event; a nineteenth makes the
+        text no count at all."""
+        with pytest.raises(ValidationError, match=said):
+            RastersFile.model_validate(rasters(raster(cycle="1" + "0" * (digits - 1) + "ns")))
+
+    def test_a_count_of_eighteen_digits_with_leading_zeros_is_the_number_it_spells(self) -> None:
+        declared = RastersFile.model_validate(rasters(raster(cycle="000000000000000255ns")))
+        assert declared.rasters[0].cycle_ns == 255
+        with pytest.raises(ValidationError, match="is not a period"):
+            RastersFile.model_validate(rasters(raster(cycle="0000000000000000255ns")))
 
     def test_a_count_of_five_thousand_digits_is_answered_in_the_tools_own_words(self) -> None:
         """``int()`` refuses a run of more than 4300 digits, with advice to a programmer.
@@ -114,8 +131,8 @@ class TestTheFile:
     def test_a_file_declaring_no_raster_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A rasters file may declare nothing: it loads, and the analysis says so.
 
-        Before, ``rasters`` was ``min_length=1`` and the empty list a schema error, so the page
-        refused to remove the last raster a file declared, having no way to delete the file.
+        ``rasters`` is not ``min_length=1`` and the empty list no schema error, or the page would
+        refuse to remove the last raster a file declares, having no way to delete the file.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -418,9 +435,9 @@ class TestTheReferenceChecks:
     ) -> None:
         """A name no rasters file could declare is refused where it is written.
 
-        ``unknown-raster`` used to answer for it - ``'X' is measured in ''`` - which sends
-        the reader looking for a declaration that could not exist, the way a mistyped
-        ``section`` has always been refused by its own spelling rule instead.
+        ``unknown-raster`` does not answer for it - ``'X' is measured in ''`` - which would send
+        the reader looking for a declaration that could not exist, where a mistyped ``section``
+        is refused by its own spelling rule instead.
         """
         _, bag = run_analysis(tree, self.files(declare("local", "X", raster=spelling)))
         assert checks(bag) == ["schema"]

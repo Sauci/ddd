@@ -12,26 +12,34 @@ import {
   namingAScalarType,
   openValues,
   PAST_THE_WAITS,
+  replaced,
   SENSOR_HUB,
   twoFrames,
+  typedIntoChooser,
   withUnitOfValueA,
   writeUnseen,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  ANALYSIS_WAIT_MS,
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  expect,
+  test,
+  untilFirstAnalysed,
+} from "./fixtures";
 
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
-/** The project page's row for one component, to read its Errors and Warnings cells from - its
- * own Component column is a row header (part 17's task 9: the table is React Aria's), so it
- * answers `role="rowheader"` rather than joining these `gridcell`s; Errors leads them, then
- * Warnings, then File. */
+/** The project page's row for one component, to read its Errors and Warnings cells from - its own
+ * Component column is a row header (the table is React Aria's), so it answers `role="rowheader"`
+ * rather than joining these `gridcell`s; Errors leads them, then Warnings, then File. */
 const componentRow = (page: Page, name: string) =>
   page.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
 
 test("the demo opens on its project page, with every component", async ({ page, gui }) => {
   await page.goto(gui.address);
-  // The project screen now opens on the canvas (milestone 2); the component counts this
-  // journey checks are the table's, one tab away.
+  // The project screen opens on the canvas; the component counts this journey checks are the
+  // table's, one tab away.
   await page.getByRole("link", { name: "Table" }).click();
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
   for (const name of COMPONENTS) {
@@ -56,9 +64,11 @@ test("a unit set from the panel is written as one value in every file declaring 
   await expect(
     page.getByText("Changes 2 files: controller.ddd.json, sensor_hub.ddd.json"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Apply to 2 files" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 2 files" }).click(),
+  );
   for (const [index, file] of files.entries()) {
-    const expected = withUnitOfValueA(before[index] as Buffer, "rpm");
+    const expected = withUnitOfValueA(file, before[index] as Buffer, "rpm");
     await expect.poll(() => readFileSync(file).equals(expected)).toBe(true);
   }
   // Written is not finished. An edit is answered as soon as its files are written, and the panel
@@ -77,7 +87,7 @@ test("a unit set from the panel is written as one value in every file declaring 
   }
 });
 
-/** A unit's settlement on its way (16:M17): the panel says so where its consequence will stand,
+/** A unit's settlement on its way: the panel says so where its consequence will stand,
  * and says the consequence once the plan has come, held until then. */
 test("a unit chosen says it is planning while its settlement is on its way", async ({
   page,
@@ -89,8 +99,7 @@ test("a unit chosen says it is planning while its settlement is on its way", asy
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const settle = panel.getByRole("region", { name: "Settle the key" });
   const picker = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.clear();
-  await picker.pressSequentially("rpm");
+  await typedIntoChooser(picker, "rpm");
 
   const release = await held(page, "/api/settle");
   try {
@@ -131,16 +140,17 @@ test("a change saved by another editor reaches the page, and a unit being typed 
   await expect(page.getByRole("button", { name: "Set the unit of ValueB" })).toHaveText("V");
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const picker = page.getByRole("combobox", { name: "Unit of ValueA" });
-  await picker.fill("rp");
-  writeFileSync(file, readFileSync(file, "utf8").replace('"unit": "V"', '"unit": "mV"'));
+  await typedIntoChooser(picker, "rp");
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, replaced(file, text, '"unit": "V"', '"unit": "mV"', "ValueB"));
   // The reader is still typing, so the picker's list is still open, and while it is React Aria
   // hides the rest of the page from assistive technology: ValueB's button is looked for there
   // all the same.
   await expect(
     page.getByRole("button", { name: "Set the unit of ValueB", includeHidden: true }),
-  ).toHaveText("mV", { timeout: 5_000 });
-  // The table and the panel stay while the file is read again for the new revision, so the
-  // picker does too: swapped for a loading line, it lost what the reader was typing.
+  ).toHaveText("mV", { timeout: CHANGE_ANALYSIS_WAIT_MS });
+  // The table and the panel stay while the file is read again for the new revision, so the picker
+  // does too: swapped for a loading line, it would lose what the reader was typing.
   await expect(picker).toHaveValue("rp");
   await expect(picker).toHaveAttribute("aria-expanded", "true");
 });
@@ -160,7 +170,8 @@ test("an edit made from a page that is out of date is refused, and the file relo
   // held until the reader's next choice, whatever revision comes meanwhile (`Refused`,
   // lib/refusals.ts). `"unit":"mV"` is as many bytes as `"unit": "V"`, and reads the same.
   await page.route("**/api/edit", async (route) => {
-    const changed = readFileSync(file, "utf8").replace('"unit": "V"', '"unit":"mV"');
+    const text = readFileSync(file, "utf8");
+    const changed = replaced(file, text, '"unit": "V"', '"unit":"mV"', "ValueB");
     writeUnseen(gui.directory, CONTROLLER, changed);
     await route.continue();
   });
@@ -178,8 +189,10 @@ test("the page says so when the server stops", async ({ page, gui }) => {
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
   await gui.stop();
   // Stopped in the middle of the canvas's own request, the server also leaves the canvas saying
-  // that request went unanswered (the module graph's spec 5.6): a second alert, beside this one.
+  // that request went unanswered: a second alert, beside this one.
   await expect(page.getByRole("alert").filter({ hasText: "stopped" })).toBeVisible();
+  // Nothing is left to go to: the masthead's go-to takes no text once the server has stopped.
+  await expect(page.getByRole("combobox", { name: "Go to a variable" })).toBeDisabled();
 });
 
 test("without a project the start page lists the ones found and opens the one chosen", async ({
@@ -190,13 +203,17 @@ test("without a project the start page lists the ones found and opens the one ch
   await expect(page.getByRole("heading", { name: "Open a project" })).toBeVisible();
   await page.getByRole("button", { name: /DemoDevice/ }).click();
   await expect(page.getByRole("heading", { name: "DemoDevice" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  await untilFirstAnalysed(() =>
+    expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible({
+      timeout: ANALYSIS_WAIT_MS,
+    }),
+  );
 });
 
-/** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC, at
- * 13e805f) and pinned literally, as values.spec.ts pins its points: Controller to UserInterface
- * and to EventLogger; SensorHub to Controller, to UserInterface and to EventLogger; UserInterface
- * to EventLogger; and EventLogger to UserInterface. */
+/** The demo's arrows, read once off its served canvas (Chrome on the Linux development PC) and
+ * pinned literally, as values.spec.ts pins its points: Controller to UserInterface and to
+ * EventLogger; SensorHub to Controller, to UserInterface and to EventLogger; UserInterface to
+ * EventLogger; and EventLogger to UserInterface. */
 const DEMO_ARROWS = 7;
 
 test("the demo opens on a canvas of its four modules", async ({ page, gui }) => {
@@ -222,20 +239,26 @@ test("the demo opens on a canvas of its four modules", async ({ page, gui }) => 
 test("a disagreement colours its arrow", async ({ page, gui }) => {
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
-  writeFileSync(file, withUnitOfValueA(before, "rpm"));
+  writeFileSync(file, withUnitOfValueA(file, before, "rpm"));
   await page.goto(gui.address);
   // SensorHub owns both ValueA and ValueB that Controller reads, so the arrow's count is the
   // pair's, not the disagreement's: it stays "2 variables" whether one of them disagrees or not.
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   writeFileSync(file, before);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, agreed")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("an arrow says what is wrong", async ({ page, gui }) => {
   const file = join(gui.directory, CONTROLLER);
-  writeFileSync(file, withUnitOfValueA(readFileSync(file), "rpm"));
+  writeFileSync(file, withUnitOfValueA(file, readFileSync(file), "rpm"));
   await page.goto(gui.address);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   // The label sits on the middle of the curve and is a tooltip trigger in its own right, so a
   // reader can aim at it without hitting the stroke underneath.
   await page.locator(".flow-label.error").hover();
@@ -275,8 +298,8 @@ test("a path dragged over in the Table tab is selected, and opens no component, 
   page,
   gui,
 }) => {
-  // 16:M21: a press on a row turned text selection off on it, and the drag's press opened the
-  // component, so no path in a table could be copied.
+  // A press on a row that turned text selection off on it, with the drag's press opening the
+  // component, would leave no path in a table to be copied.
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Table" }).click();
   const path = componentRow(page, "Controller").locator(".path span");
@@ -384,10 +407,10 @@ test("a page's heading drawn once its file is read takes the focus then, unless 
 });
 
 /**
- * A change of page whose panel is drawn after the page (16:I13, ruling B11-41): GainA's panel on
- * the Graph links to Gain_t, the scalar type giving it its unit, on the Types tab, which draws its
- * table and the type's panel once the project's types are read. The page's heading holds the focus
- * meanwhile, and the type's panel takes it as it is drawn.
+ * A change of page whose panel is drawn after the page: GainA's panel on the Graph links to Gain_t,
+ * the scalar type giving it its unit, on the Types tab, which draws its table and the type's panel
+ * once the project's types are read. The page's heading holds the focus meanwhile, and the type's
+ * panel takes it as it is drawn.
  */
 test("a type a panel links to takes the focus once its panel is drawn, the page's heading holding it meanwhile", async ({
   page,
@@ -420,11 +443,11 @@ test("a type a panel links to takes the focus once its panel is drawn, the page'
 });
 
 /**
- * The page scrolled by the reader as a change of page opens a panel (16:M9): the go-to opens
- * ParameterA beside Controller's declarations in a window 1000 by 420, its panel still reading its
- * variable, and the reader scrolls the page down past the panel's heading, by the wheel or by a
- * key. The panel, read and drawn taller, leaves the page where the reader scrolled it: only what
- * the page itself moved is scrolled back to the panel.
+ * The page scrolled by the reader as a change of page opens a panel: the go-to opens ParameterA
+ * beside Controller's declarations in a window 1000 by 420, its panel still reading its variable,
+ * and the reader scrolls the page down past the panel's heading, by the wheel or by a key. The
+ * panel, read and drawn taller, leaves the page where the reader scrolled it: only what the page
+ * itself moved is scrolled back to the panel.
  */
 for (const way of ["wheel", "key"] as const) {
   test(`a page the reader scrolls by the ${way} as the go-to opens a panel stays where it is scrolled`, async ({
@@ -475,11 +498,11 @@ for (const way of ["wheel", "key"] as const) {
 }
 
 /**
- * A focus moved by no key and no pointer once a change of page's panel has read (16:I13, ruling
- * B11-45): the go-to opens ParameterA beside Controller's declarations in a window 1000 by 420, its
- * heading in view and focused. An assistive technology moves the focus on to the panel's Remove
- * button, the page scrolling it into view, and the window then narrows. The focus stays where it
- * was moved, in view: nothing the change of page left waiting takes it, or the page, back.
+ * A focus moved by no key and no pointer once a change of page's panel has read: the go-to opens
+ * ParameterA beside Controller's declarations in a window 1000 by 420, its heading in view and
+ * focused. An assistive technology moves the focus on to the panel's Remove button, the page
+ * scrolling it into view, and the window then narrows. The focus stays where it was moved, in view:
+ * nothing the change of page left waiting takes it, or the page, back.
  */
 test("a focus moved by no key and no pointer once a change of page's panel has read stays where it was moved, in view", async ({
   page,
@@ -506,10 +529,10 @@ test("a focus moved by no key and no pointer once a change of page's panel has r
 });
 
 /**
- * A focus moved by no key and no pointer while a change of page waits for its panel (16:I13,
- * ruling B11-45): GainA's link to Gain_t opens the Types tab, whose types are held back, the
- * page's heading holding the focus meanwhile. An assistive technology moves the focus on to the
- * Units tab: the type's panel, drawn once the types are read, leaves it there.
+ * A focus moved by no key and no pointer while a change of page waits for its panel: GainA's link
+ * to Gain_t opens the Types tab, whose types are held back, the page's heading holding the focus
+ * meanwhile. An assistive technology moves the focus on to the Units tab: the type's panel, drawn
+ * once the types are read, leaves it there.
  */
 test("a focus moved by no key and no pointer while a type a panel links to is read stays where it was moved", async ({
   page,
@@ -537,11 +560,10 @@ test("a focus moved by no key and no pointer while a type a panel links to is re
 });
 
 /**
- * A change of page whose panel is drawn past a short wait (16:I13, ruling B11-45): GainA's link
- * to Gain_t opens the Types tab, the project's types held back longer than the page waits for
- * them, the page's heading holding the focus meanwhile. The type's panel, drawn at last, leaves the
- * focus there: what the change asked for is over, and nothing gives the focus again once the
- * reader may be reading on.
+ * A change of page whose panel is drawn past a short wait: GainA's link to Gain_t opens the Types
+ * tab, the project's types held back longer than the page waits for them, the page's heading
+ * holding the focus meanwhile. The type's panel, drawn at last, leaves the focus there: what the
+ * change asked for is over, and nothing gives the focus again once the reader may be reading on.
  */
 test("a type a panel links to, drawn past a short wait, leaves the focus on the page's heading that held it", async ({
   page,
@@ -570,11 +592,10 @@ test("a type a panel links to, drawn past a short wait, leaves the focus on the 
 
 /**
  * The page scrolled by no wheel, no key and no pointer past a short wait after a change of page's
- * panel has read (16:M9, ruling B11-45): the go-to opens ParameterA beside Controller's
- * declarations in a window 1000 by 420, its heading in view. Later, as a screen reader's own
- * cursor carries the page on, the page is scrolled past the panel's heading, and the window then
- * narrows. The page stays where it was scrolled: the watch that scrolls the panel into view as its
- * page settles is over.
+ * panel has read: the go-to opens ParameterA beside Controller's declarations in a
+ * window 1000 by 420, its heading in view. Later, as a screen reader's own cursor carries the page
+ * on, the page is scrolled past the panel's heading, and the window then narrows. The page stays
+ * where it was scrolled: the watch that scrolls the panel into view as its page settles is over.
  */
 test("a page scrolled by no wheel, key or pointer past a short wait after a change of page's panel has read stays where it is scrolled", async ({
   page,
@@ -600,7 +621,7 @@ test("a page scrolled by no wheel, key or pointer past a short wait after a chan
   await expect(heading).not.toBeInViewport();
 });
 
-/** What the Graph and the Table say of a project that includes no component (16:M13). */
+/** What the Graph and the Table say of a project that includes no component. */
 const NEW_FILE =
   "This project includes no component yet: New file, on the Files tab, writes one and includes it.";
 
@@ -646,7 +667,9 @@ test("a dragged module stays where it was put after a revision, and Tidy puts it
   // waited for by what it changes on the canvas, the arrow it colours, rather than by a
   // response the page may or may not have asked for yet.
   drift(gui.directory);
-  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
+  await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect
     .poll(() => controller.evaluate((node) => (node as HTMLElement).style.transform))
     .toBe(dragged);
@@ -658,11 +681,11 @@ test("a dragged module stays where it was put after a revision, and Tidy puts it
 });
 
 /**
- * The masthead's go-to (16:I14): its list opens on the first key, saying it is finding names until
- * they come from the server, and that none matches where none does; Escape empties it. `ValueA`,
- * which Controller - the component the project lists first - reads and SensorHub produces, typed
- * key by key, is listed with its kind and its producer, and Enter opens it on SensorHub's page, its
- * panel open.
+ * The masthead's go-to: its list opens on the first key, saying it is finding names until they come
+ * from the server, and that none matches where none does; Escape empties it. `ValueA`, which
+ * Controller - the component the project lists first - reads and SensorHub produces, typed key by
+ * key, is listed with its kind and its producer, and Enter opens it on SensorHub's page, its panel
+ * open.
  */
 test("the masthead's go-to opens a variable on the page of the component producing it", async ({
   page,
@@ -709,9 +732,9 @@ test("the masthead's go-to opens a variable on the page of the component produci
 });
 
 /**
- * A name only a file that did not load declares is in no index (B11-28): the go-to's list says no
- * variable of a file that loaded matches, and names the file, rather than that no variable does -
- * as a removal's sentence says it (16:I10). ParameterA is Controller's own calibration.
+ * A name only a file that did not load declares is in no index: the go-to's list says no variable
+ * of a file that loaded matches, and names the file, rather than that no variable does - as a
+ * removal's sentence says it. ParameterA is Controller's own calibration.
  */
 test("the masthead's go-to says no variable of a file that loaded matches while a file did not load", async ({
   page,
@@ -725,6 +748,7 @@ test("the masthead's go-to says no variable of a file that loaded matches while 
   await expect(page.getByRole("status").filter({ hasText: "project's checks" })).toHaveText(
     "controller.ddd.json did not load, so the project's checks wait until it does, and the pages " +
       "show what the files that loaded declare.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   const goTo = page.getByRole("combobox", { name: "Go to a variable" });
   await goTo.pressSequentially("ParameterA");
@@ -734,7 +758,7 @@ test("the masthead's go-to says no variable of a file that loaded matches while 
 });
 
 /**
- * A project the analysis could not index (16:I14): the go-to says why under its field, in the
+ * A project the analysis could not index: the go-to says why under its field, in the
  * server's words, rather than listing nothing as though no name held the text.
  */
 test("the masthead's go-to says why a project it cannot search lists no name", async ({
@@ -757,9 +781,9 @@ test("the masthead's go-to says why a project it cannot search lists no name", a
 
 /**
  * The go-to stands in the masthead from the session's answer, as the project's button does, drawn
- * disabled until the project's first analysis lands, whose index it asks names of (16:I14). Drawn
- * only then, it joined the row as that analysis landed, and moved Projects and the project's button
- * by its width: a press made on Projects in that moment landed on the go-to's field.
+ * disabled until the project's first analysis lands, whose index it asks names of. Were it drawn
+ * once that analysis landed, its coming would move Projects and the project's button by its width,
+ * and a press made on Projects in that moment would land on the go-to's field.
  */
 test("Projects keeps its place in the masthead as the project's first analysis lands", async ({
   page,

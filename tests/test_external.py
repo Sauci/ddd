@@ -11,16 +11,21 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import read_every_a2l
 from conftest import (
+    TEMPLATES,
     answered,
     build_record,
     checks,
+    child_environment,
     compiled,
     component,
     declare,
@@ -298,9 +303,9 @@ class TestResolution:
     def test_a_name_c_keeps_only_from_a_project_s_own_declarations_is_free(
         self, tree: Path, name: str
     ) -> None:
-        """6:M11: the header declares the name, and DDD declares nothing of it, so only a keyword
-        is refused: a vendor's name beginning with underscores, or holding two further in, is
-        the vendor's to spell."""
+        """The header declares the name, and DDD declares nothing of it, so only a keyword is
+        refused: a vendor's name beginning with underscores, or holding two further in, is the
+        vendor's to spell."""
         _, bag = run_analysis(
             tree,
             {
@@ -315,8 +320,8 @@ class TestResolution:
     def test_one_named_by_stddef_h_is_free_and_its_member_compiles_under_the_ci_flags(
         self, tree: Path, name: str
     ) -> None:
-        """6:M11: the entry is the only way a structure holds a ``size_t``, and a member of it is
-        sound c: ``<stddef.h>`` is included ahead of the structure, and declares the name."""
+        """The entry is the only way a structure holds a ``size_t``, and a member of it is sound c:
+        ``<stddef.h>`` is included ahead of the structure, and declares the name."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -528,13 +533,99 @@ class TestGeneratedC:
             < header.index("typedef struct")
         )
 
+    def six_headers(self) -> dict[str, Any]:
+        """Seven external types over six headers of both spellings, the members of one placed
+        structure beside a plain one: two of the types share a header, and one member is an
+        array of an external type, so that a header is named more than once."""
+        headers = {
+            "Driver_t": "zeta/driver.h",
+            "Handle_t": "<os_types.h>",
+            "Mutex_t": "<os_types.h>",
+            "Frame_t": "can/frame.h",
+            "Pin_t": "<dio.h>",
+            "Block_t": "nvm/block.h",
+            "Clock_t": "<clock.h>",
+        }
+        return {
+            "project.ddd.json": project("P", "s.ddd.json", "t.ddd.json", "a.ddd.json"),
+            "s.ddd.json": {
+                "sections": [{"section": ".fast", "access": "read-write", "alignment": 8}]
+            },
+            "t.ddd.json": types(
+                *(external(name, header) for name, header in headers.items()),
+                struct_type(
+                    "S_t",
+                    *(value_member(name.lower(), typename=name) for name in headers),
+                    value_member("log", typename="Driver_t", dimensions=[4]),
+                    value_member("plain"),
+                ),
+            ),
+            "a.ddd.json": component("A", declare("local", "X", typename="S_t", section=".fast")),
+        }
+
     def test_the_output_is_byte_deterministic(self, tree: Path) -> None:
-        dictionary, _ = run_analysis(tree, self.rich_project())
-        assert dictionary is not None
-        first = render_files(dictionary, tree / "one")
-        second = render_files(dictionary, tree / "two")
-        for a, b in zip(first, second, strict=True):
-            assert a.content.encode("utf-8") == b.content.encode("utf-8")
+        """The same project gives the same bytes each time it is generated. In each of four
+        processes of different seeds the command's entry point runs twice, into a directory of
+        its own each time: the second run writes the bytes the first wrote, and the first, the
+        run a person gets from ``ddd generate``, writes the bytes the first run at seed 0
+        wrote. Python orders a set of strings by a hash it seeds afresh in each process, and the
+        headers of the external types are gathered in one: six of them, which a set orders
+        differently at each seed. What differs is said by the names of the files it is in."""
+        write_tree(tree / "project", self.six_headers())
+        twice = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from ddd.cli import main\n"
+            "project, templates, *outputs = sys.argv[1:]\n"
+            "for out in outputs:\n"
+            "    arguments = ['generate', 'all', project, '-o', out, '-t', templates]\n"
+            "    arguments += ['--dictionary', str(Path(out) / 'dictionary.json')]\n"
+            "    ended = main(arguments)\n"
+            "    if ended:\n"
+            "        sys.exit(ended)\n"
+        )
+        written: dict[str, list[dict[str, bytes]]] = {}
+        for seed in ("0", "1", "4", "7"):
+            outputs = [tree / f"seed-{seed}" / run for run in ("first", "second")]
+            done = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    twice,
+                    str(tree / "project" / "project.ddd.json"),
+                    str(TEMPLATES),
+                    *(str(out) for out in outputs),
+                ],
+                capture_output=True,
+                check=False,
+                cwd=ROOT,
+                env=child_environment(PYTHONHASHSEED=seed),
+            )
+            assert done.returncode == 0, done.stderr.decode(errors="replace")
+            written[seed] = []
+            for out in outputs:
+                read_every_a2l(out)
+                written[seed].append(
+                    {
+                        path.relative_to(out).as_posix(): path.read_bytes()
+                        for path in out.rglob("*")
+                        if path.is_file()
+                    }
+                )
+
+        def differing(one: dict[str, bytes], other: dict[str, bytes]) -> list[str]:
+            return sorted(
+                name for name in one.keys() | other.keys() if one.get(name) != other.get(name)
+            )
+
+        assert "ddd_types.h" in written["0"][0]
+        assert {
+            seed: {
+                "the second run": differing(first, second),
+                "the first run at seed 0": differing(first, written["0"][0]),
+            }
+            for seed, (first, second) in written.items()
+        } == {seed: {"the second run": [], "the first run at seed 0": []} for seed in written}
 
     def test_a_project_without_externals_emits_no_include_block(self, tree: Path) -> None:
         dictionary, _ = run_analysis(

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   CONTROLLER,
   chooseUnit,
+  declarationOf,
   drift,
   driftIn,
   driftMaxUnseen,
@@ -12,18 +13,15 @@ import {
   PUMP,
   SENSOR_HUB,
   SERVER_FAILED,
+  typedIntoChooser,
 } from "./demo";
-import { expect, test } from "./fixtures";
-
-/** One variable's definition in a file of the copy, read back from disk - the same shape
- * keys.spec.ts's own `valueA()` reads, generalised to whichever name a journey just wrote. */
-function declarationOf(directory: string, file: string, name: string): Record<string, unknown> {
-  const data = JSON.parse(readFileSync(join(directory, file), "utf8"));
-  const entry = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === name,
-  );
-  return entry.definition;
-}
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  test,
+} from "./fixtures";
 
 /** ValueA's own `"name"` line taken out of Controller's file, and nothing else: the file still
  * parses, and breaks the component schema, which a definition with no name does (`schema`, filed
@@ -43,7 +41,7 @@ test("a variable another component produces is read, keys and all", async ({ pag
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("ValueC");
+  await typedIntoChooser(name, "ValueC");
   await name.press("Enter");
   await expect(adding.getByText("Reads ValueC as SensorHub declares it.")).toBeVisible();
   await adding.getByRole("button", { name: "Show changes" }).click();
@@ -69,22 +67,22 @@ test("a new measurement is declared and stamped", async ({ page, gui }) => {
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("Pressure");
+  await typedIntoChooser(name, "Pressure");
   await name.press("Enter");
   const scope = adding.getByRole("combobox", { name: "Scope" });
-  await scope.fill("produces");
+  await typedIntoChooser(scope, "produces");
   await scope.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("measurement");
+  await typedIntoChooser(kind, "measurement");
   await kind.press("Enter");
   // Every kind requires volatile; a measurement's storage is otherwise free, but the project
   // still requires exactly one of datatype or typename (global constraints), so a datatype is
-  // stated too - the one the brief's own story (`ANewMeasurement`) reaches for.
+  // stated too - the one the story `ANewMeasurement` reaches for.
   const volatile = adding.getByRole("combobox", { name: "Volatile of Pressure" });
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   const datatype = adding.getByRole("combobox", { name: "Datatype of Pressure" });
-  await datatype.fill("uint8");
+  await typedIntoChooser(datatype, "uint8");
   await datatype.press("Enter");
   await expect(
     adding.getByText("Declares Pressure, a measurement this component produces."),
@@ -106,21 +104,21 @@ test("a new declaration says what it still needs, its required field empty until
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("BrandNewSignal");
+  await typedIntoChooser(name, "BrandNewSignal");
   await name.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("measurement");
+  await typedIntoChooser(kind, "measurement");
   await kind.press("Enter");
   const volatile = adding.getByRole("combobox", { name: "Volatile of BrandNewSignal" });
   await expect(volatile).toHaveValue("");
   await expect(adding.getByText("Still needs volatile and datatype or typename.")).toBeVisible();
   await expect(adding.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   await expect(adding.getByText("Still needs datatype or typename.")).toBeVisible();
   const datatype = adding.getByRole("combobox", { name: "Datatype of BrandNewSignal" });
-  await datatype.fill("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   await expect(adding.getByText(/Still needs/)).toHaveCount(0);
   await expect(adding.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
@@ -135,26 +133,24 @@ test("text left in a key's field of the form offers no Add, until it is taken", 
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("Pressure");
+  await typedIntoChooser(name, "Pressure");
   await name.press("Enter");
   const scope = adding.getByRole("combobox", { name: "Scope" });
-  await scope.fill("produces");
+  await typedIntoChooser(scope, "produces");
   await scope.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("measurement");
+  await typedIntoChooser(kind, "measurement");
   await kind.press("Enter");
   const volatile = adding.getByRole("combobox", { name: "Volatile of Pressure" });
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   const datatype = adding.getByRole("combobox", { name: "Datatype of Pressure" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint8");
+  await typedIntoChooser(datatype, "uint8");
   await datatype.press("Enter");
   await expect(adding.getByRole("button", { name: "Apply to 1 file" })).toBeEnabled();
 
   // Another datatype typed past it, and left in the field: no Add for the one before.
-  await datatype.clear();
-  await datatype.pressSequentially("uint1");
+  await typedIntoChooser(datatype, "uint1");
   await expect(datatype).toHaveValue("uint1");
   await expect(
     adding.getByRole("button", { name: /^Apply to/, disabled: false, includeHidden: true }),
@@ -185,24 +181,25 @@ test("a value block is declared with the shape it is given", async ({ page, gui 
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("BlockB");
+  await typedIntoChooser(name, "BlockB");
   await name.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("value_block");
+  await typedIntoChooser(kind, "value_block");
   await kind.press("Enter");
 
-  // Task 5's own field: a row commits as it is typed, with no chooser of its own to pick from -
-  // the demo declares no constants, so a dimension is a plain whole number.
-  await adding.getByRole("combobox", { name: "Dimension 1 of BlockB" }).fill("4");
+  // A dimension's field is a chooser whose list offers the project's constants: the demo declares
+  // none, so its list is empty here and a dimension is typed as a whole number. A row commits as
+  // it is typed.
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 1 of BlockB" }), "4");
   await adding.getByRole("button", { name: "Add a dimension" }).click();
-  await adding.getByRole("combobox", { name: "Dimension 2 of BlockB" }).fill("8");
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 2 of BlockB" }), "8");
   // dimensions and volatile are both required for a value_block, and storage still needs naming
   // exactly once - the same two facts journey 2 states, carried over rather than repeated.
   const volatile = adding.getByRole("combobox", { name: "Volatile of BlockB" });
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   const datatype = adding.getByRole("combobox", { name: "Datatype of BlockB" });
-  await datatype.fill("uint8");
+  await typedIntoChooser(datatype, "uint8");
   await datatype.press("Enter");
 
   await adding.getByRole("button", { name: "Apply to 1 file" }).click();
@@ -221,16 +218,16 @@ test("a dimension removed leaves the next one in its place, and a shape keeps on
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("BlockC");
+  await typedIntoChooser(name, "BlockC");
   await name.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("value_block");
+  await typedIntoChooser(kind, "value_block");
   await kind.press("Enter");
 
   // Two dimensions, 4 and 8, typed as the journey above types them; then the first is removed.
-  await adding.getByRole("combobox", { name: "Dimension 1 of BlockC" }).fill("4");
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 1 of BlockC" }), "4");
   await adding.getByRole("button", { name: "Add a dimension" }).click();
-  await adding.getByRole("combobox", { name: "Dimension 2 of BlockC" }).fill("8");
+  await typedIntoChooser(adding.getByRole("combobox", { name: "Dimension 2 of BlockC" }), "8");
   await adding.getByRole("button", { name: "Remove dimension 1 of BlockC" }).click();
 
   // The row left is the second one, 8, now the first; and a shape keeps one dimension at least, so
@@ -246,13 +243,13 @@ test("a curve is declared against an axis the project has", async ({ page, gui }
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("CurveC");
+  await typedIntoChooser(name, "CurveC");
   await name.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("curve");
+  await typedIntoChooser(kind, "curve");
   await kind.press("Enter");
   const volatile = adding.getByRole("combobox", { name: "Volatile of CurveC" });
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
 
   // The object-reference chooser (`EDITORS`' axis, editor "name"): its list is the project's own
@@ -264,7 +261,7 @@ test("a curve is declared against an axis the project has", async ({ page, gui }
   await expect(page.getByRole("option", { name: "AxisB", exact: true })).toBeVisible();
   await page.getByRole("option", { name: "AxisA", exact: true }).click();
   const datatype = adding.getByRole("combobox", { name: "Datatype of CurveC" });
-  await datatype.fill("uint8");
+  await typedIntoChooser(datatype, "uint8");
   await datatype.press("Enter");
 
   await adding.getByRole("button", { name: "Apply to 1 file" }).click();
@@ -281,17 +278,17 @@ test("a name the project already has is refused in its own words", async ({ page
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("ValueA");
+  await typedIntoChooser(name, "ValueA");
   await name.press("Enter");
   // ValueA is not among the names Controller could read (it already declares it itself), so the
-  // form treats it as a new one - the hazard spec 5.2 states rather than hides, and what actually
+  // form treats it as a new one - the hazard the page states rather than hides, and what actually
   // reaches the server for a refusal: a name alone asks for nothing until a kind and volatile
   // make a definition worth sending.
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("measurement");
+  await typedIntoChooser(kind, "measurement");
   await kind.press("Enter");
   const volatile = adding.getByRole("combobox", { name: "Volatile of ValueA" });
-  await volatile.fill("true");
+  await typedIntoChooser(volatile, "true");
   await volatile.press("Enter");
 
   await expect(adding.getByText("'ValueA' is already declared by this project")).toBeVisible();
@@ -300,8 +297,7 @@ test("a name the project already has is refused in its own words", async ({ page
 
   // Text typed into a key's field is past the value the refusal was about: the sentence goes, and
   // comes back with the text put back. Looked for by its text: the open list hides the roles.
-  await volatile.clear();
-  await volatile.pressSequentially("fal");
+  await typedIntoChooser(volatile, "fal");
   await expect(adding.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(adding.getByText("'ValueA' is already declared by this project")).toHaveCount(0);
   await volatile.press("Escape");
@@ -324,7 +320,9 @@ test("a declaration is removed and put back", async ({ page, gui }) => {
   await expect(
     panel.getByText("Removes ValueB from Controller; UserInterface still reads it."),
   ).toBeVisible();
-  await panel.getByRole("button", { name: "Remove from Controller" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Remove from Controller" }).click(),
+  );
 
   // The row leaving Controller's own table is the page's proof the write landed: the table is
   // drawn from the `file` query, which the removal's mutation only invalidates once the edit has
@@ -352,7 +350,7 @@ test("a declaration made from a file that changed on disk is refused, and made f
   await page.getByRole("button", { name: "Add a declaration" }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration" });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("ValueC");
+  await typedIntoChooser(name, "ValueC");
   await name.press("Enter");
   await expect(adding.getByText("Reads ValueC as SensorHub declares it.")).toBeVisible();
   const apply = adding.getByRole("button", { name: "Apply to 1 file" });
@@ -379,7 +377,7 @@ test("a declaration made from a file that changed on disk is refused, and made f
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 999] != [0, 100])",
       exact: true,
     }),
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(refused).toHaveText(stale);
 
   // Under the sentence, the plan of the files as they are now, and its Apply (`offerShown`):
@@ -419,14 +417,14 @@ test("a removal made from a file that changed on disk is refused, and made once 
   // The watcher never notices the drift, and nothing needs it to: refusing the removal as stale,
   // the server asks for the analysis itself (`Session._refused`), which reads the drifted bytes.
   // The page shows that analysis landed, as the disagreement the drift made in Controller's own
-  // findings, and the sentence is still there, Remove withdrawn under it (P19b-24): it is held
-  // until the reader's next choice, not until a revision.
+  // findings, and the sentence is still there, Remove withdrawn under it: it is held until the
+  // reader's next choice, not until a revision.
   await expect(
     page.getByRole("link", {
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 999] != [0, 100])",
       exact: true,
     }),
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(refused).toHaveText(stale);
   await expect(remove).toHaveCount(0);
 
@@ -457,7 +455,7 @@ test("a finding's link to a variable of the same file opens its panel in place, 
     name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (unit: 'rpm' != '%')",
     exact: true,
   });
-  await expect(link).toBeVisible();
+  await expect(link).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // A marker on this document: a link the page follows by loading its address again starts a
   // new document, where it is gone.
@@ -492,7 +490,7 @@ test("a component file that stops parsing is shown by its path and the parser's 
   // they give, the same on python 3.12 and 3.14. The file is checked out with LF endings on every
   // system (.gitattributes), so its bytes, and the cut, are the same on all of them.
   const sentence = `${file} is not json: Unterminated string starting at: line 110 column 27 (char 3427)`;
-  await expect(page.getByRole("alert")).toHaveText(sentence);
+  await expect(page.getByRole("alert")).toHaveText(sentence, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("main")).toHaveText(sentence);
   await expect(page.getByRole("heading")).toHaveCount(0);
   await expect(page.getByRole("grid")).toHaveCount(0);
@@ -502,11 +500,13 @@ test("a removal while a file did not load says no other file that loaded declare
   page,
   gui,
 }) => {
-  // Controller saved half-written, as an editor saves a file being typed into (16:I10): it still
+  // Controller saved half-written, as an editor saves a file being typed into: it still
   // reads ValueA, which SensorHub alone declares among the files that loaded.
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
-  writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
+  await changedAndAnalysed(gui, () =>
+    writeFileSync(file, before.subarray(0, Math.floor(before.length / 2))),
+  );
   const panel = await openPanel(page, gui.address, "ValueA", "SensorHub");
   const removing = panel.getByRole("region", { name: "Remove the declaration" });
   await expect(
@@ -553,8 +553,7 @@ test("an address naming a file the project does not include says so, and shows n
   );
 
   // Signed in at the address ddd gui printed, and drawn before the address is left: the page keeps
-  // its token in the tab's local storage (part 18b), so the next address this tab opens is signed
-  // in already.
+  // its token in the tab's local storage, so the next address this tab opens is signed in already.
   await page.goto(gui.address);
   await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
 
@@ -704,7 +703,7 @@ test("a component with no finding says None., until one comes", async ({ page, g
       name: "'ValueA' is declared differently by component 'Controller' than by 'SensorHub' (unit: 'rpm' != '%')",
       exact: true,
     }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(none).toHaveCount(0);
 });
 
@@ -825,10 +824,9 @@ test("a component whose unit holds half of a surrogate pair is refused where the
 }) => {
   // PumpSpeed states a unit of U+D800 and `x`, before the server starts. `JSON.stringify` writes
   // the lone half as its json escape, plain text in a file that stays utf-8, though no utf-8 text
-  // holds the half itself. Decision 17.3 (branch 13's task 7, 6:M5) refuses such a string at the
-  // parser: the first analysis files `json-syntax` at the unit, the file does not load, and the
-  // page draws the finding, the half said by its escape, where the loader read the unit as it is
-  // and the page was led to a unit no address can carry.
+  // holds the half itself. The parser refuses such a string: the first analysis files `json-syntax`
+  // at the unit, the file does not load, and the page draws the finding, the half said by its
+  // escape, rather than lead to a unit no address can carry.
   const gui = await copiedGui("vocabulary", (directory) => {
     driftIn(directory, PUMP, "PumpSpeed", `${String.fromCharCode(0xd800)}x`);
   });
@@ -863,7 +861,7 @@ test("a unit outside the project's vocabulary is said to be, and still offered",
 
   // Typed, a unit the list does not hold is still offered, under "As typed", and the entry says
   // so in lower case. The list is a popover at the root of the page, not inside the panel.
-  await picker.fill("RPM");
+  await typedIntoChooser(picker, "RPM");
   await expect(page.getByRole("option", { name: "RPM", exact: true })).toHaveText(
     /not one of this project's units/,
   );
@@ -882,7 +880,7 @@ test("a unit outside the project's vocabulary is said to be, and still offered",
   ).toBeVisible();
 
   // A unit the vocabulary lists: no note. Nothing was applied on the way.
-  await picker.fill("kPa");
+  await typedIntoChooser(picker, "kPa");
   await picker.press("Enter");
   await expect(picker).toHaveValue("kPa");
   await expect(note).toHaveCount(0);
@@ -948,10 +946,10 @@ test("a value block's dimension is picked from the project's constants", async (
   await page.getByRole("button", { name: "Add a declaration", exact: true }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration", exact: true });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("TrendB");
+  await typedIntoChooser(name, "TrendB");
   await name.press("Enter");
   const kind = adding.getByRole("combobox", { name: "Kind" });
-  await kind.fill("value_block");
+  await typedIntoChooser(kind, "value_block");
   await kind.press("Enter");
 
   await adding.getByRole("button", { name: "Show the choices for Dimension 1 of TrendB" }).click();
@@ -967,10 +965,10 @@ test("a value block's dimension is picked from the project's constants", async (
   // dimensions and volatile are both required for a value_block, and storage still needs naming
   // exactly once, as "a value block is declared with the shape it is given" states them.
   const volatile = adding.getByRole("combobox", { name: "Volatile of TrendB" });
-  await volatile.fill("false");
+  await typedIntoChooser(volatile, "false");
   await volatile.press("Enter");
   const datatype = adding.getByRole("combobox", { name: "Datatype of TrendB" });
-  await datatype.fill("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
 
   const apply = adding.getByRole("button", { name: "Apply to 1 file" });
@@ -1073,7 +1071,7 @@ test("a removal the server fails on says so in its words, and the declaration st
   await remove.click();
 
   await expect(removing.getByRole("status")).toHaveText(`The change was refused: ${SERVER_FAILED}`);
-  // The removal is withdrawn under the refusal (P19b-24), as the key's Apply is, and the
+  // The removal is withdrawn under the refusal, as the key's Apply is, and the
   // declaration is still drawn.
   await expect(removing.getByRole("button", { name: "Remove from Controller" })).toHaveCount(0);
   await expect(page.getByRole("rowheader", { name: "ValueB", exact: true })).toBeVisible();
@@ -1091,7 +1089,7 @@ test("a declaration the server fails on says so in its words, and nothing is dec
   await page.getByRole("button", { name: "Add a declaration", exact: true }).click();
   const adding = page.getByRole("complementary", { name: "Add a declaration", exact: true });
   const name = adding.getByRole("combobox", { name: "Name" });
-  await name.fill("ValueC");
+  await typedIntoChooser(name, "ValueC");
   await name.press("Enter");
   await expect(adding.getByText("Reads ValueC as SensorHub declares it.")).toBeVisible();
   const apply = adding.getByRole("button", { name: "Apply to 1 file" });

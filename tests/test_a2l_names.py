@@ -53,7 +53,7 @@ def at(bag: DiagnosticBag, check: str) -> list[str]:
 
 
 class TestTheKeywordList:
-    def test_it_holds_the_index_the_review_named(self) -> None:
+    def test_it_holds_keywords_and_enumeration_values_of_the_index(self) -> None:
         for word in ("MAP", "VALUE", "IDENTICAL", "ROOT", "MODULE", "UBYTE", "RAT_FUNC"):
             assert is_a2l_keyword(word)
 
@@ -396,6 +396,25 @@ class TestAStringPastTheLimit:
             "(MAX_STRING); both are written whole"
         ]
 
+    def test_an_identity_unit_of_255_characters_warns_on_the_description_it_makes(
+        self, tree: Path
+    ) -> None:
+        """The unit itself still fits: it is the description built around it that does not."""
+        assert at(over(tree, long_unit_files("u" * 255)), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition.unit: "
+            "warning[a2l-unrepresentable]: the unit of 'X' is a string of 255 characters, and "
+            "the description of the conversion the a2l builds from it, which opens with "
+            "'physical value in ', is 273, but the a2l of ASAP2 1.6.1 carries 255 "
+            "(MAX_STRING); both are written whole"
+        ]
+
+    def test_an_identity_unit_of_256_characters_warns_on_the_unit_itself(self, tree: Path) -> None:
+        assert at(over(tree, long_unit_files("u" * 256)), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition.unit: "
+            "warning[a2l-unrepresentable]: the unit of 'X' is a string of 256 characters, "
+            "but the a2l of ASAP2 1.6.1 carries 255 (MAX_STRING); it is written whole"
+        ]
+
     def test_the_words_before_the_unit_are_the_ones_the_a2l_writes(self, tree: Path) -> None:
         files = long_unit_files("u" * 250)
         dictionary, _ = run_analysis(tree, files)
@@ -637,6 +656,29 @@ def chain(depth: int, width: int | list[int]) -> dict[str, Any]:
     }
 
 
+def displayed(widths: list[int]) -> dict[str, Any]:
+    """An instance ``X`` of a chain of structures, each but the last nesting the next through a
+    member ``m`` that states a display identifier of the width its place in ``widths`` gives, and
+    the last holding a leaf ``v``: the leaf is shown under ``X``, each display identifier and
+    ``v``, dots between."""
+    entries = []
+    for level, width in enumerate(widths):
+        entries.append(
+            struct_type(
+                f"S{level}_t",
+                value_member(
+                    "m", typename=f"S{level + 1}_t", a2l={"display_identifier": "d" * width}
+                ),
+            )
+        )
+    entries.append(struct_type(f"S{len(widths)}_t", value_member("v")))
+    return {
+        "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X", typename="S0_t")),
+        "t.ddd.json": types(*entries),
+    }
+
+
 class TestAPathPastTheLimit:
     def test_a_path_past_255_is_a_symbol_link_string(self, tree: Path) -> None:
         # X.m(100).m(100).m(100) is 1 + 3 * 101 = 304 characters
@@ -680,6 +722,18 @@ class TestAPathPastTheLimit:
         # 1 + 7 * 129 = 904
         messages_ = at(over(tree, chain(7, 128)), "a2l-unrepresentable")
         assert all("MAX_IDENT" not in text for text in messages_)
+
+    def test_a_display_path_of_exactly_1024_is_clean(self, tree: Path) -> None:
+        # 1 + 7 * 129 + 118 + 2 = 1024
+        assert checks(over(tree, displayed([128] * 7 + [117]))) == []
+
+    def test_a_display_path_one_past_1024_is_an_identifier_past_the_limit(self, tree: Path) -> None:
+        assert at(over(tree, displayed([128] * 7 + [118])), "a2l-unrepresentable") == [
+            "t.ddd.json#types[7].members[0].a2l.display_identifier: "
+            "warning[a2l-unrepresentable]: the display identifier of member 'm' of structure "
+            "'S7_t' puts the path of a record at 1025 characters, but an identifier of the a2l "
+            "of ASAP2 1.6.1 carries 1024 (MAX_IDENT)"
+        ]
 
     def test_a_path_of_a_member_the_a2l_leaves_out_is_not_held(self, tree: Path) -> None:
         files = chain(3, 100)

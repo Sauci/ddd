@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import errno
 import functools
 import io
 import json
@@ -14,12 +15,13 @@ import stat
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 
+from a2l_reader import faults, line_of
 from ddd.analysis import analyze
 from ddd.backends import (
     A2lBackend,
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DEMO = EXAMPLES / "demo" / "demo.ddd.json"
 INCONSISTENT = EXAMPLES / "inconsistent" / "project.ddd.json"
+SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src"
 
 DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
     "components/controller.ddd.json": True,
@@ -69,6 +72,27 @@ DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
 whether it is one: the table the tool's test of a description's name
 (:func:`ddd.loading.named_as_a_description`), the CMake module's and the pre-commit hook's are held
 to."""
+
+
+def source_files() -> dict[str, Path]:
+    """Every module of ``src/ddd`` by its dotted name, and the file that holds it.
+
+    The names are spelled as the tree's own files spell them, letter case included, whatever the
+    file system does with case; it reads the names of files alone and loads no module."""
+    files: dict[str, Path] = {}
+    for path in sorted((SOURCE_ROOT / "ddd").rglob("*.py")):
+        parts = list(path.relative_to(SOURCE_ROOT).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        files[".".join(parts)] = path
+    return files
+
+
+@functools.cache
+def source_names() -> frozenset[str]:
+    """The names of :func:`source_files`, read once: nothing a caller does changes what another
+    reads."""
+    return frozenset(source_files())
 
 
 def placement(image: Path, name: str) -> tuple[str, bool]:
@@ -252,14 +276,14 @@ LONE_SAID: Final = (
 )
 """What every reader of a description says of a string holding :data:`LONE`, the surrogate named
 by its escape: the loader at the string, and every other reader of ``parse_json_text`` in its
-refusal (decision 17.3)."""
+refusal."""
 
 BLOCK_TOO_DEEP: Final = (
     "an extensions block nests at most 64 levels of arrays and objects, its own among them; this "
     "one nests deeper"
 )
 """What the loader says of an ``extensions`` block nested deeper than DDD reads a value, at the
-block (6:M5)."""
+block."""
 
 
 MODE_T: Final = {
@@ -303,11 +327,10 @@ severity turns down), and only a rule it applies to the definition alone tells t
 writes it from one that loads."""
 
 
-# One family for the other half of a description - the types a declaration names. Five test
-# modules each had their own spelling of these four builders (`val`/`value`/`value_member`,
-# `struct`/`structure`/`struct_type`, ...), differing only in the names they defaulted to, so
-# a change to what a member or a type entry needs had to be made five times and a reader
-# moving between two files had to learn both. Every name defaults, so a test that does not
+# One family for the other half of a description - the types a declaration names - spelled here
+# once: a module spelling these builders its own way would differ only in the names it defaults to,
+# a change to what a member or a type entry needs would then be made in every such module, and a
+# reader moving between two files would learn both. Every name defaults, so a test that does not
 # care about it says nothing; a test that asserts on a name passes it.
 
 
@@ -412,7 +435,7 @@ TABLED: Final = {
         declare("input", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
     ),
 }
-"""Two components whose tables hold 3:I3's cases: a value block naming a scalar type with
+"""Two components whose tables hold these cases: a value block naming a scalar type with
 dimensions, whose grid opens; a measurement naming that type, which means the type's unit; and a
 curve naming a structure, whose grid is refused. Beside them an axis; a measurement of a
 structure; a block of three dimensions, one a constant's name; a measurement of its own unit and
@@ -512,11 +535,11 @@ def created_while_resolved(
     """``Path.resolve`` as Windows answers it, with ``directory`` created by a second actor
     during the ``at``-th resolution from now on; the paths resolved, in order, are handed back.
 
-    Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix
-    off its answer only where both looks failed alike: a directory on the way created between
-    them turns "no such directory" into "no such file", and the prefix stays (24:M1). So, on
-    every system here, a path that is not there, whose directory is not there at the first look
-    and is at the second, answers with that prefix, spelled ``//?/``."""
+    Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix off
+    its answer only where both looks failed alike: a directory on the way created between them turns
+    "no such directory" into "no such file", and the prefix stays. So, on every system here, a path
+    that is not there, whose directory is not there at the first look and is at the second, answers
+    with that prefix, spelled ``//?/``."""
     real = Path.resolve
     resolved: list[Path] = []
 
@@ -562,6 +585,96 @@ def read_refused(path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             path.chmod(mode)
 
 
+WINDOWS_LONGEST_PATH: Final = 259
+"""The most characters Windows lets a path have as it is installed, unless long paths are switched
+on: ``MAX_PATH``, 260, counts the null that ends the path."""
+
+
+def longest_name(directory: Path) -> int:
+    """The length of the longest name this host lets a file be created under in ``directory``, up
+    to 255, asked of it: a file named ``n`` that many times is created where none is, by
+    ``os.open`` as an edit creates its stage, and taken away again; a file already there under
+    that name is one the host took. 255 wherever a name is held to the most ext4 takes, 255
+    bytes, or NTFS, 255 UTF-16 units; less, the deeper the directory, on a Windows that holds a
+    whole path to :data:`WINDOWS_LONGEST_PATH` characters."""
+    shortest, longest = 0, 255
+    while shortest < longest:
+        length = (shortest + longest + 1) // 2
+        path = directory / ("n" * length)
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+        except FileExistsError:
+            shortest = length
+        except OSError:
+            longest = length - 1
+        else:
+            os.close(descriptor)
+            path.unlink()
+            shortest = length
+    return shortest
+
+
+LONGEST_NAME: Final = 234
+"""The longest name, in bytes, that a file can be created under where a name of 255 bytes is
+taken: its stage's name is the file's with a dot, eight hexadecimal digits and ``.ddd-staging``
+after it, 21 bytes more, and 255 bytes is the most ext4 takes, and never more than the 255 UTF-16
+units NTFS takes."""
+
+
+def longest_name_in(directory: Path) -> int:
+    """The longest name, in bytes, that a file can be created under in ``directory`` on this
+    host: :data:`LONGEST_NAME`, or the longest name the host takes there (:func:`longest_name`)
+    less the 21 bytes of a stage, where that is shorter - as it is under pytest's own directory on
+    a Windows that holds a whole path to :data:`WINDOWS_LONGEST_PATH` characters, unless long
+    paths are switched on. On Linux the host is held to take 255 there."""
+    taken = longest_name(directory)
+    if sys.platform == "linux":
+        assert taken == 255, (
+            f"the file system under {directory.as_posix()} takes names of {taken} bytes at most, "
+            "and the stage of a file created under the longest name has one of 255: where the "
+            "temporary directory takes less, run these tests with pytest's --basetemp naming a "
+            "directory, which pytest empties first, on a file system that takes names of 255 bytes"
+        )
+    return min(LONGEST_NAME, taken - 21)
+
+
+class OsOpening:
+    """The ``os`` module as one module of the package sees it, with ``open`` answered by
+    ``opening``: every other name is the module's own. Put where the code under test asks
+    (:func:`os_opening`), so that no other module of the process, nor the test runner itself,
+    meets the stand-in."""
+
+    def __init__(self, opening: Callable[..., int]) -> None:
+        self.open = opening
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(os, name)
+
+
+def os_opening(monkeypatch: pytest.MonkeyPatch, module: str, opening: Callable[..., int]) -> None:
+    """``os.open`` answered by ``opening`` in the module named ``module`` alone, from now on."""
+    monkeypatch.setattr(f"{module}.os", OsOpening(opening))
+
+
+def long_paths_refused(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """``os.open`` as Windows answers it unless long paths are switched on, from now on, where
+    the edit engine opens a stage: a path of more characters than :data:`WINDOWS_LONGEST_PATH` is
+    refused as python raises it there, ``FileNotFoundError``, errno 2, and any other is opened.
+    The paths refused are handed back, in the order refused."""
+    real = os.open
+    refused: list[str] = []
+
+    def opened(path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+        spelled = os.fsdecode(path)
+        if len(spelled) > WINDOWS_LONGEST_PATH:
+            refused.append(spelled)
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", spelled)
+        return real(path, flags, mode, dir_fd=dir_fd)
+
+    os_opening(monkeypatch, "ddd.editing", opened)
+    return refused
+
+
 def run_analysis(
     base: Path,
     files: Mapping[str, Any],
@@ -605,6 +718,90 @@ def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     has set: under it a run prints the traceback of a plugin's failure, which a test that reads
     stderr asks for itself."""
     monkeypatch.delenv("DDD_TRACEBACK", raising=False)
+
+
+_UNSOUND: Final[list[str]] = []
+"""What the reader of ``tests/a2l_reader.py`` found wrong in the a2l files made in this process
+since a test last ended: each fault with the words of the line it names, and the stamp of its file,
+the test, and its stage, that was running when the file was made, or none. A file made off the main
+thread is stamped with that thread as well, since the test that was running need not be the one
+that started it."""
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Before any test is collected, have every a2l that this process makes read as it is made,
+    which holds for the whole session; and have a run that only collects report no coverage: it
+    runs no test, and of the code only what importing the modules it collects runs, which the
+    coverage that the ``addopts`` of ``pyproject.toml`` ask of every run would print a table of,
+    and the gate on it fail. The coverage plugin starts before any conftest is loaded, and clears
+    the data file of the last run as it starts: ``--no-cov`` on the command line keeps that file,
+    and no conftest comes early enough to."""
+    _read_every_a2l()
+    if config.getoption("collectonly"):
+        # The coverage plugin asks this again as the session starts, of the options it was
+        # built with: those pytest read from the command line before any conftest was loaded.
+        # Told so, it prints no table, holds the run to no gate, and writes no data file.
+        config.known_args_namespace.no_cov = True
+
+
+def _read_every_a2l() -> None:
+    """Have every a2l that this process makes read as it is made.
+
+    Whether a test renders one itself or runs ``ddd generate`` through ``ddd.cli.main``, the file
+    comes out of :meth:`A2lBackend.generate`. What is wrong with it is kept for the end of the test
+    rather than raised inside the run: ``main`` answers what a run raises with a message and an
+    exit status, which the test may be asking for. A file that another process writes is read
+    with ``a2l_reader.read_a2l``, where the docstring of ``tests/a2l_reader.py`` says.
+    """
+    generate = A2lBackend.generate
+
+    @functools.wraps(generate)
+    def reading(
+        backend: A2lBackend, dictionary: DataDictionary, output_dir: Path
+    ) -> list[GeneratedFile]:
+        made = generate(backend, dictionary, output_dir)
+        # The test, and its stage, running now: a thread may outlive the test that started it.
+        stamp = os.environ.get("PYTEST_CURRENT_TEST", "no test")
+        thread = threading.current_thread()
+        if thread is not threading.main_thread():
+            stamp += f", in the thread {thread.name}"
+        for file in made:
+            for fault in faults(file.content):
+                _UNSOUND.append(
+                    f"{file.path.name}, {fault}\n"
+                    f"    the line: {line_of(file.content, fault)}\n"
+                    f"    made in: {stamp}"
+                )
+        return made
+
+    A2lBackend.generate = reading
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown() -> Iterator[None]:
+    """A test that made an a2l with a fault in it ends in an error that names the reader, the file
+    and the fault, quotes the words of the line the fault names, and gives the stamp of the file:
+    the test, and its stage, that was running when the file was made. The words are quoted because
+    a file that the tests render without writing it has no path a person can open.
+
+    The faults are weighed once the test's fixtures are torn down, so that a file that a fixture
+    of any scope makes is weighed with the first test that ends after it, and one that a thread
+    renders after its test has ended, with the next. Such a file is stamped with the test that was
+    running then, or with none between two tests, and never with the one that started the thread:
+    a file made off the main thread is stamped with that thread as well, whose name tells what it
+    runs unless it was given another. They are taken out one at a time, so that one added in the
+    meantime is weighed with the next test rather than lost. The error stands beside the test's
+    own outcome and hides nothing of it.
+    """
+    try:
+        return (yield)
+    finally:
+        unsound: list[str] = []
+        while _UNSOUND:
+            unsound.append(_UNSOUND.pop(0))
+        assert not unsound, "\n".join(
+            ["the reader of tests/a2l_reader.py finds a fault in an a2l:", *unsound]
+        )
 
 
 TEMPLATES = EXAMPLES / "templates"
@@ -675,6 +872,15 @@ def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+
+
+def child_environment(**extra: str) -> dict[str, str]:
+    """The environment of a process of its own that runs ddd, by ``python -m ddd`` or by a
+    call of ``ddd.cli.main``, in whatever directory it runs: this one's, with the sources this
+    suite tests first on the path, whatever else is installed, and ``extra`` over it."""
+    sources = str(EXAMPLES.parent / "src")
+    path = os.pathsep.join(filter(None, [sources, os.environ.get("PYTHONPATH")]))
+    return {**os.environ, "PYTHONPATH": path, **extra}
 
 
 # The language-server side of a fixture. Three test modules besides tests/test_lsp.py ask a
@@ -886,12 +1092,68 @@ def _gated() -> type[Session]:
     return Gated
 
 
+@functools.cache
+def _second_fails_in_the_call() -> type[Session]:
+    """The class :data:`SecondFailsInTheCall` names, built on the first ask, for the reason
+    :func:`_gated` is."""
+    from ddd.gui.session import Session
+
+    class SecondFailsInTheCall(Session):
+        """A session whose second analysis raises ``words``, as a plugin's hook does that raises
+        in the middle of one: the first, which opening the project asks for, succeeds. Nothing
+        starts it, so the analysis is made in the call that asks for it. ``words`` empty, what is
+        raised says nothing."""
+
+        words = "boom"
+        analyses = 0
+
+        def _analysed(self, project: Path) -> Revision:
+            self.analyses += 1
+            if self.analyses == 2:
+                raise RuntimeError(self.words) if self.words else RuntimeError()
+            return super()._analysed(project)
+
+    return SecondFailsInTheCall
+
+
+_BUILT_WHEN_ASKED: Final = {"Gated": _gated, "SecondFailsInTheCall": _second_fails_in_the_call}
+"""The sessions of ``ddd gui`` these helpers hand out: each is built by the function named here
+when a test first imports it, and not before."""
+
+
 def __getattr__(name: str) -> Any:
-    """``Gated``, built when a test first imports it (PEP 562): the three suites of ``ddd gui``
-    that name it keep their ``from conftest import Gated``."""
-    if name == "Gated":
-        return _gated()
+    """``Gated`` and ``SecondFailsInTheCall``, built when a test first imports one (PEP 562): the
+    suites of ``ddd gui`` that name them keep their ``from conftest import Gated``."""
+    if name in _BUILT_WHEN_ASKED:
+        return _BUILT_WHEN_ASKED[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class Unwritable(io.StringIO):
+    """A standard error nothing can be written to, as a closed one or a pipe nobody reads any
+    more: what a line the tool prints there is lost to."""
+
+    def write(self, text: str) -> int:
+        raise OSError("standard error is closed")
+
+
+SAYING_PLUGIN = """
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("plug/say", "{words}")
+
+
+PLUGIN = Plugin(
+    name="plug",
+    checks=(CheckInfo("plug/say", Severity.WARNING, "says the words its file holds"),),
+    check=check,
+)
+"""
+"""A plugin filing ``plug/say`` in the words its file holds, ``{words}`` filled in: what a revision
+says of it tells which bytes of it the analysis ran."""
 
 
 def begun(session: Any) -> None:
@@ -916,3 +1178,10 @@ def stopped(session: Session) -> None:
     stopping.start()
     stopping.join(timeout=10)
     assert not stopping.is_alive(), "the session did not stop"
+
+
+SERVER_POLL: Final = 0.01
+"""How often, in seconds, a server of ``ddd gui`` that a test serves looks for its stop: what
+:meth:`~ddd.gui.server.GuiServer.serve_forever` takes as its ``poll_interval``. Shutting a server
+down waits for its next look, so each test that serves one waits up to this long as it ends, and
+would wait up to half a second at the method's own default."""

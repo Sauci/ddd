@@ -1,10 +1,10 @@
 """``SYMBOL_LINK``: the linker symbol a record names, and the offset of the record from it.
 
-Finding 1:I9. ASAP2 1.6.1 (3.5.123) defines the first parameter as the name of the symbol in the
-linker map and the second as the offset from that symbol's address, so a member is the variable's
-name and the member's offset, and not the access path, which no map holds. Only the linked image
-states an offset: a map gives a symbol's address and nothing of its members', and a build with no
-address source knows no layout, so there a member keeps the path it was always written with.
+ASAP2 1.6.1 (3.5.123) defines the first parameter as the name of the symbol in the linker map and
+the second as the offset from that symbol's address, so a member is the variable's name and the
+member's offset, and not the access path, which no map holds. Only the linked image states an
+offset: a map gives a symbol's address and nothing of its members', and a build with no address
+source knows no layout, so there a member keeps the path it is written with.
 
 The offsets of the address fixtures are the compiler's own (``offsetof``, in the manifest), so no
 test here works one out.
@@ -38,7 +38,7 @@ def links(text: str) -> dict[str, tuple[str, int]]:
         opened = RECORD.search(line)
         if opened:
             record = opened.group(1)
-        stated = LINK.search(line)
+        stated = LINK.fullmatch(line.strip())
         if stated and record is not None:
             found[record] = (stated.group(1), int(stated.group(2)))
             record = None

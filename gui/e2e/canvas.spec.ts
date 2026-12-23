@@ -13,14 +13,13 @@ import {
   restamp,
   twoFrames,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, expect, test } from "./fixtures";
 
 // The canvas's own actions and states - no dictionary, Fit, the module search and its Enter,
 // hovering a module, the undeclared-variable banner reached from an arrow, the drawing and layout
 // states and the layout worker failing, a module not loaded, a module's badge, an arrow reached
 // by the keyboard, its own zoom buttons, a layout in ranks only and a later layout failing - and
-// the components table's summary line while the findings update, and a row opening its component
-// (spec 2026-10-08 §4).
+// the components table's summary line while the findings update, and a row opening its component.
 
 /** Where the viewport stands: React Flow's own `translate(x, y) scale(zoom)` on
  * `.react-flow__viewport`, read back as numbers. */
@@ -78,7 +77,7 @@ async function wheelOverCanvas(page: Page, deltaY: number): Promise<void> {
   await page.mouse.wheel(0, deltaY);
 }
 
-/** What the Graph and the Table say of a project that includes no component (16:M13). */
+/** What the Graph and the Table say of a project that includes no component. */
 const NEW_FILE =
   "This project includes no component yet: New file, on the Files tab, writes one and includes it.";
 
@@ -107,12 +106,13 @@ test("a project with a file that does not load is drawn without arrows, and says
   const bytes = readFileSync(path);
   writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2)));
   await page.goto(gui.address);
-  // Named as the cause (16:I9), and drawn all the same: no reading tells what a description that
+  // Named as the cause, and drawn all the same: no reading tells what a description that
   // does not parse is, so it is the component it may be, named by its file and not loaded
   // (`_is_a_module`, api.py).
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
     "controller.ddd.json did not load, so this project has no dictionary, and its modules are " +
       "drawn without arrows.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(
     page
@@ -135,6 +135,7 @@ test("a project whose own description does not load says no module is drawn, not
   await page.goto(gui.address);
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
     "demo.ddd.json did not load, so this project has no dictionary and no module is drawn.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
 });
@@ -184,10 +185,10 @@ test("a search typed dims every module whose name does not contain it", async ({
 });
 
 /**
- * A search says what it found (16:M10), on a line under the box that is the box's description:
- * the modules holding the text of the four the demo has, or that none does - where everything
- * fades and the module found may be out of view, the line is what says whether anything was
- * found. Nothing is said while the box is empty.
+ * A search says what it found, on a line under the box that is the box's description: the modules
+ * holding the text of the four the demo has, or that none does - where everything fades and the
+ * module found may be out of view, the line is what says whether anything was found. Nothing is
+ * said while the box is empty.
  */
 test("a search says how many modules it found, or that none matches", async ({ page, gui }) => {
   await page.goto(gui.address);
@@ -219,7 +220,7 @@ test("a search's Enter centres the first module it finds", async ({ page, gui })
   await wheelOverCanvas(page, 300);
   await expect.poll(async () => (await viewportOf(page)).zoom).toBeLessThan(opening.zoom);
   // Off the middle before the search, or its Enter would have nothing to show: 254 px, zoomed
-  // out so (measured in Chrome on the Linux development PC, at 4bf7fa9).
+  // out so (measured in Chrome on the Linux development PC).
   await expect.poll(() => offCentre(page, "SensorHub")).toBeGreaterThan(100);
 
   const search = page.getByRole("textbox", { name: "Search modules" });
@@ -287,7 +288,7 @@ test("a variable opened from an arrow and then no longer declared closes, and th
   await page.goto(gui.address);
   // Opened as units.spec.ts's "the same disagreement is resolved from its arrow on the canvas"
   // opens it: the error label of the one arrow in disagreement, SensorHub to Controller.
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const panel = page.getByRole("complementary", { name: "ValueA" });
   await expect(panel).toBeVisible();
   await expect(page).toHaveURL(/\/project\?variable=ValueA$/);
@@ -295,6 +296,7 @@ test("a variable opened from an arrow and then no longer declared closes, and th
   renameValueA(gui.directory, "ValueZ");
   await expect(page.getByRole("status").filter({ hasText: "no longer declared" })).toHaveText(
     "ValueA is no longer declared in the open project.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project$/);
@@ -439,7 +441,7 @@ test("the components table's summary says the findings are updating while they a
   writeFileSync(path, after, "utf8");
 
   await expect.poll(() => summariesSeen(page)).toContain(`${line} · updating`);
-  await expect(summary).toHaveText(line);
+  await expect(summary).toHaveText(line, { timeout: CHANGE_ANALYSIS_WAIT_MS });
 });
 
 /**
@@ -507,7 +509,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // a number alone would not say whether it counts errors or warnings. Its count is read off the
   // running page.
   const warned = controller.getByRole("img", { name: "1 warning", exact: true });
-  await expect(warned).toHaveText("1");
+  await expect(warned).toHaveText("1", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(warned).toHaveClass("badge warning");
   // The other three modules have no finding, so no badge.
   for (const name of ["SensorHub", "UserInterface", "EventLogger"]) {
@@ -519,7 +521,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // badge counting the larger, or the warnings first, reads otherwise than one counting the errors.
   driftMax(gui.directory, CONTROLLER, "ValueH", 5000);
   const warnedTwice = controller.getByRole("img", { name: "2 warnings", exact: true });
-  await expect(warnedTwice).toHaveText("2");
+  await expect(warnedTwice).toHaveText("2", { timeout: CHANGE_ANALYSIS_WAIT_MS });
 
   // ValueA read by Controller in another unit than SensorHub produces it: `definition-mismatch`,
   // an error, filed on Controller's reading (analysis.py) and mirrored on SensorHub's declaration,
@@ -528,7 +530,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // Errors take the badge while there are any: one error beside two warnings, which the badge
   // counts alone, and it stays one badge.
   const errored = controller.getByRole("img", { name: "1 error", exact: true });
-  await expect(errored).toHaveText("1");
+  await expect(errored).toHaveText("1", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(errored).toHaveClass("badge error");
   await expect(controller.getByRole("img")).toHaveCount(1);
 
@@ -536,7 +538,7 @@ test("a module's badge counts its warnings, and only its errors once it has any"
   // is one.
   drift(gui.directory, "ValueB", "mV");
   const errors = controller.getByRole("img", { name: "2 errors", exact: true });
-  await expect(errors).toHaveText("2");
+  await expect(errors).toHaveText("2", { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(controller.getByRole("img")).toHaveCount(1);
 });
 
@@ -549,7 +551,7 @@ test("an arrow reached by the keyboard says what is wrong, until the keyboard le
   drift(gui.directory);
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   // Reached the way a keyboard reaches it, one Tab at a time, as units.spec.ts's "an arrow in
   // disagreement about two variables asks which, from the keyboard too" reaches it.
   for (let stop = 0; stop < 50; stop += 1) {
@@ -591,7 +593,7 @@ test("an arrow's tooltip keeps its size at every zoom and is drawn outside the c
   drift(gui.directory);
   await page.goto(gui.address);
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const zoomIn = page.getByRole("button", { name: "Zoom In", exact: true });
   // The canvas's greatest zoom, 2: the tooltip was twice its size there, and its first line out of
   // the canvas.
@@ -635,7 +637,7 @@ test("an arrow's tooltip sits above its label's middle, while the pointer is on 
   drift(gui.directory);
   await page.goto(gui.address);
   const label = page.locator(".flow-label.error");
-  await expect(label).toBeVisible();
+  await expect(label).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await label.hover();
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip.locator(".objects")).toHaveText("ValueA, ValueB");
@@ -652,7 +654,7 @@ test("an arrow's tooltip sits above its label's middle, while the pointer is on 
  * is up while the canvas is moved under it. */
 async function reachArrow(page: Page): Promise<Locator> {
   const arrow = page.getByRole("button", { name: "SensorHub to Controller: 2 variables, error" });
-  await expect(arrow).toBeVisible();
+  await expect(arrow).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   for (let stop = 0; stop < 50; stop += 1) {
     if (await arrow.evaluate((element) => element === document.activeElement)) break;
     await page.keyboard.press("Tab");
@@ -727,6 +729,50 @@ test("an arrow's tooltip follows its label as the page is scrolled, and the wind
     .toBe(true);
 });
 
+test("an arrow's tooltip is drawn below its label where the page is scrolled until there is no room above it", async ({
+  page,
+  gui,
+}) => {
+  drift(gui.directory);
+  await page.setViewportSize({ width: 1280, height: 300 });
+  await page.goto(gui.address);
+  await reachArrow(page);
+  const tooltip = page.getByRole("tooltip");
+  const label = page.locator(".flow-label.error");
+  /** The tooltip's top and its foot, each from the middle of the arrow's label. */
+  const against = async () => {
+    const [said, on] = await Promise.all([tooltip.boundingBox(), label.boundingBox()]);
+    if (said === null || on === null) return { top: NaN, foot: NaN };
+    const middle = on.y + on.height / 2;
+    return { top: said.y - middle, foot: said.y + said.height - middle };
+  };
+  // Room above it: the tooltip's foot stands a gap above the label's middle, read once two
+  // readings of it, a moment apart, agree.
+  let last = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const { foot } = await against();
+        const settled = foot === last && foot < 0;
+        last = foot;
+        return settled;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+  const gap = -last;
+
+  // The page scrolled to its end leaves the label too near the window's top for the tooltip to
+  // stand above it, whole: it stands below it, the same gap under its middle, in the window.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(async () => (await against()).top).toBeCloseTo(gap, 0);
+  const box = await tooltip.boundingBox();
+  if (box === null) throw new Error("the tooltip draws no box");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(300);
+  await expect(tooltip.locator(".objects")).toHaveText("ValueA, ValueB");
+});
+
 test("an arrow's tooltip is not drawn while its arrow is panned out of the canvas", async ({
   page,
   gui,
@@ -744,14 +790,23 @@ test("an arrow's tooltip is not drawn while its arrow is panned out of the canva
   await page.mouse.up();
   await arrow.focus();
   await expect(arrow).toBeFocused();
-  const label = await page.locator(".flow-label.error").boundingBox();
-  const outside =
-    label !== null &&
-    (label.x > canvas.x + canvas.width ||
-      label.y > canvas.y + canvas.height ||
-      label.x + label.width < canvas.x ||
-      label.y + label.height < canvas.y);
-  expect(outside).toBe(true);
+  // The browser scrolls the canvas to bring what takes the focus into view, and React Flow puts
+  // that scroll back as the next frame is drawn: until then the label stands inside the canvas,
+  // where no reader sees it.
+  await expect
+    .poll(async () => {
+      const label = await page.locator(".flow-label.error").boundingBox();
+      return (
+        label !== null &&
+        (label.x > canvas.x + canvas.width ||
+          label.y > canvas.y + canvas.height ||
+          label.x + label.width < canvas.x ||
+          label.y + label.height < canvas.y)
+      );
+    })
+    .toBe(true);
+  // Looked for two frames later, so that one drawn a moment after the label is out is seen.
+  await twoFrames(page);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 
@@ -814,12 +869,11 @@ test("a layout worker that fails once the canvas is drawn leaves the canvas, wit
   await page.goto(gui.address);
   // Drawn, so the worker has answered once.
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
-  // No route and no project reaches this state: the worker's script is fetched once per canvas,
-  // and its `layoutOf` answers an error only for an input the server never sends. So an error is
-  // thrown in the worker's own thread and left uncaught, as a worker that crashed throws one
-  // (planning ruling 10): the page's `Worker` hears it as `error` (`useLayout`'s `onerror`). One
-  // that has answered is not made again (`createdAgain`, lib/layoutAnswers.ts), so the page says
-  // the worker stopped.
+  // No route and no project reaches this state: the worker's script is fetched once per canvas, and
+  // its `layoutOf` answers an error only for an input the server never sends. So an error is thrown
+  // in the worker's own thread and left uncaught, as a worker that crashed throws one: the page's
+  // `Worker` hears it as `error` (`useLayout`'s `onerror`). One that has answered is not made again
+  // (`createdAgain`, lib/layoutAnswers.ts), so the page says the worker stopped.
   const worker = page.workers().find((each) => /layoutWorker-/.test(each.url()));
   if (worker === undefined) throw new Error("the page runs no layout worker");
   await worker.evaluate(() => {
@@ -915,7 +969,7 @@ test("a panel opened beside the canvas leaves no module cut, without Fit", async
   };
   await expect(nodes).toHaveCount(4);
   expect(await cut()).toBe(0);
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
   // The box narrowed under the panel: the view follows it, as Fit would have it.
   await expect.poll(cut).toBe(0);
@@ -929,7 +983,7 @@ test("a view the reader zoomed by hand is kept as a panel opens beside the canva
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(gui.address);
   const label = page.locator(".flow-label.error");
-  await expect(label).toBeVisible();
+  await expect(label).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   const opened = await viewportOf(page);
   await page.getByRole("button", { name: "Zoom In", exact: true }).click();
   await expect.poll(async () => (await viewportOf(page)).zoom).toBeGreaterThan(opened.zoom);
@@ -981,7 +1035,7 @@ test("a canvas fitted again after the window narrowed is fitted again as a panel
   // The window narrowed: the view fitted to it, as Fit would have it, so the fitted view moved.
   await page.setViewportSize({ width: 1000, height: 900 });
   await expect.poll(cut).toBe(0);
-  await page.locator(".flow-label.error").click();
+  await page.locator(".flow-label.error").click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(page.getByRole("complementary", { name: "ValueA" })).toBeVisible();
   await expect.poll(cut).toBe(0);
 });

@@ -5,7 +5,10 @@ file holds it: one row for every module says which layer it belongs to, one row 
 says which layers it may import, and the walk below reads every import of every module - at the
 top of the file or deferred into a function, spelled absolute or relative, ``from ddd import x``
 where ``x`` is a module - and fails on one the table does not allow, leaving out only what sits
-under ``if TYPE_CHECKING:``, which nothing runs.
+under ``if TYPE_CHECKING:``, which nothing runs. Those it keeps in a list of their own, and a test
+holds the ones of ``loading``, ``analysis``, ``ir``, ``diagnostics``, ``elf``, ``addresses``,
+everything under ``backends/`` and everything under ``toolbox/`` to the same table as what runs;
+in the other modules what sits under ``if TYPE_CHECKING:`` is not read.
 
 Two lists record what is wrong today and only ever shrink. :data:`RATCHET` holds the pairs of
 modules that import against the table, and :data:`CYCLES` the groups of modules that import one
@@ -34,8 +37,9 @@ from typing import Final
 
 import pytest
 
+from conftest import source_files
+
 SOURCE: Final = Path(__file__).resolve().parents[1] / "src"
-PACKAGE: Final = SOURCE / "ddd"
 PLUGINS: Final = "ddd.plugins"
 """The one module that may load another by name at run time: it loads what a description file or
 an installed distribution names, which no import statement can say."""
@@ -268,15 +272,19 @@ counted: none. A group the walk finds fails the test, and the list does not grow
 class Walked:
     """What one module's source imports: the ``ddd`` modules it names, as ``(module, line)``
     pairs; the lines on which it names a ``ddd`` module that does not exist; and the lines on
-    which it loads a module by a name computed at run time."""
+    which it loads a module by a name computed at run time. ``for_the_checker`` holds the
+    ``(module, line)`` pairs of the imports under ``if TYPE_CHECKING:``, which nothing runs and
+    which ``imports`` leaves out."""
 
     imports: tuple[tuple[str, int], ...]
     unknown: tuple[int, ...]
     dynamic: tuple[int, ...]
+    for_the_checker: tuple[tuple[str, int], ...] = ()
 
 
 class _Walker(ast.NodeVisitor):
-    """Collects every import outside the body of an ``if TYPE_CHECKING:``, however deep."""
+    """Collects every import outside the body of an ``if TYPE_CHECKING:``, however deep, and
+    keeps those inside it in a list of their own."""
 
     def __init__(self, module: str, is_package: bool, known: Collection[str]) -> None:
         self.package = module if is_package else module.rpartition(".")[0]
@@ -284,6 +292,8 @@ class _Walker(ast.NodeVisitor):
         self.imports: list[tuple[str, int]] = []
         self.unknown: list[int] = []
         self.dynamic: list[int] = []
+        self.for_the_checker: list[tuple[str, int]] = []
+        self.checking = False
 
     def visit_If(self, node: ast.If) -> None:
         test = node.test
@@ -291,6 +301,10 @@ class _Walker(ast.NodeVisitor):
             isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
         ):
             # Only the body is for the type checker: its else branch runs.
+            was, self.checking = self.checking, True
+            for child in node.body:
+                self.visit(child)
+            self.checking = was
             for child in node.orelse:
                 self.visit(child)
         else:
@@ -309,7 +323,11 @@ class _Walker(ast.NodeVisitor):
             origin = node.module or ""
         # Binding a loader under another name hides the call from its spelling, so the
         # binding is the load.
-        if origin in LOADERS and any(alias.name in LOAD_NAMES for alias in node.names):
+        if (
+            not self.checking
+            and origin in LOADERS
+            and any(alias.name in LOAD_NAMES for alias in node.names)
+        ):
             self.dynamic.append(node.lineno)
         for alias in node.names:
             # `from ddd import backends` loads the module `ddd.backends`; a name that is not a
@@ -319,8 +337,9 @@ class _Walker(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         function = node.func
-        if (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES) or (
-            isinstance(function, ast.Name) and function.id in LOAD_NAMES
+        if not self.checking and (
+            (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES)
+            or (isinstance(function, ast.Name) and function.id in LOAD_NAMES)
         ):
             self.dynamic.append(node.lineno)
         self.generic_visit(node)
@@ -329,8 +348,8 @@ class _Walker(ast.NodeVisitor):
         if name != "ddd" and not name.startswith("ddd."):
             return
         if name in self.known:
-            self.imports.append((name, line))
-        else:
+            (self.for_the_checker if self.checking else self.imports).append((name, line))
+        elif not self.checking:
             self.unknown.append(line)
 
 
@@ -338,18 +357,12 @@ def walk(source: str, module: str, is_package: bool, known: Collection[str]) -> 
     """What ``source``, the text of the module ``module``, imports of the modules in ``known``."""
     walker = _Walker(module, is_package, known)
     walker.visit(ast.parse(source))
-    return Walked(tuple(walker.imports), tuple(walker.unknown), tuple(walker.dynamic))
-
-
-def source_files() -> dict[str, Path]:
-    """Every module of ``src/ddd`` by its dotted name, and the file that holds it."""
-    files: dict[str, Path] = {}
-    for path in sorted(PACKAGE.rglob("*.py")):
-        parts = list(path.relative_to(SOURCE).with_suffix("").parts)
-        if parts[-1] == "__init__":
-            parts.pop()
-        files[".".join(parts)] = path
-    return files
+    return Walked(
+        tuple(walker.imports),
+        tuple(walker.unknown),
+        tuple(walker.dynamic),
+        tuple(walker.for_the_checker),
+    )
 
 
 @functools.cache
@@ -373,6 +386,40 @@ def pairs_against_the_table(walked: Mapping[str, Walked]) -> set[tuple[str, str]
         (module, imported)
         for module, found in walked.items()
         for imported, _ in found.imports
+        if imported != module and breaks_the_table(module, imported)
+    }
+
+
+HELD_FOR_THE_CHECKER: Final = frozenset(
+    {"ddd.loading", "ddd.analysis", "ddd.ir", "ddd.diagnostics", "ddd.elf", "ddd.addresses"}
+)
+"""The modules whose imports under ``if TYPE_CHECKING:`` keep to the table as well, beside the
+ones :func:`held_for_the_checker` names. Their rules say what each of them may know of the
+others, and a name an annotation takes from a module is known of it as much as one that runs.
+``ddd.plugins`` is not among them: its rule is about what runs, and it names the ``Backend`` it
+needs for annotations."""
+
+
+def held_for_the_checker(module: str) -> bool:
+    """Whether the imports of ``module`` under ``if TYPE_CHECKING:`` are held to the table: the
+    modules of :data:`HELD_FOR_THE_CHECKER`, every module under ``backends/`` and every module
+    under ``toolbox/``."""
+    return (
+        module in HELD_FOR_THE_CHECKER
+        or module == "ddd.backends"
+        or module == "ddd.toolbox"
+        or module.startswith(("ddd.backends.", "ddd.toolbox."))
+    )
+
+
+def pairs_for_the_checker_against_the_table(walked: Mapping[str, Walked]) -> set[tuple[str, str]]:
+    """The ``(importer, imported)`` pairs, under ``if TYPE_CHECKING:``, of the modules
+    :func:`held_for_the_checker` names that :data:`LAYERS` does not allow."""
+    return {
+        (module, imported)
+        for module, found in walked.items()
+        if held_for_the_checker(module)
+        for imported, _ in found.for_the_checker
         if imported != module and breaks_the_table(module, imported)
     }
 
@@ -552,6 +599,24 @@ class TestTheWalkReadsEverySpelling:
         )
         assert self.targets(source) == []
 
+    def test_the_type_checking_block_is_kept_in_a_list_of_its_own(self) -> None:
+        source = (
+            "import ddd.names\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from ddd.backends import base\n"
+            "    import ddd.nowhere\n"
+            "    __import__('ddd.lsp')\n"
+            "    from importlib import import_module\n"
+            "else:\n"
+            "    import ddd.lsp.navigation\n"
+        )
+        walked = walk(source, "ddd.elf", False, KNOWN)
+        assert walked.imports == (("ddd.names", 1), ("ddd.lsp.navigation", 9))
+        assert walked.for_the_checker == (("ddd.backends.base", 4),)
+        assert walked.unknown == ()
+        assert walked.dynamic == ()
+
     def test_another_condition_is_not_the_type_checker(self) -> None:
         assert self.targets("import sys\nif sys.platform:\n    import ddd.names\n") == ["ddd.names"]
 
@@ -594,10 +659,9 @@ class TestTheWalkReadsEverySpelling:
         assert walk(source, "ddd.elf", False, KNOWN).dynamic == ()
 
 
-# What the table forbids: the thirteen forbidden imports that 2:I4's check put into a copy of the
-# tree one at a time, and one more, the loader reading the dictionary. tests/test_backends.py
-# alone lets eleven of the thirteen through (the other two are a plain ``import ddd.x`` in a
-# module it names a rule for), and the table refuses all of them.
+# What the table forbids: each case is one import, spelled in a way the walk has to read - plain,
+# of a module of a package, relative, deferred into a function - written into a module of the tree
+# where the table refuses it.
 
 MUTANTS: Final = [
     pytest.param(
@@ -724,6 +788,46 @@ class TestTheTreeKeepsToTheTable:
         assert sorted(sorted(group) for group in found - CYCLES) == [], "a new cycle"
         assert sorted(sorted(group) for group in CYCLES - found) == [], "a cycle that is gone"
 
+    def test_the_modules_held_for_the_type_checker_import_under_it_as_the_table_allows(
+        self,
+    ) -> None:
+        against = sorted(pairs_for_the_checker_against_the_table(walked_tree()))
+        assert not against, (
+            f"these modules import for the type checker against the table of layers in "
+            f"{Path(__file__).name}: {against}. What sits under ``if TYPE_CHECKING:`` is held "
+            "to the table in these modules as much as what runs"
+        )
+
+    def test_the_modules_held_for_the_type_checker_are_there(self) -> None:
+        assert set(walked_tree()) >= HELD_FOR_THE_CHECKER
+        held = sorted(name for name in walked_tree() if held_for_the_checker(name))
+        assert {"ddd.backends", "ddd.backends.base", "ddd.backends.c.model"} <= set(held)
+        assert {"ddd.toolbox", "ddd.toolbox.mapping"} <= set(held)
+        assert PLUGINS not in held
+        assert not held_for_the_checker("ddd.toolboxes")
+        assert not held_for_the_checker("ddd.backendsx")
+
+    @pytest.mark.parametrize(
+        ("module", "imported", "found"),
+        [
+            ("ddd.elf", "ddd.ir", True),
+            ("ddd.addresses", "ddd.backends.a2l.types", True),
+            ("ddd.toolbox.mapping", "ddd.cli", True),
+            ("ddd.backends.c.model", "ddd.backends.a2l.model", True),
+            ("ddd.loading", "ddd.backends.base", True),
+            ("ddd.backends.base", "ddd.loading", True),
+            ("ddd.addresses", "ddd.elf", False),
+            ("ddd.plugins", "ddd.backends.base", False),
+        ],
+    )
+    def test_an_import_for_the_type_checker_against_the_table_is_found(
+        self, module: str, imported: str, found: bool
+    ) -> None:
+        walked = {module: Walked((), (), (), ((imported, 3),))}
+        assert pairs_for_the_checker_against_the_table(walked) == (
+            {(module, imported)} if found else set()
+        )
+
     def test_only_the_plugin_loader_loads_a_module_by_name(self) -> None:
         elsewhere = {
             name: found.dynamic
@@ -733,19 +837,129 @@ class TestTheTreeKeepsToTheTable:
         assert not elsewhere, elsewhere
 
 
+FRONT_ENDS_TESTS_BORROWED: Final[Mapping[str, str]] = {
+    "test_compare_deliveries.py": "it holds the Compare tab to the verdict that ddd compare and "
+    "ddd check --baseline give one pair, and asks the tab through the api as the api's own tests "
+    "do",
+    "test_fix_matrix.py": "it holds what a fix offers the editor over a matrix of declarations, "
+    "and applies the language server's answer to the files as the server's own tests do",
+    "test_gui_compare.py": "it is the Compare tab's own suite, and opens each project through the "
+    "helpers the api's tests open theirs with",
+}
+"""The test modules that import the tests of the editor or of the page, each with why: each tests
+the editor or the page itself, and borrows what that front end's own tests ask it with."""
+
+
+class _SuiteWalker(_Walker):
+    """:class:`_Walker`'s walk, over a module of the suite: it notes every module the module
+    imports, whatever its name, and every one it loads by a name written out in the call that
+    loads it, as ``importlib.import_module("test_lsp")`` does, the loader called by its own name
+    or by one it was imported under."""
+
+    def __init__(self) -> None:
+        super().__init__("tests", True, ())
+        self.loaders = set(LOAD_NAMES)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module in LOADERS:
+            self.loaders.update(
+                alias.asname or alias.name for alias in node.names if alias.name in LOAD_NAMES
+            )
+        super().visit_ImportFrom(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        function = node.func
+        if (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES) or (
+            isinstance(function, ast.Name) and function.id in self.loaders
+        ):
+            named = node.args[:1] or [word.value for word in node.keywords if word.arg == "name"]
+            for name in named:
+                if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                    self._note(name.value, node.lineno)
+        super().visit_Call(node)
+
+    def _note(self, name: str, line: int) -> None:
+        if not self.checking:
+            self.imports.append((name, line))
+
+
+def front_ends_tests_imported(source: str) -> set[str]:
+    """The tests of a front end that a test module imports or loads by name, wherever it does so
+    but under ``if TYPE_CHECKING:``, which runs nothing: the language server's, ``test_lsp``, and
+    the page's, each module whose name begins with ``test_gui_``."""
+    walker = _SuiteWalker()
+    walker.visit(ast.parse(source))
+    return {
+        name for name, _ in walker.imports if name == "test_lsp" or name.startswith("test_gui_")
+    }
+
+
 class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            ("import test_lsp\n", {"test_lsp"}),
+            ("from test_gui_api import Reply\n", {"test_gui_api"}),
+            ("def f():\n    from test_lsp import rewritten_by\n", {"test_lsp"}),
+            ("import importlib\nimportlib.import_module('test_lsp')\n", {"test_lsp"}),
+            ("import importlib\nimportlib.import_module(name='test_lsp')\n", {"test_lsp"}),
+            (
+                "from importlib import import_module\nimport_module('test_gui_api')\n",
+                {"test_gui_api"},
+            ),
+            ("from importlib import import_module as load\nload('test_lsp')\n", {"test_lsp"}),
+            ("__import__('test_gui_api')\n", {"test_gui_api"}),
+            ("import importlib\nimportlib.import_module('ddd.addresses')\n", set()),
+            ("import importlib\nimportlib.import_module(module)\n", set()),
+            ("load('test_lsp')\nsource = 'import test_lsp'\n", set()),
+            ("import typing\nif typing.TYPE_CHECKING:\n    import test_lsp\n", set()),
+        ],
+    )
+    def test_each_way_of_loading_one_is_read(self, source: str, expected: set[str]) -> None:
+        """An import of a front end's tests, wherever it stands, and a load of them by a name
+        written out in the call, are read; a load of another module, a name worked out as the
+        module runs, a string that loads nothing and an import only the type checker reads are
+        not."""
+        assert front_ends_tests_imported(source) == expected
+
+    def test_only_the_tests_of_a_front_end_import_its_tests(self) -> None:
+        """Importing a front end's tests runs the whole module, which loads that front end at its
+        top, so a test of the core that took a helper from them could not run without the editor
+        or the page; loading them by a name handed to ``importlib.import_module`` or
+        ``__import__`` is the same import. What the suites share is in ``conftest``. A module that
+        tests the editor or the page itself may borrow what that front end's tests ask it with,
+        and is written down in :data:`FRONT_ENDS_TESTS_BORROWED` with why; one that no longer
+        imports any of them is taken off it."""
+        tests = Path(__file__).resolve().parent
+        found = {
+            path.name: sorted(imported)
+            for path in sorted(tests.glob("*.py"))
+            if (imported := front_ends_tests_imported(path.read_text(encoding="utf-8")))
+        }
+        unlisted = {name: found[name] for name in found if name not in FRONT_ENDS_TESTS_BORROWED}
+        assert not unlisted, (
+            f"these import the tests of a front end: {unlisted}. Take the helper from conftest, "
+            f"or, for a module that tests the editor or the page itself, write it down in "
+            f"FRONT_ENDS_TESTS_BORROWED with why"
+        )
+        unneeded = sorted(name for name in FRONT_ENDS_TESTS_BORROWED if name not in found)
+        assert not unneeded, f"these import no front end's tests any more: {unneeded}"
+
     def test_importing_conftest_loads_no_language_server_and_no_gui(self) -> None:
         """``tests/conftest.py`` is imported by every test of the core: what it imports at its top
         is loaded for each of them, and the two front ends are not the core's to have loaded.
         Imported in an interpreter of its own, so that what is counted is what it pulls in and
         not what this suite happens to have loaded already."""
         tests = Path(__file__).resolve().parent
+        # What the interpreter of the run was given stays, behind the two directories the import
+        # needs: a path a plugin of the suite or the environment sets is not taken away.
+        path = [str(SOURCE), str(tests), *filter(None, [os.environ.get("PYTHONPATH")])]
         finished = subprocess.run(
             [sys.executable, "-c", "import sys, conftest; print(' '.join(sorted(sys.modules)))"],
             capture_output=True,
             text=True,
             check=True,
-            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(SOURCE), str(tests)])},
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(path)},
         )
         loaded = finished.stdout.split()
         assert "conftest" in loaded
@@ -755,12 +969,13 @@ class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
             if name in {"ddd.gui", "ddd.lsp"} or name.startswith(("ddd.gui.", "ddd.lsp."))
         ] == []
 
-    def test_the_gated_session_is_still_there_to_import(self) -> None:
+    @pytest.mark.parametrize("name", ["Gated", "SecondFailsInTheCall"])
+    def test_a_session_built_when_asked_for_is_still_there_to_import(self, name: str) -> None:
         import conftest
 
-        gated = conftest.Gated
-        assert gated is conftest.Gated
-        assert [base.__name__ for base in gated.__mro__[1:2]] == ["Session"]
+        built = getattr(conftest, name)
+        assert built is getattr(conftest, name)
+        assert [base.__name__ for base in built.__mro__[1:2]] == ["Session"]
 
     def test_the_helpers_module_has_no_other_names_to_give(self) -> None:
         import conftest

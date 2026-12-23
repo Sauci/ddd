@@ -17,7 +17,16 @@ from pathlib import Path
 import pytest
 
 import ddd.editing as editing
-from conftest import LONE, LONE_SAID, LONG_WHOLE, MARK, MARK_SAID, TOO_MANY_DIGITS
+from conftest import (
+    LONE,
+    LONE_SAID,
+    LONG_WHOLE,
+    MARK,
+    MARK_SAID,
+    TOO_MANY_DIGITS,
+    longest_name,
+    longest_name_in,
+)
 from ddd.backends.base import STAGING_SUFFIX as ARTEFACT_STAGING_SUFFIX
 from ddd.editing import (
     INVALID,
@@ -625,8 +634,8 @@ class TestRefusals:
         assert refused.value.code == UNREADABLE
 
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(self):
-        """6:M3. A file holding one, and a value that is one, are refused as the loader refuses
-        the number: python's words were advice to raise its bound."""
+        """A file holding one, and a value that is one, are refused as the loader refuses the
+        number, not in python's words, advice to raise its bound."""
         with pytest.raises(EditError) as refused:
             edited('{"a": ' + LONG_WHOLE + "}", Operation("set", "a", "1"))
         assert (refused.value.code, str(refused.value)) == (
@@ -641,8 +650,8 @@ class TestRefusals:
         )
 
     def test_a_byte_order_mark_the_json_begins_with_is_refused_in_the_loaders_words(self):
-        """6:M3. A file's text, the one mark it may begin with read past, and a value typed with
-        one: python's words were advice on the codec to decode with."""
+        """A file's text, the one mark it may begin with read past, and a value typed with one: the
+        loader's words, not python's advice on the codec to decode with."""
         with pytest.raises(EditError) as refused:
             edited(MARK + '{"a": 1}', Operation("set", "a", "2"))
         assert (refused.value.code, str(refused.value)) == (
@@ -658,9 +667,9 @@ class TestRefusals:
         )
 
     def test_a_lone_surrogate_is_refused_in_the_loaders_words(self):
-        """6:M5, decision 17.3. A file holding half of a surrogate pair alone was edited as json,
-        and a value holding one was written as no utf-8 text holds it: each is refused as the
-        loader refuses the string."""
+        """A file holding half of a surrogate pair alone, and a value holding one, are refused as
+        the loader refuses the string: taken, the file would be edited as json, and the value
+        written as no utf-8 text holds it."""
         with pytest.raises(EditError) as refused:
             edited(json.dumps({"a": LONE}), Operation("set", "a", "1"))
         assert (refused.value.code, str(refused.value)) == (
@@ -676,8 +685,9 @@ class TestRefusals:
         )
 
     def test_an_edit_that_would_spell_a_key_twice_is_unverified(self, monkeypatch):
-        """Read back by python's parser, the text kept the last spelling of the key and compared
-        equal to the intended document, and a file ``ddd check`` refuses was written."""
+        """An edit whose text spells a key twice is refused as unverified: read back by python's
+        parser, the text would keep the last spelling of the key and compare equal to the intended
+        document, and a file ``ddd check`` refuses would be written."""
         monkeypatch.setattr(editing, "lay_out", lambda raw, **layout: '2, "b": 2')
         with pytest.raises(EditError) as refused:
             edited('{"a": 1}', Operation("set", "b", "2"))
@@ -721,9 +731,10 @@ class TestRefusals:
     def test_a_pointer_the_parsed_document_cannot_follow_is_invalid(self, text, operation):
         """A key holding a dot or a bracket is recorded under a pointer the grammar reads as more
         steps than it is, so a pointer can name text the parsed document has nothing at, and a
-        pointer can be spelled in ways the grammar reads but no scan writes. Each of these used
-        to raise out of the engine - an assertion, a plain ``ValueError``, an ``IndexError`` -
-        or, for the last, to be refused as unverified after the wrong member was rewritten."""
+        pointer can be spelled in ways the grammar reads but no scan writes. Each of these is
+        refused as invalid: let through, it would raise out of the engine - an assertion, a plain
+        ``ValueError``, an ``IndexError`` - or, for the last, be refused as unverified after the
+        wrong member was rewritten."""
         with pytest.raises(EditError) as refused:
             edited(text, operation)
         assert refused.value.code == INVALID
@@ -864,8 +875,9 @@ class TestWritingFiles:
         assert stat.S_IMODE(path.stat().st_mode) == before
 
     def test_an_edited_file_is_given_back_to_its_owner(self, tmp_path, monkeypatch):
-        """An edit made as another user - root, in a container over a checkout mounted from the
-        host - left the file to that user, and its owner could no longer save it."""
+        """An edit made as another user gives the file back to its owner: left to root, as an edit
+        in a container over a checkout mounted from the host would leave it, the file could not be
+        saved again by its owner."""
         given = []
         monkeypatch.setattr(
             editing.os, "chown", lambda _, uid, gid: given.append((uid, gid)), raising=False
@@ -1112,7 +1124,7 @@ class TestWritingFiles:
 
         def another_writer_stages(original: Path, staged: Path) -> None:
             # A second writer, applying its own change to the same file at this instant, writes
-            # its stage - under the one name the engine used to stage every write under.
+            # its stage - under the one name a fixed stage would have.
             (path.parent / (path.name + STAGING_SUFFIX)).write_bytes(b'{"x": 3}')
             real(original, staged)
 
@@ -1170,8 +1182,8 @@ class TestWritingFiles:
 
     def test_a_write_that_fails_takes_away_its_own_stage_and_no_other(self, tmp_path, monkeypatch):
         """The stage of the write that failed is the one file it deletes: another writer's - here
-        under the name the engine used to stage every write under, in the middle of its own
-        write - is still there, still holding its bytes."""
+        under the name a fixed stage would have, in the middle of its own write - is still there,
+        still holding its bytes."""
         path = tmp_path / "a.ddd.json"
         path.write_bytes(b"{}")
         other = tmp_path / (path.name + STAGING_SUFFIX)
@@ -1393,10 +1405,11 @@ class TestWritingFiles:
         self, tmp_path, monkeypatch
     ):
         """A stage takes the access of the file it is like, and a read-only file's is read-only:
-        Windows refuses to delete such a file, so that each refused write left its stage beside
-        the file for good. Here the file the new one is like is read-only and not written by the
-        edit - the stage is the one read-only file the engine ever has to take away - and the
-        rename is refused: the stage is writable when it is deleted, and gone."""
+        Windows refuses to delete such a file, so that, left read-only, the stage of each refused
+        write would stay beside the file for good. Here the file the new one is like is read-only
+        and not written by the edit - the stage is the one read-only file the engine ever has to
+        take away - and the rename is refused: the stage is writable when it is deleted, and
+        gone."""
         like = tmp_path / "p.ddd.json"
         like.write_bytes(b"{}")
         like.chmod(0o444)
@@ -1681,11 +1694,11 @@ class TestWritingFiles:
         assert sorted(entry.name for entry in tmp_path.iterdir()) == [path.name, held.name]
 
     def test_a_stage_is_private_to_its_owner_from_the_moment_it_exists(self, tmp_path, monkeypatch):
-        """A stage was created with the umask's mode, ``0644`` under the usual one, and narrowed
-        to the file's own only afterwards: the new bytes of a ``0600`` description were readable
-        by every other user of the machine for as long as that took. A write that takes a
-        file's access creates its stage for its owner alone, and the file ends as it was (Windows
-        has no such mode: a file there is writable, and so its stage)."""
+        """A write that takes a file's access creates its stage for its owner alone, and the file
+        ends as it was: created with the umask's mode, ``0644`` under the usual one, and narrowed to
+        the file's own only afterwards, the new bytes of a ``0600`` description would be readable by
+        every other user of the machine for as long as that takes (Windows has no such mode: a file
+        there is writable, and so its stage)."""
         path = tmp_path / "a.ddd.json"
         path.write_bytes(b'{"x": 1}')
         path.chmod(0o600)
@@ -1709,10 +1722,10 @@ class TestWritingFiles:
 
 class TestAnEditStagesEveryFileBeforeItRenamesAny:
     """A sync waits for the disk, milliseconds a file on a file system that journals: an edit of
-    hundreds of files - a unit renamed where hundreds state it - waited for it hundreds of
-    times, each stage synced just before its own rename, while the session's lock was held. Every
-    file is staged first and every stage synced, together, before the first is renamed; each
-    file is then looked at once more and renamed, one after the other."""
+    hundreds of files - a unit renamed where hundreds state it - that synced each stage just before
+    its own rename would wait for it hundreds of times, while the session's lock is held. Every file
+    is staged first and every stage synced, together, before the first is renamed; each file is then
+    looked at once more and renamed, one after the other."""
 
     @staticmethod
     def files(tmp_path, names="abc"):
@@ -1791,9 +1804,9 @@ class TestAnEditStagesEveryFileBeforeItRenamesAny:
     def test_a_sync_that_fails_for_a_later_file_refuses_the_edit_before_any_file_is_renamed(
         self, tmp_path, monkeypatch
     ):
-        """The file renamed before the sync that failed had to be put back, which writes - and
-        syncs - once more, on the disk that has just failed. Nothing is renamed: the sentence
-        is the same, and no file has been touched."""
+        """A file renamed before the sync that failed would have to be put back, which writes - and
+        syncs - once more, on the disk that has just failed. Nothing is renamed: the sentence is the
+        same, and no file has been touched."""
         a = tmp_path / "a.ddd.json"
         b = tmp_path / "b.ddd.json"
         a.write_bytes(b'{"x": 1}')
@@ -1941,13 +1954,30 @@ class TestCreatingAFile:
         assert list(tmp_path.iterdir()) == []
 
     def test_a_file_is_created_under_the_longest_name_its_stage_leaves_room_for(self, tmp_path):
-        """234 bytes, 255 once staged: the most a file system takes, so that the stage - a name
-        of its own, 21 bytes longer than the file's - is created, and renamed away."""
-        path = tmp_path / ("n" * 225 + ".ddd.json")
-        assert len(path.name.encode("utf-8")) == 234
+        """A file is created under the longest name ``longest_name_in`` gives for pytest's own
+        directory: its stage is created there and renamed away, the file holds what was written,
+        and nothing else is left beside it."""
+        longest = longest_name_in(tmp_path)
+        path = tmp_path / ("n" * (longest - len(".ddd.json")) + ".ddd.json")
+        assert len(path.name.encode("utf-8")) == longest
         apply_changes([created(path, UNITS_FILE)])
         assert path.read_bytes() == UNITS_FILE.encode("utf-8")
         assert [entry.name for entry in tmp_path.iterdir()] == [path.name]
+
+    def test_a_name_already_there_is_one_the_host_takes(self, tmp_path):
+        """``longest_name`` asks the host by creating a file under each length it tries, and a
+        file already there under one of them is a name the host took: a directory holding a file
+        under the longest name the host takes is answered as an empty one beside it is, and
+        still holds that file, and nothing else, after it."""
+        empty, holding = tmp_path / "a", tmp_path / "b"
+        empty.mkdir()
+        holding.mkdir()
+        longest = longest_name(empty)
+        there = holding / ("n" * longest)
+        there.write_bytes(b"")
+        assert longest_name(holding) == longest
+        assert list(holding.iterdir()) == [there]
+        assert list(empty.iterdir()) == []
 
     def test_a_file_is_never_created_under_a_name_windows_keeps_for_a_device(self, tmp_path):
         """On every system: Windows reads ``com1.ddd.json`` as its first serial port."""
@@ -2506,11 +2536,11 @@ class TestPuttingAnEditBack:
 
 
 class TestAnUndoStagesEveryFileBeforeItPutsAnyBack:
-    """An undo is waited on as an edit is, and wrote the files of a rename across hundreds of
-    them one after the other, each stage synced just before its own rename, with the session's
-    lock held: it takes as long to put an edit back as it took to make it, and more. Its stages are
-    made first and synced together, as an edit's are, and only then is each file put back, one
-    after the other, looked at once more right before."""
+    """An undo is waited on as an edit is: written one file after the other, each stage synced just
+    before its own rename, with the session's lock held, the files of a rename across hundreds of
+    them would take as long to put back as they took to write, and more. Its stages are made first
+    and synced together, as an edit's are, and only then is each file put back, one after the other,
+    looked at once more right before."""
 
     @staticmethod
     def edited_files(tmp_path, names="abc"):
@@ -2614,8 +2644,8 @@ class TestAnUndoStagesEveryFileBeforeItPutsAnyBack:
     def test_a_sync_that_fails_for_a_later_file_refuses_the_undo_before_any_file_is_put_back(
         self, tmp_path, monkeypatch
     ):
-        """The file put back before the sync that failed had to be written forward again, on the
-        disk that has just failed. Nothing is put back, and the sentence is the one it was."""
+        """A file put back before the sync that failed would have to be written forward again, on
+        the disk that has just failed. Nothing is put back, and the sentence is the one it was."""
         a = tmp_path / "a.ddd.json"
         b = tmp_path / "b.ddd.json"
         a.write_bytes(b'{"x": 1}')

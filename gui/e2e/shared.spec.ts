@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
-import { expect, type Gui, test } from "./fixtures";
+import { declarationOf, failing, held, PUMP, replaced, SERVER_FAILED, writeUnseen } from "./demo";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, type Gui, test } from "./fixtures";
 
 /** Each vocabulary's file in a copy of examples/vocabulary: its name, which is also the key its
  * list of entries sits under, and the key each entry is named by. */
@@ -29,16 +29,6 @@ function entryOf(directory: string, vocabulary: Vocabulary, name: string): Recor
   return entry;
 }
 
-/** One of Pump's own definitions in the copy's pump.ddd.json, as the file holds it on disk. */
-function definitionOf(directory: string, name: string): Record<string, unknown> {
-  const { component } = JSON.parse(readFileSync(join(directory, PUMP), "utf8")) as {
-    component: { interface: { definition: Record<string, unknown> }[] };
-  };
-  const found = component.interface.find((each) => each.definition.name === name);
-  if (found === undefined) throw new Error(`${PUMP} declares no ${name}`);
-  return found.definition;
-}
-
 /** Every request the page asks of `route` from now on, by its whole url decoded: what a check that
  * nothing was asked for a field the page refuses reads back. */
 function askedOf(page: Page, route: string): string[] {
@@ -58,8 +48,8 @@ async function openEntry(page: Page, gui: Gui, name: string): Promise<Locator> {
   return page.getByRole("complementary", { name });
 }
 
-/** Each panel of the tab, and its form, while its plan is on its way (16:M17): it says so where
- * the consequence will stand, and says the consequence once the plan has come, held until then. */
+/** Each panel of the tab, and its form, while its plan is on its way: it says so where the
+ * consequence will stand, and says the consequence once the plan has come, held until then. */
 test("a constant's value typed says it is planning while its plan is on its way", async ({
   page,
   vocabularyGui,
@@ -104,7 +94,13 @@ test("a raster's event typed says it is planning while its plan is on its way", 
   const event = (await openEntry(page, vocabularyGui, "100ms")).getByRole("region", {
     name: "Event",
   });
-  const release = await held(page, "/api/raster-plan");
+  // The event's plan and no other: nothing in the project measures in 100ms, so its panel asks
+  // for the plan of its removal too, as soon as it is drawn, and a hold of the next plan asked for
+  // would take that one and let the event's through.
+  const release = await held(
+    page,
+    (url) => url.pathname === "/api/raster-plan" && url.searchParams.get("key") === "event",
+  );
   try {
     await event.getByRole("textbox", { name: "Event" }).fill("5");
     await expect(event.getByText("Planning…", { exact: true })).toBeVisible();
@@ -161,7 +157,7 @@ test("a raster nothing measures in is removed, row and panel", async ({ page, vo
   const removing = panel.getByRole("region", { name: "Remove from the rasters" });
   await expect(removing.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the rasters" }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   // Gone as the reader asked, so the tab says nothing of its going.
@@ -181,9 +177,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   const event = panel.getByRole("region", { name: "Event" });
   const eventField = event.getByRole("textbox", { name: "Event" });
   await expect(eventField).toHaveValue("2");
-  // An event in another notation is refused by the page, in the words every field refuses it
-  // with, and nothing is asked of the server (fix round 1, I1): it travelled as raw json, to be
-  // refused in the json parser's words.
+  // An event in another notation is refused by the page, in the words every field refuses it with,
+  // and nothing is asked of the server: sent, it would travel as raw json, to be refused in the
+  // json parser's words.
   const plans = askedOf(page, "/api/raster-plan");
   await eventField.fill("0x5");
   await expect(event.getByRole("status")).toHaveText("'0x5' is not a number in decimal notation");
@@ -191,7 +187,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   expect(plans.filter((url) => url.includes("0x5"))).toEqual([]);
   await eventField.fill("5");
   await expect(event.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
-  await event.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    event.getByRole("button", { name: "Save" }).click(),
+  );
   await expect.poll(() => entryOf(directory, "rasters", "100ms")).toEqual({ ...before, event: 5 });
   await expect(event.getByText("Changes 1 file")).toHaveCount(0);
 
@@ -200,7 +198,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   await expect(cycleField).toHaveValue("100ms");
   await cycleField.fill("50ms");
   await expect(cycle.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
-  await cycle.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    cycle.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "rasters", "100ms"))
     .toEqual({ ...before, event: 5, cycle: "50ms" });
@@ -293,10 +293,12 @@ test("a raster is renamed everywhere, its panel moving straight to the new name,
   // new spelling with nothing drawn between the two - not the form declaring "2ms", which the
   // table, not listing it yet, would have had the tab open instead.
   const moved = page.getByRole("complementary", { name: "2ms" });
-  await expect(moved.getByRole("textbox", { name: "Rename 2ms to" })).toBeVisible();
+  await expect(moved.getByRole("textbox", { name: "Rename 2ms to" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?view=shared&kind=raster&name=2ms$/);
   expect(entryOf(directory, "rasters", "2ms")).toEqual({ ...before, raster: "2ms" });
-  expect(definitionOf(directory, "PumpSpeed").raster).toBe("2ms");
+  expect(declarationOf(directory, PUMP, "PumpSpeed").raster).toBe("2ms");
   expect(await panelsSeen(page)).toEqual(["1ms", "2ms"]);
 
   // Onto a name the vocabulary already declares: refused before anything is written, and
@@ -346,7 +348,9 @@ test("a raster nothing declares any longer closes the panel an address opened, a
     const declared = JSON.parse(readFileSync(path, "utf8")) as { rasters: { raster: string }[] };
     declared.rasters = declared.rasters.filter((raster) => raster.raster !== "100ms");
     writeFileSync(path, `${JSON.stringify(declared, null, 2)}\n`);
-    await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0, {
+      timeout: CHANGE_ANALYSIS_WAIT_MS,
+    });
     // The table no longer lists it, and the panel is still the raster's own, waiting for its
     // own answer to say why.
     await expect(panel.getByRole("textbox", { name: "Rename 100ms to" })).toBeVisible();
@@ -373,16 +377,6 @@ async function openForm(
   await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue(name);
   return form;
 }
-
-test("the Shared files tab offers a declaration once it lists entries", async ({
-  page,
-  vocabularyGui,
-}) => {
-  await page.goto(vocabularyGui.address);
-  await page.getByRole("link", { name: "Shared files", exact: true }).click();
-  await expect(page.getByRole("row").nth(1)).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Declare/ })).toBeVisible();
-});
 
 test("a project declaring nothing offers a blank form, whose vocabulary brings its fields, and a constant declared from it is listed", async ({
   page,
@@ -415,7 +409,9 @@ test("a project declaring nothing offers a blank form, whose vocabulary brings i
   await expect(form.getByText("Changes 2 files: constants.ddd.json, demo.ddd.json")).toBeVisible();
   await form.getByRole("button", { name: "Apply to 2 files" }).click();
 
-  await expect(page.getByRole("row", { name: "SPARE_SLOTS", exact: true })).toContainText("4");
+  await expect(page.getByRole("row", { name: "SPARE_SLOTS", exact: true })).toContainText("4", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("complementary", { name: "SPARE_SLOTS" })).toBeVisible();
   await expect
     .poll(() => entriesOf(gui.directory, "constants"))
@@ -435,7 +431,7 @@ test("the add form refuses a section's alignment in another notation and a name 
   await alignment.fill("4");
   await expect(form.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
 
-  // Refused by the page in the grammar's words, and nothing asked (fix round 1, I1).
+  // Refused by the page in the grammar's words, and nothing asked.
   const plans = askedOf(page, "/api/section-plan");
   await alignment.fill("0x4");
   await expect(form.getByRole("status")).toHaveText("'0x4' is not a number in decimal notation");
@@ -471,7 +467,7 @@ test("the add form refuses a value no constant may state, in the words of a cons
   await expect(form.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
   // Text that is no number, a string's json among it, or a number in another notation, is refused
-  // by the page in the words every field refuses it with, and no plan is asked (15:M13).
+  // by the page in the words every field refuses it with, and no plan is asked.
   await value.fill('"oops"');
   await expect(form.getByRole("status")).toHaveText("'\"oops\"' is not a number");
   await value.fill("0x10");
@@ -488,7 +484,7 @@ test("the add form refuses an event in another notation, and one another raster 
   await event.fill("3");
   await expect(form.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
 
-  // Refused by the page in the grammar's words, and nothing asked (fix round 1, I1).
+  // Refused by the page in the grammar's words, and nothing asked.
   const plans = askedOf(page, "/api/raster-plan");
   await event.fill("0b11");
   await expect(form.getByRole("status")).toHaveText("'0b11' is not a number in decimal notation");
@@ -512,13 +508,15 @@ test("a constant's value and description are each saved from its panel", async (
   const valueField = value.getByRole("textbox", { name: "Value" });
   await expect(valueField).toHaveValue("16");
   // A value in another notation is refused by the page, in the words every field refuses it with,
-  // and nothing is offered to save (15:M13).
+  // and nothing is offered to save.
   await valueField.fill("0x20");
   await expect(value.getByRole("status")).toHaveText("'0x20' is not a number in decimal notation");
   await expect(value.getByRole("button", { name: "Save" })).toHaveCount(0);
   await valueField.fill("32");
   await expect(value.getByText("Changes 1 file: constants.ddd.json")).toBeVisible();
-  await value.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    value.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "constants", "TREND_SAMPLES"))
     .toEqual({ ...before, value: 32 });
@@ -554,13 +552,15 @@ test("a constant is renamed everywhere, and a rename onto a name c already holds
 
   // The constant and the one shape naming it, PressureTrend's dimension, both renamed.
   const moved = page.getByRole("complementary", { name: "TREND_SLOTS" });
-  await expect(moved.getByRole("textbox", { name: "Rename TREND_SLOTS to" })).toBeVisible();
+  await expect(moved.getByRole("textbox", { name: "Rename TREND_SLOTS to" })).toBeVisible({
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page).toHaveURL(/\/project\?view=shared&kind=constant&name=TREND_SLOTS$/);
   expect(entryOf(directory, "constants", "TREND_SLOTS")).toEqual({
     ...before,
     name: "TREND_SLOTS",
   });
-  expect(definitionOf(directory, "PressureTrend").dimensions).toEqual(["TREND_SLOTS"]);
+  expect(declarationOf(directory, PUMP, "PressureTrend").dimensions).toEqual(["TREND_SLOTS"]);
 
   // Onto the other constant's name, which c's namespace already holds: refused before anything is
   // written, and nothing left to press to write it anyway.
@@ -574,17 +574,13 @@ test("a constant is renamed everywhere, and a rename onto a name c already holds
 
 /** PressureTrend's own `dimensions` in a copy of examples/vocabulary's pump.ddd.json, sized `16`
  * rather than by `TREND_SAMPLES`, from outside the page: the one shape naming the constant, gone,
- * so that nothing in the project names it. Scoped by the declaration's name first, as
+ * so that nothing in the project names it. Within the declaration of that name (`replaced`), as
  * constants.spec.ts's own `breakPressureTrend` writes the same key; throws where nothing matched,
  * since a copy left naming it would offer no Remove at all. */
 function sizePressureTrend(directory: string): void {
   const path = join(directory, PUMP);
-  const before = readFileSync(path, "utf8");
-  const text = before.replace(
-    /("name": "PressureTrend"[\s\S]*?"dimensions": )\["TREND_SAMPLES"\]/,
-    "$1[16]",
-  );
-  if (text === before) throw new Error(`PressureTrend names no TREND_SAMPLES in ${path}`);
+  const dimensions = /("dimensions": )\["TREND_SAMPLES"\]/;
+  const text = replaced(path, readFileSync(path, "utf8"), dimensions, "$1[16]", "PressureTrend");
   writeFileSync(path, text, "utf8");
 }
 
@@ -609,7 +605,9 @@ test("a constant nothing names is removed, row and panel, where one in use says 
   await expect(removing.getByText("Changes 1 file: constants.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the constants" }).click();
 
-  await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   await expect.poll(() => entriesOf(gui.directory, "constants")).toEqual([]);
@@ -619,60 +617,6 @@ test("a constant nothing names is removed, row and panel, where one in use says 
  * its preview. */
 const STALE =
   "A file changed on disk, so nothing was written. The page now shows the files as they are.";
-
-test("a save made from a constant's panel that is out of date is refused, nothing is written, and it is saved once the page has caught up", async ({
-  page,
-  vocabularyGui,
-}) => {
-  const path = join(vocabularyGui.directory, FILES.constants.file);
-  const panel = await openEntry(page, vocabularyGui, "TREND_SAMPLES");
-  const value = panel.getByRole("region", { name: "Value" });
-  await value.getByRole("textbox", { name: "Value" }).fill("32");
-  const save = value.getByRole("button", { name: "Save" });
-  await expect(save).toBeEnabled();
-
-  // The file changes under the page, between the preview it holds and the press that sends it:
-  // its description, one word for another as long, and its value, 16 to 17, written where the
-  // session's own watcher does not see it (`writeUnseen`), so only the Apply's own fresh read of
-  // the bytes does.
-  const before = readFileSync(path, "utf8");
-  const changed = before
-    .replace("sample slots", "sample cells")
-    .replace('"value": 16', '"value": 17');
-  if (!changed.includes("sample cells") || !changed.includes('"value": 17')) {
-    throw new Error(`TREND_SAMPLES no longer reads as this journey expects in ${path}`);
-  }
-  writeUnseen(vocabularyGui.directory, FILES.constants.file, changed);
-  await save.click();
-  const refused = value.getByRole("status");
-  await expect(refused).toHaveText(STALE);
-  // Nothing was written: the file is as the change from outside left it.
-  expect(readFileSync(path, "utf8")).toBe(changed);
-
-  // The watcher never notices the change, and nothing needs it to: refusing the save as stale, the
-  // server asks for the analysis itself (`Session._refused`), which reads the file as it is. The
-  // panel reads the entry from the file as it stands, even of the revision refused, so it says
-  // nothing of that analysis; the table's rows are made once a revision and kept for it, so the
-  // entry's row states 17 only once that analysis has landed. The sentence is still there then:
-  // it is held until the reader's next choice, not until a revision.
-  await expect(
-    page.getByRole("row", { name: "TREND_SAMPLES", exact: true }).getByRole("gridcell").nth(1),
-  ).toHaveText("17");
-  await expect(refused).toHaveText(STALE);
-
-  // Save, offered under the sentence for the file as it now is, pressed again is that choice: the
-  // sentence goes, and the value is written beside the outside change.
-  await save.click();
-  await expect
-    .poll(() => entryOf(vocabularyGui.directory, "constants", "TREND_SAMPLES"))
-    .toEqual({
-      name: "TREND_SAMPLES",
-      value: 32,
-      description:
-        "sample cells of a pressure trend buffer, a device wide size no single component owns",
-    });
-  await expect(refused).toHaveCount(0);
-});
 
 test("a constant whose file does not load keeps its panel, naming the file, until the file loads again", async ({
   page,
@@ -691,6 +635,7 @@ test("a constant whose file does not load keeps its panel, naming the file, unti
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
   await expect(panel.getByRole("alert")).toHaveText(
     "'TREND_SAMPLES' is not declared in any file that loaded, and constants.ddd.json did not load",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByRole("row", { name: "TREND_SAMPLES", exact: true })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Declare a constant" })).toHaveCount(0);
@@ -699,7 +644,7 @@ test("a constant whose file does not load keeps its panel, naming the file, unti
 
   // Written back whole, the file loads again and the panel shows the constant again.
   writeFileSync(path, whole);
-  await expect(renaming).toBeVisible();
+  await expect(renaming).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(gone).toHaveCount(0);
 });
@@ -719,7 +664,9 @@ test("a section's access, alignment and description are each saved from its pane
   await accessField.press("ArrowDown");
   await page.getByRole("option", { name: "read-write", exact: true }).click();
   await expect(access.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
-  await access.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    access.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "sections", ".calib"))
     .toEqual({ ...before, access: "read-write" });
@@ -728,7 +675,7 @@ test("a section's access, alignment and description are each saved from its pane
   const alignment = panel.getByRole("region", { name: "Alignment" });
   const alignmentField = alignment.getByRole("textbox", { name: "Alignment" });
   await expect(alignmentField).toHaveValue("4");
-  // As a raster's event is (fix round 1, I1).
+  // As a raster's event is.
   const plans = askedOf(page, "/api/section-plan");
   await alignmentField.fill("0x8");
   await expect(alignment.getByRole("status")).toHaveText(
@@ -738,7 +685,9 @@ test("a section's access, alignment and description are each saved from its pane
   expect(plans.filter((url) => url.includes("0x8"))).toEqual([]);
   await alignmentField.fill("8");
   await expect(alignment.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
-  await alignment.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    alignment.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "sections", ".calib"))
     .toEqual({ ...before, access: "read-write", alignment: 8 });
@@ -777,7 +726,9 @@ test("a section renamed onto another section's name is refused, and a section no
   await form.getByRole("combobox", { name: "Access" }).press("ArrowDown");
   await page.getByRole("option", { name: "read-write", exact: true }).click();
   await form.getByRole("textbox", { name: "Alignment" }).fill("4");
-  await form.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    form.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const fresh = page.getByRole("complementary", { name: ".spare" });
   await expect(
@@ -786,7 +737,9 @@ test("a section renamed onto another section's name is refused, and a section no
   const removing = fresh.getByRole("region", { name: "Remove from the sections" });
   await expect(removing.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
   await removing.getByRole("button", { name: "Remove from the sections" }).click();
-  await expect(page.getByRole("row", { name: ".spare", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: ".spare", exact: true })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(fresh).toHaveCount(0);
   await expect(page).toHaveURL(/\/project\?view=shared$/);
   await expect.poll(() => entriesOf(vocabularyGui.directory, "sections")).toEqual(declared);
@@ -845,9 +798,10 @@ test("a shared file saved half-written is named above the table, whatever it dec
   // entries missing are its own, only that whatever the file declares is not listed.
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, Math.floor(whole.length / 2)));
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "rasters.ddd.json did not load, so whatever is declared there is not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("2 constants · 2 sections", { exact: true })).toBeVisible();
   await expect(page.getByRole("row", { name: "100ms", exact: true })).toHaveCount(0);
@@ -873,9 +827,10 @@ test("a shared file that parses but breaks its model is named above the table, t
   );
   if (broken === before) throw new Error(`.calib states no alignment 4 in ${path}`);
   writeFileSync(path, broken);
-  // The tab's own, beside the banner under the masthead, which names the file too (16:I9).
+  // The tab's own, beside the banner under the masthead, which names the file too.
   await expect(page.getByRole("status").filter({ hasText: "not listed" })).toHaveText(
     "sections.ddd.json did not load, so the entries declared there are not listed.",
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
   await expect(page.getByText("2 constants · 3 rasters", { exact: true })).toBeVisible();
   await expect(page.getByRole("row", { name: ".calib", exact: true })).toHaveCount(0);
@@ -1061,7 +1016,7 @@ test("the add form's apply that is out of date is refused, nothing is written, a
     throw new Error(`TREND_SAMPLES no longer reads as this journey expects in ${path}`);
   }
   writeUnseen(vocabularyGui.directory, FILES.constants.file, changed);
-  await apply.click();
+  await caughtUpAfter(page, vocabularyGui, () => apply.click());
 
   // Refused, in the form, and held there until the next edit of the form.
   const refused = form.getByRole("status");
@@ -1086,14 +1041,112 @@ test("the add form's apply that is out of date is refused, nothing is written, a
 
 /** One save from each vocabulary's panel: the entry, the region whose field is saved and what is
  * typed into it. The section's is its Alignment, a plain field, where its Access is taken from a
- * chooser. */
+ * chooser. `outside` is a change made to the entry's file from outside the page, each text of it
+ * replaced by one as long, the field's own value first and a word of the description second: the
+ * key the saved field is stored under, and the text the row's States cell then shows. */
 const SAVES = [
-  { kind: "constant", vocabulary: "constants", name: "TREND_SAMPLES", region: "Value", text: "32" },
-  { kind: "section", vocabulary: "sections", name: ".calib", region: "Alignment", text: "8" },
-  { kind: "raster", vocabulary: "rasters", name: "100ms", region: "Event", text: "5" },
+  {
+    kind: "constant",
+    vocabulary: "constants",
+    name: "TREND_SAMPLES",
+    region: "Value",
+    text: "32",
+    saved: 32,
+    outside: {
+      key: "value",
+      texts: [
+        ['"value": 16', '"value": 17'],
+        ["sample slots", "sample cells"],
+      ],
+      shown: "17",
+    },
+  },
+  {
+    kind: "section",
+    vocabulary: "sections",
+    name: ".calib",
+    region: "Alignment",
+    text: "8",
+    saved: 8,
+    outside: {
+      key: "alignment",
+      texts: [
+        ['"access": "read-only", "alignment": 4', '"access": "read-only", "alignment": 2'],
+        ["calibration flash", "calibration flush"],
+      ],
+      shown: "read-only, align 2",
+    },
+  },
+  {
+    kind: "raster",
+    vocabulary: "rasters",
+    name: "100ms",
+    region: "Event",
+    text: "5",
+    saved: 5,
+    outside: {
+      key: "event",
+      texts: [
+        ['"event": 2,', '"event": 3,'],
+        ["diagnostic task", "diagnostic mask"],
+      ],
+      shown: "event 3, 100ms",
+    },
+  },
 ] as const;
 
-for (const { kind, vocabulary, name, region, text } of SAVES) {
+for (const { kind, vocabulary, name, region, text, saved, outside } of SAVES) {
+  test(`a save made from a ${kind}'s panel that is out of date is refused, nothing is written, and it is saved once the page has caught up`, async ({
+    page,
+    vocabularyGui,
+  }) => {
+    const path = join(vocabularyGui.directory, FILES[vocabulary].file);
+    const before = entryOf(vocabularyGui.directory, vocabulary, name);
+    const panel = await openEntry(page, vocabularyGui, name);
+    const saving = panel.getByRole("region", { name: region });
+    await saving.getByRole("textbox", { name: region }).fill(text);
+    const save = saving.getByRole("button", { name: "Save" });
+    await expect(save).toBeEnabled();
+
+    // The file changes under the page, between the preview it holds and the press that sends it:
+    // its description, one word for another as long, and the field's own value, written where the
+    // session's own watcher does not see it (`writeUnseen`), so only the Apply's own fresh read of
+    // the bytes does.
+    let changed = readFileSync(path, "utf8");
+    for (const [from, to] of outside.texts) {
+      changed = replaced(FILES[vocabulary].file, changed, from, to);
+    }
+    writeUnseen(vocabularyGui.directory, FILES[vocabulary].file, changed);
+    await caughtUpAfter(page, vocabularyGui, () => save.click());
+    const refused = saving.getByRole("status");
+    await expect(refused).toHaveText(STALE);
+    // Nothing was written: the file is as the change from outside left it.
+    expect(readFileSync(path, "utf8")).toBe(changed);
+
+    // The watcher never notices the change, and nothing needs it to: refusing the save as stale, the
+    // server asks for the analysis itself (`Session._refused`), which reads the file as it is. The
+    // panel reads the entry from the file as it stands, even of the revision refused, so it says
+    // nothing of that analysis; the table's rows are made once a revision and kept for it, so the
+    // entry's row shows the change only once that analysis has landed. The sentence is still there
+    // then: it is held until the reader's next choice, not until a revision.
+    await expect(
+      page.getByRole("row", { name, exact: true }).getByRole("gridcell").nth(1),
+    ).toHaveText(outside.shown);
+    await expect(refused).toHaveText(STALE);
+
+    // Save, offered under the sentence for the file as it now is, pressed again is that choice: the
+    // sentence goes, and the value is written beside the outside change.
+    await save.click();
+    await expect
+      .poll(() => entryOf(vocabularyGui.directory, vocabulary, name))
+      .toEqual({
+        ...before,
+        description: String(before.description).replace(outside.texts[1][0], outside.texts[1][1]),
+        [outside.key]: saved,
+      });
+    await expect(refused).toHaveCount(0);
+  });
+
   test(`a save made from a ${kind}'s panel that the server fails on says so in its words, keeps its plan and its Save, and is sent once`, async ({
     page,
     vocabularyGui,
@@ -1164,7 +1217,7 @@ function conditionOnManifoldPressure(directory: string): void {
   writeFileSync(path, text, "utf8");
 }
 
-test("a declaration spelling a constant twice is one row of its Used by table (14:M13)", async ({
+test("a declaration spelling a constant twice is one row of its Used by table", async ({
   page,
   copiedGui,
 }) => {
@@ -1174,4 +1227,14 @@ test("a declaration spelling a constant twice is one row of its Used by table (1
   await expect(uses).toHaveCount(1);
   const blocked = panel.getByRole("region", { name: "Remove from the constants" });
   await expect(blocked).toHaveText("1 place names PRESSURE_CELLS, so it cannot be removed.");
+});
+
+test("the Shared files tab offers a declaration once it lists entries", async ({
+  page,
+  vocabularyGui,
+}) => {
+  await page.goto(vocabularyGui.address);
+  await page.getByRole("link", { name: "Shared files", exact: true }).click();
+  await expect(page.getByRole("row").nth(1)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Declare/ })).toBeVisible();
 });

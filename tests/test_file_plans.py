@@ -3,6 +3,7 @@ creating, adding and removing a file of it, and what a change of the list would 
 
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import os
@@ -121,9 +122,9 @@ class TestNewErrors:
         assert new_errors((e1, e2), (y, x, e1)) == (x,)
 
     def test_the_error_quoted_as_new_is_one_the_project_does_not_have(self) -> None:
-        """A place's one error becomes two, the new one listed first. The old one is matched
-        word for word before anything is matched by place; taken by place alone in order, the new
-        one used up the old one's place, and the old one was quoted as new."""
+        """A place's one error becomes two, the new one listed first. The old one is matched word
+        for word before anything is matched by place; taken by place alone in order, the new one
+        would use up the old one's place, and the old one would be quoted as new."""
         old = filed("policy/unread", Severity.ERROR, PROJECT, "project.name", "'Zq' is unread")
         new = filed("policy/unread", Severity.ERROR, PROJECT, "project.name", "'Ay' is unread")
         assert new_errors((old,), (new, old)) == (new,)
@@ -362,7 +363,7 @@ from the project file on disk, since its check is not told the list a run was gi
 
 
 class TestJudgingAProject:
-    """Over projects the reviewers built: an error whose wording depends on the rest of the
+    """Over projects of several files: an error whose wording depends on the rest of the
     project is the error it was, a plugin's at an entry of the list is placed by the entry's
     position, and an error the removal makes is new."""
 
@@ -1048,10 +1049,10 @@ class TestIncludedEntries:
         "entry", ["gone.ddd.json", "gone/*.ddd.json"], ids=["a path", "a pattern"]
     )
     def test_an_entry_whose_file_is_gone_names_nothing(self, tmp_path: Path, entry: str) -> None:
-        """Focus 4: a plain entry naming no file is that missing file, which ``ddd check``
-        reports ``file-not-found``, and one holding a wildcard is a pattern matching nothing,
-        reported ``include-empty``. Either way it names nothing - ``names`` is False and
-        ``files`` is empty - and nothing raises."""
+        """A plain entry naming no file is that missing file, which ``ddd check`` reports
+        ``file-not-found``, and one holding a wildcard is a pattern matching nothing, reported
+        ``include-empty``. Either way it names nothing - ``names`` is False and ``files`` is empty -
+        and nothing raises."""
         write_tree(tmp_path, {"p.ddd.json": project("P", entry)})
         (found,) = included_entries(tmp_path / "p.ddd.json", {})
         assert (found.index, found.entry, found.names, found.files) == (0, entry, False, ())
@@ -2027,8 +2028,8 @@ class TestAdd:
         assert (refused.value.code, refused.value.message) == (code, says)
 
     def test_a_file_a_pattern_already_pulls_in_is_refused_naming_it(self, tmp_path: Path) -> None:
-        """Focus 5: added again as a literal, the file would be listed twice and the pattern
-        would still pull it in - so the reader is told the pattern already does."""
+        """Added again as a literal, the file would be listed twice and the pattern would still pull
+        it in - so the reader is told the pattern already does."""
         write_tree(
             tmp_path,
             {
@@ -2161,7 +2162,7 @@ class TestRemove:
         "entry", ["gone.ddd.json", "gone/*.ddd.json"], ids=["a path", "a pattern"]
     )
     def test_an_entry_whose_file_is_gone_is_taken_out(self, tmp_path: Path, entry: str) -> None:
-        """Focus 4: an entry naming nothing is a row of its own, removed by its own key."""
+        """An entry naming nothing is a row of its own, removed by its own key."""
         write_tree(
             tmp_path,
             {"p.ddd.json": project("P", entry, "a.ddd.json"), "a.ddd.json": component("A")},
@@ -2588,6 +2589,32 @@ class TestTheGuideSaysEveryRefusalOfANewComponentsName:
         with pytest.raises(PlanRefusalError) as refused:
             _component_name(name, ("Pump",), built)
         assert refused.value.message in self.PAGE
+
+    def test_the_names_reach_every_refusal_of_the_plan_each_a_different_one(
+        self, tmp_path: Path
+    ) -> None:
+        """Counted alone, two names on one ``raise`` would leave another unheld while the counts
+        agree: the ``raise`` each name reaches is the line the exception comes from, and together
+        they are every ``raise`` of the function, once."""
+        built, _ = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Drv_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        reached = []
+        for name in REFUSED_NAMES:
+            with pytest.raises(PlanRefusalError) as refused:
+                _component_name(name, ("Pump",), built)
+            reached.append(refused.traceback[-1].lineno + 1)
+        lines, first = inspect.getsourcelines(_component_name)
+        raised = [
+            first + node.lineno - 1
+            for node in ast.walk(ast.parse("".join(lines)))
+            if isinstance(node, ast.Raise)
+        ]
+        assert reached == sorted(raised), "each name on a raise of its own, in the order asked"
 
     def test_the_names_cover_every_refusal_of_the_plan(self) -> None:
         assert len(REFUSED_NAMES) == inspect.getsource(_component_name).count(

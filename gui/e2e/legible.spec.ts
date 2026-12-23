@@ -1,60 +1,136 @@
 import type { Locator, Page } from "@playwright/test";
-import { CONTROLLER, drift, driftDatatypeIn, dump, openPanel, SENSOR_HUB, unstamp } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  CONTROLLER,
+  drift,
+  driftDatatypeIn,
+  dump,
+  openPanel,
+  SENSOR_HUB,
+  typedIntoChooser,
+  unstamp,
+} from "./demo";
+import { CHANGE_ANALYSIS_WAIT_MS, changedAndAnalysed, expect, test } from "./fixtures";
 
-// What the page draws for keyboard use and a readable canvas (16:I11, 16:I12, 16:M14, 16:M19,
-// decision 16.3): the arrows' and the focus ring's contrast, measured from computed styles, the
-// selected row's mark, forced colours included, a severity told in a word as well as a colour, and
-// the reduced-motion preference. No WCAG level is claimed; 3:1 is what a graphic that carries
-// meaning is held to, and what each is measured against here.
+// What the page draws for keyboard use and a readable canvas: the arrows' and the focus ring's
+// contrast, measured from computed styles, the selected row's mark, forced colours included, a
+// severity told in a word as well as a colour, and the reduced-motion preference. No WCAG level is
+// claimed; 3:1 is what a graphic that carries meaning is held to, and what each is measured against
+// here.
 
 /** The contrast the page's graphics keep with their ground (WCAG 1.4.11's 3:1). */
 const GRAPHIC = 3;
 
-/** The contrast ratio of two `rgb()` strings read off computed styles, WCAG's own formula. */
+/** The contrast ratio of two `rgb()` or `rgba()` strings read off computed styles, WCAG's own
+ * formula. A foreground with an alpha is laid over the ground first, as it is painted: a ring at a
+ * tenth of its colour is measured as the pale mark it is. Any other string is thrown at, named: a
+ * `color(srgb ...)` has channels from 0 to 1, and `none`, which a path with no stroke computes,
+ * is no colour at all, so reading either as `rgb()` would measure a black. A ground with an alpha
+ * is refused as well: `drawnBy` lays every background over the one beneath it. */
 function contrast(foreground: string, ground: string): number {
-  const luminance = (colour: string) => {
-    const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const numbers = (colour: string) => {
+    if (!/^rgba?\(/.test(colour)) throw new Error(`contrast reads rgb() and rgba(), not ${colour}`);
+    return (colour.match(/[\d.]+/g) ?? []).map(Number);
+  };
+  const [gr = 0, gg = 0, gb = 0, groundAlpha = 1] = numbers(ground);
+  if (groundAlpha !== 1) throw new Error(`contrast reads a ground with no alpha, not ${ground}`);
+  const [fr = 0, fg = 0, fb = 0, alpha = 1] = numbers(foreground);
+  const over = (top: number, below: number) => alpha * top + (1 - alpha) * below;
+  const luminance = (rgb: number[]) => {
     const linear = (channel: number) => {
       const value = channel / 255;
       return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     };
-    return 0.2126 * linear(r ?? 0) + 0.7152 * linear(g ?? 0) + 0.0722 * linear(b ?? 0);
+    const [r = 0, g = 0, b = 0] = rgb;
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
   };
-  const [light, dark] = [luminance(foreground), luminance(ground)].sort((a, b) => b - a);
+  const [light, dark] = [
+    luminance([over(fr, gr), over(fg, gg), over(fb, gb)]),
+    luminance([gr, gg, gb]),
+  ].sort((a, b) => b - a);
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
 /** What every element a selector matches draws its stroke and its outline in, and what is behind
- * it (the first opaque background up its ancestors), read from computed styles. */
+ * it, read from computed styles. An outline lies outside its element where its offset is 0 or
+ * more, and what is behind it is then what is around the element, which may paint a background of
+ * its own: the ground starts at the element's parent. Below 0 it lies over the element, and the
+ * ground starts at the element. The ground is each background up the ancestors laid over the one
+ * beneath it, up to the first opaque one or the page's white. The stroke and the outline are
+ * drawn at the product of the opacities of the elements from the element itself up to, and not
+ * including, the one whose background is the nearest of the ground, and a ground is refused where
+ * that element, or any element above it, is drawn at an opacity below 1: it fades with what is
+ * drawn over it, whatever element the fading is on. A stroke or an outline in a colour that is
+ * not `rgb()` or `rgba()` is left as it is, for `contrast` to refuse; a background in one, met on
+ * the walk, is refused here with the selector and the colour named, as it cannot be laid over the
+ * one beneath it. */
 function drawnBy(page: Page, selector: string) {
-  return page.locator(selector).evaluateAll((nodes) =>
-    nodes.map((node) => {
-      let ground = "rgb(255, 255, 255)";
-      for (let at: Element | null = node; at !== null; at = at.parentElement) {
+  return page.locator(selector).evaluateAll((nodes, selector) => {
+    const channels = (colour: string) =>
+      /^rgba?\(/.test(colour) ? (colour.match(/[\d.]+/g) ?? []).map(Number) : null;
+    const faded = (colour: string, opacity: number) => {
+      const [r, g, b, alpha = 1] = channels(colour) ?? [];
+      if (opacity === 1 || r === undefined) return colour;
+      return `rgba(${r}, ${g}, ${b}, ${alpha * opacity})`;
+    };
+    return nodes.map((node) => {
+      const style = getComputedStyle(node);
+      const offset = Number.parseFloat(style.outlineOffset);
+      const outside = offset >= 0;
+      const layers: number[][] = [];
+      let opacity = 1;
+      let behind: Element | null = null;
+      for (
+        let at: Element | null = outside ? node.parentElement : node;
+        at !== null;
+        at = at.parentElement
+      ) {
         const colour = getComputedStyle(at).backgroundColor;
-        if (!/, 0\)$/.test(colour) && colour !== "transparent") {
-          ground = colour;
-          break;
+        const layer = channels(colour);
+        if (layer === null) throw new Error(`${selector} stands on ${colour}, which is not read`);
+        if ((layer[3] ?? 1) === 0) continue;
+        behind ??= at;
+        layers.push(layer);
+        if ((layer[3] ?? 1) === 1) break;
+      }
+      for (let at: Element | null = node; at !== null && at !== behind; at = at.parentElement) {
+        opacity *= Number.parseFloat(getComputedStyle(at).opacity);
+      }
+      for (let at: Element | null = behind; at !== null; at = at.parentElement) {
+        if (Number.parseFloat(getComputedStyle(at).opacity) < 1) {
+          throw new Error(`${selector} stands on a ground drawn at an opacity below 1`);
         }
       }
-      const style = getComputedStyle(node);
+      let ground = [255, 255, 255];
+      for (const [r = 0, g = 0, b = 0, alpha = 1] of layers.reverse()) {
+        const [gr = 0, gg = 0, gb = 0] = ground;
+        ground = [
+          alpha * r + (1 - alpha) * gr,
+          alpha * g + (1 - alpha) * gg,
+          alpha * b + (1 - alpha) * gb,
+        ];
+      }
       return {
-        stroke: style.stroke,
+        stroke: faded(style.stroke, opacity),
         outlineStyle: style.outlineStyle,
         outlineWidth: Number.parseFloat(style.outlineWidth),
-        outlineColour: style.outlineColor,
-        ground,
+        outlineOffset: offset,
+        outlineColour: faded(style.outlineColor, opacity),
+        ground: `rgb(${ground.join(", ")})`,
       };
-    }),
-  );
+    });
+  }, selector);
 }
 
-/** The one ring a selector matches, outline style, width and colour with its ground. */
+/** The one ring a selector matches, outline style, width and colour with its ground. A ring with
+ * part of it over its element and part beyond it, its offset between minus its width and 0, has
+ * no one ground, and is refused. */
 async function ringOf(page: Page, selector: string) {
   const [ring, ...others] = await drawnBy(page, selector);
   expect(others).toHaveLength(0);
   if (ring === undefined) throw new Error(`${selector} matches nothing`);
+  if (ring.outlineOffset < 0 && ring.outlineOffset > -ring.outlineWidth) {
+    throw new Error(`${selector} draws a ring across its element's edge`);
+  }
   return ring;
 }
 
@@ -197,7 +273,9 @@ for (const forced of [false, true]) {
     for (const arrow of arrows) {
       expect(contrast(arrow.stroke, arrow.ground)).toBeGreaterThanOrEqual(GRAPHIC);
     }
-    // The heads, drawn by React Flow's marker, are as dark as the strokes they end.
+    // The heads, drawn by React Flow's marker, are as dark as the strokes they end. A head is read
+    // under the marker that holds it, which no opacity of an arrow reaches, though the browser
+    // draws the head at it: an arrow drawn faded is caught by its stroke, above.
     const heads = await drawnBy(page, ".react-flow__arrowhead polyline");
     expect(heads.length).toBeGreaterThan(0);
     for (const head of heads) {
@@ -260,7 +338,7 @@ for (const forced of [false, true]) {
     await page.emulateMedia({ forcedColors: forced ? "active" : "none" });
     await page.goto(gui.address);
     const field = page.getByRole("combobox", { name: "Go to a variable" });
-    await field.fill("Value");
+    await typedIntoChooser(field, "Value");
     await expect(page.getByRole("listbox")).toBeVisible();
     await field.press("ArrowDown");
     // The list never takes the focus: the field keeps it, and names the choice the keys are on.
@@ -281,7 +359,7 @@ for (const forced of [false, true]) {
     await page.goto(gui.address);
     await page.getByRole("link", { name: "Findings" }).click();
     const rows = page.getByRole("row", { name: "definition-mismatch" });
-    await rows.first().click();
+    await rows.first().click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     await expect(page.getByRole("complementary", { name: "definition-mismatch" })).toBeVisible();
     const ring = await ringOf(page, ".react-aria-Row[data-selected]");
     expect(ring.outlineStyle).not.toBe("none");
@@ -297,7 +375,7 @@ for (const forced of [false, true]) {
     page,
     gui,
   }) => {
-    drift(gui.directory);
+    await changedAndAnalysed(gui, () => drift(gui.directory));
     await page.emulateMedia({ forcedColors: forced ? "active" : "none" });
     await page.goto(gui.address);
     // A component's declarations, and the keys of the variable a row of them opened.
@@ -373,11 +451,19 @@ for (const forced of [false, true]) {
     await page
       .getByRole("row", { name: /definition-mismatch/ })
       .first()
-      .click();
+      .click({ timeout: CHANGE_ANALYSIS_WAIT_MS });
     const open = page.getByRole("complementary").getByRole("link", { name: /^Open / });
     await page.keyboard.press("Shift");
     await open.focus();
     await expect(open).toBeFocused();
+    // The link's ring is held to what the button's is above: drawn, 2px wide or more, and at 3:1
+    // from its ground, which is what is around the link, the ring standing outside it and the link
+    // being painted in the ring's own colour. Nothing around the link may cut it either, as in the
+    // two steps above.
+    const ring = await ringOf(page, ".button:focus-visible");
+    expect(ring.outlineStyle).not.toBe("none");
+    expect(ring.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(contrast(ring.outlineColour, ring.ground)).toBeGreaterThanOrEqual(GRAPHIC);
     expect((await clippedBy(page)).clip).toBeLessThanOrEqual(0);
   });
 }
@@ -392,7 +478,7 @@ test("an info is toned as the Findings tab tones it, and said in a word, whereve
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
   const row = page.getByRole("row", { name: /missing-id/ });
-  await expect(row.locator(".chip")).toHaveClass(/neutral/);
+  await expect(row.locator(".chip")).toHaveClass(/neutral/, { timeout: CHANGE_ANALYSIS_WAIT_MS });
   await expect(row).toHaveAccessibleName(/missing-id info/);
 
   const panel = await openPanel(page, gui.address, "ValueH");
@@ -419,7 +505,9 @@ test("a cell of several findings reads as words, each severity apart from the ne
     .getByRole("row", { name: /ValueE/ })
     .getByRole("gridcell")
     .filter({ hasText: "missing-id" });
-  await expect.poll(() => cell.locator(".chip").count()).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(() => cell.locator(".chip").count(), { timeout: CHANGE_ANALYSIS_WAIT_MS })
+    .toBeGreaterThanOrEqual(2);
   // Each chip's check, a space, its severity word, then a space and the next: words, however many.
   const words = /^\S+ (?:info|warning|error)(?: \S+ (?:info|warning|error))+$/;
   await expect(cell).toHaveAccessibleName(words);
@@ -433,6 +521,7 @@ test("an error and a warning are said in their words beside their chips", async 
   await page.getByRole("link", { name: "Findings" }).click();
   await expect(page.getByRole("row", { name: /definition-mismatch/ }).first()).toHaveAccessibleName(
     /definition-mismatch error/,
+    { timeout: CHANGE_ANALYSIS_WAIT_MS },
   );
 });
 
@@ -492,8 +581,10 @@ for (const width of [1280, 375]) {
     // A baseline of the copy as it is served, then two drifts: findings for the Findings tab, and
     // a changed interface for Compare's table (compare.spec.ts).
     dump(gui.directory, "demo.ddd.json", "baseline.json");
-    drift(gui.directory);
-    driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint16");
+    await changedAndAnalysed(gui, () => {
+      drift(gui.directory);
+      driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint16");
+    });
     await filedAs(page, "/api/findings", widest);
     await filedAs(page, "/api/compare", widest);
     await page.setViewportSize({ width, height: 720 });

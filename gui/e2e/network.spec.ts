@@ -1,12 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { CONTROLLER, chooseUnit, failing, openPanel } from "./demo";
+import { CONTROLLER, chooseUnit, declarationOf, failing, openPanel } from "./demo";
 import { expect, test } from "./fixtures";
 
-// The page's own loads, failed by the network once or every time (spec 2026-10-08 §6): each
-// stylesheet, GET of the API and the layout worker's script is asked for once more, a stylesheet
-// before the page draws, while a second failure reads as one did before any was asked again.
+// The page's own loads, failed by the network once or every time: each stylesheet, GET of the API,
+// script of the page and the layout worker's script is asked for once more, a stylesheet before the
+// page draws. Failed again, a load is asked for no third time: the page is drawn unstyled, says
+// `ddd gui` is not answering, or says to reload it.
 
 /** The page's own stylesheet, as Vite names it in /assets/ - its hash changes with every build. */
 const STYLESHEET = /^\/assets\/index-[^/]+\.css$/;
@@ -51,7 +50,7 @@ test("a stylesheet the network fails every time leaves the page drawn and workin
   // A stylesheet's failure reaches the boot script's listener too, which asks again for a module
   // script of the page's own origin alone: nothing says the page did not load.
   await expect(page.getByText(PAGE_NOT_LOADED, { exact: true })).toHaveCount(0);
-  // The browser's own body, transparent: the page is drawn unstyled, as before it asked again.
+  // The browser's own body, transparent: the page is drawn unstyled.
   await expect(page.locator("body")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await controller.click();
   await expect(page.getByRole("heading", { name: "Controller" })).toBeVisible();
@@ -83,7 +82,7 @@ test("a GET the network fails every time reads as the server not answering", asy
 });
 
 /** The layout worker's own script, as Vite names it in /assets/ beside the stylesheet. Asked for
- * once more by creating the worker once more (ruling P19b-26 in the plan). */
+ * once more by creating the worker once more. */
 const LAYOUT_WORKER = /^\/assets\/layoutWorker-[^/]+\.js$/;
 
 test("the layout worker's script the network failed once is asked for again, and the canvas is drawn", async ({
@@ -208,14 +207,7 @@ test("a browser saying the network is lost leaves the page's reads and writes go
   // A write: sent at once, not held until the browser says the network is back.
   await panel.getByRole("button", { name: "Apply to 2 files" }).click({ timeout: 5000 });
   await expect
-    .poll(
-      () =>
-        JSON.parse(readFileSync(join(gui.directory, CONTROLLER), "utf8")).component.interface.find(
-          (declaration: { definition: { name: string } }) =>
-            declaration.definition.name === "ValueA",
-        ).definition.unit,
-      { timeout: 5000 },
-    )
+    .poll(() => declarationOf(gui.directory, CONTROLLER, "ValueA").unit, { timeout: 5000 })
     .toBe("rpm");
   await polled;
   // A read: the component's file is asked for and answered, not left reading.

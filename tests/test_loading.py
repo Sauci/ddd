@@ -141,11 +141,11 @@ def test_glob_does_not_include_the_project_itself(tree: Path) -> None:
 
 
 def test_an_entry_naming_an_existing_file_is_that_file(tree: Path) -> None:
-    """A checkout under a directory whose name carries a bracket - ``C:/work/proj [v2]``, a
-    copy Windows or a user names that way - made every include of the collected project file
-    match nothing and every build fail: the cmake module writes its includes as literal
-    absolute paths, and a path carrying one of ``*``, ``?`` or ``[`` was read as a pattern.
-    A name that is a file is that file, whatever characters are in it."""
+    """A checkout under a directory whose name carries a bracket - ``C:/work/proj [v2]``, a copy
+    Windows or a user names that way - must not make every include of the collected project file
+    match nothing and every build fail: the cmake module writes its includes as literal absolute
+    paths, and a path carrying one of ``*``, ``?`` or ``[`` is no pattern. A name that is a file is
+    that file, whatever characters are in it."""
     write_tree(
         tree,
         {
@@ -355,11 +355,12 @@ def refused_alone(path: Path, text: str) -> Diagnostic:
 
 
 class TestARefusalOfTheReaderIsWhereItIsWritten:
-    """6:M4. What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``,
-    ``Infinity``, a number no double holds - was reported at the file alone: a file of a thousand
-    declarations, each with a ``name``, left the reader to find the one spelling it twice, which is
-    the very cost the refusal exists to spare. A second parse that holds each refusal where it
-    meets it, rather than raising, finds the place, and the finding points at it."""
+    """What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``, ``Infinity``, a
+    number no double holds - is located where it is written: a second parse that holds each refusal
+    where it meets it, rather than raising, finds the place, and the finding points at it. Reported
+    at the file alone, a key spelled twice in a file of a thousand declarations, each with a
+    ``name``, would leave the reader to find the one spelling it twice, which is the very cost the
+    refusal exists to spare."""
 
     def test_a_key_spelled_twice_is_refused_at_that_key(self, tree: Path) -> None:
         declarations = [declare("local", f"X{index}") for index in range(1000)]
@@ -570,9 +571,9 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
 
 
 class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
-    """17:M7, of the reader's refusals: a key holding a ``.`` or a bracket is no step of a pointer,
-    which reads ``a.b`` as two keys and ``c[1]`` as an index into ``c``, so a refusal at or under
-    such a key is located at the object holding it, and its message names the key."""
+    """A key holding a ``.`` or a bracket is no step of a pointer, which reads ``a.b`` as two keys
+    and ``c[1]`` as an index into ``c``, so a refusal at or under such a key is located at the
+    object holding it, and its message names the key."""
 
     @pytest.mark.parametrize(
         ("text", "pointer", "message"),
@@ -633,12 +634,12 @@ def lone_said(half: str) -> str:
 
 
 class TestALoneSurrogateIsRefusedWhereItIsWritten:
-    """6:M5, decision 17.3. json escapes a character past the basic plane as the two halves of a
-    surrogate pair, and spells one half alone as readily: python's reader keeps that half, and no
-    utf-8 text holds it. Such a file checked clean, and ``ddd list``, ``dump`` and ``generate``
-    then ended at 2 on python's codec error, with no location. Refused by the parser, as
-    ``json-syntax`` where it is written, for every reader of a description alike, the half named
-    by its escape: no report, answer or file DDD writes could carry the character itself."""
+    """Json escapes a character past the basic plane as the two halves of a surrogate pair, and
+    spells one half alone as readily: python's reader keeps that half, and no utf-8 text holds it.
+    Taken, such a file would check clean, and ``ddd list``, ``dump`` and ``generate`` would then end
+    at 2 on python's codec error, with no location. It is refused by the parser, as ``json-syntax``
+    where it is written, for every reader of a description alike, the half named by its escape: no
+    report, answer or file DDD writes could carry the character itself."""
 
     DEFINITION = "component.interface[0].definition"
 
@@ -778,8 +779,8 @@ class TestALoneSurrogateIsRefusedWhereItIsWritten:
 
 
 class TestASecondByteOrderMark:
-    """6:M3. One byte order mark is read past, as Windows editors write one; a second is left at
-    the head of the text, where python's reader refused it with advice on which codec to decode
+    """One byte order mark is read past, as Windows editors write one; a second is left at the head
+    of the text, and refused in the tool's words, not with python's advice on which codec to decode
     with, which a reader of a description can do nothing with."""
 
     def test_two_marks_are_refused_in_the_tools_words(self, tree: Path) -> None:
@@ -812,11 +813,11 @@ class TestASecondByteOrderMark:
 
 
 class TestAWholeNumberOfMoreDigitsThanPythonReads:
-    """6:M3. python converts at most 4,300 digits to an integer by default, and its reader refused
-    a longer whole number with advice for a programmer: ``json-syntax`` at the file alone. Such a
-    number is past 64 bits, which SPEC 3 refuses as ``schema`` where it is written. It is refused
-    there by the loader, quoting none of its digits, and the file is read no further: no stand-in
-    for the number reaches a model, a block, a plugin or a dump."""
+    """Python converts at most 4,300 digits to an integer by default, and its reader refuses a
+    longer whole number with advice for a programmer, which would be ``json-syntax`` at the file
+    alone. Such a number is past 64 bits, which SPEC 3 refuses as ``schema`` where it is written. It
+    is refused there by the loader, quoting none of its digits, and the file is read no further: no
+    stand-in for the number reaches a model, a block, a plugin or a dump."""
 
     @pytest.mark.parametrize(
         ("written", "pointer"),
@@ -844,8 +845,8 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
 
     def test_every_reader_of_the_text_is_refused_in_the_loaders_sentence(self) -> None:
         """``ddd id``, ``ddd gui`` and the editor read a description through ``parse_json_text``,
-        whose refusal of such a number was python's advice to raise the interpreter's bound: each
-        now says what the loader says of it."""
+        and each says of such a number what the loader says: python's own refusal would be its
+        advice to raise the interpreter's bound."""
         with pytest.raises(ValueError) as refused:
             parse_json_text('{"init": [0, ' + LONG_WHOLE + "]}")
         assert str(refused.value) == TOO_MANY_DIGITS
@@ -881,9 +882,9 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
     def test_a_text_holding_no_run_past_the_bound_is_read_with_no_call_a_number(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """6:M3: only a text holding a run of more digits than python converts has its whole
-        numbers counted, a call each; python's own reader reads every other text's, the longest
-        number it converts among them."""
+        """Only a text holding a run of more digits than python converts has its whole numbers
+        counted, a call each; python's own reader reads every other text's, the longest number it
+        converts among them."""
 
         def asked(literal: str) -> int:
             raise AssertionError(f"the hook was asked of {literal}")
@@ -910,6 +911,23 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         assert parse_json_text('{"a": "' + run + '", "b": 12}') == {"a": run, "b": 12}
         assert asked == ["12"]
 
+    @pytest.mark.parametrize("sign", ["", "-"], ids=["positive", "negative"])
+    def test_a_counted_number_is_read_to_the_bound_and_refused_one_digit_past_it(
+        self, sign: str
+    ) -> None:
+        """Beside a longer run every whole number of the text is counted: one of as many digits
+        as python converts is read, its sign apart, and one more digit is refused."""
+        bound = sys.get_int_max_str_digits()
+        run = "1" * (bound + 1)
+        last = sign + "7" * bound
+        assert parse_json_text('{"a": "' + run + '", "b": ' + last + "}") == {
+            "a": run,
+            "b": int(last),
+        }
+        with pytest.raises(ValueError) as refused:
+            parse_json_text('{"a": "' + run + '", "b": ' + sign + "7" * (bound + 1) + "}")
+        assert str(refused.value) == TOO_MANY_DIGITS
+
     @pytest.mark.parametrize(
         ("text", "held"),
         [
@@ -933,6 +951,25 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         """Every character but an ascii digit stands between two runs, one that is no ascii in
         utf-8 among them, a lone surrogate included."""
         assert loading_module._holds_too_many_digits(text(sys.get_int_max_str_digits())) is held
+
+    @pytest.mark.parametrize(
+        "digits",
+        [
+            lambda bound: "1" + "0" * bound,
+            lambda bound: "9" * (bound + 1),
+            lambda bound: "1234567890" * (bound // 10 + 1),
+        ],
+        ids=["ending-in-zeros", "nines", "every-digit"],
+    )
+    def test_a_number_of_one_digit_too_many_is_refused_whichever_digits_it_holds(
+        self, digits: Any
+    ) -> None:
+        """The number is refused in the loader's sentence, and never in the interpreter's advice
+        to raise its limit, whichever of the ten digits make up its run."""
+        text = "[" + digits(sys.get_int_max_str_digits()) + "]"
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text)
+        assert str(refused.value) == TOO_MANY_DIGITS
 
     def test_bytes_have_their_whole_numbers_counted_every_time(self) -> None:
         """Bytes are read as json decodes them, perhaps from an encoding other than utf-8, where a
@@ -1351,6 +1388,44 @@ def test_two_over_deep_entries_naming_the_same_unread_file_are_two_findings(
     assert workspace.components == ()
 
 
+def test_an_entry_whose_pattern_reaches_one_file_twice_reads_it_once(tree: Path) -> None:
+    """``*/../a.ddd.json`` names ``a.ddd.json`` once through each directory beside it: the file
+    is one, read once, and no ``duplicate-component`` says it is two."""
+    files = {
+        "project.ddd.json": project("P", "*/../a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+        "one/kept.txt": "",
+        "two/kept.txt": "",
+    }
+    write_tree(tree, files)
+    bag = DiagnosticBag()
+    workspace = load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == []
+    assert workspace is not None
+    assert [loaded.name for loaded in workspace.components] == ["A"]
+
+
+def test_an_over_deep_entry_whose_pattern_reaches_one_file_twice_is_one_finding(
+    tree: Path,
+) -> None:
+    """The entry is one line someone wrote and can shorten, however many ways its pattern names
+    the file it leaves out: ``include-depth`` once, at the entry."""
+    files: dict[str, Any] = {"project.ddd.json": project("P", "p1.ddd.json")}
+    for index in range(1, 63):
+        files[f"p{index}.ddd.json"] = project(f"P{index}", f"p{index + 1}.ddd.json")
+    files["p63.ddd.json"] = project("P63", "*/../deep.ddd.json")
+    files["deep.ddd.json"] = component("Deep", declare("local", "X"))
+    files["one/kept.txt"] = ""
+    files["two/kept.txt"] = ""
+    write_tree(tree, files)
+    bag = DiagnosticBag()
+    workspace = load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == ["include-depth"]
+    assert "p63.ddd.json#project.includes[0]" in messages(bag)
+    assert workspace is not None
+    assert workspace.components == ()
+
+
 def _chain(prefix: str, length: int, end: str) -> dict[str, Any]:
     """``length`` projects from ``<prefix>1.ddd.json`` on, each including the next and the last
     including ``end``: included by the root, the chain puts ``end`` at level ``length + 2``."""
@@ -1398,14 +1473,13 @@ def _read_in_both_orders(tree: Path, files: dict[str, Any], *entries: str) -> tu
 def test_a_file_met_first_on_an_over_deep_route_is_read_through_the_shallow_one(
     tree: Path,
 ) -> None:
-    """6:M7: the root reaches ``shared.ddd.json`` twice - directly, at level two, and through a
-    chain of sixty two projects, at level sixty four, the deepest DDD reads - and ``shared``
-    includes ``leaf.ddd.json``. Written chain first, ``shared`` was read at sixty four, its entry
-    naming ``leaf`` crossed the cap, and the root's own entry found ``shared`` read already:
-    ``leaf`` was left out and that entry reported ``include-depth``, which nothing relaxes, where
-    the other order was clean. A project the walk meets at a shallower level than it walked it at
-    is walked again from there, so either way ``leaf`` is read, at level three, and nothing is
-    reported."""
+    """The root reaches ``shared.ddd.json`` twice - directly, at level two, and through a chain of
+    sixty two projects, at level sixty four, the deepest DDD reads - and ``shared`` includes
+    ``leaf.ddd.json``. Written chain first, ``shared`` is read at sixty four, its entry naming
+    ``leaf`` crosses the cap, and the root's own entry finds ``shared`` read already: were ``leaf``
+    left out, that entry would report ``include-depth``, which nothing relaxes, where the other
+    order is clean. A project the walk meets at a shallower level than it walked it at is walked
+    again from there, so either way ``leaf`` is read, at level three, and nothing is reported."""
     files = {
         "shared.ddd.json": project("Shared", "leaf.ddd.json"),
         "leaf.ddd.json": component("Leaf", declare("local", "X")),
@@ -1424,9 +1498,10 @@ def test_an_entry_is_reported_for_depth_only_where_it_crosses_on_every_route(
     three, and ``shared`` includes ``middle.ddd.json``, which includes ``bottom.ddd.json``. On the
     deeper chain the entry that crosses the cap is ``shared``'s, on the other ``middle``'s:
     ``bottom`` is the one file no route reaches within the cap, and ``middle``'s entry the one
-    crossing it on every route. Read the deeper chain first, the loader reported ``shared``'s
-    entry, ``middle`` left out with it; read the other first, ``middle``'s. Now ``middle``'s alone,
-    either way."""
+    crossing it on every route. An entry is reported for depth only where it crosses the cap on
+    every route, so ``middle``'s alone is, whichever chain is read first: reported where the first
+    route read crosses the cap, it would be ``shared``'s entry, ``middle`` left out with it, with
+    the deeper chain read first, and ``middle``'s with the other."""
     files = {
         "shared.ddd.json": project("Shared", "middle.ddd.json"),
         "middle.ddd.json": project("Middle", "bottom.ddd.json"),
@@ -1577,9 +1652,9 @@ def test_a_project_is_walked_again_once_a_level_it_rises_and_not_once_a_route(
 def test_a_project_included_back_under_a_second_spelling_is_a_cycle_at_once(
     tree: Path,
 ) -> None:
-    """17:M8: a file is known by its resolved path, so a project including a sibling that includes
-    it back under another spelling of its path is ``include-cycle`` the first time round, and
-    never a tree that grows a level a spelling until the depth cap stops it."""
+    """A file is known by its resolved path, so a project including a sibling that includes it back
+    under another spelling of its path is ``include-cycle`` the first time round, and never a tree
+    that grows a level a spelling until the depth cap stops it."""
     write_tree(
         tree,
         {
@@ -1754,11 +1829,11 @@ INCLUDE_ORDERS = [
 
 
 class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
-    """7:M5 and decision 7.3: of a name declared twice the loader keeps one declaration, whatever
-    its duplicate's severity, and it is the one in the file whose resolved path sorts first by code
-    point, the one written first of two in one file - never the one read first. The one dropped is
-    the finding, with a note at the one kept and a note naming what went with it; relaxed to
-    ``ignore``, each declaration dropped is ``incomplete-project`` instead."""
+    """Of a name declared twice the loader keeps one declaration, whatever its duplicate's severity,
+    and it is the one in the file whose resolved path sorts first by code point, the one written
+    first of two in one file - never the one read first. The one dropped is the finding, with a note
+    at the one kept and a note naming what went with it; relaxed to ``ignore``, each declaration
+    dropped is ``incomplete-project`` instead."""
 
     @staticmethod
     def read(
@@ -1918,11 +1993,11 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_relaxed_to_ignore_each_declaration_the_dropped_file_holds_is_said(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """7:M5's first case: the objects of the file dropped were gone with nothing said. Each is
-        said now, and only for what holds of it: what the component kept declares too is dropped
-        for that one, noted where it is, the object the component kept lacks is not in the data
-        dictionary, and the type it lacks goes with its component, which no file of the project may
-        declare but another may."""
+        """The first case: each object of the file dropped is said, where it would otherwise be gone
+        with nothing said, and only for what holds of it: what the component kept declares too is
+        dropped for that one, noted where it is, the object the component kept lacks is not in the
+        data dictionary, and the type it lacks goes with its component, which no file of the project
+        may declare but another may."""
         dictionary, bag = run_analysis(
             tree,
             {"project.ddd.json": project("P", *order), **self.DUPLICATED},
@@ -1964,6 +2039,60 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
             ),
         ]
 
+    SHARED: ClassVar[dict[str, Any]] = {
+        KEPT_FILE: component(
+            "Comp", declare("local", "X", typename="T_t"), types=[scalar_type("T_t", "uint8")]
+        ),
+        DROPPED_FILE: component(
+            "Comp",
+            declare("local", "X", typename="T_t"),
+            types=[scalar_type("T_t", "uint32")],
+            constants=[{"name": "M", "value": 3}],
+        ),
+    }
+    """One component declared by two files: a type both declare, one way each, and a constant
+    only the one dropped declares."""
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    def test_relaxed_to_ignore_a_type_both_copies_declare_and_a_constant_only_the_dropped_one_has(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """The type both declare is dropped for the kept component's own, noted where it is, and
+        the constant the component kept lacks goes with its component, as a type it lacks does."""
+        dictionary, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *order), **self.SHARED},
+            severities=["duplicate-component=ignore"],
+        )
+        assert dictionary is not None
+        assert [constant.name for constant in dictionary.constants] == []
+        why = "and the duplicate-component that says why is not reported"
+        dropped = resolve_path(tree / DROPPED_FILE)
+        assert [(found.check, found.location, found.message, found.notes) for found in bag] == [
+            (
+                "incomplete-project",
+                Location(dropped, "component.interface[0]"),
+                f"a declaration of 'X' by component 'Comp' is dropped for the kept component's "
+                f"own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.interface[0]")),),
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.types[0]"),
+                f"a declaration of type 'T_t' by component 'Comp' is dropped for the kept "
+                f"component's own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.types[0]")),),
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.constants[0]"),
+                f"the constant 'M' of component 'Comp' is dropped with its component, for the "
+                f"one kept, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component")),),
+            ),
+        ]
+        assert [(kept.name, kept.datatype) for kept in dictionary.objects] == [("X", "uint8")]
+
     @pytest.mark.parametrize("order", INCLUDE_ORDERS)
     @pytest.mark.parametrize("kind", sorted(ONE_ENTRY_EACH))
     def test_relaxed_to_ignore_the_entry_dropped_is_said(
@@ -1996,8 +2125,9 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_a_type_declared_twice_lays_out_its_objects_one_way_in_either_order(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """7:M5's second case: an object of the type was a byte or a word by the order of the
-        two includes."""
+        """The second case: an object of the type is laid out as the declaration kept says, in
+        either order, where it would otherwise be a byte or a word by the order of the two
+        includes."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -2089,7 +2219,7 @@ class TestPointersWithPunctuation:
 
     def test_two_malformed_blocks_in_one_definition_are_two_findings(self, tree: Path) -> None:
         """One finding per place, and these are two places: the reader who fixes the first
-        used to run again to meet the second."""
+        must not run again to meet the second."""
         bag = self._under_a_definition(tree, {"a-b": 1, "c-d": 2})
         assert len(bag) == 2, messages(bag)
         assert "definition.extensions.a-b: error[schema]" in messages(bag), messages(bag)
@@ -2217,10 +2347,9 @@ DEFINITION = "component.interface[0].definition"
 
 
 class TestARefusalOfTheModelsIsWhereTheFileHasIt:
-    """6:M1, 17:M7. A finding of the models is located at a place of the document, the key it is
-    about: not at the object above it because the key that is missing is spelled like the variant
-    of a union, not under a string the model read as an object, and not at a pointer that cannot
-    spell the key."""
+    """A finding of the models is located at a place of the document, the key it is about: not at
+    the object above it because the key that is missing is spelled like the variant of a union, not
+    under a string the model read as an object, and not at a pointer that cannot spell the key."""
 
     @pytest.mark.parametrize(
         ("kind", "missing", "stated"),
@@ -2390,10 +2519,10 @@ python's spelling of ``null``, ``true``, ``false``, a string and an infinity, an
 
 
 class TestARefusalOfTheModelsIsSaidInDDDsWords:
-    """6:M2, 6:M3. What a model refuses is said in words for the reader of a json file, the value
-    quoted as the file spells it: not python's names for an object and an array, its spelling of
-    ``null`` and ``true``, an enumeration's ``repr``, a rule's sentence behind ``Value error,``, or
-    whichever branch of a union pydantic tried first."""
+    """What a model refuses is said in words for the reader of a json file, the value quoted as the
+    file spells it: not python's names for an object and an array, its spelling of ``null`` and
+    ``true``, an enumeration's ``repr``, a rule's sentence behind ``Value error,``, or whichever
+    branch of a union pydantic tried first."""
 
     @pytest.mark.parametrize(
         ("definition", "said"),
@@ -2569,8 +2698,9 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
         definition: dict[str, Any],
         constants: list[dict[str, Any]] | None,
     ) -> None:
-        """6:M3(a). Read as infinity, it was refused in the words of the first branch of a union -
-        a valid integer, of a constant and of an ``init`` - quoting python's ``inf``."""
+        """A number of a magnitude no float64 holds is refused as such, where it is written: read as
+        infinity, it would be refused in the words of the first branch of a union - a valid integer,
+        of a constant and of an ``init`` - quoting python's ``inf``."""
         stated = written_out(kind="value_block", dimensions=[2], **definition)
         extra = {} if constants is None else {"constants": constants}
         text = json.dumps(component("A", {"scope": "local", "definition": stated}, **extra))
@@ -2693,11 +2823,11 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
     def test_a_block_nested_deeper_than_a_model_reads_is_refused_before_it_is_read(
         self, tree: Path
     ) -> None:
-        """pydantic gives up on a model holding itself as deep as its guard against recursion
-        lets it, which is set per platform, and said it found a cycle - or, in pydantic-core 2.50,
-        that it went past its maximum validation depth, under another type - at a pointer as deep
-        as it went. The block is held to DDD's own depth first (6:M5), and refused at the block in
-        DDD's sentence: the plugin's model is not asked."""
+        """pydantic gives up on a model holding itself as deep as its guard against recursion lets
+        it, which is set per platform, and said it found a cycle - or, in pydantic-core 2.50, that
+        it went past its maximum validation depth, under another type - at a pointer as deep as it
+        went. The block is held to DDD's own depth first, and refused at the block in DDD's
+        sentence: the plugin's model is not asked."""
         write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
         nested: dict[str, Any] = {}
         for _ in range(300):
@@ -2795,10 +2925,10 @@ DEEPER = (
 
 
 class TestAnInitNestedDeeperThanAnyShapeIsRefusedWhereItIsWritten:
-    """6:M3(d). An ``init`` nested past what pydantic validates a value that holds itself to - a
-    depth of its own, set per platform - was told of a cyclic reference, at a pointer as deep as
-    the guard went: no cycle, and another answer on another system. It is held to a depth of
-    DDD's own before pydantic recurses into it, and told so at the ``init``."""
+    """An ``init`` nested past what pydantic validates a value that holds itself to - a depth of its
+    own, set per platform - would be told of a cyclic reference, at a pointer as deep as the guard
+    goes: no cycle, and another answer on another system. It is held to a depth of DDD's own before
+    pydantic recurses into it, and told so at the ``init``."""
 
     @staticmethod
     def _initialised(tree: Path, depth: int) -> list[str]:
@@ -2868,12 +2998,12 @@ def deep_block(depth: int) -> dict[str, Any]:
 
 
 class TestABlockHoldsOnlyWhatItsWritersCarry:
-    """6:M5(b) and (c). No model of DDD reads an ``extensions`` block: its plugin's model reads it,
-    or nothing does, and it is carried as written. A number no double holds read as infinity
-    there, which ``ddd dump`` writes as ``null``, and a block nested past the serializer's depth
-    checked clean, and ``ddd dump`` then ended at 2. Each is ``schema`` now, before any model is
-    asked: the number where it is written, and the nesting at the block, held to the depth of
-    DDD's own an ``init`` is held to."""
+    """No model of DDD reads an ``extensions`` block: its plugin's model reads it, or nothing does,
+    and it is carried as written. A number no double holds, and a block nested past the serializer's
+    depth, are each ``schema`` before any model is asked: the number where it is written, and the
+    nesting at the block, held to the depth of DDD's own an ``init`` is held to. Carried as written,
+    the number would be read as infinity, which ``ddd dump`` writes as ``null``, and the nesting
+    would check clean and end ``ddd dump`` at 2."""
 
     RELAXED = ("missing-id=ignore", "unknown-extension=ignore")
     """The run a block no plugin owns is carried in: as a project relaxing the check asks for."""
@@ -2976,10 +3106,10 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
     def test_a_whole_number_past_64_bits_is_refused_where_it_is_written(
         self, tree: Path, number: int, quoted: str
     ) -> None:
-        """6:M5. Every integer a description states fits 64 bits, a block's as much as any other:
-        one past them was carried as its digits, a number no datatype holds and no consumer
-        reading 64 bits reads, and checked clean. Refused where it is written, in the sentence the
-        models refuse every other such integer with, and quoted as they quote it."""
+        """Every integer a description states fits 64 bits, a block's as much as any other: one past
+        them is refused where it is written, in the sentence the models refuse every other such
+        integer with, and quoted as they quote it. Carried as its digits, it would be a number no
+        datatype holds and no consumer reading 64 bits reads, and would check clean."""
         files = {
             "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": {"top": number}}),
             "a.ddd.json": component(
@@ -3054,10 +3184,9 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
     def test_the_check_and_ddd_id_each_refuse_a_block_nested_520_levels(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Under a plugin whose model takes any json, ``ddd check`` read the file clean and its
-        analysis then ended at 2, dumping the block; ``ddd id`` has nowhere to point in it. Each
-        refuses the file now, in its own words: the check at the block, ``ddd id`` for having
-        nowhere to point."""
+        """Under a plugin whose model takes any json, each refuses the file in its own words:
+        ``ddd check`` at the block, with a ``schema`` error, and ``ddd id`` for having nowhere to
+        point in it. Read clean, the file would end the check's analysis at 2, dumping the block."""
         write_plugin(tree / "tools", "carried.py", CARRIED_PLUGIN)
         block = {"nested": lists(520, 0)}
         files = {
@@ -3089,6 +3218,32 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
         assert main(["dump", root, *relaxed]) == EXIT_FINDINGS
         assert capsys.readouterr().out == ""
 
+    @pytest.mark.parametrize(
+        ("array", "asked"),
+        [
+            (["a", True, None, "b"], 0),
+            ([1, 2.5, True, 3, -4], 2),
+            ([1, "a"], 2),
+        ],
+        ids=["text-truth-values-and-null", "numbers", "numbers-beside-text"],
+    )
+    def test_an_array_of_a_kind_every_writer_carries_is_not_looked_at_element_by_element(
+        self, monkeypatch: pytest.MonkeyPatch, array: list[Any], asked: int
+    ) -> None:
+        """What an array of a million elements costs is a pass over their kinds, and a look at
+        the least and the greatest where they are numbers: none for text, truth values and
+        ``null``, two for numbers alone, and one for each element where text is among numbers."""
+        looked: list[Any] = []
+        real = loading_module._not_carried
+
+        def counting(value: Any) -> str | None:
+            looked.append(value)
+            return real(value)
+
+        monkeypatch.setattr(loading_module, "_not_carried", counting)
+        assert list(loading_module._uncarried({"n": array})) == []
+        assert len(looked) == asked
+
 
 class TestPathsAsWritten:
     """A path is read as the author wrote it; expansion is the shell's business."""
@@ -3096,7 +3251,7 @@ class TestPathsAsWritten:
     def test_a_name_beginning_with_a_tilde_names_a_file(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``~x.ddd.json`` used to be looked for in user ``x``'s home directory."""
+        """``~x.ddd.json`` is not looked for in user ``x``'s home directory."""
         write_tree(tree, {"~x.ddd.json": component("A", declare("local", "X"))})
         monkeypatch.chdir(tree)
         bag = DiagnosticBag()
@@ -3516,9 +3671,9 @@ class TestWhatEachFileIsReadAs:
 
 
 class TestAReadThatRunsNoPlugin:
-    """1:I15. ``load_workspace(..., run_plugins=False)``, which ``--no-plugins`` reads with: no
-    module a description names is imported, each entry naming one is ``plugin-skipped`` where it
-    is written, and a block is carried as written."""
+    """``load_workspace(..., run_plugins=False)``, which ``--no-plugins`` reads with: no module a
+    description names is imported, each entry naming one is ``plugin-skipped`` where it is written,
+    and a block is carried as written."""
 
     def test_no_module_a_description_names_is_imported(self, tree: Path) -> None:
         root = naming_the_marker(tree)
@@ -3589,3 +3744,194 @@ class TestAReadThatRunsNoPlugin:
         load_workspace(tree / "p.ddd.json", bag, run_plugins=False)
         assert checks(bag) == ["unknown-extension", "unknown-extension"]
         assert bag.skipped == ()
+
+
+def enumerated(enumerators: list[dict[str, Any]] | dict[str, int]) -> dict[str, Any]:
+    """An enum conversion with these enumerators, in either form the file may write them."""
+    return {"kind": "enum", "name": "E", "enumerators": enumerators}
+
+
+ENUMERATORS = f"{DEFINITION}.conversion.enumerators"
+AT_LEAST_ONE = "Input should have at least 1 item, not 0 (got: [])"
+LOWEST_ENUMERATOR = -(2**63)
+HIGHEST_ENUMERATOR = 2**64 - 1
+BELOW_THE_LOWEST = (
+    "Input should be greater than or equal to -9223372036854775808 (got: -9223372036854775809)"
+)
+ABOVE_THE_HIGHEST = (
+    "Input should be less than or equal to 18446744073709551615 (got: 18446744073709551616)"
+)
+
+
+class TestTheEdgesOfTheRangesAFileIsHeldTo:
+    """Each range the models hold a description to is tried on both of its edges: the last value
+    it takes loads with nothing said, and the first it refuses is refused at the key that wrote
+    it, in the words a reader gets."""
+
+    @pytest.mark.parametrize(
+        ("name", "said"),
+        [
+            ("a", []),
+            ("a" * 128, []),
+            ("", [f'{DEFINITION}.name: String should have at least 1 character (got: "")']),
+        ],
+        ids=["one-character", "128-characters", "none"],
+    )
+    def test_a_name_is_one_to_128_characters(self, tree: Path, name: str, said: list[str]) -> None:
+        assert declared(tree, written_out(name=name)) == said
+
+    @pytest.mark.parametrize(
+        ("enumerators", "said"),
+        [
+            ([{"name": "A", "value": 0}], []),
+            ({"A": 0}, []),
+            ([], [f"{ENUMERATORS}: {AT_LEAST_ONE}"]),
+        ],
+        ids=["listed", "mapped", "none-listed"],
+    )
+    def test_an_enum_names_at_least_one_enumerator(
+        self, tree: Path, enumerators: list[dict[str, Any]] | dict[str, int], said: list[str]
+    ) -> None:
+        assert declared(tree, written_out(conversion=enumerated(enumerators))) == said
+
+    @pytest.mark.parametrize(
+        ("section", "said"),
+        [
+            (".", None),
+            ("", 'String should have at least 1 character (got: "")'),
+        ],
+        ids=["one-character", "none"],
+    )
+    def test_a_section_is_named_by_at_least_one_character(
+        self, tree: Path, section: str, said: str | None
+    ) -> None:
+        sections = {"sections": [{"section": section, "access": "read-write", "alignment": 1}]}
+        files = {"project.ddd.json": project("P", "s.ddd.json"), "s.ddd.json": sections}
+        assert refused(tree, files) == ([] if said is None else [f"sections[0].section: {said}"])
+
+    @pytest.mark.parametrize(
+        ("alignment", "pointer", "said"),
+        [
+            (1, "", None),
+            (2**63, "", None),
+            (0, ".alignment", "Input should be greater than or equal to 1 (got: 0)"),
+            (
+                2**64 - 1,
+                "",
+                "alignment 18446744073709551615 is not a power of two (got: "
+                '{"section": ".a", "access": "read-write", "alignment": 18...)',
+            ),
+            (
+                2**64,
+                ".alignment",
+                "Input should be less than or equal to 18446744073709551615 "
+                "(got: 18446744073709551616)",
+            ),
+        ],
+        ids=["one", "highest-power-of-two", "zero", "highest-number", "one-past-it"],
+    )
+    def test_an_alignment_is_a_power_of_two_inside_the_64_bits(
+        self, tree: Path, alignment: int, pointer: str, said: str | None
+    ) -> None:
+        """One is the lowest alignment and 2**63 the highest power of two; the highest number
+        64 bits hold is read to the end and said not to be a power of two, and one more is said
+        to be past what 64 bits hold."""
+        sections = {"sections": [{"section": ".a", "access": "read-write", "alignment": alignment}]}
+        files = {"project.ddd.json": project("P", "s.ddd.json"), "s.ddd.json": sections}
+        assert refused(tree, files) == ([] if said is None else [f"sections[0]{pointer}: {said}"])
+
+    def test_a_header_of_one_character_is_a_spelling(self, tree: Path) -> None:
+        external = {"types": [{"type": "external", "name": "Handle_t", "header": "a"}]}
+        files = {"project.ddd.json": project("P", "t.ddd.json"), "t.ddd.json": external}
+        assert refused(tree, files) == []
+
+    def test_a_plugin_is_looked_for_as_a_module_by_one_character(self, tree: Path) -> None:
+        files = {"project.ddd.json": project("P", plugins=["p"])}
+        assert refused(tree, files) == [
+            "project.plugins[0]: plugin 'p' is not an importable module"
+        ]
+
+    @pytest.mark.parametrize(
+        ("raster", "said"),
+        [
+            ("r", []),
+            ("a" * 8, []),
+            ("", [f'{DEFINITION}.raster: String should have at least 1 character (got: "")']),
+            (
+                "a" * 9,
+                [
+                    f"{DEFINITION}.raster: String should have at most 8 characters "
+                    '(got: "aaaaaaaaa")'
+                ],
+            ),
+        ],
+        ids=["one-character", "eight-characters", "none", "nine-characters"],
+    )
+    def test_a_raster_is_named_by_one_to_eight_characters(
+        self, tree: Path, raster: str, said: list[str]
+    ) -> None:
+        assert declared(tree, written_out(raster=raster)) == said
+
+    @pytest.mark.parametrize(
+        ("name", "said"),
+        [
+            ("T", []),
+            ("", ['types[0].name: String should have at least 1 character (got: "")']),
+        ],
+        ids=["one-character", "none"],
+    )
+    def test_a_type_is_named_by_at_least_one_character(
+        self, tree: Path, name: str, said: list[str]
+    ) -> None:
+        scalar = {
+            "types": [{"type": "scalar", "name": name, "datatype": "uint8", "conversion": {}}]
+        }
+        files = {"project.ddd.json": project("P", "t.ddd.json"), "t.ddd.json": scalar}
+        assert refused(tree, files) == said
+
+    @pytest.mark.parametrize(
+        ("size", "said"),
+        [
+            (1, None),
+            (2**64 - 1, None),
+            (0, "Input should be greater than or equal to 1 (got: 0)"),
+            (-1, "Input should be greater than or equal to 1 (got: -1)"),
+            (
+                2**64,
+                "Input should be less than or equal to 18446744073709551615 "
+                "(got: 18446744073709551616)",
+            ),
+        ],
+        ids=["one", "highest", "zero", "negative", "one-past-the-highest"],
+    )
+    def test_a_dimension_is_a_number_from_one_to_the_highest_64_bits_hold(
+        self, tree: Path, size: int, said: str | None
+    ) -> None:
+        """The same range for the dimension of an array, of a member and of an axis, which the
+        analysis weighs against what DDD carries only once it has loaded."""
+        wanted = [] if said is None else [f"{DEFINITION}.dimensions[0]: {said}"]
+        assert declared(tree, written_out(kind="value_block", dimensions=[size])) == wanted
+        wanted = [] if said is None else [f"{DEFINITION}.size: {said}"]
+        assert declared(tree, written_out(kind="axis", size=size)) == wanted
+
+    @pytest.mark.parametrize(
+        ("value", "said"),
+        [
+            (LOWEST_ENUMERATOR, None),
+            (HIGHEST_ENUMERATOR, None),
+            (LOWEST_ENUMERATOR - 1, BELOW_THE_LOWEST),
+            (HIGHEST_ENUMERATOR + 1, ABOVE_THE_HIGHEST),
+        ],
+        ids=["lowest", "highest", "one-below", "one-above"],
+    )
+    def test_an_enumerator_is_a_value_of_64_bits_either_way_round(
+        self, tree: Path, value: int, said: str | None
+    ) -> None:
+        """From the lowest ``sint64`` to the highest ``uint64``, whichever form lists it."""
+        listed = declared(tree, written_out(conversion=enumerated([{"name": "A", "value": value}])))
+        mapped = declared(tree, written_out(conversion=enumerated({"A": value})))
+        if said is None:
+            assert (listed, mapped) == ([], [])
+        else:
+            assert listed == [f"{ENUMERATORS}[0].value: {said}"]
+            assert mapped == [f"{ENUMERATORS}.A: {said}"]

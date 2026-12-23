@@ -524,8 +524,8 @@ class TestShapes:
     def test_plain_signed_ints_have_their_own_row_beside_signed_char(
         self, core: Base, datatype: str | None
     ) -> None:
-        """Every signed case above is ``DW_ATE_SIGNED_CHAR``; ``S32`` names the encoding the
-        brief defines but never spends. Dropping ``_FAMILIES[DW_ATE_SIGNED]`` or either of
+        """Every signed case above is ``DW_ATE_SIGNED_CHAR``; ``S32`` names the encoding the tool
+        defines but no other test spends. Dropping ``_FAMILIES[DW_ATE_SIGNED]`` or either of
         ``_DATATYPES``'s ``("signed", 4)``/``("signed", 8)`` rows survives every test above."""
         assert datatype_of(core) == datatype
 
@@ -820,7 +820,7 @@ class TestStructures:
     def test_a_synthesised_name_that_is_taken_is_named_once_and_conflicts(self) -> None:
         """A variable ``S_m`` of one anonymous structure and a member ``m`` of ``S`` of
         another both synthesise ``S_m_t``: the name is announced once, and the two ways it is
-        defined are a conflict, which refuses both (Task 7)."""
+        defined are a conflict, which refuses both."""
         bag = DiagnosticBag()
         mapper = Mapper(image(), bag)
         mapped(structure(None, Member("x", U8, 0), size=1), "S_m", mapper=mapper)
@@ -1339,9 +1339,12 @@ class TestValues:
         ]
 
     def test_three_dimensions_nest_three_deep(self) -> None:
-        assert initial_value(bytes(range(8)), "uint8", (2, 2, 2), "little") == [
-            [[0, 1], [2, 3]],
-            [[4, 5], [6, 7]],
+        """Each level is cut by its own dimension: the image's values into two, each of those
+        into three, each of those into rows of four. Three sizes, so that no level is cut by
+        another's."""
+        assert initial_value(bytes(range(24)), "uint8", (2, 3, 4), "little") == [
+            [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]],
+            [[12, 13, 14, 15], [16, 17, 18, 19], [20, 21, 22, 23]],
         ]
 
     def test_an_array_of_one_value_is_that_value(self) -> None:
@@ -1570,7 +1573,7 @@ class TestDescribe:
         assert {"init", "section"}.isdisjoint(description.interface[0]["definition"])
 
     def test_a_custom_section_without_contents_is_stated_without_an_init(self) -> None:
-        """The case no portable C spelling builds (Task 1): a .noinit the startup code leaves
+        """The case no portable C spelling builds: a .noinit the startup code leaves
         alone."""
         noinit = Section(".noinit", 0x200, 4, None)
         img = image(stored("Retained", U16, address=0x200), sections=(DATA, noinit))
@@ -1828,8 +1831,8 @@ class TestTheCheckByDdd:
         assert (*STANDALONE_POLICY, "missing-id=ignore") == POLICY
 
     def test_a_load_error_then_an_analysis_error_each_refuse_their_variable(self) -> None:
-        """Review Focus 4: the schema error stops DDD before its analysis, so the enumerator
-        wider than an int is only found on the second pass."""
+        """The schema error stops DDD before its analysis, so the enumerator wider than an int is
+        only found on the second pass."""
         wide = Enum("Wide_e", 8, False, (("SMALL", 1), ("HUGE", 1 << 40)))
         long_name = "L" * 130
         img = image(
@@ -1964,7 +1967,7 @@ FLT_MAX = struct.unpack("<f", (0x7F7FFFFF).to_bytes(4, "little"))[0]
 
 
 class TestTheLargestFloat:
-    """A float32 of FLT_MAX is written as DDD's own check accepts it (finding 11:M1)."""
+    """A float32 of FLT_MAX is written as DDD's own check accepts it."""
 
     def test_the_largest_float32_is_spelled_as_the_double_it_is(self) -> None:
         assert shortest_float32(FLT_MAX) == FLT_MAX
@@ -1986,7 +1989,7 @@ class TestTheLargestFloat:
 
 
 class TestUnitsThatDisagree:
-    """One name at one address, stated two ways, is reported and not described (finding 11:M6)."""
+    """One name at one address, stated two ways, is reported and not described."""
 
     COMMON = (
         "'Cal' at 0x100 is described as 2 bytes by 'unit_a.c' and as 4 bytes by 'unit_b.c': "
@@ -2148,7 +2151,7 @@ SILVER = Section(".alt", 0x100, 4, 0, index=2)
 
 class TestSectionsAtOneAddress:
     """Where two sections hold an address, the symbol's own section is the variable's, and
-    where nothing says which, the variable is refused (finding 11:M7)."""
+    where nothing says which, the variable is refused."""
 
     def overlaid(self, **extra: Any) -> Image:
         data = bytes([1, 0, 0, 0]) + bytes(0xFC)
@@ -2224,7 +2227,7 @@ class TestSectionsAtOneAddress:
 
 
 class TestAnotherScope:
-    """A variable of a C++ namespace is no candidate by its short name (finding 11:M8)."""
+    """A variable of a C++ namespace is no candidate by its short name."""
 
     def scoped(self) -> Image:
         return image(
@@ -2256,7 +2259,7 @@ class TestAnotherScope:
 
 
 class TestAskedTwice:
-    """A name two variables share is refused in the reader's own terms (finding 11:M9)."""
+    """A name two variables share is refused in the reader's own terms."""
 
     def statics(self) -> Image:
         return image(
@@ -2321,8 +2324,7 @@ class TestAskedTwice:
 
 class TestTheIdentityIsTheAuthors:
     """An image does not say that raw is physical, so by default no conversion is written for
-    what is not an enum, and an option writes the identity where the author says so (finding
-    1:M7)."""
+    what is not an enum, and an option writes the identity where the author says so."""
 
     def variables(self) -> Image:
         return image(

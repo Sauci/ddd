@@ -154,7 +154,7 @@ def test_a_declaration_with_no_unit_of_its_own_is_refused(tmp_path: Path) -> Non
 def test_remove_judged_asks_to_remove_the_roots_first_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ruling 1: the root's first entry, not its last."""
+    """The root's first entry, not its last."""
     made = generate(tmp_path / "p", 120, "many")
     judged = []
     original = Api.handle
@@ -203,8 +203,8 @@ def test_the_findings_are_asked_a_page_from_the_first_and_the_first_component_s_
 def test_the_edit_moves_to_the_next_unit_of_the_projects_own_sorted_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ruling 2: the next unit of the project's own ``revision.index.units``, sorted, wrapping -
-    not the generator's own unsorted ``UNITS``."""
+    """The next unit of the project's own ``revision.index.units``, sorted, wrapping - not the
+    generator's own unsorted ``UNITS``."""
     made = generate(tmp_path / "p", 120, "many")
     session = Session(made.project.parent)
     session.open(made.project)
@@ -708,10 +708,10 @@ def test_a_measure_under_load_answered_while_its_analysis_runs_is_a_figure(
 def test_a_measure_under_load_answered_once_its_analysis_had_ended_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, late: str
 ) -> None:
-    """Ruling F3: asked halfway through by the clock, a measure can still come back once its
-    analysis has landed, and its time would read as one taken while an analysis ran. Refused
-    with the sentence saying so, the other two kept, and the project left as it was found - the
-    edit's own refusal included, undone like the edit it is."""
+    """Asked halfway through by the clock, a measure can still come back once its analysis has
+    landed, and its time would read as one taken while an analysis ran. Refused with the sentence
+    saying so, the other two kept, and the project left as it was found - the edit's own refusal
+    included, undone like the edit it is."""
     made = generate(tmp_path / "p", 120, "many")
     before = as_found(tmp_path / "p")
     held_under_load(monkeypatch, late)
@@ -785,13 +785,12 @@ def watching_bench_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def test_each_measure_under_load_is_asked_halfway_through_its_analysis(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each waited for once its analysis has begun for half of what the run's own ``analysis``
-    took: asked at the analysis's first moment, at 100,000 declarations the analysis was still
-    reading files and the poller's next round had not begun, which is not where a reader's
-    requests meet it. The wait is the clock's (``time.sleep``), nothing the session locks.
-    Patched on the bench's own reference to the module alone, so that another module's sleep - an
-    edit's retried rename refused on Windows (Ruling P19a-22) among them - is never counted as
-    the bench's own wait."""
+    """Each waited for once its analysis has begun for half of what the run's own ``analysis`` took:
+    asked at the analysis's first moment, at 100,000 declarations the analysis would still be
+    reading files and the poller's next round would not have begun, which is not where a reader's
+    requests meet it. The wait is the clock's (``time.sleep``), nothing the session locks. Patched
+    on the bench's own reference to the module alone, so that another module's sleep - an edit's
+    retried rename refused on Windows among them - is never counted as the bench's own wait."""
     made = generate(tmp_path / "p", 120, "many")
     waited = watching_bench_waits(monkeypatch)
     taken = {each.name: each for each in measure(made.project)}
@@ -805,7 +804,7 @@ def test_a_sleep_outside_the_bench_is_not_counted_as_its_wait(
     the real one, as Windows' refusal of an edit's rename into place makes it retry once an
     analysis has let the file go: a sleep made outside the bench while it measures under load.
     The three measures under load still record exactly their halves of the analysis - this sleep
-    is never one of them (Ruling P19a-22; CI run 37760106344 counted it as a fourth)."""
+    is never one of them."""
     made = generate(tmp_path / "p", 120, "many")
     waited = watching_bench_waits(monkeypatch)
     real_patiently = editing._patiently

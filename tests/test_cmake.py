@@ -11,9 +11,9 @@ the project description the module assembles, the schemas it closes over the plu
 rebuild that notices an edited plugin, and what the build after an edit compiles and what the
 image it links then reads.
 
-A configure and a build cost seconds each, and this file is a third of the suite's runtime,
-so a class whose tests ask several questions of one tree configures and builds it once in a
-class-scoped fixture and hands each test what that left behind. A class whose tests need
+A configure and a build cost seconds each, and this file is nearly two thirds of the suite's
+runtime, so a class whose tests ask several questions of one tree configures and builds it once
+in a class-scoped fixture and hands each test what that left behind. A class whose tests need
 different calls, or that edit the tree and build again, keeps a tree per test - which is what
 the ``tmp_path`` ones below are.
 
@@ -43,10 +43,14 @@ from typing import Any, Literal
 import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
+from a2l_reader import read_a2l, read_every_a2l
 from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
 from ddd import __version__
 from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
+
+pytestmark = pytest.mark.slow
+"""Every test here, which ``-m "not slow"`` leaves out: the short loop of the developer page."""
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = Path(sysconfig.get_path("scripts"))
@@ -71,12 +75,16 @@ TEMPLATES = EXAMPLES / "templates"
 
 def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.CompletedProcess[str]:
     """One cmake invocation, its output kept for the failure message. ``site`` is a directory
-    the tool may import modules from, as an installed plugin is."""
+    the tool may import modules from, as an installed plugin is. A build that succeeds has each
+    a2l in its build directory read by the reader of the tests, whether a test opens it or not."""
     path = os.pathsep.join([str(ROOT / "src"), *([str(site)] if site else [])])
     env = {**os.environ, "PYTHONPATH": path, "PYTHONUTF8": "1"}
-    return subprocess.run(
+    run = subprocess.run(
         [CMAKE, *arguments], cwd=cwd, env=env, capture_output=True, text=True, check=False
     )
+    if arguments[:1] == ("--build",) and run.returncode == 0:
+        read_every_a2l(cwd / arguments[1])
+    return run
 
 
 MAKE = "MinGW Makefiles" if os.name == "nt" else "Unix Makefiles"
@@ -187,7 +195,7 @@ class TestTheShippedExample:
         build(tmp_path / "build")
         generated = tmp_path / "build" / "ddd" / "firmware.elf"
         assert (generated / "ddd_globals.c").is_file()
-        assert (generated / "DemoDevice.a2l").is_file()
+        read_a2l(generated / "DemoDevice.a2l")
         assert (generated / "DemoDevice.ddd.json").is_file(), "the collected project description"
         assert (generated / "DemoDevice.dictionary.json").is_file(), "the dictionary it resolves to"
         # The per-component target runs the standalone check, which a lone component passes.
@@ -290,12 +298,12 @@ class Dropped:
 class TestAComponentThatLeavesTheImage:
     """The header of a component dropped from the link graph goes with it.
 
-    ``ddd generate`` wrote what it rendered and removed nothing, and the module declares the
-    headers of the components an image links as it finds them when configured - so once a
-    component is dropped from ``target_link_libraries`` and the configure has run again,
-    nothing declares its header any more. It stayed in the output directory, on the include
-    path of every component, and a translation unit went on compiling against the interface
-    of a component the image no longer links. ``ninja -t clean`` did not take it either.
+    The module declares the headers of the components an image links as it finds them when
+    configured, so once a component is dropped from ``target_link_libraries`` and the configure has
+    run again, nothing declares its header, and ``ninja -t clean`` does not take it.
+    ``ddd generate`` takes it back: a generate that wrote what it rendered and removed nothing would
+    leave it in the output directory, on the include path of every component, where a translation
+    unit would go on compiling against the interface of a component the image no longer links.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -871,7 +879,7 @@ add_library(spare STATIC spare.c)
 
     def a2l(self) -> str:
         """The a2l as the last build left it."""
-        return (self.images() / "ddd" / "img" / "StoryDevice.a2l").read_text(encoding="utf-8")
+        return read_a2l(self.images() / "ddd" / "img" / "StoryDevice.a2l")
 
     def placed(self) -> dict[str, int]:
         """Where the image the last build linked has each record of the a2l, as ``nm`` reads it
@@ -917,17 +925,16 @@ class AfterAnEdit:
 
 
 class TestTheBuildAfterAnEdit:
-    """Review focus 5: a build after an edit rebuilds what the edit changed, and no more.
+    """A build after an edit rebuilds what the edit changed, and no more.
 
-    The object of a component reading a generated header waited for the generation and did
-    not depend on what it rewrote, since the module declared no per-component header: ninja
-    looks at every input before it runs anything, so the build after a datatype change
-    compiled the writer and the definitions, relinked, and kept the reader compiled for the
-    old type - exit 0, and only the build after that one compiled the reader again. Both
-    modes, an image linked after the call that generates it, which is the link graph the
-    module can only read once the directory is done, and an image generated in a directory of
-    its own; and an image reaching its components only once that directory is done, which the
-    configure refuses.
+    The object of a component reading a generated header depends on the header the module declares
+    for that component: ninja looks at every input before it runs anything, so an object that only
+    waited for the generation would not see what it rewrote, and the build after a datatype change
+    would compile the writer and the definitions, relink, and keep the reader compiled for the old
+    type - exit 0, with only the build after that one compiling the reader again. Both modes, an
+    image linked after the call that generates it, which is the link graph the module can only read
+    once the directory is done, and an image generated in a directory of its own; and an image
+    reaching its components only once that directory is done, which the configure refuses.
     """
 
     @pytest.fixture(
@@ -1041,13 +1048,19 @@ class TestTheBuildAfterAnEdit:
         with, and after an edit it copied the file the build before had left."""
         story = Story(tmp_path, shape, generator)
         copied = story.images() / "copied"
+
+        def read() -> str:
+            if shape.copied == "DDD_A2L":
+                return read_a2l(copied)
+            return copied.read_text(encoding="utf-8")
+
         first = story.build_target("copy")
         assert first.returncode == 0, first.stdout + first.stderr
-        assert "Sample" in copied.read_text(encoding="utf-8")
+        assert "Sample" in read()
         story.describe("uint8", declare("local", "Fresh"))
         again = story.build_target("copy")
         assert again.returncode == 0, again.stdout + again.stderr
-        assert "Fresh" in copied.read_text(encoding="utf-8")
+        assert "Fresh" in read()
 
     def test_a_component_registered_after_the_directory_is_done_is_refused_as_such(
         self, tmp_path: Path
@@ -1154,12 +1167,12 @@ class TestTheBuildAfterAnEdit:
         self, tmp_path: Path, generator: str
     ) -> None:
         """A component named ``ddd_types`` has ``{component}.h.jinja2`` render ``ddd_types.h``,
-        which ``ddd_types.h.jinja2`` renders too: ninja refused to load a build declaring that
-        file twice, naming no component, and went on refusing once the description was put
-        right, the build being one that could no longer configure itself again; under make the
-        tool refused to write the file twice, when the build ran it. The configure refuses it
-        instead, under either, naming the component and the template, and giving both reasons;
-        the build after the repair configures again by itself."""
+        which ``ddd_types.h.jinja2`` renders too. The configure refuses it, under either generator,
+        naming the component and the template, and giving both reasons; the build after the repair
+        configures again by itself. Left to the build, ninja would refuse to load a build declaring
+        that file twice, naming no component, and would go on refusing once the description was put
+        right, the build being one that could no longer configure itself again; under make the tool
+        would refuse to write the file twice, when the build ran it."""
         story = Story(tmp_path, STORY_SHAPES["collected"], generator)
         assert story.build().code == 0
         spare = tmp_path / "spare.ddd.json"
@@ -1237,10 +1250,10 @@ class TestTheBuildAfterAnEdit:
         self, tmp_path: Path, generator: str
     ) -> None:
         """A description generated into the build tree is not there when the build is first
-        configured, so it names no component yet, and no configure came by itself once the
-        build had written it: under ninja, until somebody configured by hand, the build after
-        its header changed compiled the reader against the old one. The file is watched now, so
-        the build after the one that wrote it configures first, by itself, and names it."""
+        configured, so it names no component yet. The file is watched, so the build after the one
+        that wrote it configures first, by itself, and names it: with no configure coming by itself,
+        the build after its header changed would compile the reader against the old one under ninja,
+        until somebody configured by hand."""
         story = Story(tmp_path, DESCRIBED_BY_THE_BUILD, generator)
         written = (story.build_dir / "logger.ddd.json").as_posix()
         said = " ".join(story.configured.split())
@@ -1262,10 +1275,10 @@ class TestTheBuildAfterAnEdit:
     def test_a_vocabulary_the_build_writes_is_not_checked_as_a_component(
         self, tmp_path: Path, generator: str
     ) -> None:
-        """A file that is not there yet says nothing about its kind, and was checked by its
-        target's ``.ddd`` as a component - which a units file the build writes is not, a
-        ``file-kind`` error until somebody configured again by hand. The configure that finds
-        it now comes by itself, and reads it for a vocabulary, which is checked in context."""
+        """A file that is not there yet says nothing about its kind. The configure that finds it
+        comes by itself, and reads it for a vocabulary, which is checked in context: checked by its
+        target's ``.ddd`` as a component, which a units file the build writes is not, it would be a
+        ``file-kind`` error until somebody configured again by hand."""
         story = Story(tmp_path, UNITS_BY_THE_BUILD, generator)
         assert story.build().printed == "logged 200"
         checked = story.build_target("bundle.ddd")
@@ -1316,11 +1329,11 @@ BANNER = '{% include "inc/banner.jinja2" %}\n'
 class TestTheTemplateDirectory:
     """What the module reads out of the template directory is what the tool renders from it.
 
-    The templates were globbed as a pattern, so a checkout in ``pr[1]`` read its own directory
-    as a character class and found no template in it; a helper below the directory, which
-    jinja finds and a template includes, was no dependency, so its edit built to ``no work to
-    do`` over the old text; and a template removed re-ran the configure and left the file it
-    had rendered on the include path, nothing having changed that the generation depends on.
+    Its path is no pattern: globbed as one, a checkout in ``pr[1]`` would read its own directory as
+    a character class and find no template in it. A helper below the directory, which jinja finds
+    and a template includes, is a dependency, or its edit would build to ``no work to do`` over the
+    old text. And a template removed generates again, taking the file it rendered off the include
+    path, where it would otherwise stay, nothing having changed that the generation depends on.
     """
 
     def story(self, root: Path, generator: str) -> Story:
@@ -1632,11 +1645,12 @@ class TestAPluginThatBreaksStillWatchedByTheBuild:
     """A plugin that stops importing, or whose model raises, is a defect to report and a file
     to keep watching.
 
-    ``ddd sources`` listed the plugins that loaded, so the configure the edit ran dropped the
-    broken file from what the generation depends on: the build said ``no work to do`` with the
-    old artefacts, and so did every later one - the repair, and the edit of a component after
-    it - until something else configured again. The module also printed the tool's stderr only
-    when it exited non-zero, so the defect, a finding, reached nobody.
+    ``ddd sources`` lists every plugin the project names, the broken one too, so the configure the
+    edit runs keeps its file in what the generation depends on: dropped from it, the build would say
+    ``no work to do`` with the old artefacts, and so would every later one - the repair, and the
+    edit of a component after it - until something else configured again. The module prints the
+    tool's stderr whatever it exits with, so the defect, a finding, reaches the developer: printed
+    only on a non-zero exit, it would reach nobody.
     """
 
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
@@ -1736,10 +1750,10 @@ class TestAPluginThatBreaksStillWatchedByTheBuild:
     def test_a_package_named_by_its_module_stops_importing_and_is_mended(
         self, tmp_path: Path, generator: str
     ) -> None:
-        """A module spelling that fails to import is in no ``sys.modules``, so the file its
-        import recorded was never there to list: the configure the breaking edit ran dropped
-        the package, and the build after it, and after its repair, had nothing to do. The
-        finder locates it without running it, so every file of it stays listed - ``impl.py``,
+        """A module spelling that fails to import is in no ``sys.modules``, so the file its import
+        records is never there to list: listed from it, the configure the breaking edit runs would
+        drop the package, and the build after it, and after its repair, would have nothing to do.
+        The finder locates it without running it, so every file of it stays listed - ``impl.py``,
         where the shared code lives, as much as ``__init__.py``."""
         site = tmp_path / "site"
         package = site / "storypkg"
@@ -1769,17 +1783,17 @@ class TestAPluginThatBreaksStillWatchedByTheBuild:
         self, tmp_path: Path
     ) -> None:
         """``ddd sources`` grades what it says by the ``SEVERITY`` and ``STRICT`` of the call:
-        a project relaxing a load-time check there had a warning at every configure that it
-        could not silence."""
+        graded by the defaults, a project relaxing a load-time check there would have a warning at
+        every configure that it could not silence."""
         said = " ".join(Story(tmp_path / "loud", UNMATCHED, "Ninja").configured.split())
         assert "CMake Warning" in said and "include-empty" in said, said
         relaxed = Story(tmp_path / "quiet", RELAXED, "Ninja").configured
         assert "CMake Warning" not in relaxed, relaxed
 
     def test_a_failed_build_is_not_a_build_with_nothing_to_do(self) -> None:
-        """A CMake re-run that fails prints ``Configuring incomplete`` and compiles nothing,
-        which read as a build that had nothing to do; and so did one that read the addresses
-        of the a2l again, and did nothing else."""
+        """A CMake re-run that fails prints ``Configuring incomplete`` and compiles nothing, which
+        is no build that had nothing to do; nor is one that reads the addresses of the a2l again,
+        and does nothing else."""
         failed = Step(1, "-- Configuring incomplete, errors occurred!", frozenset(), "")
         assert not failed.did_nothing()
         reread = "[100%] Reading the addresses of the a2l out of the address map of img"
@@ -1852,15 +1866,15 @@ class TestTheMapReadOnceTheImageIsLinked:
     """``ADDRESS_MAP`` with the build page's recipe, under ``STRICT``: the a2l a build writes
     holds the addresses of the image that build linked.
 
-    The generation before the link wrote the a2l, reading the map the link before it had
-    extracted, so each build's a2l carried the addresses of the image linked before it: every
+    The map is read once the image is linked, by ``<stem>_ddd_a2l``, as ``ADDRESSES_FROM_IMAGE``
+    reads the image. Read by the generation before the link, it would be the map the link before had
+    extracted, and each build's a2l would carry the addresses of the image linked before it: every
     address 0 on the first build of a clean tree, and after an edit that moved a variable, the
-    address it had - with no finding, not even under ``STRICT``, and nothing in the file to
-    tell. An object a description gained was missing from that map, so under ``STRICT`` the
-    generation stopped before anything compiled, and since only a link rewrites the map, every
-    build after it stopped the same way. The map is read once the image is linked now, by
-    ``<stem>_ddd_a2l``, as ``ADDRESSES_FROM_IMAGE`` reads the image; and an a2l written with
-    nothing to read its addresses from says so itself, no finding being able to.
+    address it had - with no finding, not even under ``STRICT``, and nothing in the file to tell. An
+    object a description gained would be missing from that map, so under ``STRICT`` the generation
+    would stop before anything compiled, and since only a link rewrites the map, every build after
+    it would stop the same way. An a2l written with nothing to read its addresses from says so
+    itself, no finding being able to.
     """
 
     @pytest.mark.parametrize(
@@ -1909,9 +1923,8 @@ class TestTheMapReadOnceTheImageIsLinked:
 
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_an_object_added_still_builds(self, tmp_path: Path, generator: str) -> None:
-        """``Ticks`` is new to the sensor, so the map the last link extracted has no entry for
-        it: nothing reads that map before the link any more, and the one this link extracts
-        has it."""
+        """``Ticks`` is new to the sensor, so the map the last link extracted has no entry for it:
+        nothing reads that map before the link, and the one this link extracts has it."""
         story = Story(tmp_path, MAPPED, generator)
         assert story.build().code == 0
         story.describe("uint8", declare("local", "Ticks", "uint16"))
@@ -2017,9 +2030,9 @@ ddd_generate(img
     def test_no_a2l_keeps_the_plugins_artefact(self, tmp_path: Path) -> None:
         """NO_A2L subtracts the a2l from the run; it does not narrow the run to the c artefact.
 
-        Narrowing is what it used to do, and 'all' is the only artefact that produces the
-        plugins' output, so a build asking for no a2l silently got no plugin artefact either -
-        and nothing failed, because a plugin's files are not declared outputs.
+        'all' is the only artefact that produces the plugins' output, so narrowed, a build asking
+        for no a2l would silently get no plugin artefact either - and nothing would fail, because a
+        plugin's files are not declared outputs.
         """
         self.write(tmp_path, options="\n             NO_A2L")
         configure(tmp_path, tmp_path / "build")
@@ -2239,21 +2252,22 @@ ddd_generate(img
 
 
 class TestEveryGeneratedHeaderCompilesAlone:
-    """``docker/compile.sh``'s own proof, over the projects it used to fail on.
+    """``docker/compile.sh``'s own proof, over the projects that stress it.
 
-    The shipped verification writes one translation unit per generated header - the header
-    included twice, and nothing else - so that every header is shown to be self contained and
-    to survive being included a second time. That leaves a header with nothing in it a
-    translation unit with nothing in it, which ``-Wpedantic -Werror`` refuses (``ISO C
-    forbids an empty translation unit``), and three legitimate projects ended there: one whose
-    objects are all floating point, one that declares no object at all, and the layout
-    example, whose plugin writes a table naming objects no include of its own declares.
-    Compiled through cmake rather than by hand so that the flag set is the one every other
-    test in this file uses, and so that MSVC - where the same defect is ``C4206`` - is
-    answered for as well.
+    The shipped verification writes one translation unit per generated header - the header included
+    twice, and nothing else - so that every header is shown to be self contained and to survive
+    being included a second time. A header with nothing in it would make a translation unit with
+    nothing in it, which ``-Wpedantic -Werror`` refuses
+    (``ISO C forbids an empty translation unit``), and three legitimate projects would end there:
+    one whose objects are all floating point, one that declares no object at all, and the layout
+    example, whose plugin writes a table naming objects no include of its own declares. Compiled
+    through cmake rather than by hand so that the flag set is the one every other test in this file
+    uses, and so that MSVC - where the same defect is ``C4206`` - is answered for as well.
     """
 
     def generated(self, tmp_path: Path, project: Path) -> Path:
+        """The directory ``ddd generate all`` writes ``project`` into, each a2l in it read by the
+        reader of the tests."""
         output = tmp_path / "gen"
         run = subprocess.run(
             [str(DDD), "generate", "all", str(project), "-o", str(output), "-t", TEMPLATES],
@@ -2264,6 +2278,7 @@ class TestEveryGeneratedHeaderCompilesAlone:
             check=False,
         )
         assert run.returncode == 0, run.stdout + run.stderr
+        read_every_a2l(output)
         return output
 
     def compile_alone(self, tmp_path: Path, output: Path) -> None:
@@ -2641,13 +2656,14 @@ class TestAProjectFileReadWhenConfigured:
     """``PROJECT`` is read when the build is configured - the files it is made of, its plugins,
     its name - so it has to exist, parse and name its project by then.
 
-    A file in the build tree was let through as one the build might write later, and the call
-    then said it could not resolve the project *yet* and that the generation would depend on
-    that file alone - and stopped the configure on CMake's own ``file failed to open for
-    reading``. A file that does not parse got the same line, and then ``has neither a project
-    nor a component name``. Neither was a fallback: both are refused now, naming the file and
-    why it has to be there. A project that parses and that the tool cannot resolve all the same
-    still falls back, as :class:`TestAPluginThatBreaksStillWatchedByTheBuild` shows.
+    A file in the build tree is not let through as one the build might write later, nor is a file
+    that does not parse: each is refused, naming the file and why it has to be there. Let through,
+    the call would say it could not resolve the project *yet* and that the generation will depend
+    on that file alone, as the module words it; CMake's own ``file failed to open for reading``
+    would then stop the configure, or for a file that does not parse,
+    ``has neither a project nor a component name``. A project that parses and that the tool cannot
+    resolve all the same still falls back, as :class:`TestAPluginThatBreaksStillWatchedByTheBuild`
+    shows.
     """
 
     def write(self, tmp_path: Path, project: str, options: str = "") -> Path:
@@ -2694,10 +2710,10 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
         ) in said
 
     def test_one_that_names_nothing_is_refused_saying_so(self, tmp_path: Path) -> None:
-        """A root that parses and names no project: the a2l and the dictionary are named after
-        that name, so the call cannot declare them. It was warned of as a project the generation
-        would depend on alone, a fallback the call then did not take, stopping on ``has neither
-        a project nor a component name``."""
+        """A root that parses and names no project: the a2l and the dictionary are named after that
+        name, so the call cannot declare them, and refuses it, saying why. Warned of as a project
+        the generation would depend on alone, it would be offered a fallback the call then does not
+        take, and stop on ``has neither a project nor a component name``."""
         project = tmp_path / "project.ddd.json"
         project.write_text(json.dumps({"project": {"includes": []}}), encoding="utf-8")
         source = self.write(tmp_path, project.as_posix())
@@ -2714,12 +2730,11 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
         ) in said
 
     def test_a_severity_naming_no_check_is_refused_in_the_tools_words(self, tmp_path: Path) -> None:
-        """``ddd sources`` is asked with the call's ``SEVERITY``, and refuses one naming no check
-        as the usage error it is, exit 2, where a project it cannot resolve is exit 1. The
-        configure took either for the second and warned of a project the generation would depend
-        on alone, blaming the project, and only the record written next gave the reason. No
-        fallback mends a call, so the configure stops at it, in the tool's words, as the record
-        does."""
+        """``ddd sources`` is asked with the call's ``SEVERITY``, and refuses one naming no check as
+        the usage error it is, exit 2, where a project it cannot resolve is exit 1. Taking either
+        for the second, the configure would warn of a project the generation would depend on alone,
+        blaming the project, and only the record written next would give the reason. No fallback
+        mends a call, so the configure stops at it, in the tool's words, as the record does."""
         project = tmp_path / "project.ddd.json"
         project.write_text(json.dumps({"project": {"name": "Read", "includes": []}}), "utf-8")
         source = self.write(tmp_path, project.as_posix(), ' SEVERITY "nosuch=info"')
@@ -2852,21 +2867,20 @@ class TestTheDocumentedAddressMapRecipe:
     """The build page's address map recipe, run: one build, what the a2l ends up with, and the
     build after it.
 
-    Every build after the first used to fail. The recipe extracts every defined symbol of the
-    image, and an address outside ``0 .. 0xFFFFFFFF`` was refused whether or not DDD knew the
-    symbol - so on a 64 bit host the hundred entries of the c runtime above 4 GB stopped the
-    generation with a usage error, and the a2l kept ``ECU_ADDRESS 0x00000000`` for ever. Only
-    the symbols the a2l states an address for are weighed now.
+    Every build after the first succeeds. The recipe extracts every defined symbol of the image, and
+    an address outside ``0 .. 0xFFFFFFFF`` is refused only when DDD knows the symbol - or on a 64
+    bit host the hundred entries of the c runtime above 4 GB would stop the generation with a usage
+    error, and the a2l would keep ``ECU_ADDRESS 0x00000000`` for ever. Only the symbols the a2l
+    states an address for are weighed.
 
-    Two adaptations, both of them the page's own subject. The image is linked at a base a 32
-    bit ``ECU_ADDRESS`` can hold, because this host would otherwise place *DDD's own*
-    variables above 4 GB, which is not a thing the tool can do anything about - "what a host
-    build of an embedded project runs into first". And ``address-missing`` is lowered to
-    ``info`` rather than left to ``STRICT``, because this project has an object a symbol lister
-    cannot answer for: a structure member, addressed under its access path, which the page says
-    a project adds itself. The one a condition compiled out of the image no longer needs the
-    lowering: it is left out of the a2l and said at ``info``, and this build, strict as it is,
-    is not stopped by it.
+    Two adaptations, both of them the page's own subject. The image is linked at a base a 32 bit
+    ``ECU_ADDRESS`` can hold, because this host would otherwise place *DDD's own* variables above 4
+    GB, which is not a thing the tool can do anything about - "what a host build of an embedded
+    project runs into first". And ``address-missing`` is lowered to ``info`` rather than left to
+    ``STRICT``, because this project has an object a symbol lister cannot answer for: a structure
+    member, addressed under its access path, which the page says a project adds itself. The one a
+    condition compiled out of the image needs no lowering: it is left out of the a2l and said at
+    ``info``, and this build, strict as it is, is not stopped by it.
     """
 
     def write(self, tmp_path: Path) -> Path:
@@ -2905,8 +2919,8 @@ class TestTheDocumentedAddressMapRecipe:
         assert "Reading the addresses of the a2l out of the address map of firmware.elf" in output
         assert "address-missing" in output, "the member a symbol lister cannot answer for"
         assert "info[condition-left-out]" in output, "ValueG, which the image is built without"
-        assert "ValueG" not in (generated / "DemoDevice.a2l").read_text(encoding="utf-8")
-        a2l = (generated / "DemoDevice.a2l").read_text(encoding="utf-8")
+        a2l = read_a2l(generated / "DemoDevice.a2l")
+        assert "ValueG" not in a2l
         assert f"ECU_ADDRESS 0x{int(extracted['ValueA'], 16):08X}" in a2l
 
         # "nothing is extracted, read, compiled or linked again" - the page's own sentence
@@ -2914,10 +2928,10 @@ class TestTheDocumentedAddressMapRecipe:
         assert "no work to do" in build(tmp_path / "build")
 
     def test_two_file_local_statics_of_one_name_do_not_collide(self, tmp_path: Path) -> None:
-        """Two translation units, each with its own ``static int cntr_50ms_decimate_5`` - the
-        report this recipe was fixed for. Without ``--extern-only`` the listing carries both
-        under the same name, and ``load_address_map`` refuses a symbol named twice with two
-        addresses; kept to global symbols only, the file-local statics never reach the map."""
+        """Two translation units, each with its own ``static int cntr_50ms_decimate_5``. Without
+        ``--extern-only`` the listing carries both under the same name, and ``load_address_map``
+        refuses a symbol named twice with two addresses; kept to global symbols only, the file-local
+        statics never reach the map."""
         source = self.write(tmp_path)
         for suffix, function in (("a", "bump_a"), ("b", "bump_b")):
             (source / f"statics_{suffix}.c").write_text(
@@ -2939,7 +2953,7 @@ class TestTheDocumentedAddressMapRecipe:
         listing.write_text(text, encoding="utf-8")
 
         configure(source, tmp_path / "build")
-        # One build links, extracts the map and reads it: the read the duplicate used to fail.
+        # One build links, extracts the map and reads it: a symbol named twice would fail the read.
         build(tmp_path / "build")
         generated = tmp_path / "build" / "ddd" / "firmware.elf"
         extracted = json.loads((generated / "addresses.json").read_text(encoding="utf-8"))
@@ -3075,7 +3089,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
             return Built(
                 code=run.returncode,
                 output=run.stdout + run.stderr,
-                a2l=a2l.read_text(encoding="utf-8") if a2l.exists() else "",
+                a2l=read_a2l(a2l) if a2l.exists() else "",
                 oracle=oracle(image) if image.read_bytes()[:4] == b"\x7fELF" else {},
                 written={
                     path.name: path.stat().st_mtime_ns if path.exists() else None for path in paths
@@ -3135,9 +3149,9 @@ message(STATUS "DDD_A2L=${{a2l}}")
     def test_the_step_after_the_link_leaves_what_the_step_before_it_wrote(
         self, story: FromTheImage
     ) -> None:
-        """Review Focus 5: the a2l is written into the directory the run before the link wrote
-        the c, the headers and the dictionary into, and the relink's step left every one of
-        them as it was - not rewritten, not taken back - so nothing was compiled again."""
+        """The a2l is written into the directory the run before the link wrote the c, the headers
+        and the dictionary into, and the relink's step leaves every one of them as it is - not
+        rewritten, not taken back - so nothing is compiled again."""
         if not story.linked_elf():
             return
         first, _, relinked, _ = story.builds
@@ -3279,7 +3293,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
             return
         assert run.returncode == 0, output
         found = addresses_of(image)
-        assert a2l_addresses(a2l.read_text(encoding="utf-8")) == {
+        assert a2l_addresses(read_a2l(a2l)) == {
             name: found[name] for name in ("CoolantTemperature", "EngineHours", "ServiceCount")
         }
         assert (generated / "ddd_layout.h").is_file()
@@ -3300,7 +3314,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         redescribed = build(tmp_path / "build")
         assert "Reading the addresses of the a2l out of img" in redescribed
         assert "Linking" not in redescribed
-        assert "COEFFS 0 1 0 0 0 0.2" in a2l.read_text(encoding="utf-8")
+        assert "COEFFS 0 1 0 0 0 0.2" in read_a2l(a2l)
 
 
 class TestAKeywordGivenNoValue:
@@ -3528,13 +3542,13 @@ target_link_libraries(img PRIVATE store)
 
 
 class TestAProjectFileRegisteredAsAComponent:
-    """A project description is no component, and ``ddd_add_component`` once took it as one.
+    """A project description is no component, and ``ddd_add_component`` does not take it as one.
 
-    The file was collected into the generation, but only the file itself was watched: an
-    edit to what it includes, or to a plugin it names, built to ``no work to do`` over a
-    generated source that no longer matched the project. A supplier handing over a project
-    is registered through ``PROJECT`` of ``ddd_generate``, which follows its includes, and
-    the registration here is refused, naming that keyword.
+    Were the file collected into the generation, only the file itself would be watched: an edit to
+    what it includes, or to a plugin it names, would build to ``no work to do`` over a generated
+    source that no longer matches the project. A supplier handing over a project is registered
+    through ``PROJECT`` of ``ddd_generate``, which follows its includes, and the registration here
+    is refused, naming that keyword.
     """
 
     def write(self, tmp_path: Path, *registered: Path) -> subprocess.CompletedProcess[str]:
@@ -3627,8 +3641,8 @@ class Configured:
 class TestTheKeywordsOfOneCall:
     """Five keywords, a property and a target, asked of one project configured once.
 
-    A configure and a build cost seconds each, and this file is a third of the suite's
-    runtime, so every keyword answered by its own tree is a keyword that goes on being
+    A configure and a build cost seconds each, and this file is nearly two thirds of the
+    suite's runtime, so every keyword answered by its own tree is a keyword that goes on being
     untested instead. These are the ones that can share a project: they are the arguments of
     one call, they do not contradict each other, and what each does is visible in the tree the
     build leaves behind. The class is configured and built once, by the fixture below, and
@@ -3730,7 +3744,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         the hyphen becomes an underscore and the leading digit gains an ``N``. The helper
         targets are named after the stem as written - ``2nd-image_ddd_check`` is what the
         fixture built - because a target name is nobody's identifier."""
-        assert (built.generated / "N2nd_image.a2l").is_file()
+        read_a2l(built.generated / "N2nd_image.a2l")
         assert (built.generated / "N2nd_image.ddd.json").is_file(), "the collected project"
         assert (built.generated / "N2nd_image.dictionary.json").is_file()
 
@@ -3744,7 +3758,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         )
 
     def test_the_byte_order_reaches_the_a2l(self, built: Configured) -> None:
-        a2l = (built.generated / "N2nd_image.a2l").read_text(encoding="utf-8")
+        a2l = read_a2l(built.generated / "N2nd_image.a2l")
         assert "BYTE_ORDER MSB_FIRST" in a2l, "BYTE_ORDER big is MSB_FIRST in ASAP2"
 
     def test_the_a2l_property_names_the_file_that_was_written(self, built: Configured) -> None:
@@ -4047,14 +4061,15 @@ ddd_generate(img
 class TestAToolOfAnotherRelease:
     """The module and the ``ddd`` it drives have to be one release.
 
-    ``ddd cmake-dir`` and the header of the module invite a project to copy ``Ddd.cmake`` into
-    its own tree, where it then sits beside whichever ``ddd`` the environment has: 0.10.0's
-    module with 0.9.0's tool, say.  Nothing compared the two.  The configure step passed -
-    ``schema all``, ``build-info`` and ``sources`` are older than either release - and the
-    first *build* failed with argparse's ``unrecognized arguments: --dictionary``, which names
-    the option and not the mismatch behind it; the other way round, the build quietly ran with
-    the old module's option set.  Every other test in this file is the positive control: they
-    all configure against the ``ddd`` of this tree, whose version the module states.
+    ``ddd cmake-dir`` and the header of the module invite a project to copy ``Ddd.cmake`` into its
+    own tree, where it then sits beside whichever ``ddd`` the environment has: 0.10.0's module
+    with 0.9.0's tool, say. The module asks the tool's version where it is included, and refuses
+    another release. Unasked, the configure step would pass - ``schema all``, ``build-info`` and
+    ``sources`` are older than either release - and the first *build* would fail with argparse's
+    ``unrecognized arguments: --dictionary``, which names the option and not the mismatch behind it;
+    the other way round, the build would quietly run with the old module's option set. Every other
+    test in this file is the positive control: they all configure against the ``ddd`` of this tree,
+    whose version the module states.
     """
 
     def fake_tool(self, tmp_path: Path, version: str) -> Path:
@@ -4177,10 +4192,10 @@ class TestTheA2lModuleFragment:
     """``A2L_MODULE_FRAGMENT``: a project's file pasted at the head of the a2l's ``MODULE``.
 
     The shipped example, built twice over: with the a2l written before the link, and with
-    ``ADDRESS_MAP`` naming a map in the build tree - seeded empty at configure time, which is
-    all this needs - so that it is written after the link, by the step of its own. Each is
-    told the way branch 2's stale-build tests tell theirs: build, build again, edit an input,
-    and read what the build did.
+    ``ADDRESS_MAP`` naming a map in the build tree - seeded empty at configure time, which is all
+    this needs - so that it is written after the link, by the step of its own. Each is told the way
+    the stale-build tests tell theirs: build, build again, edit an input, and read what the build
+    did.
     """
 
     TEXT = '/begin A2ML\n  block "IF_DATA" taggedunion if_data {\n  };\n/end A2ML\n'
@@ -4212,7 +4227,7 @@ class TestTheA2lModuleFragment:
         configure(source, build_dir)
         first = build(build_dir)
         a2l = build_dir / "ddd" / "firmware.elf" / "DemoDevice.a2l"
-        content = a2l.read_text(encoding="utf-8")
+        content = read_a2l(a2l)
         assert content.count(self.TEXT) == 1
         opening = content.index("  /begin MODULE DemoDevice")
         assert content.index(self.TEXT) == content.index("\n", opening) + 1
@@ -4227,14 +4242,15 @@ class TestTheA2lModuleFragment:
         (source / "module.a2l").write_text(edited, encoding="utf-8")
         rebuilt = build(build_dir)
         assert (step in rebuilt) is address_map
-        assert a2l.read_text(encoding="utf-8").count(edited) == 1
-        assert a2l.read_text(encoding="utf-8").count("/begin A2ML") == 1
+        rewritten = read_a2l(a2l)
+        assert rewritten.count(edited) == 1
+        assert rewritten.count("/begin A2ML") == 1
 
     def test_no_fragment_writes_the_module_as_it_was(self, tmp_path: Path) -> None:
         configure(EXAMPLES / "cmake", tmp_path / "build")
         build(tmp_path / "build")
         a2l = tmp_path / "build" / "ddd" / "firmware.elf" / "DemoDevice.a2l"
-        assert "A2ML" not in a2l.read_text(encoding="utf-8")
+        assert "A2ML" not in read_a2l(a2l)
 
     def test_a_fragment_the_a2l_does_not_take_is_refused_at_configure_time(
         self, tmp_path: Path
@@ -4351,7 +4367,8 @@ class TestTheMakefileOnTheBuildPage:
     @staticmethod
     def make(source: Path, *goals: str) -> MakeRun:
         """One make in ``source``, then the tree set back, so that what is edited or written next
-        is newer to the second on a host whose make compares no finer."""
+        is newer to the second on a host whose make compares no finer. A make that succeeds has
+        each a2l in ``build``, where the makefile writes, read by the reader of the tests."""
         env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"}
         run = subprocess.run(
             [make_program(), f"DDD={DDD}", *goals],
@@ -4361,6 +4378,8 @@ class TestTheMakefileOnTheBuildPage:
             text=True,
             check=False,
         )
+        if run.returncode == 0:
+            read_every_a2l(source / "build")
         set_back(source.parent)
         return MakeRun(run.returncode, run.stdout + run.stderr)
 
@@ -4472,7 +4491,7 @@ class TestTheMakefileOnTheBuildPage:
         if elf:
             assert run.code == 0, run.output
             assert "generate a2l " in run.output, run.output
-            assert self.a2l(source).is_file()
+            read_a2l(self.a2l(source))
             assert (source / self.RECORD).is_file()
             again = self.make(source)
             assert "generate" not in again.output and " -c " not in again.output, again.output
@@ -4491,13 +4510,13 @@ class TestTheMakefileOnTheBuildPage:
             assert NOT_ELF in self.make(source).output
             return
         assert self.make(source).code == 0
-        assert self.PROJECT_TEXT in self.a2l(source).read_text(encoding="utf-8")
+        assert self.PROJECT_TEXT in read_a2l(self.a2l(source))
         self.edit_the_projects_description(source)
         run = self.make(source)
         assert run.code == 0, run.output
         assert "generate a2l " in run.output, run.output
         assert " -c " not in run.output and f"-o {self.IMAGE}" not in run.output, run.output
-        text = self.a2l(source).read_text(encoding="utf-8")
+        text = read_a2l(self.a2l(source))
         assert "Demonstration, every kind" in text
         assert self.PROJECT_TEXT not in text
 

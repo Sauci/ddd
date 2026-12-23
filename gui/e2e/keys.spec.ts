@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   CONTROLLER,
   chooseUnit,
+  declarationOf,
   drift,
   driftDatatypeIn,
   driftFactor,
@@ -13,10 +14,19 @@ import {
   openPanel,
   PUMP,
   readAsText,
+  replaced,
   SENSOR_HUB,
+  typedIntoChooser,
   USER_INTERFACE,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  CHANGE_ANALYSIS_WAIT_MS,
+  caughtUpAfter,
+  changedAndAnalysed,
+  expect,
+  type Gui,
+  test,
+} from "./fixtures";
 
 /** What the panel says while a chooser's text is not the value settled on. */
 const UNSETTLED = "Press Enter to take what you typed, or pick it from the list.";
@@ -30,12 +40,13 @@ const STALE =
  * number here the maximum would already be the double nearest it. */
 function wideBlockA(directory: string): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "BlockA",[\s\S]*?"datatype": )"uint8"/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint8"/,
     '$1"uint64",\n          "limits": { "min": 0, "max": 18446744073709551615 }',
+    "BlockA",
   );
-  if (changed === text) throw new Error(`${USER_INTERFACE} declares no BlockA of uint8`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -53,10 +64,10 @@ test("a limit past 2^53 is shown as its file writes it, and no range holding one
   await panel.getByRole("row", { name: /^limits/ }).click();
 
   // The file's own digits in the field and in the key's row, not 18446744073709552000, the
-  // double they read as - which an edit of Min alone used to send back, a file that would not load.
+  // double they read as - which an edit of Min alone would send back, a file that would not load.
   await expect(panel.getByLabel("Max")).toHaveValue("18446744073709551615");
-  // And all of them: the field is as wide as its text, where a field of a fixed width showed
-  // 1844674 and hid the rest, with no sign of it.
+  // And all of them: the field is as wide as its text, where a field of a fixed width would show
+  // 1844674 and hide the rest, with no sign of it.
   await expect
     .poll(() =>
       panel
@@ -103,15 +114,7 @@ test("a conversion drifted from outside is carried back from the producer", asyn
 }) => {
   // The demo's two declarations of ValueA state one conversion; drifting Controller's factor
   // makes the row disagree, and the row a reader settles is the producer's own value.
-  driftFactor(gui.directory, CONTROLLER, "ValueA", 0.25);
-  // The server checks the disk for a change once a second (Session.poll_interval); the row
-  // below already disagrees, since the panel reads it live from disk regardless, but a plan's
-  // own fingerprint only carries the drifted bytes once the server has reanalysed - the same
-  // hazard project-units.spec.ts's "an apply made from a panel that is out of date" names. The
-  // panel says when it has: the disagreement is then among its findings, which it lists from the
-  // revision it holds, and every plan it asks for after carries that revision's fingerprints,
-  // so the Apply below lands on one it can act on - whether that analysis landed before the page
-  // opened or after.
+  await changedAndAnalysed(gui, () => driftFactor(gui.directory, CONTROLLER, "ValueA", 0.25));
   const panel = await openPanel(page, gui.address, "ValueA");
   await expect(
     panel.getByRole("listitem").filter({ hasText: "definition-mismatch" }),
@@ -120,7 +123,7 @@ test("a conversion drifted from outside is carried back from the producer", asyn
   const field = panel.getByRole("combobox", { name: "Conversion of ValueA" });
   await expect(field).toHaveValue("linear ×0.5");
   await expect(panel.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
-  // Scoped to the key chooser's own region: the removal offer beside it (part 7) carries a
+  // Scoped to the key chooser's own region: the removal offer beside it carries a
   // second "Show changes" of its own.
   const settle = panel.getByRole("region", { name: "Settle the key" });
   await settle.getByRole("button", { name: "Show changes" }).click();
@@ -153,10 +156,7 @@ test("a limits row the panel opens by itself settles on the producer's range", a
   // Drifting Controller's greatest limit makes `limits` the one row that disagrees, so the
   // panel opens on it with nothing pressed but the variable's row - the path the component
   // table and the canvas both take, where no chooser is asked for by name.
-  driftMax(gui.directory, CONTROLLER, "ValueA", 50);
-  // As in the conversion journey: an Apply carries the fingerprint the analysis read the file
-  // at, so wait until the panel lists the disagreement the drift brought - the revision it holds
-  // has read the drifted bytes then - before pressing it.
+  await changedAndAnalysed(gui, () => driftMax(gui.directory, CONTROLLER, "ValueA", 50));
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();
@@ -214,17 +214,17 @@ test("a change refused as stale can be applied again once the analysis has caugh
   const apply = panel.getByRole("button", { name: /^Apply to/ });
   await expect(apply).toBeEnabled();
 
-  // The file changes under the page, between the preview it is holding and the press that sends
-  // it, so that preview is against the old bytes - made so deterministically, rather than by
-  // racing the click: the session's own watcher (`stamped`, `session.py` - keyed on
-  // `(st_mtime_ns, st_size)`) never sees the write `driftMaxUnseen` makes, which keeps both, so
-  // only a fresh read of the bytes does, which is the check an Apply itself makes: the
-  // fingerprint is the authority and the watcher only a convenience, which this pins rather than
-  // merely relying on. Written in place with its stamp put back after, the write stood visible
-  // for as long as putting the stamp back took, and a poll landing then re-analysed the project
-  // and left nothing stale to refuse - on a slow CI runner, never here.
+  // The file changes under the page, between the preview it is holding and the press that sends it,
+  // so that preview is against the old bytes - made so deterministically, rather than by racing the
+  // click: the session's own watcher (`stamped`, `session.py` - keyed on `(st_mtime_ns, st_size)`)
+  // never sees the write `driftMaxUnseen` makes, which keeps both, so only a fresh read of the
+  // bytes does, which is the check an Apply itself makes: the fingerprint is the authority and the
+  // watcher only a convenience, which this pins rather than merely relying on. Written in place
+  // with its stamp put back after, the write would stand visible for as long as putting the stamp
+  // back takes, and a poll landing then would re-analyse the project and leave nothing stale to
+  // refuse.
   driftMaxUnseen(gui.directory, CONTROLLER, "ValueA", 999);
-  await apply.click();
+  await caughtUpAfter(page, gui, () => apply.click());
   const refused = panel.getByText("A file changed on disk");
   await expect(refused).toBeVisible();
 
@@ -264,15 +264,14 @@ for (const late of [false, true]) {
     // Controller's own reading of ValueA drifted to rpm: its unit is the one key that disagrees,
     // and the panel, opened from the variable's row rather than from its unit, opens on it by
     // itself, settling on SensorHub's % - a plan that writes Controller alone.
-    const before = drift(gui.directory);
+    const before = await changedAndAnalysed(gui, () => drift(gui.directory));
     await page.goto(gui.address);
     await page.getByRole("button", { name: "Controller", exact: true }).click();
     await page.getByRole("row", { name: "ValueA", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "ValueA" });
     const unit = panel.getByRole("combobox", { name: "Unit of ValueA" });
     await expect(unit).toHaveValue("%");
-    // The drift's own analysis has landed once the panel lists the disagreement it finds: the
-    // plan is asked again of that revision, and made over the drifted bytes.
+    // The disagreement the drift makes, which the panel lists until an analysis finds it gone.
     const disagreement = panel.getByText("is declared differently by component 'Controller'");
     await expect(disagreement).toBeVisible();
     const settle = panel.getByRole("region", { name: "Settle the key" });
@@ -292,16 +291,16 @@ for (const late of [false, true]) {
           return;
         }
         const response = await route.fetch();
-        await expect(disagreement).toHaveCount(0);
+        await expect(disagreement).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
         await route.fulfill({ response });
       },
       { times: 1 },
     );
     await apply.click();
     const refused = settle.getByRole("status");
-    await expect(refused).toHaveText(STALE);
+    await expect(refused).toHaveText(STALE, { timeout: CHANGE_ANALYSIS_WAIT_MS });
     // That analysis landed once the panel lists the disagreement no longer.
-    await expect(disagreement).toHaveCount(0);
+    await expect(disagreement).toHaveCount(0, { timeout: CHANGE_ANALYSIS_WAIT_MS });
     // The unit's row, which the panel had opened by itself, stays open, and the sentence held of
     // it with it: the panel did not move to the first row that disagrees, which is none.
     await expect(refused).toHaveText(STALE);
@@ -314,8 +313,8 @@ test("a float variable's range takes any number a double holds, and is written a
   page,
   gui,
 }) => {
-  // ValueC is a float32, which holds 1e19 as it is: its digits past 2^53 were refused, and a
-  // bound past 2^53 the page sent was written as a whole number (task 1's n3 and n2).
+  // ValueC is a float32, which holds 1e19 as it is: a bound past 2^53 is taken, not refused as an
+  // integer's is, and the bounds the page sends are written as floats, not as whole numbers.
   const panel = await openPanel(page, gui.address, "ValueC", "SensorHub");
   await panel.getByRole("row", { name: /^limits/ }).click();
   await expect(panel.getByLabel("Max")).toHaveValue("90");
@@ -347,13 +346,13 @@ test("a range the two fields do not make offers no Apply, and changes nothing", 
   await expect(field).toHaveValue("");
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
-  // The sentence names the one field it is about (15:M9).
+  // The sentence names the one field it is about.
   await panel.getByLabel("Max").fill("");
   await expect(panel.getByText("Max is empty", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 
   // Taking the key out is a choice the list still offers, and it empties the two fields.
-  await field.fill("state nothing");
+  await typedIntoChooser(field, "state nothing");
   await field.press("Enter");
   await expect(panel.getByLabel("Min")).toHaveValue("");
   await expect(panel.getByLabel("Max")).toHaveValue("");
@@ -379,7 +378,7 @@ test("a truth value is typed, confirmed with Enter, and cannot be left unstated"
   await field.press("ArrowDown");
   await expect(panel.getByRole("option", { name: "state nothing" })).toHaveCount(0);
 
-  await field.fill("true");
+  await typedIntoChooser(field, "true");
   await field.press("Enter");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByText("Nothing to change")).toBeVisible();
@@ -395,14 +394,13 @@ test("a key a declared type fixes is refused, and nothing is written", async ({
   const before = readFileSync(join(vocabularyGui.directory, PUMP));
   const panel = await openPanel(page, vocabularyGui.address, "TorqueLimit", "Pump");
   const field = panel.getByRole("combobox", { name: "Unit of TorqueLimit" });
-  await field.fill("rpm");
+  await typedIntoChooser(field, "rpm");
   await field.press("Enter");
   await expect(panel.getByText("which fixes its unit")).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
   expect(readFileSync(join(vocabularyGui.directory, PUMP)).equals(before)).toBe(true);
   // Text typed past the unit refused is no longer about it: the refusal goes, the way out is said.
-  await field.clear();
-  await field.pressSequentially("Hz");
+  await typedIntoChooser(field, "Hz");
   await expect(panel.getByText(UNSETTLED)).toBeVisible();
   await expect(panel.getByText("which fixes its unit")).toHaveCount(0);
 });
@@ -438,9 +436,9 @@ test("a value that would leave a file unable to load is previewed with why, and 
 
 test("a key that may be left unstated goes from every declaration", async ({ page, gui }) => {
   const panel = await openPanel(page, gui.address, "ValueA");
-  // The unit's own chooser is part 1's picker, whose entry for no unit reads "no unit".
+  // The unit's own chooser is the unit picker, whose entry for no unit reads "no unit".
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.fill("no unit");
+  await typedIntoChooser(field, "no unit");
   await field.press("Enter");
   await panel.getByRole("button", { name: "Apply to 2 files" }).click();
   await expect(panel.getByRole("row", { name: /^unit/ })).toContainText("none");
@@ -452,9 +450,11 @@ const datatypeOf = (directory: string, file: string): unknown => valueA(director
 
 /** Controller's ValueA drifted to a wider datatype and another unit, so that two keys disagree
  * and the datatype is the first: the panel opens by itself on it. */
-async function openOnDatatype(page: Page, gui: { address: string; directory: string }) {
-  driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
-  driftIn(gui.directory, CONTROLLER, "ValueA", "rpm");
+async function openOnDatatype(page: Page, gui: Gui): Promise<Locator> {
+  await changedAndAnalysed(gui, () => {
+    driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
+    driftIn(gui.directory, CONTROLLER, "ValueA", "rpm");
+  });
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();
@@ -471,14 +471,15 @@ test("a datatype picked on one row is not carried to the unit row the panel move
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   // The datatype's own diff is open when it is applied.
   const settle = panel.getByRole("region", { name: "Settle the key" });
   await settle.getByRole("button", { name: "Show changes" }).click();
   await expect(panel.locator(".hunk .added")).toContainText('"datatype": "uint16"');
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   // The datatype settled, the panel moves by itself to the unit, the one row still disagreeing:
   // it starts on the producer's unit, not on the datatype that was picked for the last row, and
   // what it would write is the producer's unit over Controller's.
@@ -497,10 +498,11 @@ test("a datatype undone comes back on the producer's value, not on the pick that
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%");
   await expect.poll(() => datatypeOf(gui.directory, SENSOR_HUB)).toBe("uint16");
   await page.getByRole("button", { name: "Undo the datatype of ValueA" }).click();
@@ -518,15 +520,16 @@ test("a datatype settled, then widened from outside, comes back on the producer'
   page,
   gui,
 }) => {
-  driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
+  await changedAndAnalysed(gui, () =>
+    driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16"),
+  );
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
   await expect(datatype).toBeVisible();
-  await datatype.clear();
-  await datatype.pressSequentially("uint16");
+  await typedIntoChooser(datatype, "uint16");
   await datatype.press("Enter");
   await panel.getByRole("button", { name: "Apply to 1 file" }).click();
   await expect.poll(() => datatypeOf(gui.directory, SENSOR_HUB)).toBe("uint16");
@@ -535,7 +538,9 @@ test("a datatype settled, then widened from outside, comes back on the producer'
   driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint32");
   // The panel reopens by itself on the datatype, on the producer's uint32, not on the uint16
   // that was settled before the chooser closed.
-  await expect(panel.getByRole("combobox", { name: "Datatype of ValueA" })).toHaveValue("uint32");
+  await expect(panel.getByRole("combobox", { name: "Datatype of ValueA" })).toHaveValue("uint32", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 test("text typed on one row is not carried to the row the panel moves to", async ({
@@ -544,19 +549,18 @@ test("text typed on one row is not carried to the row the panel moves to", async
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   await expect(datatype).toHaveValue("uint");
   // The datatype is settled from outside: the panel moves by itself to the unit.
   driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint8");
-  await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%");
+  await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
 });
 
 /** What Controller's file states for ValueA's unit. */
 function unitOfValueA(directory: string): string {
-  return JSON.parse(readFileSync(join(directory, CONTROLLER), "utf8")).component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === "ValueA",
-  ).definition.unit;
+  return String(declarationOf(directory, CONTROLLER, "ValueA").unit);
 }
 
 test("text typed past the chosen unit offers no Apply for the earlier unit, and says what to do", async ({
@@ -567,7 +571,7 @@ test("text typed past the chosen unit offers no Apply for the earlier unit, and 
   await chooseUnit(page, "rpm");
   await expect(panel.getByRole("button", { name: "Apply to 2 files" })).toBeEnabled();
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
+  await typedIntoChooser(field, "");
   // Blank text is taken by nothing: the sentence does not say Enter takes it.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText(UNSETTLED)).toHaveCount(0);
@@ -597,8 +601,7 @@ test("what Apply writes is not a unit the reader typed past", async ({ page, gui
     .getByRole("button", { name: "Show changes" })
     .click();
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
-  await field.pressSequentially("km/h");
+  await typedIntoChooser(field, "km/h");
   await expect(field).toHaveValue("km/h");
   // Nothing to press while the text is not the unit settled on, so nothing can be written.
   await expect(panel.getByRole("button", { name: /^Apply to/, includeHidden: true })).toHaveCount(
@@ -618,8 +621,7 @@ test("a value chooser says Enter takes the text only once it spells an entry", a
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   // Part of an entry's spelling, so Enter would take nothing: the list is the way out.
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await expect(panel.getByText(UNSETTLED)).toHaveCount(0);
@@ -648,8 +650,7 @@ test("the arrow closing the list keeps the text typed, withholds Apply and says 
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
   const field = panel.getByRole("combobox", { name: "Unit of ValueA" });
-  await field.clear();
-  await field.pressSequentially("km");
+  await typedIntoChooser(field, "km");
   await expect(page.getByRole("listbox")).toBeVisible();
   // By its label: an open list hides the page's roles from the accessibility tree.
   await panel.locator('button[aria-label="Show the choices for Unit of ValueA"]').click();
@@ -679,8 +680,7 @@ test("an Enter that takes nothing keeps the text, and so does text that spells n
 }) => {
   const panel = await openOnDatatype(page, gui);
   const datatype = panel.getByRole("combobox", { name: "Datatype of ValueA" });
-  await datatype.clear();
-  await datatype.pressSequentially("uint");
+  await typedIntoChooser(datatype, "uint");
   await expect(panel.getByText(/^Pick one from the list, or press Escape/)).toBeVisible();
   await datatype.press("Enter");
   await expect(datatype).toHaveValue("uint");
@@ -693,8 +693,7 @@ test("an Enter that takes nothing keeps the text, and so does text that spells n
   expect(await notCovered(note)).toBe(true);
 
   // Text no entry spells empties the list; it stays, and the sentence names the way out.
-  await datatype.clear();
-  await datatype.pressSequentially("zzz");
+  await typedIntoChooser(datatype, "zzz");
   await expect(datatype).toHaveValue("zzz");
   const nothing = panel.getByText(/^Nothing in the list matches what you typed/);
   await expect(nothing).toBeVisible();
@@ -709,7 +708,8 @@ test("a key row says that it will change in words of their own, and its chooser'
   gui,
 }) => {
   // A screen reader reads the cell's text as it stands, and the button's name as the field and the
-  // button's own words make it (16:M22): `kHzwill change` and a field's label said twice before.
+  // button's own words make it: the cell reads its value, a space, and `will change`, and the
+  // button names the field's label once.
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
   const changing = page.getByRole("gridcell").filter({ has: page.locator(".tag") });

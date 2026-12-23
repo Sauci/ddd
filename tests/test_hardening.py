@@ -1,9 +1,9 @@
-"""What the tool refuses, and what it no longer gets wrong.
+"""What the tool refuses, and what it gets right where getting it wrong would reach a customer.
 
-Every test here stands for a defect that reached a customer-facing artefact or verdict: a
-transposed a2l array, a header that does not compile, a legal name rejected, a description
-file that ended the run with a python traceback. They are grouped by what was at stake
-rather than by module, because that is what a regression here would cost.
+Each test here holds a rule whose breach would reach a customer-facing artefact or verdict: a
+transposed a2l array, a header that does not compile, a legal name rejected, a description file that
+ends the run with a python traceback. They are grouped by what is at stake rather than by module,
+because that is what a regression here would cost.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from a2l_reader import a2l_blocks, a2l_lines
 from conftest import (
     checks,
     compiled,
@@ -77,7 +78,7 @@ class TestGeneratedArtefactsAreCorrect:
         files = {file.path.name: file.content for file in render_files(dictionary, tree / "gen")}
         assert "const uint8_t Blk[2][3]" in files["ddd_globals.h"]
         # a2l counts the fastest running index first, c declares it last.
-        assert "MATRIX_DIM 3 2 1" in files["P.a2l"]
+        assert "MATRIX_DIM 3 2 1" in a2l_lines(files["P.a2l"])
 
     def test_int64_min_is_written_as_a_valid_literal(self) -> None:
         """'-9223372036854775808LL' negates a literal too large for any signed type."""
@@ -293,7 +294,7 @@ class TestNamesThatWouldNotCompile:
     def test_a_name_of_the_c_library_meets_its_declaration_in_a_source_including_both(
         self, tree: Path
     ) -> None:
-        """1:M3: why a name of the C library is refused at file scope. With the check relaxed, a
+        """Why a name of the C library is refused at file scope. With the check relaxed, a
         variable called ``time`` is generated, its header compiles alone, and a source including
         ``<time.h>`` beside it stops: the name is declared twice, as two kinds of thing."""
         dictionary, bag = run_analysis(
@@ -579,7 +580,7 @@ class TestNamesThatWouldNotCompile:
         assert "do not fit into a c 'int'" in messages(bag)
 
 
-class TestVerdictsThatWereWrong:
+class TestVerdictsAreCorrect:
     def test_an_enum_documented_on_one_side_only_is_not_a_mismatch(self, tree: Path) -> None:
         """The two spellings the format offers cannot carry the same information."""
         spelled_out = declare(
@@ -842,7 +843,7 @@ class TestVerdictsThatWereWrong:
 
 
 class TestInputTheToolMustSurvive:
-    """Every one of these used to end the run with a traceback or a silent pass."""
+    """None of these ends the run with a traceback or a silent pass."""
 
     def test_nan_is_refused(self, tree: Path) -> None:
         (tree / "a.ddd.json").write_text(
@@ -935,10 +936,9 @@ class TestInputTheToolMustSurvive:
     ) -> None:
         """How deep is too deep belongs to the interpreter, and it moves.
 
-        Python 3.12 and 3.13 give up a few thousand levels down; 3.14 reads a hundred
-        thousand without pausing. What has to hold on every one of them is that the parser
-        giving up is a finding rather than the traceback it used to be - so the refusal is
-        asked for here rather than waited for.
+        Python 3.12 and 3.13 give up a few thousand levels down; 3.14 reads a hundred thousand
+        without pausing. What has to hold on every one of them is that the parser giving up is a
+        finding rather than a traceback - so the refusal is asked for here rather than waited for.
         """
 
         def giving_up(*args: Any, **kwargs: Any) -> Any:
@@ -967,8 +967,8 @@ class TestInputTheToolMustSurvive:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Neither side of this comparison names a project or a component, so both reach
-        the dictionary reader through ``_holds_a_description``'s own sniff - which used to
-        run ``json.loads`` unguarded and end the run with an uncaught ``RecursionError``
+        the dictionary reader through ``_holds_a_description``'s own sniff - which
+        guards ``json.loads``, or an uncaught ``RecursionError`` would end the run
         before ``load_dictionary`` ever had a chance to report anything.
 
         Which finding each side earns is the interpreter's, as above: too deep to read where
@@ -989,9 +989,9 @@ class TestInputTheToolMustSurvive:
     def test_assigning_ids_to_a_document_nested_beyond_what_python_can_read(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``ddd id --assign`` delegates its parse to ``Document``, which used to catch
-        only ``ValueError`` - so a ``RecursionError`` from a document nested this deeply
-        ended the run instead of being reported the way any other unparsable file is.
+        """``ddd id --assign`` delegates its parse to ``Document``, which catches more than
+        ``ValueError`` - or a ``RecursionError`` from a document nested this deeply would end the
+        run instead of being reported the way any other unparsable file is.
 
         Which reason the line gives is the interpreter's, as the loader's finding is above:
         too deep to read where the parser gives up on the depth, and nowhere to point where
@@ -1057,7 +1057,7 @@ class TestInputTheToolMustSurvive:
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Reported as a file it cannot read, which is a sentence somebody can act on, rather
-        than as the ``RecursionError`` traceback that used to end the run."""
+        than as a ``RecursionError`` traceback that ends the run."""
         (tree / "a.ddd.json").write_text("[" * 600 + "]" * 600, encoding="utf-8")
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
@@ -1069,10 +1069,10 @@ class TestInputTheToolMustSurvive:
     def test_a_non_utf8_compare_candidate_is_a_finding_not_a_usage_error(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``_holds_a_description`` used to raise the bare ``UnicodeDecodeError`` its own
-        read hit, which is a ``ValueError`` that ``main`` already catches - so the file was
-        refused as a usage error (exit 2) instead of the located finding every other
-        unreadable file gets."""
+        """``_holds_a_description`` does not raise the bare ``UnicodeDecodeError`` its own read
+        hits, which is a ``ValueError`` that ``main`` already catches - or the file would be refused
+        as a usage error (exit 2) instead of the located finding every other unreadable file
+        gets."""
         write_tree(tree, {"a.ddd.json": component("A", declare("local", "X"))})
         (tree / "candidate.json").write_bytes(b"\xff\xfe\x00")
         code = main(["compare", str(tree / "a.ddd.json"), str(tree / "candidate.json")])
@@ -1086,10 +1086,10 @@ class TestInputTheToolMustSurvive:
     def test_a_key_that_looks_numeric_does_not_break_the_pointer_sort(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """``str.isdigit`` is true of a superscript two, which ``int`` refuses; sorting the
-        findings of this file by pointer used to raise that bare ``ValueError`` - which
-        ``main`` already catches - so the file was refused as a usage error (exit 2) instead
-        of reporting the extra key it actually has."""
+        """``str.isdigit`` is true of a superscript two, which ``int`` refuses; sorting the findings
+        of this file by pointer raises no bare ``ValueError`` - which ``main`` already catches - or
+        the file would be refused as a usage error (exit 2) instead of reporting the extra key it
+        actually has."""
         document = component("A", declare("local", "X"))
         document["²"] = 1
         write_tree(tree, {"a.ddd.json": document})
@@ -1107,11 +1107,11 @@ class TestInputTheToolMustSurvive:
     def test_a_key_holding_a_long_bracketed_number_is_an_ordinary_finding(
         self, tree: Path, capsys: pytest.CaptureFixture[str], report: list[str]
     ) -> None:
-        """17:M2. The pointer of the key read the bracketed run as an index, and sorting the
-        findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
-        limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
-        any index is text, and the key is the unknown key it is: named in the message, quoted
-        and cut as a value is, at the object holding it, since no pointer spells it (17:M7)."""
+        """A bracketed run of digits longer than any index is text, and the key holding it the
+        unknown key it is: named in the message, quoted and cut as a value is, at the object holding
+        it, since no pointer spells it. Read as an index, the run would go to ``int()`` when the
+        findings are sorted by pointer, and its refusal - advice to raise python's own limit - would
+        end the run as a usage error, exit 2 with nothing on stdout."""
         document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
         write_tree(tree, {"a.ddd.json": document})
         code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
@@ -1166,6 +1166,82 @@ class TestInputTheToolMustSurvive:
             },
         )
         assert "schema" in checks(bag)
+
+    @pytest.mark.parametrize(
+        ("condition", "refused"),
+        [
+            (
+                "defined(A)\n|| defined(B)",
+                "a condition is a single expression and cannot contain a line break "
+                '(got: "defined(A)\\n|| defined(B)")',
+            ),
+            (
+                "defined(A)\r|| defined(B)",
+                "a condition is a single expression and cannot contain a line break "
+                '(got: "defined(A)\\r|| defined(B)")',
+            ),
+            ("defined(A) /* B", "a condition cannot contain '/*' (got: \"defined(A) /* B\")"),
+            ("defined(A) */ B", "a condition cannot contain '*/' (got: \"defined(A) */ B\")"),
+            ("defined(A) // B", "a condition cannot contain '//' (got: \"defined(A) // B\")"),
+            ("defined(A) # B", "a condition cannot contain '#' (got: \"defined(A) # B\")"),
+        ],
+    )
+    def test_each_thing_a_condition_cannot_contain_is_refused_in_its_own_words(
+        self, tree: Path, condition: str, refused: str
+    ) -> None:
+        """Each of the six is refused by a rule of its own in
+        ``_condition_is_a_single_expression``, and would be refused without that rule by the
+        reading of the expression in ``_condition_problem``: a finding of the same check,
+        ``schema``, in a sentence that starts ``a preprocessor refuses this condition:``. With
+        one rule taken out, the check stays as it was and only the sentence changes, so the
+        finding is asserted whole. A compiler does not refuse all six, written where the
+        example templates write a condition. gcc, with ``-Wall -Wextra -Wpedantic``, compiles
+        ``//`` without a word, reading what follows it as a comment. It compiles either break,
+        a line feed or a carriage return, without a word only while the expression ahead of the
+        break is false, which skips what follows the break: once that expression is true, what
+        follows, here ``|| defined(B)``, is compiled as c and stops the build. Three of the six
+        can reach a build unnoticed."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", condition=condition)),
+            },
+        )
+        assert [(found.check, found.message) for found in bag] == [("schema", refused)]
+
+    @pytest.mark.parametrize(
+        ("condition", "refused"),
+        [
+            (
+                "(<1)",
+                "a preprocessor refuses this condition: '(' has no operand after it "
+                '(got: "(<1)")',
+            ),
+            (
+                '("a")',
+                "a preprocessor refuses this condition: '\"a\"' is not valid in an '#if' "
+                'expression (got: "(\\"a\\")")',
+            ),
+            ("(1)", None),
+        ],
+    )
+    def test_a_condition_with_one_token_before_a_quote_or_an_angle_is_read_as_an_expression(
+        self, tree: Path, condition: str, refused: str | None
+    ) -> None:
+        """A header name is read only after ``(`` and a word that takes one, so the lone ``(``
+        of a condition that opens with it is no such word: what follows is read as a token,
+        and refused as one."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", condition=condition)),
+            },
+        )
+        assert [(found.check, found.message) for found in bag] == (
+            [] if refused is None else [("schema", refused)]
+        )
 
     def test_a_blank_condition_is_still_no_condition(self, tree: Path) -> None:
         dictionary, _ = run_analysis(
@@ -1250,6 +1326,74 @@ class TestInputTheToolMustSurvive:
         assert "\r" not in content
         assert '"a b c"' in content
 
+    def test_every_text_a_person_writes_reads_back_with_its_quotes_and_backslashes(
+        self, tree: Path
+    ) -> None:
+        """A quote ends an a2l string and a backslash escapes what follows it, so both are
+        escaped wherever the file quotes a description or a unit: read back, each text is the
+        one written, the backslash it ends with included."""
+        said = {
+            "project": 'the "P" project \\',
+            "component": 'the "A" component \\',
+            "measurement": 'the "Speed" signal \\',
+            "member": 'the "value" member \\',
+            "axis": 'the "Ax" axis \\',
+            "curve": 'the "C" curve \\',
+            "unit": 'm"s\\',
+        }
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "t.ddd.json", "a.ddd.json", description=said["project"]
+                ),
+                "t.ddd.json": types(
+                    struct_type("Sample_t", value_member("value", description=said["member"]))
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local",
+                        "Speed",
+                        "uint16",
+                        description=said["measurement"],
+                        unit=said["unit"],
+                    ),
+                    declare(
+                        "local",
+                        "Ax",
+                        "uint16",
+                        kind="axis",
+                        size=3,
+                        input="Speed",
+                        description=said["axis"],
+                    ),
+                    declare(
+                        "local", "C", "uint8", kind="curve", axis="Ax", description=said["curve"]
+                    ),
+                    declare("local", "S", typename="Sample_t"),
+                    description=said["component"],
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        content = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}["P.a2l"]
+
+        def described(keyword: str) -> dict[str, str]:
+            """Each block of ``keyword`` by its name, with its first string, the description."""
+            return {block.name: block.strings[0] for block in a2l_blocks(content, keyword)}
+
+        for keyword in ("PROJECT", "HEADER", "MODULE"):
+            assert [block.strings[0] for block in a2l_blocks(content, keyword)] == [said["project"]]
+        assert described("GROUP") == {"A": said["component"]}
+        assert described("MEASUREMENT") == {"Speed": said["measurement"], "S.value": said["member"]}
+        assert described("AXIS_PTS") == {"Ax": said["axis"]}
+        assert described("CHARACTERISTIC") == {"C": said["curve"]}
+        # A conversion states its long identifier, its format and its unit, in that order.
+        (conversion,) = a2l_blocks(content, "COMPU_METHOD")
+        description, _, unit = conversion.strings
+        assert (description, unit) == (f"physical value in {said['unit']}", said["unit"])
+
     def test_more_dimensions_than_the_a2l_version_can_carry(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -1286,7 +1430,7 @@ class TestInputTheToolMustSurvive:
 
     def test_more_dimensions_on_a_member_than_the_a2l_version_can_carry(self, tree: Path) -> None:
         """The member is an a2l object of its own, so it gets the warning a plain object with
-        too many dimensions gets; it used to get a four entry MATRIX_DIM silently."""
+        too many dimensions gets; it gets no four entry MATRIX_DIM silently."""
         _, bag = run_analysis(
             tree,
             {
@@ -1365,9 +1509,9 @@ class TestOneMistakeIsOneFinding:
     def test_a_list_emptied_by_a_rejected_entry_is_not_reported_as_well(self, tree: Path) -> None:
         """pydantic drops the bad entry and then calls the list too short; one mistake.
 
-        Written against a component's own ``constants``, a list that is still ``min_length=1``.
-        It used to be a sections file's list, which may be empty now: pydantic says nothing
-        more about that one, and this test went on passing there without exercising anything.
+        Written against a component's own ``constants``, a list that is ``min_length=1``, not a
+        sections file's list, which may be empty: pydantic says nothing more about that one, and a
+        test over it would pass without exercising anything.
         """
         _, bag = run_analysis(
             tree,
@@ -1419,7 +1563,7 @@ class TestOneMistakeIsOneFinding:
         assert f"definition.init[1][1]: error[schema]: {spelled}" in messages(bag), messages(bag)
 
     def test_a_value_too_wide_for_64_bits_is_reported_where_it_is_written(self, tree: Path) -> None:
-        """The real finding used to arrive behind 'init: should be a valid integer'."""
+        """The real finding does not arrive behind 'init: should be a valid integer'."""
         bag = self._bad_init(tree, [[1, 2], [3, 2**64]])
         assert len(bag) == 1, messages(bag)
         assert "definition.init[1][1]: error[schema]:" in messages(bag), messages(bag)
@@ -1597,6 +1741,11 @@ class TestTheRestOfTheEdges:
         )
         assert "definition-mismatch" in checks(bag)
         assert "limits: [0, 50] != [0, 100]" in messages(bag)
+        (finding,) = bag
+        assert (finding.location.path.name, finding.location.pointer) == (
+            "b.ddd.json",
+            "component.interface[0].definition",
+        )
 
     def test_a_path_the_system_cannot_represent(self, tree: Path) -> None:
         """Where such a path is refused differs by platform; the finding must not.
@@ -1609,12 +1758,12 @@ class TestTheRestOfTheEdges:
         assert "cannot read" in messages(bag)
 
     def test_an_include_through_a_loop_of_links_is_a_located_finding(self, tree: Path) -> None:
-        """``ddd check`` ended here in a traceback on python 3.12, whose ``Path.resolve`` raises
-        ``RuntimeError`` on a loop of links where 3.13's walks past it to a read that fails, a
-        finding at the entry. Now the entry is resolved as far as it can be on every python, and
-        the read's failure is that finding on all of them - its reason the system's own words.
-        How far is the platform's: linux leaves the loop where it was written, and Windows walks
-        one junction into it before giving up, so the finding names the entry as resolve_path
+        """Python 3.12's ``Path.resolve`` raises ``RuntimeError`` on a loop of links, where 3.13's
+        walks past it to a read that fails, a finding at the entry: raised, it would end
+        ``ddd check`` here in a traceback. The entry is resolved as far as it can be on every
+        python, and the read's failure is that finding on all of them - its reason the system's own
+        words. How far is the platform's: linux leaves the loop where it was written, and Windows
+        walks one junction into it before giving up, so the finding names the entry as resolve_path
         reads it there."""
         write_tree(
             tree,
@@ -1705,8 +1854,8 @@ class TestDiagnosticPlumbing:
         assert index_order("a[10].b") > index_order("a[2].b")
 
     def test_a_bracketed_run_longer_than_any_index_sorts_as_text(self) -> None:
-        """17:M2. As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
-        index; one more is text, and so is a run ``int()`` would refuse to read at all."""
+        """As many digits as an index of a list can have - as ``sys.maxsize`` has - is an index; one
+        more is text, and so is a run ``int()`` would refuse to read at all."""
         bound = len(str(sys.maxsize))
         longest = "9" * bound
         assert index_order(f"a[{longest}]") == ((True, "a"), (False, int(longest)))
@@ -1770,9 +1919,10 @@ class TestTheA2lClosure:
         assert "'Ax' has a dimension of 70000 elements, but the MaxAxisPoints" in messages(bag)
 
     def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
-        """The dimension warning followed the closure for an input of four dimensions kept out of
-        the file. An axis's input is a scalar now (7:M13): the array is refused as the input, the
-        axis goes with it, and nothing pulls the array into the file, so it warns of nothing."""
+        """An axis's input is a scalar: the array is refused as the input, the axis goes with it,
+        and nothing pulls the array into the file, so it warns of nothing. Pulled in by the closure,
+        an input of four dimensions kept out of the file would bring the dimension warning with
+        it."""
         _, bag = run_analysis(
             tree,
             {

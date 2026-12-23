@@ -52,7 +52,7 @@ def test_the_committed_c_is_what_ddd_generates_for_the_project(
     """Every file, the output directory's manifest included, generated as the DDD that
     ``symbols.json`` records generated it. The banner names the DDD that wrote a file, and a
     release changes that line in every file - nothing a compiler reads - and the digest of every
-    file the manifest records, which is of the bytes, banner and all (1:M5)."""
+    file the manifest records, which is of the bytes, banner and all."""
     monkeypatch.setattr(cli, "GENERATOR", LISTED["generator"])
     generate_c(tmp_path)
     fresh = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}

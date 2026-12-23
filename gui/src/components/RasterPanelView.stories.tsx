@@ -26,6 +26,8 @@ interface Props {
   /** Remove's own plan, for a raster nothing names - `null` (nothing asked for) wherever a shape
    * still does, `RasterPanelView`'s own concern to say why from `reply.uses` alone. */
   removePlan?: PlanReply;
+  /** The panel while the findings are being brought up to date. */
+  updating?: boolean;
 }
 
 /** The panel over one scenario's fixtures, with its own event, cycle, description and rename
@@ -37,6 +39,7 @@ function PanelStory({
   renameTo: renameSeed = null,
   renameRefusal,
   removePlan,
+  updating = false,
 }: Props) {
   const [event, setEvent] = useState(eventSeed ?? reply.event);
   const [cycle, setCycle] = useState(reply.cycle);
@@ -45,6 +48,7 @@ function PanelStory({
   return (
     <RasterPanelView
       reply={reply}
+      updating={updating}
       event={event}
       onEvent={setEvent}
       cycle={cycle}
@@ -109,3 +113,7 @@ export const RenameRefused = () => (
 export const EventAlreadyClaimed = () => (
   <PanelStory reply={RASTER_1MS_REPLY} event="1" eventRefusal={RASTER_EVENT_REFUSED} />
 );
+
+/** An edit waits for its analysis: the panel says its findings are updating where it lists them.
+ * This raster's reply holds no finding, so the line stands alone, with nothing listed under it. */
+export const FindingsUpdating = () => <PanelStory reply={RASTER_REPLY} updating />;

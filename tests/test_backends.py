@@ -5,12 +5,22 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
-from conftest import DEMO, TEMPLATES, component, declare, project, run_analysis
+from conftest import (
+    DEMO,
+    TEMPLATES,
+    component,
+    declare,
+    project,
+    render_files,
+    run_analysis,
+    source_names,
+)
 from ddd.backends import (
     MANIFEST_NAME,
     A2lBackend,
@@ -22,23 +32,139 @@ from ddd.backends import (
     render,
 )
 from ddd.backends.a2l.types import A2L_TYPE
-from ddd.backends.c.types import C_TYPE
+from ddd.backends.c.types import C_TYPE, LITERAL_SUFFIX
 from ddd.ir import DataDictionary
 from ddd.models import Datatype, ObjectKind
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "ddd"
 
 
-def imported_modules(path: Path) -> set[str]:
-    """Every ``ddd.*`` module the given source file imports."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    modules: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ddd"):
-            modules.add(node.module)
-        elif isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names if alias.name.startswith("ddd"))
-    return modules
+class Spelling(NamedTuple):
+    """What the formats and the model say of one datatype, written out from their rules.
+
+    Nothing here is read from the tables under test. ``init`` is the raw value a parameter is
+    given and ``literal`` the c an initialiser spells it as; ``limits`` are the two numbers an
+    a2l states for an object that has no limits of its own, a float's in the shortest text that
+    reads back as it. Every datatype can be written as a measurement and as a parameter alike."""
+
+    datatype: str
+    c_type: str
+    init: Any
+    literal: str
+    a2l_type: str
+    limits: str
+    size: int
+    is_float: bool
+    is_signed: bool
+    raw_min: float
+    raw_max: float
+
+
+_FLOAT32_MAX = float.fromhex("0x1.fffffep127")
+"""The largest finite IEEE 754 single, from its bit pattern: all ones in the significand, the
+largest exponent below infinity."""
+
+SPELLINGS = (
+    Spelling("boolean", "bool", True, "1", "UBYTE", "0 1", 1, False, False, 0, 1),
+    Spelling("uint8", "uint8_t", 200, "200U", "UBYTE", "0 255", 1, False, False, 0, 2**8 - 1),
+    Spelling(
+        "sint8", "int8_t", -100, "-100", "SBYTE", "-128 127", 1, False, True, -(2**7), 2**7 - 1
+    ),
+    Spelling(
+        "uint16", "uint16_t", 60000, "60000U", "UWORD", "0 65535", 2, False, False, 0, 2**16 - 1
+    ),
+    Spelling(
+        "sint16",
+        "int16_t",
+        -30000,
+        "-30000",
+        "SWORD",
+        "-32768 32767",
+        2,
+        False,
+        True,
+        -(2**15),
+        2**15 - 1,
+    ),
+    Spelling(
+        "uint32",
+        "uint32_t",
+        4000000000,
+        "4000000000U",
+        "ULONG",
+        "0 4294967295",
+        4,
+        False,
+        False,
+        0,
+        2**32 - 1,
+    ),
+    Spelling(
+        "sint32",
+        "int32_t",
+        -2000000000,
+        "-2000000000",
+        "SLONG",
+        "-2147483648 2147483647",
+        4,
+        False,
+        True,
+        -(2**31),
+        2**31 - 1,
+    ),
+    Spelling(
+        "uint64",
+        "uint64_t",
+        2**64 - 1,
+        "18446744073709551615ULL",
+        "A_UINT64",
+        "0 18446744073709551615",
+        8,
+        False,
+        False,
+        0,
+        2**64 - 1,
+    ),
+    Spelling(
+        "sint64",
+        "int64_t",
+        -9000000000,
+        "-9000000000LL",
+        "A_INT64",
+        "-9223372036854775808 9223372036854775807",
+        8,
+        False,
+        True,
+        -(2**63),
+        2**63 - 1,
+    ),
+    Spelling(
+        "float32",
+        "float",
+        -1.5,
+        "-1.5F",
+        "FLOAT32_IEEE",
+        "-3.4028234663852886e+38 3.4028234663852886e+38",
+        4,
+        True,
+        True,
+        -_FLOAT32_MAX,
+        _FLOAT32_MAX,
+    ),
+    Spelling(
+        "float64",
+        "double",
+        -2.5,
+        "-2.5",
+        "FLOAT64_IEEE",
+        "-1.7976931348623157e+308 1.7976931348623157e+308",
+        8,
+        True,
+        True,
+        -sys.float_info.max,
+        sys.float_info.max,
+    ),
+)
 
 
 def _private(name: str) -> bool:
@@ -47,36 +173,75 @@ def _private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__")
 
 
+def _dotted(node: ast.expr) -> str | None:
+    """``a.b.c`` for the names and attributes spelling it, ``None`` for anything else."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        head = _dotted(node.value)
+        return None if head is None else f"{head}.{node.attr}"
+    return None
+
+
+def _private_names_reached(tree: ast.Module, where: str) -> list[str]:
+    """Every private name of a module of the package that ``tree`` reaches: imported by name,
+    read as an attribute off a module an import binds - ``a._c``; ``a.b._c``, where ``a`` is a
+    module that holds ``b``, as ``from ddd import gui`` binds ``gui.session``; or ``ddd.a.b._c``
+    through a plain ``import ddd.a.b`` - or asked of one by ``getattr(a, "_c")``."""
+    reached: list[str] = []
+    bound: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("ddd"):
+            for alias in node.names:
+                if _private(alias.name):
+                    reached.append(f"{where}:{node.lineno} {node.module}.{alias.name}")
+                elif _a_module(f"{node.module}.{alias.name}"):
+                    bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "ddd" or alias.name.startswith("ddd."):
+                    if alias.asname is None:
+                        bound["ddd"] = "ddd"
+                    else:
+                        bound[alias.asname] = alias.name
+
+    def a_module(node: ast.expr) -> bool:
+        spelled = _dotted(node)
+        if spelled is None:
+            return False
+        head, *rest = spelled.split(".")
+        return head in bound and _a_module(".".join([bound[head], *rest]))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and a_module(node.value) and _private(node.attr):
+            reached.append(f"{where}:{node.lineno} {_dotted(node.value)}.{node.attr}")
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and len(node.args) >= 2
+            and a_module(node.args[0])
+            and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[1].value, str)
+            and _private(node.args[1].value)
+        ):
+            reached.append(f"{where}:{node.lineno} {_dotted(node.args[0])}.{node.args[1].value}")
+    return reached
+
+
 def _a_module(dotted: str) -> bool:
     """Whether ``dotted`` names a module or a package of ``ddd`` rather than a name inside one."""
-    path = SOURCE.parent.joinpath(*dotted.split("."))
-    return path.with_suffix(".py").is_file() or (path / "__init__.py").is_file()
-
-
-def runtime_imported_modules(path: Path) -> set[str]:
-    """Every ``ddd.*`` module a source file imports outside an ``if TYPE_CHECKING:`` block."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    guarded: set[int] = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.If)
-            and isinstance(node.test, ast.Name)
-            and node.test.id == "TYPE_CHECKING"
-        ):
-            guarded.update(id(child) for child in ast.walk(node))
-    modules: set[str] = set()
-    for node in ast.walk(tree):
-        if id(node) in guarded:
-            continue
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("ddd"):
-            modules.add(node.module)
-        elif isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names if alias.name.startswith("ddd"))
-    return modules
+    return dotted in source_names()
 
 
 class TestLayering:
-    """The split is only real if the import graph enforces it."""
+    """Rules beside the table of ``tests/test_layers.py``, which says which module may import
+    which: both backends meet the protocol; each datatype has a spelling in both, and a row of
+    ``SPELLINGS`` that the two writers and the model are held to; ``ddd.models`` holds none of
+    seven words that belong to one output format alone, outside ``reserved.py`` and
+    ``a2l_keywords.py``, which list the names C and the a2l format keep for themselves; the
+    loader's tags come from the unions; ``src/ddd/models/objects.py`` holds none of three names of
+    a finding's phrasing; and no module reaches a private name of another."""
 
     def test_the_core_contracts_know_no_output_format(self) -> None:
         # reserved.py is the documented exception: which names a c compiler claims is a
@@ -95,25 +260,6 @@ class TestLayering:
         for word in ("uint16_t", "int8_t", "UWORD", "SBYTE", "COMPU_", "AXIS_PTS", "stdint"):
             assert word not in text, f"{word} leaked into ddd.models"
 
-    def test_the_front_end_does_not_import_a_backend(self) -> None:
-        for name in ("loading.py", "analysis.py", "ir.py", "diagnostics.py"):
-            imports = imported_modules(SOURCE / name)
-            assert not [module for module in imports if module.startswith("ddd.backends")], (
-                f"{name} imports a backend"
-            )
-
-    def test_a_backend_does_not_import_the_front_end_internals(self) -> None:
-        forbidden = {"ddd.loading", "ddd.analysis"}
-        for path in SOURCE.joinpath("backends").rglob("*.py"):
-            leaked = imported_modules(path) & forbidden
-            assert not leaked, f"{path.name} reaches into {sorted(leaked)}"
-
-    def test_the_backends_do_not_import_each_other(self) -> None:
-        for path in SOURCE.joinpath("backends", "c").rglob("*.py"):
-            assert not [m for m in imported_modules(path) if m.startswith("ddd.backends.a2l")]
-        for path in SOURCE.joinpath("backends", "a2l").rglob("*.py"):
-            assert not [m for m in imported_modules(path) if m.startswith("ddd.backends.c")]
-
     def test_both_backends_satisfy_the_protocol(self) -> None:
         assert isinstance(CBackend(TEMPLATES), Backend)
         assert isinstance(A2lBackend(), Backend)
@@ -121,6 +267,64 @@ class TestLayering:
     def test_every_datatype_is_spelled_by_every_backend(self) -> None:
         assert set(C_TYPE) == set(Datatype)
         assert set(A2L_TYPE) == set(Datatype)
+        # A datatype added to the model has to be given its row in SPELLINGS, which is what the
+        # test below checks the two writers against.
+        assert {spelling.datatype for spelling in SPELLINGS} == {kind.value for kind in Datatype}
+
+    @pytest.mark.parametrize("spelling", SPELLINGS, ids=lambda spelling: spelling.datatype)
+    def test_each_datatype_is_written_as_its_formats_and_the_model_say(
+        self, spelling: Spelling, tree: Path
+    ) -> None:
+        """One object of the datatype, a measurement and a parameter, goes through both writers.
+
+        The c declaration and the initialiser carry the type word and the literal suffix of the
+        datatype, the a2l its type word, its record layout and the limits a calibration tool
+        is told when the object states none, and the model its size, its kind and its range.
+        Each expectation is written in the row, so that a spelling exchanged with a neighbour's
+        fails here, where a table compared with itself would not."""
+        datatype = Datatype(spelling.datatype)
+        files = {
+            "project.ddd.json": project("Device", "a.ddd.json"),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "M", spelling.datatype),
+                declare("local", "P", spelling.datatype, kind="parameter", init=spelling.init),
+                description="the component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [diagnostic.render() for diagnostic in bag]
+        rendered = {
+            file.path.name: [line.strip() for line in file.content.splitlines()]
+            for file in render_files(dictionary, tree / "gen")
+        }
+
+        assert f"DDD_RETAIN {spelling.c_type} M;" in rendered["ddd_globals.c"]
+        assert (
+            f"DDD_RETAIN const {spelling.c_type} P = {spelling.literal};"
+            in rendered["ddd_globals.c"]
+        )
+        # The suffix is the letters a literal ends in; a boolean's literal is a numeral with none,
+        # so its entry is read from the table itself: the writer never asks it.
+        suffix = re.search(r"[A-Z]*$", spelling.literal)
+        assert suffix is not None
+        assert LITERAL_SUFFIX[datatype] == suffix.group()
+        assert f"extern {spelling.c_type} M;" in rendered["ddd_globals.h"]
+        assert f"extern const {spelling.c_type} P;" in rendered["ddd_globals.h"]
+
+        a2l = rendered["Device.a2l"]
+        layout = f"RL_VALUES_{spelling.a2l_type}"
+        assert f"/begin RECORD_LAYOUT {layout}" in a2l
+        assert f"FNC_VALUES 1 {spelling.a2l_type} ROW_DIR DIRECT" in a2l
+        assert f"{spelling.a2l_type} NO_COMPU_METHOD 0 0 {spelling.limits}" in a2l
+        assert f"VALUE 0x00000000 {layout} 0 NO_COMPU_METHOD {spelling.limits}" in a2l
+
+        info = datatype.info
+        assert info.size == spelling.size
+        assert info.is_float is spelling.is_float
+        assert info.is_signed is spelling.is_signed
+        assert info.raw_min == spelling.raw_min
+        assert info.raw_max == spelling.raw_max
 
     def test_the_discriminator_tags_are_derived_from_the_unions(self) -> None:
         """The loader hides these from diagnostics; a new variant must not be forgotten."""
@@ -138,74 +342,53 @@ class TestLayering:
         for word in ("describe_field", "interface_signature", "storage_signature"):
             assert word not in text
 
-    def test_the_plugin_api_sees_what_a_backend_sees(self) -> None:
-        """A plugin gets the dictionary and the diagnostics: not the loader, not the analysis,
-        and no backend at runtime - the Backend protocol is named under TYPE_CHECKING only."""
-        imports = runtime_imported_modules(SOURCE / "plugins.py")
-        assert not imports & {"ddd.loading", "ddd.analysis"}, imports
-        assert not [module for module in imports if module.startswith("ddd.backends")], imports
-
-    def test_the_elf_reader_knows_nothing_of_ddd(self) -> None:
-        """ddd.elf serves the toolbox and ddd.addresses, which places the symbols of an a2l in
-        an image (SPEC.md section 6): it imports no ddd module, so that neither has to take the
-        other with it."""
-        assert imported_modules(SOURCE / "elf.py") == set()
-
-    def test_a_build_s_addresses_reach_no_backend_and_no_command_line(self) -> None:
-        """Ruling 1: reading a build's addresses is core, and what an ``ECU_ADDRESS`` holds is
-        the a2l's own question - ddd.addresses importing ADDRESS_MAX from the backend would
-        turn the layering upside down."""
-        leaked = sorted(
-            module
-            for module in imported_modules(SOURCE / "addresses.py")
-            if module.startswith(("ddd.backends", "ddd.cli"))
-        )
-        assert not leaked, f"addresses.py reaches into {leaked}"
-
-    def test_the_toolbox_reaches_no_backend_and_no_command_line(self) -> None:
-        """A tool turns one thing into another; where its output goes is cli.py's alone, and
-        what DDD generates is none of its business."""
-        for path in SOURCE.joinpath("toolbox").rglob("*.py"):
-            leaked = sorted(
-                module
-                for module in imported_modules(path)
-                if module.startswith(("ddd.backends", "ddd.cli"))
-            )
-            assert not leaked, f"{path.name} reaches into {leaked}"
-
     def test_no_module_reaches_a_private_name_of_another(self) -> None:
         """A name a module keeps private is one it may change without asking anyone, and reached
-        from another module it is a rule two modules share and neither has named: the session's
-        rules the api and the comparison asked - a path allowed, a document read, the files a
-        project's own includes name - were reached so. Every import of the package is read, and
-        every attribute read off a module of it that an import binds."""
+        from another module it would be a rule two modules share and neither has named. Every import
+        of the package is read, and every attribute read off a module of it that an import binds."""
         reached: list[str] = []
         for path in sorted(SOURCE.rglob("*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))
-            where = path.relative_to(SOURCE.parent).as_posix()
-            bound: set[str] = set()
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("ddd"):
-                    for alias in node.names:
-                        if _private(alias.name):
-                            reached.append(f"{where}:{node.lineno} {node.module}.{alias.name}")
-                        elif _a_module(f"{node.module}.{alias.name}"):
-                            bound.add(alias.asname or alias.name)
-                elif isinstance(node, ast.Import):
-                    bound.update(
-                        alias.asname
-                        for alias in node.names
-                        if alias.name.startswith("ddd.") and alias.asname is not None
-                    )
-            for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.Attribute)
-                    and isinstance(node.value, ast.Name)
-                    and node.value.id in bound
-                    and _private(node.attr)
-                ):
-                    reached.append(f"{where}:{node.lineno} {node.value.id}.{node.attr}")
+            reached += _private_names_reached(tree, path.relative_to(SOURCE.parent).as_posix())
         assert not reached, f"private names reached from another module: {reached}"
+
+    @pytest.mark.parametrize(
+        ("source", "reached"),
+        [
+            ("from ddd import analysis\nanalysis._c", ["m.py:2 analysis._c"]),
+            ("from ddd.analysis import _c", ["m.py:1 ddd.analysis._c"]),
+            ("import ddd.analysis\nddd.analysis._c", ["m.py:2 ddd.analysis._c"]),
+            ("from ddd import gui\ngui.session._x", ["m.py:2 gui.session._x"]),
+            ("import ddd.gui.session\nddd.gui.session._x", ["m.py:2 ddd.gui.session._x"]),
+            ("from ddd import gui\ngetattr(gui.session, '_x')", ["m.py:2 gui.session._x"]),
+            ("from ddd import gui\ngui.Session._x", []),
+            ("import ddd.analysis as a\na._c", ["m.py:2 a._c"]),
+            ("from ddd import analysis\ngetattr(analysis, '_c')", ["m.py:2 analysis._c"]),
+            ("import ddd.analysis\ngetattr(ddd.analysis, '_c', None)", ["m.py:2 ddd.analysis._c"]),
+            ("from ddd import analysis\nanalysis.public\ngetattr(analysis, 'public')", []),
+            ("from ddd import analysis\nanalysis.__doc__", []),
+            ("class A:\n    _c = 1\nA._c\nself._c\ngetattr(A, '_c')", []),
+        ],
+        ids=[
+            "an-attribute",
+            "an-import-by-name",
+            "an-attribute-of-a-dotted-import",
+            "a-submodule-of-a-bound-module",
+            "a-submodule-of-a-dotted-import",
+            "a-getattr-of-a-submodule",
+            "a-name-in-a-submodule-is-no-module",
+            "an-attribute-of-an-alias",
+            "a-getattr",
+            "a-getattr-of-a-dotted-import",
+            "a-public-name",
+            "a-dunder",
+            "a-name-of-no-module",
+        ],
+    )
+    def test_the_guard_of_private_names_sees_each_way_of_reaching_one(
+        self, source: str, reached: list[str]
+    ) -> None:
+        assert _private_names_reached(ast.parse(source), "m.py") == reached
 
 
 class TestContract:
@@ -704,9 +887,9 @@ class TestTheWorkGrowsWithTheProject:
         )
 
     def test_the_names_the_a2l_addresses_are_not_a_second_model(self, tree: Path) -> None:
-        """Which symbols a build's address map is weighed against comes off the same two
-        selections the file is rendered from. It used to come off a whole second model, built
-        and thrown away - the a2l built twice for every build that has a map."""
+        """Which symbols a build's address map is weighed against comes off the same two selections
+        the file is rendered from. It comes off no second model, built and thrown away - which would
+        build the a2l twice for every build that has a map."""
         from ddd.backends.a2l.model import addressed_symbols
 
         dictionary, counted = counting(self.project_of(tree, 4), "objects", "leaves")

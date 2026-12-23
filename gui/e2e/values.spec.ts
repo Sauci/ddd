@@ -12,9 +12,11 @@ import {
   paste,
   pasteWhereFocused,
   placed,
+  replaced,
   SENSOR_HUB,
   SERVER_FAILED,
   scrolledIntoView,
+  twoFrames,
   typeCurveA,
   USER_INTERFACE,
   watchFrames,
@@ -23,7 +25,7 @@ import {
   writeBlockAInit,
   writeUnseen,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { CHANGE_ANALYSIS_WAIT_MS, caughtUpAfter, expect, test } from "./fixtures";
 
 /** A declaration's own definition, read back from a file of the copy - the same untyped shape
  * findings.spec.ts's own `valueH` reads a declaration's definition as. */
@@ -47,9 +49,7 @@ async function expectRow(grid: Locator, values: readonly string[]): Promise<void
  * object stating nothing, which the startup code zeroes. */
 function stateNothingOfValueB(directory: string): void {
   const path = join(directory, SENSOR_HUB);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(/("name": "ValueB"[\s\S]*?)\n\s*"init": 0,/, "$1");
-  if (changed === text) throw new Error(`${SENSOR_HUB} states no init of ValueB`);
+  const changed = replaced(path, readFileSync(path, "utf8"), /\n\s*"init": 0,/, "", "ValueB");
   writeFileSync(path, changed, "utf8");
 }
 
@@ -74,23 +74,23 @@ function producedByNobody(directory: string): void {
 function bigBlockA(init: string): (directory: string) => void {
   return (directory) => {
     const path = join(directory, USER_INTERFACE);
-    const text = readFileSync(path, "utf8");
-    const changed = text.replace(
-      /("name": "BlockA",[\s\S]*?"datatype": )"uint8"([\s\S]*?"dimensions": )\[\s*8\s*\]([\s\S]*?"init": )\[[^\]]*\]/,
+    const changed = replaced(
+      path,
+      readFileSync(path, "utf8"),
+      /("datatype": )"uint8"([\s\S]*?"dimensions": )\[\s*8\s*\]([\s\S]*?"init": )\[[^\]]*\]/,
       `$1"uint64"$2[2]$3${init}`,
+      "BlockA",
     );
-    if (changed === text) throw new Error(`${USER_INTERFACE} declares no BlockA of eight uint8`);
     writeFileSync(path, changed, "utf8");
   };
 }
 
-/** `text` typed into `cell` key by key, as a reader types it (decision 23.2): a click into the
- * cell, the cell emptied with `clear()`, then each key pressed in turn. A grid cell is a field that
- * handles keys, so `.fill()` - which sets the value in one step - never meets the grid's own
- * handling of a key (16:C1); every journey that sets a grid cell does it here. The click is the
- * reader's: a focus given by a call alone, into a cell while the table remembers another, is given
- * back to the remembered one by the table (it is one tab stop), and the Delete of `clear()` lands
- * there - measured in 2 of 20 runs of a Raw cell typed into after a Physical one. */
+/** `text` typed into `cell` key by key, as a reader types it: a click into the cell, the cell
+ * emptied with `clear()`, then each key pressed in turn. A grid cell is a field that handles keys,
+ * so `.fill()` - which sets the value in one step - never meets the grid's own handling of a key;
+ * every journey that sets a grid cell does it here. The click is the reader's: a focus given by a
+ * call alone, into a cell while the table remembers another, is given back to the remembered one by
+ * the table (it is one tab stop), and the Delete of `clear()` would land there. */
 async function typed(cell: Locator, text: string): Promise<void> {
   await cell.click();
   await cell.clear();
@@ -101,7 +101,7 @@ async function typed(cell: Locator, text: string): Promise<void> {
  * labels are every digit's first character, which no fixture has. Its cells and both axes'
  * breakpoints are written as raw counts, which a sint8 map and a uint8 and a uint16 axis hold.
  * Each cell holds 100 counts, a number no digit typed alone spells: a cell typed back to the value
- * its file holds sets nothing (16:I3). */
+ * its file holds sets nothing. */
 function bigMapA(directory: string): void {
   const path = join(directory, CONTROLLER);
   const data = JSON.parse(readFileSync(path, "utf8"));
@@ -118,10 +118,11 @@ function bigMapA(directory: string): void {
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
 
-/** Numbers wider than the grid's fields once were: BlockA made a uint32 block of four holding
- * numbers of nine, ten, two and seven digits; ValueD a float64 block of three whose numbers are
- * spelled in fifteen, eleven and nine characters; and MapA counted in steps of 0.125 %, its first
- * cell 83 counts, which reads 10.375 %. Each file rewritten whole, as `bigMapA` rewrites its own. */
+/** Numbers wider than a field of a fixed width would show: BlockA made a uint32 block of four
+ * holding numbers of nine, ten, two and seven digits; ValueD a float64 block of three whose numbers
+ * are spelled in fifteen, eleven and nine characters; and MapA counted in steps of 0.125 %, its
+ * first cell 83 counts, which reads 10.375 %. Each file rewritten whole, as `bigMapA` rewrites its
+ * own. */
 function wideNumbers(directory: string): void {
   const definition = (file: string, name: string, change: (definition: Definition) => void) => {
     const path = join(directory, file);
@@ -192,12 +193,13 @@ function curveOfThree(directory: string): void {
  * file keeps those spellings. */
 function spelledValueD(directory: string): void {
   const path = join(directory, SENSOR_HUB);
-  const text = readFileSync(path, "utf8");
-  const changed = text.replace(
-    /("name": "ValueD",[\s\S]*?"datatype": )"uint16"([\s\S]*?"dimensions": )\[\s*8\s*\]/,
+  const changed = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("datatype": )"uint16"([\s\S]*?"dimensions": )\[\s*8\s*\]/,
     '$1"float64"$2[3],\n          "init": [1.0, 2.5, 3.0]',
+    "ValueD",
   );
-  if (changed === text) throw new Error(`${SENSOR_HUB} declares no ValueD of eight uint16`);
   writeFileSync(path, changed, "utf8");
 }
 
@@ -223,20 +225,32 @@ function valueDOf(
 }
 
 /** Controller's AxisA stating three of its six breakpoints, CurveA, laid against it, two of its
- * six values, and MapA two of its four rows: each changed where it stands, so the file keeps its
- * layout. */
+ * six values, and MapA two of its four rows: each changed where it stands, within its own
+ * declaration, so the file keeps its layout. */
 function shortCurveA(directory: string): void {
   const path = join(directory, CONTROLLER);
-  const text = readFileSync(path, "utf8");
-  const changed = text
-    .replace('"init": [0, 3200, 6400, 12800, 19200, 32000],', '"init": [0, 3200, 6400],')
-    .replace('"init": [1200, 900, 800, 750, 700, 650],', '"init": [1200, 900],')
-    .replace(
-      /(\[18, 22, 26, 28, 30, 28\]),\s*\[12, 16, 20, 22, 24, 22\],\s*\[6, 10, 14, 16, 18, 16\]/,
-      "$1",
-    );
-  if (changed === text) throw new Error(`${CONTROLLER} states no AxisA and CurveA of six`);
-  writeFileSync(path, changed, "utf8");
+  const axis = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    '"init": [0, 3200, 6400, 12800, 19200, 32000],',
+    '"init": [0, 3200, 6400],',
+    "AxisA",
+  );
+  const curve = replaced(
+    path,
+    axis,
+    '"init": [1200, 900, 800, 750, 700, 650],',
+    '"init": [1200, 900],',
+    "CurveA",
+  );
+  const map = replaced(
+    path,
+    curve,
+    /(\[18, 22, 26, 28, 30, 28\]),\s*\[12, 16, 20, 22, 24, 22\],\s*\[6, 10, 14, 16, 18, 16\]/,
+    "$1",
+    "MapA",
+  );
+  writeFileSync(path, map, "utf8");
 }
 
 /** Each field of `grid` whose number runs past its edge, by its label and what it holds: a field
@@ -268,9 +282,9 @@ test("a curve is read against its axis, raw and physical", async ({ page, gui })
   await openValues(page, gui.address, "CurveA");
 
   const grid = page.getByRole("grid", { name: "Values of CurveA" });
-  // Spec 5.2's own sketch, labels and all: `AxisA (Hz)` over the breakpoints, `CurveA (ms)`
-  // beside the values - the header converting by the axis's rule and the values by the
-  // object's, which is the one thing that says which unit belongs to which edge.
+  // The grid's labels: `AxisA (Hz)` over the breakpoints, `CurveA (ms)` beside the values - the
+  // header converting by the axis's rule and the values by the object's, which is the one thing
+  // that says which unit belongs to which edge.
   await expect(grid.getByRole("columnheader")).toHaveText([
     "AxisA (Hz)",
     "0",
@@ -299,15 +313,15 @@ test("a curve is read against its axis, raw and physical", async ({ page, gui })
   await expectRow(grid, ["1200", "900", "800", "750", "700", "650"]);
 });
 
-// Part 10's own journey: `valuePlot.test.ts` calls `plotted()` straight, and a Ladle story
+// The plot's own journey: `valuePlot.test.ts` calls `plotted()` straight, and a Ladle story
 // renders it, but neither drives a served reply through a browser - so neither can tell a
 // `<polyline>` built from `reply.rows` apart from one that only looks like it was.
 test("a curve is drawn from the numbers it holds", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
 
-  // `role="img"`'s own name drops "(Hz)" and "(ms)" in Raw the way the grid's own headers do
-  // (spec 5.2, `ValuesPlotView.tsx`), so matching the fragment both keep - "plotted against
-  // AxisA" - is what this locator survives the toggle below on, without re-querying the page.
+  // `role="img"`'s own name drops "(Hz)" and "(ms)" in Raw the way the grid's own headers do, so
+  // matching the fragment both keep - "plotted against AxisA" - is what this locator survives the
+  // toggle below on, without re-querying the page.
   const plot = page.getByRole("img", { name: "plotted against AxisA" });
   const polyline = plot.locator("polyline");
   // Read once off this served copy of examples/demo and pinned literally, not recomputed from
@@ -331,7 +345,7 @@ test("a curve is drawn from the numbers it holds", async ({ page, gui }) => {
   ]);
   await expect(plot.locator(".values-plot-side")).toHaveText(["12", "6.5"]);
   // Beside the frame, right-aligned to it: a long figure grows away from the markers, never over
-  // the first of them (16:M22).
+  // the first of them.
   const readings = await plot
     .locator(".values-plot-side")
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
@@ -368,9 +382,8 @@ test("a cell changed is written to the producer's file", async ({ page, gui }) =
 
   await typed(page.getByRole("textbox", { name: "element 3" }), "7.5");
   await expect(page.getByText("Sets element 3 of CurveA to 7.5 ms")).toBeVisible();
-  // Named before Show changes is opened, as spec 5.3 asks and as every sibling write path
-  // already does: an object's numbers live in its producer's file, which the reader is not
-  // always looking at.
+  // Named before Show changes is opened, as every sibling write path already does: an object's
+  // numbers live in its producer's file, which the reader is not always looking at.
   await expect(page.getByText("Changes 1 file: controller.ddd.json")).toBeVisible();
   await page.getByRole("button", { name: "Show changes" }).click();
   await expect(page.getByText('"init": [1200, 900, 750, 750, 700, 650],')).toBeVisible();
@@ -391,16 +404,14 @@ function settledAfterTheEdit(frames: readonly Frame[]): boolean {
   return last.length === 30 && last.every(([, updating, offered]) => offered && !updating);
 }
 
-// Spec 6: an edit is answered once written and analysed after, and `GET /api/values` answers what
-// the last analysis read - for one analysis after an Apply it still answers the value from before,
-// as though the Apply had failed. The grid holds what it wrote meanwhile. Waited on as a reader
-// sees it, frame by frame: element 3 reads 7.5 from Apply on - while the grid says its findings are
-// updating, and after - and never the 8 it was. With the hold taken out, on the Linux development
-// PC in headless Chrome, ten runs: the note stood four frames (five in one), and element 3 read 8
-// in three of them in every run. The wait is for the analysis to have come, not for the note to
-// have been seen: on the same PC, in 80 runs of these steps, the edit's analysis took 2.5 to 6.1
-// ms, and in 8 runs the note stood 3.6 to 12.2 ms in the page, between two frames, and no frame
-// painted it.
+// An edit is answered once written and analysed after, and `GET /api/values` answers what the last
+// analysis read - for one analysis after an Apply it still answers the value from before, as though
+// the Apply had failed. The grid holds what it wrote meanwhile. Waited on as a reader sees it,
+// frame by frame: element 3 reads 7.5 from Apply on - while the grid says its findings are
+// updating, and after - and never the 8 it was. With the hold taken out, element 3 would read 8
+// again in frames painted while the note stands. The wait is for the analysis to have come, not for
+// the note to have been seen: the edit's analysis can land within a few milliseconds, the note
+// standing between two frames, and no frame painting it.
 test("a value applied in the grid shows at once, and stays while its findings update", async ({
   page,
   gui,
@@ -413,15 +424,19 @@ test("a value applied in the grid shows at once, and stays while its findings up
 
   await watchFrames(page, "element 3", "element 3 of CurveA");
   await page.getByRole("button", { name: "Apply to 1 file" }).click();
-  await expect.poll(async () => settledAfterTheEdit(await framesWatched(page))).toBe(true);
+  await expect
+    .poll(async () => settledAfterTheEdit(await framesWatched(page)), {
+      timeout: CHANGE_ANALYSIS_WAIT_MS,
+    })
+    .toBe(true);
   const read = new Set((await framesWatched(page)).map(([value]) => value));
   expect(read).toEqual(new Set(["7.5"]));
 });
 
 test("a reader's page names the producer's file, not its own", async ({ page, gui }) => {
-  // Spec 5.3's own example: ValueB on Controller is an `input`, its numbers live in SensorHub,
-  // and the preview names sensor_hub.ddd.json. Nothing is applied here - the sentence before
-  // Apply is the whole subject.
+  // An example: ValueB on Controller is an `input`, its numbers live in SensorHub, and the preview
+  // names sensor_hub.ddd.json. Nothing is applied here - the sentence before Apply is the whole
+  // subject.
   const before = readFileSync(join(gui.directory, SENSOR_HUB));
   await openValues(page, gui.address, "ValueB");
 
@@ -436,8 +451,8 @@ test("a map's cell names its row and its column", async ({ page, gui }) => {
 
   const grid = page.getByRole("grid", { name: "Values of MapA" });
   await expect(grid.getByRole("rowheader")).toHaveText(["0", "30", "70", "100"]);
-  // Spec 5.2's map sketch: AxisB (%) down the side, in the corner above its own readings, and
-  // AxisA (Hz) across the top, above the columns it lays them against.
+  // A map's labels: AxisB (%) down the side, in the corner above its own readings, and AxisA (Hz)
+  // across the top, above the columns it lays them against.
   await expect(grid.getByRole("columnheader").first()).toHaveText("AxisB (%)");
   await expect(page.getByText("AxisA (Hz) →")).toBeVisible();
 
@@ -480,12 +495,12 @@ test("a cell's field shows the whole number it holds, and the whole of what is t
   await expect.poll(() => cutFields(map)).toEqual([]);
 });
 
-// The offer a typed cell made stood under the grid and its plot, past the bottom of the window for
-// a map, and nothing in view said a value was waiting to be applied. It is held at the window's
-// foot while it is drawn.
-/** A typed cell's plan on its way (16:M17): the offer says so where its consequence will stand,
- * and says the consequence once the plan has come. Every plan is held until then: each key typed
- * asks again, the first at once. */
+// The offer a typed cell makes is held at the window's foot while it is drawn: under the grid and
+// its plot, it would stand past the bottom of the window for a map, with nothing in view saying a
+// value is waiting to be applied.
+/** A typed cell's plan on its way: the offer says so where its consequence will stand, and says the
+ * consequence once the plan has come. Every plan is held until then: each key typed asks again, the
+ * first at once. */
 test("a cell typed says it is planning while its plan is on its way", async ({ page, gui }) => {
   await openValues(page, gui.address, "MapA");
   const offer = page.getByRole("region", { name: "Set the cell" });
@@ -634,7 +649,7 @@ test("a number typed key by key into a map's cell reaches the cell, not the tabl
   gui,
 }) => {
   // MapA's row headers are 0, 30, 70 and 100, all of them digits: a key of a number typed into a
-  // cell used to look for a row labelled with it, move the focus there and never reach the cell.
+  // cell must not look for a row labelled with it, move the focus there and never reach the cell.
   await openValues(page, gui.address, "MapA");
   const cell = page.getByRole("textbox", { name: "element 1, 2" });
   const grid = page.getByRole("grid", { name: "Values of MapA" });
@@ -654,7 +669,7 @@ test("a number typed key by key into a map's cell reaches the cell, not the tabl
   // The row headers read 0, 30, 70, 100 again at the end: nothing but the cell was typed into.
   await expect(grid.getByRole("rowheader")).toHaveText(["0", "30", "70", "100"]);
 
-  // The cell stays typed, beside the next one typed (16:I3): typed back to its own 12 %, it sets
+  // The cell stays typed, beside the next one typed: typed back to its own 12 %, it sets
   // nothing, and the Raw cell below is planned alone.
   await typed(cell, "12");
   await page.getByRole("button", { name: "Raw" }).click();
@@ -741,7 +756,7 @@ test("a field focused by a call on a fresh grid keeps the focus, and an arrow mo
   page,
   gui,
 }) => {
-  // A fresh grid holds no focused cell, and a focus a call gives is not a click: the table used to
+  // A fresh grid holds no focused cell, and a focus a call gives is not a click: the table must not
   // move it to the first row. The field is the cell the arrows start from.
   await openValues(page, gui.address, "MapA");
   const field = (row: number, column: number) =>
@@ -799,9 +814,9 @@ test("a field focused by no click and no Tab, while the grid holds another cell,
   page,
   gui,
 }) => {
-  // 16:C1: a screen reader or voice control moves the focus to the field it names, as a call does,
-  // and the keys the reader pressed last were its own. Tab enters the table at the cell it holds,
-  // the table being one stop for Tab; any other focus lands on the field it names.
+  // A screen reader or voice control moves the focus to the field it names, as a call does, and the
+  // keys the reader pressed last were its own. Tab enters the table at the cell it holds, the table
+  // being one stop for Tab; any other focus lands on the field it names.
   await openValues(page, gui.address, "MapA");
   const field = (row: number, column: number) =>
     page.getByRole("textbox", { name: `element ${row}, ${column}` });
@@ -868,7 +883,7 @@ test("a value the datatype cannot hold is refused, and nothing is written", asyn
   await page.getByRole("button", { name: "Raw" }).click();
 
   // Not a number in decimal notation first, which every field refuses in one sentence before it
-  // asks the server anything: `Number` read `0x10` as 16, and the cell planned it (15:M13).
+  // asks the server anything: read by `Number`, `0x10` would be 16, and the cell would plan it.
   await typed(page.getByRole("textbox", { name: "element 1" }), "0x10");
   await expect(page.getByText("'0x10' is not a number in decimal notation")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
@@ -880,9 +895,9 @@ test("a value the datatype cannot hold is refused, and nothing is written", asyn
   expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// 1:M4: an axis whose points rise keeps them rising. AxisB's are 0, 60, 140 and 200 in raw counts;
-// a third point of 50 would stand below the second, and the cell is refused in the sentence `ddd
-// check` reports such points in, while one between its neighbours is offered.
+// An axis whose points rise keeps them rising. AxisB's are 0, 60, 140 and 200 in raw counts; a
+// third point of 50 would stand below the second, and the cell is refused in the sentence
+// `ddd check` reports such points in, while one between its neighbours is offered.
 test("a value that would leave an axis's points falling is refused, and nothing is written", async ({
   page,
   gui,
@@ -904,10 +919,11 @@ test("a value that would leave an axis's points falling is refused, and nothing 
   await expect(page.getByRole("button", { name: "Apply to 1 file" })).toBeVisible();
 });
 
-// Past 2^53 a double, the number the page holds, no longer holds every whole number, and the grid
-// read and planned from one: a uint64 block whose file holds 9007199254740993 and
-// 18446744073709551615 came over the wire as 9007199254740992 and 18446744073709551616 and was drawn
-// so, and a number typed or pasted past 2^53 was planned, and written, as the double nearest it.
+// Past 2^53 a double, the number the page holds, no longer holds every whole number, so the grid
+// must not read and plan from one: a uint64 block whose file holds 9007199254740993 and
+// 18446744073709551615 would come over the wire as 9007199254740992 and 18446744073709551616 and be
+// drawn so, and a number typed or pasted past 2^53 would be planned, and written, as the double
+// nearest it.
 
 const PAST_2_53 = "is past 2^53, where the page cannot hold every whole number exactly";
 
@@ -971,8 +987,8 @@ test("a whole number past 2^53 typed or pasted into a uint64 block is refused, a
     await expect(refused).toHaveText(`'${text}' ${PAST_2_53}`);
     await expect(apply).toHaveCount(0);
   }
-  // A 64 bit mask whose bit 0 a double drops, refused once past 2^53, is refused now as no number
-  // in decimal notation, before it is weighed at all (ruling B3-1).
+  // A 64 bit mask written in hex, whose bit 0 a double drops, is refused as no number in decimal
+  // notation, before it is weighed at all.
   await typed(cell, "0x8000000000000001");
   await expect(refused).toHaveText("'0x8000000000000001' is not a number in decimal notation");
   await expect(apply).toHaveCount(0);
@@ -1007,9 +1023,9 @@ test("a whole number past 2^53 typed or pasted into a uint64 block is refused, a
   await expect.poll(() => readFileSync(path, "utf8")).toMatch(/"init": \[9007199254740991, 2\]/);
 });
 
-// One rule for a comma, typed or pasted (15:M9, 3:M4): a comma is a decimal point where it cannot
-// group thousands, and one that could be either is asked about, with one press, the same for a cell
-// typed into and a block pasted.
+// One rule for a comma, typed or pasted: a comma is a decimal point where it cannot group
+// thousands, and one that could be either is asked about, with one press, the same for a cell typed
+// into and a block pasted.
 
 test("a decimal comma typed into a cell is read, and one that could be either is asked about with one press", async ({
   page,
@@ -1068,8 +1084,8 @@ test("a comma that could be either in a pasted block is asked about with the sam
 });
 
 test("a boolean takes 0 and 1 alone, in physical as in raw", async ({ page, gui }) => {
-  // 3:M4: 0.6 typed in physical was rounded to 1, which the file stored, where in raw the same 0.6
-  // is refused. Both readings now send it as typed, and the server refuses it in the same words.
+  // Both readings send 0.6 as typed, and the server refuses it in the same words: rounded in
+  // physical, it would be stored as 1, where in raw the same 0.6 is refused.
   const before = readFileSync(join(gui.directory, SENSOR_HUB));
   await openValues(page, gui.address, "FlagA", "SensorHub");
   const cell = page.getByRole("textbox", { name: "the value" });
@@ -1091,7 +1107,7 @@ test("a boolean takes 0 and 1 alone, in physical as in raw", async ({ page, gui 
   expect(readFileSync(join(gui.directory, SENSOR_HUB)).equals(before)).toBe(true);
 });
 
-// What the page writes of a number typed, and what Physical shows of one held (15:M5, 15:M6).
+// What the page writes of a number typed, and what Physical shows of one held.
 
 test("a physical value typed into a float block is planned as the shortest float that reads back as it", async ({
   page,
@@ -1186,9 +1202,9 @@ test("a value of more than twelve significant digits reads whole in physical", a
   await expectRow(grid, ["1234567890123", "1.23456789012345"]);
 });
 
-// The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow
-// (15:M7): a curve of six over an axis stating three breakpoints drew three cells, and a short init
-// read 0 in the cells it lacks.
+// The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow:
+// drawn from what the file states, a curve of six over an axis stating three breakpoints would draw
+// three cells, and a short init would read 0 in the cells it lacks.
 
 test("a curve's grid has its shape's columns, and a cell the file does not state is hollow", async ({
   page,
@@ -1254,8 +1270,8 @@ test("a curve's grid has its shape's columns, and a cell the file does not state
 });
 
 test("a table pasted over the very values written offers nothing", async ({ page, gui }) => {
-  // 15:M4: the server answers a plan whose edit leaves the file as it was with no change, and the
-  // page draws no offer for it - where an Apply wrote the file as it was and left an undo.
+  // The server answers a plan whose edit leaves the file as it was with no change, and the page
+  // draws no offer for it - where an Apply would write the file as it is and leave an undo.
   await openValues(page, gui.address, "CurveA");
   const offer = page.getByRole("region", { name: "Replace the values" });
   await paste(page, "12\t9\t8\t7.5\t7\t6.6");
@@ -1274,11 +1290,11 @@ test("a table pasted over the very values written offers nothing", async ({ page
 });
 
 test("Enter settles what was typed and writes nothing", async ({ page, gui }) => {
-  // Spec 5.3: "Type, press Enter, and the grid shows … the sentence … then `Show changes` and
-  // `Apply to 1 file` … No cell writes on its own." Enter used to apply, so a reader finishing
-  // a number the way every other field in this interface trains them to wrote the file without
-  // ever pressing Apply. The preview still standing afterwards is itself the evidence: an
-  // apply clears the cell being edited, and the offer with it.
+  // Typed and settled by Enter, a cell has the grid say what it sets, then offer `Show changes` and
+  // `Apply to 1 file`: no cell writes on its own. Enter does not apply, or a reader finishing a
+  // number the way every other field in this interface trains them to would write the file without
+  // ever pressing Apply. The preview still standing afterwards is itself the evidence: an apply
+  // clears the cell being edited, and the offer with it.
   const before = readFileSync(join(gui.directory, CONTROLLER));
   await openValues(page, gui.address, "CurveA");
 
@@ -1302,7 +1318,9 @@ test("a cell changed is put back", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
 
   await typed(page.getByRole("textbox", { name: "element 3" }), "7.5");
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const undo = page.getByRole("button", { name: "Undo element 3 of CurveA" });
   await expect(undo).toBeVisible();
@@ -1314,9 +1332,9 @@ test("a cell changed is put back", async ({ page, gui }) => {
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// A second cell typed put the first back as it was, with nothing said, and offered the one change:
-// a curve retuned in three points took an Apply for each. The cells typed are held together, and
-// one plan, one Apply and one undo cover them all (decision 16.2).
+// The cells typed are held together, and one plan, one Apply and one undo cover them all: planned
+// one at a time, a second cell typed would put the first back as it was, with nothing said, and
+// offer the one change, and a curve retuned in three points would take an Apply for each.
 test("three cells typed into a curve are held together, written by one Apply and put back by one undo", async ({
   page,
   gui,
@@ -1340,7 +1358,9 @@ test("three cells typed into a curve are held together, written by one Apply and
   await expect(offer.getByText('"init": [1300, 1400, 1500, 750, 700, 650],')).toBeVisible();
   await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(1);
 
-  await offer.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    offer.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   // 13, 14 and 15 ms, in the file's counts of 0.01 ms.
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "CurveA").init)
@@ -1444,7 +1464,7 @@ test("the cells typed are written where they stand, the numbers nobody typed as 
     page.getByText("Sets 2 elements of ValueD: element 1 to 9; element 2 to 8"),
   ).toBeVisible();
   await page.getByRole("button", { name: "Apply to 1 file" }).click();
-  // The two typed are a float's, written as floats (task 1's n2); 3.0 is as the file spells it.
+  // The two typed are a float's, written as floats; 3.0 is as the file spells it.
   await expect
     .poll(() => readFileSync(join(gui.directory, SENSOR_HUB), "utf8"))
     .toContain('"init": [9.0, 8.0, 3.0]');
@@ -1490,7 +1510,7 @@ test("a value applied from a file that changed on disk is refused, and applied o
   );
   expect(changed).not.toBe(before);
   writeUnseen(gui.directory, CONTROLLER, changed);
-  await apply.click();
+  await caughtUpAfter(page, gui, () => apply.click());
   const refused = page.getByRole("region", { name: "Set the cell" }).getByRole("status");
   const stale =
     "A file changed on disk, so nothing was written. The page now shows the files as they are.";
@@ -1513,7 +1533,7 @@ test("a value applied from a file that changed on disk is refused, and applied o
   await expect(refused).toHaveCount(0);
 });
 
-// Part 9's own five: a table pasted from a spreadsheet replaces every value of an object in one
+// The paste's own five: a table pasted from a spreadsheet replaces every value of an object in one
 // edit, the way `paste` (demo.ts) delivers one - a `DataTransfer` dispatched as a real `paste`
 // event, since Playwright cannot put a table on the system clipboard.
 
@@ -1542,16 +1562,16 @@ const MAP_A_OVER_RANGE = [
   "1\t1\t1\t1\t1\t1",
 ].join("\n");
 
-// A stale-failure regression - a cell apply failed for a reason other than staleness, then a
-// table pasted over it, asserting no trace of the old failure remains - is not folded into this
-// journey. The out-of-range cell above ("a value the datatype cannot hold is refused, and nothing
-// is written") cannot reach one: `_value_plan` (`api.py`) runs `set_cell`'s own range check before
-// ever answering a plan, so a value out of range never renders an `Apply to` button at all - that
-// test's own `toHaveCount(0)` is exactly this - and `apply.mutate()`, whose refusal is the only
-// one `ValuesPage.tsx` sets its `failed` to, is never reached. Nothing reachable through a
+// A journey of a failure outliving a paste - a cell's apply failed for a reason other than
+// staleness, then a table pasted over it, asserting no trace of the old failure remains - is not
+// folded into this one. The out-of-range cell above ("a value the datatype cannot hold is refused,
+// and nothing is written") cannot reach one: `_value_plan` (`api.py`) runs `set_cell`'s own range
+// check before ever answering a plan, so a value out of range never renders an `Apply to` button at
+// all - that test's own `toHaveCount(0)` is exactly this - and `apply.mutate()`, whose refusal is
+// the only one `ValuesPage.tsx` sets its `failed` to, is never reached. Nothing reachable through a
 // cell's own Apply button fails non-stale without the file also changing underneath it, which is
-// staleness itself, unless the server is made to fail on the Apply's own request: the mechanism
-// of "a cell's apply the server fails on says so in its words, keeps its Apply, and is sent once",
+// staleness itself, unless the server is made to fail on the Apply's own request: the mechanism of
+// "a cell's apply the server fails on says so in its words, keeps its Apply, and is sent once",
 // further down this file. It stops at that refusal: no journey pastes a table over it.
 test("a pasted curve replaces every value in one edit", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
@@ -1568,9 +1588,10 @@ test("a pasted curve replaces every value in one edit", async ({ page, gui }) =>
   await expect
     .poll(() => readFileSync(join(gui.directory, CONTROLLER), "utf8"))
     .toContain('"init": [1200, 950, 850, 800, 750, 700]');
-  // Spec 4.1: 12.004 has no raw count of its own - stored as the nearest one, 1200, then shown
-  // as what was stored. `values.spec.ts:118`'s own single-cell journey already makes this claim
-  // for a typed cell; nothing before this re-read the grid after a paste to make it true of one.
+  // 12.004 has no raw count of its own - stored as the nearest one, 1200, then shown as what was
+  // stored. The single-cell journey "a physical value no raw count represents shows what was
+  // stored" already makes this claim for a typed cell; this journey re-reads the grid after a paste
+  // to make it true of one.
   await expect(page.getByRole("textbox", { name: "element 1" })).toHaveValue("12");
   await expect(page.getByRole("button", { name: "Undo the values of CurveA" })).toBeVisible();
 });
@@ -1597,10 +1618,9 @@ test("a pasted map takes its header row and column", async ({ page, gui }) => {
   expect(definitionOf(gui.directory, CONTROLLER, "MapA").init[3]).toEqual([19, 20, 21, 22, 23, 24]);
 });
 
-// Decision 15.1: a table with a row and a column more than the object's own shape is taken to have
-// a header, whatever it holds, and its first row and column are left out - and the sentence over
-// the preview says so, for a reader who meant something else to learn it before opening Show
-// changes.
+// A table with a row and a column more than the object's own shape is taken to have a header,
+// whatever it holds, and its first row and column are left out - and the sentence over the preview
+// says so, for a reader who meant something else to learn it before opening Show changes.
 test("two rows of four pasted into a curve of three say that their first row and column are not written", async ({
   page,
   copiedGui,
@@ -1627,10 +1647,10 @@ test("two rows of four pasted into a curve of three say that their first row and
     .toEqual([60, 70, 80]);
 });
 
-// Decision 15.2: one value pasted where a cell has the focus - with the line break a spreadsheet
-// puts after a single cell copied - sets that cell as though typed there, and joins the cells
-// typed before it in one plan. Read as a table, it was refused as one of the wrong shape, and the
-// cells typed went with it. The cell has the focus by a click, then by an arrow.
+// One value pasted where a cell has the focus - with the line break a spreadsheet puts after a
+// single cell copied - sets that cell as though typed there, and joins the cells typed before it in
+// one plan. Read as a table, it would be refused as one of the wrong shape, and the cells typed
+// would go with it. The cell has the focus by a click, then by an arrow.
 test("one value pasted into a cell sets that cell, held with the cells typed before it", async ({
   page,
   gui,
@@ -1664,8 +1684,8 @@ test("one value pasted into a cell sets that cell, held with the cells typed bef
 });
 
 // A paste of no text - an empty one, or an image alone, whose text is empty - leaves the cell it is
-// pasted into as it was, as a text field keeps its own (decision 15.2): the page takes
-// nothing of it, and the grid reads no table of it, where the cell's field was emptied.
+// pasted into as it was, as a text field keeps its own: the page takes nothing of it, and the grid
+// reads no table of it, which would empty the cell's field.
 test("a paste with no text leaves the cell pasted into as it was, and the cells typed beside it", async ({
   page,
   gui,
@@ -1753,7 +1773,9 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
 
   await paste(page, "13\t9.5\t8.5\t8\t7.5\t7");
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const undo = page.getByRole("button", { name: "Undo the values of CurveA" });
   await expect(undo).toBeVisible();
@@ -1765,12 +1787,11 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// Beyond the brief's six: examples/demo carries no finding on its own, so this one is built from
-// outside - BlockA's own init pushed past what a uint8 holds, saved from outside the page as
-// every fixture above is, the way the six journeys' own drift would be. This is the one route a
-// screenshot cannot draw and no Vitest may touch: `ComponentPage.tsx`'s own findings list must
-// send a same-file `values`-kind finding to the grid rather than let its in-place shortcut open
-// the variable's panel instead.
+// The demo carries no finding on its own, so this journey's is built from outside - BlockA's own
+// init pushed past what a uint8 holds, saved from outside the page as every fixture above is. This
+// is the one route a screenshot cannot draw and no Vitest may touch: `ComponentPage.tsx`'s own
+// findings list must send a same-file `values`-kind finding to the grid rather than let its
+// in-place shortcut open the variable's panel instead.
 test("a finding on an object's init leads to its grid, not its panel", async ({ page, gui }) => {
   writeBlockAInit(gui.directory, [0, 12, 28, 52, 84, 124, 180, 9999]);
   await page.goto(gui.address);
@@ -1780,7 +1801,7 @@ test("a finding on an object's init leads to its grid, not its panel", async ({ 
   const finding = page.getByRole("link", {
     name: "init value 9999 does not fit into uint8 (0 .. 255)",
   });
-  await expect(finding).toBeVisible();
+  await expect(finding).toBeVisible({ timeout: CHANGE_ANALYSIS_WAIT_MS });
   await finding.click();
 
   await expect(page).toHaveURL(/\/component\?file=[^&]+&variable=BlockA&view=values$/);
@@ -1807,7 +1828,9 @@ test("a shape deeper than a grid is shown, not offered, and says so with a way b
   await page.getByRole("button", { name: "UserInterface", exact: true }).click();
 
   // Plain text in the Shape column, not a button onto a grid that refuses the moment it opens.
-  await expect(page.getByRole("button", { name: "Show the values of BlockA" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show the values of BlockA" })).toHaveCount(0, {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("gridcell", { name: "2 × 2 × 2" })).toBeVisible();
 
   await page
@@ -1830,12 +1853,10 @@ test("a curve naming a scalar type keeps its button, and its grid", async ({ pag
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
 
-  // CurveA is the thirteenth of Controller's fourteen declarations: its own row is inside the
-  // box's own visible rect at this viewport (measured, its own top 3px above the box's own
-  // bottom), but the Shape button inside it is not - clipped by the box's own overflow a few
-  // pixels further down the row than its own top is (fix round 1, Important 5; fix round 2
-  // corrected this - the row is not drawn "only through overscan", whole or at all). Scrolled to
-  // before either cell of its row is asked for, not after.
+  // CurveA is the thirteenth of Controller's fourteen declarations: its own row is inside the box's
+  // own visible rect at this viewport (measured, its own top 3px above the box's own bottom), but
+  // the Shape button inside it is not - clipped by the box's own overflow a few pixels further down
+  // the row than its own top is. Scrolled to before either cell of its row is asked for, not after.
   const button = page.getByRole("button", { name: "Show the values of CurveA" });
   await scrolledIntoView(page, "Declarations of Controller", button);
   // The Type cell reads the type, since there is no datatype of its own to read.
@@ -1847,18 +1868,17 @@ test("a curve naming a scalar type keeps its button, and its grid", async ({ pag
   await expectRow(grid, ["12", "9", "8", "7.5", "7", "6.5"]);
 });
 
-// `scroll-padding-top` pinned a second way (fix round 2, New Minor 4): the stylesheet test beside
-// `.findings-window`'s own (findingsWindow.test.ts) checks the rule is written; this walks it with
-// the keyboard. At this viewport the box is 432px tall, and Controller's header and fourteen rows
-// 495px, so Control+End leaves the box scrolled to its end, 63px: the second row, ValueB, whose
-// top is at 66px, is then drawn 3px below the box's own top - inside the scrolled view, under the
-// 33px sticky header. Twelve ArrowUps walk the focus from the fourteenth row (MapA) to it. Every
-// row on the way is clear of the header, so React Aria's scroll to the focused row moves the box
-// for ValueB alone, and only with the rule: `scroll-padding-top` moves the top of the box's scroll
-// port down below the header, so ValueB counts as out of view and is scrolled to just below the
-// header (to 33px); without it, ValueB counts as in view and stays under the header. Not
-// Control+Home: that scrolls the box to 0, where the first row sits below the header, rule or no
-// rule.
+// `scroll-padding-top` pinned a second way: the stylesheet test beside `.findings-window`'s own
+// (findingsWindow.test.ts) checks the rule is written; this walks it with the keyboard. At this
+// viewport the box is 432px tall, and Controller's header and fourteen rows 495px, so Control+End
+// leaves the box scrolled to its end, 63px: the second row, ValueB, whose top is at 66px, is then
+// drawn 3px below the box's own top - inside the scrolled view, under the 33px sticky header.
+// Twelve ArrowUps walk the focus from the fourteenth row (MapA) to it. Every row on the way is
+// clear of the header, so React Aria's scroll to the focused row moves the box for ValueB alone,
+// and only with the rule: `scroll-padding-top` moves the top of the box's scroll port down below
+// the header, so ValueB counts as out of view and is scrolled to just below the header (to 33px);
+// without it, ValueB counts as in view and stays under the header. Not Control+Home: that scrolls
+// the box to 0, where the first row sits below the header, rule or no rule.
 test("a row walked back up near the top stops below the sticky header, not under it", async ({
   page,
   gui,
@@ -1920,7 +1940,7 @@ test("the values failing to load leave the server's own error, under the heading
   await openValues(page, gui.address, "CurveA");
 
   // A first read that fails shows the error alone, but for what every refusal of this page keeps:
-  // the heading the reader opened and the way back (spec 5.4).
+  // the heading the reader opened and the way back.
   await expect(page.getByRole("heading", { name: "CurveA", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to Controller", exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveText(SERVER_FAILED);
@@ -1933,7 +1953,7 @@ test("the values failing to load leave the server's own error, under the heading
 // An object renamed from outside while its grid is open: the grid's next read, keyed by the new
 // revision, asks the server for a name the project no longer has. The page keeps what the reader
 // opened - its heading - and says why there is nothing under it, with the way back that the
-// heading row always carries (spec 5.4: every refusal keeps the heading and the way back).
+// heading row always carries: every refusal keeps the heading and the way back.
 test("an object renamed under its open grid is said to be declared no longer, with the way back to its component", async ({
   page,
   gui,
@@ -1955,7 +1975,9 @@ test("an object renamed under its open grid is said to be declared no longer, wi
   // `Api._values`): the one alert on the page, under the heading the reader opened, with the grid
   // gone - a refusal is never kept (`refusedRead`), so the grid of the revision before does not
   // stay beside it: it would offer cells of an object the project no longer has.
-  await expect(page.getByRole("alert")).toHaveText("the project declares no 'CurveA'");
+  await expect(page.getByRole("alert")).toHaveText("the project declares no 'CurveA'", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByRole("heading", { name: "CurveA", level: 1, exact: true })).toBeVisible();
   await expect(grid).toHaveCount(0);
 
@@ -2015,7 +2037,7 @@ test("a scalar holding a list opened by its values address says it has no cell, 
   await expect(page.getByRole("grid", { name: "Declarations of Controller" })).toBeVisible();
 });
 
-// 16:I4: the commonest value of a project, a calibration parameter's, had no control. Its row's
+// The commonest value of a project, a calibration parameter's, has a control of its own: its row's
 // Shape column reads `scalar` and opens its page as a grid of one cell - 3200 raw, 800 Hz - with
 // the toggle every grid has, no table to paste into and no picture of one point.
 test("a scalar's value is one cell, read physical and raw", async ({ page, gui }) => {
@@ -2056,7 +2078,9 @@ test("a scalar's value is typed key by key, written at its own init, and put bac
   await page.getByRole("button", { name: "Show changes" }).click();
   await expect(page.getByText('"init": 4000,')).toBeVisible();
 
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").init).toBe(4000);
   // Only the one line: the rest of the declaration is as the file states it.
   expect(definitionOf(gui.directory, CONTROLLER, "ParameterA").description).toBe(
@@ -2070,8 +2094,8 @@ test("a scalar's value is typed key by key, written at its own init, and put bac
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
-// Decision 15.2 in a grid of one cell: the value pasted into it is the cell's text, as typed,
-// where the browser dropped it in beside the text the field held.
+// A grid of one cell: the value pasted into it is the cell's text, as typed, not dropped in by the
+// browser beside the text the field held.
 test("one value pasted into a scalar's cell sets it", async ({ page, gui }) => {
   await openValues(page, gui.address, "ParameterA");
   const cell = page.getByRole("textbox", { name: "the value" });
@@ -2087,7 +2111,7 @@ test("a scalar stating no init gains one, which the preview shows", async ({ pag
   expect(definitionOf(gui.directory, SENSOR_HUB, "ValueC")).not.toHaveProperty("init");
   await openValues(page, gui.address, "ValueC", "SensorHub");
 
-  // The one cell states no value, and is hollow (15:M7).
+  // The one cell states no value, and is hollow.
   const cell = page.getByRole("textbox", { name: "the value, not stated", exact: true });
   await expect(cell).toHaveValue("");
   await expect(page.getByText("Nothing is stated.")).toBeVisible();
@@ -2152,7 +2176,7 @@ test("a grid that states nothing is drawn hollow with no picture, says so, and t
 }) => {
   // ValueB's init taken out of SensorHub, its one producer, before the server starts: the grid is
   // of a shaped object that states nothing, which the startup code zeroes (`_filled`). No cell is
-  // one the file states, so each is hollow, where each read a greyed 0 (15:M7).
+  // one the file states, so each is hollow, not a greyed 0.
   const gui = await copiedGui("demo", stateNothingOfValueB);
   await openValues(page, gui.address, "ValueB");
   const grid = page.getByRole("grid", { name: "Values of ValueB" });
@@ -2163,9 +2187,9 @@ test("a grid that states nothing is drawn hollow with no picture, says so, and t
   }
   const nothing = page.getByText("Nothing is stated.", { exact: true });
   await expect(nothing).toBeVisible();
-  // The picture follows the cells: the file states no point, so none is drawn - where a line of
-  // the startup code's zeros lay under the hollow cells. Drawn with the grid, it would be here by
-  // now; it is drawn once the file states values (below).
+  // The picture follows the cells: the file states no point, so none is drawn, nor a line of the
+  // startup code's zeros under the hollow cells. Drawn with the grid, it would be here by now; it
+  // is drawn once the file states values (below).
   const picture = page.getByRole("img", { name: /plotted against/ });
   await expect(picture).toHaveCount(0);
   // One producer, so the grid is writable and a paste is offered.
@@ -2226,8 +2250,13 @@ test("a grid nothing produces is read only, and says why", async ({ page, copied
   await expect(
     page.getByText("nothing produces 'ValueB', so it has no values to set", { exact: true }),
   ).toBeVisible();
-  // A grid with nothing to write into has nothing to paste into either.
+  // A grid with nothing to write into has nothing to paste into either: nor does it take a block of
+  // the shape it would hold, which a grid it took would plan.
   await expect(page.getByText(/^Paste /)).toHaveCount(0);
+  await paste(page, "1\t2\t3\t4");
+  await twoFrames(page);
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
 test("a grid more than one place produces is read only, and says why", async ({
@@ -2248,6 +2277,10 @@ test("a grid more than one place produces is read only, and says why", async ({
     ),
   ).toBeVisible();
   await expect(page.getByText(/^Paste /)).toHaveCount(0);
+  await paste(page, "1\t2\t3\t4");
+  await twoFrames(page);
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
 });
 
 test("a cell's apply the server fails on says so in its words, keeps its Apply, and is sent once", async ({
@@ -2271,10 +2304,40 @@ test("a cell's apply the server fails on says so in its words, keeps its Apply, 
   await expect(page.getByRole("region", { name: "Set the cell" }).getByRole("status")).toHaveText(
     `The change was refused: ${SERVER_FAILED}`,
   );
-  // The grid keeps its Apply and what was typed (P19b-24: the panels that write withdraw theirs).
+  // The grid keeps its Apply and what was typed (the panels that write withdraw theirs).
   await expect(apply).toBeEnabled();
   await expect(cell).toHaveValue("7.5");
   // A guard against a write by another path: the POST is answered by `failing`, not the server.
+  expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+  // A POST is never sent again.
+  expect(failed()).toBe(1);
+});
+
+test("a block of values pasted that the server fails on says so in its words, keeps its Apply, and is sent once", async ({
+  page,
+  gui,
+}) => {
+  const before = readFileSync(join(gui.directory, CONTROLLER));
+  await openValues(page, gui.address, "CurveA");
+  await paste(page, "12.004\t9.5\t8.5\t8\t7.5\t7");
+  const replacing = page.getByRole("region", { name: "Replace the values" });
+  await expect(
+    replacing.getByText("Replaces every value of CurveA. Changes 1 file: controller.ddd.json", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const apply = replacing.getByRole("button", { name: "Apply to 1 file" });
+  await expect(apply).toBeEnabled();
+  // Registered once the plan is drawn: `GET /api/values-plan`, which draws it, goes through either way.
+  const failed = await failing(page, "/api/edit", "http");
+  await apply.click();
+
+  // The pasted block's offer says the failure where it offers, as a typed cell's does.
+  await expect(replacing.getByRole("status")).toHaveText(
+    `The change was refused: ${SERVER_FAILED}`,
+  );
+  await expect(apply).toBeEnabled();
+  // The POST is answered by `failing`, not the server: the file is as it was.
   expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
   // A POST is never sent again.
   expect(failed()).toBe(1);
@@ -2316,9 +2379,9 @@ test("a values address naming a file the project does not include still draws th
 });
 
 /** The Undo control joins a values grid's heading after the way back to the component, just before
- * the row's status, as the project's own heading has it (16:M23): drawn before it, it moved "Back to
- * Controller" by its width as the Apply's edit reached the state, and a press made on Back then
- * opened the strip - the journey below met it about once in thirty runs. */
+ * the row's status, as the project's own heading has it: drawn before it, it would move "Back to
+ * Controller" by its width as the Apply's edit reaches the state, and a press made on Back would
+ * then open the strip. */
 test("the way back keeps its place in a values grid's heading as the Undo control joins it", async ({
   page,
   gui,
@@ -2368,9 +2431,9 @@ test("a scalar naming a scalar type reads scalar, and its value is typed, writte
   await expectRow(grid, ["0.25", "0.5", "0.75"]);
 });
 
-// 16:I4: a variable's description is the declaration's own, written from the panel of the
-// component's page - one `set` at its `description` in that file, undone as any edit is - and the
-// panel says what is edited elsewhere.
+// A variable's description is the declaration's own, written from the panel of the component's
+// page - one `set` at its `description` in that file, undone as any edit is - and the panel says
+// what is edited elsewhere.
 test("a declaration's description is read in its panel, written, put back, and taken away by the empty text", async ({
   page,
   gui,
@@ -2399,7 +2462,9 @@ test("a declaration's description is read in its panel, written, put back, and t
   ).toBeVisible();
   await describing.getByRole("button", { name: "Show changes" }).click();
   await expect(describing.getByText('"description": "Engine speed gain",')).toBeVisible();
-  await describing.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    describing.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").description)
     .toBe("Engine speed gain");
@@ -2414,7 +2479,9 @@ test("a declaration's description is read in its panel, written, put back, and t
       "Takes the description of ParameterA out of Controller. Changes 1 file: controller.ddd.json",
     ),
   ).toBeVisible();
-  await describing.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    describing.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA"))
     .not.toHaveProperty("description");
@@ -2423,7 +2490,9 @@ test("a declaration's description is read in its panel, written, put back, and t
   const strip = page.getByRole("region", { name: "Undo" });
   for (let step = 0; step < 2; step += 1) {
     await page.getByRole("button", { name: "Undo the description of ParameterA" }).click();
-    await strip.getByRole("button", { name: "Put back 1 file" }).click();
+    await caughtUpAfter(page, gui, () =>
+      strip.getByRole("button", { name: "Put back 1 file" }).click(),
+    );
     if (step === 0) {
       // The first undo puts the emptied field back to the text it had after the first edit.
       await expect(field).toHaveValue("Engine speed gain");
@@ -2436,10 +2505,10 @@ test("a declaration's description is read in its panel, written, put back, and t
   await expect(describing.getByText(/Sets the description|Takes the description/)).toHaveCount(0);
 });
 
-// Spec 2026-09-30 §6: what an edit wrote shows at once. The file is read again after the write; the
-// field holds what was applied meanwhile, and a read held back by the journey is the interim state
-// that an auto-retrying assertion cannot otherwise see.
-/** A description's plan on its way (16:M17): the panel says so where its consequence will stand,
+// What an edit wrote shows at once. The file is read again after the write; the field holds what
+// was applied meanwhile, and a read held back by the journey is the interim state that an
+// auto-retrying assertion cannot otherwise see.
+/** A description's plan on its way: the panel says so where its consequence will stand,
  * and says the consequence once the plan has come, held until then. */
 test("a description the server fails on says so in its words over the plan asked again, which a press sends again", async ({
   page,
@@ -2584,7 +2653,9 @@ test("a description typed before a key is settled is applied after it", async ({
   await panel.getByRole("row", { name: /limits/ }).click();
   await panel.getByLabel("Min").fill("400");
   const settling = panel.getByRole("region", { name: "Settle the key" });
-  await settling.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    settling.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").limits.min)
     .toBe(400);

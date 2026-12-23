@@ -70,4 +70,4 @@ Each answers a review, named here by its date.
 | 2026-09-09 | 2026-09-08 | [Documentation corrections - Implementation Plan](plans/2026-09-09-docs-corrections.md) | [#26](https://github.com/Sauci/ddd/pull/26), merged 2026-09-10 |
 | 2026-09-09 | 2026-09-08 | [Listing commands and the enum double report - Implementation Plan](plans/2026-09-09-listing-commands.md) | [#27](https://github.com/Sauci/ddd/pull/27), merged 2026-09-10 |
 | 2026-09-16 | 2026-09-15 | [Fixing the complete review of 2026-09-15](plans/2026-09-16-review-fixes.md) | [#34](https://github.com/Sauci/ddd/pull/34) to [#42](https://github.com/Sauci/ddd/pull/42), merged 2026-09-17 |
-| 2026-11-10 | 2026-11-03 | [Fixing the complete review of 2026-11-03](plans/2026-11-10-review-fixes.md) | [#84](https://github.com/Sauci/ddd/pull/84) was the first, merged 2026-11-15; the work is under way |
+| 2026-11-10 | 2026-11-03 | [Fixing the complete review of 2026-11-03](plans/2026-11-10-review-fixes.md) | [#84](https://github.com/Sauci/ddd/pull/84) to [#106](https://github.com/Sauci/ddd/pull/106), merged from 2026-11-15 on |

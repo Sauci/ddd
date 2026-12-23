@@ -15,7 +15,10 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import a2l_lines
 from conftest import (
+    answered,
+    build_record,
     checks,
     component,
     declare,
@@ -23,6 +26,7 @@ from conftest import (
     project,
     render_files,
     run_analysis,
+    session,
     struct_type,
     types,
     value_member,
@@ -104,11 +108,10 @@ class TestTheFile:
     def test_an_empty_vocabulary_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A constants file may declare nothing: it loads, and the analysis says so.
 
-        This test used to pin the opposite - "declaring nothing is done by not writing the
-        file, not by an empty list" - and that rule is reversed on purpose: the page cannot
-        delete a file, so under it a reader could never take a project from one constant to
-        none. A component's own ``constants`` keeps it: there, leaving the key out is how "none"
-        is written (``test_embedded.py``).
+        An empty list is how a project's constants file declares none, on purpose: the page cannot
+        delete a file, so were leaving the file out the only way, a reader of the page could never
+        take a project from one constant to none. A component's own ``constants`` is written
+        otherwise: there, leaving the key out is how "none" is written (``test_embedded.py``).
         """
         dictionary, bag = run_analysis(
             tree,
@@ -725,6 +728,9 @@ class TestNameChecks:
         rendered = messages(bag)
         assert "'MODE_OFF' is a declared constant and also an enumerator of enum" in rendered
         assert "'Mode_t' is a declared constant and also the name of an enum" in rendered
+        assert (
+            "a.ddd.json#component.interface[0].definition.conversion: enumerator declared here"
+        ) in rendered
 
     def test_a_constant_cannot_share_a_name_with_a_declared_type(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -754,8 +760,8 @@ class TestNameChecks:
 
         The example templates emit every constant as a preprocessor definition above the
         structures, so ``#define raw 4`` replaces the member's name a few lines below it and
-        the header stops being c: ``uint16_t 4;``. A member is the one identifier of that
-        header the pair list used to leave out.
+        the header stops being c: ``uint16_t 4;``. The names a constant is held against hold a
+        member's, as they hold every other identifier of that header.
         """
         _, bag = run_analysis(
             tree,
@@ -889,11 +895,11 @@ class TestGeneratedC:
     ) -> None:
         """What survives the trip is the number and its type, not how it was typed.
 
-        A description states a number; what a template renders is its shortest spelling that
-        reads back as the same number, which is why ``2.50`` arrives as ``2.5`` and ``1e3``
-        as ``1000.0``. The type does survive - a point or an exponent makes the value
-        fractional, and a fractional one is emitted with a point - which is the part an
-        author is choosing, and what the pages and the published description now say.
+        A description states a number; what a template renders is its shortest spelling that reads
+        back as the same number, which is why ``2.50`` arrives as ``2.5`` and ``1e3`` as ``1000.0``.
+        The type does survive - a point or an exponent makes the value fractional, and a fractional
+        one is emitted with a point - which is the part an author is choosing, and what the pages
+        and the published description say.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -992,7 +998,7 @@ class TestA2l:
         )
         # The MOD_PAR follows the MOD_COMMON, and every record keeps resolved numbers.
         assert a2l.index("/end MOD_COMMON") < a2l.index("/begin MOD_PAR")
-        assert "MATRIX_DIM 8 1 1" in a2l
+        assert "MATRIX_DIM 8 1 1" in a2l_lines(a2l)
 
     def test_a_constant_of_any_value_becomes_a_system_constant(self, tree: Path) -> None:
         """The a2l writes the value as a quoted string, so it carries whatever was written."""
@@ -1349,7 +1355,6 @@ class TestTheEditor:
 
         from ddd.lsp.server import Server
         from ddd.ranges import Document
-        from test_lsp import answered, build_record, session
 
         build_record(tmp_path, tmp_path / "p.ddd.json")
         position = Document(path.read_text(encoding="utf-8")).range_of(pointer)["start"]
@@ -1394,7 +1399,6 @@ class TestTheEditor:
 
         from ddd.lsp.server import Server
         from ddd.ranges import Document
-        from test_lsp import answered, session
 
         write_tree(tmp_path, {"constants.ddd.json": constants(constant("PRESSURE_CELLS", 8))})
         path = tmp_path / "constants.ddd.json"

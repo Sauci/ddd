@@ -143,7 +143,7 @@ class TestRoutes:
         assert route == Route(kind="unit", name="degC")
 
     def test_an_unknown_unit_on_a_type_leads_to_the_unit_as_well(self, tmp_path: Path) -> None:
-        # The unit panel of part 2 lists every place a unit is stated, a scalar type's included,
+        # The unit panel lists every place a unit is stated, a scalar type's included,
         # so this leads somewhere although no page opens a types file.
         root = built(tmp_path, **{"t.ddd.json": types(scalar_type("Speed_t", unit="degC"))})
         route = route_of("unknown-unit", root / "t.ddd.json", "types[0].unit", "types", True, {})
@@ -152,7 +152,8 @@ class TestRoutes:
     def test_a_duplicate_unit_leads_to_the_unit_it_names(self, tmp_path: Path) -> None:
         # Filed at the vocabulary entry itself - measured: `u.ddd.json#units[1]`. The unit's own
         # panel lists every place stating it and the vocabulary entries too, so the finding has
-        # somewhere to go; until now the page told the reader a units file "has no page yet".
+        # somewhere to go: led to its file alone, the page would tell the reader a units file "has
+        # no page yet".
         root = built(
             tmp_path,
             **{
@@ -202,7 +203,7 @@ class TestRoutes:
         assert route == Route("type", "Status_t")
 
     def test_a_unit_stated_by_a_type_still_leads_to_the_unit(self, structures, cache) -> None:
-        # The one route that crosses the file kinds, as part 4 settled it: a unit's panel lists
+        # The one route that crosses the file kinds: a unit's panel lists
         # every place stating it, a scalar type's included.
         route = route_of(
             "unknown-unit", structures / "types.ddd.json", "types[0].unit", "types", True, cache
@@ -355,8 +356,8 @@ class TestRoutes:
 
     def test_any_finding_on_a_reader_s_init_leads_to_its_variable(self, tmp_path: Path) -> None:
         """A reader's ``init`` is checked as a producer's is, an ``init-invalid`` filed at it
-        beside its ``consumer-storage``: the values grid is the producer's and lists neither
-        (14:M8), so both lead to the variable, whose panel lists every finding under the reader's
+        beside its ``consumer-storage``: the values grid is the producer's and lists neither,
+        so both lead to the variable, whose panel lists every finding under the reader's
         declaration."""
         root = built(tmp_path, **READ_WITH_AN_INIT)
         assert route_of(
@@ -595,12 +596,12 @@ class TestAConstant:
         """A dimension written as a number names no constant, and a file that changed since the
         analysis can have anything there.
 
-        Measured against the brief: the pointer the brief names for this test
-        (`component.interface[0].definition.dimensions[0]`) holds the string `"MISSING_CELLS"` in
-        `SHAPES`, the same as the first three tests above, so asserting `None` of it would fail
-        against a correct `route_of` - it would answer `Route("constant", "MISSING_CELLS")`, not
-        nothing. `component.constants[0].value` is the one place in `SHAPES` a `CONSTANT_CHECKS`
-        pointer can be aimed at that actually holds a number rather than a string.
+        The pointer `component.interface[0].definition.dimensions[0]` holds the string
+        `"MISSING_CELLS"` in `SHAPES`, the same as the first three tests above, so asserting `None`
+        of it would fail against a correct `route_of` - it would answer `Route("constant",
+        "MISSING_CELLS")`, not nothing. `component.constants[0].value` is the one place in `SHAPES`
+        a `CONSTANT_CHECKS` pointer can be aimed at that actually holds a number rather than a
+        string.
         """
         path = write_tree(tmp_path, SHAPES) / "a.ddd.json"
         assert (
@@ -673,7 +674,7 @@ class TestASection:
     def test_every_check_about_a_placement_leads_to_the_section(
         self, tmp_path: Path, check: str
     ) -> None:
-        """Spec 4.6's route is pointer shaped, not check-id shaped: a finding filed at
+        """The route is pointer shaped, not check-id shaped: a finding filed at
         `component.interface[i].definition.section` and about the placement leads to that section,
         whichever check filed it.
 
@@ -723,16 +724,16 @@ class TestASection:
     ) -> None:
         """`PRODUCER_KEYS` gives `consumer-storage` exactly two keys, `init` and `section` - the
         other three entries there are `consumer-raster`, `consumer-identity` and
-        `consumer-extension`, one key each. Either copy is filed on a reader, which states what
-        only the producer may: the values grid `WITHIN_INIT` opens is the producer's, read from
-        another file and listing the findings at the producer's own `init` alone, so it never
-        listed this one (14:M8). Both of this check's keys lead to the declaration that states
-        them, whose variable's panel lists every finding under it.
+        `consumer-extension`, one key each. Either copy is filed on a reader, which states what only
+        the producer may: the values grid `WITHIN_INIT` opens is the producer's, read from another
+        file and listing the findings at the producer's own `init` alone, so it never lists this
+        one. Both of this check's keys lead to the declaration that states them, whose variable's
+        panel lists every finding under it.
 
-        That is the argument `ABOUT_THE_DECLARATION`'s docstring makes. This test once aimed at
-        `definition.raster`, `consumer-raster`'s key and not this check's at all, and later at a
-        producer's `init`, where the analysis never files it: each passed, and could not have
-        failed for the right reason."""
+        That is the argument `ABOUT_THE_DECLARATION`'s docstring makes. Aimed at
+        `definition.raster`, `consumer-raster`'s key and not this check's at all, or at a producer's
+        `init`, where the analysis never files it, this test would pass and could not fail for the
+        right reason."""
         root = built(tmp_path, **READ_WITH_AN_INIT)
         assert route_of(
             "consumer-storage",
@@ -1089,13 +1090,13 @@ class TestAFile:
 
 
 def test_every_kind_a_route_answers_is_one_the_contract_publishes() -> None:
-    """The guard for the drift that has now come within one test of shipping three parts running.
+    """The guard for a drift between the kinds `route_of` answers and the kinds the contract lists.
 
     `_finding` builds a `contract.FindingRoute` for every finding of every request, so a kind
     `route_of` answers that the contract's `Literal` leaves out raises a `pydantic.ValidationError`
-    for every finding carrying it - a crash, not a finding that merely leads nowhere. Part 13's
-    `constant`, part 14's `section` and this part's `raster` were each caught by whichever api test
-    happened to build a finding with the new kind, which is luck rather than a guard.
+    for every finding carrying it - a crash, not a finding that merely leads nowhere. Left to the
+    api tests, a new kind of route would be caught by whichever of them happens to build a finding
+    with it, which is luck rather than a guard.
 
     Two tables of one fact, and this is the assertion that makes them one. They cannot be shared:
     `ddd.gui.contract` is the wire format and imports nothing of `ddd.finding_routes`, so the list

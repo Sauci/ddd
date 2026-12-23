@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from conftest import (
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag
+from ddd.editing import edit_text
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
 from ddd.plans import Plan, PlanRefusalError
@@ -48,6 +50,27 @@ class TestSettingAKey:
         assert [(o.op, o.pointer, o.raw) for o in edit.operations] == [
             ("set", "types[0].unit", '"K"')
         ]
+
+    @pytest.mark.parametrize(
+        ("name", "key", "raw", "value"),
+        [
+            ("DriverStatus_t", "header", '"other_driver.h"', "other_driver.h"),
+            ("DriverStatus_t", "description", '"Another say"', "Another say"),
+            ("Sample_t", "description", '"Another say"', "Another say"),
+        ],
+    )
+    def test_a_key_each_kind_lets_the_interface_set_is_written_and_reads_back(
+        self, built, cache, name, key, raw, value
+    ) -> None:
+        plan = set_key(built, name, key, raw, cache)
+        (edit,) = plan.edits
+        before = edit.path.read_text(encoding="utf-8")
+        text = edit_text(before, edit.operations)
+        expected = json.loads(before)
+        (entry,) = [entry for entry in expected["types"] if entry["name"] == name]
+        entry[key] = value
+        # Held whole, in the order of the file and of each entry's keys, as one comparison.
+        assert json.dumps(json.loads(text)) == json.dumps(expected)
 
     def test_a_key_left_out_is_removed(self, built, cache) -> None:
         plan = set_key(built, "Temperature_t", "limits", None, cache)
@@ -119,9 +142,10 @@ class TestSettingAKey:
     def test_a_value_the_entry_would_not_load_with_is_refused_in_the_models_words(
         self, built, cache, key, raw, says
     ) -> None:
-        """3:I1. Planned and applied, each of these left a types file the loader refuses, and every
-        type it declares went with it: the entry as the plan would leave it is asked of the models
-        (``type_problem``), as a variable's settlement asks them of a definition."""
+        """Each of these is refused in the models' words: the entry as the plan would leave it is
+        asked of the models (``type_problem``), as a variable's settlement asks them of a
+        definition. Planned and applied, each would leave a types file the loader refuses, and every
+        type it declares would go with it."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", key, raw, cache)
         assert (refused.value.code, refused.value.message) == (
@@ -186,8 +210,7 @@ class TestSettingAKey:
     def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(
         self, built, cache
     ) -> None:
-        """6:M3. Said as the loader says it, where python's words were advice to raise its
-        bound."""
+        """Said as the loader says it, not in python's words, advice to raise its bound."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(
                 built, "Temperature_t", "limits", '{"min": 0, "max": ' + LONG_WHOLE + "}", cache
@@ -199,7 +222,7 @@ class TestSettingAKey:
         )
 
     def test_a_byte_order_mark_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """6:M3. Python's words for it were advice on the codec to decode with."""
+        """The loader's words for it, not python's advice on the codec to decode with."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "limits", MARK + '{"min": 0, "max": 5}', cache)
         assert (refused.value.code, refused.value.message) == (
@@ -209,8 +232,7 @@ class TestSettingAKey:
         )
 
     def test_a_lone_surrogate_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
-        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
-        holds."""
+        """A unit holding half of a surrogate pair alone, which no file holds."""
         with pytest.raises(PlanRefusalError) as refused:
             set_key(built, "Temperature_t", "unit", '"' + LONE + '"', cache)
         assert (refused.value.code, refused.value.message) == (
@@ -365,10 +387,10 @@ class TestRenaming:
 
     @pytest.mark.parametrize("to", ["DriverState_t", "Sample_t"], ids=["free", "taken"])
     def test_an_external_type_is_refused_in_the_editor_s_own_words(self, built, cache, to) -> None:
-        """10:M9. The header beside an external type defines its name, which no plan of the
-        descriptions reaches: the page renamed it through the editor's ``rename_sites`` and left
-        the header defining the old name. Refused in the sentence the editor's ``F2`` refuses it
-        with (``tests/test_lsp.py``), so the two clients cannot disagree about it - and whatever
+        """The header beside an external type defines its name, which no plan of the descriptions
+        reaches: renamed through the editor's ``rename_sites``, the type would leave the header
+        defining the old name. A rename of it is refused in the sentence the editor's ``F2`` refuses
+        it with (``tests/test_lsp.py``), so the two clients cannot disagree about it - and whatever
         it would be renamed onto, since no new name would do."""
         with pytest.raises(PlanRefusalError) as refused:
             rename_type(built, "DriverStatus_t", to, cache)

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
+import pytest
+
 from ddd.diagnostics import Diagnostic, Location, Severity
 from ddd.graph import Disagreement, Flow, Module, graph_of
 from ddd.ir import (
@@ -61,9 +63,15 @@ def an_object(name: str, owner: str | None, *consumers: str, local: bool = False
 def an_instance(
     name: str, owner: str | None, *consumers: str, local: bool = False
 ) -> ResolvedInstance:
-    """A structured variable naming its owner and its consumers, as ``an_object`` does."""
+    """A structured variable naming its owner and its consumers, as ``an_object`` does, of the
+    structure its name followed by ``_t`` names."""
     return ResolvedInstance(
-        name=name, type="Inlet_t", kind="measurement", owner=owner, consumers=consumers, local=local
+        name=name,
+        type=f"{name}_t",
+        kind="measurement",
+        owner=owner,
+        consumers=consumers,
+        local=local,
     )
 
 
@@ -114,7 +122,8 @@ def declaring(interfaces: dict[str, tuple[str, ...]]) -> Index:
 
 
 class TestFlows:
-    """Step 2's rule 1 and rule 2: which pairs of modules a flow joins."""
+    """Which pairs of modules a flow joins: the module of an object's owner and that of each
+    consumer but the owner, the flow carrying the object's name."""
 
     def test_a_flow_per_pair(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
@@ -214,7 +223,7 @@ class TestFlows:
         ]
 
     def test_an_owner_naming_no_module_makes_no_flow(self) -> None:
-        """Rule 1's other half: a component the dictionary names but no module has is ignored."""
+        """A component the dictionary names but no module has is ignored."""
         b = a_module("b.ddd.json", "B")
         dictionary = a_dictionary(objects=(an_object("Speed", "Ghost", "B"),))
         graph = graph_of(dictionary, [b], [])
@@ -231,7 +240,9 @@ class TestFlows:
 
 
 class TestDisagreements:
-    """Step 2's rules 3 and 4: which finding colours which flow, and with which object."""
+    """Which finding colours which flow, and with which object: a finding of one module whose note
+    locates a second colours each flow between the two that carries the object it names, or every
+    flow between them when it names none, and the worst sets the flow's severity."""
 
     def test_a_disagreement_colours_its_flow(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
@@ -269,10 +280,10 @@ class TestDisagreements:
         assert flow.severity is Severity.ERROR
 
     def test_a_disagreement_is_named_by_its_place_not_its_position_among_those_kept(self) -> None:
-        """14:M2. B reads a structure, then ``Other`` of a type nobody declares, which the
-        analysis drops - it is in the index, where B writes it, and not among the dictionary's
-        declarations of B - then ``Speed``, which disagrees, then ``Temp``. The finding points
-        into the third declaration B writes, ``Speed``; the third the analysis kept is ``Temp``."""
+        """B reads a structure, then ``Other`` of a type nobody declares, which the analysis drops -
+        it is in the index, where B writes it, and not among the dictionary's declarations of B -
+        then ``Speed``, which disagrees, then ``Temp``. The finding points into the third
+        declaration B writes, ``Speed``; the third the analysis kept is ``Temp``."""
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(
             components=(
@@ -298,9 +309,9 @@ class TestDisagreements:
     def test_a_disagreement_read_by_its_place_stays_on_the_flow_that_carries_its_object(
         self,
     ) -> None:
-        """14:M2's other half. Past ``Other``, dropped, the second declaration the analysis kept
-        of B is its own local ``Mine``, which no flow carries: read by position, the disagreement
-        left every flow, and the arrow read as agreeing."""
+        """Past ``Other``, dropped, the second declaration the analysis kept of B is its own local
+        ``Mine``, which no flow carries: read by position, the disagreement would leave every flow,
+        and the arrow would read as agreeing."""
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
         dictionary = a_dictionary(
             components=(a_component("B", declared("Speed", "input"), declared("Mine", "local")),),
@@ -341,6 +352,37 @@ class TestDisagreements:
         graph = graph_of(dictionary, [a, b], findings)
         assert len(graph.flows[0].disagreements) == 2
         assert graph.flows[0].severity is Severity.ERROR
+
+    @pytest.mark.parametrize(
+        ("severities", "worst"),
+        [
+            # "info" sorts before "warning" as a word and after it as a severity.
+            ((Severity.INFO, Severity.WARNING, Severity.INFO), Severity.WARNING),
+            # And "info" is the greatest of these three names, which the worst is not.
+            ((Severity.INFO, Severity.ERROR, Severity.INFO), Severity.ERROR),
+        ],
+    )
+    def test_the_worst_is_read_by_rank_and_by_neither_place_nor_name(
+        self, severities: tuple[Severity, ...], worst: Severity
+    ) -> None:
+        a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
+        dictionary = a_dictionary(
+            components=(a_component("B", declared("Speed", "input")),),
+            objects=(an_object("Speed", "A", "B"),),
+        )
+        findings = [
+            a_finding(
+                "b.ddd.json",
+                "component.interface[0].definition",
+                severity=severity,
+                notes=(a_note_at("a.ddd.json"),),
+                message=message,
+            )
+            for severity, message in zip(severities, ("first", "second", "third"), strict=True)
+        ]
+        (flow,) = graph_of(dictionary, [a, b], findings).flows
+        assert len(flow.disagreements) == 3
+        assert flow.severity is worst
 
     def test_a_finding_with_no_note_is_not_a_disagreement(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")

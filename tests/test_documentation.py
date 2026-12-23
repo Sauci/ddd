@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import codecs
 import contextlib
 import dataclasses
 import fnmatch
@@ -176,11 +177,11 @@ CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 COMMAND_LINE_INTERFACE = (ROOT / "docs" / "command_line_interface.rst").read_text(encoding="utf-8")
 GUI_GUIDE = (ROOT / "docs" / "gui.rst").read_text(encoding="utf-8")
 ADOPTING = "docs/adopting.rst"
-"""The how-to for a project that already has code, by its path among the pages (4:I2)."""
+"""The how-to for a project that already has code, by its path among the pages."""
 DEVELOPER = "docs/developer_documentation.rst"
-"""The page for whoever changes DDD, by its path among the pages (4:I6, 4:M16)."""
+"""The page for whoever changes DDD, by its path among the pages."""
 A2L_PAGE = "docs/a2l.rst"
-"""The page of the a2l file, by its path among the pages (4:M19)."""
+"""The page of the a2l file, by its path among the pages."""
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -520,7 +521,7 @@ class TestTheInputMismatchHomes:
         assert "input-mismatch" in paragraph
 
     def test_the_check_opens_on_the_unit_an_axis_states(self) -> None:
-        """The first line of the check's docstring, worded in the check's own terms (8:I1)."""
+        """The first line of the check's docstring, worded in the check's own terms."""
         doc = inspect.getdoc(_Analysis._check_input_units) or ""
         assert doc.splitlines()[0] == (
             "An axis states the unit of its input measurement: the two are one quantity."
@@ -684,7 +685,7 @@ class TestTheCheckReference:
 
     def test_the_pages_agree_that_a_precompiled_reader_is_left_wrong(self) -> None:
         """Between two deliveries a reader may be a binary compiled against the baseline, so
-        the comparison page no longer says that every consumer is recompiled and nobody is left
+        the comparison page does not say that every consumer is recompiled and nobody is left
         wrong; and the rename's pair runs the other way from the removal's, for a reason each
         page gives once: a relaxation of ``renamed-object`` must not reach a read object's
         rename."""
@@ -908,8 +909,9 @@ class TestTheCheckReference:
         )
 
     def test_the_pages_say_reference_left_out_names_each_axis_and_its_condition(self) -> None:
-        """One finding named every curve that went with any axis, pointing at an information
-        printed after it, which a project may ignore: each axis now has a finding of its own."""
+        """Each axis has a finding of its own, naming the axis, its condition and what goes with it:
+        one finding naming every curve that goes with any axis would point at an information printed
+        after it, which a project may ignore."""
         assert (
             "It is one finding per axis, naming the axis, its condition and what goes with it, a "
             "map over two such axes named under each."
@@ -920,10 +922,11 @@ class TestTheCheckReference:
 
     @pytest.mark.parametrize("page", sorted(PAGES))
     def test_the_fixed_checks_are_counted_as_the_registry_counts_them(self, page: str) -> None:
-        """ "The five checks whose severity cannot be changed" went stale when two more joined.
+        """A count of the checks whose severity cannot be changed is the registry's: a page counting
+        them in words would go stale when a check joins them.
 
-        Any page may count them, so every page is read; a sentence that counts them in words
-        has to count what the registry marks as not overridable.
+        Any page may count them, so every page is read; a sentence that counts them in words has to
+        count what the registry marks as not overridable.
         """
         expected = sum(1 for info in CHECKS.values() if not info.overridable)
         for word in fixed_severity_counts(PAGES[page]):
@@ -1092,12 +1095,12 @@ class TestTheCapsOnAShape:
 class TestCommands:
     @pytest.mark.parametrize("command", commands())
     def test_every_command_is_named_in_the_spec(self, command: str) -> None:
-        """The developer page promises the SPEC names every command, and nothing read it.
+        """The developer page promises the SPEC names every command, and this reads it.
 
-        The test beside this one compares the parser with a list written out here, which
-        catches a command appearing or disappearing and says nothing whatever about the
-        specification - so the SPEC could have gone on describing thirteen commands, or
-        naming one that no longer exists, without a red test.
+        The test beside this one compares the parser with a list written out here, which catches a
+        command appearing or disappearing and says nothing whatever about the specification - so
+        without this one the SPEC could go on describing thirteen commands, or naming one that no
+        longer exists, without a red test.
         """
         assert f"ddd {command}" in SPEC or f"`{command}`" in SPEC
 
@@ -1430,8 +1433,9 @@ class TestTheGuideToTheValuesGrid:
     ``typedCells.ts`` and ``object_values.py``."""
 
     def test_a_table_past_about_10_000_counts_is_said_to_be_set_cell_by_cell(self) -> None:
-        """Decision 3.6, as ``client.ts`` refuses such a table (3:I8), and what is refused besides
-        it: every plan whose request would outgrow one address."""
+        """The guide says that a table past about 10,000 counts is set cell by cell, as
+        ``client.ts`` refuses such a table, and that every other plan whose request would outgrow
+        one address is refused the same way."""
         text = flattened(GUI_GUIDE)
         assert (
             "A table past about 10,000 counts is not one ``ddd gui`` takes: one whose counts "
@@ -1503,7 +1507,7 @@ class TestTheGuideToTheValuesGrid:
             "a float's is the float its datatype stores nearest, spelled as briefly as it reads "
             "back, so 0.3 at a factor of 0.1 is 3"
         ) in text
-        # The final wave: FLT_MAX's briefest spelling is a double past it, and a boolean is
+        # FLT_MAX's briefest spelling is a double past it, and a boolean is
         # written as one.
         assert (
             "FLT_MAX, either side of zero, is its own double, 3.4028234663852886e+38, planned so "
@@ -1514,7 +1518,7 @@ class TestTheGuideToTheValuesGrid:
             "A float's value is written as a float, its whole numbers too, and a boolean's as "
             "``true`` or ``false``"
         ) in text
-        # Fix round 1, M7 and M4: the shortest decimal is a float's; a whole datatype shows the
+        # The shortest decimal is a float's; a whole datatype shows the
         # exact product, and a float32 reads as the float32 its file's number rounds to.
         old = "Physical shows the shortest decimal that reads back as the raw count it shows"
         assert old not in text
@@ -1547,10 +1551,10 @@ class TestTheGuideToTheValuesGrid:
             "no change is planned from them - but a size and a dimension, which may name a "
             "constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
         ) in text
-        # Fix round 1, M7: a first group of more than three digits named; M1: values read
-        # together decided by commas grouping thousands as by a decimal comma, a block showing both
-        # refused, the choice asked only where nothing else decides, and an answer standing; M7:
-        # every field offering no choice named, not a range's alone.
+        # A first group of more than three digits named; values read together decided by commas
+        # grouping thousands as by a decimal comma, a block showing both refused, the choice asked
+        # only where nothing else decides, and an answer standing; every field offering no choice
+        # named, not a range's alone.
         assert "after a first group of 0, or before anything but exactly three digits" not in text
         assert (
             "A comma is a decimal point where it cannot group thousands - after a first group of 0 "
@@ -1633,7 +1637,7 @@ class TestTheGuideToTheValuesGrid:
             "previewed as one change"
         ) in text
         assert "that one Apply writes, like every other change here, and one undo puts back" in text
-        # The final wave: the sentence names five elements, then how many more, and the whole init
+        # The sentence names five elements, then how many more, and the whole init
         # is written where the file does not write the array out far enough for the cells typed.
         assert "in a sentence naming what each sets" not in text
         assert (
@@ -1667,8 +1671,8 @@ class TestTheGuideToTheValuesGrid:
 
     def test_a_header_pasted_is_said_to_be_taken_for_one_and_not_written(self) -> None:
         """What ``objectValues.ts``'s ``pasted`` and ``pasteSentence`` do with a table of the size a
-        header makes (decision 15.1), said on the guide, where the grid is described: its first
-        row and column are left out unread, and the preview's sentence says so."""
+        header makes, said on the guide, where the grid is described: its first row and column are
+        left out unread, and the preview's sentence says so."""
         text = flattened(GUI_GUIDE)
         assert "caught only by that preview" not in text
         assert (
@@ -1682,10 +1686,10 @@ class TestTheGuideToTheValuesGrid:
         ) in text
 
     def test_one_value_pasted_into_a_cell_is_said_to_set_it(self) -> None:
-        """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted
-        (decision 15.2), said on the guide, where the grid is described: it sets the cell it is
-        pasted into as a cell typed, a scalar's one cell included, anything more is a table, and a
-        paste of no text at all changes nothing (``nothingPasted``)."""
+        """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted,
+        said on the guide, where the grid is described: it sets the cell it is pasted into as a cell
+        typed, a scalar's one cell included, anything more is a table, and a paste of no text at all
+        changes nothing (``nothingPasted``)."""
         text = flattened(GUI_GUIDE)
         assert "nothing is drawn of one point, nor pasted into it" not in text
         assert "nothing is drawn of one point, nor a table pasted into it" in text
@@ -1721,7 +1725,7 @@ def generate_options(artefact: str) -> set[str]:
 
 class TestWhatAnEditMayPost:
     """``POST /api/edit``'s own limit, said on the developer page beside the benchmark's bodies it
-    is sized above, as the server holds it (15:I4)."""
+    is sized above, as the server holds it."""
 
     def test_the_developer_page_says_the_chain_shapes_body_and_the_limit_holding_it(self) -> None:
         text = flattened(PAGES["docs/developer_documentation.rst"])
@@ -1883,7 +1887,7 @@ class TestTheDocumentationSite:
         assert sorted(set(blocks) - set(self.keyword_rows())) == []
 
     def test_the_row_of_the_project_block_says_what_stands_before_it(self, tmp_path: Path) -> None:
-        """20:M10. A comment and the version, and a second comment where the run had no source of
+        """A comment and the version, and a second comment where the run had no source of
         addresses, as in the files written here without a map and with one."""
         listed = tmp_path / "addresses.json"
         listed.write_text(json.dumps({"ValueE": "0x20001000"}), encoding="utf-8")
@@ -2262,14 +2266,12 @@ class TestPackaging:
     def test_the_extension_is_installed_from_where_the_documentation_says(self) -> None:
         """The ``.vsix`` on the release is the only way in, so every page has to say so.
 
-        The extension was never published to the Visual Studio Marketplace: the step that
-        would have done it failed on both releases that ran it, and the publisher it needs
-        lives in an Azure DevOps organisation nobody set up. Four pages nonetheless told a
-        customer to search the Extensions view and linked an item page that answers 404.
-        The release asset is what actually exists, and it is what they now name. The developer
-        page lists the pages that say how to install it, and its sentence is read here: each
-        page it lists names the file, and no other page does but the acronyms', whose entry
-        says what the file is.
+        The extension is not on the Visual Studio Marketplace: the publisher it would need lives in
+        an Azure DevOps organisation nobody set up. A page telling a customer to search the
+        Extensions view would send them to an item page that answers 404; the release asset is what
+        exists, and it is what the pages name. The developer page lists the pages that say how to
+        install it, and its sentence is read here: each page it lists names the file, and no other
+        page does but the acronyms', whose entry says what the file is.
         """
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
@@ -2309,11 +2311,10 @@ class TestPackaging:
         }, "a page names the .vsix that the developer page does not list"
 
     def test_a_release_does_not_publish_the_extension_to_the_marketplace(self) -> None:
-        """The decision, pinned where re-adding it would have to argue with something.
-
-        The step existed, needed a ``VSCE_PAT`` nobody had, and failed on every release it
-        ran on while the rest of the pipeline reported success around it. Restoring it means
-        creating the publisher first - and, before that, putting the four pages above back.
+        """A release does not publish the extension to the marketplace, which a step could do only
+        with a ``VSCE_PAT`` nobody has: put back, the step would fail on every release while the
+        rest of the pipeline reports success around it. Restoring it means creating the publisher
+        first, and pages that tell a customer to install the extension from there.
         """
         assert "vsce" not in PUBLISH_WORKFLOW, (
             "the release publishes the extension to the marketplace again, but nothing "
@@ -2324,11 +2325,9 @@ class TestPackaging:
         )
 
     def test_the_release_carries_the_built_extension(self) -> None:
-        """What replaced the marketplace: the ``.vsix`` still has to reach somebody.
-
-        Removing the publish step must not take the packaging and the upload with it - a
-        permanent url needing no account and no network policy exception is the whole of how
-        the extension is installed now.
+        """The ``.vsix`` reaches somebody through the release, with no publish step: a permanent url
+        needing no account and no network policy exception is the whole of how the extension is
+        installed, so the release job packages the file and attaches it.
         """
         body = PUBLISH_WORKFLOW.split("\n  extension:\n", 1)[1]
         # Up to the next job, which is the next key at the indentation a job name sits at.
@@ -2468,12 +2467,12 @@ class TestPackaging:
     def test_the_sdist_carries_its_policy_and_what_its_builds_are_told(
         self, name: str, without_it: str
     ) -> None:
-        """20:M6. The archive is what an evaluator is sent, and it carries ``docker/``, the
-        compose file and the pages compiled into ``src/ddd/gui/static``. Three files at the
-        root say how the tree is to be built and reported on. None of the suite reads
-        ``.dockerignore`` or ``.gitattributes``, so no test above could notice their absence;
-        ``SECURITY.md`` is read for its sentences alone, and held here as well, so that its
-        place in the archive does not hang on a test of its wording."""
+        """The archive is what an evaluator is sent, and it carries ``docker/``, the compose file
+        and the pages compiled into ``src/ddd/gui/static``. Three files at the root say how the tree
+        is to be built and reported on. None of the suite reads ``.dockerignore`` or
+        ``.gitattributes``, so no test above could notice their absence; ``SECURITY.md`` is read for
+        its sentences alone, and held here as well, so that its place in the archive does not hang
+        on a test of its wording."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         shipped = {
             pattern.lstrip("/")
@@ -2495,8 +2494,8 @@ class TestPackaging:
         assert listed == {"pydantic", "jinja2", "pyelftools"}
 
     def test_the_requirements_name_both_commands_that_read_an_image(self) -> None:
-        """20:M12. The comment on pyelftools named ``ddd tool from-elf`` alone, "today", as though
-        it were the one reader of an image: ``ddd generate`` given ``--image`` is the other."""
+        """The comment on pyelftools names both commands that read an image, ``ddd tool from-elf``
+        and ``ddd generate`` given ``--image``, and says "today" of neither."""
         said = comments_of((ROOT / "requirements.txt").read_text(encoding="utf-8"))
         assert (
             "What DDD reads ELF images and their DWARF with: `ddd tool from-elf`, and `ddd "
@@ -2547,9 +2546,9 @@ class TestPackaging:
 
 
 class TestWhichDescriptionAnswersForAFile:
-    """10:I2. The server walks to the root and answers from the outermost description that
-    includes a file, so a component of a sub-project shows what ``ddd check`` of the top project
-    shows. Every page that says how the server finds a file's project says so."""
+    """The server walks to the root and answers from the outermost description that includes a file,
+    so a component of a sub-project shows what ``ddd check`` of the top project shows. Every page
+    that says how the server finds a file's project says so."""
 
     STATED: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -2598,7 +2597,7 @@ class TestWhichDescriptionAnswersForAFile:
 
 
 class TestWhatARenameReaches:
-    """10:I3. A rename reaches every project holding a file it rewrites, until none is new, so a
+    """A rename reaches every project holding a file it rewrites, until none is new, so a
     component linked into two images, both found for it, is renamed with the readers of both;
     and where a project the file it starts from is not in uses the name or holds a file that did
     not load, the refusal names that project's image, or its description. Every page that says
@@ -2694,7 +2693,7 @@ class TestWhatARenameReaches:
 
 
 class TestWhatARenameIsRefusedFor:
-    """10:I4. A rename is planned from the disk, so it is refused, naming the document, while an
+    """A rename is planned from the disk, so it is refused, naming the document, while an
     open document of a project it reaches holds what its file does not, and when it
     would rewrite nothing. The three pages that list the refusals say so."""
 
@@ -2732,11 +2731,11 @@ class TestWhatARenameIsRefusedFor:
 
 
 class TestWhatARenameIsRefusedForWithNoProject:
-    """10:I5. With no project known, a rename of anything but a local variable is refused, saying
-    so, and a rename of anything but a local variable that needs a description which could not be
-    read is refused naming it and why, a local's rewriting its own file alone. The three pages
-    that list the refusals say so, and the editor page's first sentence on the rename no longer
-    promises every file where no project is known."""
+    """With no project known, a rename of anything but a local variable is refused, saying so, and a
+    rename of anything but a local variable that needs a description which could not be read is
+    refused naming it and why, a local's rewriting its own file alone. The three pages that list the
+    refusals say so, and the editor page's first sentence on the rename does not promise every file
+    where no project is known."""
 
     ALONE: ClassVar[str] = (
         "a component that no build record claims, that no description above it includes and "
@@ -2806,10 +2805,10 @@ class TestWhatARenameIsRefusedForWithNoProject:
 
 
 class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
-    """10:I6. While a file of the project did not load, a request for the quick fixes is answered
-    with none rather than with an error, which a client shows as a failed request at every move
-    of the caret; the reason is that file's own finding, and the log says it once. The three
-    pages that list the refusals say so, and SPEC and the editor page say where the reason is."""
+    """While a file of the project did not load, a request for the quick fixes is answered with none
+    rather than with an error, which a client shows as a failed request at every move of the caret;
+    the reason is that file's own finding, and the log says it once. The three pages that list the
+    refusals say so, and SPEC and the editor page say where the reason is."""
 
     PHRASES: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -2854,9 +2853,8 @@ class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
 
 
 class TestWhatTheLastSmallSentencesOfTheEditorSay:
-    """10:M12 and the items earlier parts routed to the last: a unit's rename is refused where a
-    file no longer holds the unit, and the editor's plan and the page's agree for one project
-    alone."""
+    """A unit's rename is refused where a file no longer holds the unit, and the editor's plan and
+    the page's agree for one project alone."""
 
     UNIT_MOVED: ClassVar[str] = (
         "A file that no longer holds the unit where the project was read - an open document "
@@ -2881,11 +2879,11 @@ class TestWhatTheLastSmallSentencesOfTheEditorSay:
 
 
 class TestWhatADefectOfTheServerCosts:
-    """10:I13. A message the server fails on through a defect of its own costs that answer and
-    not the session: a request is answered with the internal error and a notification with
-    nothing, the trace going to the server's log, and the editor page says how a client shows
-    it. A record naming its project by a relative path is skipped, and why announced, as any
-    record the server cannot use is."""
+    """A message the server fails on through a defect of its own costs that answer and not the
+    session: a request is answered with the internal error and a notification with nothing, the
+    trace going to the server's log, and the editor page says how a client shows it. A record naming
+    its project by a relative path is skipped, and why announced, as any record the server cannot
+    use is."""
 
     PHRASES: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -2923,11 +2921,11 @@ class TestWhatADefectOfTheServerCosts:
 
 
 class TestAQuickFixUnderAMovedBufferAndAcrossImages:
-    """10:M2 and 10:M3. A quick fix is not offered, rather than refused or performed in part,
-    while a buffer has moved a declaration its edit would touch; it is offered once over every
-    image holding the document, a value it sends out reaching every image holding a file it writes;
-    and a unit's rename is refused naming both images where two would rewrite a units file two
-    ways. SPEC 7.2 and the editor page say so."""
+    """A quick fix is not offered, rather than refused or performed in part, while a buffer has
+    moved a declaration its edit would touch; it is offered once over every image holding the
+    document, a value it sends out reaching every image holding a file it writes; and a unit's
+    rename is refused naming both images where two would rewrite a units file two ways. SPEC 7.2 and
+    the editor page say so."""
 
     MOVED: ClassVar[str] = (
         "while an open document has unsaved changes that moved a declaration the edit would "
@@ -3044,7 +3042,7 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
 
 
 class TestWhatAMalformedRequestIsAnswered:
-    """10:M1. A request whose parameters are not the shape its method takes is refused with the
+    """A request whose parameters are not the shape its method takes is refused with the
     invalid-parameters error naming what is wrong, and a notification is answered with nothing:
     SPEC 7.2 says which shapes those are."""
 
@@ -3059,9 +3057,9 @@ class TestWhatAMalformedRequestIsAnswered:
 
 
 class TestWhatAQuickFixReadsThroughAType:
-    """10:I8. A declaration naming a declared type states, as the checker reads it, every key the
-    type fixes: the producing component's value is the one its type states, and no key is offered
-    for removal while a type states it. SPEC 7.2 and the editor page say so."""
+    """A declaration naming a declared type states, as the checker reads it, every key the type
+    fixes: the producing component's value is the one its type states, and no key is offered for
+    removal while a type states it. SPEC 7.2 and the editor page say so."""
 
     PHRASES: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -3151,10 +3149,10 @@ class TestWhatAQuickFixTitleSays:
 
 
 class TestWhatAConstantsRenameRewrites:
-    """10:I10. A constant's rename rewrites every ``condition`` spelling it as a word, that word
-    alone, beside its entry and its shapes: ``#if`` reads a name nothing defines as 0, and a
-    condition left spelling the old name compiled its object out with every check clean. Each page
-    that says what a constant's rename rewrites says so."""
+    """A constant's rename rewrites every ``condition`` spelling it as a word, that word alone,
+    beside its entry and its shapes: ``#if`` reads a name nothing defines as 0, and a condition left
+    spelling the old name would compile its object out with every check clean. Each page that says
+    what a constant's rename rewrites says so."""
 
     PHRASES: ClassVar[dict[str, tuple[str, str, str]]] = {
         "SPEC.md": (
@@ -3189,9 +3187,9 @@ class TestWhatAConstantsRenameRewrites:
     def test_the_editor_page_says_only_the_word_is_replaced_and_how_a_name_is_written(
         self,
     ) -> None:
-        """10:I9 beside it: a raster's name may hold a quote or a backslash, which the rename
-        wrote raw between the quotes, so that no file it rewrote parsed, or read back another
-        name. The sentence saying how a rename writes says both."""
+        """A raster's name may hold a quote or a backslash, which the rename writes as json spells
+        it: written raw between the quotes, it would leave a file that no longer parses, or that
+        reads back another name. The sentence saying how a rename writes says both."""
         said = flattened(EDITOR_INTEGRATION)
         assert (
             "Only the characters between the quotes are replaced - in a ``condition``, the "
@@ -3205,10 +3203,9 @@ class TestWhatAConstantsRenameRewrites:
 
 
 class TestAnExternalTypeIsNotRenamed:
-    """10:M9. An external type's name is the one the header that defines it spells, which no
-    rename of a description reaches, so neither the editor's ``F2`` nor the page's Types tab
-    renames one. Every page that says what a type's rename does, or what a rename refuses, says
-    so."""
+    """An external type's name is the one the header that defines it spells, which no rename of a
+    description reaches, so neither the editor's ``F2`` nor the page's Types tab renames one. Every
+    page that says what a type's rename does, or what a rename refuses, says so."""
 
     PHRASES: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -3277,10 +3274,10 @@ class TestAnExternalTypeIsNotRenamed:
 
 
 class TestWhatTheSharedTabCountsAsAUse:
-    """14:M13 and 10:I10 on the page. The Shared files tab renames a constant through the
-    editor's sites, and counts, lists and refuses a removal by a constant's uses: its shapes and
-    the conditions spelling it, a constant only a condition spells having read as used by nothing
-    and gone. The guide to ``ddd gui`` says so."""
+    """The Shared files tab renames a constant through the editor's sites, and counts, lists and
+    refuses a removal by a constant's uses: its shapes and the conditions spelling it, so that a
+    constant only a condition spells is not read as used by nothing and removed. The guide to
+    ``ddd gui`` says so."""
 
     def test_the_page_says_a_rename_rewrites_the_word_of_a_condition(self) -> None:
         assert (
@@ -3298,9 +3295,9 @@ class TestWhatTheSharedTabCountsAsAUse:
 
 
 class TestWhatThePolicySaysOfAnAdvisory:
-    """20:I4. ``SECURITY.md`` said which release is supported and how to report a vulnerability
-    privately, and nothing of an advisory: which versions one names, or where one is published.
-    Two sentences of its *Supported versions* say so now, and these tests hold them."""
+    """``SECURITY.md`` says which release is supported, how to report a vulnerability privately,
+    and, in two sentences of its *Supported versions*, which versions an advisory names and where
+    one is published: these tests hold the two."""
 
     POLICY: ClassVar[str] = flattened((ROOT / "SECURITY.md").read_text(encoding="utf-8"))
     """``SECURITY.md``, its line breaks flattened."""
@@ -3318,12 +3315,11 @@ class TestWhatThePolicySaysOfAnAdvisory:
 
 
 class TestRunningFromTheSources:
-    """20:M2. The getting started page lets a reader run the tool out of a checkout
-    without installing it, and the page said that every command it shows works so. Without the
-    runtime dependencies the version and the help still answer, and so does ``cmake-dir``, while
-    ``check`` ended in a traceback, ``No module named 'pydantic'``, as ``list``, ``checks``,
-    ``templates-dir`` and ``schema`` do. The page now says what is installed first, and these
-    tests hold what it says of the tool without it to the tool."""
+    """The getting started page lets a reader run the tool out of a checkout without installing it,
+    and says what is installed first. Without the runtime dependencies the version and the help
+    still answer, and so does ``cmake-dir``, while ``check`` ends in a traceback,
+    ``No module named 'pydantic'``, as ``list``, ``checks``, ``templates-dir`` and ``schema`` do;
+    these tests hold what the page says of the tool without them to the tool."""
 
     @staticmethod
     def from_the_sources(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -4040,9 +4036,9 @@ class TestPublishedSchemas:
     def test_every_authored_field_carries_hover_documentation(self, kind: str) -> None:
         """A field without a description is a blank tooltip in every editor.
 
-        Nothing is exempt. ``kind`` used to be, on the reading that a fixed tag has nothing
-        behind it, and the four conversion tags were the only blank hovers in all eight
-        published schemas - on the one key a reader typing ``"kind": "linear"`` is looking at.
+        Nothing is exempt, ``kind`` included, though a fixed tag may seem to have nothing
+        behind it: the four conversion tags would be blank hovers on the one key a reader
+        typing ``"kind": "linear"`` is looking at.
         """
         undocumented = [
             f"{name}.{field}"
@@ -4342,10 +4338,9 @@ REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
 
 
-class TestBranch13sEntriesSayOnlyWhatHolds:
-    """17:M2, 6:M5, 6:M3, 6:M4, 7:M8, 1:M3, 7:M10 and 18:M8: six sentences of the release note
-    say what the tree does, and of ``ddd gui`` what it does and what its reader sees today,
-    never the trigger of a weakness or its measurement."""
+class TestSentencesOfTheReleaseNoteSayOnlyWhatHolds:
+    """Six sentences of the release note say what the tree does, and of ``ddd gui`` what it does and
+    what its reader sees, never the trigger of a weakness or its measurement."""
 
     @pytest.mark.parametrize(
         "claim",
@@ -4510,11 +4505,12 @@ class TestTheReleaseNote:
         )
 
     def test_it_names_both_commands_that_import_pyelftools(self) -> None:
-        """20:M12. The toolbox's entry said that every other command runs without importing
-        pyelftools, beside the entry for ``ddd generate a2l --image``, which reads its image
-        through the same reader. Held to the whole changelog rather than to the topmost section,
-        since the entry stays in the section of the release that carries it. The old sentence is
-        looked for in that entry alone: a later one may say it, and truly, of another package."""
+        """The changelog names both commands that import pyelftools, ``ddd tool from-elf`` and
+        ``ddd generate`` given ``--image``, which reads its image through the same reader, and the
+        toolbox's entry does not say that every other command runs without importing it. Held to the
+        whole changelog rather than to the topmost section, since the entry stays in the section of
+        the release that carries it. That sentence is looked for in the toolbox's entry alone: a
+        later one may say it, and truly, of another package."""
         assert (
             "every command but it and `ddd generate` given `--image` runs without importing it"
         ) in flattened(CHANGELOG)
@@ -4828,7 +4824,7 @@ class TestWhatThePagesSayOfSymbolLink:
     """``SYMBOL_LINK`` names a linker symbol and the offset from it. With ``--image`` a member's
     names its variable and its offset; before the link, and with a map, it names the path at
     offset 0, which no linker map can answer, and a tool reading the debug information may
-    resolve it, which nobody tried (finding 1:I9)."""
+    resolve it, which nobody tried."""
 
     BEFORE = (
         "Before the link, and with an address map, which gives a symbol's address and nothing "
@@ -4917,7 +4913,7 @@ class TestWhatThePagesSayOfSymbolLink:
         assert main(["generate", "a2l", str(structures), "-o", str(tmp_path)]) == EXIT_OK
         [file] = tmp_path.glob("*.a2l")
         linked = re.findall(
-            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?SYMBOL_LINK "([^"]+)" (\d+)',
+            r'/begin (?:MEASUREMENT|CHARACTERISTIC) (\S+) .*?\n *SYMBOL_LINK "([^"]+)" (\d+)\n',
             file.read_text(encoding="utf-8"),
             flags=re.DOTALL,
         )
@@ -4929,7 +4925,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
     """``elf-mismatch`` holds the definition on every image and a consumer's declaration where the
     compiler records it, which clang does not for an extern a unit only reads. The four pages that
     describe the run say so, since a page that promised the header half everywhere would be the
-    claim the check exists to retire (finding 1:I12)."""
+    claim the check exists to retire."""
 
     CLAUSE = "which gcc does for a variable a unit reads and clang does not"
 
@@ -5209,8 +5205,9 @@ class TestWhatTheReaderAndTheToolboxSay:
     def test_the_spec_and_the_page_tell_a_split_image_and_a_g1_variable_what_they_are(
         self,
     ) -> None:
-        """``from-elf`` told a split image that its units had no ``-g`` and a ``-g1`` variable
-        that it was ``void``, as the placement of ``--image`` no longer does."""
+        """The specification and the toolbox page say what a split image and a ``-g1`` variable are:
+        an image whose debug information is in ``.dwo`` files, which the reader does not read, and a
+        variable the debug information gives no type."""
         spec = flattened(SPEC)
         page = flattened(PAGES["docs/toolbox.rst"]).replace("``", "`")
         assert (
@@ -5522,11 +5519,10 @@ class TestTheBuildIntegrationPage:
         ) in spec
 
     def test_the_pages_say_a_renamed_component_reaches_its_readers_a_build_late(self) -> None:
-        """A component renamed in its description, in the collected mode, has its header
-        declared under the old name until the build is configured again: under Ninja the build
-        after a change of the new header compiles its readers against the old one, which is
-        what declaring the headers is for, and the pages said only that the generation runs at
-        every build."""
+        """A component renamed in its description, in the collected mode, has its header declared
+        under the old name until the build is configured again: under Ninja the build after a change
+        of the new header compiles its readers against the old one, which is what declaring the
+        headers is for. The pages say so, not only that the generation runs at every build."""
         page = flattened(PAGES["docs/build_integration.rst"])
         assert (
             "so under Ninja the generation runs at every build for the header of the old one, "
@@ -5789,11 +5785,11 @@ class TestPackagedResources:
         assert re.split(r", | or ", named.group(1)) == re.findall(r'"([^"]+)"', listed.group(1))
 
     def test_the_developer_page_says_what_the_licence_walk_lists_and_refuses(self) -> None:
-        """20:M11. The page called the canvas's two packages MIT like every other bundled one,
-        where the lock file's production packages are Apache-2.0, ISC, BSD-3-Clause and 0BSD as
-        well, and it said nothing of what the walk lists: since 20:I2, every installed production
-        package of the lock file, the build refusing one it missed. Held to the script, for what
-        the page says it reads and refuses, and to the lock file, for the two licences."""
+        """The page does not call the canvas's two packages MIT like every other bundled one, where
+        the lock file's production packages are Apache-2.0, ISC, BSD-3-Clause and 0BSD as well, and
+        it says what the walk lists: every installed production package of the lock file, the build
+        refusing one it missed. Held to the script, for what the page says it reads and refuses, and
+        to the lock file, for the two licences."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
             "what it writes": "The build writes the licence of every package the pages bundle "
@@ -5873,9 +5869,9 @@ class TestTheCompileService:
             assert f"conditional, present: {name}" in shown
 
     def test_the_dictionary_verified_is_the_one_the_generation_wrote(self) -> None:
-        """One analysis, not two. The second was a ``ddd dump`` that had to be handed the
-        severity overrides of the first by hand, and exited 1 on the findings the first had
-        been told to tolerate."""
+        """One analysis, not two: a second, a ``ddd dump`` of its own, would have to be handed the
+        severity overrides of the first by hand, and would exit 1 on the findings the first had been
+        told to tolerate."""
         script = (ROOT / "docker" / "compile.sh").read_text(encoding="utf-8")
         written = re.search(r'--dictionary "([^"]+)"', script)
         read = re.search(r'verify_symbols\.py "([^"]+)"', script)
@@ -5886,8 +5882,8 @@ class TestTheCompileService:
     def test_the_image_ships_the_diagram_program_the_docs_build_uses(self) -> None:
         """``docs/conf.py`` names the launcher on the PATH, which is what the image installs.
 
-        It used to say the image ships a jar at ``/plantuml.jar``; it never did, so the
-        default path never existed and the fallback was always what ran.
+        It does not say the image ships a jar at ``/plantuml.jar``: the image ships none, so such a
+        path would never exist and the fallback would always be what runs.
         """
         dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
         assert "plantuml" in dockerfile, "the image no longer installs plantuml at all"
@@ -5912,9 +5908,9 @@ class TestTheDevelopmentImage:
     def test_the_documentation_service_runs_out_of_the_image(self) -> None:
         """A service installing its own requirements is a second, unpinned build step.
 
-        ``docs`` reinstalled ``.[docs]`` on every run - a network round trip before every
-        documentation build, and a set of versions that has nothing to do with the image the
-        other five services share.  The image carries them now.
+        ``docs`` runs out of the image, which carries ``.[docs]``: reinstalled on every run, they
+        would be a network round trip before every documentation build, and a set of versions that
+        has nothing to do with the image the other five services share.
         """
         docs = self.compose().split("docs:", 1)[1]
         assert "pip install" not in docs.split("shell:", 1)[0], (
@@ -6030,11 +6026,11 @@ class TestWhatKeepsTheToolchainMoving:
         )
 
     def test_the_documentation_is_built_with_one_sphinx(self) -> None:
-        """20:M13. The documentation is built with ``-W``, so a sphinx release that warns about
-        anything the pages do fails the build, as the two gates above fail the lint job. A lower
-        bound took whichever sphinx was newest on the day, and on the wrong day that is a
-        release's documentation. Exact, the pin is moved by a pull request dependabot opens,
-        which builds the documentation with the new one before it is merged."""
+        """The documentation is built with ``-W``, so a sphinx release that warns about anything the
+        pages do fails the build, as the two gates above fail the lint job. A lower bound takes
+        whichever sphinx is newest on the day, and on the wrong day that is a release's
+        documentation. Exact, the pin is moved by a pull request dependabot opens, which builds the
+        documentation with the new one before it is merged."""
         requirements = (ROOT / "requirements-docs.txt").read_text(encoding="utf-8")
         line = next(
             line.strip()
@@ -6047,11 +6043,11 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pin"
 
     def test_publish_installs_the_release_s_tools_at_one_version(self) -> None:
-        """20:M13. Publish installed whichever pip, build and twine were newest on the morning of
-        a release, after the suite had passed: a build or a twine that changed what it writes or
-        accepts changed the release, or failed it. They come from ``requirements-release.txt``,
-        every line of which is one version, and which dependabot reads, as it reads every
-        requirements file at the root."""
+        """Publish installing whichever pip, build and twine are newest on the morning of a release,
+        after the suite has passed, would let a build or a twine that changed what it writes or
+        accepts change the release, or fail it. They come from ``requirements-release.txt``, every
+        line of which is one version, and which dependabot reads, as it reads every requirements
+        file at the root."""
         requirements = (ROOT / "requirements-release.txt").read_text(encoding="utf-8")
         pinned = [
             line.strip()
@@ -6074,9 +6070,9 @@ class TestWhatKeepsTheToolchainMoving:
         assert "/" in dependabot()["pip"], "nothing proposes moving the pins"
 
     def test_the_build_backend_is_one_version(self) -> None:
-        """20:M13. ``pyproject.toml`` required hatchling and hatch-requirements-txt at whatever
-        was newest, so a release of the backend changed the wheel every build of the project
-        wrote - the release's among them - on the day it came out."""
+        """``pyproject.toml`` requiring hatchling and hatch-requirements-txt at whatever is newest
+        would let a release of the backend change the wheel every build of the project writes - the
+        release's among them - on the day it comes out."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         requires = metadata["build-system"]["requires"]
         assert sorted(line.split("==", 1)[0] for line in requires) == [
@@ -6086,9 +6082,9 @@ class TestWhatKeepsTheToolchainMoving:
         assert all(re.fullmatch(r"[\w-]+==\d+(?:\.\d+)+", line) for line in requires), requires
 
     def test_the_extension_is_packaged_by_one_vsce(self) -> None:
-        """20:M13. The extension's scripts ran ``npx --yes @vscode/vsce``, whichever vsce was
-        newest: on the day a release of it changed what it packages or refuses, so did the
-        ``.vsix`` the release attaches. Every script naming it names one version."""
+        """The extension's scripts running ``npx --yes @vscode/vsce``, whichever vsce is newest,
+        would change the ``.vsix`` the release attaches on the day a release of it changes what it
+        packages or refuses. Every script naming it names one version."""
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
         )
@@ -6130,11 +6126,10 @@ class TestWhatKeepsTheToolchainMoving:
         assert not missing, f"the developer page no longer says {missing}"
 
     def test_the_three_say_alike_what_dependabot_may_not_reach(self) -> None:
-        """``dependabot.yml`` said its pip entry does not reach the backend ``pyproject.toml``
-        pins in ``[build-system]``, where the page and ``pyproject.toml`` said it may not.
-        Dependabot's documentation says nothing of that table, so the three now say what holds:
-        perhaps, which its first weekly run shows; and of vsce, inside an ``npx`` command, that
-        no entry reaches it."""
+        """``dependabot.yml``, the developer page and ``pyproject.toml`` say alike whether
+        Dependabot's pip entry reaches the backend ``pyproject.toml`` pins in ``[build-system]``:
+        perhaps, which its first weekly run shows, since Dependabot's documentation says nothing of
+        that table; and of vsce, inside an ``npx`` command, that no entry reaches it."""
         config = comments_of((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
         manifest = comments_of((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         page = flattened(PAGES["docs/developer_documentation.rst"])
@@ -6205,9 +6200,9 @@ class TestContinuousIntegration:
         )
 
     def test_every_advertised_system_is_tested(self) -> None:
-        """20:M12, decision 20.6. The package claimed to run on any system, and ci runs ubuntu
-        and windows alone: no cell runs macOS. Its classifiers name the two systems the matrix
-        runs, and a system added to either without the other fails here."""
+        """The package's classifiers name the systems ci runs, ubuntu and windows, and no other: no
+        cell runs macOS, so a claim to run on any system would be one nothing tests. A system added
+        to either without the other fails here."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         advertised = {
             classifier
@@ -6250,10 +6245,9 @@ class TestContinuousIntegration:
 
 
 class TestWhatThePageSaysOfCi:
-    """20:M11. The developer page's account of ``ci.yml`` counted two jobs and five more where
-    the workflow has eight, never described ``gui-screenshots``, and left it out of the jobs
-    ``dev-build`` waits for; and it gave the suite a couple of minutes where it takes about
-    seven. Each count and list is held here to the workflow it describes."""
+    """The developer page's account of ``ci.yml`` counts the jobs the workflow has and names each,
+    says what ``gui-screenshots`` does, lists every job ``dev-build`` waits for, and gives the suite
+    the minutes it was timed at. Each count and list is held here to the workflow it describes."""
 
     @staticmethod
     def section() -> str:
@@ -6318,16 +6312,41 @@ class TestWhatThePageSaysOfCi:
         ) in said
 
     def test_it_gives_the_suite_the_minutes_it_was_timed_at(self) -> None:
-        """Timed on a fresh checkout of the branch that wrote it, at c5adc2e0: 9670 tests in
-        6 m 55 s, and 6 m 35 s for the gates of the two commits after it, in the warm checkout. A
-        couple of minutes was neither."""
+        """Timed in a fresh copy, nothing else running, on the Linux PC the suite is developed
+        on - an i9-14900HX, python 3.14.4: 14615 tests in 6 m 5 s."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         assert (
             "The whole suite takes minutes rather than seconds, how many varying with the "
-            "machine - about seven, in a fresh checkout, on the Linux machine it was last timed "
+            "machine - about six, in a fresh checkout, on the Linux machine it was last timed "
             "on -"
         ) in said
         assert "a couple of minutes" not in said
+
+    def test_it_gives_the_short_loop_the_minutes_it_was_timed_at(self) -> None:
+        """Timed in the same copy, on the same machine and python, after the whole suite, as the
+        page runs it: 14390 tests in 2 m 14 s, the 225 of ``tests/test_cmake.py`` left out."""
+        page = PAGES["docs/developer_documentation.rst"]
+        assert (
+            '\n   python -m pytest --no-cov -m "not slow"  # the short loop: everything but '
+            "tests/test_cmake.py\n"
+        ) in page
+        assert (
+            'In between, ``-m "not slow"`` leaves out ``tests/test_cmake.py``, the one file '
+            "marked ``slow``, and runs the rest without coverage in a little over two minutes on "
+            "that machine: the short loop. ci runs the whole suite, and no test is left out of it "
+            "by the ``addopts`` or by a workflow."
+        ) in flattened(page)
+
+    def test_it_gives_the_cmake_tests_the_share_of_the_suite_they_were_timed_at(self) -> None:
+        """``-m slow`` timed in the same copy, on the same machine and python, after the short
+        loop: the 225 tests of ``tests/test_cmake.py`` in 3 m 50 s without coverage, of the
+        whole suite's 6 m 5 s with it."""
+        said = flattened(PAGES["docs/developer_documentation.rst"])
+        assert (
+            "A configure and a build cost seconds each, which makes that file nearly two thirds "
+            "of the suite's runtime and the one marked ``slow``"
+        ) in said
+        assert "a third of the suite's runtime" not in said
 
 
 SKIPPING = {"skip", "skipif", "importorskip", "xfail"}
@@ -6356,11 +6375,10 @@ def pytest_attributes(source: str) -> set[str]:
 class TestTheSuiteRunsEverythingEverywhere:
     """The convention the developer page states, and the controls under the guards.
 
-    Two failure modes that both look like a green run. A test that skips reports success
-    without having run, so the behaviour it covers is covered on somebody's machine and
-    nowhere else; and a guard whose regex or walker finds nothing passes over an empty list,
-    which is how the count of the checks with a fixed severity went stale - the sentence it
-    counts was reworded, the guard stopped recognising it, and nothing was red.
+    Two failure modes that both look like a green run. A test that skips reports success without
+    having run, so the behaviour it covers is covered on somebody's machine and nowhere else; and a
+    guard whose regex or walker finds nothing passes over an empty list, so a sentence it counts,
+    once reworded, would leave its count stale with nothing red.
     """
 
     @pytest.mark.parametrize("module", sorted(path.name for path in (ROOT / "tests").glob("*.py")))
@@ -6383,6 +6401,51 @@ class TestTheSuiteRunsEverythingEverywhere:
             f"the last one was - or, if it truly cannot, amend the convention on the developer "
             f"page first"
         )
+
+    def test_the_cmake_tests_alone_are_slow_and_every_whole_run_keeps_them(self) -> None:
+        """``-m "not slow"`` is the short loop of the developer page: it leaves out
+        ``tests/test_cmake.py``, whose configures and builds cost seconds a test, and nothing
+        else. The marker is registered, which keeps pytest from warning of it as unknown, and
+        no test is left out of a run of the whole suite: not by the ``addopts``, held whole to
+        what the page shows under "The coverage gate", and not in a workflow, which is where ci
+        runs it. Every line of a workflow that names pytest is held whole: there is one,
+        ``ci.yml``'s, which gives pytest no argument. And no workflow names ``PYTEST_ADDOPTS``,
+        whose options pytest would read into every run."""
+        options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+            "pytest"
+        ]["ini_options"]
+        assert options["markers"] == ["slow: configures and builds with cmake, seconds a test"]
+        marking = sorted(
+            path.name
+            for path in (ROOT / "tests").glob("*.py")
+            if "pytest.mark.slow" in pytest_attributes(path.read_text(encoding="utf-8"))
+        )
+        assert marking == ["test_cmake.py"]
+        head = ast.parse((ROOT / "tests" / "test_cmake.py").read_text(encoding="utf-8")).body
+        assert any(
+            isinstance(node, ast.Assign)
+            and [ast.unparse(target) for target in node.targets] == ["pytestmark"]
+            and ast.unparse(node.value) == "pytest.mark.slow"
+            for node in head
+        ), "tests/test_cmake.py is not marked slow at its head"
+        assert options["addopts"] == ADDOPTS
+        workflows = {
+            workflow.name: workflow.read_text(encoding="utf-8")
+            for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+        }
+        runs = [
+            (name, line.strip())
+            for name, text in workflows.items()
+            for line in text.splitlines()
+            if re.search(r"\bpytest\b", line)
+        ]
+        assert runs == [("ci.yml", "- run: pytest")], (
+            f"the workflows name pytest on {runs}: ci runs the whole suite, as pytest given no "
+            f"argument does; a line that names pytest but runs no test, as an install or a "
+            f"comment does, is added to this list"
+        )
+        adding = [name for name, text in workflows.items() if "PYTEST_ADDOPTS" in text]
+        assert not adding, f"{adding} name PYTEST_ADDOPTS: ci runs the whole suite"
 
     def test_no_line_is_exempted_from_the_coverage_gate(self) -> None:
         """The gate is 100 % of lines and branches, and an exemption is how that stops meaning
@@ -6445,8 +6508,8 @@ class TestTheSuiteRunsEverythingEverywhere:
 
     @pytest.mark.parametrize("document", ["docs/developer_documentation.rst"])
     def test_the_guard_suites_are_counted_as_they_are_listed(self, document: str) -> None:
-        """The page introduces its list with a number, which had to be edited when a fifth
-        suite joined it; the README once went on saying four."""
+        """The page introduces its list with a number, which has to be the count of the suites it
+        names: a suite joining the list, or leaving it, changes the number too."""
         paragraph = next(
             block
             for block in PAGES[document].split("\n\n")
@@ -6473,6 +6536,120 @@ class TestTheSuiteRunsEverythingEverywhere:
             f"no enumeration is found in any published schema, so the per-value documentation "
             f"guard passes over an empty list for every kind: {found}"
         )
+
+
+ADDOPTS = "-q --cov --cov-report=term-missing --cov-fail-under=100"
+"""What every run of the suite is given before its own options, as the developer page shows it
+under "The coverage gate": quiet, measured, the lines left unrun listed, and failed below 100 %."""
+
+SMALL_FILE = "tests/test_difflib_lock.py"
+"""A small file of the suite whose tests are functions at its top, none of them parametrized: each
+test is one node, of its own name."""
+
+
+def top_level_tests(file: str) -> list[str]:
+    """The node ids pytest gives the functions at the top of a file of the suite whose names
+    begin with ``test``, in their order, read from the file's syntax."""
+    tree = ast.parse((ROOT / file).read_text(encoding="utf-8"))
+    return [
+        f"{file}::{node.name}"
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+    ]
+
+
+class TestARunIsMeasuredWhenItRunsSomething:
+    """Coverage is asked of every run by the ``addopts`` and weighed against the whole of the
+    code, so that a run of part of the suite fails the gate, which is why the page runs a single
+    test under ``--no-cov``. A run that only collects runs no test, and reports no coverage; the
+    coverage plugin, started before any conftest is loaded, has cleared the data file of the last
+    run by then, which ``--no-cov`` beside ``--co`` keeps."""
+
+    @staticmethod
+    def pytest(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        """``python -m pytest`` with ``arguments``, run as a developer runs it: in a process of
+        its own, from the root of the checkout, with the ``addopts`` of ``pyproject.toml`` and
+        none from ``PYTEST_ADDOPTS``, and in no colour. What it would leave in the checkout goes
+        under ``tmp_path`` instead, its coverage data and its temporary directories, or nowhere,
+        its cache."""
+        environment = dict(os.environ)
+        environment.pop("PYTEST_ADDOPTS", None)
+        environment["COVERAGE_FILE"] = str(tmp_path / ".coverage")
+        own = ["-p", "no:cacheprovider", "--color=no", "--basetemp", str(tmp_path / "inner")]
+        return subprocess.run(
+            [sys.executable, "-m", "pytest", *own, *arguments],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+
+    def test_every_run_is_measured_and_held_to_the_whole_of_the_code(self) -> None:
+        """As the page shows it: a run's own options come after these."""
+        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        assert metadata["tool"]["pytest"]["ini_options"]["addopts"] == ADDOPTS
+        assert f'\n   addopts = "{ADDOPTS}"\n' in PAGES[DEVELOPER]
+
+    def test_a_run_that_only_collects_reports_no_coverage(self, tmp_path: Path) -> None:
+        """It names each test it would run, and then how many, and exits 0: no table of
+        coverage, no gate failing a run of no test, and no data written. The data file a run
+        before it left is gone: the coverage plugin cleared it as it started."""
+        last = tmp_path / ".coverage"
+        last.write_text("the data of the last run", encoding="utf-8")
+        tests = top_level_tests(SMALL_FILE)
+        finished = self.pytest(tmp_path, "--co", SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.OK, printed
+        *listed, blank, counted = finished.stdout.splitlines()
+        assert (listed, blank) == (tests, ""), printed
+        assert re.fullmatch(rf"{len(tests)} tests collected in \d+\.\d+s", counted), printed
+        assert "FAIL" not in printed
+        assert "coverage" not in printed
+        assert not list(tmp_path.glob(".coverage*"))
+
+    def test_no_cov_beside_a_collection_keeps_the_data_of_the_last_run(
+        self, tmp_path: Path
+    ) -> None:
+        """The same collection under ``--no-cov`` as well: the coverage plugin never starts, and
+        the data file a run before it left is there after it as it was."""
+        last = tmp_path / ".coverage"
+        last.write_text("the data of the last run", encoding="utf-8")
+        finished = self.pytest(tmp_path, "--co", "--no-cov", SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.OK, printed
+        assert "coverage" not in printed
+        assert list(tmp_path.glob(".coverage*")) == [last]
+        assert last.read_text(encoding="utf-8") == "the data of the last run"
+
+    def test_a_run_of_one_file_is_measured_and_fails_the_gate(self, tmp_path: Path) -> None:
+        """The same file, run: its tests pass, and the run is measured, its table printed, and
+        failed for falling short of the whole of the code, which one file always does."""
+        tests = top_level_tests(SMALL_FILE)
+        finished = self.pytest(tmp_path, SMALL_FILE)
+        printed = finished.stdout + finished.stderr
+        assert finished.returncode == pytest.ExitCode.TESTS_FAILED, printed
+        lines = finished.stdout.splitlines()
+        assert any(re.fullmatch(r"=+ tests coverage =+", line) for line in lines), printed
+        failed = "FAIL Required test coverage of 100% not reached. Total coverage: "
+        assert any(line.startswith(failed) for line in lines), printed
+        assert lines[-1].startswith(f"{len(tests)} passed in "), printed
+        assert (tmp_path / ".coverage").is_file()
+
+    def test_the_page_runs_a_collection_without_turning_coverage_off(self) -> None:
+        page = PAGES[DEVELOPER]
+        assert (
+            "\n   python -m pytest --co         # what would run, reporting no coverage\n" in page
+        )
+        assert "--co --no-cov" not in page
+        assert (
+            "And ``--co`` runs no test, so ``tests/conftest.py`` has a run that only collects "
+            "report no coverage, though the ``addopts`` ask for it on every run: no table, and no "
+            "gate that fails it. The coverage plugin starts before any conftest is loaded, and "
+            "clears the data file of the last run as it starts, which ``--no-cov`` beside "
+            "``--co`` keeps. A run of one file that does run its tests is measured as any other, "
+            "and fails the gate."
+        ) in flattened(page)
 
 
 MASTER_HEAD = "1" * 40
@@ -6507,12 +6684,12 @@ def completed(
     head_branch: str = "v0.12.0",
     run_id: str = "42",
 ) -> dict[str, Any]:
-    """The context a run Publish's completion starts is given, as GitHub documents
-    ``workflow_run``: its own ref and commit are the default branch's - master's newest commit,
-    whatever Publish ran on - and Publish's run is in the payload, with the event that started
-    it, its conclusion, the commit it ran on and, as ``head_branch``, a release's tag. Publish's
-    run for v0.11.0, 35957643647, reads ``"event": "release", "head_branch": "v0.11.0"`` and the
-    commit ``v0.11.0`` names as ``head_sha``."""
+    """The context a run Publish's completion starts is given, as GitHub documents ``workflow_run``:
+    its own ref and commit are the default branch's - master's newest commit, whatever Publish ran
+    on - and Publish's run is in the payload, with the event that started it, its conclusion, the
+    commit it ran on and, as ``head_branch``, a release's tag. Publish's run for v0.11.0 reads
+    ``"event": "release", "head_branch": "v0.11.0"`` and the commit ``v0.11.0`` names as
+    ``head_sha``."""
     return {
         "github": {
             "event_name": "workflow_run",
@@ -6547,7 +6724,7 @@ class TestPublishedDocumentation:
         Nothing resolves that url at build time, so a wrong one is a 404 with the product's
         name on it, found by whoever was trying to read the manual. The repository names the
         site's root; a release's sdist carries the ``pyproject.toml`` Publish's build pointed at
-        the release's own directory (20:M7), which the suite runs from as well.
+        the release's own directory, which the suite runs from as well.
         """
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         developer_documentation = (ROOT / "docs" / "developer_documentation.rst").read_text(
@@ -6608,16 +6785,15 @@ class TestPublishedDocumentation:
         """Which runs build the documentation and which deploy it, read off both jobs' ``if:``
         as the runner evaluates them, over the context GitHub gives each run.
 
-        A pull request from a fork proposes arbitrary content and runs on this workflow
-        definition, so it builds and never deploys: opening one would otherwise be enough to
-        publish somebody else's revision as the product's documentation. A release deploys
-        once Publish has published it (20:I3), and only then: Publish completes for every run
-        it makes - a dispatch's dry run, a release it refused or failed - and so does a
-        workflow called Publish in a pull request from a fork, which is why the event that
-        started Publish's run is read as well as its conclusion. A run Publish's completion
-        starts is given master as its own ref, so a condition resting on the ref alone would
-        deploy every one of them. The deploy job's own condition says so too, so that the
-        build's being skipped is not all that keeps a refused release off the site.
+        A pull request from a fork proposes arbitrary content and runs on this workflow definition,
+        so it builds and never deploys: opening one would otherwise be enough to publish somebody
+        else's revision as the product's documentation. A release deploys once Publish has published
+        it, and only then: Publish completes for every run it makes - a dispatch's dry run, a
+        release it refused or failed - and so does a workflow called Publish in a pull request from
+        a fork, which is why the event that started Publish's run is read as well as its conclusion.
+        A run Publish's completion starts is given master as its own ref, so a condition resting on
+        the ref alone would deploy every one of them. The deploy job's own condition says so too, so
+        that the build's being skipped is not all that keeps a refused release off the site.
         """
         deploys = holds(setting(job(DOCS_WORKFLOW, "deploy"), "if", 4), context)
         assert (
@@ -6627,11 +6803,10 @@ class TestPublishedDocumentation:
         ) == (built, deployed, deployed), "(builds, deploys, the deploy job's own if holds)"
 
     def test_a_release_publishes_no_documentation_by_itself(self) -> None:
-        """20:I3. Publish and the documentation both ran on ``release: published``, and neither
-        waited for the other. Publish refused a tag naming a version ``pyproject.toml`` did not,
-        and failed when its tests or its build did; the documentation, waiting for none of it,
-        pushed the release's directory to ``gh-pages`` all the same - where
-        ``tools/site_versions.py``, reading what is on disk, crowned it stable and pointed the
+        """Publish refuses a tag naming a version ``pyproject.toml`` does not, and fails when its
+        tests or its build do: run on ``release: published`` beside it, waiting for none of it, the
+        documentation would push the release's directory to ``gh-pages`` all the same - where
+        ``tools/site_versions.py``, reading what is on disk, would crown it stable and point the
         root of the site at it."""
         assert "release" not in events(DOCS_WORKFLOW), (
             "a published release starts the documentation itself, before Publish has said "
@@ -7101,15 +7276,14 @@ class TestPublishedDocumentation:
     def test_a_release_named_by_hand_is_published_only_where_pypi_org_holds_it(
         self, tmp_path: Path, status: str, body: str, outcome: str
     ) -> None:
-        """20:I3 by the route by hand. A release's run goes on once Publish has succeeded,
-        which says its version reached pypi.org; a dispatch naming a release's tag has no such
-        run, so the build asks pypi.org's json for the tag's version, run under bash here with
-        the answer faked. Where pypi.org holds a file of it, the build goes on. Where it holds
-        none, the build refuses: the documentation of a version pip cannot install would be
-        published, and crowned stable were it the newest. Its reader is sent where the steps of
-        a release send a release that never reached pypi.org: made again, its tag with it.
-        Where pypi.org gives no answer to read, nothing is known, and it refuses as well, to be
-        dispatched again."""
+        """The route by hand: a release's run goes on once Publish has succeeded, which says its
+        version reached pypi.org; a dispatch naming a release's tag has no such run, so the build
+        asks pypi.org's json for the tag's version, run under bash here with the answer faked. Where
+        pypi.org holds a file of it, the build goes on. Where it holds none, the build refuses: the
+        documentation of a version pip cannot install would be published, and crowned stable were it
+        the newest. Its reader is sent where the steps of a release send a release that never
+        reached pypi.org: made again, its tag with it. Where pypi.org gives no answer to read,
+        nothing is known, and it refuses as well, to be dispatched again."""
         (tmp_path / "runner-temp").mkdir()
         dispatched = started_by("workflow_dispatch", "refs/heads/master", tag="v0.12.0")
         asking = self.asking_pypi()
@@ -7147,10 +7321,10 @@ class TestPublishedDocumentation:
     def test_the_workflow_says_which_release_is_published_by_hand_and_what_that_checks(
         self,
     ) -> None:
-        """20:I3 in the workflow's own words: the route by hand is for a release pypi.org holds,
-        and refuses before anything is built a version pypi.org holds no file of; what a
-        release's run reads besides, it cannot check; and a release pypi.org never received is
-        made again instead. The tag check says what it refuses, and no more."""
+        """In the workflow's own words: the route by hand is for a release pypi.org holds, and
+        refuses before anything is built a version pypi.org holds no file of; what a release's run
+        reads besides, it cannot check; and a release pypi.org never received is made again instead.
+        The tag check says what it refuses, and no more."""
         said = comments_of(DOCS_WORKFLOW)
         claims = {
             "which release": "A release pypi.org holds whose Publish no re-run can finish",
@@ -7177,7 +7351,7 @@ class TestPublishedDocumentation:
         assert "has been through no Publish" not in said
 
     def test_the_changelog_says_which_release_is_published_by_hand(self) -> None:
-        """20:I3 in the entry, and in the opening's item naming it: what the route by hand
+        """In the entry, and in the opening's item naming it: what the route by hand
         refuses, and what becomes of a release pypi.org never received."""
         said = flattened(CHANGELOG)
         claims = {
@@ -7228,10 +7402,10 @@ class TestPublishedDocumentation:
         return flattened(section.split("\n.. _publishing-a-release:", 1)[0])
 
     def test_the_page_says_a_release_s_documentation_waits_for_publish(self) -> None:
-        """20:I3 where a maintainer reads it: what deploys, why a release waits for Publish
-        and what not waiting would cost, what starts a release's run and what it builds, what a
-        failed Publish costs, which release is published by hand and what that run checks and
-        cannot, and what writes a version's directory."""
+        """Where a maintainer reads it: what deploys, why a release waits for Publish and what not
+        waiting would cost, what starts a release's run and what it builds, what a failed Publish
+        costs, which release is published by hand and what that run checks and cannot, and what
+        writes a version's directory."""
         said = self.publishing_this_documentation()
         claims = {
             "what deploys": "deploys on a push to ``master`` and for a release - the release "
@@ -7318,13 +7492,12 @@ class TestPublishedDocumentation:
         ids=["a release Publish published", "a release named by hand"],
     )
     def test_a_release_s_run_is_alone_in_its_group(self, release: dict[str, Any]) -> None:
-        """20:M5. GitHub keeps one run going and one waiting in a concurrency group, and cancels
-        the waiting one when another arrives. A release's run waiting behind master's was
-        therefore cancelled by the next push to master, with nothing red and no directory for
-        the release. Alone in a group of its own, a release's run never waits, and so is never
-        the waiting run anything replaces - not master's, not another release's, not a re-run
-        of its own Publish - whether Publish's completion started it or a dispatch naming its
-        tag did."""
+        """GitHub keeps one run going and one waiting in a concurrency group, and cancels the
+        waiting one when another arrives. A release's run waiting behind master's would therefore be
+        cancelled by the next push to master, with nothing red and no directory for the release.
+        Alone in a group of its own, a release's run never waits, and so is never the waiting run
+        anything replaces - not master's, not another release's, not a re-run of its own Publish -
+        whether Publish's completion started it or a dispatch naming its tag did."""
         group, cancels = self.group(release)
         others = {
             self.group(other)[0]
@@ -7372,12 +7545,12 @@ class TestPublishedDocumentation:
         directory: str,
         versions: list[str],
     ) -> None:
-        """20:M5's second half. With a release's run waiting in no group, its deploy and
-        another can run at once, each holding ``gh-pages`` as its checkout found it: the second
-        to push is refused, and a merge would not do, since both rewrote ``versions.json`` and
-        the root redirect. Both deploys check the site out here before either pushes, and the
-        second publishes over what the first left - the first's directory kept, the index
-        rewritten over both, and the branch's history unbroken."""
+        """With a release's run waiting in no group, its deploy and another can run at once, each
+        holding ``gh-pages`` as its checkout found it: the second to push is refused, and a merge
+        would not do, since both rewrote ``versions.json`` and the root redirect. Both deploys check
+        the site out here before either pushes, and the second publishes over what the first left -
+        the first's directory kept, the index rewritten over both, and the branch's history
+        unbroken."""
         origin = self.site(tmp_path)
         release = self.workspace(tmp_path, origin, "release")
         other = self.workspace(tmp_path, origin, "other")
@@ -7416,9 +7589,9 @@ class TestPublishedDocumentation:
         assert "v0.12.0" not in held, f"a refused push published something: {held}"
 
     def test_the_page_says_a_push_to_master_cannot_cancel_a_release_s_run(self) -> None:
-        """20:M5 where a maintainer reads it, beside what a release's documentation does: what
-        holds, what GitHub does with a group's waiting run, what that would cost a release, and
-        what two deploys at once do."""
+        """Where a maintainer reads it, beside what a release's documentation does: what holds, what
+        GitHub does with a group's waiting run, what that would cost a release, and what two deploys
+        at once do."""
         said = self.publishing_this_documentation()
         claims = {
             "what holds": "A release's run is alone in a concurrency group of its own, so a push "
@@ -7528,16 +7701,15 @@ class TestPublishedDocumentation:
     def test_the_site_is_published_by_pushing_the_branch(self) -> None:
         """Pages serves ``gh-pages`` itself, and nothing hands it a second copy.
 
-        It used to receive both: the workflow pushed the branch *and* uploaded an artifact
-        assembled from it. ``actions/deploy-pages`` addresses a deployment by commit sha, and a
-        release tag points at the commit master's own push has already deployed - so the
-        release's deployment was a duplicate id, discarded, and the action reported success in
-        five seconds while the site went on serving the earlier build. It cost 0.6.0 and 0.7.0,
-        and both times every step of every job was green.
+        Were it to receive both - the branch pushed *and* an artifact uploaded, assembled from it -
+        ``actions/deploy-pages`` would address a deployment by commit sha, and a release tag points
+        at the commit master's own push has already deployed: the release's deployment would be a
+        duplicate id, discarded, and the action would report success in five seconds while the site
+        goes on serving the earlier build, every step of every job green.
 
         Nothing a reader can see distinguishes the two arrangements, which is why the one that
-        works is pinned here. The check this replaced kept the branch's git directory out of
-        the uploaded artifact; with no artifact, there is no directory to hand anywhere.
+        works is pinned here. With no artifact, there is no git directory of the branch to keep out
+        of one, or to hand anywhere.
         """
         assert "uses: actions/deploy-pages" not in DOCS_WORKFLOW, (
             "the site is deployed as an artifact again: that is keyed by commit sha, so a "
@@ -7551,9 +7723,7 @@ class TestPublishedDocumentation:
         )
 
     def test_the_workflow_says_why_the_branch_needs_its_nojekyll(self) -> None:
-        """20:M12. The comment beside ``.nojekyll`` said that an artifact this workflow uploaded
-        was served without Jekyll, and that the file was written so that the Pages source could
-        move to the branch. The source has moved: Pages serves the branch, the workflow uploads
+        """The comment beside ``.nojekyll`` says that Pages serves the branch, the workflow uploads
         no artifact Pages serves, and the file is what keeps Jekyll off the site."""
         said = comments_of(DOCS_WORKFLOW)
         claims = {
@@ -7571,12 +7741,12 @@ class TestPublishedDocumentation:
 class TestTheVersionIndexOfTheSite:
     """What a reader arriving at the root of the documentation site lands on.
 
-    The menu on every page reads ``versions.json``, including the pages of versions published
-    long before the one being deployed, and the root of the site redirects to whichever
-    version that file calls stable. Both are written by ``tools/site_versions.py``, which the
-    deploy job runs; it used to be a heredoc inside the workflow, where nothing could reach it
-    and the rule it carried - the newest tag is stable - would have crowned the first release
-    candidate published and labelled it "(stable)" beside the release it leads to.
+    The menu on every page reads ``versions.json``, including the pages of versions published long
+    before the one being deployed, and the root of the site redirects to whichever version that file
+    calls stable. Both are written by ``tools/site_versions.py``, which the deploy job runs; it is
+    no heredoc inside the workflow, where nothing could reach it and the rule it carries - the
+    newest tag is stable - would crown the first release candidate published and labelled it
+    "(stable)" beside the release it leads to.
     """
 
     def site(self, tmp_path: Path, *names: str) -> Path:
@@ -7596,11 +7766,11 @@ class TestTheVersionIndexOfTheSite:
         assert self.index(site) == {"stable": "v0.9.0", "versions": ["latest", "v0.9.0"]}
 
     def test_a_release_candidate_is_listed_and_is_not_stable(self, tmp_path: Path) -> None:
-        """The case that made this a script: publishing ``v0.10.0rc1`` beside ``v0.9.0``.
+        """``v0.10.0rc1`` published beside ``v0.9.0`` is listed, and ``v0.9.0`` stays stable.
 
-        Its directory sorts above every ``v0.9.x`` - it *is* the newer version - so the rule
-        "stable is the newest tag" pointed the root of the site at a release candidate while
-        the version anybody could install was the one below it.
+        Its directory sorts above every ``v0.9.x`` - it *is* the newer version - so the rule "stable
+        is the newest tag" would point the root of the site at a release candidate while the version
+        anybody can install is the one below it.
         """
         site = self.site(tmp_path, "latest", "v0.9.0", "v0.10.0rc1")
         assert self.index(site) == {
@@ -8141,8 +8311,9 @@ class TestTheDevelopmentBuild:
     def test_a_candidate_is_followed_by_the_next_candidate_s_development_build(
         self, candidate: str, run: int, development: str
     ) -> None:
-        """Ruling B8-13. A candidate was refused, and every wheel ci builds is stamped: while
-        master stated one, the gui leg of every run failed, a pull request's included."""
+        """A candidate's tree is stamped as the next candidate's development build, so every wheel
+        ci builds is stamped while master states a candidate too: a stamp that refused a candidate
+        would fail the gui leg of every run, a pull request's included."""
         assert dev_version.next_development(candidate, run) == development
 
     def test_it_sorts_after_the_candidate_and_before_whatever_follows_it(self) -> None:
@@ -8217,6 +8388,49 @@ class TestTheDevelopmentBuild:
         project.write_text(text, encoding="utf-8", newline="\n")
         with pytest.raises(ValueError, match="names no Homepage"):
             dev_version.stamp(tree, "57", COMMIT)
+
+    def test_a_package_stating_no_version_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """There is nothing to number the build after, and the other two files are left as they
+        were."""
+        package = tree / "src" / "ddd" / "__init__.py"
+        text = package.read_text(encoding="utf-8").replace("__version__ =", "__release__ =")
+        package.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(ValueError, match="states no __version__ to number a development"):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
+
+    def test_a_spelling_stated_on_two_lines_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """A pattern that matches two lines does not say which one is the version."""
+        module = tree / "cmake" / "Ddd.cmake"
+        line = f'set(DDD_MODULE_VERSION "{RELEASE}")'
+        text = module.read_text(encoding="utf-8").replace(line, f"{line}\n{line}")
+        module.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(ValueError, match=r"Ddd\.cmake: 2 lines match"):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
+
+    def test_a_project_that_does_not_read_back_as_stamped_is_refused_and_nothing_is_written(
+        self, tree: Path
+    ) -> None:
+        """The version line the stamp rewrites is another table's, and the project's own, spelled
+        in single quotes, is left as it was: the table would publish the old version."""
+        project = tree / "pyproject.toml"
+        text = project.read_text(encoding="utf-8")
+        text = text.replace(f'version = "{RELEASE}"', f"version = '{RELEASE}'", 1)
+        text += f'\n[tool.elsewhere]\nversion = "{RELEASE}"\n'
+        project.write_text(text, encoding="utf-8", newline="\n")
+        before = self.contents(tree)
+        with pytest.raises(
+            ValueError, match=re.escape("does not read back as 1.2.4.dev57, built from ")
+        ):
+            dev_version.stamp(tree, "57", COMMIT)
+        assert self.contents(tree) == before
 
     @pytest.mark.parametrize(
         ("run", "commit"),
@@ -8346,8 +8560,8 @@ class TestTheDevelopmentBuild:
         assert "needs.dev-build.outputs.dependencies" not in uncommented(CI_WORKFLOW)
 
     def test_it_waits_for_every_other_job_of_the_run(self) -> None:
-        """The maintainer was told a development build waits for the whole of ci: a commit any
-        job fails is no build to point anybody at, and a job added to ci.yml joins the wait."""
+        """A development build waits for the whole of ci: a commit any job fails is no build to
+        point anybody at, and a job added to ci.yml joins the wait."""
         names = job_names(CI_WORKFLOW)
         waited = re.search(r"^    needs: \[([^]\n]*)\]$", job(CI_WORKFLOW, "dev-build"), re.M)
         assert waited is not None, "dev-build no longer lists the jobs it waits for"
@@ -8371,10 +8585,10 @@ class TestTheDevelopmentBuild:
     def test_the_gui_job_stamps_the_wheel_it_uploads_as_dev_build_stamps_its_own(
         self, tree: Path
     ) -> None:
-        """20:M16. The gui job uploads a wheel of every commit ci runs on, and it said it was the
-        last release. Its step runs the script on its own checkout with the run's number and the
-        commit it built - for a pull request, the merge it tests - so the tree it builds from
-        states the version dev-build's would, and names that commit."""
+        """The gui job uploads a wheel of every commit ci runs on, and unstamped it would say it is
+        the last release. Its step runs the script on its own checkout with the run's number and the
+        commit it built - for a pull request, the merge it tests - so the tree it builds from states
+        the version dev-build's would, and names that commit."""
         (tree / "tools").mkdir()
         shutil.copyfile(ROOT / "tools" / "dev_version.py", tree / "tools" / "dev_version.py")
         stamps = [
@@ -8394,11 +8608,11 @@ class TestTheDevelopmentBuild:
         assert 'set(DDD_MODULE_VERSION "1.2.4.dev57")' in module.splitlines()
 
     def test_every_wheel_ci_builds_is_stamped_before_it_is_built(self) -> None:
-        """20:M16. Between releases ``master`` states the last release's version, so a wheel ci
-        built of it said it was that release - to ``ddd --version``, to the banner of every file
-        it generated, to the module's handshake and to pip - while holding every commit since.
-        Every job of ``ci.yml`` that builds a wheel stamps its checkout first, in every run in
-        which it builds one; Publish, building the release, never does."""
+        """Between releases ``master`` states the last release's version, so a wheel built of it
+        unstamped would say it is that release - to ``ddd --version``, to the banner of every file
+        it generated, to the module's handshake and to pip - while holding every commit since. Every
+        job of ``ci.yml`` that builds a wheel stamps its checkout first, in every run in which it
+        builds one; Publish, building the release, never does."""
         contexts = [
             ci_run("push", "refs/heads/master"),
             ci_run("pull_request", "refs/pull/5/merge"),
@@ -8426,8 +8640,8 @@ class TestTheDevelopmentBuild:
     def test_the_page_says_every_wheel_ci_builds_is_stamped_and_what_another_carries(
         self,
     ) -> None:
-        """20:M16, where the maintainer reads it: which wheels ci stamps, what that refuses, and
-        what a wheel built anywhere else says it is."""
+        """Where the maintainer reads it: which wheels ci stamps, what that refuses, and what a
+        wheel built anywhere else says it is."""
         said = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
             "the gui leg stamps": "On the ubuntu leg of the workflow's own runs it then stamps a "
@@ -8712,16 +8926,16 @@ class TestTheDevelopmentBuild:
 
 
 class TestTheCiRun:
-    """What part 19a asked of ci.yml (spec §4): the journeys on three legs, a timeout on every
-    job, and a manual run that repeats the journeys and runs nothing else."""
+    """What ci.yml holds of the journeys: the journeys on three legs, a timeout on every job, and a
+    manual run that repeats the journeys and runs nothing else."""
 
     def test_every_job_has_a_timeout(self) -> None:
-        """GitHub's own default is 360 minutes: a gui job once hung 24 of them installing a
-        browser, and would have held the run, and any re-run of its failed jobs, for the rest.
-        Each job's own limit, as ci.yml states it; ``None`` would be a job that has none. The
-        gui legs take 30 minutes on an ordinary run, and 150 on a hunt (``inputs.repeat`` above
-        1); the test legs 40, the windows ones taking 15.9 to 20.9 minutes in CI runs 43664431438
-        and 43667157867."""
+        """GitHub's own default is 360 minutes: a gui job that hung installing a browser would hold
+        the run, and any re-run of its failed jobs, for the rest. Each job's own limit, as ci.yml
+        states it; ``None`` would be a job that has none. The gui legs are given 40 minutes on an
+        ordinary run, the windows chromium leg taking 19.8 to 28.7 of them where it runs to its end;
+        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 40, the windows ones taking
+        15.9 to 20.9 minutes."""
         limits = {}
         for name in job_names(CI_WORKFLOW):
             limit = re.search(r"^    timeout-minutes: (.+)$", job(CI_WORKFLOW, name), re.M)
@@ -8731,7 +8945,7 @@ class TestTheCiRun:
             "lint": "10",
             "container": "20",
             "extension": "15",
-            "gui": "${{ inputs.repeat > 1 && 150 || 30 }}",
+            "gui": "${{ inputs.repeat > 1 && 150 || 40 }}",
             "gui-screenshots": "20",
             "dev-build": "25",
             "dev-publish": "10",
@@ -8746,10 +8960,9 @@ class TestTheCiRun:
         ]
 
     def test_edge_is_the_runner_s_own_and_the_install_is_bounded(self) -> None:
-        """Ten minutes (ruling P19a-6): a stalled download still fails in minutes, and a healthy
-        install on the windows chromium leg took 2 m 54 s in run 37688993981 and 3 m 36 s in run
-        37695365124, 3 m 19 s of it --with-deps installing Media Foundation - five would fail a
-        slow day's."""
+        """Ten minutes: a stalled download still fails in minutes, and a healthy install on the
+        windows chromium leg takes 2 m 54 s to 3 m 36 s, 3 m 19 s of it --with-deps installing Media
+        Foundation - five would fail a slow day's."""
         install = step(job(CI_WORKFLOW, "gui"), "Install Playwright's Chromium")
         assert "if: matrix.browser == 'chromium'" in install
         assert re.findall(r"^ +timeout-minutes: (.+)$", install, re.M) == ["10"]
@@ -8790,10 +9003,10 @@ class TestTheCiRun:
         assert ran == (["gui"] if repeat > 1 else ordinary)
 
     def test_the_job_s_name_carries_its_browser(self) -> None:
-        """Two of the three legs share windows-latest, chromium and msedge: without the
-        browser in its name, a run's job list would show two legs both called
-        "gui (windows-latest)", and a reader - or a later task reading a run's jobs by name -
-        could not tell which is which (spec §4: "gui (windows-latest, msedge)")."""
+        """Two of the three legs share windows-latest, chromium and msedge: without the browser in
+        its name, a run's job list would show two legs both called "gui (windows-latest)", and
+        neither a reader nor a script reading a run's jobs by name could tell which is which ("gui
+        (windows-latest, msedge)")."""
         assert "name: gui (${{ matrix.os }}, ${{ matrix.browser }})" in job(CI_WORKFLOW, "gui")
 
     def test_the_failure_report_s_name_carries_the_browser_too(self) -> None:
@@ -8899,12 +9112,11 @@ PUBLISH_RUNS = {
 
 
 class TestWhatPublishRunsBeforeItUploads:
-    """20:M4. Publish ran the python suite again before it built a release, on one of ci's six
-    cells, and none of the page's own gates. It now calls ``ci.yml`` whole, on the release's
-    commit, and builds once every job of it has passed; then it installs what it built, and
-    checks the installation before anything is handed on. The conditions are read over the
-    context GitHub documents a called workflow as given (``publish_run(..., called=True)``), as
-    the runner evaluates them."""
+    """Publish calls ``ci.yml`` whole, on the release's commit, and builds once every job of it has
+    passed, the jobs of the page's own gates among them; then it installs what it built, and checks
+    the installation before anything is handed on. The conditions are read over the context GitHub
+    documents a called workflow as given (``publish_run(..., called=True)``), as the runner
+    evaluates them."""
 
     @staticmethod
     def concurrency(context: dict[str, Any]) -> tuple[Any, Any]:
@@ -9064,14 +9276,14 @@ class TestWhatPublishRunsBeforeItUploads:
 
     POINTING = "Point the description's links into the documentation at this release"
     """The step of Publish's build that has the README, the release's page on the index, link
-    the documentation of the release rather than master's (20:M7)."""
+    the documentation of the release rather than master's."""
 
     def test_the_description_is_pointed_at_the_release_before_the_build_reads_it(self) -> None:
-        """20:M7. A release's page on the index is its README, whose links into the
-        documentation followed master: 0.11.0's page sent its reader to pages of what it had not
-        got. The build points them at the release before ``python -m build`` reads the README,
-        and the installed check, which holds the wheel's description to the release, runs after
-        it."""
+        """A release's page on the index is its README, whose links into the documentation, left as
+        the repository writes them, would follow master and send a release's reader to pages of what
+        it has not got. The build points them at the release before ``python -m build`` reads the
+        README, and the installed check, which holds the wheel's description to the release, runs
+        after it."""
         build = job(PUBLISH_WORKFLOW, "build")
         order = [
             build.index(f"- name: {self.POINTING}"),
@@ -9171,12 +9383,11 @@ class TestWhatPublishRunsBeforeItUploads:
         ) in said
 
     def test_publish_keeps_what_its_documentation_waits_on(self) -> None:
-        """A release's documentation waits on Publish's run (20:I3): on the workflow of that
-        name, on a run a published release started, and on its success. So Publish keeps its
-        name and its trigger; no job of it, nor of the ci.yml it runs, passes while failing; on
-        a release every job of it runs but the dry run's upload, since a job skipped counts as
-        passed; and each upload waits on the build, where the tag is checked before anything is
-        handed on."""
+        """A release's documentation waits on Publish's run: on the workflow of that name, on a run
+        a published release started, and on its success. So Publish keeps its name and its trigger;
+        no job of it, nor of the ci.yml it runs, passes while failing; on a release every job of it
+        runs but the dry run's upload, since a job skipped counts as passed; and each upload waits
+        on the build, where the tag is checked before anything is handed on."""
         named = re.search(r"^name: (.+)$", PUBLISH_WORKFLOW, re.M)
         assert named is not None and named.group(1) == "Publish"
         assert "types: [published]" in events(PUBLISH_WORKFLOW)["release"]
@@ -9289,10 +9500,9 @@ class TestWhatPublishRunsBeforeItUploads:
 
 
 class TestTheStepsOfARelease:
-    """20:M15. The developer page gave an account of the release machinery and no steps: no
-    order for merging, waiting, bumping, the notes, the tag and the checks after it, and no word
-    on meeting a failed job. An ordered list on the page gives them now, each held here to the
-    workflow, the walk or the script it names, and to what it says."""
+    """The developer page gives the steps of a release as an ordered list: the order for merging,
+    waiting, bumping, the notes, the tag and the checks after it, and what to do on meeting a failed
+    job, each held here to the workflow, the walk or the script it names, and to what it says."""
 
     LEADS: ClassVar[list[str]] = [
         "Merge",
@@ -9672,15 +9882,75 @@ server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
 print(f"ddd gui (preview) serving http://127.0.0.1:{server.server_port}/open?token=t", flush=True)
 server.serve_forever()
 """
-"""A ``ddd gui`` that signs a reader in the way it once did: the address it prints redirects to
-its page with a cookie, and the page answers only with that cookie."""
+"""A server that signs a reader in by a cookie: the address it prints redirects to its page with a
+cookie, and the page answers only with that cookie."""
+
+PRINTING = """\
+import http.server
+import signal
+import socket
+import sys
+import time
+
+mode, page, record = sys.argv[1:4]
+PAGE = open(page, "rb").read()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if mode == "refusing":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(PAGE)))
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *arguments):
+        pass
+
+
+def say(address):
+    open(record, "w").write(address)
+    print(f"ddd gui (preview) serving {address}", flush=True)
+
+
+if mode == "elsewhere":
+    print("why", file=sys.stderr, flush=True)
+    print("starting up", flush=True)
+    time.sleep(60)
+elif mode == "not-listening":
+    idle = socket.socket()
+    idle.bind(("127.0.0.1", 0))
+    port = idle.getsockname()[1]
+    idle.close()
+    say(f"http://127.0.0.1:{port}/")
+    time.sleep(60)
+else:
+    if mode == "stubborn":
+        # The request to stop is ignored, but for an alarm it sets that ends the process long
+        # after the step's limit, so that a run that does not kill it leaves nothing serving.
+        def ask_for_the_end(*_):
+            signal.alarm(30)
+
+        signal.signal(signal.SIGTERM, ask_for_the_end)
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    say(f"http://127.0.0.1:{server.server_port}/")
+    server.serve_forever()
+"""
+"""A ``ddd gui`` that prints what its mode says: a word on standard error and then another line
+than its address (``elsewhere``), the word first so that it is written by the time the line is
+read; an address nothing listens at (``not-listening``); an address answered with an error
+(``refusing``); one answered with the page, that does not stop when asked to but ends by itself
+half a minute after it is asked (``stubborn``). Each records the address it prints in the file
+its third argument names."""
 
 
 class TestTheReleaseInstallsWhatItUploads:
-    """20:M4. Publish's one look at the wheel it uploads was a listing of its names for
-    ``index.html``: the wheel was never installed. ``tools/installed_wheel.py`` holds an
-    installation to the wheel it came from, and Publish's build runs it on the wheel it built,
-    installed into a fresh environment, before anything is uploaded.
+    """Publish looks at the wheel it uploads by installing it, not by listing its names for
+    ``index.html``. ``tools/installed_wheel.py`` holds an installation to the wheel it came from,
+    and Publish's build runs it on the wheel it built, installed into a fresh environment, before
+    anything is uploaded.
 
     The checks run here against this checkout's own ``ddd``, run as a program, and a wheel of
     what this checkout would put in one: its version, the example templates, the cmake module,
@@ -9745,7 +10015,7 @@ class TestTheReleaseInstallsWhatItUploads:
         wheel's metadata, which pip installs by; in what ``ddd --version`` prints, which the
         banner of every generated file carries; and as the module's ``DDD_MODULE_VERSION``,
         which the module compares with that, refusing a ``ddd`` of any other. The description
-        the index shows names it a fourth time, in its links into the documentation (20:M7)."""
+        the index shows names it a fourth time, in its links into the documentation."""
         found = installed_wheel.problems(self.wheel(tmp_path), "9.9.9", self.installed(tmp_path))
         assert found == [
             f"the wheel states version {__version__}, and the release is 9.9.9",
@@ -9827,6 +10097,120 @@ class TestTheReleaseInstallsWhatItUploads:
             "the wheel carries no ddd/gui/static/index.html, so ddd gui has nothing to serve",
         ]
 
+    @pytest.mark.parametrize(
+        "names", [[], ["a.dist-info/METADATA", "b.dist-info/METADATA"]], ids=["none", "two"]
+    )
+    def test_a_wheel_without_exactly_one_metadata_file_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], names: list[str]
+    ) -> None:
+        wheel = tmp_path / f"ddd_tool-{__version__}-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("ddd/templates/c.jinja2", b"")
+            archive.writestr("deep/c.dist-info/METADATA", b"Version: 1\n")
+            for name in names:
+                archive.writestr(name, f"Version: {__version__}\n")
+        assert installed_wheel.main([wheel.as_posix(), __version__, *BROKEN]) == 1
+        assert capsys.readouterr().out == (
+            f"::error::{wheel.as_posix()} cannot be read as a wheel: {wheel.name} holds "
+            f"{len(names)} METADATA files, and a wheel one\n"
+        )
+
+    def test_a_wheel_whose_metadata_states_no_version_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        wheel = tmp_path / f"ddd_tool-{__version__}-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("ddd_tool.dist-info/METADATA", "Metadata-Version: 2.4\nName: ddd\n")
+        assert installed_wheel.main([wheel.as_posix(), __version__, *BROKEN]) == 1
+        assert capsys.readouterr().out == (
+            f"::error::{wheel.as_posix()} cannot be read as a wheel: the metadata of "
+            f"{wheel.name} states no version\n"
+        )
+
+    def test_a_ddd_that_does_not_start_is_refused_for_each_command_saying_why(
+        self, tmp_path: Path
+    ) -> None:
+        """A program the system cannot run, as an installation that left no ``ddd`` behind."""
+        absent = [str(tmp_path / "no-such-ddd")]
+        found = installed_wheel.problems(self.wheel(tmp_path), __version__, absent)
+        assert len(found) == 4, found
+        for problem, command in zip(
+            found, ("--version", "templates-dir", "cmake-dir", "gui"), strict=True
+        ):
+            assert problem.startswith(f"ddd {command} cannot be run: "), problem
+
+    def test_a_ddd_that_does_not_end_is_given_up_on_at_the_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+        hanging = [sys.executable, "-c", "import time; time.sleep(60)"]
+        said, why = installed_wheel.answer(hanging, tmp_path, "--version")
+        assert said is None
+        assert why.startswith("ddd --version cannot be run: ")
+        assert "timed out after 1" in why
+
+    @staticmethod
+    def gui_printing(tmp_path: Path, mode: str) -> list[str]:
+        """A ``ddd`` whose ``gui`` is :data:`PRINTING`, run in ``mode``, and what it records."""
+        page = tmp_path / "index.html"
+        page.write_bytes(INDEX)
+        return [sys.executable, "-c", PRINTING, mode, str(page), str(tmp_path / "address")]
+
+    def test_a_gui_printing_another_line_where_its_address_is_to_be_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        found = installed_wheel.served(self.gui_printing(tmp_path, "elsewhere"), tmp_path, INDEX)
+        assert found == ["ddd gui printed 'starting up' where its address was to be, saying 'why'"]
+
+    @pytest.mark.parametrize("mode", ["not-listening", "refusing"])
+    def test_a_gui_that_does_not_answer_at_the_address_it_printed_is_refused(
+        self, tmp_path: Path, mode: str
+    ) -> None:
+        (found,) = installed_wheel.served(self.gui_printing(tmp_path, mode), tmp_path, INDEX)
+        assert found.startswith("ddd gui does not answer at the address it printed: "), found
+
+    def test_a_gui_that_does_not_stop_when_asked_is_killed_once_the_limit_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One that ignores the request to stop serves the page all the same, and is not left
+        running behind the step. The limit is long while the stand-in starts and the page is
+        fetched, however long a busy machine takes, and one second from the moment the page has
+        come, so that it bounds the wait for the request to stop alone."""
+        fetch = installed_wheel.fetched
+
+        def fetched_and_then_limited_to_a_second(address: str) -> bytes:
+            page = fetch(address)
+            monkeypatch.setattr(installed_wheel, "TIMEOUT", 1.0)
+            return page
+
+        monkeypatch.setattr(installed_wheel, "TIMEOUT", 60.0)
+        monkeypatch.setattr(installed_wheel, "fetched", fetched_and_then_limited_to_a_second)
+        found = installed_wheel.served(self.gui_printing(tmp_path, "stubborn"), tmp_path, INDEX)
+        assert found == []
+        address = (tmp_path / "address").read_text(encoding="utf-8")
+        with pytest.raises(OSError):
+            fetch(address)
+
+    @pytest.mark.parametrize(
+        ("script", "arguments", "said"),
+        [
+            ("installed_wheel.py", [], "usage: installed_wheel.py <wheel>"),
+            ("dev_version.py", ["x"], "usage: dev_version.py stamp"),
+        ],
+    )
+    def test_a_release_tool_run_as_a_script_answers_a_wrong_call_with_its_usage(
+        self, script: str, arguments: list[str], said: str
+    ) -> None:
+        """As the workflows run them, by path and apart from every module around them."""
+        ran = subprocess.run(
+            [sys.executable, "-I", str(ROOT / "tools" / script), *arguments],
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert (ran.returncode, ran.stdout) == (2, "")
+        assert ran.stderr.startswith(said), ran.stderr
+
     def test_each_problem_is_an_error_of_the_step_on_a_line_of_its_own(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -9856,9 +10240,9 @@ class TestTheReleaseInstallsWhatItUploads:
         assert "usage:" in capsys.readouterr().err
 
     def test_the_release_s_own_description_passes(self, tmp_path: Path) -> None:
-        """20:M7, end to end: this checkout's README and ``pyproject.toml`` as Publish's build
-        leaves them, the step that points them run on them, make a description and a
-        ``Documentation`` url the check passes."""
+        """End to end: this checkout's README and ``pyproject.toml`` as Publish's build leaves them,
+        the step that points them run on them, make a description and a ``Documentation`` url the
+        check passes."""
         tree = tmp_path / "tree"
         tree.mkdir()
         (tree / "README.md").write_bytes(as_in_the_repository(README).encode("utf-8"))
@@ -9874,9 +10258,9 @@ class TestTheReleaseInstallsWhatItUploads:
         assert installed_wheel.misdirected(installed_wheel.carried(wheel), __version__) == []
 
     def test_a_wheel_naming_the_documentation_s_root_is_refused(self, tmp_path: Path) -> None:
-        """20:M7. The index shows the ``Documentation`` url beside the description, and the
-        site's root lands on whichever release is newest: a release's page that names it sends
-        a reader of an older release to a newer one's documentation."""
+        """The index shows the ``Documentation`` url beside the description, and the site's root
+        lands on whichever release is newest: a release's page that names it sends a reader of an
+        older release to a newer one's documentation."""
         wheel = installed_wheel.carried(self.wheel(tmp_path, documentation=DOCS_URL))
         assert installed_wheel.misdirected(wheel, __version__) == [
             "the wheel's Documentation url, which the index shows beside the description, is "
@@ -9886,10 +10270,10 @@ class TestTheReleaseInstallsWhatItUploads:
     def test_a_description_linking_another_version_s_documentation_is_refused(
         self, tmp_path: Path
     ) -> None:
-        """20:M7. The description is the page the index shows for the release, and its links into
-        the documentation of another version - ``latest/``, which follows master, or the root,
-        which lands on whichever release is newest - send that page's reader to pages of another
-        release. The README as the repository writes it links no release at all."""
+        """The description is the page the index shows for the release, and its links into the
+        documentation of another version - ``latest/``, which follows master, or the root, which
+        lands on whichever release is newest - send that page's reader to pages of another release.
+        The README as the repository writes it links no release at all."""
         source = as_in_the_repository(README)
         wheel = installed_wheel.carried(self.wheel(tmp_path, description=source))
         links = re.findall(LINKED, source)
@@ -9935,10 +10319,10 @@ class TestTheReleaseInstallsWhatItUploads:
 
 
 class TestThePagesSayADescriptionIsNamedInAnyCase:
-    """2:M4, 5:M14. Every reader tells a description by its name without regard to case, by the
-    loader's one rule (:func:`ddd.loading.named_as_a_description`), and three pages say so, each
-    held here: SPEC 3 for every reader, SPEC 7.1 for a file ``ddd_add_component`` registers, and
-    the build integration page for the module and the pre-commit hook."""
+    """Every reader tells a description by its name without regard to case, by the loader's one rule
+    (:func:`ddd.loading.named_as_a_description`), and three pages say so, each held here: SPEC 3 for
+    every reader, SPEC 7.1 for a file ``ddd_add_component`` registers, and the build integration
+    page for the module and the pre-commit hook."""
 
     def test_spec_3_says_every_reader_compares_the_suffix_without_regard_to_case(self) -> None:
         assert (
@@ -9973,7 +10357,7 @@ class TestPreCommitHook:
     It is consumed by *other* repositories - they name this one in their
     ``.pre-commit-config.yaml`` and get the hook - so nothing here exercises it end to end.
     What is checked is the part that would rot silently: an entry naming a command or a flag
-    this tool no longer has fails in somebody else's commit, weeks later, with an error that
+    this tool does not have fails in somebody else's commit, weeks later, with an error that
     points at their config rather than at this file.
     """
 
@@ -10988,8 +11372,8 @@ class TestWhatTheArtefactsAndTheConceptPageNoLongerOverstate:
         assert "the preview of each says so" not in self.CONCEPT
 
 
-class TestWhatTheReleaseNoteSaysOfBranchFive:
-    """Three claims of the unreleased entries, each held to what a run showed: what a baseline
+class TestThreeClaimsOfTheReleaseNoteSayWhatARunShows:
+    """Three claims of the unreleased entries, each held to what a run shows: what a baseline
     0.11.0 archived meets, which cmake step prints ``byte-order-defaulted``, and the fields and
     figures the a2l's entries name."""
 
@@ -11081,11 +11465,11 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
         assert "is taken for `alignment_cap`." not in entry
 
 
-class TestWhatTheReleaseNoteSaysOfBranchSix:
-    """The migrations of how a delivery is judged that the branch's entries owe a reader: a
+class TestTheReleaseNoteSaysHowADeliveryIsJudged:
+    """The migrations of how a delivery is judged that the unreleased entries owe a reader: a
     nested array whose size is spelled another way, a component read alone whose outputs are
-    graded as read and which `ddd check --baseline` now reads under the floor too, and where a
-    file holding only a name is refused and as what."""
+    graded as read and which `ddd check --baseline` reads under the floor too, and where a file
+    holding only a name is refused and as what."""
 
     TEXT = flattened(CHANGELOG)
 
@@ -11410,7 +11794,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
 
 
 class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
-    """17:M2: a bracketed run of more digits than an index of a list can need is text in a
+    """A bracketed run of more digits than an index of a list can need is text in a
     pointer, to the grammar and to the sort key of a finding alike."""
 
     def test_the_grammar_of_a_pointer_says_it(self) -> None:
@@ -11428,9 +11812,9 @@ class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
 
 
 class TestEveryHomeSaysWhereTheReaderRefuses:
-    """6:M3 and 6:M4: what python's reader takes and DDD's refuses is refused where it is
-    written, a second byte order mark in DDD's words, and a whole number of more digits than
-    python converts as ``schema`` at the number, nothing else of its file read."""
+    """What python's reader takes and DDD's refuses is refused where it is written, a second byte
+    order mark in DDD's words, and a whole number of more digits than python converts as ``schema``
+    at the number, nothing else of its file read."""
 
     SPEC_TEXT = flattened(SPEC)
 
@@ -11668,7 +12052,7 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
     def test_only_a_text_holding_a_long_run_has_its_whole_numbers_counted(
         self, home: str, claim: str
     ) -> None:
-        """6:M3: what the look before the reading says, in its docstring, the hook's, the
+        """What the look before the reading says, in its docstring, the hook's, the
         reading's comment and the table's."""
         homes = {
             "the look": loading_module._holds_too_many_digits.__doc__,
@@ -11691,9 +12075,9 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
 
 
 class TestEveryHomeRefusesALoneSurrogate:
-    """6:M5, decision 17.3: a string holding half of a surrogate pair alone is refused where it
-    is written, by the parser every reader of a description reads with, and a key holding one is
-    named at the object holding it."""
+    """A string holding half of a surrogate pair alone is refused where it is written, by the parser
+    every reader of a description reads with, and a key holding one is named at the object holding
+    it."""
 
     def test_spec_3_says_it(self) -> None:
         assert (
@@ -11748,10 +12132,10 @@ class TestEveryHomeRefusesALoneSurrogate:
 
 
 class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
-    """6:M5(b), (c) and (d): a number python's reader takes for infinity in an ``extensions``
-    block, and a whole number past 64 bits there, are ``schema`` where they are written, a block
-    nested past DDD's depth for a value is ``schema`` at the block, and a factor or an offset is
-    held to 64 bits, as every integer a description states is."""
+    """A number python's reader takes for infinity in an ``extensions`` block, and a whole number
+    past 64 bits there, are ``schema`` where they are written, a block nested past DDD's depth for a
+    value is ``schema`` at the block, and a factor or an offset is held to 64 bits, as every integer
+    a description states is."""
 
     SPEC_TEXT = flattened(SPEC)
 
@@ -11911,9 +12295,9 @@ PYTHON_SPELLINGS = (
     "NoneType",
     "found list",
 )
-"""What a finding of the models said in python's and pydantic's words (6:M2): a rule's sentence
-behind ``Value error,``, python's spelling of a value, a tagged union's account of its tag, a python
-type's name, a bound checked after validation, and a nesting called a cyclic reference."""
+"""The words of python and pydantic that no finding of the models says: a rule's sentence behind
+``Value error,``, python's spelling of a value, a tagged union's account of its tag, a python type's
+name, a bound checked after validation, and a nesting called a cyclic reference."""
 
 
 def check_printed(
@@ -11941,9 +12325,9 @@ def shown_after(page: str, opening: str) -> list[str]:
 
 
 class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
-    """6:M1, 6:M2, 17:M7: a finding of the models points at the key it is about, a missing one
-    included, or names a key no pointer spells at the object holding it, and says what it refuses
-    in DDD's words, the value quoted as the file spells it."""
+    """A finding of the models points at the key it is about, a missing one included, or names a key
+    no pointer spells at the object holding it, and says what it refuses in DDD's words, the value
+    quoted as the file spells it."""
 
     SPEC_TEXT = flattened(SPEC)
 
@@ -11970,8 +12354,8 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in flattened(loading_module._refused_where.__doc__ or "")
 
     def test_a_key_the_reader_refuses_says_where_it_is_placed(self) -> None:
-        """The review's round: the second parse places a refusal of a key at that key, or at the
-        object holding it where no pointer spells it; and a key spelled twice is named once."""
+        """The second parse places a refusal of a key at that key, or at the object holding it where
+        no pointer spells it; and a key spelled twice is named once."""
         refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
         assert (
             "which places the refusal at that key (:func:`_first_refusal`), or at the object "
@@ -12073,8 +12457,9 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in said
 
     def test_an_init_says_the_order_of_its_arms_decides_nothing(self) -> None:
-        """17:M8: it was listed first so that a whole number past 64 bits would be refused by its
-        bound, which answers before any arm is tried."""
+        """The bound of 64 bits answers before any arm is tried, so the order of the arms decides
+        nothing a reader is told: no arm has to come first for a whole number past 64 bits to be
+        refused by its bound."""
         source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
         assert (
             "own datatype is known - by :func:`~ddd.models.common.within_64_bits`, before any arm "
@@ -12085,7 +12470,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         ) in source
 
     def test_the_words_say_what_is_done_with_a_number_no_double_holds(self) -> None:
-        """6:M3(a), the review's round: said where a number was wanted, and never quoted."""
+        """Said where a number is wanted, and never quoted."""
         source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
         for claim in (
             "A key that wants no number is told what it does want (:func:`said`).",
@@ -12109,7 +12494,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             assert claim in source, claim
 
     def test_a_constant_s_fractional_branch_says_it_leaves_a_truth_value_to_its_kind(self) -> None:
-        """6:M2, the review's round."""
+        """A truth value is left to its kind by the fractional branch of a constant's refusal."""
         said = flattened(constants_module._refuse_whole_number.__doc__ or "")
         assert (
             "A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an "
@@ -12129,9 +12514,9 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
 
 
 class TestEveryHomeSaysHowDeepAnInitNests:
-    """6:M3(d): an ``init`` nests at most 64 levels deep, one list per dimension of the most a shape
-    states, and a deeper one is refused at the ``init``, in DDD's sentence, before pydantic's own
-    guard against recursion can answer."""
+    """An ``init`` nests at most 64 levels deep, one list per dimension of the most a shape states,
+    and a deeper one is refused at the ``init``, in DDD's sentence, before pydantic's own guard
+    against recursion can answer."""
 
     def test_spec_3_3_says_it(self) -> None:
         assert (
@@ -12201,9 +12586,9 @@ class TestEveryHomeSaysHowDeepAnInitNests:
 
 
 class TestEveryHomeSaysHowDeepAnIncludedFileIs:
-    """6:M7: a file several routes reach counts at the shallowest of them, whichever entry is
-    written first, so ``include-depth`` names an entry only where no route reaches its file within
-    the cap."""
+    """A file several routes reach counts at the shallowest of them, whichever entry is written
+    first, so ``include-depth`` names an entry only where no route reaches its file within the
+    cap."""
 
     LOADER = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
 
@@ -12283,10 +12668,10 @@ class TestEveryHomeSaysHowDeepAnIncludedFileIs:
 
 
 class TestTheLoaderSaysWhatReachesTheIncludeCapAndWhatIsNoFinding:
-    """17:M8: only a chain of distinct files reaches the include cap, a project included back
-    under a second spelling of its path being a cycle the first time round; and a plugin's own
-    model that raises is the one problem of a load that ends it rather than reaching the bag,
-    unless the caller asks for it as a finding."""
+    """Only a chain of distinct files reaches the include cap, a project included back under a
+    second spelling of its path being a cycle the first time round; and a plugin's own model that
+    raises is the one problem of a load that ends it rather than reaching the bag, unless the caller
+    asks for it as a finding."""
 
     def test_the_cap_says_what_a_level_is_and_what_reaches_it(self) -> None:
         source = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
@@ -12910,10 +13295,10 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
         assert "Five findings for five changes." in flattened(COMPARING_DELIVERIES)
 
 
-class TestWhatThePagesSayOfTheNineSmallerVerdicts:
-    """Each sentence the pages gained for the nine findings of the branch's last task, held where
-    it is said: the grade of ``missing-producer`` in a dump, what reaches a baseline and what
-    does not, what a file must state to be a delivery, and the order a member's change is told."""
+class TestThePagesSayHowADeliveryIsJudged:
+    """Each sentence of the pages on judging a delivery, held where it is said: the grade of
+    ``missing-producer`` in a dump, what reaches a baseline and what does not, what a file must
+    state to be a delivery, and the order a member's change is told."""
 
     DICTIONARY = PAGES["docs/data_dictionary.rst"]
 
@@ -12992,7 +13377,7 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
         self,
     ) -> None:
         """The row of ``missing-producer`` names both candidates the comparison says it of, and
-        the paragraph on ``--standalone`` no longer says the option touches nothing else."""
+        the paragraph on ``--standalone`` does not say the option touches nothing else."""
         reference = flattened(CONSISTENCY_CHECKS)
         assert (
             "and so does ``ddd check --baseline --standalone`` of an output the component turned "
@@ -13129,8 +13514,8 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
 
 def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
     """``ddd gui --host`` takes ``127.0.0.1``, ``0.0.0.0`` or a name resolving to either, and
-    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``), read
-    on ``docs/gui.rst``, which lists the options."""
+    refuses any other, as its ``--help`` says (``tests/test_gui_server.py``), read on
+    ``docs/gui.rst``, which lists the options."""
     flat = flattened(GUI_GUIDE)
     assert "``--host 0.0.0.0`` listens beyond this computer for a container" in flat
     assert (
@@ -13140,9 +13525,8 @@ def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
 
 
 def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written() -> None:
-    """9:M9, 9:M10, 19:M13 and R106: the empty path, a directory as ``-o``, ``ddd gui``'s three
-    refusals, the staged ``--renames`` file and the overrides of a baseline run whose project
-    was not read."""
+    """The empty path, a directory as ``-o``, ``ddd gui``'s three refusals, the staged ``--renames``
+    file and the overrides of a baseline run whose project was not read."""
     for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
         assert "names no path and is refused by the parser" in text
         assert f"is refused in the tool's own words, {tick}-o names a directory{tick}" in text
@@ -13153,7 +13537,7 @@ def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written
 
 
 class TestAMultiFileEditIsPreviewed:
-    """10:I11. An edit reaching two files or more is sent marked for confirmation to a client that
+    """An edit reaching two files or more is sent marked for confirmation to a client that
     announced both capabilities, so the reader sees it first and may leave a file out, which
     applies it in part."""
 
@@ -13199,9 +13583,8 @@ class TestAMultiFileEditIsPreviewed:
 
 
 class TestWhatArrivesTogetherIsCheckedTogether:
-    """10:I12. Opens, saves and watched changes that arrive together are checked together, each
-    project once, before the next request is answered and never waiting for what has not been
-    sent."""
+    """Opens, saves and watched changes that arrive together are checked together, each project
+    once, before the next request is answered and never waiting for what has not been sent."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13239,9 +13622,9 @@ class TestWhatArrivesTogetherIsCheckedTogether:
 
 
 class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
-    """10:M4. A hover says who writes a data object and who reads it in every project holding the
-    file, each component named once, and names under a sentence saying that nothing writes it or
-    that nothing reads it every file of those projects that did not load."""
+    """A hover says who writes a data object and who reads it in every project holding the file,
+    each component named once, and names under a sentence saying that nothing writes it or that
+    nothing reads it every file of those projects that did not load."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13352,9 +13735,9 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
 
 
 class TestWhichSpellingAFilesFindingsGoOutUnder:
-    """10:M5. A file's findings are on screen under one spelling at a time: published under its
-    resolved path before the client opened it under another, they are withdrawn there when they go
-    out under the client's, where they stayed on screen for good."""
+    """A file's findings are on screen under one spelling at a time: published under its resolved
+    path before the client opened it under another, they are withdrawn there when they go out under
+    the client's, where, left, they would stay on screen for good."""
 
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
@@ -13379,10 +13762,10 @@ class TestWhichSpellingAFilesFindingsGoOutUnder:
 
 
 class TestWhatACheckWithdraws:
-    """10:I1. A check withdraws the findings of a file it reports on and finds nothing wrong with,
-    and of a file a run from the same place reported on the last time and no run reports on now:
-    a component taken out of its project's ``includes`` kept its findings for the session. Any
-    other file keeps its own, since a check of another project says nothing of it."""
+    """A check withdraws the findings of a file it reports on and finds nothing wrong with, and of a
+    file a run from the same place reported on the last time and no run reports on now, where a
+    component taken out of its project's ``includes`` would otherwise keep its findings for the
+    session. Any other file keeps its own, since a check of another project says nothing of it."""
 
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
@@ -13419,10 +13802,11 @@ class TestWhatACheckWithdraws:
 
 
 class TestTheEditorsMigrationsAreNamed:
-    """Two editor entries said there was nothing to migrate beside steps they ask: a unit's rename
-    refused over images sharing a units file that only one of them lists the new unit in, and a
-    fix no longer offered under a buffer that moved, or where Rename Symbol refuses the unit's
-    rename. Each names its step, and the opening lists it under its entry's lead."""
+    """Two editor entries ask a step of whoever migrates: a unit's rename refused over images
+    sharing a units file that only one of them lists the new unit in, and a fix no longer offered
+    under a buffer that moved, or where Rename Symbol refuses the unit's rename. Each names its step
+    rather than saying there is nothing to migrate, and the opening lists it under its entry's
+    lead."""
 
     MIGRATIONS: ClassVar[dict[str, tuple[str, str]]] = {
         "A unit's rename is made over every image it reaches, or refused, naming the file.": (
@@ -13458,9 +13842,9 @@ class TestTheEditorsMigrationsAreNamed:
 
 
 class TestWhereAnOpenDocumentsFindingsAreDrawn:
-    """10:M6. The findings are the disk's, and an open document's are drawn in its text as the
-    client holds it, around the key where that text no longer holds it, and over the item a list
-    holds at the key's place in it."""
+    """The findings are the disk's, and an open document's are drawn in its text as the client holds
+    it, around the key where that text no longer holds it, and over the item a list holds at the
+    key's place in it."""
 
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
@@ -13524,11 +13908,11 @@ def option_help(command: str, option: str) -> str:
 
 
 class TestTheExtensionStartsTheServerForADescription:
-    """10:M7, B9-32. The extension is activated on any json document, since a description opened
-    outside a folder, or created after the window opened, is announced by nothing else; and it
-    started the server at once, so every trusted workspace that opened a json file ran ``ddd lsp``,
-    and showed the error of a ``ddd`` not installed. It starts the server once a description is
-    open or the workspace holds one, and not before."""
+    """The extension is activated on any json document, since a description opened outside a folder,
+    or created after the window opened, is announced by nothing else; it starts the server once a
+    description is open or the workspace holds one, and not before. Started at once, it would run
+    wherever a trusted workspace opens any json file, and show there the error of a ``ddd`` not
+    installed."""
 
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
@@ -13560,11 +13944,11 @@ class TestTheExtensionStartsTheServerForADescription:
 
 
 class TestTheServerWatchesWhatItReads:
-    """10:M8, decision 10.6. The watcher was the extension's, so an editor launching the server
-    itself heard of no file changed behind it, and it watched the descriptions alone, so a configure
-    rewriting only a build record left the old severities on screen. The server asks the client to
-    watch both, and the extension watches nothing of its own: two watchers send every change
-    twice."""
+    """The server asks the client to watch every description and every build record, and the
+    extension watches nothing of its own. A watcher of the extension's would leave an editor that
+    launches the server itself hearing of no file changed behind it, one watching the descriptions
+    alone would leave the old severities on screen after a configure that rewrites only a build
+    record, and two watchers would send every change twice."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13665,10 +14049,10 @@ class TestTheServerWatchesWhatItReads:
 
 
 class TestTheExtensionsReadmeIsAPointer:
-    """Decision 25.2. The README ships in the extension's package and is the page a reader of an
-    extension reads: what it is, what it needs, the one risk of installing it, how it is installed,
-    its settings, and where the rest is said. What it no longer says is on the editor page and on
-    the developer page, which is where the pins of it are."""
+    """The README ships in the extension's package and is the page a reader of an extension reads:
+    what it is, what it needs, the one risk of installing it, how it is installed, its settings, and
+    where the rest is said. What it does not say is on the editor page and on the developer page,
+    which is where the pins of it are."""
 
     README = (EXTENSION / "README.md").read_text(encoding="utf-8")
     SITE = "https://sauci.github.io/ddd/latest/"
@@ -13793,10 +14177,10 @@ class TestTheExtensionsReadmeIsAPointer:
 
 
 class TestTheFoldersAreFollowed:
-    """10:M10, B9-33. A folder added after the start was not followed, a relative ``-b`` was read
-    against the directory the server was started in, which VS Code makes its first folder, and the
-    pages said a relative one was read against "the workspace folder". It is read against each, a
-    folder added later included."""
+    """A folder added after the start is followed, and a relative ``-b`` is read against each
+    workspace folder, one added later included, and against the directory the server was started in,
+    which VS Code makes its first folder, only while the client names none: every page that says how
+    a relative one is read says so."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13915,10 +14299,9 @@ class TestTheFoldersAreFollowed:
 
 
 class TestWhatTheTypesTabAndTheRangeFieldsSend:
-    """3:I1. A change of a type is asked of the models as the entry would be left, and refused in
-    their words where the loader would refuse the file; and the two fields of a range send the
-    digits typed, where they sent the doubles the page read. The guide to ``ddd gui`` and the
-    developer page say so."""
+    """A change of a type is asked of the models as the entry would be left, and refused in their
+    words where the loader would refuse the file; and the two fields of a range send the digits
+    typed, not the doubles the page read. The guide to ``ddd gui`` and the developer page say so."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "docs/gui.rst": (
@@ -13960,10 +14343,10 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
 
 
 class TestWhereLimitsNobodyStatesAreWritten:
-    """3:I2. A reader leaves its limits to the producer, and a settlement of limits that no
-    declaration states left them to nobody: the panel said there was nothing to change. The
-    producer states them now, and a variable nobody produces is refused them. The guide to
-    ``ddd gui`` says so."""
+    """A reader leaves its limits to the producer, and a settlement of limits that no declaration
+    states would leave them to nobody: the panel would say there is nothing to change. The producer
+    states them, and a variable nobody produces is refused them. The guide to ``ddd gui`` says
+    so."""
 
     def test_the_guide_says_the_producer_takes_them(self) -> None:
         assert (
@@ -13975,8 +14358,8 @@ class TestWhereLimitsNobodyStatesAreWritten:
 
 
 class TestATypeAndWhatItFixesAreOneThing:
-    """14:I3. The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check``
-    reads the declarations."""
+    """The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check`` reads the
+    declarations."""
 
     def test_the_guide_says_the_typename_row_disagrees_between_two_types(self) -> None:
         assert (
@@ -13988,11 +14371,11 @@ class TestATypeAndWhatItFixesAreOneThing:
 
 
 class TestTheLinesCountEachStatementOnce:
-    """14:M1, decision 14.3. A disagreement is filed on each of the files it concerns, and the
-    line above the Findings tab's table counted it on each, as the Compare tab's did a baseline's:
-    their totals were not the commands', and no page said they differ. Every line above a table of
-    findings counts each finding once now, the tables still holding it on each file, and the
-    guide to ``ddd gui`` says so."""
+    """A disagreement is filed on each of the files it concerns, and a line above the Findings tab's
+    table counting it on each, as the Compare tab's would a baseline's, would give totals that are
+    not the commands', with no page saying they differ. Every line above a table of findings counts
+    each finding once, the tables still holding it on each file, and the guide to ``ddd gui`` says
+    so."""
 
     def test_the_guide_says_a_disagreement_is_counted_once(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14005,9 +14388,9 @@ class TestTheLinesCountEachStatementOnce:
 
 
 class TestTheGuideSaysWhatThePageIsTold:
-    """14:M7, 14:M11, 14:M8. What the page is told of an analysis that raised, of a build record
-    this DDD cannot use, and of an entry repeating a name, which the guide to ``ddd gui`` says
-    where the terminal and the page say it."""
+    """What the page is told of an analysis that raised, of a build record this DDD cannot use, and
+    of an entry repeating a name, which the guide to ``ddd gui`` says where the terminal and the
+    page say it."""
 
     def test_the_guide_says_a_failed_analysis_is_printed_and_carried(self) -> None:
         assert (
@@ -14059,7 +14442,7 @@ class TestTheGuideSaysWhatThePageIsTold:
 
 
 class TestTheGuideSaysWhatTheGraphDraws:
-    """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
+    """A description of the project whose text does not parse is drawn on the Graph as the
     component it may be, named by its file and not loaded, and the guide to ``ddd gui`` says so
     where it says what the project opens on."""
 
@@ -14073,11 +14456,10 @@ class TestTheGuideSaysWhatTheGraphDraws:
 
 
 class TestEveryPageNamesTheProjectOpen:
-    """15:I3. The server has one project open at a time, and a page asked which as it loaded or
-    opened one, and never again: once another page opened another project, it went on naming the
-    first while it drew the second. A page names the project the state it follows is of now, by
-    its description's file until the session, asked again, names it, and the guide to ``ddd gui``
-    says so where it said the name was kept from then on."""
+    """The server has one project open at a time, and a page asking which only as it loads or opens
+    one would go on naming the first once another page opened another project, while it drew the
+    second. A page names the project the state it follows is of, by its description's file until the
+    session, asked again, names it, and the guide to ``ddd gui`` says so."""
 
     def test_the_guide_says_every_page_names_the_project_opened_last(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14091,9 +14473,9 @@ class TestEveryPageNamesTheProjectOpen:
 
 
 class TestTwoFilesOfOneNameAreToldApartOnThePage:
-    """16:M15. Two components of one name in two folders were two rows of one name in the Findings
-    tab's File column, one name in a plan's consequence and in the lines a change prints, and the
-    filter and the banner's links led to the findings of both. The guide to ``ddd gui`` says that
+    """Two components of one name in two folders would be two rows of one name in the Findings tab's
+    File column, one name in a plan's consequence and in the lines a change prints, and the filter
+    and the banner's links would lead to the findings of both. The guide to ``ddd gui`` says that
     each is named by as much of its path as tells it apart, and that the filter matches the name
     drawn."""
 
@@ -14117,14 +14499,14 @@ class TestTwoFilesOfOneNameAreToldApartOnThePage:
 
 
 class TestEveryPageSaysWhatItCannotShow:
-    """16:I9. While a file did not load, every page was drawn from the files that did, and only the
-    Findings tab said so: the Graph read "no dictionary" over modules with no arrow, naming neither
-    file nor cause. Why the last analysis failed and which build records this DDD cannot use were
-    in the state and on no page, a first analysis that failed reading as analysing for good. The
-    guide to ``ddd gui`` says that every page of the project says all three under its masthead,
-    and that nothing stands in a tab's place once the first analysis failed. A failed analysis is
-    tried again at each poll, about a second apart, whether a file changed or not: the guide says
-    so, while ``ddd gui`` runs, and not that the next change of a file asks for another."""
+    """While a file does not load, every page is drawn from the files that did, and every page of
+    the project says under its masthead why the last analysis failed, which files did not load, and
+    which build records this DDD cannot use: said on the Findings tab alone, the Graph would read
+    "no dictionary" over modules with no arrow, naming neither file nor cause, and a first analysis
+    that failed would read as analysing for good. The guide to ``ddd gui`` says all three, and that
+    nothing stands in a tab's place once the first analysis failed. A failed analysis is tried again
+    at each poll, about a second apart, whether a file changed or not: the guide says so, while
+    ``ddd gui`` runs, and not that the next change of a file asks for another."""
 
     def test_the_guide_says_every_page_says_it_under_the_masthead(self) -> None:
         said = flattened(GUI_GUIDE)
@@ -14142,8 +14524,8 @@ class TestEveryPageSaysWhatItCannotShow:
         assert "that the next change of a file it reads asks for another" not in said
 
     def test_the_guide_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
-        """15:M1: nor once ``ddd gui`` has stopped before the first analysis landed, which its own
-        banner says: no analysis is on its way then."""
+        """Nor once ``ddd gui`` has stopped before the first analysis landed, which its own banner
+        says: no analysis is on its way then."""
         said = flattened(GUI_GUIDE)
         assert (
             "Until the first analysis lands, ``Analysing the project…`` stands where the tab's own "
@@ -14159,9 +14541,9 @@ class TestEveryPageSaysWhatItCannotShow:
 
 
 class TestLimitsAreOneValueExactly:
-    """3:M9. ``same_value`` read each bound of a range as the double nearest it, so that two
-    maxima past 2^53 ``ddd check`` files apart were one value to the panel and to every fix. The
-    developer page, which says what it compares, says it compares them exactly."""
+    """``same_value`` compares each bound of a range exactly, not as the double nearest it, which
+    would make two maxima past 2^53 ``ddd check`` files apart one value to the panel and to every
+    fix. The developer page, which says what it compares, says it compares them exactly."""
 
     def test_the_developer_page_says_limits_are_compared_exactly(self) -> None:
         assert (
@@ -14171,12 +14553,12 @@ class TestLimitsAreOneValueExactly:
 
 
 class TestAPluginChangedUnderDddGui:
-    """14:I4, decision 14.2. A module is imported once per process, so a plugin saved with other
-    bytes once ``ddd gui`` imported it was analysed as its old code, and nothing a reader of ``ddd
-    gui`` met said so. It files ``plugin-changed`` on the plugin's file, a check of its own, until
-    it is restarted or the file holds the bytes it was imported from again, and the pages say so:
-    what it is, that ``ddd check`` never files it, and the edits nothing tells - a module a plugin
-    imports, and a plugin named as a module."""
+    """A module is imported once per process, so a plugin saved with other bytes once ``ddd gui``
+    has imported it is analysed as its old code, and nothing else a reader of ``ddd gui`` meets says
+    so. It files ``plugin-changed`` on the plugin's file, a check of its own, until it is restarted
+    or the file holds the bytes it was imported from again, and the pages say so: what it is, that
+    ``ddd check`` never files it, and the edits nothing tells - a module a plugin imports, and a
+    plugin named as a module."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14338,11 +14720,10 @@ class TestAPluginChangedUnderDddGui:
 
 
 class TestAModelReadsBackItsOwnDump:
-    """19:I1, decision 19.2. A block reaches the dictionary as its model's dump, by alias and for a
-    round trip, and a hook reading a block from the dictionary validates that dump again: the
-    pages say how a block is dumped, that a model reads its dump back, and that a hook reading a
-    block itself reads it by alias. The worked example, which a plugin is copied from, says so
-    where it reads one."""
+    """A block reaches the dictionary as its model's dump, by alias and for a round trip, and a hook
+    reading a block from the dictionary validates that dump again: the pages say how a block is
+    dumped, that a model reads its dump back, and that a hook reading a block itself reads it by
+    alias. The worked example, which a plugin is copied from, says so where it reads one."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14393,11 +14774,11 @@ class TestAModelReadsBackItsOwnDump:
 
 
 class TestAHookIsHandedTheSettingsTheProjectStates:
-    """19:I1. A hook over a project is handed the settings validated from the block the project
-    states, and only a comparison of an archived dictionary validates the block it carries: the
-    pages say which block each hook's settings come from, and what a model that does not read
-    back its own dump meets where its dump is read: a failure where it cannot validate the dump,
-    and where the dump validates into another value, a value nobody stated and no failure."""
+    """A hook over a project is handed the settings validated from the block the project states, and
+    only a comparison of an archived dictionary validates the block it carries: the pages say which
+    block each hook's settings come from, and what a model that does not read back its own dump
+    meets where its dump is read: a failure where it cannot validate the dump, and where the dump
+    validates into another value, a value nobody stated and no failure."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14485,12 +14866,12 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
 
 
 class TestWhatIsRedirectedAndWhatIsNot:
-    """5:I4, 9:M2. What a plugin prints while its module is imported, or while one of its models
-    validates, goes to stderr as a hook's does, and the pages say what that covers: what is
-    redirected (``sys.stdout``), what stays the plugin's to keep off standard output (a child
-    process, ``os.write(1, ...)``, ``sys.__stdout__``, on the wire of ``ddd lsp`` too), that under
-    ``dump --format json`` a hook's print shares standard error with the findings document, and
-    that the redirect binds ``sys.stdout`` for every thread while it lasts."""
+    """What a plugin prints while its module is imported, or while one of its models validates, goes
+    to stderr as a hook's does, and the pages say what that covers: what is redirected
+    (``sys.stdout``), what stays the plugin's to keep off standard output (a child process,
+    ``os.write(1, ...)``, ``sys.__stdout__``, on the wire of ``ddd lsp`` too), that under
+    ``dump --format json`` a hook's print shares standard error with the findings document, and that
+    the redirect binds ``sys.stdout`` for every thread while it lasts."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -14704,7 +15085,7 @@ class TestEveryPageSaysWhatForceCannotWrite:
 
 
 class TestARunThatRunsNoPlugin:
-    """1:I15. ``--no-plugins`` imports no plugin a description names and reports each entry naming
+    """``--no-plugins`` imports no plugin a description names and reports each entry naming
     one as ``plugin-skipped``: the specification, the check reference and the plugin
     page say what such a run does, and the parser offers it where they say."""
 
@@ -14872,8 +15253,8 @@ class TestARunThatRunsNoPlugin:
             assert phrase not in said, f"{page} still says: {phrase!r}"
 
     def test_the_commands_that_take_it_are_those_the_pages_name(self) -> None:
-        """Decision M7: ``ddd generate``, ``ddd artefacts`` and ``ddd gui`` run what the project
-        names, as a build does."""
+        """``ddd generate``, ``ddd artefacts`` and ``ddd gui`` run what the project names, as a
+        build does."""
         assert commands_with("--no-plugins") == [
             "check",
             "compare",
@@ -14915,8 +15296,8 @@ class TestARunThatRunsNoPlugin:
 
 
 class TestWhereAReaderMeetsThatAProjectsPluginsRun:
-    """12:M6. Naming a plugin runs its module, and a reader meets that where
-    ``ddd check --help`` is read: with the switch that keeps it from happening."""
+    """Naming a plugin runs its module, and a reader meets that where ``ddd check --help`` is read:
+    with the switch that keeps it from happening."""
 
     def test_the_description_of_check_says_that_a_projects_plugins_run(self) -> None:
         commands = next(
@@ -14932,7 +15313,7 @@ class TestWhereAReaderMeetsThatAProjectsPluginsRun:
 
 
 class TestTheRulesOfAMissingPluginAfterTheSwitch:
-    """1:I15. A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
+    """A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
     records, and every home of the rule, the registry's summary, the check reference, the plugin
     page and the comparison page, says so, and none says a plugin of the
     run was loaded where ``--no-plugins`` skipped it."""
@@ -15002,10 +15383,9 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
 
 
 class TestWhatAClosedPipeEndsARunAt:
-    """19:I3 and 9:M1. A reader that stops reading takes nothing of the verdict with it, and a
-    standard error that loses its reader is never 0: SPEC 7 and the command line page say so, of
-    a reader gone before the first line too, and neither says any longer that a closed pipe ends
-    every run at 0."""
+    """A reader that stops reading takes nothing of the verdict with it, and a standard error that
+    loses its reader is never 0: SPEC 7 and the command line page say so, of a reader gone before
+    the first line too, and neither says that a closed pipe ends every run at 0."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15112,7 +15492,7 @@ class TestWhatAPluginHandsBackIsStated:
 
 class TestStandaloneHoldsBackAPluginsCheckToo:
     """``--standalone`` holds back a registered check that needs every component, a plugin's
-    included (9:M12), and the pages that name what it holds back say so."""
+    included, and the pages that name what it holds back say so."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15143,9 +15523,9 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
 
 
 class TestCheckInfosFlagsAreStated:
-    """What ``overridable``, ``needs_every_component`` and ``comparison`` do for a plugin's
-    check is said on the plugin page (9:M12), and the registry's line for ``missing-producer``
-    says that a comparison files it as well."""
+    """What ``overridable``, ``needs_every_component`` and ``comparison`` do for a plugin's check is
+    said on the plugin page, and the registry's line for ``missing-producer`` says that a comparison
+    files it as well."""
 
     SAID: ClassVar[tuple[str, ...]] = (
         "A ``CheckInfo`` is an identifier, a default severity and a description, then three flags",
@@ -15167,9 +15547,8 @@ class TestCheckInfosFlagsAreStated:
             assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
 
     def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
-        """The two sentences on ``overridable``, as the policy holds them (7:M6): a ``-W`` naming
-        a fixed check is refused once the plugin registered it, in the words a fixed built-in
-        check's is."""
+        """The two sentences on ``overridable``, as the policy holds them: a ``-W`` naming a fixed
+        check is refused once the plugin registered it, in the words a fixed built-in check's is."""
         info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
         assert SeverityPolicy().resolve("p/c", info) is Severity.WARNING
         with pytest.raises(UnknownCheckError, match=r"^the severity of check 'p/c' cannot be "):
@@ -15177,7 +15556,8 @@ class TestCheckInfosFlagsAreStated:
         assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
 
     def test_the_plugin_page_says_a_default_severity_is_a_severity(self) -> None:
-        """7:M6, as the entry holds it where it is made."""
+        """The default severity of a check is a ``Severity``, as the plugin page says where it is
+        made."""
         assert (
             'The default severity is a ``Severity``: ``"warning"`` is a string, which the '
             "``CheckInfo`` refuses with a ``TypeError`` as it is made, so the module making it "
@@ -15196,9 +15576,9 @@ class TestCheckInfosFlagsAreStated:
 
 
 class TestEveryHomeOfAPluginsFixedCheckSaysIt:
-    """7:M6, pinned by claim in each home: an override naming a check a plugin registers as fixed
-    is the usage error an override of a fixed built-in check is, the language server's
-    ``plugin-invalid``, and a default severity that is no ``Severity`` is a malformed plugin."""
+    """Pinned by claim in each home: an override naming a check a plugin registers as fixed is the
+    usage error an override of a fixed built-in check is, the language server's ``plugin-invalid``,
+    and a default severity that is no ``Severity`` is a malformed plugin."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15300,8 +15680,8 @@ class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
 
 class TestAPluginsFailureIsSaidWithItsLine:
     """A failure of a plugin's own code says the type of what it raised, its message and the last
-    line of the plugin's code it ran, where it said the message alone (19:M4): the specification
-    and the plugin page say what the line holds, and what it holds where none of that code ran."""
+    line of the plugin's code it ran, and not the message alone: the specification and the plugin
+    page say what the line holds, and what it holds where none of that code ran."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15336,8 +15716,8 @@ class TestAPluginsFailureIsSaidWithItsLine:
 
 class TestDddTracebackIsStated:
     """``DDD_TRACEBACK`` prints the traceback of a plugin's failure, and of the last resort's
-    exception (decision 19.5): the specification and the plugin page say what sets it, what it
-    prints and where, and that the two servers print none."""
+    exception: the specification and the plugin page say what sets it, what it prints and where, and
+    that the two servers print none."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15364,7 +15744,7 @@ class TestDddTracebackIsStated:
 
 class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
     """A plugin file two threads meet at once is imported once, the second waiting for the
-    first's import (19:M7): the specification and the plugin page say so beside the import once
+    first's import: the specification and the plugin page say so beside the import once
     per process."""
 
     SAID: ClassVar[dict[str, str]] = {
@@ -15381,10 +15761,10 @@ class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
 
 
 class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
-    """Two ``generate`` runs into one directory at once are not supported (decision 19.4,
-    19:M11): whatever artefacts each writes, they share the manifest and its stage. The
-    specification and the page of the generated artefacts say so beside what they say of two runs
-    sharing a directory, and that the cmake module never starts its two runs at once."""
+    """Two ``generate`` runs into one directory at once are not supported: whatever artefacts each
+    writes, they share the manifest and its stage. The specification and the page of the generated
+    artefacts say so beside what they say of two runs sharing a directory, and that the cmake module
+    never starts its two runs at once."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15416,12 +15796,12 @@ class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
 
 
 class TestWhatStandsAtATargetIsSaid:
-    """The writer follows a symbolic link at a target and writes the file it names, the link
-    kept, keeps the mode and the owner of a file that is there, and writes through a target that
-    is no regular file (19:M9, decision 19.3): the specification, the page of the generated
-    artefacts and the reference row of ``dump -o`` say so, and which commands write that way;
-    that a directory at a target refuses the write; and that what a run wrote through stays
-    written, beside a file it renamed over another, when a later file fails - in SPEC 5 too."""
+    """The writer follows a symbolic link at a target and writes the file it names, the link kept,
+    keeps the mode and the owner of a file that is there, and writes through a target that is no
+    regular file: the specification, the page of the generated artefacts and the reference row of
+    ``dump -o`` say so, and which commands write that way; that a directory at a target refuses the
+    write; and that what a run wrote through stays written, beside a file it renamed over another,
+    when a later file fails - in SPEC 5 too."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15479,10 +15859,10 @@ class TestWhatStandsAtATargetIsSaid:
 
 class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
     """A relative path on the command line is made absolute against the directory the command
-    started in before any plugin is imported, so that a plugin changing the working directory
-    moves none (19:M6): the specification and the command line reference say so, which lines
-    keep a path as it was typed, that a message about a file that could not be used may name it
-    in full, and the one command that reads its relative paths otherwise."""
+    started in before any plugin is imported, so that a plugin changing the working directory moves
+    none: the specification and the command line reference say so, which lines keep a path as it was
+    typed, that a message about a file that could not be used may name it in full, and the one
+    command that reads its relative paths otherwise."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15521,13 +15901,13 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
 
 
 class TestWhatTheRecordHoldsIsSaid:
-    """The manifest records a digest of the bytes each file was written with, and a run takes back
-    a recorded file only while it holds them: one that holds others, or cannot be read, is left
-    in place, named in a note that says what is known, and recorded no longer, and a record of
-    format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
-    names that is, under another spelling, one the run writes is not taken back either (19:M10).
-    The specification, the page of the generated artefacts and the command line reference say
-    so, and the json status naming a file left in place is listed beside the others."""
+    """The manifest records a digest of the bytes each file was written with, and a run takes back a
+    recorded file only while it holds them: one that holds others, or cannot be read, is left in
+    place, named in a note that says what is known, and recorded no longer, and a record of
+    format 1, which holds no digests, has none of its files taken back; a file the record names that
+    is, under another spelling, one the run writes is not taken back either. The specification, the
+    page of the generated artefacts and the command line reference say so, and the json status
+    naming a file left in place is listed beside the others."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15584,7 +15964,7 @@ class TestWhatTheRecordHoldsIsSaid:
         "take it back under the other",
     }
     """A file the record names under one spelling and the run writes under another is one file,
-    and stays (19:M10)."""
+    and stays."""
 
     @pytest.mark.parametrize("page", sorted(SPELLINGS))
     def test_the_page_says_a_second_spelling_is_one_file(self, page: str) -> None:
@@ -15601,8 +15981,8 @@ class TestWhatTheRecordHoldsIsSaid:
 class TestWhatAStageIsIsSaid:
     """A stage's name is DDD's own: what a killed run left there - a regular file or a link - is
     taken away before the stage is made afresh, the link never followed, and nothing is written
-    through what stands there (19:M9, 19:M15). The specification and the page of the generated
-    artefacts say so beside the stage they describe."""
+    through what stands there. The specification and the page of the generated artefacts say so
+    beside the stage they describe."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15636,7 +16016,7 @@ class TestWhatAStageIsIsSaid:
     }
     """A run that writes takes away, once it is whole, the stage a killed run left beside a
     recorded file; a run that fails before then takes away only what stood at the names of the
-    stages it made, and a dry run nothing (19:M15's second half)."""
+    stages it made, and a dry run nothing."""
 
     BY_ITS_NAME: ClassVar[str] = (
         "Only files the tool itself wrote are ever removed: a file the manifest does not name is "
@@ -15645,7 +16025,7 @@ class TestWhatAStageIsIsSaid:
         "names"
     )
     """SPEC 5's rule of what a run removes makes room for the stage the sweep takes away, which
-    the manifest names nowhere (19:M15), as the page's sentence on the sweep does."""
+    the manifest names nowhere, as the page's sentence on the sweep does."""
 
     def test_the_specification_s_rule_makes_room_for_a_stage(self) -> None:
         assert self.BY_ITS_NAME in flattened(SPEC), f"SPEC.md no longer says: {self.BY_ITS_NAME!r}"
@@ -15664,9 +16044,8 @@ class TestWhatAStageIsIsSaid:
 
 class TestARunWhoseRecordIsInPlaceIsSaidWhole:
     """The record is renamed last of all, so a run whose record is in place is whole: an interrupt
-    arriving then takes nothing back, and the run still ends as interrupted (19:M15). The
-    specification and the page of the generated artefacts say so beside what a run that fails
-    before then records."""
+    arriving then takes nothing back, and the run still ends as interrupted. The specification and
+    the page of the generated artefacts say so beside what a run that fails before then records."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15691,8 +16070,8 @@ class TestARunWhoseRecordIsInPlaceIsSaidWhole:
 
 class TestWhatTheStandardStreamsCarryIsSaid:
     """Both standard streams carry utf-8; standard output ends each line with a line feed alone on
-    every system (decision 9.5, 9:M13), and standard error writes what it cannot encode as its
-    escape (17:M3, 19:M12): the specification and the command line page say so."""
+    every system, and standard error writes what it cannot encode as its escape, as the
+    specification and the command line page both say."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -15723,7 +16102,7 @@ class TestWhatTheStandardStreamsCarryIsSaid:
 
 class TestThatAFindingIsOneLineIsSaid:
     """The text report writes a control character a finding quotes as ``\\xNN``, so that each
-    finding and each note is one line, and the json carries the text as it is (17:M4): the
+    finding and each note is one line, and the json carries the text as it is: the
     specification and the command line page say so."""
 
     SAID: ClassVar[dict[str, str]] = {
@@ -15745,7 +16124,7 @@ class TestThatAFindingIsOneLineIsSaid:
 class TestTheJsonOfARunThatStoppedEarlyIsSaid:
     """``list --format json`` carries ``project`` null and its two lists empty where it resolved no
     project, and ``generate --format json`` carries ``generated`` empty where it stopped before it
-    wrote (9:M3): the specification and the command line page say so."""
+    wrote: the specification and the command line page say so."""
 
     SAID: ClassVar[dict[str, str]] = {
         "SPEC.md": "Where a run stops short - at a project it could not resolve, or, for "
@@ -15767,10 +16146,10 @@ class TestTheJsonOfARunThatStoppedEarlyIsSaid:
 
 class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
     """The line a usage error, an interrupt or the last resort ends a run with is given up where
-    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2
-    (19:I3, 9:M1, 19:M3): the specification and the command line page say so, and the
-    specification's rule of a closed standard error speaks of the report a run owed there, as the
-    page's does, rather than of any write, which bound an interrupt to 2."""
+    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2:
+    the specification and the command line page say so, and the specification's rule of a closed
+    standard error speaks of the report a run owed there, as the page's does, rather than of any
+    write, which would bind an interrupt to 2."""
 
     SAID: ClassVar[dict[str, str]] = {
         "SPEC.md": "The one line a usage error, an interrupt or an `Exception` no command reports "
@@ -15794,7 +16173,7 @@ class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
 
 class TestThatAClausesLineIsOneLineIsSaid:
     """The line a usage error, an interrupt or the last resort ends a run with is one line,
-    whatever its message holds, its control characters written as a finding's are (19:M3), while a
+    whatever its message holds, its control characters written as a finding's are, while a
     command line the parser refuses is answered in the parser's own words: the specification and
     the command line page say so."""
 
@@ -15816,9 +16195,9 @@ class TestThatAClausesLineIsOneLineIsSaid:
 
 class TestWhatAClosedStdoutLeavesToStderrIsSaid:
     """A run whose reader of standard output has gone says nothing of that pipe, and the traceback
-    ``DDD_TRACEBACK`` asks for still follows on standard error (19:M4): the specification and the
-    command line page say so, where they said the run ended in silence, which that traceback
-    made untrue."""
+    ``DDD_TRACEBACK`` asks for still follows on standard error: the specification and the command
+    line page say so, and not that the run ends in silence, which that traceback would make
+    untrue."""
 
     SAID: ClassVar[dict[str, str]] = {
         "SPEC.md": "The run says nothing of the pipe its reader left; the traceback of a plugin's "
@@ -15842,8 +16221,8 @@ class TestWhatAClosedStdoutLeavesToStderrIsSaid:
 
 
 def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_directory() -> None:
-    """9:M10 and 19:M13: ``ddd tool from-elf -o`` refuses a directory too, and the lists of
-    the commands that do say so, as the sentence reads as complete."""
+    """``ddd tool from-elf -o`` refuses a directory too, and the lists of the commands that do say
+    so, as the sentence reads as complete."""
     for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
         assert (
             f"{tick}ddd compare --renames{tick}, {tick}ddd generate --dictionary{tick} and "
@@ -15852,9 +16231,9 @@ def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_director
 
 
 def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override() -> None:
-    """9:M10: the usage errors that follow the analysis, in SPEC 7, leave out the override naming
-    a plugin's check when ``ddd check --baseline`` could not open its project, there being no
-    plugin to hold it to."""
+    """The usage errors that follow the analysis, in SPEC 7, leave out the override naming a
+    plugin's check when ``ddd check --baseline`` could not open its project, there being no plugin
+    to hold it to."""
     assert (
         "an override naming a plugin check that no loaded plugin registers, or one its plugin "
         "registers as fixed, which is held until "
@@ -15865,9 +16244,8 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
 
 
 def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
-    """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
-    alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
-    on every system, so the three pages say so, and give the spelling PowerShell reads
+    """``test_transcripts`` runs the pages' transcripts through bash on every system, so each of the
+    three pages says its transcripts are bash, and gives the one spelling PowerShell reads
     differently."""
     pages = (
         ("docs/getting_started.rst", "``", "on this page"),
@@ -15883,9 +16261,9 @@ def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs
 
 
 def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() -> None:
-    """4:I4 and branch 1's entry on what ``ddd id`` reports: a pattern the shell left alone is
-    read against the directory the run started in, each skipped file is worded by its reason, and
-    a read-only file is reported only where there is an id to write into it."""
+    """What ``ddd id`` reports: a pattern the shell left alone is read against the directory the run
+    started in, each skipped file is worded by its reason, and a read-only file is reported only
+    where there is an id to write into it."""
     for text, tick, zero, one in (
         (flattened(SPEC), "`", "0", "1"),
         (flattened(COMMAND_LINE_INTERFACE), "``", "``0``", "``1``"),
@@ -16003,10 +16381,10 @@ def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]
 
 
 class TestWhatNameCollisionAsksOfAGeneratedFilesName:
-    """8:I2 and 17:M9: a component's header, ``<name>.h``, stands in for a header of the C library
-    or an external type's wherever the include path finds it first, and a name Windows keeps for
-    a device is one a system may not hold a file under. Each home says the half it is the home
-    of, so a reader of one is not left to find the other in another."""
+    """A component's header, ``<name>.h``, stands in for a header of the C library or an external
+    type's wherever the include path finds it first, and a name Windows keeps for a device is one a
+    system may not hold a file under. Each home says the half it is the home of, so a reader of one
+    is not left to find the other in another."""
 
     @pytest.mark.parametrize("home", sorted(_name_collision_homes()))
     def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
@@ -16053,7 +16431,7 @@ _OLD_READING = re.compile(
     r"7\.1\.3|families the C standard reserves for the implementation everywhere)[^.]*?double "
     r"underscore"
 )
-"""The reading the homes gave of C11 7.1.3 before 7:M10, a double underscore anywhere called c's."""
+"""A reading of C11 7.1.3 no home may give: a double underscore anywhere is called c's."""
 
 
 def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
@@ -16164,10 +16542,10 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
 
 
 class TestWhatReservedIdentifierRefusesByWhereANameIsWritten:
-    """1:M3, 7:M10 and 6:M11: each home of ``reserved-identifier`` says C11 7.1.3's reading by
-    scope - a leading underscore and a name of the C library refused at file scope, a member, a
-    component and a project held to what c reserves everywhere, an external type's name to the
-    keywords - and says that a double underscore further in is DDD's own rule, not c's."""
+    """Each home of ``reserved-identifier`` says C11 7.1.3's reading by scope - a leading underscore
+    and a name of the C library refused at file scope, a member, a component and a project held to
+    what c reserves everywhere, an external type's name to the keywords - and says that a double
+    underscore further in is DDD's own rule, not c's."""
 
     @pytest.mark.parametrize("home", sorted(_reserved_identifier_homes()))
     def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
@@ -16294,8 +16672,8 @@ class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
 
 
 class TestEveryHomeOfTheLimitsRulesSaysThem:
-    """18:M5 and 8:M8, pinned by claim in each home: a limit is held to an integer's raw end
-    exactly, and limits stated beside a conversion whose derived ones are not finite take it."""
+    """Pinned by claim in each home: a limit is held to an integer's raw end exactly, and limits
+    stated beside a conversion whose derived ones are not finite take it."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -16384,10 +16762,9 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
 
 class TestEveryHomeOfTheNarrowedToleranceSaysIt:
-    """7:M8, and the derived end carried with it from 1:M4, pinned by claim in each home: the
-    tolerance is 1e-11, the bound of rounding a derived end outward at twelve digits, which the
-    three narrowings of 7:M8 exceed, and a derived end is weighed on the largest term of the sum
-    that computed it."""
+    """Pinned by claim in each home: the tolerance is 1e-11, the bound of rounding a derived end
+    outward at twelve digits, which the three narrowings stated on purpose in ``test_compare.py``
+    exceed, and a derived end is weighed on the largest term of the sum that computed it."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -16560,8 +16937,8 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
 
 
 class TestEveryHomeOfTheInitRulesSaysThem:
-    """5:M17 and the axis half of 1:M4, pinned by claim in each home: a truth value and a number
-    are two spellings, each its own datatype's, and the points an axis states rise strictly."""
+    """Pinned by claim in each home: a truth value and a number are two spellings, each its own
+    datatype's, and the points an axis states rise strictly."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -16635,8 +17012,8 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         )
 
     def test_listed_points_are_compared_only_where_the_storage_holds_them(self) -> None:
-        """1:M4: a point the storage does not hold is one mistake, told once; a scalar filling
-        every point is a second, told beside it."""
+        """A point the storage does not hold is one mistake, told once; a scalar filling every point
+        is a second, told beside it."""
         spec = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
         assert (
             "Listed points are compared only where the storage holds every one of them: a point "
@@ -16655,9 +17032,9 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in axis
 
     def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
-        """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
-        axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
-        axis whose points do not rise a cell at a time, as ``docs/gui.rst`` says."""
+        """In ``ddd gui``, its values grid refuses a change that would leave the points of an axis
+        not rising where they rose before it, in ``init-invalid``'s sentence, and mends an axis
+        whose points do not rise a cell at a time, as ``docs/gui.rst`` says."""
         page = self.said(GUI_GUIDE)
         assert (
             "An axis whose points rise, each above the one before it - a cell the file does not "
@@ -16692,7 +17069,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in axis
 
     def test_each_plan_of_the_grid_says_it_keeps_an_axis_rising(self) -> None:
-        """1:M4 in ``ddd gui``, sentence by sentence: the module and each of the values grid's
+        """In ``ddd gui``, sentence by sentence: the module and each of the values grid's
         three plans say they refuse a change that would leave an axis's points not rising, and
         the rule's helpers say what they weigh."""
         plans = self.said(object_values_module.__doc__)
@@ -16741,8 +17118,8 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         ) in kept
 
     def test_the_rule_and_the_check_s_sentence_say_which_point_they_name(self) -> None:
-        """1:M4, sentence by sentence: the rule says which point it answers, the check's sentence
-        what it says and whose that point is, and the check where its sentence comes from."""
+        """Sentence by sentence: the rule says which point it answers, the check's sentence what it
+        says and whose that point is, and the check where its sentence comes from."""
         rule = self.said(common_module.first_fall.__doc__)
         assert (
             "The index of the first of ``points`` that is not above the one before it - below it "
@@ -16773,9 +17150,9 @@ class TestEveryHomeOfTheInitRulesSaysThem:
 
 
 class TestEveryHomeOfTheOneStorageRuleSaysIt:
-    """2:M5, pinned by claim in each home: one rule answers which way a value is wrong for its
-    storage, ``ddd check`` and the values grid of ``ddd gui`` ask it, and each says what it finds
-    in words of its own."""
+    """Pinned by claim in each home: one rule answers which way a value is wrong for its storage,
+    ``ddd check`` and the values grid of ``ddd gui`` ask it, and each says what it finds in words of
+    its own."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -16818,7 +17195,7 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
         ) in grid
 
     def test_each_way_a_value_is_wrong_says_what_it_is(self) -> None:
-        """2:M5, sentence by sentence: the rule says what it answers and what every other
+        """Sentence by sentence: the rule says what it answers and what every other
         datatype holds, and each way what it is."""
         ways = self.said(common_module.InitProblem.__doc__)
         assert (
@@ -16854,8 +17231,8 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
         ) in rule
 
     def test_the_check_and_the_grid_say_whose_the_way_is_and_how_the_grid_words_it(self) -> None:
-        """2:M5, sentence by sentence: the check and the grid each say whose the way is, and the
-        grid how it words each way and what it asks after the rule."""
+        """Sentence by sentence: the check and the grid each say whose the way is, and the grid how
+        it words each way and what it asks after the rule."""
         sorting = self.said(_init_by_fault.__doc__)
         assert "The way is :func:`~ddd.models.common.init_problem`'s, the rule" in sorting
         grid = self.said(object_values_module._acceptable.__doc__)
@@ -16877,8 +17254,8 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:
-    """The limits half of 1:M4, pinned by claim in each home: ``init-outside-limits`` weighs an
-    init the storage holds, on its reading, against the limits its object resolves to."""
+    """The limits half of the init rules, pinned by claim in each home: ``init-outside-limits``
+    weighs an init the storage holds, on its reading, against the limits its object resolves to."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -16996,7 +17373,7 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         ids=["the-words-before-a-reading", "a-reading-past-the-largest-float", "its-three-readers"],
     )
     def test_a_reading_past_the_largest_float_is_said_in_words(self, claim: str) -> None:
-        """1:M4: what ``raw_reading`` says of a reading, a number, a name, or one that is none."""
+        """What ``raw_reading`` says of a reading, a number, a name, or one that is none."""
         assert claim in self.said(conversion_module.raw_reading.__doc__)
 
     def test_the_grid_says_the_analysis_only_warns(self) -> None:
@@ -17012,7 +17389,7 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
 
 
 class TestEveryHomeOfTheSharedSectionRuleSaysIt:
-    """1:M8, pinned by claim in each home: ``section-access`` files calibration data placed in a
+    """Pinned by claim in each home: ``section-access`` files calibration data placed in a
     ``read-write`` section beside a measurement, which the example templates' ``const`` makes a
     section type conflict."""
 
@@ -17140,9 +17517,9 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
 
 
 class TestEveryHomeOfTheEnumNameRuleSaysIt:
-    """5:M8, pinned by claim in each home: an enum and an enumerator of one name, of that enum or
-    of another, are ``name-collision``, the typedef name and the enumerator sharing the types
-    header's namespace."""
+    """Pinned by claim in each home: an enum and an enumerator of one name, of that enum or of
+    another, are ``name-collision``, the typedef name and the enumerator sharing the types header's
+    namespace."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17183,8 +17560,8 @@ class TestEveryHomeOfTheEnumNameRuleSaysIt:
 
 
 class TestEveryHomeOfTheScalarInputRuleSaysIt:
-    """7:M13, pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so
-    an array and a string are ``reference-kind`` as a structured object is."""
+    """Pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so an array
+    and a string are ``reference-kind`` as a structured object is."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17250,9 +17627,9 @@ class TestEveryHomeOfTheScalarInputRuleSaysIt:
 
 
 class TestEveryHomeOfTheMemberCapsSaysThem:
-    """Decision 18.1 (5:M16, 18:M1), pinned by claim in each home: a member's shape is held to a
-    declaration's caps over the member alone, and a structure of no leaf is not spread out; the
-    element cap's reason is the one that holds of an array of values."""
+    """Pinned by claim in each home: a member's shape is held to a declaration's caps over the
+    member alone, and a structure of no leaf is not spread out; the element cap's reason is the one
+    that holds of an array of values."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17444,9 +17821,9 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
 
 
 class TestEveryHomeOfTheMixedShapeRuleSaysIt:
-    """Branch 1's entry, pinned by claim in each home: the models refuse a shape whose numbers
-    alone pass the cap, each constant it names counted as one, in the sentence the analysis files
-    whatever the constant comes to."""
+    """Pinned by claim in each home: the models refuse a shape whose numbers alone pass the cap,
+    each constant it names counted as one, in the sentence the analysis files whatever the constant
+    comes to."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17507,11 +17884,11 @@ class TestEveryHomeOfTheMixedShapeRuleSaysIt:
 
 
 class TestEveryHomeOfTheConditionRulesSaysThem:
-    """6:M6 and 7:M14, pinned by claim in each home: a condition may end neither in a backslash
-    nor in ``??/``, which a compiler reading trigraphs takes for one, since either splices the
-    line after the ``#if`` into it; and it has to be an expression a preprocessor takes, read
-    without the build's macros, both ways a build may read a trigraph and both ways it may read
-    the words of ``<iso646.h>``."""
+    """Pinned by claim in each home: a condition may end neither in a backslash nor in ``??/``,
+    which a compiler reading trigraphs takes for one, since either splices the line after the
+    ``#if`` into it; and it has to be an expression a preprocessor takes, read without the build's
+    macros, both ways a build may read a trigraph and both ways it may read the words of
+    ``<iso646.h>``."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -17941,9 +18318,9 @@ def _the_loader_accepts(kind: str, document: dict[str, Any]) -> bool:
 
 
 class TestTheSchemaIsNotTheLoadersVerdict:
-    """6:M9, 6:M10 and decision 6.1: each page that says how the published schema and the loader
-    stand to each other says it as it is, neither is the stricter throughout, and the loader's
-    residue over the schema is named as deferred, with its keys."""
+    """Each page that says how the published schema and the loader stand to each other says it as it
+    is, neither is the stricter throughout, and the loader's residue over the schema is named as
+    deferred, with its keys."""
 
     @pytest.mark.parametrize(
         "keys",
@@ -18044,8 +18421,9 @@ class TestTheSchemaIsNotTheLoadersVerdict:
 
 
 class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
-    """6:M9: ``patternProperties`` alone lets a key it does not match through, so a block named
-    ``Bad-Name`` validated in an editor and was ``schema`` to the loader."""
+    """``patternProperties`` alone lets a key it does not match through, so every block publishes
+    its keys as property names as well: with the pattern alone, a block named ``Bad-Name`` would
+    validate in an editor and be ``schema`` to the loader."""
 
     @staticmethod
     def blocks(node: Any) -> list[dict[str, Any]]:
@@ -18093,7 +18471,7 @@ class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
 
 
 class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
-    """6:M8: the description of a scalar or an external type reaches no generated file, and is
+    """The description of a scalar or an external type reaches no generated file, and is
     published as documentation for the reader of the file, not as offered to the c templates."""
 
     MARKERS: ClassVar[dict[str, str]] = {
@@ -18205,9 +18583,9 @@ class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
 
 
 class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
-    """6:M12: the byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is
-    UTF-16's, and the file is not utf-8: it is refused, where the pages said a mark that
-    PowerShell redirection put there was accepted."""
+    """The byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is UTF-16's, and
+    the file is not utf-8: it is refused, and no page says a mark that PowerShell redirection put
+    there is accepted."""
 
     def test_a_utf_8_mark_is_read_and_a_utf_16_file_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -18258,7 +18636,7 @@ class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
 
 
 class TestABuildRecordSFormatIsAWholeNumberOfAtLeastOne:
-    """6:M13: the last of its sentences, a record's ``format``, declined where it is no format."""
+    """The last of its sentences, a record's ``format``, declined where it is no format."""
 
     def test_the_spec_and_the_page_say_what_is_declined(self) -> None:
         assert (
@@ -18285,9 +18663,9 @@ class TestABuildRecordSFormatIsAWholeNumberOfAtLeastOne:
 
 
 class TestTheSmallSentencesThatHadDrifted:
-    """6:M13: the format pattern as the message says it, the seven kinds of the diagram, the
-    raster pattern, the nesting a chain of structures reports, the dictionary's conversion and
-    member storage, an empty vocabulary file, and a transcript's ``info[missing-id]``."""
+    """The format pattern as the message says it, the seven kinds of the diagram, the raster
+    pattern, the nesting a chain of structures reports, the dictionary's conversion and member
+    storage, an empty vocabulary file, and a transcript's ``info[missing-id]``."""
 
     def test_the_pages_quote_the_patterns_the_models_hold(self) -> None:
         contracts = PAGES["docs/data_contracts.rst"]
@@ -18503,9 +18881,9 @@ class TestTheSmallSentencesThatHadDrifted:
 
 
 class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
-    """7:M3: ``point-counts-mismatch`` compares only a table and an axis that each have a producer
-    in the run, so a component read alone is not told that a producer it was not shown disagrees
-    with it. The claim is ``test_point_counts.py``'s, both ways round."""
+    """``point-counts-mismatch`` compares only a table and an axis that each have a producer in the
+    run, so a component read alone is not told that a producer it was not shown disagrees with it.
+    The claim is ``test_point_counts.py``'s, both ways round."""
 
     def test_spec_4_says_it_is_none_of_the_checks_held_back(self) -> None:
         assert (
@@ -18549,10 +18927,10 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
 
 
 class TestOnlyTheRootProjectStatesThePointCounts:
-    """5:M1 and decision 5.4: a sub-project may not state ``point_counts``, whatever the root
-    states, and a file that is the root of one run and a sub-project of another is refused only in
-    the run that includes it. The rule is ``test_point_counts.py``'s ``TestTheProjectDefault``;
-    every home of it says so, and none says any project file may state it."""
+    """A sub-project may not state ``point_counts``, whatever the root states, and a file that is
+    the root of one run and a sub-project of another is refused only in the run that includes it.
+    The rule is ``test_point_counts.py``'s ``TestTheProjectDefault``; every home of it says so, and
+    none says any project file may state it."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -18667,11 +19045,11 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
 
 class TestSpecSaysWhatLeadingCountsDoToTheC:
-    """5:I2: SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
-    kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` read as if it did nothing. 3.3
-    says it beside the kinds and their C, those sentences square to it, and 5.1 and 5.3 point at
-    it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
-    count ahead of the points, and the shape and the ``init`` the dictionary keeps."""
+    """SPEC says what ``point_counts: "leading"`` does to the generated C: 3.3 says it beside the
+    kinds and their C, its kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` square to
+    it, and 5.1 and 5.3 point at it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the
+    ``init`` that writes the count ahead of the points, and the shape and the ``init`` the
+    dictionary keeps."""
 
     @staticmethod
     def section_3_3() -> str:
@@ -18765,10 +19143,11 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
 
 
 class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
-    """5:M2: 4.1 named the defaults of formats 3 and 6 alone, so a format 8 baseline being
-    ``changed-interface`` at every table a candidate counts could not be foreseen from it. What it
-    says is ``test_point_counts.py``'s ``test_a_format_8_dictionary_reads_back_as_none`` and
-    ``TestCompare``'s ``test_a_format_8_baseline_reads_its_tables_as_none``."""
+    """4.1 names format 8's default beside those of formats 3 and 6, and what follows from it, so
+    that a format 8 baseline being ``changed-interface`` at every table a candidate counts can be
+    foreseen. What it says is ``test_point_counts.py``'s
+    ``test_a_format_8_dictionary_reads_back_as_none`` and ``TestCompare``'s
+    ``test_a_format_8_baseline_reads_its_tables_as_none``."""
 
     def test_4_1_names_format_8s_default_and_what_follows_from_it(self) -> None:
         said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
@@ -18781,12 +19160,12 @@ class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
 
 
 class TestSpecSaysWhatAnInstanceIsAndIsNot:
-    """5:M3: SPEC said every rule about a data object holds of an instance, though an instance is
-    no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
-    that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
+    """SPEC says where a rule about a data object does not hold of an instance: an instance is no
+    row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance that
+    has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement has
     exceptions. What it says of the rows is ``test_structures.py``'s assertions on
-    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is
-    run below."""
+    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is run
+    below."""
 
     def test_the_concept_row_says_what_an_instance_keeps_and_what_it_does_not(self) -> None:
         row = next(line for line in SPEC.splitlines() if line.startswith("| **instance** | "))
@@ -18902,9 +19281,9 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
 
 
 class TestSpecKeepsToItsTerms:
-    """5:M6: the words SPEC settles. An instance is no "structured variable", the format is
-    "A2L" in prose, a leaf may be a ``bits`` member, a type is declared in a types file or inside
-    a component, a section reference is linked, and the words variable, table and reference are
+    """The words SPEC settles. An instance is no "structured variable", the format is "A2L" in
+    prose, a leaf may be a ``bits`` member, a type is declared in a types file or inside a
+    component, a section reference is linked, and the words variable, table and reference are
     defined in section 2 instead of being left to each sentence. What it says of the 100 000 is
     ``test_a_bits_member_counts_toward_the_limit_of_leaves``'s run."""
 
@@ -19067,10 +19446,10 @@ class TestSpecKeepsToItsTerms:
 
 
 class TestSpecKeepsToItsRequirementWords:
-    """5:M7: 1.1 sets a requirement word in bold wherever it binds, so the five permissions of
-    the ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once"
-    is a validity constraint on data and no ``shall``, a phrase that holds no requirement word is
-    not bold, and ``planned`` is a status 1.1 defines."""
+    """1.1 sets a requirement word in bold wherever it binds, so the five permissions of the
+    ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once" is a
+    validity constraint on data and no ``shall``, a phrase that holds no requirement word is not
+    bold, and ``planned`` is a status 1.1 defines."""
 
     @pytest.mark.parametrize(
         "sentence",
@@ -19119,11 +19498,11 @@ class TestSpecKeepsToItsRequirementWords:
 
 
 class TestSpecSaysWhatTheOutputsCarryOfANumber:
-    """5:M5 and 5:M19: the number a constant states reaches the C with the suffix its range asks
-    for and the A2L as its shortest spelling, a header is offered in the order of its spelling, a
-    float literal that rounds to zero is a warning of gcc's and not a refusal, and a raster
-    carries the period twice. What is said is run here, as written, but for the gcc sentence,
-    which is held as text: gcc is no part of the suite."""
+    """The number a constant states reaches the C with the suffix its range asks for and the A2L as
+    its shortest spelling, a header is offered in the order of its spelling, a float literal that
+    rounds to zero is a warning of gcc's and not a refusal, and a raster carries the period twice.
+    What is said is run here, as written, but for the gcc sentence, which is held as text: gcc is no
+    part of the suite."""
 
     SPEC_TEXT: ClassVar[str] = flattened(SPEC)
 
@@ -20205,9 +20584,9 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
 
 
 class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
-    """5:M20: section 7 opens on a lead-in and a list, an item to each command with the command at
-    its head and its rules under it, so that a rule is named by the command it belongs to; what
-    follows the list holds for several commands at once."""
+    """Section 7 opens on a lead-in and a list, an item to each command with the command at its head
+    and its rules under it, so that a rule is named by the command it belongs to; what follows the
+    list holds for several commands at once."""
 
     OPENING: ClassVar[list[str]] = (
         SPEC.partition("\n## 7 Tool interface\n")[2]
@@ -20318,9 +20697,8 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
     def test_a_rule_of_one_command_stands_in_that_commands_item(
         self, command: str, rule: str
     ) -> None:
-        """The rules the old opening sentence held for one command, each read in that command's
-        item and in no other, so that a rule taken from its item fails here, and not only where
-        another pin happens to read across it."""
+        """A rule of one command, each read in that command's item and in no other, so that a rule
+        taken from its item fails here, and not only where another pin happens to read across it."""
         assert [head for head, item in self.items() if rule in item] == [command]
 
     @pytest.mark.parametrize(
@@ -20382,8 +20760,8 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
-    """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
-    read alone, so a declaration one of them drops is ``incomplete-project``. The claim is
+    """A project root under ``--standalone`` keeps the nine held back and is no component read
+    alone, so a declaration one of them drops is ``incomplete-project``. The claim is
     ``test_cli.py``'s ``TestStandalone``, both roots over one component."""
 
     def test_spec_4_says_it(self) -> None:
@@ -20510,10 +20888,10 @@ dropped first: the second file it lists, the one kept, is added by the test."""
 
 
 class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
-    """7:M5 and decision 7.3: of a name declared twice, the declaration kept is the one whose
-    file's path sorts first by code point, the earlier of two in one file; the one dropped is the
-    finding, with a note at the one kept and one naming what went, and relaxed to ``ignore`` each
-    declaration dropped is ``incomplete-project``. The claims are ``test_loading.py``'s
+    """Of a name declared twice, the declaration kept is the one whose file's path sorts first by
+    code point, the earlier of two in one file; the one dropped is the finding, with a note at the
+    one kept and one naming what went, and relaxed to ``ignore`` each declaration dropped is
+    ``incomplete-project``. The claims are ``test_loading.py``'s
     ``TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder``, in both include orders."""
 
     @pytest.mark.parametrize("page", sorted(DUPLICATE_TRANSCRIPTS))
@@ -20847,10 +21225,10 @@ def _name_collision_reason_homes() -> dict[str, str]:
 
 
 class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
-    """7:M15: a variable or a constant named like a declared type is refused for the reason that
-    holds of the type - c's for a structure and an external type, DDD's own for a scalar type,
-    whose name no generated file holds - in every home that gives one; none says a template
-    renders a scalar type's name, which is given to no template and to no backend."""
+    """A variable or a constant named like a declared type is refused for the reason that holds of
+    the type - c's for a structure and an external type, DDD's own for a scalar type, whose name no
+    generated file holds - in every home that gives one; none says a template renders a scalar
+    type's name, which is given to no template and to no backend."""
 
     @pytest.mark.parametrize(
         ("home", "claim"),
@@ -20971,9 +21349,9 @@ class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
         assert "though a template renders" not in said
 
 
-class TestTheSmallSentencesOfPass7:
-    """7:M11 and 7:M15, and branch 6's entry on a member stating ``export: false``: each
-    sentence says what the code does, in every home that has it."""
+class TestSmallSentencesSayWhatTheCodeDoesInEveryHome:
+    """Small sentences, a member stating ``export: false`` among them: each says what the code does,
+    in every home that has it."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -21077,9 +21455,9 @@ class TestADoubleStarNamesDirectoriesAlone:
         assert "one absolute path per line, sorted by code point and without duplicates" in page
 
 
-class TestTheSmallSentencesOfPass18:
-    """18:M8: each sentence of the dictionary's contract and of the analysis says what the code
-    does, and a parameter only passed on is gone."""
+class TestTheDictionarysContractAndTheAnalysisSayWhatTheCodeDoes:
+    """Each sentence of the dictionary's contract and of the analysis says what the code does, and
+    the walk of a structure takes no parameter it would only pass on."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -21144,14 +21522,14 @@ class TestTheSmallSentencesOfPass18:
         ) in source
         assert "leaving it to whoever states it" not in source
 
-    def test_the_walk_of_a_structure_takes_no_reference_it_only_passed_on(self) -> None:
+    def test_the_walk_of_a_structure_takes_no_reference_to_pass_on(self) -> None:
         assert "reference" not in inspect.signature(_Analysis._flatten).parameters
 
 
 class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
-    """Decision 18.2: a reference is not a use, and every home of ``unused-output`` says what the
-    check counts - a declaration as ``input`` - rather than that nobody reads the object, which a
-    reader of a curve bound to the axis does."""
+    """A reference is not a use, and every home of ``unused-output`` says what the check counts - a
+    declaration as ``input`` - rather than that nobody reads the object, which a reader of a curve
+    bound to the axis does."""
 
     @staticmethod
     def plain(text: str) -> str:
@@ -21212,8 +21590,8 @@ class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
 
 
 class TestThePresentationIgnoredHomes:
-    """Decision 18.3: every home of ``presentation-ignored``, claim by claim, as
-    ``input-mismatch``'s are held - no general pin holds a sentence only one check has."""
+    """Every home of ``presentation-ignored``, claim by claim, as ``input-mismatch``'s are held - no
+    general pin holds a sentence only one check has."""
 
     @staticmethod
     def plain(text: str) -> str:
@@ -21298,9 +21676,8 @@ class TestThePresentationIgnoredHomes:
 
 
 class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
-    """18:M8: ``storage-mismatch`` compares no presentation key of a structured object, whose
-    members the a2l describes, as ``presentation-ignored`` tells none: each home of either says
-    so."""
+    """``storage-mismatch`` compares no presentation key of a structured object, whose members the
+    a2l describes, as ``presentation-ignored`` tells none: each home of either says so."""
 
     plain = staticmethod(TestThePresentationIgnoredHomes.plain)
 
@@ -21354,8 +21731,8 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
 
 
 class TestWhatDddIdSaysOfAMissingFile:
-    """18:M8: ``ddd id`` says that a file it was given does not exist, in every home of the
-    words it skips a file with, where it said the file did not read as json."""
+    """``ddd id`` says that a file it was given does not exist, in every home of the words it skips
+    a file with, and not that the file does not read as json."""
 
     def test_the_command_words_a_missing_file(self) -> None:
         missing = identity_module.Skipped(identity_module.MISSING, "No such file or directory")
@@ -21400,9 +21777,8 @@ class TestWhatDddIdSaysOfAMissingFile:
 
 
 class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
-    """4:I10, decision M6: one home per fact. What the README alone said is said on the page
-    that is its home as well, and held there, so that cutting the README to its short version
-    takes no fact with it."""
+    """One home per fact: what the README says is said on the page that is its home as well, and
+    held there, so that cutting the README to its short version takes no fact with it."""
 
     STATED: ClassVar[dict[str, tuple[str, ...]]] = {
         "docs/comparing_deliveries.rst": (
@@ -21915,7 +22291,13 @@ class TestTheGuideToTheBrowserInterface:
         """What the range fields send and refuse is ``fieldBound``'s, ``boundText``'s and
         ``boundRead``'s (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the
         digits typed, a float's given a point where they are whole, and a whole datatype's bound
-        refused past the power of two ``EXACT`` sets, and in the sentence the field says."""
+        refused past the power of two ``EXACT`` sets, and in the sentence the field says. The
+        fraction's sentence is a text of the page and the power is the page's constant; what the
+        field does with a bound is held by Vitest's describe "boundRead"
+        (``gui/src/lib/objectValues.test.ts``), and by three of
+        ``gui/src/lib/variableKeys.test.ts``: "a range read by its datatype, as a cell of it
+        reads a number" and "a limit a double cannot hold", which hold the refusal, and "a range
+        typed into two fields"."""
         said = flattened(GUI_GUIDE)
         assert "and where it has a fraction the page cannot hold exactly" in said
         assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())
@@ -21923,11 +22305,6 @@ class TestTheGuideToTheBrowserInterface:
         (power,) = re.findall(r"\bconst EXACT = 2n \*\* (\d+)n;", values)
         assert re.findall(r"refused past 2\^(\d+) however it is spelled", said) == [power]
         assert "a float's given a point where it was typed whole" in said
-        keys = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
-        assert "return { value: bound.value, json: read.json };" in keys
-        assert (
-            'return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;'
-        ) in keys
 
     NOT_ASKED = (
         "whether a type or an axis it names is declared, the number a constant a shape names comes "
@@ -22185,13 +22562,16 @@ class TestTheGuideToTheBrowserInterface:
     def test_the_compare_tab_closes_a_finding_s_panel_without_a_word(self) -> None:
         """What the guide says beside ``CLOSED_BY_A_SAVE``: the Findings tab says a finding is no
         longer reported, and the Compare tab, whose reply is answered wholesale, closes the panel
-        without a banner (``ComparePage.tsx``)."""
+        without a banner. The Findings tab's sentence is a text of the page; the Compare tab's
+        closing is the journey ``a finding's panel closes by itself once a comparison no longer
+        reports the finding, and stays closed when it returns`` (``gui/e2e/compare.spec.ts``)."""
         assert "the Compare tab closes a finding's panel without a word" in flattened(GUI_GUIDE)
-        source = (GUI_SOURCE / "screens" / "ComparePage.tsx").read_text(encoding="utf-8")
-        assert "This finding is no longer reported." not in source
+        assert "This finding is no longer reported." in page_texts()
+        journey = (ROOT / "gui" / "e2e" / "compare.spec.ts").read_text(encoding="utf-8")
         assert (
-            "!compareRows(reply).some((row) => row.key === selected) ) { setSelected(undefined); }"
-        ) in flattened(source)
+            "a finding's panel closes by itself once a comparison no longer reports the finding, "
+            "and stays closed when it returns"
+        ) in journey
 
     def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
         """React Flow's own controls, its zoom alone, at their default place, the lower left
@@ -22219,13 +22599,12 @@ def code_blocks(page: str, language: str) -> list[list[str]]:
 
 
 class TestTheAdoptionPage:
-    """4:I2, decision 1.4: ``docs/adopting.rst`` is the how-to for a project that already has
-    code. What it names is the code's - the checks at the severities it states, the commands and
-    their options, the group of the objects nobody produces, the cmake keywords - and what it
-    shows of a run is what DDD prints over the project it shows. The template line it gives
-    leaves that group out, and it states what DDD cannot state without promising anything. The
-    concept page's sentence on an input nobody produces says what the page says, and the toolbox
-    and the checks page point at it."""
+    """``docs/adopting.rst`` is the how-to for a project that already has code. What it names is the
+    code's - the checks at the severities it states, the commands and their options, the group of
+    the objects nobody produces, the cmake keywords - and what it shows of a run is what DDD prints
+    over the project it shows. The template line it gives leaves that group out, and it states what
+    DDD cannot state without promising anything. The concept page's sentence on an input nobody
+    produces says what the page says, and the toolbox and the checks page point at it."""
 
     PAGE = flattened(PAGES.get(ADOPTING, ""))
     """The page, flattened; empty where it is missing, which every test here then reports."""
@@ -23739,12 +24118,12 @@ class TestTheAdoptionPage:
 
 
 class TestFromTheA2lToACalibrationTool:
-    """4:I3: what a project does with the generated a2l before a tool loads it. The notes on
-    events and on memory segments send a reader to the module fragment, and the fragment's
-    section says what the suite tried of it. The sentences are held to runs of ``ddd generate
-    a2l``: the fragment pasted once ahead of the ``IF_DATA`` blocks and carrying a
-    ``MEMORY_SEGMENT`` inside its ``MOD_PAR``, refused beside a named constant, and a member
-    stating ``export: false`` kept out of the file and out of the a2l checks."""
+    """What a project does with the generated a2l before a tool loads it. The notes on events and on
+    memory segments send a reader to the module fragment, and the fragment's section says what the
+    suite tried of it. The sentences are held to runs of ``ddd generate a2l``: the fragment pasted
+    once ahead of the ``IF_DATA`` blocks and carrying a ``MEMORY_SEGMENT`` inside its ``MOD_PAR``,
+    refused beside a named constant, and a member stating ``export: false`` kept out of the file and
+    out of the a2l checks."""
 
     RASTERS = "docs/file_formats/rasters.rst"
     SECTIONS = "docs/file_formats/sections.rst"
@@ -24069,7 +24448,7 @@ def _with_decorators(lines: list[str], node: ast.FunctionDef) -> str:
 
 
 class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
-    """4:I6: the developer page opens on the set-up a first run needs, then on what each kind of
+    """The developer page opens on the set-up a first run needs, then on what each kind of
     change has to touch. What the set-up says is what ``ci.yml`` and ``pyproject.toml`` do and
     what the tests ask of the machine, and every row of the table names a place that exists
     and a test that asks the registry, the parser or the model the row is about."""
@@ -24098,7 +24477,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         "test_every_enumerated_value_says_what_it_means": "published_kinds",
         "test_every_kind_of_data_object_documents_its_own_tag": "ObjectKind",
         "test_every_datatype_is_documented": "Datatype",
-        "test_every_datatype_is_spelled_by_every_backend": "Datatype",
+        "test_every_datatype_is_spelled_by_every_backend": "SPELLINGS",
         "test_the_eleven_datatypes_are_what_a_datatype_may_be": "datatype",
         "test_a_datatype_that_is_none_is_said_as_pydantic_says_it": "datatype",
         "test_it_holds_every_word_a_record_layout_spells": "a2l_layout_words",
@@ -24251,6 +24630,367 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
     def test_what_the_scan_takes_for_the_making_of_a_link(self, source: str, seen: bool) -> None:
         assert self.makes_a_link(source) is seen
 
+    #: What a ``/`` follows, in a journey file, where it opens a regular expression and is not a
+    #: division: a word that stands for no value, or a character that, standing alone, ends none.
+    #: ``code_of`` reads the ``)`` that closes the condition of an ``if``, a ``while``, a ``for``
+    #: or a ``with`` as its keyword, and a ``++``, a ``--``, or a ``!`` straight after a name or a
+    #: closing bracket, as the end of a value. A ``}`` it takes for the end of a block, though one
+    #: that closes an object ends a value.
+    REGEX_AFTER_WORDS = frozenset(
+        [
+            "return",
+            "typeof",
+            "case",
+            "do",
+            "else",
+            "in",
+            "of",
+            "instanceof",
+            "new",
+            "delete",
+            "void",
+            "throw",
+            "yield",
+            "await",
+            "if",
+            "while",
+            "for",
+            "with",
+        ]
+    )
+    REGEX_AFTER_CHARACTERS = frozenset("(,=:[!&|?{};+-*%<>~^")
+
+    @classmethod
+    def code_of(cls, source: str, name: str = "the source") -> str:
+        """``source`` with each comment blanked and the inside of each string, template literal
+        and regular expression turned to ``_``, every character kept where it stood, so that what
+        is left is what a scan for a call may read. A backslash escapes the character after it,
+        a quote or a slash included, and a bracketed class holds a slash in a regular expression.
+        A ``/`` opens one where the token before it ends no value, as ``REGEX_AFTER_WORDS`` and
+        ``REGEX_AFTER_CHARACTERS`` say, and divides where the token ends one: a name, a word after
+        a ``.``, which names a property whatever word it is, a number, a string, a template, a
+        regular expression, a ``)`` that closes no condition, a ``]``, a ``++`` or a ``--``, or a
+        ``!`` straight after a name or a closing bracket. Out of step, where a string or a regular
+        expression is still open as its line stops or a template or a comment as the file ends,
+        it fails naming ``name`` and the line: in a file that parses, a newline comes inside a
+        string only after a backslash. What escapes it: a call inside the ``${}`` of a template,
+        which is blanked as the template's text is, and one between a ``/`` written straight
+        after the ``}`` of an object, which it takes to open a regular expression, and a second
+        ``/`` on the same line."""
+        blanked = list(source)
+        size = len(source)
+
+        def lost(at: int, what: str) -> ValueError:
+            return ValueError(f"{name}:{source.count(chr(10), 0, at) + 1}: {what}")
+
+        def blank(first: int, end: int, fill: str) -> None:
+            for at in range(first, end):
+                if source[at] != "\n":
+                    blanked[at] = fill
+
+        def template_text(i: int) -> tuple[int, bool]:
+            """From ``i``, in a template's text: where it goes on after its end or after the ``${``
+            that opens an expression, and whether it was that."""
+            start = i
+            while i < size:
+                if source[i] == "\\":
+                    i += 2
+                elif source[i] == "`":
+                    blank(start, i, "_")
+                    return i + 1, False
+                elif source.startswith("${", i):
+                    blank(start, i + 2, "_")
+                    return i + 2, True
+                else:
+                    i += 1
+            raise lost(start, "a template literal is still open where the file ends")
+
+        expressions: list[list[int]] = []  # an open ``${``: where it began, its open braces
+        openers: list[str] = []  # the token before each open ``(``
+        previous, i = "", 0
+        while i < size:
+            c = source[i]
+            if c.isspace():
+                i += 1
+            elif source.startswith("//", i):
+                end = source.find("\n", i)
+                end = size if end < 0 else end
+                blank(i, end, " ")
+                i = end
+            elif source.startswith("/*", i):
+                end = source.find("*/", i + 2)
+                if end < 0:
+                    raise lost(i, "a comment is still open where the file ends")
+                blank(i, end + 2, " ")
+                i = end + 2
+            elif c in "'\"":
+                end = i + 1
+                while end < size and source[end] != c:
+                    if source[end] == "\n":
+                        raise lost(i, "a string is still open where its line stops")
+                    end += 2 if source[end] == "\\" else 1
+                if end >= size:
+                    raise lost(i, "a string is still open where the file ends")
+                blank(i + 1, end, "_")
+                previous, i = "value", end + 1
+            elif c == "`":
+                i, opened = template_text(i + 1)
+                if opened:
+                    expressions.append([i, 0])
+                previous = "" if opened else "value"
+            elif c == "/" and (
+                previous == ""
+                or previous in cls.REGEX_AFTER_CHARACTERS
+                or previous in cls.REGEX_AFTER_WORDS
+            ):
+                end, in_class = i + 1, False
+                while True:
+                    if end >= size or source[end] == "\n":
+                        raise lost(i, "a regular expression is still open where its line stops")
+                    if source[end] == "\\":
+                        end += 2
+                        continue
+                    if in_class:
+                        in_class = source[end] != "]"
+                    elif source[end] == "[":
+                        in_class = True
+                    elif source[end] == "/":
+                        break
+                    end += 1
+                blank(i + 1, end, "_")
+                i, previous = end + 1, "value"
+            elif expressions and c == "{":
+                expressions[-1][1] += 1
+                previous, i = c, i + 1
+            elif expressions and c == "}" and expressions[-1][1] > 0:
+                expressions[-1][1] -= 1
+                previous, i = c, i + 1
+            elif expressions and c == "}":
+                blank(expressions.pop()[0], i + 1, "_")
+                i, opened = template_text(i + 1)
+                if opened:
+                    expressions.append([i, 0])
+                previous = "" if opened else "value"
+            elif c == "(":
+                openers.append(previous)
+                previous, i = c, i + 1
+            elif c == ")":
+                opener = openers.pop() if openers else ""
+                previous = opener if opener in ("if", "while", "for", "with") else c
+                i += 1
+            elif source.startswith(("++", "--"), i):
+                previous, i = "value", i + 2
+            elif c == "!" and i > 0 and (source[i - 1].isalnum() or source[i - 1] in "_$)]"):
+                previous, i = "value", i + 1
+            elif c.isalnum() or c in "_$":
+                end = i
+                while end < size and (source[end].isalnum() or source[end] in "_$"):
+                    end += 1
+                previous = "value" if source[i - 1 : i] == "." else source[i:end]
+                i = end
+            else:
+                previous, i = c, i + 1
+        return "".join(blanked)
+
+    @classmethod
+    def e2e_links(cls, source: str, name: str = "the source") -> list[str]:
+        """The third argument of each call a journey file's ``source`` makes to ``symlinkSync`` or
+        ``symlink`` - by a name it is imported, destructured or assigned under as well
+        (``as``, ``:`` and ``=`` each give one), and as an optional call - the kind of link it
+        makes, ``""`` where it gives none. A comment or a string that mentions a call makes none.
+        Among what escapes it: what ``code_of`` lets go; a call through a member named by a
+        string, or through ``.call`` or ``.apply``; a name given a type before its ``=``, or bound
+        to a choice between the function and another, or to a name the scan learnt; and a call
+        of a name that another file binds to the function and exports."""
+        code = cls.code_of(source, name)
+        names = {"symlinkSync", "symlink"} | set(
+            re.findall(r"\bsymlink(?:Sync)?\s*(?:\bas\b|:)\s*(\w+)", code)
+        )
+        names |= set(
+            re.findall(
+                r"(\w+)\s*(?<![=!<>])=(?!=)\s*(?:\w+\s*\.\s*)*symlink(?:Sync)?\b(?!\s*(?:\?\.)?\()",
+                code,
+            )
+        )
+        calls = r"\b(?:" + "|".join(sorted(names)) + r")\s*(?:\?\.)?\s*\("
+        kinds = []
+        for found in re.finditer(calls, code):
+            depth, start, spans = 1, found.end(), []
+            for at in range(found.end(), len(code)):
+                if code[at] in "([{":
+                    depth += 1
+                elif code[at] in ")]}":
+                    depth -= 1
+                if depth == 0 or (depth == 1 and code[at] == ","):
+                    spans.append((start, at))
+                    start = at + 1
+                if depth == 0:
+                    break
+            kinds.append(source[spans[2][0] : spans[2][1]].strip() if len(spans) > 2 else "")
+        return kinds
+
+    @classmethod
+    def e2e_makes_a_link(cls, source: str, name: str = "the source") -> bool:
+        """Whether a journey file makes a link other than a junction, the one kind Windows lets
+        any account make: a call whose third argument is ``"junction"`` is not counted."""
+        return any(kind not in ('"junction"', "'junction'") for kind in cls.e2e_links(source, name))
+
+    @pytest.mark.parametrize(
+        ("source", "seen"),
+        [
+            ("symlinkSync(target, join(dir, 'a'));\n", True),
+            ('symlinkSync(target, join(dir, "a"), "file");\n', True),
+            ('fs.symlinkSync(target, join(dir, "a"), "dir");\n', True),
+            ('import { symlinkSync as link } from "node:fs";\nlink(a, b);\n', True),
+            ('await symlink(a, b, "file");\n', True),
+            ('symlinkSync(\n  real,\n  join(dir, "a"),\n  "file",\n);\n', True),
+            ('symlinkSync(real, join(dir, "link"), "junction");\n', False),
+            ('symlinkSync(\n  real,\n  join(dir, "a, b"),\n  "junction",\n);\n', False),
+            ('import { symlinkSync } from "node:fs";\n', False),
+            ("const { symlinkSync: link } = fs;\nlink(a, b);\n", True),
+            ('symlinkSync?.(a, b, "file");\n', True),
+            ("fs.symlinkSync?.(a, b);\n", True),
+            ("// a call of symlink(a, b) is made elsewhere\n", False),
+            ("/* symlinkSync(a, b) */\nconst x = 1;\n", False),
+            ('const said = "symlinkSync(a, b)";\n', False),
+            ('const said = "a \\" symlink(a, b)";\n', False),
+            ("// a symlink as link, said in a comment\nlink(a, b);\n", False),
+            ('symlinkSync(real, "a\\"b, c", "junction");\n', False),
+            ("const link = fs.symlinkSync;\nlink(a, b);\n", True),
+            ("let link;\nlink = symlink;\nlink(a, b);\n", True),
+            ("const made = symlinkSync(a, b, 'junction');\nmade(a, b);\n", False),
+            ("const half = width / 2;\nsymlinkSync(a, b);\n", True),
+            ("const half = (width) / 2; symlinkSync(a, b); const third = w / 3;\n", True),
+            ("const q = i++ / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = n-- / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = x! / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ("const q = item.of / 2; symlinkSync(a, b); const h = w / 3;\n", True),
+            ('const q = "4" / 2; symlinkSync(a, b); const h = w / 3;\n', True),
+            ("if (ok) /\\/\\//.test(x); symlinkSync(a, b);\n", True),
+            ("const same = /'/.test(x);\nsymlinkSync(a, b);\n", True),
+            ('const same = /"/.test(x);\nsymlinkSync(a, b);\n', True),
+            ("const same = /`/.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const same = /a\\/'/.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const same = /[/']/.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const same = /\\//.test(x); symlinkSync(a, b);\n", True),
+            ("const same = /\\/*/.test(x);\nsymlinkSync(a, b);\n", True),
+            ("const parts = s.split(/[/]+/); symlinkSync(a, b); const h = w / 3;\n", True),
+            ("function f() {\n  return /'/.test(x);\n}\nsymlinkSync(a, b);\n", True),
+            ("const said = `${/'/.test(x)}`;\nsymlinkSync(a, b);\n", True),
+            ('const found = /symlinkSync(a, b, "file")/;\n', False),
+            ("const said = `a ${`it's`} e`;\nsymlinkSync(a, b);\n", True),
+            ("const said = `a ${ {a: 1}[`it's`] } e`;\nsymlinkSync(a, b);\n", True),
+            ("const said = `symlinkSync(a, b) ${c}`;\n", False),
+            ("const said = `${ symlinkSync(a, b) }`;\n", False),
+            ("const said = 'a \\\n symlinkSync(a, b)';\n", False),
+        ],
+        ids=[
+            "bare",
+            "file",
+            "fs-dir",
+            "renamed",
+            "promise",
+            "multiline",
+            "junction",
+            "junction-multiline",
+            "imported-alone",
+            "destructured",
+            "optional",
+            "optional-member",
+            "line-comment",
+            "block-comment",
+            "string",
+            "escaped-quote",
+            "comment-saying-as",
+            "junction-with-escaped-quote",
+            "assigned",
+            "assigned-later",
+            "assigned-from-a-call",
+            "division",
+            "divisions",
+            "division-after-increment",
+            "division-after-decrement",
+            "division-after-non-null",
+            "division-after-a-property",
+            "division-after-a-string",
+            "regex-after-a-condition",
+            "regex-single-quote",
+            "regex-double-quote",
+            "regex-backtick",
+            "regex-escaped-slash-quote",
+            "regex-class-quote",
+            "regex-escaped-slash",
+            "regex-escaped-comment",
+            "regex-class-slash",
+            "regex-after-return",
+            "regex-after-template-expression",
+            "regex-body",
+            "template-expression",
+            "template-brace",
+            "template-text",
+            "template-call",
+            "string-continued",
+        ],
+    )
+    def test_what_the_scan_takes_for_the_making_of_a_link_by_a_journey(
+        self, source: str, seen: bool
+    ) -> None:
+        assert self.e2e_makes_a_link(source) is seen
+
+    @pytest.mark.parametrize(
+        ("source", "said"),
+        [
+            (
+                "const a = 'open\nsymlinkSync(a, b);\n",
+                "the source:1: a string is still open where its line stops",
+            ),
+            ('x;\nconst a = "open\n', "the source:2: a string is still open where its line"),
+            ("const a = 'open", "the source:1: a string is still open where the file ends"),
+            (
+                "const a = `open\nsymlinkSync(a, b);\n",
+                "the source:1: a template literal is still open",
+            ),
+            ("const a = `${b}\n", "the source:1: a template literal is still open"),
+            ("/* open\nsymlinkSync(a, b);\n", "the source:1: a comment is still open"),
+            (
+                "const a = /open\nsymlinkSync(a, b);\n",
+                "the source:1: a regular expression is still open",
+            ),
+            ("const a = /[open/;\n", "the source:1: a regular expression is still open"),
+            ("const a = /open", "the source:1: a regular expression is still open"),
+        ],
+        ids=[
+            "string-open-at-line-end",
+            "string-open-on-the-second-line",
+            "string-open-at-file-end",
+            "template-open",
+            "template-expression-closed-text-open",
+            "comment-open",
+            "regex-open-at-line-end",
+            "regex-class-open",
+            "regex-open-at-file-end",
+        ],
+    )
+    def test_a_scan_out_of_step_fails_naming_the_line(self, source: str, said: str) -> None:
+        with pytest.raises(ValueError, match=re.escape(said)):
+            self.e2e_makes_a_link(source)
+
+    @classmethod
+    def journeys_that_link(cls, directory: Path = ROOT / "gui" / "e2e") -> list[str]:
+        """Each journey file of ``directory``, ``gui/e2e`` unless another is given, that makes a
+        link a junction is not, found by a scan of the files and not by what this file says. A
+        file the scan reads out of step fails it, named."""
+        return [
+            path.name
+            for path in sorted(directory.glob("*.ts"))
+            if cls.e2e_makes_a_link(path.read_text(encoding="utf-8"), path.name)
+        ]
+
+    def test_a_journey_file_read_out_of_step_is_named(self, tmp_path: Path) -> None:
+        (tmp_path / "open.spec.ts").write_text("const a = 'open\n", encoding="utf-8")
+        with pytest.raises(ValueError, match=re.escape("open.spec.ts:1: a string is still open")):
+            self.journeys_that_link(tmp_path)
+
     @classmethod
     def files_that_link(cls) -> list[str]:
         """Each test file that makes a symbolic link, found by a scan of ``tests/`` and not by
@@ -24269,6 +25009,36 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert "test_documentation.py" not in linking
         for name in linking:
             assert f"``tests/{name}``" in said, f"the page does not name tests/{name}"
+        journeys = self.journeys_that_link()
+        assert "start.spec.ts" in journeys, journeys
+        assert "files.spec.ts" not in journeys
+        # What the page says of files.spec.ts is that its link is a junction: its one call asks for
+        # one, which is held by reading the call and not by its absence from the list above.
+        files = (ROOT / "gui" / "e2e" / "files.spec.ts").read_text(encoding="utf-8")
+        assert self.e2e_links(files) == ['"junction"']
+        assert "A junction, which ``gui/e2e/files.spec.ts`` makes, asks for none" in said
+        assert (
+            "The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``, or "
+            "Developer Mode switched on."
+        ) in said
+        assert (
+            "each makes its link where the account holds the privilege or Developer Mode is on, "
+            "and fails where neither is. Node, like Python, asks Windows for a link that "
+            "Developer Mode grants without the privilege"
+        ) in said
+        assert "and no other" not in said
+        # And where a reader of the journeys looks: the paragraph that calls a stock Windows a
+        # place to run them says the one journey that links fails on a machine where Developer
+        # Mode is off, unless the account holds the privilege: the mode is set for the whole
+        # machine, and the privilege is held by an account.
+        assert (
+            "is a supported place to run them, except that the one journey of "
+            "``gui/e2e/start.spec.ts`` that makes a symbolic link fails on a machine where "
+            "Developer Mode is off, unless the account holds the privilege to create one, as the "
+            "bullet on it under Setting up says"
+        ) in flattened(self.PAGE)
+        for name in journeys:
+            assert f"``gui/e2e/{name}``" in said, f"the page does not name gui/e2e/{name}"
         conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
         assert "SeCreateSymbolicLinkPrivilege" in conftest
         assert "_winapi.CreateJunction" in conftest
@@ -24284,6 +25054,21 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             "the links"
         ) in said
         assert "any account does once Developer Mode is on" not in said
+
+    def test_long_paths_need_not_be_switched_on(self) -> None:
+        """The tests that create a file under the longest name a file may have ask the system how
+        long a name it takes where they create it, which the page names."""
+        said = flattened(self.SETTING_UP)
+        assert (
+            "Long paths need not be switched on. Windows as it is installed refuses a path longer "
+            "than 259 characters, and under pytest's own directory a file created under the "
+            "longest name ``ddd gui`` takes is staged under a path longer than that, so the tests "
+            "that create one ask the system first how long a name it lets them create there - "
+            "``longest_name`` in ``tests/conftest.py`` - and take a shorter name where it takes "
+            "less."
+        ) in said
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "\ndef longest_name(directory: Path) -> int:\n" in conftest
 
     def test_the_bash_is_the_first_one_on_the_path(self) -> None:
         said = flattened(self.SETTING_UP)
@@ -24314,6 +25099,49 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             assert name in functions, f"the table names {name}, which no test file defines"
             own, _ = functions[name]
             assert token in own, f"{name} no longer asks {token}"
+
+    def test_a_fix_for_two_writers_lands_with_a_test_that_brings_the_second(self) -> None:
+        touches = flattened(self.TOUCHES)
+        assert (
+            "A fix of something that shows only with a second actor beside the first lands with "
+            "a test that brings that actor, as "
+        ) in touches
+        # Each suite's example is named as pytest finds it, by the class that holds it, which
+        # defines it; and the line that brings the second actor is in it.
+        for suite, cls, test, brings in (
+            (
+                "editing",
+                "TestWritingFiles",
+                "test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages",
+                (
+                    "(path.parent / (path.name + STAGING_SUFFIX)).write_bytes(",
+                    'monkeypatch.setattr(editing, "_keep_access", another_writer_stages)',
+                ),
+            ),
+            (
+                "lsp",
+                "TestServer",
+                "test_a_rename_from_a_reader_reaches_the_other_images_reader",
+                ('"reader_two.ddd.json"',),
+            ),
+        ):
+            assert f"``{cls}::{test}`` of ``tests/test_{suite}.py``" in touches
+            source = (ROOT / "tests" / f"test_{suite}.py").read_text(encoding="utf-8")
+            held = re.search(rf"(?ms)^class {cls}\b.*?(?=^class |\Z)", source)
+            assert held is not None, f"tests/test_{suite}.py has no class {cls}"
+            body = re.search(rf"(?ms)^    def {test}\(.*?(?=^    def |\Z)", held.group(0))
+            assert body is not None, f"{cls} defines no {test}"
+            for token in brings:
+                assert token in body.group(0), f"{test} no longer brings its second actor"
+        title = (
+            "a declaration made from a file that changed on disk is refused, and made from the "
+            "plan offered under the sentence once the page has caught up"
+        )
+        assert f'the journey "{title}" in ``gui/e2e/declarations.spec.ts``' in touches
+        specs = (ROOT / "gui" / "e2e" / "declarations.spec.ts").read_text(encoding="utf-8")
+        journey = re.search(rf'(?ms)^test\("{title}".*?(?=^test\(|\Z)', specs)
+        assert journey is not None
+        assert "driftMaxUnseen(" in journey.group(0)
 
     def test_every_place_the_table_names_exists(self) -> None:
         names = re.findall(
@@ -24406,11 +25234,10 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         ) in flattened(CHANGELOG.split("\n## ", 1)[0])
 
 
-class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
-    """What branch 14 left open on the developer page: the sentence on what the documentation
-    test asserts, the counts of the transcripts, the replies that carry a finding's route, who
-    reads what a key offers, the clause on a unit, the lines over 100 columns and the machine
-    named twice."""
+class TestWhatElseTheDeveloperPageHolds:
+    """What the developer page holds besides: the sentence on what the documentation test asserts,
+    the counts of the transcripts, the replies that carry a finding's route, who reads what a key
+    offers, the clause on a unit, the lines over 100 columns and the machine named twice."""
 
     PAGE = flattened(PAGES[DEVELOPER])
 
@@ -24728,10 +25555,10 @@ def environment_variables_read() -> dict[str, list[str]]:
 
 
 class TestEveryEnvironmentVariableTheCodeReadsIsDocumented:
-    """4:M16: a variable only the code reads is one a contributor learns by reading the code.
-    Every one ``src/``, ``tools/`` and ``docs/conf.py`` read through ``os.environ`` or
-    ``os.getenv``, and every one the page's tooling reads through ``process.env``, is named on a
-    page or in the SPEC, in the quotes the document writes code in."""
+    """A variable only the code reads is one a contributor learns by reading the code. Every one
+    ``src/``, ``tools/`` and ``docs/conf.py`` read through ``os.environ`` or ``os.getenv``, and
+    every one the page's tooling reads through ``process.env``, is named on a page or in the SPEC,
+    in the quotes the document writes code in."""
 
     READ = environment_variables_read()
 
@@ -24836,10 +25663,9 @@ BATCH_RECORDER = b'@echo off\r\n>"%~dp0opened.txt" echo %*\r\n'
 
 
 class TestTheBrowserDddGuiOpens:
-    """4:M16: the guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints
-    the address, and ``BROWSER`` names the program the one-time address is handed to. What it
-    says is what a run of ``ddd gui`` does; the security page's sentence on a profile of its own
-    points at it."""
+    """The guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints the address,
+    and ``BROWSER`` names the program the one-time address is handed to. What it says is what a run
+    of ``ddd gui`` does; the security page's sentence on a profile of its own points at it."""
 
     ITEM = re.search(r"\* ``--no-browser``.*?(?=\n\* |\Z)", GUI_GUIDE, re.S)
     OPTION = flattened(ITEM.group(0)) if ITEM is not None else ""
@@ -25172,11 +25998,11 @@ def gui_callers(names: set[str], on: str | None = None) -> set[str]:
 
 
 class TestWhatAProjectMayRelyOnFromDddGui:
-    """4:I9: SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when,
-    the refusals that keep a change whole, the code it runs and where it listens - and calls the
-    rest a preview, as ``ddd gui`` calls itself; section 7's opening points there rather than say
-    any of it a second time. Each sentence is held to what makes it true: a run of the code, or
-    the tests that ask it."""
+    """SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when, the
+    refusals that keep a change whole, the code it runs and where it listens - and calls the rest a
+    preview, as ``ddd gui`` calls itself; section 7's opening points there rather than say any of it
+    a second time. Each sentence is held to what makes it true: a run of the code, or the tests that
+    ask it."""
 
     SECTION = flattened(
         re.split(r"\n#{1,3} ", SPEC.partition("\n### 7.4 Browser interface\n")[2], maxsplit=1)[0]
@@ -26093,10 +26919,10 @@ class TestTheGlossaryHasTheWordsTheGuideUses:
 
 
 class TestTheEditorsThatStartTheServerThemselves:
-    """4:M10. Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives
-    each a configuration: the command, and the name pattern of the files the server is sent. The
-    command is the parser's, the pattern is the extension's own selector, and a json document
-    that is no description is answered as the page says."""
+    """Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives each a
+    configuration: the command, and the name pattern of the files the server is sent. The command is
+    the parser's, the pattern is the extension's own selector, and a json document that is no
+    description is answered as the page says."""
 
     SECTION = (
         PAGES["docs/editor_integration.rst"]
@@ -26250,10 +27076,10 @@ class TestTheEditorsThatStartTheServerThemselves:
 
 
 class TestWhenADescriptionShowsNoFinding:
-    """4:M10. The section that goes through what to look at when a description shows nothing:
-    each reason is the code's - the extension's trust capability, its start and its message, the
-    checks held back for a file read alone, the reasons a record is skipped, the plugins - and
-    the log it sends the reader to is the one the server writes to."""
+    """The section that goes through what to look at when a description shows nothing: each reason
+    is the code's - the extension's trust capability, its start and its message, the checks held
+    back for a file read alone, the reasons a record is skipped, the plugins - and the log it sends
+    the reader to is the one the server writes to."""
 
     PAGE = PAGES["docs/editor_integration.rst"]
     SECTION = PAGE.partition("When a description shows no finding\n-----")[2]
@@ -26566,8 +27392,8 @@ class TestWhenADescriptionShowsNoFinding:
 
 
 class TestSpecListsWhatTheServerRenamesAndFixes:
-    """4:M11. Section 7.2 of the specification lists what the server offers: it renames a memory
-    section, a measurement raster and a unit as well as an object, a type and a constant, and an
+    """Section 7.2 of the specification lists what the server offers: it renames a memory section, a
+    measurement raster and a unit as well as an object, a type and a constant, and an
     ``unknown-unit`` is offered two fixes. What the list says is held here as the page says it; that
     the server does each is held by running its functions, in ``tests/test_lsp.py``:
 
@@ -26658,9 +27484,8 @@ class TestSpecListsWhatTheServerRenamesAndFixes:
 
 
 class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
-    """4:I10, left by the cut of the README. The hover paragraph has a picture of one, computed
-    by the server's own code; a quick fix inserts a key as its declaration is written; and the
-    page's lines stay within its width."""
+    """The hover paragraph has a picture of one, computed by the server's own code; a quick fix
+    inserts a key as its declaration is written; and the page's lines stay within its width."""
 
     PAGE = PAGES["docs/editor_integration.rst"]
 
@@ -26718,7 +27543,7 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
 
 
 class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
-    """4:M4. A component read on its own is checked with ``--standalone``, the policy the check
+    """A component read on its own is checked with ``--standalone``, the policy the check
     reference gives for one: the component page shows that run over each component it checks
     alone, and writes no override out by hand. Every run it shows is held to what ``ddd check``
     prints, and the page says what the flag holds back, how one check is asked for again, where
@@ -26870,7 +27695,7 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
 
 
 class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
-    """4:M4. Two more pages speak of a component read on its own. The FAQ says which references
+    """Two more pages speak of a component read on its own. The FAQ says which references
     between objects are still checked there: those to an object of the file, for its kind. The
     note of the artefacts page says that the check comes before a generation, which is relaxed
     as well."""
@@ -26920,12 +27745,12 @@ class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
 
 
 class TestThePluginApiIsInTheListOfThePublicInterface:
-    """4:M13, decision 4.4. The plugin api is public, and the changelog's preamble, the one home
-    of the list of the tool's public interface, says so and says what the api is: the names a
-    plugin imports, what its hooks are handed and what it gives back. Each is held to the code
-    it names, and to what the plugins page and the worked example use, so that neither leans on
-    a name the list leaves out. The preamble sets the options of ``ddd gui`` apart, as the
-    specification does, and the README links the list and repeats no entry of it."""
+    """The plugin api is public, and the changelog's preamble, the one home of the list of the
+    tool's public interface, says so and says what the api is: the names a plugin imports, what its
+    hooks are handed and what it gives back. Each is held to the code it names, and to what the
+    plugins page and the worked example use, so that neither leans on a name the list leaves out.
+    The preamble sets the options of ``ddd gui`` apart, as the specification does, and the README
+    links the list and repeats no entry of it."""
 
     PREAMBLE = flattened(CHANGELOG.split("\n## ", 1)[0])
     PAGE: ClassVar[str] = "docs/plugins.rst"
@@ -27001,7 +27826,7 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         }
 
     def test_each_name_the_entry_on_the_models_says_stays_is_in_the_list(self) -> None:
-        """The entry on what ``ddd.models`` no longer exports tells the author of a plugin which
+        """The entry on what ``ddd.models`` exports no more tells the author of a plugin which
         names stay, and the list is where a release says what stays. A conversion's two methods
         are every conversion's."""
         (entry,) = (
@@ -27492,7 +28317,7 @@ PLUGIN = Plugin(
 
 
 class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
-    """4:M14. ``examples/README.md`` says which examples to begin with, and has a row for each
+    """``examples/README.md`` says which examples to begin with, and has a row for each
     directory beside it, which says what the directory shows and links pages that use it.
     ``gui/README.md`` says what that directory holds and where the page the package serves is
     built to, and links the guide, and the sections of the developer page on building and on
@@ -27658,10 +28483,10 @@ class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
 
 
 class TestTheSecurityPageOpensWithTheReaderSSteps:
-    """4:M17. The security page opens with the steps its reader takes, each linked to the part of
-    the page that says why, and keeps its reference for the end: the sizes and the refusals,
-    whose numbers are held to the code in ``tests/test_gui_docs.py``, then every route. It also
-    says what a launch lands on, with a project and without one."""
+    """The security page opens with the steps its reader takes, each linked to the part of the page
+    that says why, and keeps its reference for the end: the sizes and the refusals, whose numbers
+    are held to the code in ``tests/test_gui_docs.py``, then every route. It also says what a launch
+    lands on, with a project and without one."""
 
     PAGE: ClassVar[str] = PAGES["docs/gui_security.rst"]
 
@@ -27760,9 +28585,9 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
 
 
 class TestTheNamingRuleOpensTheFormatsPage:
-    """4:M18. Whoever opens the page of the file formats reads the rule on a description's name
-    first, and then the check that reports a break of it. What the name is for is told once, in
-    the FAQ's first answer: the formats page and the tutorial, which state the rule, link it."""
+    """Whoever opens the page of the file formats reads the rule on a description's name first, and
+    then the check that reports a break of it. What the name is for is told once, in the FAQ's first
+    answer: the formats page and the tutorial, which state the rule, link it."""
 
     STATING: ClassVar[dict[str, tuple[str, str]]] = {
         "docs/file_formats/index.rst": (
@@ -27809,9 +28634,9 @@ class TestTheNamingRuleOpensTheFormatsPage:
 
 
 class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
-    """4:M18. A reader that states a key of the producer's is refused under one of four checks,
-    and the key decides which. The check reference says that lowering ``consumer-storage`` leaves
-    the three others standing; a run shows as much of each of the four."""
+    """A reader that states a key of the producer's is refused under one of four checks, and the key
+    decides which. The check reference says that lowering ``consumer-storage`` leaves the three
+    others standing; a run shows as much of each of the four."""
 
     REFUSED: ClassVar[dict[str, list[str]]] = {
         "consumer-storage": ["init", "section"],
@@ -27910,7 +28735,7 @@ class TestAnInstanceGoesByTwoOtherNames:
 
 
 class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
-    """4:M18. The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
+    """The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
     list``, in the a2l and in an address map."""
 
     def test_the_row_says_what_a_run_shows(
@@ -27953,9 +28778,9 @@ class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
 
 
 class TestSpecSaysOfMakeAndOfAPullWhatTheirPagesSay:
-    """4:M18. SPEC says why the cmake module stamps its two steps under a Makefile generator, and
-    what a description changed behind the editor does to the findings on screen. A page says each
-    as well."""
+    """SPEC says why the cmake module stamps its two steps under a Makefile generator, and what a
+    description changed behind the editor does to the findings on screen. A page says each as
+    well."""
 
     def test_make_goes_by_the_times_of_the_files(self) -> None:
         assert (
@@ -28005,7 +28830,7 @@ class TestTheFaqsRunsOverAFileUnderAnotherName:
 
 
 class TestTheTemplatesPageOpensWithWhatAProjectDoes:
-    """4:M19. The templates page opens with how a project comes to have templates of its own. The
+    """The templates page opens with how a project comes to have templates of its own. The
     sections that say why, rather than what to do, stand together at its end, and the opening
     says so."""
 
@@ -28086,9 +28911,9 @@ class TestTheTemplatesPageOpensWithWhatAProjectDoes:
 
 
 class TestTheA2lFileHasAPageOfItsOwn:
-    """4:M19. The a2l has a reader of its own, and a page for that reader. The page of the
-    generated artefacts keeps a section titled *a2l*, so that an address ending in that anchor
-    leads on. The index sends whoever reads the a2l to the new page."""
+    """The a2l has a reader of its own, and a page for that reader. The page of the generated
+    artefacts keeps a section titled *a2l*, so that an address ending in that anchor leads on. The
+    index sends whoever reads the a2l to the new page."""
 
     ARTEFACTS: ClassVar[str] = PAGES["docs/generated_artefacts.rst"]
     INDEX: ClassVar[str] = PAGES["docs/index.rst"]
@@ -28099,7 +28924,8 @@ class TestTheA2lFileHasAPageOfItsOwn:
         assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
 
     def test_the_old_page_s_opening_leads_to_the_new_one(self) -> None:
-        """An address ending in an anchor the old page no longer has lands at its top."""
+        """An address ending in an anchor the page of the generated artefacts does not have lands
+        at its top, whose opening leads to the a2l's own page."""
         opening, found, _ = self.ARTEFACTS.partition("\nc code\n")
         assert found and ":doc:`a2l`" in opening
 
@@ -28178,10 +29004,10 @@ class TestTheA2lFileHasAPageOfItsOwn:
 
 
 class TestTheDeveloperPageKeepsPublishingForItsEnd:
-    """4:M19. A change needs the set-up, what it touches, the checks, the documentation's build
-    and, where it is one to ``ddd gui``, the section on the browser interface. The developer page
-    has all of that before anything on what ci runs or on how a release is published, and its
-    opening says what it starts and what it ends with."""
+    """A change needs the set-up, what it touches, the checks, the documentation's build and, where
+    it is one to ``ddd gui``, the section on the browser interface. The developer page has all of
+    that before anything on what ci runs or on how a release is published, and its opening says what
+    it starts and what it ends with."""
 
     PAGE: ClassVar[str] = PAGES[DEVELOPER]
 
@@ -28250,11 +29076,10 @@ class TestTheDeveloperPageKeepsPublishingForItsEnd:
 
 
 class TestThePagesSayWhereTheSchemasAre:
-    """4:M19. The reference pages leave a model's json schema out, since it repeats that of every
-    model nested in it, and say where the schemas are: ``ddd schema`` prints them and
-    ``schemas/`` holds them. Unknown keys, what the reading of the json refuses and how the
-    schemas are published have one home, the page of the file formats, which the contracts page
-    links for each."""
+    """The reference pages leave a model's json schema out, since it repeats that of every model
+    nested in it, and say where the schemas are: ``ddd schema`` prints them and ``schemas/`` holds
+    them. Unknown keys, what the reading of the json refuses and how the schemas are published have
+    one home, the page of the file formats, which the contracts page links for each."""
 
     CONTRACTS: ClassVar[str] = PAGES["docs/data_contracts.rst"]
     FORMATS: ClassVar[str] = PAGES["docs/file_formats/index.rst"]
@@ -28354,7 +29179,7 @@ def list_table(text: str) -> list[list[str]]:
 
 
 class TestWhoCanWriteAVariable:
-    """1:I1. The descriptions name one writer at most for each variable, and a component's header
+    """The descriptions name one writer at most for each variable, and a component's header
     holds the component's own declarations alone. Code that writes an input can still compile.
     A table on the concept page says what the header allows for each kind of variable, and which
     line to look for where the code goes past what was declared. No page promises more than that
@@ -28671,11 +29496,11 @@ class TestTheFindingsTheConceptPageShowsOfTheInconsistentExample:
 
 
 class TestOneDefinitionInTheImage:
-    """1:M11. The descriptions give each variable one owner, and DDD defines it once. The linker
-    refuses a second definition where every unit is compiled with ``-fno-common``, and with
-    ``-fcommon`` merges one that has no initialiser into DDD's. The concept page says so in the
-    section on the owner, and what a run over the image adds; the adopting page has the cases, and
-    no page has the link refuse a second definition whatever the flags."""
+    """The descriptions give each variable one owner, and DDD defines it once. The linker refuses a
+    second definition where every unit is compiled with ``-fno-common``, and with ``-fcommon``
+    merges one that has no initialiser into DDD's. The concept page says so in the section on the
+    owner, and what a run over the image adds; the adopting page has the cases, and no page has the
+    link refuse a second definition whatever the flags."""
 
     TITLE: ClassVar[str] = "Exactly one component owns each variable"
 
@@ -28782,7 +29607,7 @@ class TestOneDefinitionInTheImage:
 
 
 class TestWhatTheFrontEndKnowsOfTheFormats:
-    """1:M2. The front end writes neither c nor a2l, and knows what each can hold and what a
+    """The front end writes neither c nor a2l, and knows what each can hold and what a
     description asks of it. The concept page says so once, the data contracts and the developer
     page lead to it, and no page has the front end know nothing of the two. Nor does one have a
     backend know nothing of the other's format, or read alone what a description asks of it."""
@@ -29242,9 +30067,9 @@ def file_writes(source: str) -> list[str]:
 
 
 class TestTheProjectIsItsDescriptionFiles:
-    """1:M1. A principle of the concept page is on the tools that edit: what they change is the
-    files ``ddd check`` reads, and none behind its author's back. The page says where DDD runs
-    beside a build as well, and which parts stand on the front end beside the backends."""
+    """A principle of the concept page is on the tools that edit: what they change is the files
+    ``ddd check`` reads, and none behind its author's back. The page says where DDD runs beside a
+    build as well, and which parts stand on the front end beside the backends."""
 
     TITLE: ClassVar[str] = "The project is its description files"
     BUILD: ClassVar[str] = "Position in the build process"
@@ -29458,3 +30283,989 @@ class TestTheProjectIsItsDescriptionFiles:
         for layer in parts:
             assert {"loading", "analysis"} <= allowed[layer], layer
             assert not [name for name in allowed[layer] if name.startswith("backend")], layer
+
+
+class TestTheJourneysAreRunAsThePageSays:
+    """The developer page says how the journeys of ``gui/e2e`` are run: over the pages the last
+    build compiled, a run over pages older than their sources refused; one spec file or one
+    journey at a time; with the time a slow machine is given; and with the waits a journey takes
+    for a revision. What it says is what ``gui/playwright.config.ts``, ``gui/playwright.setup.ts``,
+    ``gui/package.json`` and ``gui/e2e/fixtures.ts`` hold."""
+
+    SAID = (
+        flattened(titled_section(PAGES[DEVELOPER], "Checking the pages", "~"))
+        if "\nChecking the pages\n~~~~~~~~~~~~~~~~~~\n" in PAGES[DEVELOPER]
+        else ""
+    )
+    GUI = ROOT / "gui"
+    CONFIG = (GUI / "playwright.config.ts").read_text(encoding="utf-8")
+    SETUP = (GUI / "playwright.setup.ts").read_text(encoding="utf-8")
+    FIXTURES = (GUI / "e2e" / "fixtures.ts").read_text(encoding="utf-8")
+
+    def listed(self, name: str) -> list[str]:
+        """The strings of the array ``name`` of ``gui/playwright.setup.ts``, in its order."""
+        found = re.search(rf"const {name} = \[(.*?)\] as const;", self.SETUP, re.S)
+        assert found is not None, f"gui/playwright.setup.ts no longer lists {name}"
+        return re.findall(r'"([^"]+)"', found.group(1))
+
+    def body(self, head: str) -> str:
+        """The function of ``gui/e2e/fixtures.ts`` that ``head`` opens, to the brace closing it."""
+        found = re.search(rf"\n{re.escape(head)}(.*?)\n\}}\n", self.FIXTURES, re.S)
+        assert found is not None, f"gui/e2e/fixtures.ts no longer has {head}"
+        return found.group(1)
+
+    @staticmethod
+    def waited(body: str) -> list[str]:
+        """How long each wait for an analysis in ``body`` is given: the third of what each call
+        of ``analysed`` is handed, in their order."""
+        calls = re.findall(r"\banalysed\(([^()]*)\)", body)
+        return [re.split(r",\s*", call.strip())[2] for call in calls]
+
+    @staticmethod
+    def past(body: str) -> list[str | None]:
+        """The revision each wait for an analysis in ``body`` waits past: the fourth of what each
+        call of ``analysed`` is handed, in their order, or ``None`` where it is handed three."""
+        calls = re.findall(r"\banalysed\(([^()]*)\)", body)
+        return [([*re.split(r",\s*", call.strip()), ""])[3] or None for call in calls]
+
+    def test_a_run_over_pages_older_than_their_sources_is_refused_naming_the_newer_file(
+        self,
+    ) -> None:
+        assert 'globalSetup: "./playwright.setup.ts",' in self.CONFIG
+        assert self.listed("READ_WHOLE") == ["src", "public"]
+        *read, last = (f"``{path}``" for path in self.listed("READ"))
+        assert (
+            "``gui/playwright.setup.ts`` stops a run before its first journey where there are no "
+            "compiled pages, or where a file of their sources was written after them - a file "
+            f"of ``src`` or of ``public``, {', '.join(read)} or {last} - saying which, and to run "
+            "``npm run build``; it builds nothing."
+        ) in self.SAID
+        # Both refusals end on the command, and one of them names the newer file as a file of the
+        # sources, which a build need not read.
+        assert self.SETUP.count(": run npm run build.`") == 2
+        assert (
+            "`A file of the sources of the compiled pages in ${shown}, ${newest.path}, was written "
+            "after ` +\n    `them, and the journeys drive the pages, not their sources: run npm "
+            "run build.`"
+        ) in self.SETUP
+        for spawning in ("child_process", "spawn", "exec"):
+            assert spawning not in self.SETUP
+
+    def test_which_files_of_src_stop_a_run_and_which_do_not(self) -> None:
+        unread = re.search(
+            r"function unread\(path: string\): boolean \{(.*?)\n\}", self.SETUP, re.S
+        )
+        assert unread is not None
+        kinds = (
+            r"/\.test\.tsx?$/",
+            r"/\.stories\.tsx$/",
+            '"src/stories/"',
+            '"src/generated/"',
+            '".d.ts"',
+        )
+        for kind in kinds:
+            assert kind in unread.group(1), kind
+        assert len(re.findall(r"\|\|", unread.group(1))) == len(kinds) - 1
+        assert (
+            "A test of Vitest's, a story, the sample answers the stories draw from, a declaration "
+            "file, and the types ``npm run schemas`` writes into ``src/generated/``, anew at each "
+            "run, are files of ``src`` that no build opens, and stop nothing. Any other file of "
+            "``src`` or ``public`` stops a run, even one no build reads, such as "
+            "``src/api/types.ts``, which re-exports types alone, or a module only the tests "
+            "import: a build after an edit of such a file gives the same pages."
+        ) in self.SAID
+        # The types reach the pages through a re-export of types alone, which a build erases, and
+        # npm run schemas writes them without comparing them with what was there.
+        types = (self.GUI / "src" / "api" / "types.ts").read_text(encoding="utf-8")
+        assert re.findall(r"^export .*$", types, re.M) == ['export type * from "../generated/api";']
+        schemas = (self.GUI / "scripts" / "schemas.mjs").read_text(encoding="utf-8")
+        assert 'writeFileSync(new URL("api.ts", new URL("../src/generated/"' in schemas
+        assert "readFileSync" not in schemas
+
+    def test_the_watch_builds_on_its_modules_on_the_entry_and_on_the_compiler_configuration(
+        self,
+    ) -> None:
+        # What Vite's watch builds again on, which configuration it builds with and what brings
+        # an edit of that to the pages, how long a build made while it runs lasts, and what its
+        # builds leave out, by runs of it: the sentences, and what of them the repository holds.
+        # The entry and the compiler's configuration are among the files the setup weighs, and
+        # so is Vite's, which a watch reads once.
+        assert {"index.html", "tsconfig.json", "vite.config.ts"} <= set(self.listed("READ"))
+        assert (
+            "``npm run watch`` builds again on an edit of a module the build bundles, of "
+            "``index.html`` or of ``tsconfig.json``, and on no other: after an edit of any other "
+            "of the files that stop a run, the next run is refused, and ``npm run build`` is what "
+            "to run. A watch already running goes on with the configuration it read when it began: "
+            "once ``vite.config.ts`` is edited, its next build lifts the refusal over pages made "
+            "the old way. For the edit to reach the pages, the watch has to be stopped, after "
+            "which a watch started anew, or an ``npm run build``, makes the pages with the edit, "
+            "and only the latter writes the licences. While the old watch runs, the pages an "
+            "``npm run build`` writes stay only until it builds next, and that build writes them "
+            "back as the old configuration makes them. The watch's builds write no licences: each "
+            "empties the directory of the pages (``emptyOutDir``, in ``vite.config.ts``), "
+            "``third-party-licenses.txt`` with it, and ``npm run build`` alone writes that file "
+            "back."
+        ) in self.SAID
+        assert (
+            "   npm run watch       # builds again on an edit of a bundled module, index.html or "
+            "tsconfig.json,\n"
+            "                       # without the licences; reload the page ddd gui serves\n"
+        ) in PAGES[DEVELOPER]
+        # The watch builds with Vite alone, the licences written by the walk npm run build runs
+        # after it, and every build of Vite empties the directory it writes the pages into.
+        package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))
+        assert package["scripts"]["watch"] == "vite build --watch"
+        assert package["scripts"]["build"] == "vite build && node scripts/licenses.mjs"
+        vite = (self.GUI / "vite.config.ts").read_text(encoding="utf-8")
+        assert '    outDir: "../src/ddd/gui/static",\n    emptyOutDir: true,\n' in vite
+        licences = (self.GUI / "scripts" / "licenses.mjs").read_text(encoding="utf-8")
+        assert "third-party-licenses.txt" in licences
+
+    def test_one_spec_file_or_one_journey_is_run_as_the_page_shows(self) -> None:
+        package = json.loads((self.GUI / "package.json").read_text(encoding="utf-8"))
+        assert package["scripts"]["e2e"] == "playwright test"
+        assert (self.GUI / "e2e" / "values.spec.ts").is_file()
+        section = titled_section(PAGES[DEVELOPER], "Checking the pages", "~")
+        for command in (
+            "npm run e2e -- values.spec.ts\n",
+            "npm run e2e -- values.spec.ts:<line>\n",
+            'npm run e2e -- -g "<words of its title>"\n',
+        ):
+            assert f"   {command}" in section, command
+
+    def test_a_slow_machine_is_given_the_times_the_page_gives(self) -> None:
+        for held in (
+            "const ADDRESS_WAIT_MS = 60_000;",
+            "const ANALYSIS_WAIT_MS = 120_000;",
+            "const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;",
+        ):
+            assert held in self.FIXTURES, held
+        # Where each is waited out: the one timer of the wait for the address, and the wait for
+        # the first analysis once the address has come.
+        served = self.body("function served(child: ChildProcess): Promise<string> {")
+        assert re.findall(r"\bsetTimeout\(", served) == ["setTimeout("]
+        assert "\n    }, ADDRESS_WAIT_MS);\n" in served
+        assert "printed no address within ${ADDRESS_WAIT_MS / 1000} s" in served
+        start = self.body("async function start(")
+        assert self.waited(start) == ["ANALYSIS_WAIT_MS"]
+        assert 'await analysed(address, "its first analysis", ANALYSIS_WAIT_MS);' in start
+        # Every fixture that starts a server has a time of its own, and copiedGui, which starts
+        # its servers in the midst of the journey, gives each start one beside the journey's.
+        starting = dict(re.findall(r"\n  (gui|\w+Gui): \[\n(.*?)\n  \],", self.FIXTURES, re.S))
+        assert set(starting) == {
+            "gui",
+            "bareGui",
+            "vocabularyGui",
+            "structuresGui",
+            "generatedGui",
+            "chainedGui",
+            "mappedGui",
+            "openedGui",
+        }
+        for name, body in starting.items():
+            assert "START_MS }" in body, name
+        copied = re.search(r"\n  copiedGui: async (.*?)\n  \},\n", self.FIXTURES, re.S)
+        assert copied is not None
+        assert "besideTheJourney(testInfo, START_MS, () =>" in copied.group(1)
+        for held in ("timeout: 60_000,", "expect: { timeout: 10_000 },", "actionTimeout: 15_000,"):
+            assert held in self.CONFIG, held
+        assert (
+            "``ddd gui`` has a minute to print its address and two more for its first analysis "
+            "(``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each "
+            "start in a time of its own beside the journey's minute."
+        ) in self.SAID
+
+    def test_a_wait_on_a_first_analysis_has_its_time_beside_the_journey(self) -> None:
+        # A wait beside the journey gives it that wait's time more as it begins, and nothing is
+        # taken back while any wait so given still runs; once the last of those in flight ends,
+        # what they were all given is taken back and the journey is given what they took together,
+        # so that what was left of the journey's own time is left still.
+        beside = self.body("export async function besideTheJourney<T>(")
+        assert (
+            "  flight.given += more;\n  testInfo.setTimeout(testInfo.timeout + more);\n" in beside
+        )
+        assert (
+            "    flight.waits -= 1;\n"
+            "    if (flight.waits === 0) {\n"
+            "      const together = Date.now() - flight.begun;\n"
+            "      testInfo.setTimeout(testInfo.timeout - flight.given + together);\n"
+            "    }\n"
+        ) in beside
+        # A wait on the first analysis of a project the journey opens has ANALYSIS_WAIT_MS beside
+        # the journey and the 20 s a start has beyond its waits, so that one begun in the last
+        # moments of the journey's minute still ends in its own words; and every site of a spec
+        # file given that time is within such a wait.
+        for held in (
+            "const START_MS = ADDRESS_WAIT_MS + ANALYSIS_WAIT_MS + 20_000;",
+            "const FIRST_ANALYSIS_MS = ANALYSIS_WAIT_MS + 20_000;",
+        ):
+            assert held in self.FIXTURES, held
+        until = self.body("export function untilFirstAnalysed<T>(")
+        assert "return besideTheJourney(base.info(), FIRST_ANALYSIS_MS, waiting);" in until
+        outside: list[str] = []
+        sites = 0
+        for path in sorted((self.GUI / "e2e").glob("*.spec.ts")):
+            text = path.read_text(encoding="utf-8")
+            imported = re.search(r'\nimport \{[^}]*\} from "\./fixtures";', text)
+            waits = [
+                (call.end(), call.end() + len(self.handed(text, call.end() - 1)))
+                for call in re.finditer(r"\buntilFirstAnalysed\(", text)
+            ]
+            for site in re.finditer(r"\bANALYSIS_WAIT_MS\b", text):
+                if imported is not None and imported.start() < site.start() < imported.end():
+                    continue
+                sites += 1
+                if not any(begun <= site.start() < ended for begun, ended in waits):
+                    outside.append(f"{path.name}:{text.count(chr(10), 0, site.start()) + 1}")
+        assert sites > 0
+        assert outside == []
+
+    def test_a_server_that_hangs_costs_each_journey_its_waits(self) -> None:
+        minutes = {
+            name: int(value.replace("_", "")) / 60_000
+            for name, value in re.findall(
+                r"\n(?:export )?const (\w+_WAIT_MS) = ([\d_]+);", self.FIXTURES
+            )
+        }
+        spoken = {1: "its minute", 2: "the two minutes"}
+        assert (
+            "A ``ddd gui`` that hangs as it starts costs each journey that starts one "
+            f"{spoken[minutes['ADDRESS_WAIT_MS']]} for the address, or, where the address came, "
+            f"{spoken[minutes['ANALYSIS_WAIT_MS']]} of its first analysis, and fails it in words "
+            "that give what the server printed or last answered: a run is best stopped at the "
+            "first such failure, which ``npm run e2e -- -x`` does."
+        ) in self.SAID
+        # The words each of the two waits ends in: what each stream gave, and the last state the
+        # server answered, or that it answered none.
+        served = self.body("function served(child: ChildProcess): Promise<string> {")
+        assert "`its stdout gave ${JSON.stringify(seen.stdout)}, ` +" in served
+        assert "`its stderr ${JSON.stringify(seen.stderr)}`," in served
+        analysed = self.body("export async function analysed(")
+        assert "throw gaveUp(address, `finished ${awaited}`, last, within);" in analysed
+        gave = self.body("function gaveUp(")
+        assert '? "it answered no state"' in gave
+        assert ": `the last state it answered said revision ${last.revision}, ` +" in gave
+
+    def test_what_fails_within_15_s_and_what_waits_out_the_journey(self) -> None:
+        # The default of an action, of a wait for a request, a response or an event and of a fetch
+        # in a route; none for a navigation, which Playwright Test leaves at 0, no limit. Which
+        # sites are given the time of an analysis is held below.
+        assert "actionTimeout: 15_000," in self.CONFIG
+        assert "navigationTimeout" not in self.CONFIG
+        assert (
+            "An action - a press, a fill - whose control is not there fails within 15 s "
+            "(``actionTimeout``, in ``gui/playwright.config.ts``), and so do a wait for a request, "
+            "a response or an event, and a fetch in a route. A navigation, a ``goto`` or a "
+            "``waitForURL``, has no time but the journey's own: where ``navigationTimeout`` is not "
+            "set, Playwright Test sets the default time of a navigation to 0, which is no limit. "
+            "An assertion or a poll fails within 10 s, unless the journey gives it a time of its "
+            "own. Whatever of these lasts until the server has analysed a change, which a slow "
+            "machine may take long over, is given ``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever "
+            "its kind: an assertion or a poll of what the page draws, a poll of what the server "
+            "answers, a wait for a request, a response or an event, a fetch in a route, an action "
+            "whose control comes only with the analysis. Where a route fetches the long poll, "
+            "which the server may hold 25 s, its fetch is given no limit (``timeout: 0``). "
+            "Whatever lasts until the first analysis of a project the journey opens from the "
+            "start page is over, which no fixture waits for, is given ``ANALYSIS_WAIT_MS`` beside "
+            "the journey's minute, as a start is (``untilFirstAnalysed``, in "
+            "``gui/e2e/fixtures.ts``): while the wait runs, the journey is given that much more "
+            "and 20 s besides, so that a wait begun in the last moments of the journey's minute "
+            "still fails in its own words; once it ends, the journey is given only the time it "
+            "took, so that what is left of the journey's minute is what was left before the wait. "
+            "Whatever is given ``CHANGE_ANALYSIS_WAIT_MS`` has it within the journey's own minute."
+        ) in self.SAID
+        # The server's hold of the long poll, and the fetches of routes given no limit, whatever
+        # else they are handed: each made by a route of the long poll's own path, and every fetch
+        # of a route of that path one of them. A fetch's route is the call of `route` around it,
+        # and its path the one pathname that route's matcher compares in so many words
+        # (`url.pathname === "..."`). A fetch whose path is not read so - `held`'s own, a route by
+        # a pattern or by a path in a constant, the words of a comment - is counted by its file,
+        # so that one more fails here until it is placed by hand. And no hold that names the long
+        # poll's path, in a string or a pattern, reads its answer (`onAnswer`), which `held`
+        # fetches with the default time.
+        api = (ROOT / "src" / "ddd" / "gui" / "api.py").read_text(encoding="utf-8")
+        assert "\nWAIT_SECONDS: Final = 25.0\n" in api
+        fetched: list[tuple[str, str | None, bool]] = []
+        reading: list[str] = []
+        for path in sorted((self.GUI / "e2e").glob("*.ts")):
+            text = path.read_text(encoding="utf-8")
+            for fetch in re.finditer(r"\broute\.fetch\(", text):
+                route = self.enclosing(text, fetch.start(), "route")
+                matcher = "" if route is None else self.first_argument(self.handed(text, route))
+                routed = re.findall(r"url\.pathname === (\"[^\"]+\")", matcher)
+                handed = self.handed(text, fetch.end() - 1)
+                unlimited = re.search(r"\btimeout:\s*0(?![\w.])", handed) is not None
+                fetched.append((path.name, routed[0] if len(routed) == 1 else None, unlimited))
+            for hold in re.finditer(r"\bheld\(", text):
+                handed = self.handed(text, hold.end() - 1)
+                if "onAnswer" in handed and re.search(r"/api/state\b|\\/api\\/state\b", handed):
+                    reading.append(f"{path.name}:{text.count(chr(10), 0, hold.start()) + 1}")
+        assert [(name, routed) for name, routed, unlimited in fetched if unlimited] == [
+            ("start.spec.ts", '"/api/state"'),
+            ("start.spec.ts", '"/api/state"'),
+        ]
+        assert all(unlimited for _, routed, unlimited in fetched if routed == '"/api/state"')
+        unread: dict[str, int] = {}
+        for name, routed, _ in fetched:
+            if routed is None:
+                unread[name] = unread.get(name, 0) + 1
+        assert unread == {
+            "demo.ts": 1,
+            "files.spec.ts": 1,
+            "keys.spec.ts": 1,
+            "legible.spec.ts": 1,
+        }
+        assert reading == []
+
+    @staticmethod
+    def handed(text: str, at: int) -> str:
+        """What the call whose opening parenthesis stands at ``at`` of ``text`` is handed: all that
+        stands between that parenthesis and the one closing it."""
+        depth = 0
+        for index in range(at, len(text)):
+            if text[index] == "(":
+                depth += 1
+            elif text[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    return text[at + 1 : index]
+        raise AssertionError(f"nothing closes the call at {text[at : at + 40]!r}")
+
+    @staticmethod
+    def enclosing(text: str, at: int, name: str) -> int | None:
+        """Where the opening parenthesis stands of the nearest call named ``name`` around ``at`` of
+        ``text``, as ``handed`` takes it; ``None`` where no such call holds it."""
+        depth = 0
+        for index in range(at - 1, -1, -1):
+            if text[index] == ")":
+                depth += 1
+            elif text[index] == "(" and depth > 0:
+                depth -= 1
+            elif text[index] == "(" and re.search(
+                rf"\b{name}\s*$", text[max(index - 80, 0) : index]
+            ):
+                return index
+        return None
+
+    @staticmethod
+    def first_argument(handed: str) -> str:
+        """The first of what a call is handed, ``handed`` being all of it: up to the first comma
+        that stands in no bracket."""
+        depth = 0
+        for index, character in enumerate(handed):
+            if character in "([{":
+                depth += 1
+            elif character in ")]}":
+                depth -= 1
+            elif character == "," and depth == 0:
+                return handed[:index]
+        return handed
+
+    @staticmethod
+    def called(text: str, at: int) -> str:
+        """The name of the call between whose parentheses ``at`` of ``text`` stands: the method of
+        a wait or of an action, ``poll`` for a poll, the matcher of an assertion."""
+        depth = 0
+        for index in range(at - 1, -1, -1):
+            if text[index] == ")":
+                depth += 1
+            elif text[index] == "(" and depth > 0:
+                depth -= 1
+            elif text[index] == "(":
+                name = re.search(r"(\w+)\s*$", text[:index])
+                assert name is not None, text[index - 40 : at]
+                return name.group(1)
+        raise AssertionError(f"nothing is called around {text[at - 40 : at]!r}")
+
+    def test_whatever_waits_on_an_analysis_is_given_the_time_of_one(self) -> None:
+        # File by file, in their order, the sites given the time of a change's analysis and those
+        # given the time of a first analysis as a `timeout` option, each named by what it is: a
+        # wait or an action by its method, a poll as a poll, an assertion by its matcher. One
+        # given back its default fails here, as one more given either time does. A spec file's own
+        # wait that hands its time to `analysed` instead is held after them.
+        change, first = "CHANGE_ANALYSIS_WAIT_MS", "ANALYSIS_WAIT_MS"
+        given: dict[str, dict[str, list[str]]] = {}
+        for path in sorted((self.GUI / "e2e").glob("*.ts")):
+            text = path.read_text(encoding="utf-8")
+            for time in re.finditer(rf"\btimeout: ({change}|{first})\b", text):
+                times = given.setdefault(path.name, {})
+                times.setdefault(time.group(1), []).append(self.called(text, time.start()))
+        assert {
+            name: {time: " ".join(sites) for time, sites in times.items()}
+            for name, times in given.items()
+        } == {
+            "canvas.spec.ts": {
+                change: (
+                    "toHaveText toHaveText click toHaveText toHaveText toHaveText toHaveText "
+                    "toHaveText toHaveText toBeVisible toBeVisible toBeVisible toBeVisible click "
+                    "toBeVisible click"
+                ),
+            },
+            "compare.spec.ts": {
+                change: "toHaveText toHaveText toHaveText toHaveText",
+                first: "fill toHaveValue",
+            },
+            "constants.spec.ts": {
+                change: "toBeVisible",
+            },
+            "declarations.spec.ts": {
+                change: "toBeVisible toBeVisible toBeVisible toHaveText toBeVisible",
+            },
+            "files.spec.ts": {
+                change: (
+                    "toContainText toHaveText toContainText toContainText toHaveText toHaveText "
+                    "waitForRequest toHaveText toHaveText toHaveText toHaveText toHaveText"
+                ),
+            },
+            "findings.spec.ts": {
+                change: (
+                    "click toHaveText focus toHaveCount toHaveAccessibleDescription toContainText "
+                    "toHaveCount toBeVisible click toBeVisible click toBeVisible click click "
+                    "toHaveText toHaveText click toBeVisible"
+                ),
+            },
+            "fixtures.ts": {
+                change: "waitForResponse",
+            },
+            "kept.spec.ts": {
+                change: (
+                    "toHaveText toHaveText toHaveText toHaveText toHaveText toHaveText toHaveText "
+                    "toHaveText toContainText waitForRequest toHaveText toHaveText"
+                ),
+            },
+            "keys.spec.ts": {
+                change: "toHaveCount toHaveText toHaveCount toHaveValue toHaveValue",
+            },
+            "large.spec.ts": {
+                change: "poll waitForRequest",
+            },
+            "legible.spec.ts": {
+                change: "click click toHaveClass poll toHaveAccessibleName",
+            },
+            "mapped.spec.ts": {
+                change: "toContainText",
+            },
+            "narrow.spec.ts": {
+                change: "toBeAttached click",
+            },
+            "project-units.spec.ts": {
+                change: (
+                    "toBeVisible toBeVisible toHaveCount click toContainText toBeVisible "
+                    "toBeVisible toBeVisible toHaveText toBeVisible"
+                ),
+            },
+            "rasters.spec.ts": {
+                change: "toContainText",
+            },
+            "sections.spec.ts": {
+                change: "toHaveValue",
+            },
+            "shared.spec.ts": {
+                change: (
+                    "toHaveCount toBeVisible toHaveCount toContainText toBeVisible toHaveCount "
+                    "toHaveText toBeVisible toHaveCount toHaveText toHaveText"
+                ),
+            },
+            "skeleton.spec.ts": {
+                change: "toHaveText toBeVisible toBeVisible toBeVisible toBeVisible toHaveText",
+                first: "toBeVisible",
+            },
+            "start.spec.ts": {
+                change: (
+                    "toBeVisible toHaveCount toBeVisible toHaveText toHaveText click toHaveText "
+                    "toBeVisible toHaveCount toBeVisible toBeEnabled toBeVisible toBeVisible "
+                    "toHaveCount toBeVisible"
+                ),
+                first: (
+                    "toBeVisible toBeVisible toBeVisible toBeVisible click toBeVisible toBeVisible"
+                ),
+            },
+            "types.spec.ts": {
+                change: "toBeVisible fill toHaveText toHaveText toBeVisible toHaveText toHaveText",
+            },
+            "undo.spec.ts": {
+                change: (
+                    "toBeVisible toHaveText toBeVisible poll toHaveText poll toHaveText "
+                    "waitForRequest"
+                ),
+            },
+            "units.spec.ts": {
+                change: (
+                    "toBeVisible toHaveText toHaveText toHaveText toHaveCount toBeVisible "
+                    "toBeVisible toBeVisible focus toBeVisible"
+                ),
+            },
+            "values.spec.ts": {
+                change: "poll toBeVisible toHaveCount toHaveText",
+            },
+        }
+        # The spec files' own waits on the server (`analysed`), file by file and in their order,
+        # each by the time it hands on: that of the analysis it waits for.
+        waited = {
+            path.name: self.waited(path.read_text(encoding="utf-8"))
+            for path in sorted((self.GUI / "e2e").glob("*.spec.ts"))
+        }
+        assert {name: times for name, times in waited.items() if times} == {
+            "start.spec.ts": [change, change, first]
+        }
+        # And the revision each of those waits past. The numbers of revisions run on across the
+        # projects a session opens, so that the wait for the first analysis of a project opened
+        # next waits past the last revision of the one before, which would otherwise read as
+        # landed; and that last revision is read past the one before its stamp moved.
+        start = (self.GUI / "e2e" / "start.spec.ts").read_text(encoding="utf-8")
+        assert self.past(start) == [None, "unmoved", "last"]
+
+    def test_the_two_waits_for_a_revision_are_named_with_what_each_is_for(self) -> None:
+        # One waits on the server alone, the other on what the page is told.
+        assert "export async function changedAndAnalysed<T>(gui: Gui, change:" in self.FIXTURES
+        assert "export async function caughtUpAfter<T>(\n  page: Page,\n  gui: Gui," in (
+            self.FIXTURES
+        )
+        assert "export const CHANGE_ANALYSIS_WAIT_MS = 30_000;" in self.FIXTURES
+        # Every wait of each is given that time: the server's analyses, and what the page is told.
+        changed = self.body("export async function changedAndAnalysed<T>(")
+        assert self.waited(changed) == ["CHANGE_ANALYSIS_WAIT_MS"] * 2
+        assert not re.findall(r"\bwaitFor\w*\(|\.poll\(", changed)
+        caught = self.body("export async function caughtUpAfter<T>(")
+        assert self.waited(caught) == ["CHANGE_ANALYSIS_WAIT_MS"]
+        assert re.findall(r"\bwaitFor\w*\(|\.poll\(", caught) == ["waitForResponse("]
+        assert "\n    { timeout: CHANGE_ANALYSIS_WAIT_MS },\n  );\n" in caught
+        assert "throw gaveUp(gui.address, undone, last, CHANGE_ANALYSIS_WAIT_MS);" in caught
+        assert (
+            "Not for a change the server does not look at, which no revision follows and which "
+            "would have this\n * wait until it gave up: bytes written under a file's old stamp "
+            "(`writeUnseen`), or a file that no\n * description names, such as a baseline."
+        ) in self.FIXTURES
+        assert (
+            "``changedAndAnalysed`` makes a change before the page is opened and waits until the "
+            "server has analysed it; ``caughtUpAfter`` acts while the page is open - a save from "
+            "outside, or an Apply of the page's own - and waits until the page has drawn the "
+            "revision that follows. Neither is for a change no revision follows, which would have "
+            "it wait until it gave up: bytes written under a file's old stamp (``writeUnseen``), "
+            "or a file no description names, such as a baseline. Each gives the analysis 30 s "
+            "(``CHANGE_ANALYSIS_WAIT_MS``), within the journey's minute."
+        ) in self.SAID
+
+    def test_a_journey_out_of_buffer_space_has_the_sockets_attached(self) -> None:
+        attached = re.search(r"\n  socketsAttached: \[\n(.*?)\n  \],", self.FIXTURES, re.S)
+        assert attached is not None
+        assert 'message?.includes("ERR_NO_BUFFER_SPACE")' in attached.group(1)
+        assert "socketsTold()" in attached.group(1)
+        assert "{ auto: true }" in attached.group(1)
+        for program in ("netsh interface ipv4 show dynamicport tcp", "netstat -anoq"):
+            assert f'"{program}"' in self.FIXTURES, program
+        assert (
+            "A journey that fails because the system had no buffer space for a connection of the "
+            "browser's (``net::ERR_NO_BUFFER_SPACE``) has how the machine's sockets stand, as "
+            "Windows' own ``netsh`` and ``netstat`` tell it, attached to its result "
+            "(``socketsAttached``)."
+        ) in self.SAID
+
+    @staticmethod
+    def choosers_filled(text: str) -> list[str]:
+        """The calls of ``fill``, of ``clear`` - which is ``fill("")`` - and of a select-all
+        pressed by hand (``Control+a``, ``Meta+a``, ``ControlOrMeta+a``), which is how a text is
+        replaced without the helper, that a journey of ``text`` makes on a chooser, one entry for
+        each: a locator made by ``getByRole("combobox", ...)`` and held under a name, with no type
+        or one of a single word (``kind: Locator``), the name then called directly or through a
+        chain, broken over lines or not (``kind.first().fill(``, ``kind.nth(1).clear(``), or the
+        chain of the role itself. A name stands for a locator within the journey that makes it, so
+        ``text`` is cut at each ``test(``, and at each function a file declares at its left edge,
+        and a name is looked for in the piece that holds it.
+
+        What it cannot see: a chooser handed to a function, one found by its label, a second name
+        for the same locator, a locator that a helper builds and returns, a name's type of more
+        than one word (``Locator | undefined``), a step of a name's chain whose argument holds
+        parentheses of its own, a name given its value anywhere apart from where it is declared,
+        in a hook or on a later line, and what the page's own keyboard (``page.keyboard``) sends
+        to the chooser that has the focus: a select-all, or ``insertText``, which gives the field a
+        whole text at once, as ``fill`` does. A plain input whose name a chooser also uses within
+        one journey is read as a chooser: it fails closed."""
+        pieces = re.split(r"(?m)^(?=\s*test(?:\.\w+)?\(|(?:export )?(?:async )?function )", text)
+        acts = r"(?:fill\(|clear\(|press\(\s*[\"'](?:Control|Meta|ControlOrMeta)\+[aA][\"'])"
+        call = r"(?:\s*\.\w+\([^()]*\))*\s*\." + acts
+        found: list[str] = []
+        for piece in pieces:
+            for name in re.findall(
+                r"\b(?:const|let)\s+(\w+)(?:\s*:\s*\w+)?\s*=\s*"
+                r"[^;]*getByRole\(\s*\"combobox\"[^;]*;",
+                piece,
+            ):
+                found.extend(m.group(0) for m in re.finditer(rf"\b{name}{call}", piece))
+            found.extend(
+                m.group(0)
+                for m in re.finditer(r"getByRole\(\s*\"combobox\"[^;]*?\)\s*" + call, piece)
+            )
+        return found
+
+    def test_a_chooser_is_typed_into_by_keys_alone(self) -> None:
+        # A chooser is a ComboBox, whose field has the role combobox; a plain input has the role
+        # textbox and keeps ``fill`` and ``clear``. A locator made by the first role and then
+        # filled or cleared, or whose text a select-all of the journey's own marks for the next
+        # key to replace, is a chooser filled.
+        filled = {
+            path.name: self.choosers_filled(path.read_text(encoding="utf-8"))
+            for path in sorted((self.GUI / "e2e").glob("*.ts"))
+        }
+        assert {name: found for name, found in filled.items() if found} == {}
+        # The reading itself: a chooser filled, cleared or given a select-all is found, directly,
+        # through a chain and through one broken over lines, with its name typed or not, within the
+        # journey that makes its locator and nowhere else, and a plain input, or a chooser typed
+        # into, is not.
+        journeys = (
+            'test("one", async ({ page }) => {\n'
+            '  const kind = page.getByRole("combobox", { name: "Kind" });\n'
+            '  await kind.fill("component");\n'
+            '  await kind.first().fill("component");\n'
+            "  await kind.nth(1).clear();\n"
+            "  await kind\n"
+            "    .first()\n"
+            "    .clear();\n"
+            '  await kind.press("Control+a");\n'
+            "});\n"
+            'test("two", async ({ page }) => {\n'
+            '  const kind = page.getByRole("textbox", { name: "Kind" });\n'
+            '  await kind.fill("component");\n'
+            "  await kind.clear();\n"
+            '  await kind.press("Control+a");\n'
+            "});\n"
+            'test("three", async ({ page }) => {\n'
+            '  await page.getByRole("combobox", { name: "Unit" })\n'
+            '    .fill("rpm");\n'
+            '  const picker = page.getByRole("combobox", { name: "Unit" });\n'
+            '  await typedIntoChooser(picker, "rpm");\n'
+            '  await picker.pressSequentially("rpm");\n'
+            '  let rename: Locator = unit.getByRole("combobox", { name: "Rename ms to" });\n'
+            '  await rename.press("ControlOrMeta+a");\n'
+            '  await rename.press("Backspace");\n'
+            "});\n"
+        )
+        assert self.choosers_filled(journeys) == [
+            "kind.fill(",
+            "kind.first().fill(",
+            "kind.nth(1).clear(",
+            "kind\n    .first()\n    .clear(",
+            'kind.press("Control+a"',
+            'rename.press("ControlOrMeta+a"',
+            'getByRole("combobox", { name: "Unit" })\n    .fill(',
+        ]
+        # The helper the page names types key by key, after emptying the field by keys, and
+        # fills nothing.
+        demo = (self.GUI / "e2e" / "demo.ts").read_text(encoding="utf-8")
+        helper = re.search(r"export async function typedIntoChooser\(.*?\n\}\n", demo, re.S)
+        assert helper is not None
+        assert "pressSequentially(text)" in helper.group(0)
+        assert 'press("Backspace")' in helper.group(0)
+        assert ".fill(" not in helper.group(0)
+        assert ".clear(" not in helper.group(0)
+        assert (
+            "A chooser, a ComboBox, such as a unit, a variable's kind, its datatype or \"Go "
+            'to a variable", handles keys too: it answers each key as the key goes down. '
+            "Given a whole text in one input event, as ``fill`` gives it, it opens and "
+            "narrows its list once, on that text alone; keys make it answer each shorter "
+            "text first. A journey types into one by keys alone: with ``typedIntoChooser`` "
+            "(``gui/e2e/demo.ts``) where the text replaces the field's, which clicks into "
+            "the field, empties it by keys if it holds something, presses each key of the "
+            "text in turn and leaves the list open; with ``pressSequentially`` alone where "
+            "the keys add to what the field holds, an empty field included; or with the "
+            "page's own keyboard (``page.keyboard``) into the chooser that has the focus. "
+            "It never uses ``fill`` or ``clear`` on a chooser, nor a select-all pressed by "
+            "hand: a plain input keeps ``fill`` and ``clear``."
+        ) in flattened(PAGES[DEVELOPER])
+
+
+class TestEveryA2lTheSuiteMakesIsRead:
+    """The developer page says that every a2l the suite makes is read by ``tests/a2l_reader.py``,
+    what the reader refuses, and how a file made in the process of the tests and one another
+    process writes come to it. The kinds it names are the rules ``tests/test_a2l_reader.py``
+    breaks one at a time, and the ways in are what ``tests/conftest.py`` and the suites that read
+    another process's files do."""
+
+    SAID = flattened(PAGES[DEVELOPER])
+
+    KINDS: ClassVar[dict[str, str]] = {
+        "blocks": "blocks that do not balance",
+        "words": "words outside every block",
+        "names": "a name given twice in one space",
+        "references": "a reference to a record that is not there or not of its kind",
+        "counts": "a ``MATRIX_DIM`` of fewer than three numbers",
+    }
+    """Each rule, by the word its tests in ``tests/test_a2l_reader.py`` are named after, with how
+    the page says it."""
+
+    def test_the_kinds_it_names_are_the_rules_its_tests_break(self) -> None:
+        source = (ROOT / "tests" / "test_a2l_reader.py").read_text(encoding="utf-8")
+        broken = set(re.findall(r"    def test_of_the_([a-z]+)", source))
+        assert broken == set(self.KINDS)
+        assert (
+            "Every a2l the suite makes is read by ``tests/a2l_reader.py``, which refuses five "
+            f"kinds of fault: {', '.join(list(self.KINDS.values())[:-1])}, and "
+            f"{list(self.KINDS.values())[-1]}."
+        ) in self.SAID
+        assert (
+            "``tests/test_a2l_reader.py`` holds the reader to the smallest text that breaks each "
+            "of its rules."
+        ) in self.SAID
+
+    def test_one_made_in_the_process_is_read_as_it_is_made(self) -> None:
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "from a2l_reader import faults, line_of" in conftest
+        assert "    A2lBackend.generate = reading\n" in conftest
+        assert "def pytest_configure(config: pytest.Config) -> None:" in conftest
+        assert '"the reader of tests/a2l_reader.py finds a fault in an a2l:"' in conftest
+        assert (
+            "One made in the process of the tests is read as it is made, through the hook "
+            "``tests/conftest.py`` sets on ``A2lBackend.generate``, and a test that made one with "
+            "a fault in it ends in an error beside its own outcome, naming the reader, the file "
+            "and the fault."
+        ) in self.SAID
+
+    @staticmethod
+    def defined(module: str, name: str) -> ast.FunctionDef:
+        """The function ``name`` that ``tests/<module>`` defines at its top."""
+        tree = ast.parse((ROOT / "tests" / module).read_text(encoding="utf-8"))
+        found = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+        named = [node for node in found if node.name == name]
+        assert len(named) == 1, f"tests/{module} defines {name} {len(named)} times"
+        return named[0]
+
+    @staticmethod
+    def reading(name: str) -> set[tuple[str, str]]:
+        """Each function of ``tests/`` that calls ``name``, by its module and by its name there, a
+        method's after its class's."""
+        found: set[tuple[str, str]] = set()
+
+        def walk(node: ast.AST, module: str, within: str) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.ClassDef):
+                    walk(child, module, f"{within}{child.name}.")
+                elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                    held = f"{within}{child.name}"
+                    calls = [
+                        call
+                        for call in ast.walk(child)
+                        if isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Name)
+                        and call.func.id == name
+                    ]
+                    if calls:
+                        found.add((module, held))
+                    walk(child, module, f"{held}.")
+
+        for path in sorted((ROOT / "tests").glob("*.py")):
+            walk(ast.parse(path.read_text(encoding="utf-8")), path.name, "")
+        return found
+
+    @staticmethod
+    def imported(module: str) -> set[str]:
+        """The names ``tests/<module>`` imports from ``tests/a2l_reader.py`` under their own."""
+        tree = ast.parse((ROOT / "tests" / module).read_text(encoding="utf-8"))
+        return {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module == "a2l_reader"
+            for alias in node.names
+            if alias.asname is None
+        }
+
+    @staticmethod
+    def ran(status: int, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        """A process that ran ``command`` and ended with ``status``, having printed nothing."""
+        return subprocess.CompletedProcess(command, status, "", "")
+
+    def test_every_a2l_of_a_directory_is_read_with_read_a2l(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # tests/ is on the path the suite runs with, as test_cmake.py's own imports ask.
+        import a2l_reader
+
+        write_tree(tmp_path, {"b.a2l": "B", "a/c.a2l": "C", "a/d.txt": "D", "e.a2l.txt": "E"})
+        read: list[Path] = []
+
+        def reader(path: Path) -> str:
+            read.append(path)
+            return path.name
+
+        monkeypatch.setattr(a2l_reader, "read_a2l", reader)
+        assert a2l_reader.read_every_a2l(tmp_path) == ["c.a2l", "b.a2l"]
+        assert read == [tmp_path / "a" / "c.a2l", tmp_path / "b.a2l"]
+
+    def test_a_build_of_test_cmake_that_succeeds_has_its_build_directory_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # cmake() run, its process stood in for: a build that succeeds has the directory it built
+        # read, the directory being what follows --build however many arguments come after it, as
+        # test_cmake.py builds one target; one that fails and a configure have nothing read,
+        # however the condition is put.
+        import test_cmake
+
+        read: list[Path] = []
+        monkeypatch.setattr(test_cmake, "read_every_a2l", read.append)
+        for arguments, status, reads in (
+            (("--build", "made"), 0, [Path("tree", "made")]),
+            (("--build", "made", "--target", "store.ddd"), 0, [Path("tree", "made")]),
+            (("--build", "made"), 2, []),
+            (("-S", "source", "-B", "made"), 0, []),
+        ):
+            monkeypatch.setattr(test_cmake.subprocess, "run", functools.partial(self.ran, status))
+            read.clear()
+            assert test_cmake.cmake(*arguments, cwd=Path("tree")).returncode == status
+            assert read == reads, (arguments, status)
+        assert "read_every_a2l" in self.imported("test_cmake.py")
+
+    def test_a_run_of_a_page_s_commands_has_each_a2l_left_under_its_copy_read(
+        self, tmp_path: Path
+    ) -> None:
+        # The loop of test_transcripts.py that reads with read_a2l, run over a tree of its own,
+        # whatever it calls what it reads: each a2l under the copy is read, and nothing else.
+        runs = self.defined(
+            "test_transcripts.py", "test_every_documented_run_prints_what_the_page_shows"
+        )
+        loops = [
+            node
+            for node in ast.walk(runs)
+            if isinstance(node, ast.For)
+            and any(isinstance(name, ast.Name) and name.id == "read_a2l" for name in ast.walk(node))
+        ]
+        assert len(loops) == 1
+        copy = write_tree(
+            tmp_path / "copy",
+            {
+                "demo.a2l": "",
+                "out/sub/second.a2l": "",
+                "out/notes.txt": "",
+                "out/third.a2l.txt": "",
+            },
+        )
+        read: list[Path] = []
+        loop = compile(ast.Module(body=loops, type_ignores=[]), "test_transcripts.py", "exec")
+        exec(loop, {"read_a2l": read.append}, {"tmp_path": copy})
+        assert sorted(read) == [copy / "demo.a2l", copy / "out" / "sub" / "second.a2l"]
+        assert "read_a2l" in self.imported("test_transcripts.py")
+
+    def test_each_place_known_to_read_what_another_process_wrote_still_does(self) -> None:
+        # Found by the function that holds it: a build of cmake(), the build make runs, a run of
+        # ddd generate all, and the runs whose output is compared byte for byte. A place added
+        # needs nothing here; one that stops reading fails.
+        assert {
+            ("test_cmake.py", "cmake"),
+            ("test_cmake.py", "TestTheMakefileOnTheBuildPage.make"),
+            ("test_cmake.py", "TestEveryGeneratedHeaderCompilesAlone.generated"),
+            ("test_external.py", "TestGeneratedC.test_the_output_is_byte_deterministic"),
+        } <= self.reading("read_every_a2l")
+        assert "read_every_a2l" in self.imported("test_external.py")
+        assert (
+            "One that another process writes, such as a build of ``tests/test_cmake.py`` or a run "
+            "of a page's commands in ``tests/test_transcripts.py``, is read with ``read_a2l``."
+        ) in self.SAID
+
+
+class TestNoTestNamesTheFindingOfAReview:
+    """A test says what the tool promises, in words a reader of this repository can follow: no
+    file of the tests or the journeys carries the label of a review's finding, nor the label of a
+    ruling that a plan numbers under one of its parts or branches, and those labels, in the shapes
+    below, are what is looked for. A plan's own rulings and decisions, by their numbers, are not
+    looked for: a test quotes, as the code writes it, a sentence of ``ddd.models.conversion`` that
+    names a decision and a ruling of a plan by their numbers, and a ruling's number, the letter R
+    and digits, is also how the tests name a raster or a component.
+
+    A label is a number of one or two digits, a colon, and a letter and number (``C``, ``I`` or
+    ``M``) - or a plan's letter ``P`` or ``B``, a number, an optional letter of the part, a hyphen
+    and a number. A colon may follow a label where a clause ends, but not a word after that
+    colon. Anything else with such a shape that a file really holds is told apart by what stands
+    around it, never by a list of lines.
+    """
+
+    LABEL = re.compile(
+        r"(?<![\w.:])\d{1,2}:[CIM]\d{1,3}(?!\w|:\w)|(?<![\w-])[PB]\d{1,2}[a-z]?-\d{1,3}(?![\w-])"
+    )
+
+    @staticmethod
+    def walked(top: Path) -> list[Path]:
+        """Every file below ``top``, but those in a ``__pycache__`` or in a directory whose name
+        starts with a dot."""
+        return sorted(
+            path
+            for path in top.rglob("*")
+            if path.is_file()
+            and not any(
+                part == "__pycache__" or part.startswith(".")
+                for part in path.relative_to(top).parts[:-1]
+            )
+        )
+
+    @classmethod
+    def labelled_in(cls, path: Path) -> list[str]:
+        """The ``line: label`` of each label of ``path``, read as UTF-16 where it opens with that
+        encoding's byte order mark and as UTF-8 otherwise: none of another file holding a NUL
+        byte, which is no text, and a byte its encoding does not spell read as the mark that
+        stands in for it."""
+        data = path.read_bytes()
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            lines = data.decode("utf-16", errors="replace").splitlines()
+        else:
+            lines = [] if b"\0" in data else data.decode("utf-8", errors="replace").splitlines()
+        return [
+            f"{number}: {match.group(0)}"
+            for number, line in enumerate(lines, 1)
+            for match in cls.LABEL.finditer(line)
+        ]
+
+    @classmethod
+    def labelled(cls, files: list[Path]) -> list[str]:
+        """The ``file:line: label`` of each label of ``files``."""
+        return [
+            f"{path.relative_to(ROOT).as_posix()}:{found}"
+            for path in files
+            for found in cls.labelled_in(path)
+        ]
+
+    def test_no_file_of_the_tests_or_the_journeys_carries_one(self) -> None:
+        """Every file :meth:`walked` below ``tests`` and ``gui/e2e`` is read, whatever its kind,
+        the fixtures among them."""
+        files = self.walked(ROOT / "tests") + self.walked(ROOT / "gui" / "e2e")
+        assert len(files) > 100
+        labelled = self.labelled(files)
+        assert labelled == [], (
+            "in the place of each label of a review's finding or of a part's or a branch's ruling, "
+            f"say in words what the test or the journey holds, and why: {'; '.join(labelled)}"
+        )
+
+    def test_a_label_is_found_where_it_stands_and_a_look_alike_is_not(self, tmp_path: Path) -> None:
+        # The labels are put together here, so that this file holds none of its own.
+        labels = (
+            f"alpha {7}:M{15}",
+            f'"""{13}:I{2}. Said."""',
+            f"# P{19}b-{24} and B{9}-{37}",
+            f"as {16}:C{1}: said",
+        )
+        looks_alike = (
+            "at 12:30 and 10:15:45, a ratio of 3:2, and 1:1",
+            "BLOCK:M2 and a2l 0:I1B, PHASE-1, B-2, P2 - 3",
+            f"x{5}:M{9} and rows[1:M]",
+        )
+        sample = tmp_path / "sample.py"
+        sample.write_text("\n".join((*labels, *looks_alike)) + "\n", encoding="utf-8")
+        assert self.labelled_in(sample) == [
+            f"1: {7}:M{15}",
+            f"2: {13}:I{2}",
+            f"3: P{19}b-{24}",
+            f"3: B{9}-{37}",
+            f"4: {16}:C{1}",
+        ]
+
+    def test_a_file_in_utf_16_is_read_as_text(self, tmp_path: Path) -> None:
+        """A file opening with UTF-16's byte order mark, as Windows PowerShell 5.1's ``>`` writes
+        one, holds a NUL byte beside every ASCII character and is read as UTF-16 all the same,
+        either byte order; a file holding a NUL byte without that mark is no text."""
+        # The label is put together here, so that this file holds none of its own.
+        text = f"first\nsaid as {16}:C{1}: here\n"
+        for name, data in (
+            ("little.txt", codecs.BOM_UTF16_LE + text.encode("utf-16-le")),
+            ("big.txt", codecs.BOM_UTF16_BE + text.encode("utf-16-be")),
+            ("unmarked.bin", text.encode("utf-16-le")),
+        ):
+            (tmp_path / name).write_bytes(data)
+        assert self.labelled_in(tmp_path / "little.txt") == [f"2: {16}:C{1}"]
+        assert self.labelled_in(tmp_path / "big.txt") == [f"2: {16}:C{1}"]
+        assert self.labelled_in(tmp_path / "unmarked.bin") == []

@@ -68,7 +68,7 @@ def simple(*declarations: dict[str, Any], name: str = "A") -> dict[str, Any]:
 
 def recorded(artefact: str, content: str) -> dict[str, str]:
     """The manifest's entry of a file holding ``content``, written for ``artefact``: the artefact,
-    and a SHA-256 of the file's bytes (1:M5)."""
+    and a SHA-256 of the file's bytes."""
     return {"artefact": artefact, "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
 
 
@@ -123,6 +123,24 @@ class TestGlobalDefinitionFile:
             tree, simple(declare("local", "A", "sint8", dimensions=[2, 2], init=[[1, 2], [3, 4]]))
         )
         assert "int8_t A[2][2] = {\n    { 1, 2 },\n    { 3, 4 }\n};" in files["ddd_globals.c"]
+
+    def test_a_value_written_once_fills_every_element_of_an_array_of_two_dimensions(
+        self, tree: Path
+    ) -> None:
+        """In c the first dimension of ``T[2][3]`` counts its rows and the last the elements of
+        each row. Neither array here is square."""
+        files = generate(
+            tree,
+            simple(
+                declare("local", "Wide", "uint8", dimensions=[2, 3], init=7),
+                declare("local", "Tall", "uint8", dimensions=[3, 2], init=7),
+            ),
+        )
+        source = files["ddd_globals.c"]
+        assert "uint8_t Wide[2][3] = {\n    { 7U, 7U, 7U },\n    { 7U, 7U, 7U }\n};" in source
+        assert (
+            "uint8_t Tall[3][2] = {\n    { 7U, 7U },\n    { 7U, 7U },\n    { 7U, 7U }\n};" in source
+        )
 
     def test_condition_wraps_the_definition(self, tree: Path) -> None:
         files = generate(
@@ -203,7 +221,10 @@ class TestTypesHeader:
         the header; the example template includes it either way. Every other generated header
         includes the type header and nothing else, so a type header holding nothing leaves
         those headers holding nothing too, and ``-Wpedantic`` refuses an empty translation
-        unit - which is what a project whose objects are all floating point used to get."""
+        unit - which a project whose objects are all floating point gets from a type header
+        that includes ``<stdint.h>`` only when asked. The answers are written out by a types
+        header of the test's own, which includes each standard header only where
+        ``model.needs_stdint`` or ``model.needs_stdbool`` says the project needs it."""
         assert "#include <stdint.h>" in generate(tree, simple(declare("local", "A")))["ddd_types.h"]
         only_bool = generate(tree, simple(declare("local", "A", "boolean")))["ddd_types.h"]
         assert "#include <stdint.h>" in only_bool
@@ -211,6 +232,27 @@ class TestTypesHeader:
         only_floats = generate(tree, simple(declare("local", "A", "float32")))["ddd_types.h"]
         assert "#include <stdint.h>" in only_floats
         assert "#include <stdbool.h>" not in only_floats
+
+        own = tree / "own"
+        own.mkdir()
+        (own / "ddd_types.h.jinja2").write_text(
+            "{% if model.needs_stdint %}\n#include <stdint.h>\n{% endif %}\n"
+            "{% if model.needs_stdbool %}\n#include <stdbool.h>\n{% endif %}\n",
+            encoding="utf-8",
+        )
+
+        def included(*declarations: dict[str, Any]) -> tuple[bool, bool]:
+            files = generate(tree, simple(*declarations), template_dir=own, emit_a2l=False)
+            header = files["ddd_types.h"]
+            return "#include <stdint.h>" in header, "#include <stdbool.h>" in header
+
+        assert included(declare("local", "A")) == (True, False)
+        assert included(declare("local", "A", "boolean")) == (False, True)
+        assert included(declare("local", "A", "float32")) == (False, False)
+        assert included(declare("local", "A", "float32"), declare("local", "B", "sint64")) == (
+            True,
+            False,
+        )
 
     def test_include_guard(self, tree: Path) -> None:
         """The template writes its own guard; the model only normalises the spelling."""
@@ -350,14 +392,13 @@ class TestWriting:
     def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Two files; the second's rename onto its target is refused. The first one's replace
-        had already gone through by then - undoing it too is what makes the failure
-        all-or-nothing, rather than leaving the caller with one of the two files it asked for
-        and no sign that the run, as a whole, did not succeed. The rename is refused by hand
-        here: a directory, which refused it on every system, is written through now (decision
-        19.3). It is refused with an error of the disk, which the writer does not try again: a
-        refusal of access is tried again on Windows, and the run waited out every try there, a
-        second, before the failure this is about (19:M1)."""
+        """Two files; the second's rename onto its target is refused. The first one's replace had
+        already gone through by then - undoing it too is what makes the failure all-or-nothing,
+        rather than leaving the caller with one of the two files it asked for and no sign that the
+        run, as a whole, did not succeed. The rename is refused by hand here: a directory, which
+        refuses it on every system, is written through. It is refused with an error of the disk,
+        which the writer does not try again: a refusal of access is tried again on Windows, and the
+        run would wait out every try there, a second, before the failure this is about."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
@@ -402,7 +443,7 @@ class TestWriting:
     ) -> None:
         """A temporary is recorded for cleanup before it is written, not after: a write that
         fails once the file already exists on disk - a full disk partway through, an I/O
-        error - used to leave that staging file behind, unrecorded and so never unlinked. The
+        error - would leave that staging file behind, unrecorded and so never unlinked. The
         stage is made by ``os.open``, where the failure is made here, part of it written."""
         out = tree / "gen"
         out.mkdir()
@@ -476,11 +517,12 @@ class TestWriting:
 class TestARefusalOfAccessIsTriedAgain:
     """Windows refuses to rename a file over another, or to take one away, while another handle
     holds it, and a file written a moment ago is held so now and then by something else on the
-    machine, which lets go within milliseconds: ``ddd generate`` failed so on its manifest and on
-    its artefacts, ``Access is denied`` (19:M1). Each rename and each removal of the writer is
-    tried again while it is refused access, as the edit engine tries a description's: three
-    tries in all here, the pauses between them recorded rather than slept - the writer's own,
-    patched where it sleeps, so that no other thread's sleep is taken for one of them."""
+    machine, which lets go within milliseconds. Each rename and each removal of the writer is tried
+    again while it is refused access, as the edit engine tries a description's: tried once,
+    ``ddd generate`` would fail so on its manifest and on its artefacts, with ``Access is denied``.
+    Three tries are made in all here, the pauses between them recorded rather than slept - the
+    writer's own, patched where it sleeps, so that no other thread's sleep is taken for one of
+    them."""
 
     @pytest.fixture
     def pauses(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
@@ -582,7 +624,7 @@ class TestARefusalOfAccessIsTriedAgain:
         self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A run that fails takes away its stages and the targets it created, and a hold on one
-        of them used to leave it in the directory for good."""
+        of them must not leave it in the directory for good."""
         out = tree / "gen"
         first = GeneratedFile(out / "first.h", "first\n")
         second = GeneratedFile(out / "second.h", "second\n")
@@ -630,11 +672,11 @@ class TestARefusalOfAccessIsTriedAgain:
         self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Windows refuses a rename onto a directory as it refuses one onto a file another handle
-        holds, so a run waited out every try, a second, before the same failure. A directory is
-        no regular file, and is written through (decision 19.3): the write through it is refused
-        at once and not tried again, and the file the run created before it is taken back.
-        Windows' refusal of a rename onto a directory is made here on every system, should one
-        be tried."""
+        holds, so a run that renamed onto one would wait out every try, a second, before the same
+        failure. A directory is no regular file, and is written through: the write through it is
+        refused at once and not tried again, and the file the run created before it is taken back.
+        Windows' refusal of a rename onto a directory is made here on every system, should one be
+        tried."""
         out = tree / "gen"
         blocked = out / "second.h"
         blocked.mkdir(parents=True)
@@ -701,10 +743,10 @@ class TestARefusalOfAccessIsTriedAgain:
 
 
 class TestAnInterruptedWriteTakesBackWhatItMade:
-    """Ctrl-C between two renames left the stages of the files not yet renamed beside their
-    targets, where no later run takes one away, and kept the targets the run had created
-    (19:M15). An interrupt takes back what a failure takes back - every stage, and every target
-    the run created - and goes on as the interrupt it is."""
+    """An interrupt takes back what a failure takes back - every stage, and every target the run
+    created - and goes on as the interrupt it is: taken back by nothing, Ctrl-C between two renames
+    would leave the stages of the files not yet renamed beside their targets, where no later run
+    takes one away, and keep the targets the run created."""
 
     MADE: ClassVar[list[Any]] = [
         pytest.param(False, id="before the rename is made"),
@@ -780,7 +822,7 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         nothing else behind but the one the interrupted run renamed into place: it no longer holds
         the bytes that record holds for it, so the run leaves it in place, names it, and records
         it no longer, as it does a file edited by hand - the run knows that the bytes differ, and
-        not why (1:M5)."""
+        not why."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
@@ -857,10 +899,10 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The record is renamed last of all, so a run whose record is in place is whole: an
-        interrupt raised as that rename returned took back the files the run had created, and
-        left a record naming files that were there no more. It takes nothing back now, and goes
-        on as the interrupt it is; raised before the rename is made, it takes back what the run
-        made, as before (19:M15)."""
+        interrupt raised as that rename returns must not take back the files the run created, or it
+        would leave a record naming files that are there no more. It takes nothing back, and goes on
+        as the interrupt it is; raised before the rename is made, it takes back what the run
+        made."""
         out = tree / "gen"
         self.interrupted_at(monkeypatch, MANIFEST_NAME, made=made)
         with pytest.raises(KeyboardInterrupt):
@@ -904,12 +946,12 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
 
 
 class TestWhatStandsAtATarget:
-    """The writer staged a file beside its target and renamed it onto the target, whatever stood
-    there, which left a regular file in place of a symbolic link - the file the link named kept
-    its old bytes - of a fifo, whose reader was told nothing, and of a device (19:M9). A link is
-    followed now, and the file it names written, staged beside that file and renamed onto it, the
-    link kept, as the edit engine writes a description; and what is no regular file is written
-    through, with no stage and no rename (decision 19.3)."""
+    """A writer staging a file beside its target and renaming it onto the target, whatever stood
+    there, would leave a regular file in place of a symbolic link - the file the link names keeping
+    its old bytes - of a fifo, whose reader would be told nothing, and of a device. A link is
+    followed, and the file it names written, staged beside that file and renamed onto it, the link
+    kept, as the edit engine writes a description; and what is no regular file is written through,
+    with no stage and no rename."""
 
     def test_the_file_a_link_names_is_written_and_the_link_kept(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -962,13 +1004,13 @@ class TestWhatStandsAtATarget:
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """``/dev/fd/N``, what a shell hands a command for ``>(...)``, is a link the system looks up
-        as a fifo, whose resolution leads to a name that is not there: weighed where it leads,
-        it is a file to create, and the reader of the pipe gets nothing. Only a target that
-        cannot be looked at as typed is weighed where it leads, and one that can is weighed as it
-        stands, written through where it is no regular file (19:M9, 24:M1). A link that a followed
-        look reports as a fifo, and a look that does not follow reports as the link it is - the
-        system's two answers for ``/dev/fd/N`` - stands for it here, on every system, leading to a
-        regular file, so that a stage made beside where it leads and renamed over it would show."""
+        as a fifo, whose resolution leads to a name that is not there: weighed where it leads, it is
+        a file to create, and the reader of the pipe gets nothing. Only a target that cannot be
+        looked at as typed is weighed where it leads, and one that can is weighed as it stands,
+        written through where it is no regular file. A link that a followed look reports as a fifo,
+        and a look that does not follow reports as the link it is - the system's two answers for
+        ``/dev/fd/N`` - stands for it here, on every system, leading to a regular file, so that a
+        stage made beside where it leads and renamed over it would show."""
         real_file = tree / "real.txt"
         real_file.write_bytes(b"old\n")
         link = tree / "fd"
@@ -1059,10 +1101,10 @@ class TestWhatStandsAtATarget:
 
 class TestATargetKeepsItsAccess:
     """A file written afresh takes this process's umask and user rather than the file's own: a
-    target kept readable by its group alone came back readable by everybody, and one kept
-    read-only came back writable (19:M9). The stage of a target that is there takes its mode,
-    and its owner and group where this process may give them, before it is renamed onto it, as
-    the edit engine's stage takes a description's."""
+    target kept readable by its group alone would come back readable by everybody, and one kept
+    read-only would come back writable. The stage of a target that is there takes its mode, and its
+    owner and group where this process may give them, before it is renamed onto it, as the edit
+    engine's stage takes a description's."""
 
     @pytest.fixture
     def target(self, tree: Path) -> Iterator[Path]:
@@ -1196,14 +1238,14 @@ class TestATargetKeepsItsAccess:
 
 
 class TestTheStageIsMadeAfresh:
-    """The writer wrote a stage over whatever stood at its name, following a link there: a link
-    had the run's bytes written into the file it named, and was itself renamed onto the target; a
-    stage a killed run left kept its mode, which a target the run created then took; and a refusal
-    to write there was taken for a read-only leftover, so that a link naming a read-only file had
-    its mode changed through it, and on Windows a directory at that name was made writable and
-    waited out every try of a removal. The name is the writer's own (19:M9, 19:M15): a regular
-    file or a link there is taken away, the link never followed, and the stage is created where
-    nothing is, as the edit engine creates its own."""
+    """A writer writing a stage over whatever stands at its name would follow a link there: a link
+    would have the run's bytes written into the file it names, and be itself renamed onto the
+    target; a stage a killed run left would keep its mode, which a target the run created then would
+    take; and a refusal to write there would be taken for a read-only leftover, so that a link
+    naming a read-only file would have its mode changed through it, and on Windows a directory at
+    that name would be made writable and wait out every try of a removal. The name is the writer's
+    own: a regular file or a link there is taken away, the link never followed, and the stage is
+    created where nothing is, as the edit engine creates its own."""
 
     @pytest.fixture
     def outside(self, tree: Path) -> Iterator[Path]:
@@ -1333,11 +1375,11 @@ class TestTheStageIsMadeAfresh:
 
 class TestAStageAKilledRunLeftIsTakenAway:
     """A run killed outright, where an interrupt would have let it take back what it made, leaves
-    the stages it had written beside their targets and beside the record. A later run made a stage
-    afresh only beside a file it wrote again, so that the stage beside a file it found unchanged,
-    or no longer wrote, stayed for good: no record names a stage (19:M15). A stage's name is the
-    writer's own, and a run that writes takes away the stage it finds beside each file its last
-    record or its own names, and beside the record, once its own record is in place."""
+    the stages it had written beside their targets and beside the record. A later run makes a stage
+    afresh only beside a file it writes again, so that, swept by nothing, the stage beside a file it
+    finds unchanged, or no longer writes, would stay for good: no record names a stage. A stage's
+    name is the writer's own, and a run that writes takes away the stage it finds beside each file
+    its last record or its own names, and beside the record, once its own record is in place."""
 
     @staticmethod
     def killed(out: Path) -> list[Path]:
@@ -1486,15 +1528,15 @@ class TestAStageAKilledRunLeftIsTakenAway:
 
 
 class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
-    """``render`` resolved the output directory before any backend ran and each file after, and
-    held one to the other: on Windows a directory created during the resolution of a file - by
-    another process making the output directory the run was about to make - left that file a
-    prefix the directory did not carry, and the run refused its own files as written outside it.
-    The record weighed its files the same way, and left one out in silence (24:M1). The directory
-    and each file are resolved alike now, through the nearest of their directories that exists, so
-    that no resolution looks at a path that is not there; the directory is created here between
-    the directory's resolution and the first file's, or while the directory itself is resolved,
-    its own directory not there either (``created_while_resolved``)."""
+    """Were ``render`` to resolve the output directory before any backend runs and each file after,
+    and hold one to the other, on Windows a directory created during the resolution of a file - by
+    another process making the output directory the run was about to make - would leave that file a
+    prefix the directory does not carry, and the run would refuse its own files as written outside
+    it. A record weighing its files the same way would leave one out in silence. The directory and
+    each file are resolved alike, through the nearest of their directories that exists, so that no
+    resolution looks at a path that is not there; the directory is created here between the
+    directory's resolution and the first file's, or while the directory itself is resolved, its own
+    directory not there either (``created_while_resolved``)."""
 
     MEANWHILE: ClassVar[list[Any]] = [
         pytest.param("gen", 2, id="created between the directory's resolution and a file's"),
@@ -1598,11 +1640,11 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
 class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     """A path with a part that is not there yet, a ``..`` after it, and a link after that - as
     ``missing/../link/f.h`` - names on posix whatever the link names, the system stepping back out
-    of the missing part before it follows the link. Resolved through the nearest of its
-    directories that exists and the rest joined on as written, such a path kept the link as it
-    stood, so that what the link named passed for a file inside the output directory: a backend
-    wrote outside it, and a record had a run delete a file outside it, or the dictionary the run
-    had just written (24:M1). What a climb leads back to is resolved as the system resolves it."""
+    of the missing part before it follows the link. Resolved through the nearest of its directories
+    that exists and the rest joined on as written, such a path would keep the link as it stands, so
+    that what the link names would pass for a file inside the output directory: a backend would
+    write outside it, and a record would have a run delete a file outside it, or the dictionary the
+    run had just written. What a climb leads back to is resolved as the system resolves it."""
 
     @staticmethod
     def linked(tree: Path) -> tuple[Path, Path]:
@@ -1670,13 +1712,13 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(
         self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Posix cannot look a path up through a part that is not there, though it steps back out
-        of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
-        file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
-        file renamed over one that held those bytes already. Weighed where it leads, it is that
-        file, found unchanged, and nothing is made (24:M1). The file is written as the bytes the
-        run renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
-        bytes."""
+        """Posix cannot look a path up through a part that is not there, though it steps back out of
+        one once it is: weighed by its spelling, ``gen/missing/../link/d.json`` would be taken for a
+        file to create, and written by a stage that would make ``gen/missing`` on its way to it - a
+        new file renamed over one that holds those bytes already. Weighed where it leads, it is that
+        file, found unchanged, and nothing is made. The file is written as the bytes the run
+        renders: written as text, Windows would end its line with ``\\r\\n``, and it would hold
+        other bytes."""
         out, elsewhere = self.linked(tree)
         there = elsewhere / "d.json"
         there.write_bytes(b"d\n")
@@ -1693,7 +1735,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
     ) -> None:
         """Weighed where it leads, a climb is written as what it leads to is: a file the system
         reports as a fifo stands here for one, written through where it stands, never staged
-        beside it and renamed over it (decision 19.3)."""
+        beside it and renamed over it."""
         out, elsewhere = self.linked(tree)
         there = elsewhere / "d.json"
         there.write_text("old\n", encoding="utf-8")
@@ -1752,9 +1794,9 @@ def pair(tree: Path, *components: str) -> dict[str, Any]:
 class TestTheManifest:
     """``generate`` owns its output directory: it records what it wrote and removes the rest.
 
-    The defect this closes: a component dropped from a project kept its generated header, on
-    every component's include path, so a translation unit went on compiling against the
-    interface of a component the image no longer contains.
+    A component dropped from a project must not keep its generated header, on every component's
+    include path, or a translation unit would go on compiling against the interface of a component
+    the image no longer contains.
     """
 
     def rendered(self, tree: Path, *components: str, **options: Any) -> list[GeneratedFile]:
@@ -1778,7 +1820,7 @@ class TestTheManifest:
         (tree / "gen" / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
 
     def test_a_header_of_a_component_that_is_gone_is_removed(self, tree: Path) -> None:
-        """The review's trigger, under the writer: B leaves the project and B.h leaves with it."""
+        """Under the writer: B leaves the project and B.h leaves with it."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         assert (tree / "gen" / "B.h").is_file()
         assert "B.h" in self.entries(tree)
@@ -1801,7 +1843,7 @@ class TestTheManifest:
 
     def test_the_record_holds_a_digest_of_what_each_file_holds(self, tree: Path) -> None:
         """Each file beside the artefact that wrote it and a SHA-256 of the bytes written, by
-        which a later run tells a file that still holds them from one that holds others (1:M5)."""
+        which a later run tells a file that still holds them from one that holds others."""
         files = self.rendered(tree, "A")
         write(files, manifest=self.owning(tree))
         document = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
@@ -1814,7 +1856,7 @@ class TestTheManifest:
         """B leaves the project, and a header of the project's own stands where the generated
         ``B.h`` was: it holds other bytes than those recorded, so it is no file of DDD's. A run
         leaves it, a dry run first saying it would, reports it kept rather than removed, and
-        records it no longer, so that no later run takes it back either (1:M5)."""
+        records it no longer, so that no later run takes it back either."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         header = tree / "gen" / "B.h"
         header.write_text("mine\n", encoding="utf-8")
@@ -1840,8 +1882,8 @@ class TestTheManifest:
     ) -> None:
         """A component whose name changed only in its case, on a disk that does not tell case
         apart, read through posix paths: the record names ``Sensor.h``, the run writes
-        ``SENSOR.h``, and the two are one file, which the run took back as a file it no longer
-        wrote - the header it had just written (19:M10). No system of the matrix has such a disk,
+        ``SENSOR.h``, and the two are one file, which the run must not take back as a file it no
+        longer writes - the header it has just written. No system of the matrix has such a disk,
         so a hard link stands here for the second spelling, two names of one file. A recorded
         file is weighed by what it is on the disk, and one this run writes or finds unchanged is
         taken back under no name."""
@@ -1861,7 +1903,7 @@ class TestTheManifest:
     ) -> None:
         """A file number of 0 is none at all: a system reports it where it has no number to give,
         and two files reading so are not one, so that a recorded file the run no longer writes is
-        taken back all the same (19:M10)."""
+        taken back all the same."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
@@ -1883,7 +1925,7 @@ class TestTheManifest:
     ) -> None:
         """A fifo in the output directory, as the writer sees one: the record holds the digest of
         the bytes the run wrote through it, and a later run that no longer writes it neither reads
-        it - a fifo's bytes are its reader's - nor takes it back (decision 19.3, 1:M5)."""
+        it - a fifo's bytes are its reader's - nor takes it back."""
         out = tree / "gen"
         out.mkdir()
         fifo = out / "a.txt"
@@ -2003,6 +2045,43 @@ class TestTheManifest:
         results = write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         assert {result.status for result in results} == {WriteStatus.UNCHANGED}
         assert record.stat().st_mtime_ns == stamp
+
+    @pytest.mark.parametrize("artefact", ["c", "a2l"])
+    def test_a_run_of_one_artefact_that_changes_nothing_writes_nothing(
+        self, tree: Path, artefact: str
+    ) -> None:
+        """A run that produces one artefact into the directory a run of both filled, and finds
+        each of its files unchanged, leaves the record untouched as well: the record it makes,
+        of the files it wrote and of the other artefact's it carries over, names the same files
+        with the same digests as the one the run of both wrote."""
+        files = self.rendered(tree, "A", "B")
+        write(files, manifest=self.owning(tree))
+        record = tree / "gen" / MANIFEST_NAME
+        stamp = record.stat().st_mtime_ns - 10**10
+        os.utime(record, ns=(stamp, stamp))
+        produced = [file for file in files if file.artefact == artefact]
+        results = write(produced, manifest=self.owning(tree, artefact))
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+        assert record.stat().st_mtime_ns == stamp
+
+    def test_what_a_run_takes_back_is_reported_alike_whatever_order_the_record_lists_it_in(
+        self, tree: Path
+    ) -> None:
+        """B and C leave the project, once with the record a run wrote and once with the same
+        record listing its files the other way round, as one edited by hand may: the run takes
+        back the same two headers, and reports them in the same order."""
+        reported: list[list[WriteResult]] = []
+        for edited in (False, True):
+            write(self.rendered(tree, "A", "B", "C"), manifest=self.owning(tree))
+            if edited:
+                record = tree / "gen" / MANIFEST_NAME
+                document = json.loads(record.read_text(encoding="utf-8"))
+                document["files"] = dict(reversed(document["files"].items()))
+                record.write_text(json.dumps(document), encoding="utf-8")
+            results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+            reported.append([result for result in results if result.status is WriteStatus.REMOVED])
+        assert {result.path.name for result in reported[0]} == {"B.h", "C.h"}
+        assert reported[1] == reported[0]
 
     def test_a_write_that_fails_removes_nothing_and_keeps_the_record(self, tree: Path) -> None:
         """The record is renamed last of all, so a run that could not write its artefacts
@@ -2357,3 +2436,343 @@ class TestADescriptionEndingInATrigraph:
             for name, content in files.items()
             if name.endswith((".c", ".h"))
         )
+
+
+_CONDITION = "defined(DDD_WITH_THE_OPTIONAL)"
+"""What every conditional object of :class:`TestTheExampleTemplatesCompile` is declared under."""
+
+_CONDITIONAL = ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")
+"""The names declared under :data:`_CONDITION`. Component A has ``CalMeasurement``, a
+measurement, ``CalParameter``, a calibration object, and ``CalOutput``, an output. The c file
+loops over measurements and over calibration objects apart, each loop with a guard of its own,
+which is why A holds both. Component B reads ``CalOutput`` as an input and has the local
+``CalLocal``."""
+
+
+def _the_example_project() -> dict[str, Any]:
+    """One project of two components, written to be rendered by the example templates.
+
+    It holds the conditional objects of :data:`_CONDITIONAL`, an axis, a curve, a map, an enum, a
+    structure with a description of its own and a described member, and a parameter placed in a
+    section. It holds no object with a linear conversion, no constant, no boolean, no external
+    type and no description of a component, so none of what the templates write for those is in
+    what it renders.
+    """
+    return {
+        "project.ddd.json": project(
+            "P", "types.ddd.json", "sections.ddd.json", "a.ddd.json", "b.ddd.json"
+        ),
+        "sections.ddd.json": {
+            "sections": [{"section": ".calib", "access": "read-only", "alignment": 4}]
+        },
+        "types.ddd.json": {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "Pair_t",
+                    "description": "two halves",
+                    "members": [
+                        {
+                            "name": "low",
+                            "member": "value",
+                            "datatype": "uint16",
+                            "conversion": {"kind": "identity"},
+                            "description": "the low half",
+                        }
+                    ],
+                }
+            ]
+        },
+        "a.ddd.json": component(
+            "A",
+            declare("local", "Axis", "uint16", kind="axis", size=3, init=[1, 2, 3]),
+            declare("local", "Curve", "uint8", kind="curve", axis="Axis"),
+            declare("local", "Map", "uint8", kind="map", x_axis="Axis", y_axis="Axis"),
+            declare(
+                "local",
+                "Mode",
+                conversion={
+                    "kind": "enum",
+                    "name": "Mode_t",
+                    "enumerators": [{"name": "OFF", "value": 0}, {"name": "ON", "value": 1}],
+                },
+            ),
+            declare("local", "Pair", typename="Pair_t"),
+            declare("local", "Placed", "uint8", kind="parameter", init=1, section=".calib"),
+            declare("local", "CalMeasurement", condition=_CONDITION),
+            declare("local", "CalParameter", kind="parameter", init=1, condition=_CONDITION),
+            declare("output", "CalOutput", condition=_CONDITION),
+        ),
+        "b.ddd.json": component(
+            "B",
+            declare("input", "CalOutput", condition=_CONDITION),
+            declare("local", "CalLocal", condition=_CONDITION),
+        ),
+    }
+
+
+def _written_beside(tree: Path, files: dict[str, str]) -> Path:
+    """The c files among ``files`` written into a directory of their own, which a unit compiles
+    beside."""
+    directory = tree / "gen"
+    directory.mkdir()
+    for name, content in files.items():
+        if name.endswith((".c", ".h")):
+            (directory / name).write_text(content, encoding="utf-8")
+    return directory
+
+
+class TestTheExampleTemplatesCompile:
+    """What the example templates write is C under the flags CI compiles with, and what they
+    guard is guarded: with the condition false, a unit that declares the guarded names as
+    something else compiles beside each file only if nothing of them is left outside its
+    ``#if``. With the condition true every guard lets its line through, which shows no more than
+    that what is guarded is C."""
+
+    @staticmethod
+    def written(tree: Path) -> Path:
+        return _written_beside(tree, generate(tree, _the_example_project()))
+
+    @staticmethod
+    def elsewhere() -> str:
+        """The conditional names, each declared as a type no generated line declares them as."""
+        return "".join(f"double {name};\n" for name in _CONDITIONAL)
+
+    def test_the_c_file_compiles_with_the_conditions_true(self, tree: Path) -> None:
+        directory = self.written(tree)
+        done = compiled(
+            directory,
+            '#define DDD_WITH_THE_OPTIONAL 1\n#include "ddd_globals.c"\n'
+            "unsigned char read_all(void)\n{\n"
+            "    return (unsigned char)(CalMeasurement + CalParameter + CalOutput + CalLocal);\n"
+            "}\n",
+        )
+        assert done.returncode == 0, done.stderr
+
+    def test_the_c_file_compiles_with_the_conditions_false(self, tree: Path) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, '#include "ddd_globals.c"\n' + self.elsewhere())
+        assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize("header", ["ddd_globals.h", "A.h", "B.h", "ddd_types.h"])
+    def test_each_header_compiles_alone_with_the_conditions_false(
+        self, tree: Path, header: str
+    ) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, f'#include "{header}"\n' + self.elsewhere())
+        assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize("header", ["ddd_globals.h", "A.h", "B.h"])
+    def test_each_header_compiles_alone_with_the_conditions_true(
+        self, tree: Path, header: str
+    ) -> None:
+        directory = self.written(tree)
+        done = compiled(directory, f'#define DDD_WITH_THE_OPTIONAL 1\n#include "{header}"\n')
+        assert done.returncode == 0, done.stderr
+
+    @pytest.mark.parametrize(
+        ("header", "declared"),
+        [
+            ("ddd_globals.h", ("CalMeasurement", "CalParameter", "CalOutput", "CalLocal")),
+            ("A.h", ("CalMeasurement", "CalParameter", "CalOutput")),
+            ("B.h", ("CalOutput", "CalLocal")),
+        ],
+    )
+    def test_the_unit_that_redeclares_the_names_is_refused_where_they_are_declared(
+        self, tree: Path, header: str, declared: tuple[str, ...]
+    ) -> None:
+        """The control: the unit of the tests above, which compiles with the condition false,
+        is refused with it true, once for each name the header declares. A unit that fails for a
+        reason that has nothing to do with the guards fails the first state too; a fault inside a
+        guard can leave the first state compiling, and then the tests that compile with the
+        condition set are what catch it."""
+        directory = self.written(tree)
+        unit = f'#include "{header}"\n' + self.elsewhere()
+        false = compiled(directory, unit)
+        assert false.returncode == 0, false.stderr
+        done = compiled(directory, "#define DDD_WITH_THE_OPTIONAL 1\n" + unit)
+        assert done.returncode != 0
+        assert all(name in done.stderr for name in declared), done.stderr
+
+
+class TestAProjectWithNoVariable:
+    """The file of definitions of a project with no object holds one ``typedef``, which keeps it
+    from being an empty translation unit. A compile cannot tell: the header it includes declares
+    things of its own, so the line is held by its text."""
+
+    @staticmethod
+    def written(tree: Path) -> tuple[dict[str, str], Path]:
+        files = generate(
+            tree,
+            {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
+        )
+        return files, _written_beside(tree, files)
+
+    def test_the_file_of_definitions_holds_the_typedef(self, tree: Path) -> None:
+        files, _ = self.written(tree)
+        assert "\ntypedef int ddd_no_global_variables_t;\n" in files["ddd_globals.c"]
+
+    def test_a_project_with_an_object_does_not_hold_it(self, tree: Path) -> None:
+        files = generate(tree, simple(declare("local", "A")))
+        assert "ddd_no_global_variables_t" not in files["ddd_globals.c"]
+
+    def test_the_file_compiles_under_the_ci_flags(self, tree: Path) -> None:
+        _, directory = self.written(tree)
+        done = compiled(directory, '#include "ddd_globals.c"\n')
+        assert done.returncode == 0, done.stderr
+
+
+class TestWhatADescriptionBecomes:
+    """What a description becomes in the generated c, record by record, with the line it is."""
+
+    def test_a_structures_description_follows_its_name_in_the_comment_above_it(
+        self, tree: Path
+    ) -> None:
+        files = generate(tree, _the_example_project())
+        assert "\n/* Pair_t - two halves */\ntypedef struct\n" in files["ddd_types.h"]
+
+    def test_a_structure_with_no_description_is_headed_by_its_name_alone(self, tree: Path) -> None:
+        project_files = _the_example_project()
+        project_files["types.ddd.json"]["types"][0].pop("description")
+        files = generate(tree, project_files)
+        assert "\n/* Pair_t */\ntypedef struct\n" in files["ddd_types.h"]
+
+    def test_a_members_description_ends_its_line(self, tree: Path) -> None:
+        files = generate(tree, _the_example_project())
+        assert (
+            "typedef struct\n{\n    uint16_t low; /**< the low half */\n} Pair_t;\n"
+            in files["ddd_types.h"]
+        )
+
+    def test_a_member_with_no_description_has_no_comment(self, tree: Path) -> None:
+        project_files = _the_example_project()
+        project_files["types.ddd.json"]["types"][0]["members"][0].pop("description")
+        files = generate(tree, project_files)
+        assert "typedef struct\n{\n    uint16_t low;\n} Pair_t;\n" in files["ddd_types.h"]
+
+    def test_an_axis_comment_is_the_description_the_unit_and_what_the_object_is(
+        self, tree: Path
+    ) -> None:
+        """The line stands directly above the axis's own, in each file that holds it."""
+        files = generate(
+            tree,
+            simple(
+                declare(
+                    "local",
+                    "Rpm",
+                    "uint16",
+                    kind="axis",
+                    size=3,
+                    init=[1, 2, 3],
+                    description="Engine speed",
+                    unit="rpm",
+                )
+            ),
+        )
+        comment = "/** Engine speed [rpm] (calibration axis, 3 points) */\n"
+        assert (
+            f"{comment}DDD_RETAIN const uint16_t Rpm[3] = {{ 1U, 2U, 3U }};"
+            in (files["ddd_globals.c"])
+        )
+        assert f"{comment}extern const uint16_t Rpm[3];" in files["ddd_globals.h"]
+        assert f"{comment}extern const uint16_t Rpm[3];" in files["A.h"]
+
+    def test_an_axis_with_nothing_to_say_still_says_what_it_is(self, tree: Path) -> None:
+        files = generate(
+            tree,
+            simple(declare("local", "Rpm", "uint16", kind="axis", size=3, init=[1, 2, 3])),
+        )
+        assert "/** (calibration axis, 3 points) */\nextern const uint16_t Rpm[3];" in files["A.h"]
+
+
+class TestWhatAFileLeavesOut:
+    @staticmethod
+    def rendered(tree: Path, templates: dict[str, str]) -> dict[str, str]:
+        directory = tree / "templates"
+        for name, text in templates.items():
+            path = directory / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+        return generate(
+            tree,
+            simple(declare("local", "A")),
+            template_dir=directory,
+            emit_a2l=False,
+        )
+
+    def test_a_template_in_a_subdirectory_renders_no_file(self, tree: Path) -> None:
+        files = self.rendered(tree, {"top.c.jinja2": "top\n", "sub/inner.c.jinja2": "inner\n"})
+        assert files == {"top.c": "top\n"}
+
+    def test_a_template_in_a_subdirectory_can_still_be_imported(self, tree: Path) -> None:
+        files = self.rendered(
+            tree,
+            {
+                "top.c.jinja2": '{% import "sub/words.jinja2" as words %}{{ words.say() }}\n',
+                "sub/words.jinja2": "{% macro say() %}from the subdirectory{% endmacro %}\n",
+            },
+        )
+        assert files == {"top.c": "from the subdirectory\n"}
+
+    def test_the_spaces_before_a_block_tag_are_not_written(self, tree: Path) -> None:
+        """A template whose ``{% if %}`` is indented leaves no spaces where the tag stood; the
+        text between the tags keeps its own."""
+        files = self.rendered(
+            tree,
+            {
+                "t.c.jinja2": (
+                    "first\n    {% if true %}\n    kept\n    {% endif %}\n"
+                    "  {% for _ in [1] %}\n  looped\n  {% endfor %}\nlast\n"
+                )
+            },
+        )
+        assert files == {"t.c": "first\n    kept\n  looped\nlast\n"}
+
+    def test_the_final_newline_of_a_template_is_written_once(self, tree: Path) -> None:
+        """A template that ends its last line keeps that newline and gets no second, and keeps a
+        blank line it ends with; one that does not end its last line is given one."""
+        files = self.rendered(
+            tree,
+            {"t.c.jinja2": "one line\n", "u.c.jinja2": "no newline", "v.c.jinja2": "kept\n\n"},
+        )
+        assert files == {"t.c": "one line\n", "u.c": "no newline\n", "v.c": "kept\n\n"}
+
+    def test_a_block_tag_on_a_line_of_its_own_leaves_no_blank_line(self, tree: Path) -> None:
+        files = self.rendered(
+            tree, {"t.c.jinja2": "{% for n in [1, 2] %}\nrow {{ n }}\n{% endfor %}\nend\n"}
+        )
+        assert files == {"t.c": "row 1\nrow 2\nend\n"}
+
+    def test_every_file_of_the_example_templates_ends_in_one_newline(self, tree: Path) -> None:
+        for name, files in (
+            ("full", generate(tree / "full", _the_example_project())),
+            (
+                "empty",
+                generate(
+                    tree / "empty",
+                    {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
+                ),
+            ),
+        ):
+            for filename, content in files.items():
+                if filename.endswith((".c", ".h")):
+                    assert content.endswith("\n"), (name, filename)
+                    assert not content.endswith("\n\n"), (name, filename)
+
+    def test_a_component_that_declares_nothing_says_so_and_no_other_does(self, tree: Path) -> None:
+        files = generate(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "outputs.ddd.json", "inputs.ddd.json", "locals.ddd.json", "none.ddd.json"
+                ),
+                "outputs.ddd.json": component("Outputs", declare("output", "Out")),
+                "inputs.ddd.json": component("Inputs", declare("input", "Out")),
+                "locals.ddd.json": component("Locals", declare("local", "Mine")),
+                "none.ddd.json": component("None_"),
+            },
+        )
+        said = "This component declares no global variable."
+        assert {
+            name for name in ("Outputs", "Inputs", "Locals", "None_") if said in files[f"{name}.h"]
+        } == {"None_"}

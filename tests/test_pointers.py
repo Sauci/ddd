@@ -34,14 +34,15 @@ class TestSegments:
         "run", [f"{LONGEST_INDEX}9", "1" * 4301], ids=["one digit more", "more than int() reads"]
     )
     def test_a_bracketed_run_longer_than_any_index_is_text(self, run):
-        """17:M2. Read as an index, a run of more than 4,300 digits went to ``int()``, which
-        refuses it with advice to raise python's limit, and the reader of the pointer - the
-        graph of ``ddd gui``, the editor's value at a place - ended there."""
+        """A bracketed run longer than any index is text: read as an index, a run of more than 4,300
+        digits would go to ``int()``, which refuses it with advice to raise python's limit, and the
+        reader of the pointer - the graph of ``ddd gui``, the editor's value at a place - would end
+        there."""
         assert segments(f"x[{run}].y") == ["x", run, "y"]
 
 
 class TestTheBoundOfAnIndex:
-    """17:M2. One bound, which the edit engine read an index by before the grammar did."""
+    """One bound, which the edit engine reads an index by ahead of the grammar."""
 
     def test_it_is_as_many_digits_as_an_index_of_a_list_can_need(self):
         assert len(str(sys.maxsize)) == pointers.INDEX_DIGITS

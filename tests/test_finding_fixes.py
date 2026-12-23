@@ -240,13 +240,12 @@ class TestAMismatch:
         ]
 
     def test_a_consumer_s_fix_reaches_every_other_declaration_too(self, tmp_path: Path) -> None:
-        # The reach is the whole variable, not the declaration the finding happened to be filed
-        # on. `b` and `c` both disagree with the producer `a`; pressing the button on `b`'s own
-        # finding must also clear `c`'s, or the page would leave a sibling finding behind the
-        # spec says one press should settle. `_from_producer` (the editor's own, untouched)
-        # changes only the declaration under the cursor - right for a cursor, wrong for a
-        # finding - so `reconciliations` widens the kept `taken` action across the variable
-        # before handing it back.
+        # The reach is the whole variable, not the declaration the finding happened to be filed on.
+        # `b` and `c` both disagree with the producer `a`; pressing the button on `b`'s own finding
+        # must also clear `c`'s, since one press settles the variable, or the page would leave a
+        # sibling finding behind. `_from_producer`, the editor's own, changes only the declaration
+        # under the cursor - right for a cursor, wrong for a finding - so `reconciliations` widens
+        # the kept `taken` action across the variable before handing it back.
         built, root = built_of(
             tmp_path,
             **{
@@ -315,13 +314,13 @@ class TestAMismatch:
     ) -> None:
         # `b` states a real `datatype` and an explicit `"typename": null` beside it - a plain
         # declaration, since pydantic reads the explicit null the same as leaving the key out
-        # (`check_storage_named_once` never sees the two as stated together). Read by the json
-        # text rather than by value, the null still has text, so a declaration naming no type
-        # was read as naming one, and the only fix that settles this shape was withheld with a
-        # refusal claiming the file "would not load" - false for exactly this shape. Applying
-        # the button is asserted too, not just its presence: a fix a regression withholds is one
-        # thing, one that would have broken the file if it had not been withheld is another, and
-        # this one only stayed missing because it would not have.
+        # (`check_storage_named_once` never sees the two as stated together). Read by the json text
+        # rather than by value, the null still has text, so a declaration naming no type must not be
+        # read as naming one, or the only fix that settles this shape would be withheld with a
+        # refusal claiming the file "would not load" - false for exactly this shape. Applying the
+        # button is asserted too, not just its presence: a fix a regression withholds is one thing,
+        # one that would break the file if it were not withheld is another, and this one is no such
+        # fix.
         b = declare("input", "Speed", datatype="uint8")
         b["definition"]["typename"] = None
         built, root = built_of(
@@ -432,11 +431,10 @@ class TestAMismatch:
         assert fixes_for("definition-mismatch", root / "w.ddd.json", unit, {}, built) == ()
 
     def test_a_producer_keeps_a_key_its_reader_s_type_states(self, tmp_path: Path) -> None:
-        # The fixture the test above was built on, until a reader's type counted as stating the
-        # unit: `b` reads `Speed` naming `Speed_t`, which states kPa, so `a` stating none would
-        # not be a silence `b` shares. Taking `a`'s unit out leaves the two disagreeing still, kPa
-        # against none, and it is offered to nobody - not to the editor, asked unowned, any more
-        # than to the page, which owns no taking direction at `a`.
+        # A reader's type counts as stating the unit: `b` reads `Speed` naming `Speed_t`, which
+        # states kPa, so `a` stating none is not a silence `b` shares. Taking `a`'s unit out leaves
+        # the two disagreeing still, kPa against none, and it is offered to nobody - not to the
+        # editor, asked unowned, any more than to the page, which owns no taking direction at `a`.
         built, root = built_of(
             tmp_path,
             **{
@@ -457,8 +455,8 @@ class TestAMismatch:
         # `a` and `b` both produce `Speed` and state different units. Queried at either, `given`
         # succeeds (each can push its own value onto the other) and, with exactly one *other*
         # producer to source from, so does `taken` - unowned, both directions are offered, each
-        # a button that overwrites the other file. `owned=True` now refuses before the per-key
-        # loop even starts, because `built.producers.get("Speed")` has two entries, not one.
+        # a button that overwrites the other file. `owned=True` refuses before the per-key loop even
+        # starts, because `built.producers.get("Speed")` has two entries, not one.
         built, root = built_of(
             tmp_path,
             **{
@@ -478,15 +476,15 @@ class TestAMismatch:
         # The other half of "no single producer": nobody, not several. `missing-producer` is
         # `examples/inconsistent`'s own name for a variable with no producer at all, filed on
         # `MissingValue` there, and it does not stop `definition-mismatch` from also being filed
-        # between readers who disagree. `b` states nothing, so `a` (the one that does state it)
-        # is where `_remove_here` fires - "nobody else has it" is true whether that is because
-        # nobody produces the variable or because everyone who could differs some other way, and
-        # this fixture is built to isolate the first. A fixture where `b` states a *conflicting*
-        # value instead of nothing would leave `_remove_here` blocked on its own terms (somebody
-        # else *does* state the key) and `_adopt` blocked on its own (`a` already states one) -
-        # neither reaching this guard at all, which is exactly the shape the reviewer's re-review
-        # found this test's comment claiming a pin it did not make. Checked by deleting the guard
-        # and re-running both shapes, not by reasoning about which one would go red.
+        # between readers who disagree. `b` states nothing, so `a` (the one that does state it) is
+        # where `_remove_here` fires - "nobody else has it" is true whether that is because nobody
+        # produces the variable or because everyone who could differs some other way, and this
+        # fixture is built to isolate the first. A fixture where `b` states a *conflicting* value
+        # instead of nothing would leave `_remove_here` blocked on its own terms (somebody else
+        # *does* state the key) and `_adopt` blocked on its own (`a` already states one) - neither
+        # reaching this guard at all, which is exactly the shape that would let this test claim a
+        # pin it does not make. Checked by deleting the guard and re-running both shapes, not by
+        # reasoning about which one would go red.
         built, root = built_of(
             tmp_path,
             **{
@@ -582,9 +580,9 @@ class TestAMismatch:
     ) -> None:
         # The page asks the index of the revision it analysed, and reads the files as they stand:
         # the types file now holds another type where the index found `Speed_t`. What `Speed_t`
-        # states is not known there, which is neither rpm nor silence. Read as silence, `b`'s row
-        # was offered to take its unit out "which a does not declare", and `a`'s to take it out of
-        # `b`; either leaves `Speed_t` stating rpm against none.
+        # states is not known there, which is neither rpm nor silence. Were it read as silence,
+        # `b`'s row would be offered to take its unit out "which a does not declare", and `a`'s to
+        # take it out of `b`; either would leave `Speed_t` stating rpm against none.
         built, root = built_of(
             tmp_path,
             **{
@@ -603,11 +601,11 @@ class TestAMismatch:
         self, tmp_path: Path
     ) -> None:
         # The natural way to block a key is a declared type that fixes it - which the test above
-        # now does, since `settled_at` learnt that a type fixes the storage as well as what it
-        # means. What this test isolates instead is the guarantee `_reconciled` itself owns: a
-        # settlement that cannot reach every declaration is dropped rather than offered - shown
-        # here the way a file can genuinely go out of reach, by drifting after the index was
-        # built, the same as a concurrent edit would leave it.
+        # does, `settled_at` reading a type as fixing the storage as well as what it means. What
+        # this test isolates instead is the guarantee `_reconciled` itself owns: a settlement that
+        # cannot reach every declaration is dropped rather than offered - shown here the way a file
+        # can genuinely go out of reach, by drifting after the index was built, the same as a
+        # concurrent edit would leave it.
         built, root = built_of(
             tmp_path,
             **{
@@ -637,12 +635,13 @@ class TestAMismatch:
     def test_a_fix_that_would_change_nothing_at_all_is_not_offered(self, tmp_path: Path) -> None:
         # The window this function reads files for, taken to its end: the index recorded `b` as a
         # declaration of `Speed`, and the file now declares `Other` at that pointer - the variable
-        # `d` produces and `e` reads, both already stating "bar". `_from_producer` reads the file
-        # as it stands, decides `b` should take "bar", and the widening recomputes that over the
+        # `d` produces and `e` reads, both already stating "bar". `_from_producer` reads the file as
+        # it stands, decides `b` should take "bar", and the widening recomputes that over the
         # declarations of `Other` the index knows - `d` and `e`, neither of which changes, and not
         # `b`, which was not one of them when the index was built. The result is a settlement with
-        # nothing in it: `Api._fix` answered 200 with an empty change list, and the panel drew the
-        # button, printed "Nothing to change" under it and offered no apply control.
+        # nothing in it, and no fix is offered: offered, `Api._fix` would answer 200 with an empty
+        # change list, and the panel would draw the button, print "Nothing to change" under it and
+        # offer no apply control.
         built, root = built_of(
             tmp_path,
             **{
@@ -683,9 +682,10 @@ class TestAMismatch:
 
 
 class TestLimitsPastWhatADoubleHolds:
-    """3:M9. Two ranges whose maxima differ past 2^53 are two to ``ddd check``, which files the
-    ``definition-mismatch``, and were one to the rule every fix is built by, which read each bound
-    as the double nearest it: the finding carried no fix, in the page or in the editor."""
+    """Two ranges whose maxima differ past 2^53 are two to ``ddd check``, which files the
+    ``definition-mismatch``, and would be one to the rule every fix is built by, were it to read
+    each bound as the double nearest it: the finding would carry no fix, in the page or in the
+    editor."""
 
     FILES: ClassVar[dict[str, Any]] = {
         "a.ddd.json": component(

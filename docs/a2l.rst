@@ -113,6 +113,9 @@ the format cannot describe storage whose layout DDD does not know; neither appea
    * - ``GROUP``
      - one per component that exports at least one object
 
+The record layouts, the compu methods and the verbal tables are each written in the order of
+their names, whichever record asks for one first.
+
 The record layouts and the compu methods are shared rather than repeated per object, because
 they describe *how* a value is stored and scaled rather than *which* value it is, and two
 objects that agree on both have no reason to carry two copies. The eight calibration objects

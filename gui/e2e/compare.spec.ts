@@ -11,7 +11,13 @@ import {
   renameValueA,
   SENSOR_HUB,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  ANALYSIS_WAIT_MS,
+  CHANGE_ANALYSIS_WAIT_MS,
+  expect,
+  test,
+  untilFirstAnalysed,
+} from "./fixtures";
 
 test("a reader can ask whether this delivery replaces the last", async ({ page, gui }) => {
   // The baseline this journey asks against: a dump of the copy exactly as `ddd gui` is already
@@ -36,7 +42,7 @@ test("a reader can ask whether this delivery replaces the last", async ({ page, 
   const verdict = page.getByRole("status").filter({ hasText: "replace the baseline" });
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
   await expect(page.getByText("Nothing to report")).toBeVisible();
-  // No table of findings stands under it, empty: the line says there is nothing to list (16:M1).
+  // No table of findings stands under it, empty: the line says there is nothing to list.
   await expect(page.getByRole("grid", { name: "Findings" })).toHaveCount(0);
 
   // ValueA's *producing* declaration, in SensorHub - not Controller's own reading of it, which
@@ -48,7 +54,9 @@ test("a reader can ask whether this delivery replaces the last", async ({ page, 
 
   // The verdict turns, in the same words a reader sees it in, and a `changed-interface` finding
   // says what changed - not just that some row now exists.
-  await expect(verdict).toHaveText("This project cannot replace the baseline 'baseline.json'.");
+  await expect(verdict).toHaveText("This project cannot replace the baseline 'baseline.json'.", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(page.getByText("1 finding · 1 error")).toBeVisible();
   const row = page.getByRole("row", { name: "changed-interface" });
   await expect(row).toContainText("'ValueA' is not the same object any more");
@@ -71,7 +79,7 @@ test("a comparison is kept, its field and its verdict, while another tab is show
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
 
   // The Units tab, and back: the field as it was typed and the verdict as it was answered, held
-  // above the tab (16:M2). An ask made on coming back would be held here, its field disabled.
+  // above the tab. An ask made on coming back would be held here, its field disabled.
   await page.getByRole("link", { name: "Units" }).click();
   await expect(baseline).toHaveCount(0);
   const release = await held(page, "/api/compare");
@@ -92,7 +100,7 @@ test("a project with errors of its own is told so under its verdict, the compari
 }) => {
   // The copy dumped clean, and then one reader's unit changed: a disagreement of the project's own,
   // which the comparison does not see - the producer states what the delivery holds - and which
-  // the verdict counts, as `ddd compare`'s exit code does (14:I1).
+  // the verdict counts, as `ddd compare`'s exit code does.
   const gui = await copiedGui("demo", (directory) => {
     dump(directory, "demo.ddd.json", "baseline.json");
     drift(directory);
@@ -127,7 +135,7 @@ test("a verdict names the baseline it answers, while the field holds another typ
   await baseline.fill("baseline.json");
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
-  // Typed and not asked: the verdict still says which baseline it is about (16:M2).
+  // Typed and not asked: the verdict still says which baseline it is about.
   await baseline.fill("other.json");
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
 });
@@ -165,7 +173,7 @@ test("another project's Compare tab starts with nothing typed and nothing asked"
   await tab.click();
   const baseline = page.getByRole("textbox", { name: "Baseline" });
   const verdict = page.getByRole("status").filter({ hasText: "replace the baseline" });
-  await baseline.fill("baseline.json");
+  await untilFirstAnalysed(() => baseline.fill("baseline.json", { timeout: ANALYSIS_WAIT_MS }));
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
 
@@ -174,7 +182,7 @@ test("another project's Compare tab starts with nothing typed and nothing asked"
   await page.getByRole("button", { name: /^SecondDevice/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("SecondDevice");
   await tab.click();
-  await expect(baseline).toHaveValue("");
+  await untilFirstAnalysed(() => expect(baseline).toHaveValue("", { timeout: ANALYSIS_WAIT_MS }));
   await expect(verdict).toHaveCount(0);
 });
 
@@ -203,7 +211,7 @@ test("a baseline missing, not json, of the wrong shape or outside the root is re
   const compare = page.getByRole("button", { name: "Compare" });
   const refusal = page.getByRole("alert");
 
-  // Unreadable, and no more said of it: the system's own error is no reader's (16:M3).
+  // Unreadable, and no more said of it: the system's own error is no reader's.
   await baseline.fill("missing.json");
   await compare.click();
   await expect(refusal).toHaveText(`the baseline '${root}/missing.json' is unreadable`);
@@ -224,7 +232,7 @@ test("a baseline missing, not json, of the wrong shape or outside the root is re
   );
 
   // Confinement is checked before anything is read: the file need not exist. Said in the words the
-  // tab says its reach in, under the field (16:M3).
+  // tab says its reach in, under the field.
   await baseline.fill("../outside.json");
   await compare.click();
   const outside = posixOf(join(gui.directory, "..", "outside.json"));
@@ -248,7 +256,7 @@ test("a baseline pasted with the quotes it was copied with is compared as the pa
 
   await baseline.fill(`"${join(gui.directory, "baseline.json")}"`);
   await compare.click();
-  // Named as the path between the quotes, as it was asked for (16:M2).
+  // Named as the path between the quotes, as it was asked for.
   await expect(verdict).toHaveText(
     `This project can replace the baseline '${join(gui.directory, "baseline.json")}'.`,
   );
@@ -351,7 +359,9 @@ test("an object renamed since the baseline is listed with its id, where nothing 
   // brings, and the comparison pairs the two spellings by the id the producer states.
   renameValueA(gui.directory, "ValueZ");
   const renames = page.getByRole("table");
-  await expect(renames.getByRole("columnheader")).toHaveText(["Id", "From", "To"]);
+  await expect(renames.getByRole("columnheader")).toHaveText(["Id", "From", "To"], {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(renames.getByRole("cell")).toHaveText([id, "ValueA", "ValueZ"]);
   await expect(page.getByText("Nothing was renamed.")).toHaveCount(0);
 });
@@ -445,7 +455,7 @@ test("an Enter in the Baseline field gives the field the focus back once its com
   } finally {
     release();
   }
-  // Answered: the field takes the focus back, where the reader asked from (16:I13).
+  // Answered: the field takes the focus back, where the reader asked from.
   await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
   await expect(baseline).toBeFocused();
 });
@@ -548,8 +558,8 @@ test("the baseline's own findings are named as the baseline's and lead nowhere, 
   await expect(panel.locator(".panel-notes li")).toHaveText(
     "reference declaration the baseline's sensor_hub.ddd.json",
   );
-  // The finding's own place stands under its message and above its related line, where it reads
-  // as the finding's: drawn below that line, it read as the line's place (16:I8).
+  // The finding's own place stands under its message and above its related line, where it reads as
+  // the finding's: drawn below that line, it would read as the line's place.
   await expect(panel.locator(".path")).toHaveText(/^component\.interface\[\d+\]\.definition$/);
   await expect(panel.locator("p.path + ul.panel-notes")).toHaveCount(1);
 });
@@ -608,15 +618,28 @@ test("a finding's panel closes by itself once a comparison no longer reports the
   // comparison again, it no longer reports the finding, and the panel of a finding it does not
   // hold is gone.
   writeFileSync(join(gui.directory, SENSOR_HUB), shipped.bytes);
-  await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.");
+  await expect(verdict).toHaveText("This project can replace the baseline 'baseline.json'.", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(panel).toHaveCount(0);
+  // No banner comes with the close, whatever its words, and the sentence the Findings tab shows
+  // where the finding it had open went is nowhere on this page.
+  const banners = page.locator(".banner");
+  const gone = page.getByText("This finding is no longer reported.");
+  await expect(banners).toHaveCount(0);
+  await expect(gone).toHaveCount(0);
 
   // Widened again, the very same finding comes back - a finding's key is its severity, check,
   // pointer and message - and its panel does not: nobody asked for it.
   driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint16");
-  await expect(verdict).toHaveText("This project cannot replace the baseline 'baseline.json'.");
+  await expect(verdict).toHaveText("This project cannot replace the baseline 'baseline.json'.", {
+    timeout: CHANGE_ANALYSIS_WAIT_MS,
+  });
   await expect(row).toBeVisible();
   await expect(panel).toHaveCount(0);
+  // Nor is either there once the finding is back.
+  await expect(banners).toHaveCount(0);
+  await expect(gone).toHaveCount(0);
 });
 
 test("a baseline refused, and then made, is asked for again by the same press", async ({

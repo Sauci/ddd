@@ -213,8 +213,8 @@ class TestTheUnitsInUse:
     def test_a_unit_only_types_and_members_state_is_used_by_no_variable(
         self, tmp_path: Path
     ) -> None:
-        """The picker's count is of variables, as part 1 has it; a type's unit reaches no
-        variable's count, not even that of a variable naming the type."""
+        """The picker's count is of variables; a type's unit reaches no variable's count, not even
+        that of a variable naming the type."""
         idx = built(
             tmp_path,
             **{

@@ -203,7 +203,7 @@ PLACED_AND_SIZED = {
 # The third vocabulary, copied by hand from `tests/test_lsp.py`'s own `TIMED` for the reason
 # `PLACED` above gives: a rasters file declaring `10ms`, a component naming it as its own default,
 # and a definition naming it too - the one tree that shows `_raster_uses`'s two shapes at once, in
-# the order part 14 pinned the index to record them, the component's own first.
+# the order the index records them, the component's own first.
 TIMED = {
     "r.ddd.json": {"rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}]},
     "a.ddd.json": component("A", declare("output", "X", raster="10ms"), raster="10ms"),
@@ -253,10 +253,10 @@ ONE_OF_EACH = {
 }
 
 
-# 14:M13's trigger: `UNUSED`, which no shape names and one condition spells, beside `CELLS`, which a
-# shape names and a condition spells twice, which is one use - the shapes come first in the uses,
-# then the conditions. The shipped templates define each constant as a macro in the types header,
-# so `#if` reads the word as it.
+# A constant only a condition spells: `UNUSED`, which no shape names and one condition spells,
+# beside `CELLS`, which a shape names and a condition spells twice, which is one use - the shapes
+# come first in the uses, then the conditions. The shipped templates define each constant as a macro
+# in the types header, so `#if` reads the word as it.
 _UNDER_CONDITIONS = {
     "c.ddd.json": {"constants": [{"name": "CELLS", "value": 4}, {"name": "UNUSED", "value": 3}]},
     "w.ddd.json": component(
@@ -308,9 +308,10 @@ class TestTheRows:
         }
 
     def test_a_row_counts_the_conditions_that_spell_it(self, tmp_path: Path) -> None:
-        """14:M13. Counted by its shapes alone, a constant only a condition spells read as used by
-        nothing, and its removal went through: the condition then reads a name nothing defines,
-        and compiles its object out."""
+        """A row counts the conditions that spell its constant: counted by its shapes alone, a
+        constant only a condition spells would read as used by nothing, and its removal would go
+        through, the condition then reading a name nothing defines, which compiles its object
+        out."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
         cache: dict[Path, Document] = {}
         assert {row.name: row.uses for row in shared_rows(built, FindingsByFile(()), cache)} == {
@@ -416,6 +417,29 @@ class TestTheRows:
         rows = {row.name: row.findings for row in shared_rows(built, findings, cache)}
         assert rows == {"CELLS": 0, "TREND_SAMPLES": 1}
 
+    def test_a_finding_under_an_element_belongs_to_the_entry_that_holds_it_and_to_no_other(
+        self, tmp_path: Path
+    ) -> None:
+        """Entries one and ten of a file share a prefix, and a finding filed under an element of
+        what one of them holds is that entry's alone."""
+        names = [f"K{number}" for number in range(11)]
+        built, _ = built_of(
+            tmp_path,
+            **{"c.ddd.json": {"constants": [{"name": name, "value": 1} for name in names]}},
+        )
+        file = tmp_path / "c.ddd.json"
+
+        def owners(pointer: str) -> list[str]:
+            found = Diagnostic("duplicate-constant", Severity.ERROR, "x", Location(file, pointer))
+            return [name for name in names if located_on(CONSTANTS, built, name, file, found)]
+
+        assert owners("constants[10].value") == ["K10"]
+        assert owners("constants[1].value") == ["K1"]
+        assert owners("constants[10]") == ["K10"]
+        # Entries are objects and uses are strings, so only this pointer holds the `[` form.
+        assert owners("constants[10][3]") == ["K10"]
+        assert owners("constants[1].name") == ["K1"]
+
     def test_a_finding_with_no_place_belongs_to_no_constant(self, tmp_path: Path) -> None:
         built, _ = built_of(tmp_path, **TWO_HOMES)
         about_the_project = Diagnostic(
@@ -510,10 +534,10 @@ def _repeating(
 
 
 class TestALaterEntryRepeatingAName:
-    """14:M8. A name declared twice is refused at the later entry, of which the analysis reads no
-    more, with a note naming the first, and the finding is filed at both: the later entry, and the
-    first's own record, where its note points. The later entry's copy led to the first's panel,
-    which listed the other copy alone, and its row counted one of the two."""
+    """A name declared twice is refused at the later entry, of which the analysis reads no more,
+    with a note naming the first, and the finding is filed at both: the later entry, and the first's
+    own record, where its note points. The later entry's copy is the first's by its note, so both
+    copies lead to the first's panel, and its row counts both."""
 
     def test_the_later_entry_s_copy_is_the_first_entry_s_by_its_note(self, tmp_path: Path) -> None:
         """In the first's own file or in another: no place the index records is the later
@@ -591,11 +615,11 @@ class TestOneConstantsPanel:
         )
 
     def test_a_value_is_read_as_written_and_not_reprinted(self, tmp_path: Path) -> None:
-        """`text_of` promises "the text and not the value, so that an edit built from what the
-        page was shown writes back what was written", and no fixture above could hold it to that:
-        `16` and `2.0` both survive a trip through json unchanged, so `raw_at` and a re-serialised
-        `value_at` answer the same for every value this module reads elsewhere. Measured with an
-        ablation - `text_of` rewritten to `json.dumps(value_at(...))` passed the whole suite.
+        """`text_of` promises "the text and not the value, so that an edit built from what the page
+        was shown writes back what was written", and no fixture above holds it to that: `16` and
+        `2.0` both survive a trip through json unchanged, so `raw_at` and a re-serialised `value_at`
+        answer the same for every value this module reads elsewhere, and `text_of` rewritten to
+        `json.dumps(value_at(...))` would pass each of those tests.
 
         `1e3` is the discriminator `tests/test_shared_plans.py` already uses for the write side of
         the same promise: it parses to `1000.0` and reprints as `"1000.0"`, so a panel that showed
@@ -717,9 +741,9 @@ class TestOneConstantsPanel:
     def test_a_condition_spelling_it_is_a_use_of_the_variable_it_guards(
         self, tmp_path: Path
     ) -> None:
-        """14:M13. The panel's Used by list read the shapes alone, so a constant only a condition
-        spells listed nothing. A condition's use is the variable's whose declaration it guards,
-        and comes after the shapes."""
+        """The panel's Used by list reads the conditions as well as the shapes: a condition's use is
+        the variable's whose declaration it guards, and comes after the shapes. Read off the shapes
+        alone, a constant only a condition spells would list nothing."""
         built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
         cache: dict[Path, Document] = {}
         assert [
@@ -1042,8 +1066,7 @@ class TestSections:
         the guard - so it passes whether or not the guard is there. A json array is what the guard
         actually stops: unlike `None`, a `list` is unhashable, and
         `built.declarations.get([], ())` raises `TypeError` where only the guard's `continue`
-        catches it first - part 14's own hole, pinned here alongside the drop test it sits beside
-        rather than left for a later reviewer to re-find."""
+        catches it first - pinned here alongside the drop test it sits beside."""
         built, _ = built_of(tmp_path, **PLACED)
         write_tree(
             tmp_path,
@@ -1118,8 +1141,8 @@ class TestRasters:
         assert row_of(RASTERS, built, "20ms", FindingsByFile(()), cache).states == "event 2"
 
     def test_all_three_vocabularies_share_the_table(self, tmp_path: Path) -> None:
-        # The whole point of one tab, now said for the third vocabulary: a reader looking for a
-        # name does not first choose which of the three it is in.
+        # The whole point of one tab, said for each of the three vocabularies: a reader looking for
+        # a name does not first choose which of the three it is in.
         built, _ = built_of(tmp_path, **ONE_OF_EACH)
         cache: dict[Path, Document] = {}
         assert [(row.kind, row.name) for row in shared_rows(built, FindingsByFile(()), cache)] == [
@@ -1204,11 +1227,11 @@ class TestRasters:
     def test_a_component_that_has_dropped_its_own_name_is_named_by_its_file(
         self, tmp_path: Path
     ) -> None:
-        """`component_of`'s own fallback, unpinned until now: every other test in this class
-        states a `component.name`, so a bare `value_at("component.name")` in its place would
-        answer exactly the same `"A"` they all expect and none of them would notice the swap. Drop
-        the component's own `name` here instead - correct code still names the use, by the file,
-        `component_of`'s documented fallback; the bare read would answer `None` for both
+        """`component_of`'s own fallback, which no other test of this class reaches: every other
+        test here states a `component.name`, so a bare `value_at("component.name")` in its place
+        would answer exactly the same `"A"` they all expect and none of them would notice the swap.
+        Drop the component's own `name` here instead - correct code still names the use, by the
+        file, `component_of`'s documented fallback; the bare read would answer `None` for both
         `Use.name` and `Use.component`."""
         built, _ = built_of(tmp_path, **TIMED)
         write_tree(tmp_path, {"a.ddd.json": {"component": {"raster": "10ms", "interface": []}}})
@@ -1260,10 +1283,10 @@ class TestRasters:
 
 class TestTakenReplacesTheNameJudge:
     def test_a_name_is_judged_through_the_map_it_now_lives_in(self, tmp_path: Path) -> None:
-        """One judge, reached where it now lives and keyed by the vocabulary's own `name_key`: a
-        name the project already holds is refused and a fresh one is not, in the words
-        `rename_problem` has always answered in. The entry and the cache are handed over because
-        the signature takes them and a name judge reads neither - a name is in the index."""
+        """One judge, reached through the vocabulary's `taken` map and keyed by its own `name_key`:
+        a name the project already holds is refused and a fresh one is not, in `rename_problem`'s
+        words. The entry and the cache are handed over because the signature takes them and a name
+        judge reads neither - a name is in the index."""
         built, _ = built_of(tmp_path, **TWO_HOMES)
         cache: dict[Path, Document] = {}
         judge = CONSTANTS.taken[CONSTANTS.name_key]

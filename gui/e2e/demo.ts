@@ -15,20 +15,129 @@ export const EVENT_LOGGER = join("subsystems", "logging", "event_logger.ddd.json
 export const PUMP = "pump.ddd.json";
 export const UNITS = "units.ddd.json";
 
-/** A variable's own `"unit": ...` in a file: the first one after its name, whichever file it is. */
-function unitOf(variable: string): RegExp {
-  return new RegExp(`("name": "${variable}"[\\s\\S]*?"unit": )"[^"]*"`);
+/**
+ * Where the object of `text`, which `file` holds, that states `"name": <within>` opens and closes:
+ * the index of its `{` and the index past its `}`, a brace inside a string not counted. Throws,
+ * naming both, where the file states no such name, or where no object holds it and closes; and
+ * where the file states it more than once, saying how often, so that an edit meant for one of
+ * them never lands in the first by chance.
+ */
+function objectNaming(file: string, text: string, within: string): [number, number] {
+  const stated = `"name": ${JSON.stringify(within)}`;
+  const named = text.indexOf(stated);
+  if (named < 0) throw new Error(`${file} declares nothing named ${within}`);
+  const times = text.split(stated).length - 1;
+  if (times > 1) throw new Error(`${file} states the name ${within} ${times} times`);
+  const opened: number[] = [];
+  let start: number | undefined;
+  let quoted = false;
+  let at = 0;
+  while (at < text.length) {
+    if (at === named) start = opened.at(-1);
+    const char = text[at];
+    if (quoted && char === "\\") {
+      at += 1;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (!quoted && char === "{") {
+      opened.push(at);
+    } else if (!quoted && char === "}") {
+      const closed = opened.pop();
+      if (start !== undefined && closed === start) return [start, at + 1];
+    }
+    at += 1;
+  }
+  throw new Error(`${file} has no object that states the name ${within} and closes`);
 }
 
-/** The bytes of a file with one variable's unit replaced, and nothing else. */
-export function withUnitOf(bytes: Buffer, variable: string, unit: string): Buffer {
-  const text = bytes.toString("utf8").replace(unitOf(variable), `$1${JSON.stringify(unit)}`);
+/**
+ * `text`, which `file` holds, with what `pattern` finds replaced by `replacement`, as
+ * `String.prototype.replace` replaces it: the first match of a string or of a pattern, every match
+ * of a pattern with the `g` flag, and `$1` and its kin read in `replacement`. With `within`, it is
+ * looked for between the braces of the object that states `"name": <within>` alone, from the `{`
+ * that opens it to the `}` that closes it (`objectNaming`): a key of the entry around that object,
+ * such as a variable's `"scope"` beside its `definition`, lies outside it, and a key the object
+ * states after a name nested in it, such as StateA's `"init"` after the `"StateA_t"` of its
+ * conversion, lies inside. A component's object holds its declarations, so `within` keeps no edit
+ * off them.
+ *
+ * Throws, naming `file` and what was looked for, where it is not there, and where what is there
+ * reads already as the replacement writes it: either way the file would be written back as it
+ * was, and the journey would fail later, on whatever it asserts next, in words about something
+ * else. The helpers here that change the text of a file by what they find in it go through it, and
+ * so do the journeys' own edits that had no check of their own, and those that reach a key from
+ * the name of a declaration whose object holds no others. `readAsText` and `typeCurveA` parse the
+ * file instead, and look the declaration they change up through `declarationIn`, which throws
+ * where the file declares none of that name.
+ */
+export function replaced(
+  file: string,
+  text: string,
+  pattern: string | RegExp,
+  replacement: string,
+  within?: string,
+): string {
+  const sought = typeof pattern === "string" ? JSON.stringify(pattern) : String(pattern);
+  const [start, end] = within === undefined ? [0, text.length] : objectNaming(file, text, within);
+  const place =
+    within === undefined
+      ? `in ${file}`
+      : `between the braces of the object naming ${within} in ${file}`;
+  const part = text.slice(start, end);
+  const found =
+    typeof pattern === "string"
+      ? part.includes(pattern)
+      : new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, "")).test(part);
+  if (!found) throw new Error(`nothing ${place} matches ${sought}`);
+  const changed = part.replace(pattern, replacement);
+  if (changed === part) {
+    throw new Error(`${sought} ${place} reads already as it would be replaced`);
+  }
+  return `${text.slice(0, start)}${changed}${text.slice(end)}`;
+}
+
+/** A declaration of a component's interface, as its file holds it. */
+type Declared = { definition: Record<string, unknown> };
+
+/** The declaration named `name` in `data`, a component which `file` holds; throws, naming both,
+ * where it declares none, as `replaced` does. */
+function declarationIn(
+  file: string,
+  data: { component: { interface: Declared[] } },
+  name: string,
+): Declared {
+  const found = data.component.interface.find(({ definition }) => definition.name === name);
+  if (found === undefined) throw new Error(`${file} declares nothing named ${name}`);
+  return found;
+}
+
+/** One variable's definition in a file of a copy, read back from disk as the file holds it; throws,
+ * naming the file and the variable, where the file declares none of that name. */
+export function declarationOf(
+  directory: string,
+  file: string,
+  name: string,
+): Record<string, unknown> {
+  const path = join(directory, file);
+  return declarationIn(path, JSON.parse(readFileSync(path, "utf8")), name).definition;
+}
+
+/** The bytes of `file`, `bytes`, with one variable's own unit replaced, and nothing else. */
+export function withUnitOf(file: string, bytes: Buffer, variable: string, unit: string): Buffer {
+  const unitOf = /("unit": )"[^"]*"/;
+  const text = replaced(
+    file,
+    bytes.toString("utf8"),
+    unitOf,
+    `$1${JSON.stringify(unit)}`,
+    variable,
+  );
   return Buffer.from(text, "utf8");
 }
 
-/** The bytes of a file with ValueA's unit replaced, and nothing else. */
-export function withUnitOfValueA(bytes: Buffer, unit: string): Buffer {
-  return withUnitOf(bytes, "ValueA", unit);
+/** The bytes of `file`, `bytes`, with ValueA's unit replaced, and nothing else. */
+export function withUnitOfValueA(file: string, bytes: Buffer, unit: string): Buffer {
+  return withUnitOf(file, bytes, "ValueA", unit);
 }
 
 /** Controller's reading of a variable drifted to another unit, saved from outside - ValueA's to
@@ -42,13 +151,8 @@ export function drift(directory: string, variable = "ValueA", unit = "rpm"): Buf
 export function driftIn(directory: string, file: string, variable: string, unit: string): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  writeFileSync(path, withUnitOf(before, variable, unit));
+  writeFileSync(path, withUnitOf(path, before, variable, unit));
   return before;
-}
-
-/** A variable's own `"datatype": ...` in a file: the first one after its name. */
-function datatypeOf(variable: string): RegExp {
-  return new RegExp(`("name": "${variable}"[\\s\\S]*?"datatype": )"[^"]*"`);
 }
 
 /** A variable's datatype in one file of a copy drifted to another, saved from outside - what a
@@ -66,9 +170,14 @@ export function driftDatatypeIn(
 ): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  const text = before
-    .toString("utf8")
-    .replace(datatypeOf(variable), `$1${JSON.stringify(datatype)}`);
+  const datatypeOf = /("datatype": )"[^"]*"/;
+  const text = replaced(
+    path,
+    before.toString("utf8"),
+    datatypeOf,
+    `$1${JSON.stringify(datatype)}`,
+    variable,
+  );
   writeFileSync(path, text, "utf8");
   return before;
 }
@@ -81,9 +190,7 @@ export function driftDatatypeIn(
 export function readAsText(directory: string, file: string, variable: string): void {
   const path = join(directory, file);
   const data = JSON.parse(readFileSync(path, "utf8"));
-  const entry = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === variable,
-  );
+  const entry = declarationIn(path, data, variable);
   entry.definition = {
     ...Object.fromEntries(
       Object.entries(entry.definition).filter(([key]) => key !== "unit" && key !== "limits"),
@@ -99,13 +206,35 @@ export function readAsText(directory: string, file: string, variable: string): v
 export function renameValueA(directory: string, name: string): void {
   for (const file of [CONTROLLER, SENSOR_HUB]) {
     const path = join(directory, file);
-    writeFileSync(path, readFileSync(path, "utf8").replaceAll('"ValueA"', JSON.stringify(name)));
+    writeFileSync(
+      path,
+      replaced(path, readFileSync(path, "utf8"), /"ValueA"/g, JSON.stringify(name)),
+    );
   }
+}
+
+/** `text` typed into a chooser (a ComboBox: a unit, a kind, a datatype, an axis, "Go to a
+ * variable") key by key, as a reader types it: a click into the field, the field emptied by keys
+ * if it holds something - select all, then Backspace - and each key of `text` pressed in turn. The
+ * list is left open, as the keys leave it. `.fill()` hands the field its whole text in one input
+ * event, and the list answers that event alone; `.clear()` is `.fill("")`, which presses one key,
+ * Delete, once a script has marked the text, and never the select-all or the Backspace a reader
+ * uses. Keys bring what they do not: whatever the field does with each key as it goes down, and
+ * every shorter text before the whole one, each answered in turn. An empty `text` only empties the
+ * field. A journey that adds keys to what a chooser holds presses them with `pressSequentially`
+ * alone. A plain input keeps `.fill()`. */
+export async function typedIntoChooser(chooser: Locator, text: string): Promise<void> {
+  await chooser.click();
+  if ((await chooser.inputValue()) !== "") {
+    await chooser.press("ControlOrMeta+a");
+    await chooser.press("Backspace");
+  }
+  if (text !== "") await chooser.pressSequentially(text);
 }
 
 /** Chooses a unit for ValueA from its panel's picker: typed, then taken from the list. */
 export async function chooseUnit(page: Page, unit: string): Promise<void> {
-  await page.getByRole("combobox", { name: "Unit of ValueA" }).fill(unit);
+  await typedIntoChooser(page.getByRole("combobox", { name: "Unit of ValueA" }), unit);
   await page.getByRole("option", { name: unit, exact: true }).first().click();
 }
 
@@ -136,14 +265,13 @@ export async function openPanel(
 }
 
 /** Opens a variable's values grid from its component's table, the way a reader reaches it: the
- * Shape cell's own button - CurveA's and MapA's own among Controller's fourteen declarations,
- * past the box's edge at this viewport (part 17's task 9: the declarations table is virtualised).
- * Wheeled into view first, the mouse over the table, rather than left to the click's own
- * auto-scroll, and clicked once it takes the pointer again: a click that scrolls the box itself
- * aims its press before the page has caught up with that scroll, and React Aria's own ScrollView
- * then takes the pointer from the table's content under it (`scrolledIntoView`'s own doc says
- * what was measured). Never enlarges the box: this is the wheel a reader's own hand would turn
- * over it. */
+ * Shape cell's own button - CurveA's and MapA's own among Controller's fourteen declarations, past
+ * the box's edge at this viewport (the declarations table is virtualised). Wheeled into view first,
+ * the mouse over the table, rather than left to the click's own auto-scroll, and clicked once it
+ * takes the pointer again: a click that scrolls the box itself aims its press before the page has
+ * caught up with that scroll, and React Aria's own ScrollView then takes the pointer from the
+ * table's content under it (`scrolledIntoView`'s own doc says for how long). Never enlarges the
+ * box: this is the wheel a reader's own hand would turn over it. */
 export async function openValues(
   page: Page,
   address: string,
@@ -164,26 +292,25 @@ export async function openValues(
  * extends a third of the box's own visible height below what is on screen, and the same third
  * above it only while actively scrolling up (`private/virtualizer/OverscanManager.mjs`'s own
  * `getOverscannedRect`, read by its own velocity) - and nothing about a drawn row's own CSS says
- * the box's own scroll position clips it; visible and displayed is all that check ever meant, on
- * a row a reader could not actually see (measured: true before any wheel at all, for a row the
- * overscan had already drawn past the box's own last visible one). Bounded at forty steps: a
- * target that never comes within the box's own bounds fails here, in words that say why, rather
- * than at whatever assertion happens to be next.
+ * the box's own scroll position clips it; visible and displayed is all that check means, on a row
+ * a reader cannot actually see (it reads true before any wheel at all, for a row the overscan has
+ * already drawn past the box's own last visible one). Bounded at forty steps: a target that never
+ * comes within the box's own bounds fails here, in words that say why, rather than at whatever
+ * assertion happens to be next.
  *
- * Then waits for `target` to take the pointer again, so that the click its caller sends next
- * lands on it. React Aria's own ScrollView sets `pointer-events: none` on a long table's content,
- * which `target` inherits, from a scroll until a timer runs out: 300 ms from the scroll that armed
- * it, re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`).
- * Measured in Chrome on the Linux development PC, the pointer came back 310 to 313 ms after a lone
- * scroll, and anything from 65 to 316 ms after the last of a burst of scrolls a frame apart, by
- * where the burst ended against that timer. Settled on `scrollTop` alone, this returned inside
- * that window every time: the wheel's one scroll event came at about 30 ms, `scrollTop` settled
- * by 65 to 98 ms, and the window closed at about 345 ms. Every click after it found the table in
- * the way of its hit-test three or four times, and Playwright retried it with the box scrolled
- * to other alignments (end, center, start), each of those scrolls opening the window again; a
- * retry aimed before the page had caught up with its own scroll lost its press to the table, and
- * the grid never opened (CI: run 37688993981 on ubuntu chromium, run 37697917866 on windows
- * msedge). Waited for, the click's first attempt scrolls nothing, and lands. */
+ * Then waits for `target` to take the pointer again, so that the click its caller sends next lands
+ * on it. React Aria's own ScrollView sets `pointer-events: none` on a long table's content, which
+ * `target` inherits, from a scroll until a timer runs out: 300 ms from the scroll that armed it,
+ * re-armed only by a scroll in its last 50 ms (`private/virtualizer/ScrollView.mjs`). In Chrome on
+ * the Linux development PC, the pointer comes back 310 to 313 ms after a lone scroll, and anything
+ * from 65 to 316 ms after the last of a burst of scrolls a frame apart, by where the burst ends
+ * against that timer. Settled on `scrollTop` alone, this would return inside that window every
+ * time: the wheel's one scroll event comes at about 30 ms, `scrollTop` settles by 65 to 98 ms, and
+ * the window closes at about 345 ms. Every click after it would find the table in the way of its
+ * hit-test, and Playwright would retry it with the box scrolled to other alignments (end, center,
+ * start), each of those scrolls opening the window again; a retry aimed before the page had caught
+ * up with its own scroll would lose its press to the table, and the grid would never open. Waited
+ * for, the click's first attempt scrolls nothing, and lands. */
 export async function scrolledIntoView(page: Page, label: string, target: Locator): Promise<void> {
   const box = page.getByRole("grid", { name: label });
   const container = await box.boundingBox();
@@ -232,10 +359,10 @@ export async function withinBox(page: Page, label: string, target: Locator): Pro
 }
 
 /** Drags the mouse across `words` - pressed just inside its left edge, moved to just inside its
- * right and let go there - as a reader selects a path or a message in a table to copy it (16:M21),
- * and answers what the page's selection holds once the press is over: React Aria marks the row it
- * went down on `data-pressed` until it lets the press go, which it does on the click, or a moment
- * after a click it does not take as its own. */
+ * right and let go there - as a reader selects a path or a message in a table to copy it, and
+ * answers what the page's selection holds once the press is over: React Aria marks the row it went
+ * down on `data-pressed` until it lets the press go, which it does on the click, or a moment after
+ * a click it does not take as its own. */
 export async function draggedAcross(page: Page, words: Locator): Promise<string> {
   const box = await words.boundingBox();
   if (box === null) throw new Error("no words to drag across");
@@ -316,15 +443,21 @@ function driftNumber(
 ): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  writeFileSync(path, drifted(before, variable, key, value), "utf8");
+  writeFileSync(path, drifted(path, before, variable, key, value), "utf8");
   return before;
 }
 
-/** `text` with the first number one variable's key holds replaced by `value`. */
-function drifted(text: Buffer, variable: string, key: string, value: number): string {
-  return text
-    .toString("utf8")
-    .replace(new RegExp(`("name": "${variable}"[\\s\\S]*?"${key}": )[0-9.]+`), `$1${value}`);
+/** `bytes`, which `file` holds, with the first number one variable's key holds replaced by
+ * `value`. */
+function drifted(
+  file: string,
+  bytes: Buffer,
+  variable: string,
+  key: string,
+  value: number,
+): string {
+  const numberOf = new RegExp(`("${key}": )[0-9.]+`);
+  return replaced(file, bytes.toString("utf8"), numberOf, `$1${value}`, variable);
 }
 
 /** One variable's greatest limit drifted as `driftMax` drifts it, but written unseen by the
@@ -337,8 +470,9 @@ export function driftMaxUnseen(
   variable: string,
   max: number,
 ): Buffer {
-  const before = readFileSync(join(directory, file));
-  writeUnseen(directory, file, drifted(before, variable, "max", max));
+  const path = join(directory, file);
+  const before = readFileSync(path);
+  writeUnseen(directory, file, drifted(path, before, variable, "max", max));
   return before;
 }
 
@@ -357,10 +491,20 @@ export function driftMaxUnseen(
  * expands in too (`Revision.watched`, session.py), as the demo's `components/*.ddd.json` makes of
  * `components`, and a rename into a directory moves its time: put back at once after the rename,
  * with nothing between the two but the calls themselves, the write being staged elsewhere. Written
- * in place and its stamp put back after, by a python started for it, the write stood visible for
- * that start-up, and a poll landing then re-analysed the project and left nothing stale to refuse
- * (CI, PR #77, on ubuntu and windows). The rename is tried again while windows refuses it access,
- * as `ddd.editing` does. */
+ * in place and its stamp put back after, by a python started for it, the write would stand visible
+ * for that start-up, and a poll landing then would re-analyse the project and leave nothing stale
+ * to refuse. The rename is tried again while windows refuses it access, as `ddd.editing` does.
+ *
+ * So no pattern of the served project may expand in the directory above the file's: the bytes are
+ * staged there, and that directory's time, which the staging and the rename move, is not put back,
+ * so a watcher stamping it sees the write. The demo's `components/*.ddd.json` expands in
+ * `components` alone, and the vocabulary, structures and layout examples name each file they
+ * include; a copy of the demo whose pattern held a wildcard in place of `components`, and so
+ * expanded at its root as well, would have a write here to `components/controller.ddd.json` bring a
+ * revision. Nothing here refuses it, since nothing here can tell: what the server watches comes of
+ * the description it was started on and of every description that one reaches, as the server
+ * expands them (`_expanded_in`, session.py), none of which this helper is handed, and no answer of
+ * the server says what it watches. */
 export function writeUnseen(directory: string, file: string, text: string): void {
   const path = join(directory, file);
   const bytes = Buffer.from(text, "utf8");
@@ -407,7 +551,7 @@ const UNSEEN = [
 
 /** The demo's description in a copy made to include nothing, before `ddd gui` starts on it: a
  * project that loads with no finding and no component, its other files left on disk unread - the
- * empty project 16:M13 points at New file. */
+ * empty project the page points at New file for. */
 export function includesNothing(directory: string): void {
   const path = join(directory, "demo.ddd.json");
   const data = JSON.parse(readFileSync(path, "utf8"));
@@ -557,22 +701,24 @@ export function tabledByTheServer(directory: string): void {
 export function unstamp(directory: string, file: string, variable: string): Buffer {
   const path = join(directory, file);
   const before = readFileSync(path);
-  const text = before
-    .toString("utf8")
-    .replace(new RegExp(`("name": "${variable}"[\\s\\S]*?)\\n\\s*"id": "[^"]*",`), "$1");
+  const text = replaced(path, before.toString("utf8"), /\n\s*"id": "[^"]*",/, "", variable);
   writeFileSync(path, text, "utf8");
   return before;
 }
 
-/** BlockA's own array `init` in the copy's user_interface.ddd.json, replaced from outside with
- * the values given - part 7's own fixture for a finding that leads to the values grid: an
- * out-of-range element the analysis reports as `init-invalid`, whose route opens BlockA's own
- * grid rather than its variable panel. */
+/** BlockA's own array `init` in the copy's user_interface.ddd.json, replaced from outside with the
+ * values given - a fixture for a finding that leads to the values grid: an out-of-range element the
+ * analysis reports as `init-invalid`, whose route opens BlockA's own grid rather than its variable
+ * panel. */
 export function writeBlockAInit(directory: string, values: readonly number[]): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8").replace(
-    /("name": "BlockA"[\s\S]*?"init": )\[[\s\S]*?\]/,
+  const initOf = /("init": )\[[\s\S]*?\]/;
+  const text = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    initOf,
     `$1${JSON.stringify(values)}`,
+    "BlockA",
   );
   writeFileSync(path, text, "utf8");
 }
@@ -600,10 +746,11 @@ export function typeCurveA(directory: string): void {
       limits: { min: 0, max: 655.35 },
     },
   ];
-  const curve = data.component.interface.find(
-    (declaration: { definition: { name: string } }) => declaration.definition.name === "CurveA",
-  ).definition;
-  for (const key of ["datatype", "unit", "conversion"]) delete curve[key];
+  const curve = declarationIn(path, data, "CurveA").definition;
+  for (const key of ["datatype", "unit", "conversion"]) {
+    if (!(key in curve)) throw new Error(`the declaration of CurveA in ${path} states no ${key}`);
+    delete curve[key];
+  }
   curve.typename = "Millis_t";
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
@@ -614,12 +761,20 @@ export function typeCurveA(directory: string): void {
  * examples/demo whose declaration is easy to widen without touching anything that reads it. */
 export function widenBlockA(directory: string): void {
   const path = join(directory, USER_INTERFACE);
-  const text = readFileSync(path, "utf8")
-    .replace(/("name": "BlockA"[\s\S]*?"dimensions": )\[[^\]]*\]/, "$1[2, 2, 2]")
-    .replace(
-      /("name": "BlockA"[\s\S]*?"init": )\[[\s\S]*?\]\s*(?=,\s*\n)/,
-      "$1[[[0, 12], [28, 52]], [[84, 124], [180, 9999]]]",
-    );
+  const dimensioned = replaced(
+    path,
+    readFileSync(path, "utf8"),
+    /("dimensions": )\[[^\]]*\]/,
+    "$1[2, 2, 2]",
+    "BlockA",
+  );
+  const text = replaced(
+    path,
+    dimensioned,
+    /("init": )\[[\s\S]*?\]\s*(?=,\s*\n)/,
+    "$1[[[0, 12], [28, 52]], [[84, 124], [180, 9999]]]",
+    "BlockA",
+  );
   writeFileSync(path, text, "utf8");
 }
 
@@ -693,7 +848,7 @@ export async function watchFrames(page: Page, label: string, edit: string): Prom
       const each = () => {
         const field = document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
         const said = [...document.querySelectorAll('[role="status"]')].some(
-          // The heading's says it after what the page wrote, where it says that too (16:I13).
+          // The heading's says it after what the page wrote, where it says that too.
           (status) => status.textContent?.endsWith("Updating the findings…") === true,
         );
         const offered = [...document.querySelectorAll("button")].some(
@@ -718,12 +873,11 @@ export function framesWatched(page: Page): Promise<Frame[]> {
 export const SERVER_FAILED = "ddd gui failed on this request; the terminal it runs in shows why";
 
 /**
- * Makes the page's requests whose path is `path` - or matches it - fail, the first `times` of
- * them, or every one where `times` is left out, and lets the rest through to the server
- * (spec 2026-10-08 §5). `"http"` answers each as the server answers a request it failed on, a
- * `500` with its own error body; `"network"` answers nothing at all, as a dropped connection.
- * Playwright's own route, on this page alone: the server's code is never touched. Answers how
- * many it has failed so far.
+ * Makes the page's requests whose path is `path` - or matches it - fail, the first `times` of them,
+ * or every one where `times` is left out, and lets the rest through to the server. `"http"` answers
+ * each as the server answers a request it failed on, a `500` with its own error body; `"network"`
+ * answers nothing at all, as a dropped connection. Playwright's own route, on this page alone: the
+ * server's code is never touched. Answers how many it has failed so far.
  *
  * `path` is matched as `held`'s is (`Matcher`): a string as a request's pathname, and a pattern
  * afresh for every request, whatever its flags. A route on the same path registered after this
@@ -789,16 +943,15 @@ function matching(matcher: Matcher): (url: URL) => boolean {
 
 /**
  * Holds the page's next request that `matcher` matches until the function it answers is called,
- * then lets it through to the server; any later one goes straight through (`{ times: 1 }`: a
- * route left registered met the teardown on Windows as `ECONNRESET`, P19b-7). With `every`,
- * each one is held until the release, for a journey whose claim is about every answer, not the
- * next one. With `onAnswer`, the server's answer is fetched and handed to it before the page
- * gets it: what a journey reads of an answer the page has not drawn yet. Under `every` the route
- * stays registered until the page closes, so with `onAnswer` as well it fetches every later
- * request it matches with `route.fetch`, the teardown's own included: the route P19b-7 met on
- * Windows. Combine the two only for a path the page never asks on its own. For a state the page
- * shows while it waits (spec 2026-10-08 §5, "Loading states"): release in a `finally`, so that a
- * failed assertion never leaves the page waiting.
+ * then lets it through to the server; any later one goes straight through (`{ times: 1 }`: a route
+ * left registered meets the teardown on Windows as `ECONNRESET`). With `every`, each one is held
+ * until the release, for a journey whose claim is about every answer, not the next one. With
+ * `onAnswer`, the server's answer is fetched and handed to it before the page gets it: what a
+ * journey reads of an answer the page has not drawn yet. Under `every` the route stays registered
+ * until the page closes, so with `onAnswer` as well it fetches every later request it matches with
+ * `route.fetch`, the teardown's own included: the route that meets `ECONNRESET` on Windows. Combine
+ * the two only for a path the page never asks on its own. For a state the page shows while it
+ * waits: release in a `finally`, so that a failed assertion never leaves the page waiting.
  */
 export async function held(
   page: Page,
@@ -966,10 +1119,10 @@ export async function wheelFromFocus(
 
 /**
  * Moves `file`'s modification time to now and changes none of its bytes. The watcher compares a
- * file's `(st_mtime_ns, st_size)` alone (`stamped` and `poll`, session.py), so its next poll
- * reads a new revision, and the server's long poll, which would otherwise wait out its
- * `WAIT_SECONDS`, answers at once (P19b-9). For a journey that needs the next revision now: one
- * whose reads it fails, or the state read after it failed.
+ * file's `(st_mtime_ns, st_size)` alone (`stamped` and `poll`, session.py), so its next poll reads
+ * a new revision, and the server's long poll, which would otherwise wait out its `WAIT_SECONDS`,
+ * answers at once. For a journey that needs the next revision now: one whose reads it fails, or the
+ * state read after it failed.
  */
 export function restamp(directory: string, file: string): void {
   const now = new Date();

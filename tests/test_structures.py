@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
+from a2l_reader import a2l_lines
 from conftest import (
     checks,
     compiled,
@@ -122,9 +123,9 @@ class TestReadingTypes:
     def test_an_enum_on_a_non_integer_is_refused_where_it_is_written(self, tree: Path) -> None:
         """The rule of a definition holds on a scalar type and on a structure member alike.
 
-        Both used to slip through: only a definition refused an enum conversion on a
-        non-integer datatype, so a types file could smuggle one in for every component that
-        named the type.
+        Neither slips through: an enum conversion on a non-integer datatype is refused in a types
+        file as in a definition, where a types file could otherwise smuggle one in for every
+        component that names the type.
         """
         _, bag = load(
             tree,
@@ -330,9 +331,9 @@ class TestTypeGraph:
     def test_a_cyclic_structure_reaches_the_dictionary_like_any_other(self, tree: Path) -> None:
         """``type-cycle`` is an error and nothing generates over it, so nothing removes it.
 
-        Said here because the ordering walk used to claim the opposite: a reader of that
-        sentence would have expected ``types`` to be short of the two, and a template looping
-        over it to be safe from a cycle by construction, which it is not - the error is.
+        Said here because the ordering walk could be read to claim the opposite: a reader of that
+        sentence would expect ``types`` to be short of the two, and a template looping over it to be
+        safe from a cycle by construction, which it is not - the error is.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -353,11 +354,11 @@ class TestTypeGraph:
 class TestNestingTooDeep:
     """A structure nesting deeper than DDD reads is refused at the type that crosses the limit.
 
-    Everything that walks a structure used to follow it as deep as it was written, so a chain
-    a few hundred long ended ``ddd check`` in a ``RecursionError`` traceback - at whatever
-    walk ran out of stack first - instead of in a finding anybody could act on. The cap turns
-    that into one finding, at the innermost type that is already too deep to read; every type
-    nesting it is unusable for the same reason and is dropped without a second finding.
+    Uncapped, everything that walks a structure would follow it as deep as it is written, so a chain
+    a few hundred long would end ``ddd check`` in a ``RecursionError`` traceback - at whatever walk
+    ran out of stack first - instead of in a finding anybody could act on. The cap turns that into
+    one finding, at the innermost type that is already too deep to read; every type nesting it is
+    unusable for the same reason and is dropped without a second finding.
     """
 
     @staticmethod
@@ -482,14 +483,13 @@ class TestNestingTooDeep:
     def test_nesting_cycle_walks_a_three_thousand_deep_ring_in_one_call(self, tree: Path) -> None:
         """A direct call, once, proves the walk itself is iterative - the pass over it does not.
 
-        A recursive ``_nesting_cycle`` survived to somewhere around a thousand levels on the
-        machine the cap was measured on (see the task 3 report); three thousand is
-        comfortably past that, so surviving it here is evidence the walk no longer recurses.
-        Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
-        calls it once per declared type, which cost the square of a ring's length before a cycle
-        was walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already
-        characterised - cheaply, at a depth of three hundred - by the test above. One call is
-        linear in the ring's length, so proving the walk itself needs no more than that.
+        A recursive ``_nesting_cycle`` would survive to somewhere around a thousand levels; three
+        thousand is comfortably past that, so surviving it here is evidence the walk does not
+        recurse. Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
+        calls it once per declared type, which would cost the square of a ring's length were a cycle
+        not walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already characterised -
+        cheaply, at a depth of three hundred - by the test above. One call is linear in the ring's
+        length, so proving the walk itself needs no more than that.
         """
         # Private: the walk this proves iterative is `_check_types`'s alone to call; nothing
         # public exposes it.
@@ -520,14 +520,14 @@ class TestNestingTooDeep:
     def test_a_cyclic_chain_with_a_variable_in_a_section_does_not_recurse_without_bound(
         self, tree: Path
     ) -> None:
-        """A cycle has no depth, so the old guard - keyed on depth alone - let it through.
+        """A cycle has no depth, so a guard keyed on depth alone would let it through.
 
-        ``_reaches_external`` had no guard of its own, and ``_check_sections`` asks the
-        alignment of every declaration naming a declared section, dropped ones included: a
-        variable of a type that closes a long chain into a cycle used to walk the whole
-        chain, unguarded, looking for an external member, and ran out of stack before
-        ``_check_types`` ever reported the cycle. The type is left to ``type-cycle``, and
-        there is no alignment estimate to give.
+        ``_reaches_external`` guards itself with the types it has seen, and ``_check_sections`` asks
+        the alignment of every declaration naming a declared section, dropped ones included: a
+        variable of a type that closes a long chain into a cycle must not walk the whole chain,
+        unguarded, looking for an external member, and run out of stack before ``_check_types`` ever
+        reports the cycle. The type is left to ``type-cycle``, and there is no alignment estimate to
+        give.
         """
         entries = self.chain(400)
         entries[0] = struct_type("T1_t", nest("up", "T400_t"))
@@ -554,10 +554,10 @@ class TestNestingTooDeep:
         """Two defects, not one: the self-nest is ``type-cycle``, the chain is ``schema``.
 
         ``Self_t`` is unusable for its own reason and never reaches the cap-based guard at
-        all - it has no depth, being cyclic - so before the fix, asking its alignment still
-        walked ``_reaches_external`` down its *other* member into a five hundred level chain
-        with nothing to stop it. The chain crosses the limit on its own and is reported
-        exactly as it would be without ``Self_t`` nesting it.
+        all - it has no depth, being cyclic - so asking its alignment must not walk
+        ``_reaches_external`` down its *other* member into a five hundred level chain with
+        nothing to stop it. The chain crosses the limit on its own and is reported exactly as it
+        would be without ``Self_t`` nesting it.
         """
         _, bag = run_analysis(
             tree,
@@ -582,8 +582,8 @@ class TestNestingTooDeep:
 
 class TestACycleIsWalkedOnce:
     """Every declared type is a start of the cycle walk, and a start that is on a cycle, or runs
-    into one, used to walk to it again: a ring of N structures was N walks of N, and a chain of
-    N into a ring of two the same. A cycle is reported once, and every name on it, and every name
+    into one, must not walk to it again: a ring of N structures would be N walks of N, and a chain
+    of N into a ring of two the same. A cycle is reported once, and every name on it, and every name
     leading into it, is answered from that report. Counted in the names whose members the walk
     reads, never in seconds."""
 
@@ -722,20 +722,46 @@ class TestACycleIsWalkedOnce:
         }
 
     def test_a_start_that_was_noted_answers_at_the_member_that_led_it_to_the_cycle(
-        self, tree: Path
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``S_t`` is noted while ``Top_t`` is walked, and its own walk skips the clean first
-        member and answers at the second."""
+        """``S_t`` is noted while ``A_t``, the first start, is walked, and its own walk skips its
+        first two members, ``Sample_t`` and the clean ``Clean_t``, which that walk settled, and
+        answers at the third. What each start of the cycle walk reads is counted: ``S_t``'s own
+        start reads ``S_t`` and no member of it."""
+        read: list[tuple[str, str]] = []
+        names, walk = analysis._nested_names, analysis._nesting_cycle
+
+        def walked(start: str, *rest: Any) -> tuple[str, ...]:
+            """What the cycle walk of ``start`` reads, as ``(start, structure)``."""
+
+            def counted(entry: LoadedType) -> list[str]:
+                read.append((start, entry.name))
+                return names(entry)
+
+            monkeypatch.setattr(analysis, "_nested_names", counted)
+            try:
+                return walk(start, *rest)
+            finally:
+                monkeypatch.setattr(analysis, "_nested_names", names)
+
+        monkeypatch.setattr(analysis, "_nesting_cycle", walked)
         entries = [
-            struct_type("Top_t", nest("s", "S_t")),
-            struct_type("S_t", nest("clean", "Clean_t"), nest("into", "R1_t")),
+            struct_type("A_t", nest("s", "S_t")),
+            struct_type(
+                "S_t", nest("plain", "Sample_t"), nest("clean", "Clean_t"), nest("into", "R1_t")
+            ),
             struct_type("Clean_t", value_member("v")),
+            scalar_type("Sample_t"),
             *self.ring(2),
         ]
-        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t", "S_t", "Clean_t"))
+        dictionary, bag = run_analysis(tree, self.files(entries, "A_t", "S_t", "Clean_t"))
         assert checks(bag) == ["type-cycle"]
         assert dictionary is not None
         assert sorted(dictionary.comparable) == ["VClean_t.v"]
+        # The walk from ``S_t`` reads its own members and nothing it passed over: not ``Clean_t``
+        # nor ``Sample_t``, which the walk of ``A_t`` settled. The types are walked in the order
+        # of their names, ``A_t`` first.
+        assert [name for start, name in read if start == "S_t"] == ["S_t"]
 
 
 class TestDiamondShapedNesting:
@@ -746,30 +772,65 @@ class TestDiamondShapedNesting:
     at every rung. A walk with no memory of where it has already been re-explores a shared
     name from the second route exactly as it did from the first, and everything shared
     beneath *that* besides - doubling the work at every rung of diamond stacked on the last,
-    so a ladder of them only a couple of dozen rungs deep used to take minutes rather than
-    the fraction of a second it costs once a name already cleared is remembered instead of
-    walked again.
+    where a walk that remembers a name it has already cleared reads a ladder of twice the
+    rungs about twice as often.
     """
 
-    def test_a_deep_ladder_of_diamonds_is_answered_in_a_fraction_of_a_second(
-        self, tree: Path
+    @staticmethod
+    def closed(depth: int) -> list[dict[str, Any]]:
+        """:func:`ladder`, whose last rung nests ``L0_t`` as well: every name of it is on a cycle
+        back to ``L0_t`` but the last rung's ``A`` and ``B``."""
+        entries = ladder(depth)
+        last = depth - 1
+        entries[-3] = struct_type(
+            f"L{last}_t", nest("a", f"A{last}_t"), nest("b", f"B{last}_t"), nest("closes", "L0_t")
+        )
+        return entries
+
+    def test_a_ladder_of_twice_the_rungs_is_read_about_twice_as_often(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """No instance of any of it - ``_check_types`` walks every declared type regardless.
+        """The walks counted are those that read a structure's nested names through
+        ``_nested_names``, each read counted, on ladders of three rungs, six and twelve: what the
+        six rungs from six to twelve add to the count is at most twice what the three from three
+        to six add, and two reads more. Walks that remember a name they have cleared read every
+        rung between the top and the foot as often as the next, so what six rungs add is exactly
+        twice what three add, and what the top and the foot cost, the same at every length, drops
+        out. The two reads are room for a read that one length makes and another does not; a
+        walk that forgets the names it has cleared doubles its reads at every rung, and is over by
+        far more. The same holds of the ladder closed into a cycle, where no name on the cycle is
+        ever cleared and a walk that meets one answers with the cycle it is known to reach: one
+        that forgets that walks to the cycle again from every name that reaches it. No other walk
+        is counted.
 
-        Depth 24 is the seventy-two types the performance report measures; before a walk
-        remembered a name it had already cleared, this did not return inside two minutes.
-        Nothing about the time is asserted here - a timing assertion is a flaky test waiting
-        to happen - report the duration with ``--durations=5`` instead.
-
-        The one finding is the leaf count of :class:`TestTooManyLeaves`: a rung doubles the
-        leaves of the rung below it, so twenty-four of them are 16 777 216 leaves and the
-        ladder is refused whether or not anything declares a variable of it - at ``L7_t``,
-        the innermost rung that is already over the limit. It says nothing about what this
-        test is about: every one of the seventy-two types is still walked, by the depth walk
-        and the cycle walk before the count and by the count itself.
+        Beside the count, the ladder of twenty-four rungs, and no instance of any of it:
+        ``_check_types`` walks every declared type regardless. The one finding is the leaf count
+        of :class:`TestTooManyLeaves`: a rung doubles the leaves of the rung below it, so
+        twenty-four of them are 16 777 216 leaves and the ladder is refused whether or not
+        anything declares a variable of it - at ``L7_t``, the innermost rung that is already
+        over the limit. It says nothing about what this test is about: every one of the
+        seventy-two types is still walked, by the depth walk and the cycle walk before the leaf
+        count, and by the leaf count itself.
         """
+        read = TestACycleIsWalkedOnce.counting(monkeypatch)
+        for shape in (ladder, self.closed):
+            counted = []
+            for rungs in (3, 6, 12):
+                read.clear()
+                run_analysis(
+                    tree / f"{shape.__name__}-{rungs}",
+                    {
+                        "project.ddd.json": project("P", "types.ddd.json"),
+                        "types.ddd.json": types(*shape(rungs)),
+                    },
+                )
+                counted.append(len(read))
+            three, six, twelve = counted
+            # Two reads more, for a read one length makes and another does not.
+            assert twelve - six <= 2 * (six - three) + 2, f"{shape.__name__}: {counted}"
+
         _, bag = run_analysis(
-            tree,
+            tree / "ladder-24",
             {
                 "project.ddd.json": project("P", "types.ddd.json"),
                 "types.ddd.json": types(*ladder(24)),
@@ -782,13 +843,17 @@ class TestDiamondShapedNesting:
         """The last rung also nests ``L0_t``, closing every route down the ladder into a cycle.
 
         Settling a name a walk has cleared must never stop a *later* start from finding a
-        cycle a route through that name reaches - and none of these seventy-two types is
-        ever settled, since every one of them sits on the single cycle the extra member
-        closes: reaching a name at all means walking it, and a name is only settled once its
-        own walk found no cycle. What keeps this to one finding rather than one per starting
-        type is not new here either: ``_check_types`` keys the finding on the cycle's
-        participants, not on the type whose walk found it, exactly as it did before this
-        change for a cycle two starts both happened to reach.
+        cycle a route through that name reaches. Of these seventy-two types the cycle walk
+        settles two, ``A23_t`` and ``B23_t``, which hold a value and nest nothing; every other
+        one is on a cycle back to ``L0_t``, and a name is only settled once its own walk found
+        no cycle. What keeps this to one finding rather than one per starting type is the key
+        ``_check_types`` gives it: the cycle's first name, the structure it closes on, and not
+        the type whose walk found it. The first walk to meet the cycle notes it for every name
+        on its chain, the one tuple for all of them, and every later start that reaches the
+        cycle answers with that tuple, so its first name is the same for every one of them.
+        Here that name is ``A0_t``, though ``L0_t`` is declared first: the workspace holds its
+        types in the order of their names, so the first walk starts at ``A0_t``, and its chain
+        closes there.
         """
         entries = ladder(24)
         entries[-3] = struct_type(
@@ -810,10 +875,9 @@ class TestTooManyLeaves:
     A structure reaches the dictionary and the a2l one leaf per member per element - there is
     no single address describing ``cell[0].raw`` and ``cell[1].raw`` - so a hundred thousand
     by a thousand array of a two member structure is two hundred million leaves to build,
-    sort and write. It used to be built: ``ddd check`` on that project returned no answer at
-    all, and the diamond ladder above reached a million leaves through a types file of sixty
-    lines. Both are now refused, the array where its dimensions are written and the type
-    where it is declared.
+    sort and write. Built, ``ddd check`` on that project would return no answer at all, and the
+    diamond ladder above would reach a million leaves through a types file of sixty lines. Both
+    are refused, the array where its dimensions are written and the type where it is declared.
     """
 
     CELL = struct_type("Cell_t", value_member("a"), value_member("b"))
@@ -851,6 +915,50 @@ class TestTooManyLeaves:
         assert checks(bag) == []
         assert dictionary is not None
         assert len(dictionary.leaves) == 81920
+
+    @pytest.mark.parametrize("elements", [100000, 100001])
+    def test_an_array_of_one_leaf_structures_is_refused_past_a_hundred_thousand_elements(
+        self, tree: Path, elements: int
+    ) -> None:
+        """The last array that is taken whole and the first that is refused, in the sentence
+        a reader gets at the array's dimensions."""
+        _, bag = run_analysis(
+            tree, self.files(struct_type("One_t"), typename="One_t", dimensions=[elements])
+        )
+        if elements <= 100000:
+            assert checks(bag) == [], messages(bag)
+        else:
+            assert checks(bag) == ["schema"], messages(bag)
+            assert (
+                f"'V' would contribute {elements} leaves; DDD carries at most 100000"
+                in first(bag).render()
+            )
+
+    @pytest.mark.parametrize("further", [0, 1])
+    def test_a_structure_of_a_hundred_thousand_leaves_is_taken_and_one_more_is_refused(
+        self, tree: Path, further: int
+    ) -> None:
+        """A hundred rows of a thousand values, and then as many further values as asked."""
+        row = struct_type("Row_t", *(value_member(f"m{index}") for index in range(1000)))
+        wide = struct_type(
+            "Wide_t",
+            nest("rows", "Row_t") | {"dimensions": [100]},
+            *(value_member(f"x{index}") for index in range(further)),
+        )
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json"),
+                "types.ddd.json": types(row, wide),
+            },
+        )
+        if further:
+            assert checks(bag) == ["schema"], messages(bag)
+            assert "structure 'Wide_t' has 100001 leaves; DDD carries at most 100000" in (
+                messages(bag)
+            )
+        else:
+            assert checks(bag) == [], messages(bag)
 
     def test_a_structure_with_no_leaves_of_its_own_is_still_capped_by_its_elements(
         self, tree: Path
@@ -926,13 +1034,13 @@ class TestTooManyLeaves:
 
 
 class TestAMembersShapeIsCappedAsADeclarationsIs:
-    """Decision 18.1 (5:M16, 18:M1): a member's shape is held to the caps a declaration's is.
+    """A member's shape is held to the caps a declaration's is.
 
     At most 64 dimensions and 10 000 000 elements, counted over the member alone and not over
     the variables of its structure, and refused where the shape is written: ``schema`` at the
-    member's ``dimensions``, the structure unusable, so a declaration naming it is dropped. A
-    member of 300 dimensions of the largest count ended the run in python's refusal to print a
-    number of more than 4300 digits, the leaves the structure would contribute.
+    member's ``dimensions``, the structure unusable, so a declaration naming it is dropped.
+    Uncapped, a member of 300 dimensions of the largest count would end the run in python's
+    refusal to print a number of more than 4300 digits, the leaves the structure would contribute.
     """
 
     def files(self, *members: dict[str, Any], declared: bool = True) -> dict[str, Any]:
@@ -1085,11 +1193,11 @@ class TestAMembersShapeIsCappedAsADeclarationsIs:
 
 
 class TestAStructureOfNoLeafIsNotSpreadOut:
-    """18:M1. A structure whose members are opaque all the way down counts no leaf, so neither
-    leaf cap sees it, and spreading a variable of it out walked every element of every level of
-    it all the same, for nothing: a ladder of two such members a rung doubled the walk at every
-    rung, and arrays of three thousand at three levels never returned. Such a structure is not
-    spread out now, whether a member or a variable names it."""
+    """A structure whose members are opaque all the way down counts no leaf, so neither leaf cap
+    sees it, and such a structure is not spread out, whether a member or a variable names it.
+    Spreading a variable of it out would walk every element of every level of it all the same, for
+    nothing: a ladder of two such members a rung would double the walk at every rung, and arrays of
+    three thousand at three levels would never return."""
 
     @staticmethod
     def ladder(rungs: int) -> list[dict[str, Any]]:
@@ -1151,10 +1259,31 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
         assert [instance.name for instance in dictionary.instances] == ["V"]
         assert not dictionary.leaves
 
-    def test_a_ladder_of_forty_rungs_is_answered(self, tree: Path) -> None:
+    def test_a_ladder_of_forty_rungs_is_answered(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Forty rungs of the ladder the leaf cap answers in a fraction of a second over a value,
-        here over an external type, whose walk doubled per rung and did not return."""
-        dictionary, bag = run_analysis(tree, self.files(self.ladder(40), "R0_t"))
+        here over an external type, whose walk doubled per rung and did not return.
+
+        Counted first, on ladders of three rungs, six and twelve, and a variable of each: the
+        reads of the walks that read a structure's nested names through ``_nested_names``, where
+        what the six rungs from six to twelve add is at most twice what the three from three to
+        six add, and two reads more, as :class:`TestDiamondShapedNesting` has it of its own
+        ladders; and the visits ``_flatten`` makes, none on a ladder of no leaf. No other walk is
+        counted. The forty rungs come after."""
+        read = TestACycleIsWalkedOnce.counting(monkeypatch)
+        walked = self.counting(monkeypatch)
+        counted = []
+        for rungs in (3, 6, 12):
+            read.clear()
+            run_analysis(tree / f"ladder-{rungs}", self.files(self.ladder(rungs), "R0_t"))
+            counted.append(len(read))
+        three, six, twelve = counted
+        # Two reads more, for a read one length makes and another does not.
+        assert twelve - six <= 2 * (six - three) + 2, counted
+        assert walked == []
+
+        dictionary, bag = run_analysis(tree / "ladder-40", self.files(self.ladder(40), "R0_t"))
         assert checks(bag) == []
         assert dictionary is not None
         assert not dictionary.leaves
@@ -1192,7 +1321,7 @@ class TestInfiniteDerivedLimits:
 
     The pair is refused as ``schema`` at its ``conversion`` key, on each of the three places
     it can be written; the definition path is covered in ``test_analysis.py``. Resolving it
-    instead used to overflow the limits into infinity, which aborted the whole run.
+    instead would overflow the limits into infinity, which would abort the whole run.
     """
 
     def test_on_a_scalar_type(self, tree: Path) -> None:
@@ -1245,7 +1374,7 @@ class TestInfiniteDerivedLimits:
     STATED: ClassVar[dict[str, Any]] = {"min": -100, "max": 500}
 
     def test_on_a_scalar_type_that_states_its_limits(self, tree: Path) -> None:
-        """8:M8. Stated limits are what the type fixes, and what every declaration naming it
+        """Stated limits are what the type fixes, and what every declaration naming it
         resolves to, so the type and its variable are taken."""
         dictionary, bag = run_analysis(
             tree,
@@ -1289,9 +1418,9 @@ class TestNamingAType:
     """A declaration whose ``datatype`` names a type the project declares.
 
     One key names a type everywhere, so this is the same key a structure member uses. What the
-    analysis does with it is fill the declaration in and hand an ordinary definition on, which
-    is why nothing downstream - the comparison tables, the backends, ``compare`` - had to learn
-    anything about types at all.
+    analysis does with it is fill the declaration in and hand an ordinary definition on, so nothing
+    downstream - the comparison tables, the backends, ``compare`` - needs to know the declaration
+    named a type.
     """
 
     def project_with(self, tree: Path, *entries: dict[str, Any], **definition: Any) -> Any:
@@ -1310,8 +1439,8 @@ class TestNamingAType:
     def test_a_scalar_type_fills_in_what_it_fixes(self, tree: Path) -> None:
         """The point of the feature: agreement by naming rather than by copying.
 
-        Three components consuming an engine speed used to write the datatype, the unit, the
-        scaling and the limits out in full and leave DDD to notice when one of them was wrong.
+        Without it, three components consuming an engine speed would write the datatype, the unit,
+        the scaling and the limits out in full and leave DDD to notice when one of them is wrong.
         Naming ``Speed_t`` leaves nothing to disagree about.
         """
         dictionary, bag = run_analysis(
@@ -1345,9 +1474,9 @@ class TestNamingAType:
         assert checks(bag) == []
 
     def test_a_name_no_file_declares_is_reported_where_it_is_written(self, tree: Path) -> None:
-        """Which is also where a typo in a base datatype now lands.
+        """Which is also where a typo in a base datatype lands.
 
-        One key naming a type is what costs this: ``uint166`` is no longer refused by the
+        One key naming a type is what costs this: ``uint166`` is not refused by the
         contract as it is typed, because it is a perfectly well formed *name*. It is caught
         here instead, at the same pointer and with a message that says what was looked for.
         """
@@ -1633,6 +1762,27 @@ class TestDeclaringAStructure:
         assert dictionary is not None
         assert [leaf.path for leaf in dictionary.leaves] == ["X[0].v", "X[1].v"]
 
+    def test_an_array_of_structures_of_two_dimensions_is_spread_out_row_by_row(
+        self, tree: Path
+    ) -> None:
+        """In c ``S_t X[2][3]`` is two rows of three: the first index of an element counts the
+        rows and the last one its place in the row. The shape is not square, so that a walk
+        over the dimensions taken the other way round names elements the array does not
+        have."""
+        dictionary, bag = self.resolve(
+            tree, struct_type("S_t", value_member("v")), dimensions=[2, 3]
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == [
+            "X[0][0].v",
+            "X[0][1].v",
+            "X[0][2].v",
+            "X[1][0].v",
+            "X[1][1].v",
+            "X[1][2].v",
+        ]
+
     def test_the_elements_of_an_array_are_ordered_by_their_index(self, tree: Path) -> None:
         """Sorted as text, an instance of twelve read ``[0], [10], [11], [1], [2]``.
 
@@ -1770,6 +1920,19 @@ class TestDeclaringAStructure:
         (structure,) = dictionary.types
         assert [member.name for member in structure.members] == ["zulu", "alpha", "mike"]
 
+    def test_the_leaves_are_listed_by_their_paths_whatever_order_the_members_are_written_in(
+        self, tree: Path
+    ) -> None:
+        """The dictionary's format says its leaves are sorted by path, and the members of
+        ``S_t`` are written in another order, which the structure itself keeps."""
+        dictionary, bag = self.resolve(
+            tree,
+            struct_type("S_t", value_member("zulu"), value_member("alpha"), value_member("mike")),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["X.alpha", "X.mike", "X.zulu"]
+
     @pytest.mark.parametrize(
         ("definition", "because"),
         [
@@ -1805,10 +1968,10 @@ class TestDeclaringAStructure:
 class TestAnUnownedStructure:
     """``missing-producer`` relaxed: the project wide file defines what nobody owns.
 
-    SPEC section 5.1: the objects no component owns arise whenever the check is relaxed, and
-    the project wide file defines them like any other. A structured variable used to fall out
-    of that group - the consumer headers declared it ``extern`` over storage that nowhere
-    existed, while the a2l went on describing its member paths.
+    SPEC section 5.1: the objects no component owns arise whenever the check is relaxed, and the
+    project wide file defines them like any other. A structured variable does not fall out of that
+    group - or the consumer headers would declare it ``extern`` over storage that nowhere exists,
+    while the a2l would go on describing its member paths.
     """
 
     def resolved(self, tree: Path) -> Any:
@@ -1840,15 +2003,30 @@ class TestAnUnownedStructure:
         unresolved = next(group for group in model.groups if group.name == UNRESOLVED_GROUP)
         assert {variable.name for variable in unresolved.variables} == {"Inlet", "Speed"}
 
+    def test_the_group_is_titled_by_what_it_holds(self, tree: Path) -> None:
+        """The title of the group is what a reader of the definition file is told of the objects
+        under it: no component declares them as output."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import UNRESOLVED_GROUP, build_code_model
+
+        dictionary = self.resolved(tree)
+        model = build_code_model(dictionary, COptions(), "test")
+        unresolved = next(group for group in model.groups if group.name == UNRESOLVED_GROUP)
+        assert unresolved.description == "objects that no component declares as output"
+        files = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
+        assert " * <unresolved> - objects that no component declares as output" in (
+            files["ddd_globals.c"].splitlines()
+        )
+
     def test_the_project_wide_file_defines_it_like_any_other(self, tree: Path) -> None:
         dictionary = self.resolved(tree)
         files = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
         assert "S_t Inlet;" in files["ddd_globals.c"]
         assert "uint16_t Speed;" in files["ddd_globals.c"]
-        # The consumer header still declares both, which is what made a missing definition a
-        # link error; and the a2l member paths now name storage that exists.
+        # The consumer header declares both, so a missing definition would be a link error; and the
+        # a2l member paths name storage that exists.
         assert "extern S_t Inlet;" in files["Reader.h"]
-        assert 'SYMBOL_LINK "Inlet.raw" 0' in files["Device.a2l"]
+        assert 'SYMBOL_LINK "Inlet.raw" 0' in a2l_lines(files["Device.a2l"])
 
 
 class TestTheDescriptionsOwnSpelling:
@@ -1980,9 +2158,9 @@ class TestGeneratingAStructure:
         )
         content = files["Device.a2l"]
         assert "/begin MEASUREMENT X.inner.v" in content
-        assert 'SYMBOL_LINK "X.inner.v" 0' in content
+        assert 'SYMBOL_LINK "X.inner.v" 0' in a2l_lines(content)
         assert "/begin MEASUREMENT X.table" in content
-        assert "MATRIX_DIM 4 1 1" in content
+        assert "MATRIX_DIM 4 1 1" in a2l_lines(content)
         # The group has to name the members, since there is no record called 'X' to name.
         assert "X.inner.v" in content.split("/begin GROUP")[1]
 
@@ -2089,22 +2267,76 @@ class TestGeneratingAStructure:
         assert checks(bag) == ["unused-output"]
 
     def test_the_stdint_include_counts_the_members(self, tree: Path) -> None:
-        """A project whose only integer sits inside a structure still needs the header.
+        """A project whose only integer is a member of a structure still needs ``<stdint.h>``.
 
-        Counting only the plain objects left a header that spelled ``uint16_t`` and never
-        included ``<stdint.h>`` - a generated file that does not compile.
+        The types header declares every structure the project declares, whether or not a
+        variable is declared of it, and spells a ``uint16`` member ``uint16_t`` there; a
+        ``boolean`` member asks for ``<stdbool.h>`` the same way. The example template includes
+        ``<stdint.h>`` whatever the project holds, so the answers are written out by a types
+        header of the test's own, which includes each standard header only where
+        ``model.needs_stdint`` or ``model.needs_stdbool`` says the project needs it, as the
+        templates page offers them. No variable is declared of the structure here: one would
+        bring the member's datatype in by itself.
         """
-        files = self.render(tree, struct_type("S_t", value_member("v", "uint16")))
-        assert "#include <stdint.h>" in files["ddd_types.h"]
+        own = tree / "own"
+        own.mkdir()
+        (own / "ddd_types.h.jinja2").write_text(
+            "{% if model.needs_stdint %}\n#include <stdint.h>\n{% endif %}\n"
+            "{% if model.needs_stdbool %}\n#include <stdbool.h>\n{% endif %}\n",
+            encoding="utf-8",
+        )
+
+        def included(member: dict[str, Any]) -> tuple[bool, bool]:
+            dictionary, bag = run_analysis(
+                tree,
+                {
+                    "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+                    "types.ddd.json": types(struct_type("S_t", member)),
+                    "a.ddd.json": component("A", declare("local", "Level", "float32")),
+                },
+            )
+            assert dictionary is not None, [d.render() for d in bag]
+            assert not bag.has_errors, [d.render() for d in bag]
+            (header,) = render_files(dictionary, tree / "gen", template_dir=own, emit_a2l=False)
+            return "#include <stdint.h>" in header.content, "#include <stdbool.h>" in header.content
+
+        assert included(value_member("v", "uint16")) == (True, False)
+        assert included(value_member("ready", "boolean")) == (False, True)
+        assert included(value_member("ratio", "float64")) == (False, False)
+
+    def test_a_structured_variable_takes_its_place_among_the_objects_of_its_group_by_name(
+        self, tree: Path
+    ) -> None:
+        """The objects of a component's group are sorted by name, and a variable of a
+        structure is one of them: ``Alpha``, of a structure, comes before the plain ``Zulu``."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Device", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Zulu", "uint8"),
+                    declare("local", "Alpha", typename="S_t"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
+        (group,) = build_code_model(dictionary, COptions(), "test").groups
+        assert [view.name for view in group.variables] == ["Alpha", "Zulu"]
 
 
 class TestAMemberNamedAfterAMacroOfTheCLibrary:
-    """1:M3: a member is held to what c reserves wherever a name is written, so the check lets it
-    take the name of a macro of the C library. One that takes no arguments breaks a source
-    including its header ahead of the generated one, which DDD leaves to the project; one taking
-    arguments expands only where it is called. ``errno`` is refused instead: MinGW's own includes
-    of the generated header define it, so a member of that name stops the header itself (the
-    analysis tests hold it at every scope)."""
+    """A member is held to what c reserves wherever a name is written, so the check lets it take the
+    name of a macro of the C library. One that takes no arguments breaks a source including its
+    header ahead of the generated one, which DDD leaves to the project; one taking arguments expands
+    only where it is called. ``errno`` is refused instead: MinGW's own includes of the generated
+    header define it, so a member of that name stops the header itself (the analysis tests hold it
+    at every scope)."""
 
     @pytest.mark.parametrize(
         ("name", "header", "breaks"),
@@ -2136,7 +2368,8 @@ class TestAMemberNamedAfterAMacroOfTheCLibrary:
 
 
 class TestTypeNamesInTheCNamespace:
-    """Every declared type becomes a typedef, which c keeps with the variables at file scope."""
+    """Every declared structure becomes a typedef, and an external type's header declares its
+    name: c keeps either with the variables at file scope."""
 
     def test_a_type_named_after_a_c_keyword_is_refused(self, tree: Path) -> None:
         """A structure called ``register`` generates a header that does not compile."""
@@ -2150,17 +2383,49 @@ class TestTypeNamesInTheCNamespace:
         assert checks(bag) == ["reserved-identifier"]
         assert "reserved by the c language" in first(bag).render()
 
-    def test_a_variable_may_not_share_a_name_with_a_type(self, tree: Path) -> None:
-        """The same argument the enum names already go through, one level along."""
+    @pytest.mark.parametrize(
+        ("declared", "kind", "reason"),
+        [
+            (
+                scalar_type("Speed", "uint16"),
+                "a scalar type",
+                "no generated file holds a scalar type's name, and DDD keeps a project's types "
+                "in one namespace with its variables and its constants, a rule of its own",
+            ),
+            (
+                struct_type("Speed", value_member("v")),
+                "a structure",
+                "the shipped types header makes that a typedef name, which c keeps in the same "
+                "namespace as the variable",
+            ),
+            (
+                {"type": "external", "name": "Speed", "header": "speed.h"},
+                "an external type",
+                "its header declares that name, which c keeps in the same namespace as the "
+                "variable",
+            ),
+        ],
+        ids=["a-scalar-type", "a-structure", "an-external-type"],
+    )
+    def test_a_variable_may_not_share_a_name_with_a_type(
+        self, tree: Path, declared: dict[str, Any], kind: str, reason: str
+    ) -> None:
+        """A type's name is refused to a variable for the reason its kind has: the typedef a
+        structure becomes and the name an external type's header declares are in c's namespace,
+        and a scalar type's name is kept from the variables by a rule of DDD's own, no generated
+        file holding it."""
         _, bag = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
-                "types.ddd.json": types(scalar_type("Speed", "uint16")),
+                "types.ddd.json": types(declared),
                 "a.ddd.json": component("A", declare("local", "Speed", "uint16")),
             },
         )
-        assert "name-collision" in checks(bag)
+        assert checks(bag) == ["name-collision"]
+        assert first(bag).message == (
+            f"'Speed' is declared as a variable and is also the name of {kind}; {reason}"
+        )
         assert "type declared here" in first(bag).render()
 
     def test_a_member_named_after_a_c_keyword_is_refused(self, tree: Path) -> None:
@@ -2232,7 +2497,7 @@ class TestStructuresReachEverythingElse:
         """Its enumerators are c identifiers like any others, and need the same typedef.
 
         Registering it here is also what screens its enumerators against every other name the
-        project takes; a member's enum used to reach the a2l and nothing else.
+        project takes; a member's enum reaches more than the a2l.
         """
         dictionary, bag = self.project(tree)
         assert checks(bag) == []
@@ -2648,9 +2913,9 @@ class TestScalarTypeChecks:
         assert "MODE_RUNNING = 1" in header["ddd_types.h"]
 
     def test_an_inline_enum_disagreeing_with_a_types_enum_is_a_conflict(self, tree: Path) -> None:
-        """Silent before 7415032: a type's enum reached no registry for an inline one to
-        disagree with. Now it does, and the disagreement is real - the header carries the
-        type's spelling while this declaration's own a2l ``COMPU_VTAB`` would carry the other.
+        """A type's enum reaches a registry for an inline one to disagree with, and the disagreement
+        is real - the header carries the type's spelling while this declaration's own a2l
+        ``COMPU_VTAB`` would carry the other.
         """
         dictionary, bag = run_analysis(
             tree,

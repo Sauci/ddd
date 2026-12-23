@@ -159,11 +159,11 @@ class TestWhatChanges:
 
 
 class TestLimitsNobodyStates:
-    """3:I2. A reader may leave its limits to whoever states them, which the checker counts as
-    agreement - and where nobody states any, every declaration left them, so a range settled on the
-    variable reached none of them and the panel said there was nothing to change. The producer
-    states them then, every declaration of a producing scope, and the readers go on leaving them to
-    it; with nobody producing the variable, nobody is the one to state them (decision 3.3)."""
+    """A reader may leave its limits to whoever states them, which the checker counts as agreement -
+    and where nobody states any, every declaration leaves them, so a range settled on the variable
+    would reach none of them and the panel would say there is nothing to change. The producer states
+    them then, every declaration of a producing scope, and the readers go on leaving them to it;
+    with nobody producing the variable, nobody is the one to state them."""
 
     RANGE = json.dumps({"min": 0, "max": 100})
 
@@ -333,6 +333,20 @@ class TestLimitsNobodyStates:
             (),
         )
 
+    def test_a_variable_with_one_reader_and_no_producer_is_settled_for_what_a_reader_states(
+        self, tmp_path: Path
+    ) -> None:
+        """The reader alone is every declaration there is: a unit nobody states is given to it,
+        and its limits, which a reader leaves to the producer, are refused, no declaration being the
+        one to state them."""
+        idx = built(tmp_path, **{"a.ddd.json": component("A", declare("input", "Speed"))})
+        assert settled(idx, "unit", '"rpm"') == Settlement(
+            (Settled(site_in(idx, "a.ddd.json"), '"rpm"'),), ()
+        )
+        assert settled(idx, "limits", '{"min": 0, "max": 100}') == Settlement(
+            (), (Unsettled(site_in(idx, "a.ddd.json"), "unproduced"),)
+        )
+
 
 class TestWhatRefuses:
     def test_a_declaration_whose_type_fixes_another_unit_refuses(self, tmp_path: Path) -> None:
@@ -484,9 +498,9 @@ def test_a_declaration_spelling_the_value_differently_is_nothing_to_change(
 
 
 def test_two_limits_one_double_holds_are_two_values(tmp_path: Path) -> None:
-    """3:M9. ``ddd check`` compares limits as the numbers they are and files the two maxima apart;
-    read as the double nearest each, they were one, and settling on the producer's range said
-    there was nothing to change in the reader stating the other."""
+    """``ddd check`` compares limits as the numbers they are and files the two maxima apart; read as
+    the double nearest each, they would be one, and settling on the producer's range would say there
+    was nothing to change in the reader stating the other."""
     idx = built(
         tmp_path,
         **{

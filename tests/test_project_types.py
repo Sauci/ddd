@@ -20,7 +20,7 @@ from conftest import (
 from ddd.diagnostics import CHECKS, Diagnostic, DiagnosticBag, Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.loading import load_workspace
-from ddd.lsp.navigation import Index, index
+from ddd.lsp.navigation import Index, Site, index
 from ddd.project_types import (
     REPEATED,
     dimension_texts,
@@ -153,6 +153,31 @@ class TestRows:
         assert not located_in_type(built, "Temperature_t", elsewhere, finding)
         assert not located_in_type(built, "Nothing_t", temperature.path, finding)
 
+    def test_a_finding_under_an_element_belongs_to_the_type_that_holds_it_and_to_no_other(
+        self, tmp_path
+    ) -> None:
+        # Types one and ten of a file share a prefix, and a finding filed under an element of
+        # what one of them holds - a member, an enumerator - is that type's alone.
+        file = tmp_path / "types.ddd.json"
+        built = Index()
+        built.types["First_t"] = Site(file, "types[1]")
+        built.types["Tenth_t"] = Site(file, "types[10]")
+
+        def owners(pointer: str) -> list[str]:
+            return [
+                name
+                for name in built.types
+                if located_in_type(built, name, file, _finding("type-kind", pointer))
+            ]
+
+        assert owners("types[10].members[2].name") == ["Tenth_t"]
+        assert owners("types[1].members[2].name") == ["First_t"]
+        assert owners("types[10].members[2]") == ["Tenth_t"]
+        # A type is an object, so DDD files nothing under one by `[`: only this pointer holds it.
+        assert owners("types[10][3]") == ["Tenth_t"]
+        assert owners("types[1]") == ["First_t"]
+        assert owners("types[10]") == ["Tenth_t"]
+
     def test_a_finding_with_no_location_locates_nothing(self, built) -> None:
         # A check about the project rather than a place in a file files no location at all - a
         # real input, unlike the mismatches above, and one this suite otherwise never hands
@@ -212,10 +237,10 @@ class TestTheKindATypeIsListedWith:
 
 
 class TestATypeDeclaredTwice:
-    """14:M8. A type repeated in a second file is refused at the later entry, of which the
-    analysis keeps nothing, with a note naming the first, and the finding is filed at both: the
-    later entry and the first's own record. The later copy led to the type's panel, which listed
-    the other alone, and its row counted one of the two."""
+    """A type repeated in a second file is refused at the later entry, of which the analysis keeps
+    nothing, with a note naming the first, and the finding is filed at both: the later entry and the
+    first's own record. The later copy is the first's by its note, so the type's panel lists both
+    copies, and its row counts both."""
 
     def test_the_later_entry_s_copy_is_the_first_entry_s_by_its_note(self, built) -> None:
         temperature = built.types["Temperature_t"]

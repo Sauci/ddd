@@ -24,10 +24,12 @@ from conftest import (
     render_files,
     run_analysis,
     struct_type,
+    types,
+    value_member,
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag, Severity
-from ddd.loading import load_workspace
+from ddd.loading import LoadedType, load_workspace
 from ddd.models import SectionsFile
 
 
@@ -90,8 +92,8 @@ class TestTheFile:
     def test_a_file_declaring_no_section_loads_and_is_reported_at_info(self, tree: Path) -> None:
         """A sections file may declare nothing: it loads, and the analysis says so.
 
-        Before, ``sections`` was ``min_length=1`` and the empty list a schema error, so the page
-        refused to remove the last section a file declared, having no way to delete the file.
+        ``sections`` is not ``min_length=1`` and the empty list no schema error, or the page would
+        refuse to remove the last section a file declares, having no way to delete the file.
         """
         dictionary, bag = run_analysis(
             tree,
@@ -152,6 +154,22 @@ class TestTheChecks:
         rendered = messages(bag)
         assert "a.ddd.json#component.interface[0].definition.section" in rendered
         assert "did you mean '.fast_ram'" in rendered
+
+    def test_the_nearest_names_are_three_at_most(self, tree: Path) -> None:
+        """Four sections are close to the one misspelt, and a reader is given three."""
+        vocabulary = [
+            section(name) for name in (".fast_ram", ".fast_ram1", ".fast_ram2", ".fast_ram3")
+        ]
+        _, bag = run_analysis(
+            tree, self.files(declare("local", "X", section=".fast_rams"), vocabulary=vocabulary)
+        )
+        where = (tree / "a.ddd.json").resolve().as_posix()
+        assert messages(bag) == (
+            f"{where}#component.interface[0].definition.section: "
+            "error[unknown-section]: 'X' is placed in '.fast_rams', which is not a section any "
+            "file of this project declares - did you mean '.fast_ram' or '.fast_ram3' or "
+            "'.fast_ram2'?"
+        )
 
     def test_a_section_is_a_reference_even_without_a_sections_file(self, tree: Path) -> None:
         """Unlike a unit: a section without declared properties tells the checks nothing."""
@@ -257,6 +275,43 @@ class TestTheChecks:
         assert checks(bag) == ["section-alignment"]
         assert "needs an alignment of 8" in messages(bag)
 
+    @pytest.mark.parametrize(
+        ("datatypes", "needed"),
+        [
+            (("uint8", "sint8"), None),
+            (("boolean",), None),
+            (("uint8", "uint16"), 2),
+            (("sint8", "uint32", "uint8"), 4),
+        ],
+    )
+    def test_a_structure_of_bytes_needs_no_more_than_a_section_of_one_guarantees(
+        self, tree: Path, datatypes: tuple[str, ...], needed: int | None
+    ) -> None:
+        """A structure needs the strictest of its members and never less than a byte, so one
+        made of single bytes fits where nothing is guaranteed beyond one, and one with a wider
+        member is told what it needs of the section."""
+        members = [
+            value_member(f"m{number}", datatype) for number, datatype in enumerate(datatypes)
+        ]
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "sections.ddd.json": sections(section(".packed", "read-write", 1)),
+                "types.ddd.json": types(struct_type("Bytes_t", *members)),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", typename="Bytes_t", section=".packed")
+                ),
+            },
+        )
+        if needed is None:
+            assert checks(bag) == [], messages(bag)
+        else:
+            assert checks(bag) == ["section-alignment"], messages(bag)
+            assert f"needs an alignment of {needed}, but '.packed' guarantees 1" in messages(bag)
+
     def test_a_malformed_sections_file_is_reported_against_its_keys(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -354,18 +409,84 @@ class TestTheChecks:
         assert checks(bag) == ["section-alignment"]
         assert "needs an alignment of 8" in messages(bag)
 
-    def test_a_placed_object_settles_its_type_graph_once(self, tree: Path) -> None:
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+        """The types the estimate is asked about, the types asked whether an external member lies
+        under them, and the structures whose nested names are read through ``_nested_names``,
+        each by name and in the order asked, from now on."""
+        from ddd import analysis
+        from ddd.analysis import _Analysis
+
+        asked: dict[str, list[str]] = {"estimate": [], "external": [], "nesting": []}
+        estimate = _Analysis._type_alignment
+        external = _Analysis._reaches_external
+        names = analysis._nested_names
+
+        def estimated(self: Any, name: str, seen: set[str]) -> int | None:
+            asked["estimate"].append(name)
+            return estimate(self, name, seen)
+
+        def reached(self: Any, name: str, seen: set[str]) -> bool:
+            asked["external"].append(name)
+            return external(self, name, seen)
+
+        def read(entry: LoadedType) -> list[str]:
+            asked["nesting"].append(entry.name)
+            return names(entry)
+
+        monkeypatch.setattr(_Analysis, "_type_alignment", estimated)
+        monkeypatch.setattr(_Analysis, "_reaches_external", reached)
+        monkeypatch.setattr(analysis, "_nested_names", read)
+        return asked
+
+    def test_a_placed_object_settles_its_type_graph_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A shared type is asked once whether it reaches an external member, not once a route.
 
-        The estimate refuses to guess for a structure that reaches an external type, and the
-        walk that answers that was restarted at every type the estimate visited - a walk of
-        the whole graph under each of them, which on this ladder of 600 types was a second of
-        it for one declaration and grew with the square of the types. The findings pinned
-        below are the leaf cap refusing a ladder that wide; what this test watches is the
-        clock, so it belongs with the placement checks that ask for the estimate.
+        The estimate refuses to guess for a structure that reaches an external type, and asks that
+        at every type it visits; the walk that answers keeps the answer of each type it walks.
+        Three walks are counted, on ladders of two structures a rung, of three rungs, six and
+        twelve: the estimate, in the types it visits; the question of whether an external type
+        lies beneath a type, in the types it is asked of; and the walks that read a structure's
+        nested names through ``_nested_names``, in the reads. For each, what the six rungs from
+        six to twelve add is at most twice what the three from three to six add, and two more,
+        as ``tests/test_structures.py`` has it of its diamond ladders: what a walk that remembers
+        adds doubles exactly when the rungs added do, and the two are room for a question that
+        one length asks and another does not. A walk that answers afresh each time, or an
+        estimate that forgets where it has been, adds more with each rung than with the one
+        before. No other walk is counted.
+
+        The findings pinned below are the leaf cap refusing a ladder of thirty rungs of twenty,
+        which the estimate still walks for the declaration the cap drops, so the test belongs
+        with the placement checks that ask for the estimate.
         """
+        asked = self.counting(monkeypatch)
+        counted: dict[str, list[int]] = {walk: [] for walk in asked}
+        for rungs in (3, 6, 12):
+            for names in asked.values():
+                names.clear()
+            run_analysis(
+                tree / f"ladder-{rungs}",
+                {
+                    "project.ddd.json": project(
+                        "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                    ),
+                    "sections.ddd.json": sections(section(".small", "read-write", 4)),
+                    "types.ddd.json": {"types": wide_ladder(rungs, 2)},
+                    "a.ddd.json": component(
+                        "A", declare("local", "X", typename="T0_0_t", section=".small")
+                    ),
+                },
+            )
+            for walk, names in asked.items():
+                counted[walk].append(len(names))
+        for walk, (three, six, twelve) in counted.items():
+            # Two more, for a question one length asks and another does not.
+            assert twelve - six <= 2 * (six - three) + 2, f"{walk}: {counted[walk]}"
+
         _, bag = run_analysis(
-            tree,
+            tree / "wide",
             {
                 "project.ddd.json": project(
                     "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
@@ -397,11 +518,11 @@ class TestTheChecks:
 
 
 class TestCalibrationDataBesideAMeasurement:
-    """1:M8. A ``read-write`` section takes calibration data, or a measurement, and not both.
+    """A ``read-write`` section takes calibration data, or a measurement, and not both.
 
     The example templates define calibration data ``const`` and a measurement without it, and a
     compiler gives one section one kind of storage: gcc and clang refuse the two definitions in
-    one section, a section type conflict, which the check used to leave to the compile of a
+    one section, a section type conflict, which the check does not leave to the compile of a
     generated file. The calibration object is refused at its ``section``, naming a measurement
     placed there, with a note at that placement.
     """
@@ -754,7 +875,59 @@ class TestPlacementReachesTheOutputs:
         assert "Unplaced" in defined
         assert "Unplaced" not in {view.name for view in group.objects}
 
+    @pytest.mark.parametrize(
+        ("members", "datatype", "order"),
+        [
+            pytest.param("bytes", "uint16", ["Beta", "Alpha"], id="bytes-and-two"),
+            pytest.param("external", "uint8", ["Alpha", "Beta"], id="external-and-a-byte"),
+            pytest.param("external", "uint16", ["Beta", "Alpha"], id="external-and-two"),
+        ],
+    )
+    def test_a_structure_with_nothing_to_align_is_placed_as_a_byte_would_be(
+        self, tree: Path, members: str, datatype: str, order: list[str]
+    ) -> None:
+        """A structure of single bytes, and one whose members are all external, are placed by
+        an alignment of one: after an object of two bytes, and by name beside one of one."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        member = (
+            value_member("byte", "uint8")
+            if members == "bytes"
+            else value_member("handle", typename="Handle_t")
+        )
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "sections.ddd.json": sections(section(".fast_ram", "read-write", 8)),
+                "types.ddd.json": types(
+                    {"type": "external", "name": "Handle_t", "header": "drv.h"},
+                    struct_type("Packed_t", member),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Alpha", typename="Packed_t", section=".fast_ram"),
+                    declare("local", "Beta", datatype=datatype, section=".fast_ram"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        (group,) = build_code_model(dictionary, COptions(), "test").sections
+        assert [view.name for view in group.objects] == order
+
     def test_a_placed_structure_joins_its_section_group(self, tree: Path) -> None:
+        """Where an object stands in its group is its alignment, the strictest first, and a
+        structure's is its strictest member's. In ``Mixed_t`` that member holds a value and in
+        ``Nest_t`` it is itself a structure, in each neither the first member nor the last,
+        which tells it from either. The members of ``Quad_t`` add up to more than those of
+        ``Mixed_t``, at a lesser alignment, which tells the alignment from the sum of the
+        members' sizes. The names run against the alignments, but for ``Atlas`` and ``Bravo``,
+        of one alignment, which stand by name: ``Atlas`` is declared after ``Bravo`` and, an
+        instance of a structure, reaches the sort after every object that is not one, so that
+        only the name puts it first."""
         from ddd.backends import COptions
         from ddd.backends.c.model import build_code_model
 
@@ -765,46 +938,77 @@ class TestPlacementReachesTheOutputs:
                     "P", "sections.ddd.json", "types.ddd.json", "a.ddd.json"
                 ),
                 "sections.ddd.json": sections(section(".fast_ram", "read-write", 8)),
-                "types.ddd.json": {
-                    "types": [
-                        {
-                            "type": "struct",
-                            "name": "Inner_t",
-                            "members": [
-                                {
-                                    "name": "wide",
-                                    "member": "value",
-                                    "datatype": "uint64",
-                                    "conversion": {},
-                                }
-                            ],
-                        },
-                        {
-                            "type": "struct",
-                            "name": "Outer_t",
-                            "members": [
-                                {"name": "inner", "member": "value", "typename": "Inner_t"},
-                                {
-                                    "name": "tag",
-                                    "member": "value",
-                                    "datatype": "uint8",
-                                    "conversion": {},
-                                },
-                            ],
-                        },
-                    ]
-                },
+                "types.ddd.json": types(
+                    struct_type("Byte_t", value_member("byte", "uint8")),
+                    struct_type("Wide_t", value_member("wide", "uint64")),
+                    struct_type(
+                        "Mixed_t",
+                        value_member("tag", "uint8"),
+                        value_member("count", "uint32"),
+                        value_member("level", "uint16"),
+                    ),
+                    struct_type(
+                        "Nest_t",
+                        value_member("first", typename="Byte_t"),
+                        value_member("wide", typename="Wide_t"),
+                        value_member("last", typename="Byte_t"),
+                    ),
+                    struct_type(
+                        "Quad_t",
+                        value_member("a", "uint16"),
+                        value_member("b", "uint16"),
+                        value_member("c", "uint16"),
+                        value_member("d", "uint16"),
+                    ),
+                ),
                 "a.ddd.json": component(
                     "A",
-                    declare("local", "Pack", typename="Outer_t", section=".fast_ram"),
-                    declare("local", "Tiny", datatype="uint8", section=".fast_ram"),
+                    declare("local", "Alpha", datatype="uint8", section=".fast_ram"),
+                    declare("local", "Bravo", datatype="uint16", section=".fast_ram"),
+                    declare("local", "Charlie", typename="Mixed_t", section=".fast_ram"),
+                    declare("local", "Delta", typename="Nest_t", section=".fast_ram"),
+                    declare("local", "Atlas", typename="Quad_t", section=".fast_ram"),
                 ),
             },
         )
         assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
         model = build_code_model(dictionary, COptions(), "test")
         (group,) = model.sections
-        assert [view.name for view in group.objects] == ["Pack", "Tiny"]
+        assert [view.name for view in group.objects] == [
+            "Delta",
+            "Charlie",
+            "Atlas",
+            "Bravo",
+            "Alpha",
+        ]
+
+    def test_the_sections_follow_their_names(self, tree: Path) -> None:
+        """A template walking ``model.sections`` meets them in the order of their names. The
+        sections file declares them in another order, and the objects, taken by their names,
+        reach them in a third."""
+        from ddd.backends import COptions
+        from ddd.backends.c.model import build_code_model
+
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json"),
+                "sections.ddd.json": sections(
+                    section(".gamma_ram"), section(".alpha_ram"), section(".beta_ram")
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Able", datatype="uint8", section=".beta_ram"),
+                    declare("local", "Baker", datatype="uint8", section=".gamma_ram"),
+                    declare("local", "Charlie", datatype="uint8", section=".alpha_ram"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        assert checks(bag) == []
+        model = build_code_model(dictionary, COptions(), "test")
+        assert [group.name for group in model.sections] == [".alpha_ram", ".beta_ram", ".gamma_ram"]
 
     def test_a_moved_object_is_a_storage_change_between_deliveries(self, tree: Path) -> None:
         from ddd.compare import compare

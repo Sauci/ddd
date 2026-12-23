@@ -22,15 +22,14 @@ test("a page on another port cannot make ddd gui run a baseline's plugin", async
   await page.waitForURL(/\/project$/);
 
   // The hostile page: a server of its own, on another port of 127.0.0.1 - the same site as ddd
-  // gui's own address, but a different origin. Two defences now hold against its fetch:
+  // gui's own address, but a different origin. Two defences hold against its fetch:
   // - It carries no credential. No cookie exists for `credentials: "include"` to offer, and the
   //   token is in the storage of ddd gui's own origin, out of this one's reach.
   // - The gate refuses it anyway: the browser marks it `Sec-Fetch-Site: same-site`, which
   //   `_from_elsewhere` (`server.py`) tells apart from a request the server's own page made.
   // With the gate taken out, the plugin still never runs: the request reaches the API with no
   // credential, and is answered 401. So the gate is pinned by its own answer, the 403 below.
-  // Before part 18b the cookie rode along, and the plugin ran once the gate was out; that the
-  // token reaches no other server is pinned by `loopback.spec.ts`.
+  // That the token reaches no other server is pinned by `loopback.spec.ts`.
   // `mode: "no-cors"` is what a page with no business reading the answer actually sends: it
   // cannot read an opaque response either way, so it asks and moves on once the browser reports
   // the attempt settled, never mind to what.

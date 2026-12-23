@@ -310,7 +310,7 @@ _TWO_USES = {
 }
 
 
-# 10:I10 and 14:M13 on the page: `Big` sized by `CELLS` and declared only where
+# On the page: `Big` sized by `CELLS` and declared only where
 # `defined(CELLS) && CELLS > 2`, which spells it twice, and `UNUSED`, which no shape names and one
 # condition spells. The shipped templates define each constant as a macro in the types header,
 # and `#if` reads a name nothing defines as 0.
@@ -364,7 +364,7 @@ class TestSettingAKey:
         )
 
     def test_a_description_may_be_taken_away(self, tmp_path: Path) -> None:
-        """The model defaults it to empty, so a file without one loads - and part 3's chooser
+        """The model defaults it to empty, so a file without one loads - and the chooser
         already offers to leave a key out wherever the format allows it."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
@@ -390,10 +390,10 @@ class TestSettingAKey:
     def test_a_key_already_left_out_answers_no_edit_at_all(self, tmp_path: Path) -> None:
         """`CELLS` has no description to begin with. Asked to remove one anyway, the edit engine
         would refuse: `EditError: nothing to remove at component.constants[0].description` -
-        measured, not guessed, by actually applying the operation the brief's own code would have
-        planned here. `type_plans.set_key` answers an empty plan for the identical case on a
-        type, and a reader who has only selected the row - not typed anything - must not be
-        refused before they have done anything."""
+        measured, not guessed, by actually applying the operation a plan would otherwise make here.
+        `type_plans.set_key` answers an empty plan for the identical case on a type, and a reader
+        who has only selected the row - not typed anything - must not be refused before they have
+        done anything."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         assert set_entry(
@@ -455,11 +455,10 @@ class TestSettingAKey:
     def test_a_description_the_format_would_refuse_is_refused_here(
         self, tmp_path: Path, raw: str
     ) -> None:
-        """`value` is validated against the format; until now `description` was not, so
-        `?action=set&key=description&raw=123` planned `"description": 123` - a number where
-        `ConstantDeclaration` wants a string - and the file it landed in stopped loading,
-        emptying every tab in the page over one keystroke. This is `_value`'s own asymmetry,
-        closed the same way for `description`."""
+        """`value` and `description` are both validated against the format: a description that is no
+        string - ``123``, where `ConstantDeclaration` wants one - is refused rather than planned.
+        Planned, it would land in a file that then stops loading, and every tab of the page would
+        empty with it."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -495,9 +494,9 @@ class TestRemoving:
         """A constants file's own list may be empty, so its last constant goes like any other:
         the file is left declaring nothing, loads, and is reported as `empty-vocabulary`.
 
-        This was refused until `ConstantsFile.constants` went to `min_length=0`, because
-        `{"constants": []}` answered `error[schema]` - and `ddd gui`, which cannot delete a
-        file, then had no way to take a project from one constant to none."""
+        With `ConstantsFile.constants` at `min_length=1`, `{"constants": []}` would answer
+        `error[schema]`: the removal would be refused, and `ddd gui`, which cannot delete a file,
+        would have no way to take a project from one constant to none."""
         built = _index(tmp_path, {"c.ddd.json": CONSTANTS})
         plan = remove_entry(project_shared.CONSTANTS, built, "TREND_SAMPLES", {})
         assert [(edit.path.name, edit.operations) for edit in plan.edits] == [
@@ -540,7 +539,7 @@ class TestRemoving:
     ) -> None:
         """Removed, every shape naming it would be left naming nothing - `unknown-constant` on
         each, in files the reader was not looking at. Asked of the index, never of a file's text:
-        that is the mistake part 11 filed against `variable_keys._storage_of`."""
+        that is the mistake `variable_keys._storage_of` must not make."""
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -552,9 +551,9 @@ class TestRemoving:
         assert "has 1 use," in raised.value.message
 
     def test_a_constant_only_a_condition_spells_is_refused_too(self, tmp_path: Path) -> None:
-        """14:M13. Asked of the shapes alone, nothing named `UNUSED`, and its removal was planned
-        and applied with `ddd check` clean: the condition then read a name nothing defines, which
-        `#if` takes for 0, and compiled its object out from that build on."""
+        """Asked of the shapes alone, nothing would name `UNUSED`, and its removal would be planned
+        and applied with `ddd check` clean: the condition would then read a name nothing defines,
+        which `#if` takes for 0, and compile its object out from that build on."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
         with pytest.raises(PlanRefusalError) as raised:
             remove_entry(project_shared.CONSTANTS, built, "UNUSED", {})
@@ -586,11 +585,11 @@ class TestRemoving:
 
 
 def test_a_value_travels_as_the_json_text_it_would_be_written_as() -> None:
-    """`json_text` has no caller in this module's tests but `rename_entry` and `add_entry`:
-    `set_entry` and `remove_entry` both carry the text their caller already gave them, exactly
-    because re-serialising a value is the mistake this module's own docstring warns against. It
-    is tested directly - a degree sign is what `json.dumps`'s default would escape, and the
-    escaped spelling is not what this exists to prevent."""
+    """A value is written as the json text it stands for, a degree sign as itself: what
+    ``json.dumps``'s default would write escaped is not what an edit of a file puts there, and
+    the escaped spelling is not what this exists to prevent. The text a plan was given for a value
+    is carried as it came, since re-serialising it is the mistake the module's own docstring warns
+    against; the names and the words the plan itself writes are what this spells."""
     assert json_text("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
 
 
@@ -623,9 +622,9 @@ class TestRenaming:
     def test_a_condition_spelling_the_constant_has_that_word_rewritten(
         self, tmp_path: Path
     ) -> None:
-        """10:I10 on the page, which renames through the editor's sites: the condition is set
-        with the constant's word rewritten in it, each of the two times it spells it, and once
-        applied, it reads the new name."""
+        """On the page, which renames through the editor's sites: the condition is set with the
+        constant's word rewritten in it, each of the two times it spells it, and once applied, it
+        reads the new name."""
         built = _index(tmp_path, _UNDER_CONDITIONS)
         plan = rename_entry(project_shared.CONSTANTS, built, "CELLS", "SLOTS", {})
         assert {edit.path.name: edit.operations for edit in plan.edits} == {
@@ -1389,9 +1388,9 @@ class TestTheDescriptorsVerbs:
         assert "'CELLS' has 1 use, the first in a.ddd.json" in raised.value.message
 
     def test_add_refuses_a_raw_key_the_vocabulary_does_not_have(self, tmp_path: Path) -> None:
-        # `raws` is this task's own surface - the old `add_constant` took a single `raw` - so a
-        # bad key in it is not a case that binding could ever have been asked about; this is
-        # new ground `add_entry` has to cover itself, in `set_entry`'s own wording for the same
+        # `raws` takes several keys, not a single `raw`, so a
+        # bad key in it is not a case that a single binding could be asked about; this is
+        # ground `add_entry` has to cover itself, in `set_entry`'s own wording for the same
         # mistake.
         built, _root = built_of(tmp_path, **TWO_HOMES)
         cache: dict[Path, Document] = {}
@@ -1555,8 +1554,8 @@ class TestSectionRefusals:
         it - so `("bogus",)` would leave `files` empty and answer a two-edit plan creating a
         *second* sections file beside the project description. `name_key` is the first key of the
         entry text: `"name"` would declare `{"name": ".fresh", ...}`, which `extra="forbid"`
-        rejects, so the file this wrote would no longer load. Latent until Task 5 wires the api,
-        which is why it is pinned now."""
+        rejects, so the file this wrote would no longer load. The api is not needed to meet it, so
+        it is pinned here."""
         built, _root = built_of(tmp_path, **PLACED)
         cache: dict[Path, Document] = {}
         found = vocabulary_project(
@@ -1726,32 +1725,29 @@ class TestRasterRefusals:
     def test_a_value_the_model_would_refuse_is_refused_here(
         self, tmp_path: Path, key: str, raw: str, says: str
     ) -> None:
-        """Every one of them measured against `RasterDeclaration` on this checkout, and three of
-        them are why both judges wrap the whole model rather than a field's annotation. `1e3` is
-        the float `1000.0`, which the published schema accepts and `strict=True` on the field
-        refuses - `TypeAdapter(int)` would have coerced it to `1000` and waved it through.
-        `"1234ms"` and `"potato"` are strings, so `TypeAdapter(str | None)` would take both, and
-        the rule that refuses them is `_cycle_is_a_period_xcp_carries`, a model validator no
-        adapter over the annotation can reach. Written, the file stops loading and every tab
-        empties over one keystroke in this one.
+        """Every one of them is held to what `RasterDeclaration` refuses, and three of them are why
+        both judges wrap the whole model rather than a field's annotation. `1e3` is the float
+        `1000.0`, which the published schema accepts and `strict=True` on the field refuses -
+        `TypeAdapter(int)` would coerce it to `1000` and wave it through. `"1234ms"` and `"potato"`
+        are strings, so `TypeAdapter(str | None)` would take both, and the rule that refuses them is
+        `_cycle_is_a_period_xcp_carries`, a model validator no adapter over the annotation can
+        reach. Written, the file stops loading and every tab empties over one keystroke in this one.
 
         The *whole* sentence is asserted, not the code and the file name. A `Judgement` is two
-        values and only the adapter was pinned: with all three tails replaced by `XXROTXX` the
-        suite passed, because the tail is everything after the colon and nothing read it. That is
-        how `cycle`'s shipped as `a json string, or nothing` - which is what `"potato"` already
-        is, so the one actionable sentence a reader with a mistyped period ever sees told them to
-        write what they had just written. The `cycle-cleared` row is the same defect's second
-        half, and is why `""` is here beside `"potato"`: the corrected tail kept its `or nothing`,
-        and clearing the field - which sends `""`, not the `raw=None` that would take the key
-        out - is the commoner keystroke of the two, so the refusal still ended by offering the
-        reader what they had just asked for and been refused. Sections escape by accident, their
-        clauses being pinned at the http layer by
-        `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`;
-        these rows were written while rasters had no route at all, standing in for the http test
-        that Task 5 has since added - `TestRaster`'s own copy of that name, which asserts the same
-        three tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan refused
-        here needs no endpoint to be asked, and one layer pinning a sentence is what the other
-        layer's rewording has to get past."""
+        values, and pinning only the adapter would let all three tails be replaced by `XXROTXX` with
+        the suite passing, because the tail is everything after the colon and nothing would read it:
+        `cycle`'s could then end `a json string, or nothing` - which is what `"potato"` already is,
+        so the one actionable sentence a reader with a mistyped period ever sees would tell them to
+        write what they had just written. The `cycle-cleared` row is why `""` is here beside
+        `"potato"`: a tail ending `or nothing` would, once the field is cleared - which sends `""`,
+        not the `raw=None` that would take the key out, and is the commoner keystroke of the two -
+        still end by offering the reader what they had just asked for and been refused. Sections
+        escape by accident, their clauses being pinned at the http layer by
+        `test_a_change_the_project_refuses_says_why_in_the_format_s_own_words`; these rows stand
+        beside the http test, `TestRaster`'s own copy of that name, which asserts the same three
+        tails through `GET /api/raster-plan`. Kept rather than folded into it: a plan refused here
+        needs no endpoint to be asked, and one layer pinning a sentence is what the other layer's
+        rewording has to get past."""
         built, _root = built_of(tmp_path, **TIMED)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:
@@ -1794,9 +1790,9 @@ class TestRasterRefusals:
         )
 
     def test_an_event_another_raster_claims_is_refused(self, tmp_path: Path) -> None:
-        """Spec §4: `duplicate-event` is a check, not a schema error, so the file would load and
-        the project would be wrong in a way only the analysis names. The reader can pick another
-        channel, so the interface refuses."""
+        """`duplicate-event` is a check, not a schema error, so the file would load and the project
+        would be wrong in a way only the analysis names. The reader can pick another channel, so the
+        interface refuses."""
         built, _root = built_of(tmp_path, **TWO_RASTERS)
         cache: dict[Path, Document] = {}
         with pytest.raises(PlanRefusalError) as raised:

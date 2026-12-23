@@ -9,12 +9,12 @@ import { expect, test } from "./fixtures";
  * of the others. */
 const ASKED = ["/again", "/api/session", "/project"];
 
-// Part 18b's reason: a browser sends a cookie to every port of 127.0.0.1, and ddd gui's cookie
-// was its token. Signed in through the printed address, the browser is taken to a server of
-// its own on another port of the address, whose page then asks that server again, as any page
-// landed on there may. That server records the target and every header line of every request,
-// and the token is in none of them: no cookie carries it, and the page's own storage is out of
-// this origin's reach.
+// Why the token is no cookie: a browser sends a cookie to every port of 127.0.0.1, and a cookie
+// holding ddd gui's token would go to each of them. Signed in through the printed address, the
+// browser is taken to a server of its own on another port of the address, whose page then asks that
+// server again, as any page landed on there may. That server records the target and every header
+// line of every request, and the token is in none of them: no cookie carries it, and the page's own
+// storage is out of this origin's reach.
 test("another server on 127.0.0.1 is sent nothing of ddd gui's", async ({ page, gui }) => {
   const token = new URL(gui.address).searchParams.get("token");
   if (token === null) throw new Error(`ddd gui printed an address with no token: ${gui.address}`);

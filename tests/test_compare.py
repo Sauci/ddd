@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -24,8 +25,8 @@ from conftest import (
 )
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, _build_parser, main
-from ddd.compare import _MOST_CANDIDATES, compare, renames
-from ddd.diagnostics import DiagnosticBag, SeverityPolicy
+from ddd.compare import compare, renames
+from ddd.diagnostics import DiagnosticBag, Severity, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedMember, ResolvedObject, ResolvedStruct
 from ddd.loading import load_workspace
 from ddd.models import Datatype, IdentityConversion, Limits, ObjectKind
@@ -95,6 +96,24 @@ def without_spellings(dictionary: DataDictionary) -> DataDictionary:
         for entry in stripped[group]:
             del entry["dimensions"]
     return DataDictionary.model_validate(stripped)
+
+
+def dumped_at(dictionary: DataDictionary, recorded: int) -> DataDictionary:
+    """The dictionary as a dump of format ``recorded`` holds it.
+
+    A dump of format 3 spelled every dimension as its number, those of the members of a
+    structure's type among them, and held no constant: each member's dimension is the number
+    its constant names, and the constants and the spellings are gone. A later format keeps the
+    dictionary as it is, with its number."""
+    if recorded >= 4:
+        return dictionary.model_copy(update={"format": recorded})
+    values = {constant.name: constant.value for constant in dictionary.constants}
+    older = json.loads(without_spellings(dictionary).model_dump_json())
+    older["constants"] = []
+    for structure in older["types"]:
+        for member in structure["members"]:
+            member["dimensions"] = [values.get(size, size) for size in member["dimensions"]]
+    return DataDictionary.model_validate(older)
 
 
 class TestBreakingChanges:
@@ -213,8 +232,9 @@ class TestBreakingChanges:
             },
         )
         report = verdict(resolve(tree, "old.ddd.json"), resolve(tree, "new.ddd.json"))
-        assert "removed-object" in checks(report)
-        assert "was read by B" in messages(report)
+        (removed,) = (finding for finding in report if finding.check == "removed-object")
+        assert removed.severity is Severity.ERROR
+        assert "was read by B" in removed.message
 
     def test_an_object_turning_local_is_breaking(self, tree: Path) -> None:
         old = one_component(tree, "old", declare("output", "X"))
@@ -416,15 +436,15 @@ class TestGradedChanges:
 
 
 class TestAStructuredVariableIsComparedAsAVariable:
-    """A structured variable used to be compared only through its members.
+    """A structured variable is compared as a variable, not only through its members.
 
-    ``DataDictionary.comparable`` offers the plain objects and the leaves and never the
-    instances, and two things fell between the two. What no member carries at all - the
-    ``type``: renaming ``Sensor_t`` to ``Sensor2_t`` with the members untouched changes what
-    every consumer's header declares and left every leaf identical to the byte, so the
-    comparison said nothing whatsoever. And what every member carries only because the
-    variable does - ``volatile``, ``section``, ``raster``, the producer, the condition: one
-    flip of the variable's ``volatile`` was one ``changed-storage`` per member.
+    ``DataDictionary.comparable`` offers the plain objects and the leaves and never the instances,
+    and two things fall between the two. What no member carries at all - the ``type``: renaming
+    ``Sensor_t`` to ``Sensor2_t`` with the members untouched changes what every consumer's header
+    declares and leaves every leaf identical to the byte, so a comparison of the leaves alone would
+    say nothing whatsoever. And what every member carries only because the variable does -
+    ``volatile``, ``section``, ``raster``, the producer, the condition: one flip of the variable's
+    ``volatile`` would be one ``changed-storage`` per member.
     """
 
     MEMBERS: ClassVar[tuple[str, ...]] = ("count", "flags", "value")
@@ -697,14 +717,14 @@ class TestAStructuredVariableIsComparedAsAVariable:
 class TestTheLayoutOfAStructureIsInterface:
     """A structure's layout is part of what its consumers compiled against.
 
-    Two edits move every address after them and left no trace at all in the report. A member
-    whose bit width changed carries the new width on its leaf, and ``bits`` was in neither
-    comparison table - narrowing one from four to two was reported as nothing worse than
-    tightened limits, widening it as nothing at all. And a reordering touches no leaf
-    whatsoever: same paths, same datatypes, same conversions, same limits, so the members
-    themselves compare clean however far they have moved. The ``Member`` docstring published
-    in ``ddd_types.schema.json`` and ``ddd_component.schema.json`` has always said a
-    comparison against a baseline reports the reordering.
+    Two edits move every address after them, and each is a ``changed-interface``. A member whose bit
+    width changed carries the new width on its leaf, and ``bits`` is compared there: left out of
+    both comparison tables, narrowing one from four to two would be reported as nothing worse than
+    tightened limits, and widening it as nothing at all. A reordering touches no leaf whatsoever -
+    same paths, same datatypes, same conversions, same limits - so the members themselves compare
+    clean however far they have moved, and the reordering is reported once, at the variable, as the
+    ``Member`` docstring published in ``ddd_types.schema.json`` and ``ddd_component.schema.json``
+    says a comparison against a baseline reports it.
     """
 
     def member(self, name: str, **extra: Any) -> dict[str, Any]:
@@ -757,6 +777,26 @@ class TestTheLayoutOfAStructureIsInterface:
         code, report = ruling(tree, capsys)
         assert code == EXIT_FINDINGS
         assert "cannot replace" in report
+
+    @pytest.mark.parametrize(
+        ("was", "now", "spelled"),
+        [(None, 3, "bits: 3 != none"), (3, None, "bits: none != 3")],
+    )
+    def test_a_member_that_becomes_a_bitfield_or_stops_being_one_has_no_width_on_one_side(
+        self, tree: Path, was: int | None, now: int | None, spelled: str
+    ) -> None:
+        """A plain member has no width, and the finding says ``none`` where it would say one."""
+
+        def side(name: str, bits: int | None) -> DataDictionary:
+            member = self.member("f") if bits is None else self.member("f", bits=bits)
+            return self.delivery(tree, name, self.member("a"), member)
+
+        bag = verdict(side("old", was), side("new", now))
+        assert checks(bag) == ["changed-interface"]
+        assert messages(bag) == (
+            f"<project>: error[changed-interface]: 'Inst.f' is not the same object any more "
+            f"({spelled})"
+        )
 
     def test_two_members_swapped_are_reported_once_at_the_variable(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -899,21 +939,21 @@ as the finding spells it, and how many leaves the candidate adds."""
 class TestTheLayoutOfAStructuredVariableIsInterface:
     """What a reader compiled against the baseline finds where it looks in a structured variable.
 
-    The comparison used to line up only the members that a structure of the same name declared
-    on both sides, and left everything else to the leaves: a member inserted ahead of the others
-    was the addition of its leaf, an ``info``, and an external member, which contributes no leaf,
-    was compared by nothing at all. Either moves every member after it. So does a structure
-    nested in the variable that grew or was rearranged, a nested array of structures that grew,
-    and a member added at the end of the structure of an array, which moves every element after
-    the first - while every leaf still compares identical to the byte, and the delivery replaced
-    its predecessor under ``--strict``.
+    The comparison does not stop at the members that a structure of the same name declares on both
+    sides, leaving everything else to the leaves: left to them, a member inserted ahead of the
+    others would be the addition of its leaf, an ``info``, and an external member, which contributes
+    no leaf, would be compared by nothing at all. Either moves every member after it. So does a
+    structure nested in the variable that grew or was rearranged, a nested array of structures that
+    grew, and a member added at the end of the structure of an array, which moves every element
+    after the first - while every leaf still compares identical to the byte, and the delivery would
+    replace its predecessor under ``--strict``.
 
-    A structured variable now has one layout, read from the dictionary's ``types``: the members
-    of its structure in order, a nested structure expanded into its own whatever it is called,
-    an external member by its type's name and its dimensions, and a dimension by its spelling and
-    its value. A difference is a changed interface of the variable, said once there. A member
-    added after every member of the structure of a single variable moves nothing such a reader
-    reads, and stays the addition of its leaves.
+    A structured variable has one layout, read from the dictionary's ``types``: the members of its
+    structure in order, a nested structure expanded into its own whatever it is called, an external
+    member by its type's name and its dimensions, and a dimension by its spelling and its value. A
+    difference is a changed interface of the variable, said once there. A member added after every
+    member of the structure of a single variable moves nothing such a reader reads, and stays the
+    addition of its leaves.
     """
 
     EXTERNAL: ClassVar[tuple[dict[str, Any], ...]] = (
@@ -1066,6 +1106,24 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
             messages(bag)
         )
 
+    def test_a_nested_structure_that_grew_at_the_end_of_a_single_structure_is_a_changed_interface(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A nested structure is laid out whole, so a member it gained is a change of the
+        layout of the structure that holds it, though nothing follows it there; one gained by
+        the structure itself, at its end, is its addition alone."""
+        holder = rec_t(value_member("head"), value_member("inner", typename="In_t"))
+        old = self.delivery(tree, "old", IN_V, holder)
+        new = self.delivery(tree, "new", struct_type("In_t", *members_named("v", "w")), holder)
+        bag = verdict(old, new)
+        assert checks(bag) == ["changed-interface", "added-object"], messages(bag)
+        assert (
+            "'Rec' is not the same object any more (members of Rec_t.inner: v, w != v), read by B"
+        ) in messages(bag)
+        for code, report in self.verdicts(tree, capsys):
+            assert code == EXIT_FINDINGS, report
+            assert "cannot replace" in report
+
     def test_a_structure_no_variable_declares_has_no_layout_to_compare(self, tree: Path) -> None:
         """Reordered or removed, it moved nothing anybody reads."""
         rec = rec_t(*members_named("a"))
@@ -1100,6 +1158,61 @@ class TestTheLayoutOfAStructuredVariableIsInterface:
         bag = verdict(old, new)
         assert checks(bag) == ["changed-interface", "added-constant"], messages(bag)
         assert "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])" in messages(bag)
+
+    def test_a_nested_array_respelled_is_told_against_a_baseline_archived_as_a_dump(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What ``ddd dump`` writes keeps each dimension's spelling and the constants, so the
+        comparison of a nested array respelled at its size reads the same against the file."""
+        cell = value_member("cell", typename="In_t", dimensions=[4])
+        spelled = value_member("cell", typename="In_t", dimensions=["N_CELLS"])
+        self.delivery(tree, "old", IN_V, rec_t(cell, value_member("tail")))
+        self.delivery(
+            tree, "new", IN_V, rec_t(spelled, value_member("tail")), constants={"N_CELLS": 4}
+        )
+        code, report = self.against_a_dump(tree, capsys, "--strict")
+        assert code == EXIT_FINDINGS, report
+        assert "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])" in report
+        assert "cannot replace" in report
+
+    @pytest.mark.parametrize(("recorded", "told"), [(3, False), (4, True), (10, True)])
+    def test_a_baseline_records_how_a_nested_dimension_is_spelled_from_format_4(
+        self, tree: Path, recorded: int, told: bool
+    ) -> None:
+        """Format 3 is the last that held none: against it the same size under another
+        spelling is no change, and against format 4 it is."""
+        old = self.delivery(
+            tree,
+            "old",
+            IN_V,
+            rec_t(value_member("cell", typename="In_t", dimensions=[4]), value_member("tail")),
+        )
+        new = self.delivery(
+            tree,
+            "new",
+            IN_V,
+            rec_t(
+                value_member("cell", typename="In_t", dimensions=["N_CELLS"]),
+                value_member("tail"),
+            ),
+            constants={"N_CELLS": 4},
+        )
+        bag = verdict(dumped_at(old, recorded), new)
+        spelled = "(member Rec_t.cell: structure[N_CELLS=4] != structure[4])"
+        assert (spelled in messages(bag)) is told, messages(bag)
+
+    @pytest.mark.parametrize(("recorded", "told"), [(3, False), (4, True), (10, True)])
+    def test_a_baseline_records_the_constants_from_format_4(
+        self, tree: Path, recorded: int, told: bool
+    ) -> None:
+        """Format 3 is the last that held none, so against it no constant has changed or arrived."""
+        cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
+        old = self.delivery(tree, "old", IN_V, cell, constants={"N": 2})
+        new = self.delivery(tree, "new", IN_V, cell, constants={"N": 3})
+        bag = verdict(dumped_at(old, recorded), new)
+        said = "constant 'N' is not the same any more (value: 3 != 2)"
+        assert (said in messages(bag)) is told, messages(bag)
+        assert "added-constant" not in checks(bag), messages(bag)
 
     def test_a_size_changed_behind_one_spelling_is_read_at_its_value(self, tree: Path) -> None:
         cell = rec_t(value_member("cell", typename="In_t", dimensions=["N"]), value_member("tail"))
@@ -1370,11 +1483,10 @@ class TestAStructureWithNoLeafIsComparedAsAnObjectIs:
     """A variable's removal, rename and reuse are said by its leaves, and some have none.
 
     A structure holding only members of external types holds nothing DDD can see into, so its
-    variable reaches the a2l as no record at all and the comparison dropped what the pairing
-    left over: every reader of such a variable could lose it, or find another object under its
-    name, and the delivery replaced its predecessor under ``--strict``. The variable is then
-    graded as an object is. One that has leaves is not said twice, and a leaf is told as it
-    was.
+    variable reaches the a2l as no record at all, and a comparison that dropped what the pairing
+    leaves over would let every reader of such a variable lose it, or find another object under its
+    name, with the delivery replacing its predecessor under ``--strict``. The variable is then
+    graded as an object is. One that has leaves is said by its leaves alone, never a second time.
     """
 
     ID: ClassVar[str] = "k7m2q9xr4t8w"
@@ -1507,7 +1619,10 @@ class TestAStructureWithNoLeafIsComparedAsAnObjectIs:
         assert sorted(checks(bag)) == ["added-object", "removed-object", "reused-name"], messages(
             bag
         )
-        assert "'I' now names a different object" in messages(bag)
+        assert (
+            "'I' now names a different object; a calibration dataset or a recording keyed by "
+            "that spelling will bind to it"
+        ) in messages(bag)
         assert "'I' is gone, but was read by B" in messages(bag)
         self.refused(tree, capsys)
 
@@ -1539,7 +1654,7 @@ class TestAStructureWithNoLeafIsComparedAsAnObjectIs:
     def test_a_variable_with_a_leaf_is_not_said_a_second_time_at_the_variable(
         self, tree: Path
     ) -> None:
-        """The control: a value member added, and the leaf says it all as it did."""
+        """The control: a value member added, and the leaf says it all."""
         old = self.delivery(tree, "old", structure=self.BUS_AND_A_VALUE)
         gone = self.delivery(tree, "new", variable=None, structure=self.BUS_AND_A_VALUE)
         bag = verdict(old, gone)
@@ -1612,18 +1727,17 @@ class TestAStructureWithNoLeafReadAlone:
 class TestDerivedLimitsCarryTheAnalysisTolerance:
     """A limit nobody wrote is computed, and computing it goes through a float.
 
-    ``sint16`` under ``{"factor": 0.1}`` implies [-3276.8, 3276.7], and the binary arithmetic
-    that derives the upper end used to write it out as ``3276.7000000000003``. Rounding it
-    where it is derived is not enough on its own: every dictionary archived before that
-    rounding still carries the unrounded number, and a candidate that makes the implicit
-    limits explicit - or adopts a scalar type that states them - was then narrowing the range
-    by 3e-13. That is a ``narrowed-limits`` warning and, under the ``--strict`` gate the
-    comparison page recommends, "cannot replace" and exit 1 over nothing at all.
+    ``sint16`` under ``{"factor": 0.1}`` implies [-3276.8, 3276.7], and the binary arithmetic that
+    derives the upper end would write it out as ``3276.7000000000003``. Rounding it where it is
+    derived is not enough on its own: a dictionary archived with the unrounded number still carries
+    it, and a candidate that makes the implicit limits explicit - or adopts a scalar type that
+    states them - would then narrow the range by 3e-13. That would be a ``narrowed-limits`` warning
+    and, under the ``--strict`` gate the comparison page recommends, "cannot replace" and exit 1
+    over nothing at all.
 
-    The analysis has weighed a derived limit with a relative tolerance since it was written;
-    the comparison now weighs one with the same one, so the check that reports an impossible
-    limit and the check that reports a narrowed one cannot disagree about which two numbers
-    are the same number.
+    The analysis weighs a derived limit with a relative tolerance; the comparison weighs one with
+    the same one, so the check that reports an impossible limit and the check that reports a
+    narrowed one cannot disagree about which two numbers are the same number.
     """
 
     SCALED: ClassVar[dict[str, float]] = {"factor": 0.1}
@@ -1742,12 +1856,12 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         end: float,
         nearest: float,
     ) -> None:
-        """7:M8 and decision 8.3. An end whose digits run past twelve is kept whole, and a
-        dictionary archived before held it rounded to the nearest twelve digit decimal. Above the
-        end, the archive's range is the wider, and the parameter derived now narrows it by 3.9e-12
-        of it; below, the measurement ``B`` reads is widened by 3.7e-12. A tolerance of 1e-12 took
-        either for a change; rounded outward rather than kept whole, an end moves one unit in its
-        twelfth digit at most, which 1e-11 spans."""
+        """An end whose digits run past twelve is kept whole where it is derived, and an archive may
+        hold it rounded to the nearest twelve digit decimal: above the end, the archive's range is
+        the wider, and the parameter derived from the description narrows it by 3.9e-12 of it;
+        below, the measurement ``B`` reads is widened by 3.7e-12. Neither is a change: rounded
+        rather than kept whole, an end moves one unit in its twelfth digit at most, which 1e-11
+        spans, where a tolerance of 1e-12 would take either for a change."""
         old = self.writing(tree, "old", "uint32", {"factor": factor}, read=read)
         assert old.by_name["T"].limits == Limits(min=0, max=end), "kept whole where derived"
         baseline = self.archived(tree, old, min=0, max=nearest)
@@ -1790,10 +1904,10 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         the_baseline_states_it: bool,
         read: bool,
     ) -> None:
-        """7:M8. A ``uint16`` under factor 0.1 and offset -6553.499 computes a top of
+        """A ``uint16`` under factor 0.1 and offset -6553.499 computes a top of
         0.0010000000002037268, 2e-10 of it over the 0.001 the conversion means: the tail of terms
-        near 6553.5. Weighed on the two ends alone, 1e-11 took a candidate stating 0.001 for a
-        narrowing, "cannot replace" under ``--strict``, and a candidate leaving it out, against a
+        near 6553.5. Weighed on the two ends alone, 1e-11 would take a candidate stating 0.001 for
+        a narrowing, "cannot replace" under ``--strict``, and a candidate leaving it out, against a
         baseline stating it, for a widening of a measurement somebody reads. The tolerance is
         taken of the largest term of the sums that computed either end as well, as
         ``limits-out-of-range`` takes it: at the top, and at the bottom a negative factor takes
@@ -1832,10 +1946,11 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         the_baseline_states_it: bool,
     ) -> None:
         """Under the conversion of :attr:`TOP`, one side states a ``max`` of 0.001 and the other
-        ``end``, 6.5535e-8 over it: within 1e-11 of the larger side's largest term, 6553.500065535,
-        and past 1e-11 of the smaller side's, 6553.5. Weighed on the candidate's alone, the
-        baseline stating ``end`` was narrowed; on the baseline's alone, the candidate stating it
-        widened a measurement somebody reads. The larger of the two is taken, so neither is."""
+        ``end``, 6.5535e-8 over it: within 1e-11 of the larger side's largest term,
+        6553.500000065535, and past 1e-11 of the smaller side's, 6553.5. Weighed on the
+        candidate's alone, the baseline stating ``end`` was narrowed; on the baseline's alone, the
+        candidate stating it widened a measurement somebody reads. The larger of the two is taken,
+        so neither is."""
         conversion = self.TOP[0]
         wider = {"min": -6553.499, "max": end}
         nearer = {"min": -6553.499, "max": 0.001}
@@ -1879,8 +1994,9 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         stated: float | None,
         narrowed: float,
     ) -> None:
-        """7:M8. 9.3e-10, 5e-10 and 7.4e-10 of the limit, each of which the 1e-9 the tolerance was
-        took for the arithmetic: ``compare --strict`` said the candidate could replace."""
+        """9.3e-10, 5e-10 and 7.4e-10 of the limit, each a narrowing stated on purpose:
+        ``compare --strict`` refuses the candidate, where a tolerance of 1e-9 would take each for
+        the arithmetic and say the candidate can replace."""
         was = {} if stated is None else {"limits": {"min": 0, "max": stated}}
         one_component(tree, "old", declare("local", "X", datatype, kind="parameter", **was))
         now = {"min": 0, "max": narrowed}
@@ -1894,12 +2010,12 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
 class TestAnInitComparesAsBytes:
     """An init is compared as the storage it produces, not as the way it was spelled.
 
-    A delivery whose bytes are identical can replace the one before it, so a respelling is
-    not a change: ``7`` on a ``uint8[4]`` is the array it fills, and a string's text is its
-    bytes padded with zeros to the dimension, which is what c writes after the characters.
-    Both respellings are ones the tool itself invites - the strings feature offers the text
-    form for an array of character codes - and both used to be a ``changed-storage`` warning
-    and, under the ``--strict`` gate the comparison page recommends, a "cannot replace".
+    A delivery whose bytes are identical can replace the one before it, so a respelling is not a
+    change: ``7`` on a ``uint8[4]`` is the array it fills, and a string's text is its bytes padded
+    with zeros to the dimension, which is what c writes after the characters. Both respellings are
+    ones the tool itself invites - the strings feature offers the text form for an array of
+    character codes - and neither is a ``changed-storage`` warning or, under the ``--strict`` gate
+    the comparison page recommends, a "cannot replace".
 
     The dumped dictionary is not touched: it carries the init as the description wrote it,
     so an archive still says what was stated. Only the comparison normalises.
@@ -2000,9 +2116,9 @@ class TestAnInitComparesAsBytes:
 class TestTwoDifferentInitsAreTwoDifferentInits:
     """An init is collapsed to a scalar only when every element of the whole of it is one value.
 
-    The collapse used to run level by level, so ``[[4, 4, 4], [5, 5, 5], [6, 6, 6]]`` read as
-    ``(4, 5, 6)`` and so did its transpose: two tables that generate different initialisers
-    compared equal, ``--strict`` exited 0, and the index named for a real difference was
+    The collapse does not run level by level, or ``[[4, 4, 4], [5, 5, 5], [6, 6, 6]]`` would read as
+    ``(4, 5, 6)`` and so would its transpose: two tables that generate different initialisers would
+    compare equal, ``--strict`` would exit 0, and the index named for a real difference would be
     another one. Each pair below is stored differently and each is a ``changed-storage``.
     """
 
@@ -2103,6 +2219,34 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
         new = one_component(tree, "new", declare("local", "F", "float32", init=-0.0))
         assert checks(verdict(old, new)) == []
 
+    @pytest.mark.parametrize(
+        ("candidate", "held", "spelled"),
+        [(-0.0, True, None), (0.0, False, "'F': init: 0.0 != -0.0")],
+        ids=["the same negative zero", "a zero without its sign"],
+    )
+    def test_a_negative_zero_archived_in_a_dump_is_what_the_next_delivery_is_held_to(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        candidate: float,
+        held: bool,
+        spelled: str | None,
+    ) -> None:
+        """The baseline's zero keeps its sign in the dump, and the next delivery is held to it:
+        a zero without its sign is a finding that spells both, and the same zero is none."""
+        old = one_component(tree, "old", declare("local", "F", "float32", init=-0.0))
+        new = one_component(tree, "new", declare("local", "F", "float32", init=candidate))
+        assert (checks(verdict(old, new)) == []) is held, messages(verdict(old, new))
+        for code, report in self.rulings(tree, capsys):
+            assert (code == EXIT_OK) is held, report
+            assert ("cannot replace" not in report) is held, report
+            if spelled is not None:
+                assert spelled in report
+        archived = json.loads((tree / "old.json").read_text(encoding="utf-8"))
+        (stored,) = archived["objects"]
+        assert stored["init"] == 0.0
+        assert math.copysign(1.0, stored["init"]) == -1.0
+
     def test_an_integers_minus_zero_is_zero(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -2138,13 +2282,14 @@ class TestTwoDifferentInitsAreTwoDifferentInits:
 
 
 class TestAnInitIsSpelledForAReader:
-    """``changed-storage`` used to print the whole of both inits, in python's spelling.
+    """``changed-storage`` names the element that changed, not the whole of both inits in python's
+    spelling.
 
-    A ``uint8[100000]`` block with one element changed was one warning of 600 017 characters,
-    in the text report and in the json, and the reader still had to find the element that
-    moved; a 16 x 16 map cost about 1.6 kB per changed table. And a list came out as a python
-    tuple - ``(7, 7, 7, 8)`` - where the description file, ``ddd list`` and the hover all
-    spell it ``[7, 7, 7, 8]``.
+    Printed whole, a ``uint8[100000]`` block with one element changed would be one warning
+    of 600 017 characters, in the text report and in the json, and the reader would still have to
+    find the element that moved; a 16 x 16 map would cost about 1.6 kB per changed table. And a list
+    is spelled ``[7, 7, 7, 8]``, as the description file, ``ddd list`` and the hover spell it, not
+    as a python tuple, ``(7, 7, 7, 8)``.
     """
 
     def block(self, init: tuple[object, ...]) -> DataDictionary:
@@ -2218,6 +2363,40 @@ class TestAnInitIsSpelledForAReader:
         assert checks(bag) == ["changed-storage"], spelled
         assert len(spelled) < 200, f"{len(spelled)} characters"
         assert "150 characters" in spelled
+
+    @pytest.mark.parametrize(
+        ("length", "spelled"),
+        [(32, '"{}"'), (33, '"{}..." (33 characters)')],
+    )
+    def test_a_text_init_is_printed_whole_to_thirty_two_characters(
+        self, tree: Path, length: int, spelled: str
+    ) -> None:
+        """Thirty-two characters are shown as they are; a thirty-third cuts the text to its
+        first thirty-two and says how long it is."""
+        text = {"kind": "value_block", "dimensions": [64], "conversion": {"kind": "string"}}
+        old = one_component(tree, "old", declare("local", "S", "uint8", init="a" * length, **text))
+        new = one_component(tree, "new", declare("local", "S", "uint8", init="b" * length, **text))
+        bag = verdict(old, new)
+        new_spelled = spelled.format("b" * 32)
+        old_spelled = spelled.format("a" * 32)
+        assert f"'S': init: {new_spelled} != {old_spelled}" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("init", "spelled"),
+        [
+            ([7, 7, 7, 8], "[7, 7, 7, 8]"),
+            ([7, 7, 7, 7, 8], "[7, 7, 7, 7, ... 5 values]"),
+        ],
+    )
+    def test_a_list_init_is_printed_whole_to_four_elements(
+        self, tree: Path, init: list[int], spelled: str
+    ) -> None:
+        """Four elements are shown as they are; a fifth cuts the list to its first four and
+        says how many there are."""
+        block: dict[str, Any] = {"kind": "value_block", "dimensions": [len(init)]}
+        old = one_component(tree, "old", declare("local", "V", "uint8", init=7, **block))
+        new = one_component(tree, "new", declare("local", "V", "uint8", init=init, **block))
+        assert f"'V': init: {spelled} != 7" in messages(verdict(old, new))
 
     def test_the_index_is_read_off_the_bytes_whichever_side_was_abbreviated(
         self, tree: Path
@@ -2447,13 +2626,12 @@ def test_a_baseline_without_identities_infers_no_rename(tree):
 
 
 def test_two_different_objects_that_share_a_name_are_not_paired(tree):
-    """Ruling 3: when both sides carry an id for this name and the ids differ, that says
-    outright that these are two different objects. Pairing them by name anyway would run
-    the whole interface comparison between two unrelated things and report nothing at all
-    here, since only the id differs and an id is never a compared field - silently hiding
-    the fact that the name now means something else. Leaving them unpaired is what lets
-    `reused-name` say so explicitly instead, alongside the removal and the addition it
-    accompanies (design doc section 5.3).
+    """When both sides carry an id for this name and the ids differ, that says outright that these
+    are two different objects. Pairing them by name anyway would run the whole interface comparison
+    between two unrelated things and report nothing at all here, since only the id differs and an id
+    is never a compared field - silently hiding the fact that the name now means something else.
+    Leaving them unpaired is what lets `reused-name` say so explicitly instead, alongside the
+    removal and the addition it accompanies.
     """
     before = one_component(tree, "before", declare("local", "A", id="k7m2q9xr4t8w"))
     after = one_component(tree, "after", declare("local", "A", id="p3rt5vwx9z2q"))
@@ -2487,8 +2665,8 @@ def test_a_reused_name_is_caught_even_when_the_claimant_has_no_id_yet(tree):
     """Pairing has already proved, by id, that the baseline's 'FiltGain' is now called
     'FilterGain', so whatever still answers to 'FiltGain' in the candidate provably is not it -
     whether or not that entry has adopted an id of its own yet. Requiring both sides to state
-    one stayed silent on exactly this asymmetry, which is not a corner case: it is a project
-    migrating one component at a time (design section 5.1), caught mid-migration.
+    one would stay silent on exactly this asymmetry, which is not a corner case: it is a project
+    migrating one component at a time, caught mid-migration.
     """
     before = one_component(tree, "before", declare("local", "FiltGain", id="k7m2q9xr4t8w"))
     after = one_component(
@@ -2507,13 +2685,13 @@ def test_a_reused_name_is_caught_even_when_the_claimant_has_no_id_yet(tree):
 
 
 def test_a_name_freed_by_a_removal_and_taken_by_a_rename_is_an_error(tree, capsys):
-    """The mirror of the two above, and it used to be two warnings and "can replace".
+    """The mirror of the two above: an error, not two warnings and "can replace".
 
     The baseline's 'A' never adopted an id, so nothing about *it* can be proved from one; but
     'B' carries one and the candidate's 'A' carries the same one, which proves the candidate's
     'A' is the baseline's 'B' and not the 'A' that went. A calibration dataset or a recording
     keyed by 'A' binds to what the baseline called 'B' - the hazard reused-name is an error
-    for - and the report said only that something was renamed and something else removed.
+    for - and two warnings would say only that something was renamed and something else removed.
     """
     one_component(tree, "old", declare("local", "A"), declare("local", "B", id="k7m2q9xr4t8w"))
     one_component(tree, "new", declare("local", "A", id="k7m2q9xr4t8w"))
@@ -2885,9 +3063,9 @@ def test_two_equally_identical_additions_name_neither(tree):
 
 
 def test_a_curve_over_a_different_axis_is_not_offered_as_a_lost_identity(tree):
-    """Ruling 1: once ``references`` left the interface table, the note's own filter has to
-    look at referents by hand - otherwise a curve over axis A and one over axis B, alike in
-    every field the table still checks, would be offered as the same curve under a new name.
+    """``references`` is no field of the interface table, so the note's own filter looks at
+    referents by hand - otherwise a curve over axis A and one over axis B, alike in every field the
+    table checks, would be offered as the same curve under a new name.
     """
     before = one_component(
         tree,
@@ -2910,10 +3088,10 @@ def test_a_curve_over_a_different_axis_is_not_offered_as_a_lost_identity(tree):
 
 
 def test_the_note_still_fires_when_the_shared_axis_was_only_renamed(tree):
-    """Ruling 1's refinement: referents are compared through ``_compare_references``, which
-    resolves an identity before falling back to a name. A curve that follows its axis through
-    a rename is still offered as a possible lost identity of its own - which a raw comparison
-    of the written reference names would have missed, since 'Ax' and 'Bx' do not read equal.
+    """Referents are compared through ``_compare_references``, which resolves an identity before
+    falling back to a name. A curve that follows its axis through a rename is still offered as a
+    possible lost identity of its own - which a raw comparison of the written reference names would
+    have missed, since 'Ax' and 'Bx' do not read equal.
     """
     before = one_component(
         tree,
@@ -2939,10 +3117,10 @@ def test_the_note_still_fires_when_the_shared_axis_was_only_renamed(tree):
 
 
 def test_a_shared_name_under_different_ids_gets_no_lost_identity_note(tree):
-    """Ruling 3's pairing skip is the only way an unpaired removal and an unpaired addition
-    still share a name: both sides already agree on what the name is, so there is no rename
-    to hypothesise. `reused-name` already says exactly what happened here, at the highest
-    severity this feature produces - the note must not contradict it right beside it.
+    """A pairing skip is the only way an unpaired removal and an unpaired addition still share a
+    name: both sides already agree on what the name is, so there is no rename to hypothesise.
+    `reused-name` already says exactly what happened here, at the highest severity this feature
+    produces - the note must not contradict it right beside it.
     """
     before = one_component(tree, "before", declare("local", "A", id="k7m2q9xr4t8w"))
     after = one_component(tree, "after", declare("local", "A", id="p3rt5vwx9z2q"))
@@ -2970,19 +3148,18 @@ def test_a_storage_only_difference_is_not_offered_as_a_lost_identity(tree):
 
 
 class TestTheLostIdentityNoteIsBounded:
-    """The note is advisory, and it used to cost more than the comparison it annotates.
+    """The note is advisory, and it costs less than the comparison it annotates.
 
-    It asks of every removal which additions are identical to it, and the additions were
-    grouped on ``kind``, ``datatype`` and ``unit`` alone - so a naming-convention sweep on a
-    project that has no ids yet, which is exactly what ``--renames`` exists for, put every
-    object in one bucket and ran the whole field comparison between every removal and every
-    addition. Ten seconds at 5 300 objects, and no answer at all at 53 000.
+    It asks of every removal which additions are identical to it, and the additions are grouped on
+    everything hashable the note compares, not on ``kind``, ``datatype`` and ``unit`` alone - or a
+    naming-convention sweep on a project that has no ids yet, which is exactly what ``--renames``
+    exists for, would put every object in one bucket and run the whole field comparison between
+    every removal and every addition: ten seconds at 5 300 objects, and no answer at all at 53 000.
 
-    Two halves, and both are load bearing: the bucket now keys on everything hashable the
-    note compares, so a bucket holds genuine candidates rather than everything of one
-    datatype; and a bucket past a small bound is given up on, because the note names a
-    candidate only when there is exactly one and a crowd of identical additions was never
-    going to produce one.
+    Two halves, and both are load bearing: the bucket keys on everything hashable the note compares,
+    so a bucket holds genuine candidates rather than everything of one datatype; and a bucket past a
+    small bound is given up on, because the note names a candidate only when there is exactly one
+    and a crowd of identical additions is never going to produce one.
     """
 
     def sweep(self, count: int) -> tuple[DataDictionary, DataDictionary]:
@@ -3007,11 +3184,12 @@ class TestTheLostIdentityNoteIsBounded:
         )
 
     def test_a_sweep_of_five_thousand_renamed_objects_compares_in_seconds(self) -> None:
-        """The measurement the finding is: 5 000 objects took about three minutes.
+        """Five thousand objects, every one renamed, compare within five seconds: the quadratic work
+        this bounds would take minutes at this size.
 
-        The bound is generous - the comparison is a tenth of a second here - because what is
-        being asserted is that the work is no longer quadratic, and a slower machine may take
-        several times as long without that having changed.
+        The bound is generous - the comparison is a tenth of a second here - because what is being
+        asserted is that the work is not quadratic, and a slower machine may take several times as
+        long without that having changed.
         """
         baseline, candidate = self.sweep(5000)
         bag = DiagnosticBag()
@@ -3106,17 +3284,17 @@ class TestTheLostIdentityNoteIsBounded:
         note_text, _ = findings[0].notes[0]
         assert note_text.startswith("'Outlet.a' was added with an identical interface")
 
-    def test_a_crowded_bucket_is_given_up_on(self, tree: Path) -> None:
-        """What the bound buys, on the one input the key cannot separate.
-
-        Every one of these curves agrees on every hashable field the note compares - kind,
-        datatype, unit, conversion, shape, init, locality, storage and the *names* of its
-        reference fields - and they are told apart only by which axis each one resolves to,
-        which no key can hold. Exactly one of them would match, so without the bound the note
-        would be earned at the price of the full comparison against all of them; past the
-        bound the note is simply not offered.
-        """
-        wanted = _MOST_CANDIDATES + 1
+    @pytest.mark.parametrize(
+        ("additions", "offered"), [(7, True), (8, True), (9, False), (10, False)]
+    )
+    def test_a_bucket_is_worked_through_up_to_eight_additions(
+        self, tree: Path, additions: int, offered: bool
+    ) -> None:
+        """Curves added that agree on every field a key can hold are told apart only by the axis
+        each resolves to, and one of them, ``D0``, is over the axis of the curve removed. Up to
+        eight are worked through and ``D0`` is named; naming it means comparing the removed
+        curve in full with each curve added, which is why a ninth is more than the note takes
+        on, and none is named."""
         before = one_component(
             tree,
             "before",
@@ -3137,13 +3315,18 @@ class TestTheLostIdentityNoteIsBounded:
                     kind="curve",
                     axis="Ax" if number == 0 else "Ay",
                 )
-                for number in range(wanted)
+                for number in range(additions)
             ],
         )
         bag = verdict(before, after)
         findings = [entry for entry in bag if entry.check == "removed-unused-object"]
         assert len(findings) == 1, messages(bag)
-        assert findings[0].notes == (), messages(bag)
+        if offered:
+            (note_text, _), *rest = findings[0].notes
+            assert note_text.startswith("'D0' was added with an identical interface")
+            assert rest == []
+        else:
+            assert findings[0].notes == (), messages(bag)
 
 
 def test_the_renames_file_lists_the_pairs_a_dataset_needs(tree, tmp_path):
@@ -3301,11 +3484,11 @@ def test_a_dumped_baseline_survives_a_rename_end_to_end(tree, capsys):
     :func:`ddd.deliveries.load_dictionary` rather than the project loader, against a candidate
     resolved fresh from a later working tree.
 
-    It is also the shape that reproduces Finding 1: the curve's own rename is tracked by a
-    stable id carried on both sides, but the axis it points at has only just adopted one, so
-    the reference field is the unchanged spelling ``'A'`` on both sides while what it resolves
-    to is a bare name on one and an id on the other - a ``changed-interface`` on the curve
-    under the old, per-side fallback, and nothing under the fix.
+    It is also a shape in which the two sides resolve a reference differently: the curve's own
+    rename is tracked by a stable id carried on both sides, but the axis it points at has only
+    just adopted one, so the reference field is the unchanged spelling ``'A'`` on both sides
+    while what it resolves to is a bare name on one and an id on the other. The rename is told,
+    and no ``changed-interface`` on the curve, which a fallback taken per side would report.
     """
     write_tree(
         tree,
@@ -3537,13 +3720,13 @@ class TestARenamedInstanceKeepsItsComposedDisplayIdentifier:
 class TestWhatAReaderPrecompiledAgainstTheBaselineCannotAbsorb:
     """Two edits whose grade depends on whether anybody reads the object.
 
-    A reader may be a binary compiled against the previous headers. One that never saw the
-    qualifier now reaches a ``volatile`` object through a lvalue that is not, which C leaves
-    undefined, and one that looks for the old spelling finds nothing. So turning ``volatile``
-    on is a ``changed-interface`` and a rename is a ``renamed-read-object``, each an error,
-    for an object a component reads; for one nobody reads they stay ``changed-storage`` and
-    ``renamed-object``, the warnings they always were. One id carries one severity, so the
-    grade that depends on readers is carried by the id the finding goes under.
+    A reader may be a binary compiled against the previous headers. One that never saw the qualifier
+    now reaches a ``volatile`` object through a lvalue that is not, which C leaves undefined, and
+    one that looks for the old spelling finds nothing. So turning ``volatile`` on is a
+    ``changed-interface`` and a rename is a ``renamed-read-object``, each an error, for an object a
+    component reads; for one nobody reads they are ``changed-storage`` and ``renamed-object``,
+    warnings. One id carries one severity, so the grade that depends on readers is carried by the id
+    the finding goes under.
     """
 
     ID: ClassVar[str] = "k7m2q9xr4t8w"
@@ -4666,11 +4849,11 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
 class TestConstantsAndRastersAreComparedAsEntries:
     """The vocabularies an object reaches the outputs through.
 
-    Every constant reaches the generated header as a macro and the a2l as a
-    ``SYSTEM_CONSTANT``, and every raster is an ``EVENT`` the ``IF_DATA`` of each object that
-    names it points at. A constant no object is dimensioned by, or a raster renumbered, changed
-    nothing the objects compare on, so the delivery replaced its predecessor under ``--strict``
-    while its outputs differed.
+    Every constant reaches the generated header as a macro and the a2l as a ``SYSTEM_CONSTANT``, and
+    every raster is an ``EVENT`` the ``IF_DATA`` of each object that names it points at. A constant
+    no object is dimensioned by, or a raster renumbered, changes nothing the objects compare on:
+    compared by its objects alone, a delivery whose outputs differ would replace its predecessor
+    under ``--strict``.
     """
 
     def delivery(
@@ -4957,7 +5140,12 @@ class TestAMembersChangeIsToldPerPathInNumericOrder:
         new = self.delivery(tree, "new", unit="km/h", cells="Cells")
         listed = [leaf.path for leaf in old.leaves]
         assert listed[:3] == ["Cells[0].raw", "Cells[1].raw", "Cells[2].raw"]
-        assert self.paths(verdict(old, new)) == listed
+        bag = verdict(old, new)
+        assert self.paths(bag) == listed
+        first = next(diagnostic for diagnostic in bag if diagnostic.check == "changed-interface")
+        assert first.message == (
+            "'Cells[0].raw' is not the same object any more (unit: 'km/h' != 'rpm')"
+        )
 
     def test_what_went_is_told_in_numeric_order(self, tree: Path) -> None:
         old = self.delivery(tree, "old", cells="Cells")
@@ -5068,12 +5256,12 @@ class TestNoInitAndExplicitZerosAreOneStorage:
 
 
 class TestAnObjectThatLostItsProducerWhileSomebodyReadsItIsAnError:
-    """A candidate dictionary dumped from a project that failed holds an object a component
-    reads and that nobody produces any more, and compared as ``changed-owner`` alone it was a
+    """A candidate dictionary dumped from a project that failed holds an object a component reads
+    and that nobody produces any more: compared as ``changed-owner`` alone, it would pass as a
     replacement. It is ``missing-producer``, the id ``ddd check`` gives the same fault, with that
-    id's one severity and under the run's own ``-W`` - said once, in place of the
-    ``changed-owner`` of that pair. An object with no producer on both sides is no change the
-    comparison makes, which is what a component dumped on its own holds of every input."""
+    id's one severity and under the run's own ``-W`` - said once, in place of the ``changed-owner``
+    of that pair. An object with no producer on both sides is no change the comparison makes, which
+    is what a component dumped on its own holds of every input."""
 
     @staticmethod
     def delivery(

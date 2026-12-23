@@ -64,14 +64,24 @@ two of them are worth a word:
 * ``bash``, Git Bash being one. The transcripts run the tutorial's commands as ``bash`` does,
   globs, redirections and ``cp`` included, through the first ``bash`` on the ``PATH``: put Git for
   Windows' ahead of any other.
-* The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``.
-  ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link with
-  ``symlink_to``, which Windows allows an account that holds the privilege and no other.
+* The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``, or Developer Mode
+  switched on. ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link
+  with ``symlink_to``, and ``gui/e2e/start.spec.ts`` links with ``symlinkSync`` in the journey that
+  lists a description that is a link to a file that is not there: each makes its link where the
+  account holds the privilege or Developer Mode is on, and fails where neither is. Node, like
+  Python, asks Windows for a link that Developer Mode grants without the privilege. A junction,
+  which ``gui/e2e/files.spec.ts`` makes, asks for none.
   ``directory_link`` in ``tests/conftest.py`` serves the tests that need nothing but a second
   way to spell a directory: it makes a junction there, which asks for no privilege. According to
   Python's documentation of ``os.symlink``, an administrator's shell holds the privilege, and with
   Developer Mode switched on Python needs none to create the links. A test that cannot make its
   link fails, and that failure is the machine's too.
+
+Long paths need not be switched on. Windows as it is installed refuses a path longer than 259
+characters, and under pytest's own directory a file created under the longest name ``ddd gui``
+takes is staged under a path longer than that, so the tests that create one ask the system first
+how long a name it lets them create there - ``longest_name`` in ``tests/conftest.py`` - and take a
+shorter name where it takes less.
 
 .. _what-a-change-touches:
 
@@ -149,8 +159,9 @@ whoever has to act, that begins with the entry's lead in quotes and says what to
    * - a datatype
      - its member of ``Datatype`` (``src/ddd/models/common.py``) and its entry in
        ``_DATATYPE_INFO`` (``src/ddd/models/common.py``), which ``Datatype.info`` looks up and a
-       member without one fails on; its spelling in the ``types.py`` of every backend;
-       ``SPEC.md``; ``schemas/``
+       member without one fails on; its spelling in the ``types.py`` of every backend, and its
+       row in ``SPELLINGS`` (``tests/test_backends.py``), which holds both spellings to what each
+       format says; ``SPEC.md``; ``schemas/``
      - ``test_every_datatype_is_documented``, ``test_every_datatype_is_spelled_by_every_backend``
        and ``test_every_committed_schema_is_current``; and the two that list the datatypes,
        ``test_the_eleven_datatypes_are_what_a_datatype_may_be`` and
@@ -168,6 +179,15 @@ whoever has to act, that begins with the entry's lead in quotes and says what to
      - the walks below: :ref:`adding-an-output-format`, :ref:`adding-a-route`,
        :ref:`adding-a-plan` and :ref:`adding-a-screen`
      - what each walk names
+
+A fix of something that shows only with a second actor beside the first lands with a test that
+brings that actor, as
+``TestWritingFiles::test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages``
+of ``tests/test_editing.py`` has a second writer stage its bytes beside the edit's,
+``TestServer::test_a_rename_from_a_reader_reaches_the_other_images_reader`` of ``tests/test_lsp.py``
+has a second image with a reader of its own, and the journey "a declaration made from a file that
+changed on disk is refused, and made from the plan offered under the sentence once the page has
+caught up" in ``gui/e2e/declarations.spec.ts`` changes the file under the plan the panel holds.
 
 Layers
 ------
@@ -391,8 +411,11 @@ so DDD asserts it. ``tests/test_layers.py`` holds the layers as data: one row fo
 under ``src/ddd`` names the layer it belongs to, and one row for every layer names the layers
 it may import. A test reads every import of every module with ``ast`` - at the top of a file or
 deferred into a function, written absolute or relative, ``from ddd import backends`` where
-``backends`` is a module - and fails on one the table does not allow. Only what sits under
-``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
+``backends`` is a module - and fails on one the table does not allow. What sits under
+``if TYPE_CHECKING:`` is passed over, because nothing runs it; the walk keeps those imports in
+a list of their own, and a test of its own holds them to the same table in the modules that
+the rules below name, ``plugins.py`` aside; in the other modules, what sits under
+``if TYPE_CHECKING:`` is not read. A module that has no row fails the
 test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
 time (``importlib.import_module``, ``__import__``) fails that walk as well, outside
 ``plugins.py``. Another test reads the table on this page and fails if a layer is missing,
@@ -410,22 +433,14 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` holds
-more strictly, together with the rules that are not about imports. It parses the layered
-modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under
-``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` -
-with ``ast`` and collects the ``ddd.*`` modules each one imports by an absolute name, so it does
-not see a relative import, a ``from ddd import backends`` or a module loaded with ``importlib``,
-nor a module that no rule names. It fails if the import graph disagrees with the table above,
-and it holds these rules besides:
+The rows of the table above give these rules among others, and ``tests/test_layers.py`` holds
+them. Each but the one for ``plugins.py`` reads the imports under ``if TYPE_CHECKING:`` as well
+as the ones that run; the rule for ``plugins.py`` is about what runs:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
 * the c backend does not import the a2l backend, and the a2l backend does not import the
   c one,
-* both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
-  is spelled by both of them, so a new datatype cannot be added to the contract while one
-  output format silently has no name for it,
 * ``plugins.py`` imports no loader, analysis or backend at runtime, so a plugin sees exactly
   what a backend sees, and the ``Backend`` protocol it names is only imported there under
   ``TYPE_CHECKING``,
@@ -435,7 +450,20 @@ and it holds these rules besides:
   core, and the range an ``ECU_ADDRESS`` holds is the a2l backend's to weigh, and
 * nothing under ``toolbox/`` imports a backend or ``ddd.cli``.
 
-A second test in the same file reads the text of ``src/ddd/models/`` and fails if a spelling
+Beside the table, ``tests/test_backends.py`` holds rules that say nothing of which module may
+import which:
+
+* both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
+  is spelled by both of them, so a new datatype cannot be added to the contract while one
+  output format silently has no name for it,
+* the discriminator tags the loader hides from diagnostics are derived from the unions, so a
+  new variant is not forgotten,
+* no module reaches a private name of another, by an import, an attribute or ``getattr``, and
+* how a finding is phrased belongs to the checker, and a test holds that
+  ``src/ddd/models/objects.py`` has none of the three names it lists - ``describe_field``,
+  ``interface_signature``, ``storage_signature`` - which is all it reads of the contract.
+
+A test in ``tests/test_backends.py`` reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,
 ``stdint`` - has leaked into the input contract. The two documented exceptions are
 ``src/ddd/models/reserved.py``, which lists the c keywords, the names ``<stdint.h>`` claims
@@ -618,8 +646,9 @@ their tests in ``tests/test_edge_cases.py`` rather than scattered through the su
 describes behaviour, so that it stays plain what the gate alone guards.
 
 Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
-against a table of layers, and ``tests/test_backends.py`` holds the rules beside it, as
-described above. ``tests/test_cmake.py`` configures and builds the cmake module -
+against a table of layers, which says which module may import which, and
+``tests/test_backends.py`` holds rules beside it that do not, as described above.
+``tests/test_cmake.py`` configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to
@@ -631,9 +660,10 @@ the suite compiles with, found beside that ``gcc``. On Windows, for a ``make`` t
 files' times to the whole second, the story sets every file of its tree two seconds back after
 each build under ``make``, all of them alike so that their order holds, rather than wait for
 the clock: what it writes next, and what the build after writes, is newer than all of it. A
-configure and a build cost seconds each, which makes that file a third of the suite's runtime,
-so the classes whose tests ask several questions of one tree configure and build it once, in a
-class-scoped fixture, and each test reads one answer out of what it left behind.
+configure and a build cost seconds each, which makes that file nearly two thirds of the suite's
+runtime and the one marked ``slow``, so the classes whose tests ask several questions of one tree
+configure and build it once, in a class-scoped fixture, and each test reads one answer out of
+what it left behind.
 ``tests/test_hardening.py`` holds one test per defect that once reached a customer-facing
 artefact or verdict - a transposed a2l array, a header that does not compile, a legal name
 rejected, a description file that ended the run with a python traceback - grouped by what was at
@@ -653,6 +683,16 @@ there first. What it does *not* run is counted rather than left to be discovered
 runs one of its commands has the rest read as illustrations, and ``SILENTLY_SHOWN`` in that file
 records how many such commands each page has, and ``PINNED_EXIT_STATUSES`` how many of the runs
 pin an exit status. A page that gains one fails until somebody writes the new number down.
+
+Every a2l the suite makes is read by ``tests/a2l_reader.py``, which refuses five kinds of fault:
+blocks that do not balance, words outside every block, a name given twice in one space, a
+reference to a record that is not there or not of its kind, and a ``MATRIX_DIM`` of fewer than
+three numbers. One made in the process of the tests is read as it is made, through the hook
+``tests/conftest.py`` sets on ``A2lBackend.generate``, and a test that made one with a fault in
+it ends in an error beside its own outcome, naming the reader, the file and the fault. One that
+another process writes, such as a build of ``tests/test_cmake.py`` or a run of a page's commands
+in ``tests/test_transcripts.py``, is read with ``read_a2l``. ``tests/test_a2l_reader.py`` holds
+the reader to the smallest text that breaks each of its rules.
 
 The ELF fixtures
 ----------------
@@ -723,7 +763,8 @@ Running the checks
 
    python -m pytest              # the suite, the coverage gate and the documentation checks
    python -m pytest --no-cov     # quicker, while working on a single test
-   python -m pytest --co --no-cov  # what would run, without the gate weighing a run of none
+   python -m pytest --no-cov -m "not slow"  # the short loop: everything but tests/test_cmake.py
+   python -m pytest --co         # what would run, reporting no coverage
    python -m ruff check .
    python -m ruff format .
    python -m mypy
@@ -731,14 +772,19 @@ Running the checks
 ``mypy`` runs in strict mode over ``src/ddd`` and ``tools/`` with the pydantic plugin;
 ``ruff`` lints the sources, the tests, the release machinery and the documentation
 configuration with a line length of 100. The whole suite takes minutes rather than seconds, how
-many varying with the machine - about seven, in a fresh checkout, on the Linux machine it was
-last timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running under, and
-the whole of it is what a commit is worth running under. Not ``-q``: the ``addopts`` in
+many varying with the machine - about six, in a fresh checkout, on the Linux machine it was last
+timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running under, and the
+whole of it is what a commit is worth running under. In between, ``-m "not slow"`` leaves out
+``tests/test_cmake.py``, the one file marked ``slow``, and runs the rest without coverage in a
+little over two minutes on that machine: the short loop. ci runs the whole suite, and no test is
+left out of it by the ``addopts`` or by a workflow. Not ``-q``: the ``addopts`` in
 ``pyproject.toml`` carry one already, pytest counts them, and a second drops the summary - the
 "N passed" line and the coverage total both - leaving the exit code as the only statement of
-what happened. And ``--no-cov`` beside ``--co``: coverage is in the ``addopts`` too, so a
-collection-only run measures a run of nothing and prints ``Required test coverage of 100% not
-reached`` before exiting 0, which reads as a failure and is not one.
+what happened. And ``--co`` runs no test, so ``tests/conftest.py`` has a run that only collects
+report no coverage, though the ``addopts`` ask for it on every run: no table, and no gate that
+fails it. The coverage plugin starts before any conftest is loaded, and clears the data file of the
+last run as it starts, which ``--no-cov`` beside ``--co`` keeps. A run of one file that does run
+its tests is measured as any other, and fails the gate.
 
 Nothing in the suite skips, and a test in ``tests/test_documentation.py`` holds it to that:
 no ``pytest.skip``, ``skipif``, ``importorskip`` or ``xfail`` anywhere under ``tests/``. A
@@ -1436,9 +1482,17 @@ journey that passes only when run again fails.
 
 Every journey that sets a cell of a grid types into it key by key, as a reader types, with
 ``pressSequentially`` (``typed``, in ``gui/e2e/values.spec.ts``): a cell handles keys itself, and
-``fill`` puts the whole text in at once, past whatever the field does with a key. A ComboBox, such
-as "Go to a variable", handles keys too, and the journeys type into one key by key in some places
-and fill it in others.
+``fill`` puts the whole text in at once, past whatever the field does with a key. A chooser, a
+ComboBox, such as a unit, a variable's kind, its datatype or "Go to a variable", handles keys too:
+it answers each key as the key goes down. Given a whole text in one input event, as ``fill`` gives
+it, it opens and narrows its list once, on that text alone; keys make it answer each shorter text
+first. A journey types into one by keys alone: with ``typedIntoChooser`` (``gui/e2e/demo.ts``) where
+the text replaces the field's, which clicks into the field, empties it by keys if it holds
+something, presses each key of the text in turn and leaves the list open; with ``pressSequentially``
+alone where the keys add to what the field holds, an empty field included; or with the page's own
+keyboard (``page.keyboard``) into the chooser that has the focus. It never uses ``fill`` or
+``clear`` on a chooser, nor a select-all pressed by hand: a plain input keeps ``fill`` and
+``clear``.
 
 Building the pages
 ~~~~~~~~~~~~~~~~~~
@@ -1461,7 +1515,8 @@ them, with the package installed so that its types can be generated:
    npm ci
    npm run schemas     # TypeScript types of the api, from ddd.gui.contract
    npm run build       # the pages, and third-party-licenses.txt beside them
-   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+   npm run watch       # builds again on an edit of a bundled module, index.html or tsconfig.json,
+                       # without the licences; reload the page ddd gui serves
 
 Checking the pages
 ~~~~~~~~~~~~~~~~~~
@@ -1474,7 +1529,67 @@ runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``
 generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
 ``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
 ``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine
-without Playwright's own Chromium. With ``CI`` set, which GitHub Actions does, both Playwright
+without Playwright's own Chromium.
+
+The journeys drive the pages ``npm run build`` last compiled, not their sources: build before a
+run. ``gui/playwright.setup.ts`` stops a run before its first journey where there are no compiled
+pages, or where a file of their sources was written after them - a file of ``src`` or of
+``public``, ``index.html``, ``package.json``, ``package-lock.json``, ``tsconfig.json``,
+``vite.config.ts`` or ``scripts/licenses.mjs`` - saying which, and to run ``npm run build``; it
+builds nothing. A test of Vitest's, a story, the sample answers the stories draw from, a
+declaration file, and the types ``npm run schemas`` writes into ``src/generated/``, anew at each
+run, are files of ``src`` that no build opens, and stop nothing. Any other file of ``src`` or
+``public`` stops a run, even one no build reads, such as ``src/api/types.ts``, which re-exports
+types alone, or a module only the tests import: a build after an edit of such a file gives the
+same pages. ``npm run watch`` builds again on an edit of a module the build bundles, of
+``index.html`` or of ``tsconfig.json``, and on no other: after an edit of any other of the files
+that stop a run, the next run is refused, and ``npm run build`` is what to run. A watch already
+running goes on with the configuration it read when it began: once ``vite.config.ts`` is edited, its
+next build lifts the refusal over pages made the old way. For the edit to reach the pages, the watch
+has to be stopped, after which a watch started anew, or an ``npm run build``, makes the pages with
+the edit, and only the latter writes the licences. While the old watch runs, the pages an
+``npm run build`` writes stay only until it builds next, and that build writes them back as the old
+configuration makes them. The watch's builds write no licences: each empties the directory of the
+pages (``emptyOutDir``, in ``vite.config.ts``), ``third-party-licenses.txt`` with it, and
+``npm run build`` alone writes that file back. The journeys, each run once, took 13.7 minutes on a
+Linux PC, and between 16 and 24 minutes on ci's windows chromium leg. One spec file, or one journey
+by the line it starts on or by words of its title, is run so:
+
+.. code-block:: text
+
+   npm run e2e -- values.spec.ts
+   npm run e2e -- values.spec.ts:<line>
+   npm run e2e -- -g "<words of its title>"
+
+A stock Windows, its virus scanner reading each file python opens, is a supported place to run them,
+except that the one journey of ``gui/e2e/start.spec.ts`` that makes a symbolic link fails on a
+machine where Developer Mode is off, unless the account holds the privilege to create one, as the
+bullet on it under Setting up says. The journeys give it
+time: ``ddd gui`` has a minute to print its address and two more for its first analysis
+(``ADDRESS_WAIT_MS`` and ``ANALYSIS_WAIT_MS``, in ``gui/e2e/fixtures.ts``), each start in a time of
+its own beside the journey's minute. A ``ddd gui`` that hangs as it starts costs
+each journey that starts one its minute for the address, or, where the address came, the two minutes
+of its first analysis, and fails it in words that give what the server printed or last answered: a
+run is best stopped at the first such failure, which ``npm run e2e -- -x`` does. An action - a
+press, a fill - whose control is not there fails within 15 s (``actionTimeout``, in
+``gui/playwright.config.ts``), and so do a wait for a request, a response or an event, and a fetch
+in a route. A navigation, a ``goto`` or a ``waitForURL``, has no time but the journey's own: where
+``navigationTimeout`` is not set, Playwright Test sets the default time of a navigation to 0, which
+is no limit. An assertion or a poll fails within 10 s, unless the journey gives it a time of its
+own. Whatever of these lasts until the server has analysed a change, which a slow machine may take
+long over, is given ``CHANGE_ANALYSIS_WAIT_MS`` instead, whatever its kind: an assertion or a poll
+of what the page draws, a poll of what the server answers, a wait for a request, a response or an
+event, a fetch in a route, an action whose control comes only with the analysis. Where a route
+fetches the long poll, which the server may hold 25 s, its fetch is given no limit (``timeout: 0``).
+Whatever lasts until the first analysis of a project the journey opens from the start page is over,
+which no fixture waits for, is given ``ANALYSIS_WAIT_MS`` beside the journey's minute, as a start is
+(``untilFirstAnalysed``, in ``gui/e2e/fixtures.ts``): while the wait runs, the journey is given that
+much more and 20 s besides, so that a wait begun in the last moments of the journey's minute still
+fails in its own words; once it ends, the journey is given only the time it took, so that what is
+left of the journey's minute is what was left before the wait. Whatever is given
+``CHANGE_ANALYSIS_WAIT_MS`` has it within the journey's own minute.
+
+With ``CI`` set, which GitHub Actions does, both Playwright
 configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html
 report to the list reporter, without opening it. ``mapped.spec.ts`` is left out of that run unless
 ``DDD_MAPPED_DRIVE`` is set, rather than skipped: its own fixture, ``mappedGui``, copies the demo
@@ -1543,6 +1658,17 @@ poll the page has open, which would otherwise wait out its ``WAIT_SECONDS``, ans
 journey needs it to make the page's next read of the state the one ``failing`` fails, or to read
 a revision whose answers ``failing`` fails. A file new to a pattern needs none: the watcher stamps
 the directory the pattern expands in as well, whose time the file moves.
+
+A journey that changes the project's files, and then presses what the revision reading the change
+takes away, waits for that revision first. ``changedAndAnalysed`` makes a change before the page
+is opened and waits until the server has analysed it; ``caughtUpAfter`` acts while the page is
+open - a save from outside, or an Apply of the page's own - and waits until the page has drawn the
+revision that follows. Neither is for a change no revision follows, which would have it wait until
+it gave up: bytes written under a file's old stamp (``writeUnseen``), or a file no description
+names, such as a baseline. Each gives the analysis 30 s (``CHANGE_ANALYSIS_WAIT_MS``), within the
+journey's minute. A journey that fails because the system had no buffer space for a connection of
+the browser's (``net::ERR_NO_BUFFER_SPACE``) has how the machine's sockets stand, as Windows' own
+``netsh`` and ``netstat`` tell it, attached to its result (``socketsAttached``).
 
 ``openedGui``, a fixture beside ``copiedGui``, serves a copy of the demo as a reader's own ``ddd
 gui`` serves it: started without ``--no-browser``, so that it opens a browser, with the

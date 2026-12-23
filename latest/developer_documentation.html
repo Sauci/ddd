@@ -198,15 +198,24 @@ two of them are worth a word:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">bash</span></code>, Git Bash being one. The transcripts run the tutorial’s commands as <code class="docutils literal notranslate"><span class="pre">bash</span></code> does,
 globs, redirections and <code class="docutils literal notranslate"><span class="pre">cp</span></code> included, through the first <code class="docutils literal notranslate"><span class="pre">bash</span></code> on the <code class="docutils literal notranslate"><span class="pre">PATH</span></code>: put Git for
 Windows’ ahead of any other.</p></li>
-<li><p>The privilege to create symbolic links, <code class="docutils literal notranslate"><span class="pre">SeCreateSymbolicLinkPrivilege</span></code>.
-<code class="docutils literal notranslate"><span class="pre">tests/test_cli.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_generation.py</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/test_lsp.py</span></code> link with
-<code class="docutils literal notranslate"><span class="pre">symlink_to</span></code>, which Windows allows an account that holds the privilege and no other.
+<li><p>The privilege to create symbolic links, <code class="docutils literal notranslate"><span class="pre">SeCreateSymbolicLinkPrivilege</span></code>, or Developer Mode
+switched on. <code class="docutils literal notranslate"><span class="pre">tests/test_cli.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_generation.py</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/test_lsp.py</span></code> link
+with <code class="docutils literal notranslate"><span class="pre">symlink_to</span></code>, and <code class="docutils literal notranslate"><span class="pre">gui/e2e/start.spec.ts</span></code> links with <code class="docutils literal notranslate"><span class="pre">symlinkSync</span></code> in the journey that
+lists a description that is a link to a file that is not there: each makes its link where the
+account holds the privilege or Developer Mode is on, and fails where neither is. Node, like
+Python, asks Windows for a link that Developer Mode grants without the privilege. A junction,
+which <code class="docutils literal notranslate"><span class="pre">gui/e2e/files.spec.ts</span></code> makes, asks for none.
 <code class="docutils literal notranslate"><span class="pre">directory_link</span></code> in <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> serves the tests that need nothing but a second
 way to spell a directory: it makes a junction there, which asks for no privilege. According to
 Python’s documentation of <code class="docutils literal notranslate"><span class="pre">os.symlink</span></code>, an administrator’s shell holds the privilege, and with
 Developer Mode switched on Python needs none to create the links. A test that cannot make its
 link fails, and that failure is the machine’s too.</p></li>
 </ul>
+<p>Long paths need not be switched on. Windows as it is installed refuses a path longer than 259
+characters, and under pytest’s own directory a file created under the longest name <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>
+takes is staged under a path longer than that, so the tests that create one ask the system first
+how long a name it lets them create there - <code class="docutils literal notranslate"><span class="pre">longest_name</span></code> in <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> - and take a
+shorter name where it takes less.</p>
 </section>
 <section id="what-a-change-has-to-touch">
 <span id="what-a-change-touches"></span><h2>What a change has to touch<a class="headerlink" href="#what-a-change-has-to-touch" title="Link to this heading"></a></h2>
@@ -290,8 +299,9 @@ published schema carries as the member’s description; its definition model; <c
 <tr class="row-odd"><td><p>a datatype</p></td>
 <td><p>its member of <code class="docutils literal notranslate"><span class="pre">Datatype</span></code> (<code class="docutils literal notranslate"><span class="pre">src/ddd/models/common.py</span></code>) and its entry in
 <code class="docutils literal notranslate"><span class="pre">_DATATYPE_INFO</span></code> (<code class="docutils literal notranslate"><span class="pre">src/ddd/models/common.py</span></code>), which <code class="docutils literal notranslate"><span class="pre">Datatype.info</span></code> looks up and a
-member without one fails on; its spelling in the <code class="docutils literal notranslate"><span class="pre">types.py</span></code> of every backend;
-<code class="docutils literal notranslate"><span class="pre">SPEC.md</span></code>; <code class="docutils literal notranslate"><span class="pre">schemas/</span></code></p></td>
+member without one fails on; its spelling in the <code class="docutils literal notranslate"><span class="pre">types.py</span></code> of every backend, and its
+row in <code class="docutils literal notranslate"><span class="pre">SPELLINGS</span></code> (<code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code>), which holds both spellings to what each
+format says; <code class="docutils literal notranslate"><span class="pre">SPEC.md</span></code>; <code class="docutils literal notranslate"><span class="pre">schemas/</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">test_every_datatype_is_documented</span></code>, <code class="docutils literal notranslate"><span class="pre">test_every_datatype_is_spelled_by_every_backend</span></code>
 and <code class="docutils literal notranslate"><span class="pre">test_every_committed_schema_is_current</span></code>; and the two that list the datatypes,
 <code class="docutils literal notranslate"><span class="pre">test_the_eleven_datatypes_are_what_a_datatype_may_be</span></code> and
@@ -314,6 +324,14 @@ a2l, <code class="docutils literal notranslate"><span class="pre">test_it_holds_
 </tr>
 </tbody>
 </table>
+<p>A fix of something that shows only with a second actor beside the first lands with a test that
+brings that actor, as
+<code class="docutils literal notranslate"><span class="pre">TestWritingFiles::test_what_an_edit_answers_is_true_of_the_file_when_another_writer_stages</span></code>
+of <code class="docutils literal notranslate"><span class="pre">tests/test_editing.py</span></code> has a second writer stage its bytes beside the edit’s,
+<code class="docutils literal notranslate"><span class="pre">TestServer::test_a_rename_from_a_reader_reaches_the_other_images_reader</span></code> of <code class="docutils literal notranslate"><span class="pre">tests/test_lsp.py</span></code>
+has a second image with a reader of its own, and the journey “a declaration made from a file that
+changed on disk is refused, and made from the plan offered under the sentence once the page has
+caught up” in <code class="docutils literal notranslate"><span class="pre">gui/e2e/declarations.spec.ts</span></code> changes the file under the plan the panel holds.</p>
 </section>
 <section id="layers">
 <h2>Layers<a class="headerlink" href="#layers" title="Link to this heading"></a></h2>
@@ -556,8 +574,11 @@ so DDD asserts it. <code class="docutils literal notranslate"><span class="pre">
 under <code class="docutils literal notranslate"><span class="pre">src/ddd</span></code> names the layer it belongs to, and one row for every layer names the layers
 it may import. A test reads every import of every module with <code class="docutils literal notranslate"><span class="pre">ast</span></code> - at the top of a file or
 deferred into a function, written absolute or relative, <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">ddd</span> <span class="pre">import</span> <span class="pre">backends</span></code> where
-<code class="docutils literal notranslate"><span class="pre">backends</span></code> is a module - and fails on one the table does not allow. Only what sits under
-<code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code> is left out, because nothing runs it. A module that has no row fails the
+<code class="docutils literal notranslate"><span class="pre">backends</span></code> is a module - and fails on one the table does not allow. What sits under
+<code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code> is passed over, because nothing runs it; the walk keeps those imports in
+a list of their own, and a test of its own holds them to the same table in the modules that
+the rules below name, <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code> aside; in the other modules, what sits under
+<code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code> is not read. A module that has no row fails the
 test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
 time (<code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code>, <code class="docutils literal notranslate"><span class="pre">__import__</span></code>) fails that walk as well, outside
 <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code>. Another test reads the table on this page and fails if a layer is missing,
@@ -573,22 +594,14 @@ commit. A second list holds the groups of modules that import one another in a c
 imports counted, and follows the same rule; it is empty today. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> also
 imports <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> in an interpreter of its own and fails if that loads <code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code> or
 <code class="docutils literal notranslate"><span class="pre">ddd.gui</span></code>, which every test of the core would otherwise pay for.</p>
-<p><code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> keeps its own import rules, which <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> holds
-more strictly, together with the rules that are not about imports. It parses the layered
-modules - <code class="docutils literal notranslate"><span class="pre">loading.py</span></code>, <code class="docutils literal notranslate"><span class="pre">analysis.py</span></code>, <code class="docutils literal notranslate"><span class="pre">ir.py</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code>, everything under
-<code class="docutils literal notranslate"><span class="pre">backends/</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code>, <code class="docutils literal notranslate"><span class="pre">elf.py</span></code>, <code class="docutils literal notranslate"><span class="pre">addresses.py</span></code> and everything under <code class="docutils literal notranslate"><span class="pre">toolbox/</span></code> -
-with <code class="docutils literal notranslate"><span class="pre">ast</span></code> and collects the <code class="docutils literal notranslate"><span class="pre">ddd.*</span></code> modules each one imports by an absolute name, so it does
-not see a relative import, a <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">ddd</span> <span class="pre">import</span> <span class="pre">backends</span></code> or a module loaded with <code class="docutils literal notranslate"><span class="pre">importlib</span></code>,
-nor a module that no rule names. It fails if the import graph disagrees with the table above,
-and it holds these rules besides:</p>
+<p>The rows of the table above give these rules among others, and <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> holds
+them. Each but the one for <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code> reads the imports under <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code> as well
+as the ones that run; the rule for <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code> is about what runs:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">loading.py</span></code>, <code class="docutils literal notranslate"><span class="pre">analysis.py</span></code>, <code class="docutils literal notranslate"><span class="pre">ir.py</span></code> and <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code> import no backend,</p></li>
 <li><p>nothing under <code class="docutils literal notranslate"><span class="pre">backends/</span></code> imports <code class="docutils literal notranslate"><span class="pre">ddd.loading</span></code> or <code class="docutils literal notranslate"><span class="pre">ddd.analysis</span></code>,</p></li>
 <li><p>the c backend does not import the a2l backend, and the a2l backend does not import the
 c one,</p></li>
-<li><p>both backends satisfy the <code class="docutils literal notranslate"><span class="pre">ddd.backends.base.Backend</span></code> protocol, and every datatype
-is spelled by both of them, so a new datatype cannot be added to the contract while one
-output format silently has no name for it,</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">plugins.py</span></code> imports no loader, analysis or backend at runtime, so a plugin sees exactly
 what a backend sees, and the <code class="docutils literal notranslate"><span class="pre">Backend</span></code> protocol it names is only imported there under
 <code class="docutils literal notranslate"><span class="pre">TYPE_CHECKING</span></code>,</p></li>
@@ -598,7 +611,20 @@ without the toolbox,</p></li>
 core, and the range an <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> holds is the a2l backend’s to weigh, and</p></li>
 <li><p>nothing under <code class="docutils literal notranslate"><span class="pre">toolbox/</span></code> imports a backend or <code class="docutils literal notranslate"><span class="pre">ddd.cli</span></code>.</p></li>
 </ul>
-<p>A second test in the same file reads the text of <code class="docutils literal notranslate"><span class="pre">src/ddd/models/</span></code> and fails if a spelling
+<p>Beside the table, <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> holds rules that say nothing of which module may
+import which:</p>
+<ul class="simple">
+<li><p>both backends satisfy the <code class="docutils literal notranslate"><span class="pre">ddd.backends.base.Backend</span></code> protocol, and every datatype
+is spelled by both of them, so a new datatype cannot be added to the contract while one
+output format silently has no name for it,</p></li>
+<li><p>the discriminator tags the loader hides from diagnostics are derived from the unions, so a
+new variant is not forgotten,</p></li>
+<li><p>no module reaches a private name of another, by an import, an attribute or <code class="docutils literal notranslate"><span class="pre">getattr</span></code>, and</p></li>
+<li><p>how a finding is phrased belongs to the checker, and a test holds that
+<code class="docutils literal notranslate"><span class="pre">src/ddd/models/objects.py</span></code> has none of the three names it lists - <code class="docutils literal notranslate"><span class="pre">describe_field</span></code>,
+<code class="docutils literal notranslate"><span class="pre">interface_signature</span></code>, <code class="docutils literal notranslate"><span class="pre">storage_signature</span></code> - which is all it reads of the contract.</p></li>
+</ul>
+<p>A test in <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> reads the text of <code class="docutils literal notranslate"><span class="pre">src/ddd/models/</span></code> and fails if a spelling
 that belongs to a single output format - <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code>, <code class="docutils literal notranslate"><span class="pre">UWORD</span></code>, <code class="docutils literal notranslate"><span class="pre">COMPU_</span></code>, <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code>,
 <code class="docutils literal notranslate"><span class="pre">stdint</span></code> - has leaked into the input contract. The two documented exceptions are
 <code class="docutils literal notranslate"><span class="pre">src/ddd/models/reserved.py</span></code>, which lists the c keywords, the names <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code> claims
@@ -764,8 +790,9 @@ points at - unreadable files, malformed json, a malformed <code class="docutils 
 their tests in <code class="docutils literal notranslate"><span class="pre">tests/test_edge_cases.py</span></code> rather than scattered through the suite that
 describes behaviour, so that it stays plain what the gate alone guards.</p>
 <p>Six suites guard things a type checker cannot. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> walks the import graph
-against a table of layers, and <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> holds the rules beside it, as
-described above. <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> configures and builds the cmake module -
+against a table of layers, which says which module may import which, and
+<code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> holds rules beside it that do not, as described above.
+<code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the <code class="docutils literal notranslate"><span class="pre">cmake</span></code> the
 development requirements install, so that the module is held to
@@ -777,9 +804,10 @@ the suite compiles with, found beside that <code class="docutils literal notrans
 files’ times to the whole second, the story sets every file of its tree two seconds back after
 each build under <code class="docutils literal notranslate"><span class="pre">make</span></code>, all of them alike so that their order holds, rather than wait for
 the clock: what it writes next, and what the build after writes, is newer than all of it. A
-configure and a build cost seconds each, which makes that file a third of the suite’s runtime,
-so the classes whose tests ask several questions of one tree configure and build it once, in a
-class-scoped fixture, and each test reads one answer out of what it left behind.
+configure and a build cost seconds each, which makes that file nearly two thirds of the suite’s
+runtime and the one marked <code class="docutils literal notranslate"><span class="pre">slow</span></code>, so the classes whose tests ask several questions of one tree
+configure and build it once, in a class-scoped fixture, and each test reads one answer out of
+what it left behind.
 <code class="docutils literal notranslate"><span class="pre">tests/test_hardening.py</span></code> holds one test per defect that once reached a customer-facing
 artefact or verdict - a transposed a2l array, a header that does not compile, a legal name
 rejected, a description file that ended the run with a python traceback - grouped by what was at
@@ -799,6 +827,15 @@ there first. What it does <em>not</em> run is counted rather than left to be dis
 runs one of its commands has the rest read as illustrations, and <code class="docutils literal notranslate"><span class="pre">SILENTLY_SHOWN</span></code> in that file
 records how many such commands each page has, and <code class="docutils literal notranslate"><span class="pre">PINNED_EXIT_STATUSES</span></code> how many of the runs
 pin an exit status. A page that gains one fails until somebody writes the new number down.</p>
+<p>Every a2l the suite makes is read by <code class="docutils literal notranslate"><span class="pre">tests/a2l_reader.py</span></code>, which refuses five kinds of fault:
+blocks that do not balance, words outside every block, a name given twice in one space, a
+reference to a record that is not there or not of its kind, and a <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> of fewer than
+three numbers. One made in the process of the tests is read as it is made, through the hook
+<code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> sets on <code class="docutils literal notranslate"><span class="pre">A2lBackend.generate</span></code>, and a test that made one with a fault in
+it ends in an error beside its own outcome, naming the reader, the file and the fault. One that
+another process writes, such as a build of <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> or a run of a page’s commands
+in <code class="docutils literal notranslate"><span class="pre">tests/test_transcripts.py</span></code>, is read with <code class="docutils literal notranslate"><span class="pre">read_a2l</span></code>. <code class="docutils literal notranslate"><span class="pre">tests/test_a2l_reader.py</span></code> holds
+the reader to the smallest text that breaks each of its rules.</p>
 </section>
 <section id="the-elf-fixtures">
 <h2>The ELF fixtures<a class="headerlink" href="#the-elf-fixtures" title="Link to this heading"></a></h2>
@@ -856,7 +893,8 @@ is read as naming the version the committed files record.</p>
 <span id="id2"></span><h2>Running the checks<a class="headerlink" href="#running-the-checks" title="Link to this heading"></a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w">              </span><span class="c1"># the suite, the coverage gate and the documentation checks</span>
 python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>--no-cov<span class="w">     </span><span class="c1"># quicker, while working on a single test</span>
-python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>--co<span class="w"> </span>--no-cov<span class="w">  </span><span class="c1"># what would run, without the gate weighing a run of none</span>
+python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>--no-cov<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not slow"</span><span class="w">  </span><span class="c1"># the short loop: everything but tests/test_cmake.py</span>
+python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>--co<span class="w">         </span><span class="c1"># what would run, reporting no coverage</span>
 python<span class="w"> </span>-m<span class="w"> </span>ruff<span class="w"> </span>check<span class="w"> </span>.
 python<span class="w"> </span>-m<span class="w"> </span>ruff<span class="w"> </span>format<span class="w"> </span>.
 python<span class="w"> </span>-m<span class="w"> </span>mypy
@@ -865,14 +903,19 @@ python<span class="w"> </span>-m<span class="w"> </span>mypy
 <p><code class="docutils literal notranslate"><span class="pre">mypy</span></code> runs in strict mode over <code class="docutils literal notranslate"><span class="pre">src/ddd</span></code> and <code class="docutils literal notranslate"><span class="pre">tools/</span></code> with the pydantic plugin;
 <code class="docutils literal notranslate"><span class="pre">ruff</span></code> lints the sources, the tests, the release machinery and the documentation
 configuration with a line length of 100. The whole suite takes minutes rather than seconds, how
-many varying with the machine - about seven, in a fresh checkout, on the Linux machine it was
-last timed on - so <code class="docutils literal notranslate"><span class="pre">--no-cov</span></code> and a <code class="docutils literal notranslate"><span class="pre">-k</span></code> are what a single test is worth running under, and
-the whole of it is what a commit is worth running under. Not <code class="docutils literal notranslate"><span class="pre">-q</span></code>: the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> in
+many varying with the machine - about six, in a fresh checkout, on the Linux machine it was last
+timed on - so <code class="docutils literal notranslate"><span class="pre">--no-cov</span></code> and a <code class="docutils literal notranslate"><span class="pre">-k</span></code> are what a single test is worth running under, and the
+whole of it is what a commit is worth running under. In between, <code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&quot;not</span> <span class="pre">slow&quot;</span></code> leaves out
+<code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code>, the one file marked <code class="docutils literal notranslate"><span class="pre">slow</span></code>, and runs the rest without coverage in a
+little over two minutes on that machine: the short loop. ci runs the whole suite, and no test is
+left out of it by the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> or by a workflow. Not <code class="docutils literal notranslate"><span class="pre">-q</span></code>: the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> in
 <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> carry one already, pytest counts them, and a second drops the summary - the
 “N passed” line and the coverage total both - leaving the exit code as the only statement of
-what happened. And <code class="docutils literal notranslate"><span class="pre">--no-cov</span></code> beside <code class="docutils literal notranslate"><span class="pre">--co</span></code>: coverage is in the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> too, so a
-collection-only run measures a run of nothing and prints <code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">test</span> <span class="pre">coverage</span> <span class="pre">of</span> <span class="pre">100%</span> <span class="pre">not</span>
-<span class="pre">reached</span></code> before exiting 0, which reads as a failure and is not one.</p>
+what happened. And <code class="docutils literal notranslate"><span class="pre">--co</span></code> runs no test, so <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> has a run that only collects
+report no coverage, though the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> ask for it on every run: no table, and no gate that
+fails it. The coverage plugin starts before any conftest is loaded, and clears the data file of the
+last run as it starts, which <code class="docutils literal notranslate"><span class="pre">--no-cov</span></code> beside <code class="docutils literal notranslate"><span class="pre">--co</span></code> keeps. A run of one file that does run
+its tests is measured as any other, and fails the gate.</p>
 <p>Nothing in the suite skips, and a test in <code class="docutils literal notranslate"><span class="pre">tests/test_documentation.py</span></code> holds it to that:
 no <code class="docutils literal notranslate"><span class="pre">pytest.skip</span></code>, <code class="docutils literal notranslate"><span class="pre">skipif</span></code>, <code class="docutils literal notranslate"><span class="pre">importorskip</span></code> or <code class="docutils literal notranslate"><span class="pre">xfail</span></code> anywhere under <code class="docutils literal notranslate"><span class="pre">tests/</span></code>. A
 test that skips reports success without having run, so what it covers is covered on somebody
@@ -1521,9 +1564,17 @@ asserts what is left once the page’s own waits are over, it waits past the lon
 journey that passes only when run again fails.</p>
 <p>Every journey that sets a cell of a grid types into it key by key, as a reader types, with
 <code class="docutils literal notranslate"><span class="pre">pressSequentially</span></code> (<code class="docutils literal notranslate"><span class="pre">typed</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/e2e/values.spec.ts</span></code>): a cell handles keys itself, and
-<code class="docutils literal notranslate"><span class="pre">fill</span></code> puts the whole text in at once, past whatever the field does with a key. A ComboBox, such
-as “Go to a variable”, handles keys too, and the journeys type into one key by key in some places
-and fill it in others.</p>
+<code class="docutils literal notranslate"><span class="pre">fill</span></code> puts the whole text in at once, past whatever the field does with a key. A chooser, a
+ComboBox, such as a unit, a variable’s kind, its datatype or “Go to a variable”, handles keys too:
+it answers each key as the key goes down. Given a whole text in one input event, as <code class="docutils literal notranslate"><span class="pre">fill</span></code> gives
+it, it opens and narrows its list once, on that text alone; keys make it answer each shorter text
+first. A journey types into one by keys alone: with <code class="docutils literal notranslate"><span class="pre">typedIntoChooser</span></code> (<code class="docutils literal notranslate"><span class="pre">gui/e2e/demo.ts</span></code>) where
+the text replaces the field’s, which clicks into the field, empties it by keys if it holds
+something, presses each key of the text in turn and leaves the list open; with <code class="docutils literal notranslate"><span class="pre">pressSequentially</span></code>
+alone where the keys add to what the field holds, an empty field included; or with the page’s own
+keyboard (<code class="docutils literal notranslate"><span class="pre">page.keyboard</span></code>) into the chooser that has the focus. It never uses <code class="docutils literal notranslate"><span class="pre">fill</span></code> or
+<code class="docutils literal notranslate"><span class="pre">clear</span></code> on a chooser, nor a select-all pressed by hand: a plain input keeps <code class="docutils literal notranslate"><span class="pre">fill</span></code> and
+<code class="docutils literal notranslate"><span class="pre">clear</span></code>.</p>
 </section>
 <section id="building-the-pages">
 <h3>Building the pages<a class="headerlink" href="#building-the-pages" title="Link to this heading"></a></h3>
@@ -1542,7 +1593,8 @@ them, with the package installed so that its types can be generated:</p>
 npm ci
 npm run schemas     # TypeScript types of the api, from ddd.gui.contract
 npm run build       # the pages, and third-party-licenses.txt beside them
-npm run watch       # rebuilds on every change; reload the page ddd gui serves
+npm run watch       # builds again on an edit of a bundled module, index.html or tsconfig.json,
+                    # without the licences; reload the page ddd gui serves
 </pre></div>
 </div>
 </section>
@@ -1556,7 +1608,63 @@ runs Vitest with a 100 % gate over the modules that hold logic - <code class="do
 generates and serves the same way - <code class="docutils literal notranslate"><span class="pre">gui/e2e/fixtures.ts</span></code>’s own <code class="docutils literal notranslate"><span class="pre">vocabularyGui</span></code>,
 <code class="docutils literal notranslate"><span class="pre">structuresGui</span></code>, <code class="docutils literal notranslate"><span class="pre">generatedGui</span></code> and <code class="docutils literal notranslate"><span class="pre">chainedGui</span></code> - each started with the interpreter
 <code class="docutils literal notranslate"><span class="pre">DDD_PYTHON</span></code> names, and <code class="docutils literal notranslate"><span class="pre">PLAYWRIGHT_CHANNEL=msedge</span></code> drives the installed Edge on a machine
-without Playwright’s own Chromium. With <code class="docutils literal notranslate"><span class="pre">CI</span></code> set, which GitHub Actions does, both Playwright
+without Playwright’s own Chromium.</p>
+<p>The journeys drive the pages <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> last compiled, not their sources: build before a
+run. <code class="docutils literal notranslate"><span class="pre">gui/playwright.setup.ts</span></code> stops a run before its first journey where there are no compiled
+pages, or where a file of their sources was written after them - a file of <code class="docutils literal notranslate"><span class="pre">src</span></code> or of
+<code class="docutils literal notranslate"><span class="pre">public</span></code>, <code class="docutils literal notranslate"><span class="pre">index.html</span></code>, <code class="docutils literal notranslate"><span class="pre">package.json</span></code>, <code class="docutils literal notranslate"><span class="pre">package-lock.json</span></code>, <code class="docutils literal notranslate"><span class="pre">tsconfig.json</span></code>,
+<code class="docutils literal notranslate"><span class="pre">vite.config.ts</span></code> or <code class="docutils literal notranslate"><span class="pre">scripts/licenses.mjs</span></code> - saying which, and to run <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code>; it
+builds nothing. A test of Vitest’s, a story, the sample answers the stories draw from, a
+declaration file, and the types <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">schemas</span></code> writes into <code class="docutils literal notranslate"><span class="pre">src/generated/</span></code>, anew at each
+run, are files of <code class="docutils literal notranslate"><span class="pre">src</span></code> that no build opens, and stop nothing. Any other file of <code class="docutils literal notranslate"><span class="pre">src</span></code> or
+<code class="docutils literal notranslate"><span class="pre">public</span></code> stops a run, even one no build reads, such as <code class="docutils literal notranslate"><span class="pre">src/api/types.ts</span></code>, which re-exports
+types alone, or a module only the tests import: a build after an edit of such a file gives the
+same pages. <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">watch</span></code> builds again on an edit of a module the build bundles, of
+<code class="docutils literal notranslate"><span class="pre">index.html</span></code> or of <code class="docutils literal notranslate"><span class="pre">tsconfig.json</span></code>, and on no other: after an edit of any other of the files
+that stop a run, the next run is refused, and <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> is what to run. A watch already
+running goes on with the configuration it read when it began: once <code class="docutils literal notranslate"><span class="pre">vite.config.ts</span></code> is edited, its
+next build lifts the refusal over pages made the old way. For the edit to reach the pages, the watch
+has to be stopped, after which a watch started anew, or an <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code>, makes the pages with
+the edit, and only the latter writes the licences. While the old watch runs, the pages an
+<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> writes stay only until it builds next, and that build writes them back as the old
+configuration makes them. The watch’s builds write no licences: each empties the directory of the
+pages (<code class="docutils literal notranslate"><span class="pre">emptyOutDir</span></code>, in <code class="docutils literal notranslate"><span class="pre">vite.config.ts</span></code>), <code class="docutils literal notranslate"><span class="pre">third-party-licenses.txt</span></code> with it, and
+<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> alone writes that file back. The journeys, each run once, took 13.7 minutes on a
+Linux PC, and between 16 and 24 minutes on ci’s windows chromium leg. One spec file, or one journey
+by the line it starts on or by words of its title, is run so:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>npm run e2e -- values.spec.ts
+npm run e2e -- values.spec.ts:&lt;line&gt;
+npm run e2e -- -g "&lt;words of its title&gt;"
+</pre></div>
+</div>
+<p>A stock Windows, its virus scanner reading each file python opens, is a supported place to run them,
+except that the one journey of <code class="docutils literal notranslate"><span class="pre">gui/e2e/start.spec.ts</span></code> that makes a symbolic link fails on a
+machine where Developer Mode is off, unless the account holds the privilege to create one, as the
+bullet on it under Setting up says. The journeys give it
+time: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> has a minute to print its address and two more for its first analysis
+(<code class="docutils literal notranslate"><span class="pre">ADDRESS_WAIT_MS</span></code> and <code class="docutils literal notranslate"><span class="pre">ANALYSIS_WAIT_MS</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/e2e/fixtures.ts</span></code>), each start in a time of
+its own beside the journey’s minute. A <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> that hangs as it starts costs
+each journey that starts one its minute for the address, or, where the address came, the two minutes
+of its first analysis, and fails it in words that give what the server printed or last answered: a
+run is best stopped at the first such failure, which <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">e2e</span> <span class="pre">--</span> <span class="pre">-x</span></code> does. An action - a
+press, a fill - whose control is not there fails within 15 s (<code class="docutils literal notranslate"><span class="pre">actionTimeout</span></code>, in
+<code class="docutils literal notranslate"><span class="pre">gui/playwright.config.ts</span></code>), and so do a wait for a request, a response or an event, and a fetch
+in a route. A navigation, a <code class="docutils literal notranslate"><span class="pre">goto</span></code> or a <code class="docutils literal notranslate"><span class="pre">waitForURL</span></code>, has no time but the journey’s own: where
+<code class="docutils literal notranslate"><span class="pre">navigationTimeout</span></code> is not set, Playwright Test sets the default time of a navigation to 0, which
+is no limit. An assertion or a poll fails within 10 s, unless the journey gives it a time of its
+own. Whatever of these lasts until the server has analysed a change, which a slow machine may take
+long over, is given <code class="docutils literal notranslate"><span class="pre">CHANGE_ANALYSIS_WAIT_MS</span></code> instead, whatever its kind: an assertion or a poll
+of what the page draws, a poll of what the server answers, a wait for a request, a response or an
+event, a fetch in a route, an action whose control comes only with the analysis. Where a route
+fetches the long poll, which the server may hold 25 s, its fetch is given no limit (<code class="docutils literal notranslate"><span class="pre">timeout:</span> <span class="pre">0</span></code>).
+Whatever lasts until the first analysis of a project the journey opens from the start page is over,
+which no fixture waits for, is given <code class="docutils literal notranslate"><span class="pre">ANALYSIS_WAIT_MS</span></code> beside the journey’s minute, as a start is
+(<code class="docutils literal notranslate"><span class="pre">untilFirstAnalysed</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/e2e/fixtures.ts</span></code>): while the wait runs, the journey is given that
+much more and 20 s besides, so that a wait begun in the last moments of the journey’s minute still
+fails in its own words; once it ends, the journey is given only the time it took, so that what is
+left of the journey’s minute is what was left before the wait. Whatever is given
+<code class="docutils literal notranslate"><span class="pre">CHANGE_ANALYSIS_WAIT_MS</span></code> has it within the journey’s own minute.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">CI</span></code> set, which GitHub Actions does, both Playwright
 configs - <code class="docutils literal notranslate"><span class="pre">playwright.config.ts</span></code> and <code class="docutils literal notranslate"><span class="pre">playwright.screenshots.config.ts</span></code> - add the html
 report to the list reporter, without opening it. <code class="docutils literal notranslate"><span class="pre">mapped.spec.ts</span></code> is left out of that run unless
 <code class="docutils literal notranslate"><span class="pre">DDD_MAPPED_DRIVE</span></code> is set, rather than skipped: its own fixture, <code class="docutils literal notranslate"><span class="pre">mappedGui</span></code>, copies the demo
@@ -1618,6 +1726,16 @@ poll the page has open, which would otherwise wait out its <code class="docutils
 journey needs it to make the page’s next read of the state the one <code class="docutils literal notranslate"><span class="pre">failing</span></code> fails, or to read
 a revision whose answers <code class="docutils literal notranslate"><span class="pre">failing</span></code> fails. A file new to a pattern needs none: the watcher stamps
 the directory the pattern expands in as well, whose time the file moves.</p>
+<p>A journey that changes the project’s files, and then presses what the revision reading the change
+takes away, waits for that revision first. <code class="docutils literal notranslate"><span class="pre">changedAndAnalysed</span></code> makes a change before the page
+is opened and waits until the server has analysed it; <code class="docutils literal notranslate"><span class="pre">caughtUpAfter</span></code> acts while the page is
+open - a save from outside, or an Apply of the page’s own - and waits until the page has drawn the
+revision that follows. Neither is for a change no revision follows, which would have it wait until
+it gave up: bytes written under a file’s old stamp (<code class="docutils literal notranslate"><span class="pre">writeUnseen</span></code>), or a file no description
+names, such as a baseline. Each gives the analysis 30 s (<code class="docutils literal notranslate"><span class="pre">CHANGE_ANALYSIS_WAIT_MS</span></code>), within the
+journey’s minute. A journey that fails because the system had no buffer space for a connection of
+the browser’s (<code class="docutils literal notranslate"><span class="pre">net::ERR_NO_BUFFER_SPACE</span></code>) has how the machine’s sockets stand, as Windows’ own
+<code class="docutils literal notranslate"><span class="pre">netsh</span></code> and <code class="docutils literal notranslate"><span class="pre">netstat</span></code> tell it, attached to its result (<code class="docutils literal notranslate"><span class="pre">socketsAttached</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">openedGui</span></code>, a fixture beside <code class="docutils literal notranslate"><span class="pre">copiedGui</span></code>, serves a copy of the demo as a reader’s own <code class="docutils literal notranslate"><span class="pre">ddd</span>
 <span class="pre">gui</span></code> serves it: started without <code class="docutils literal notranslate"><span class="pre">--no-browser</span></code>, so that it opens a browser, with the
 <code class="docutils literal notranslate"><span class="pre">BROWSER</span></code> variable naming a program of the fixture’s own. Python’s <code class="docutils literal notranslate"><span class="pre">webbrowser</span></code> runs that

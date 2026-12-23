@@ -340,7 +340,8 @@ objects no component declares as an output end up in a final group called
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">model.sections</span></code></p></td>
 <td><p>The placed objects grouped per <a class="reference internal" href="file_formats/sections.html"><span class="doc">linker section</span></a>, one
 entry per section with <code class="docutils literal notranslate"><span class="pre">.name</span></code> and <code class="docutils literal notranslate"><span class="pre">.objects</span></code>, strictest alignment first so that
-data of one section packs without padding. A placed object is in its component’s group
+data of one section packs without padding. The entries come in the order of the
+sections’ names. A placed object is in its component’s group
 as well, so a template that walks <code class="docutils literal notranslate"><span class="pre">model.groups</span></code> and <code class="docutils literal notranslate"><span class="pre">model.sections</span></code> and defines
 every object it meets defines it twice: take the definitions from <code class="docutils literal notranslate"><span class="pre">model.groups</span></code> and
 the placement from here. An object without a <code class="docutils literal notranslate"><span class="pre">section</span></code> is in its group only, and the

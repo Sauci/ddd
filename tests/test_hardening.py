@@ -580,7 +580,7 @@ class TestNamesThatWouldNotCompile:
         assert "do not fit into a c 'int'" in messages(bag)
 
 
-class TestVerdictsThatWereWrong:
+class TestVerdictsAreCorrect:
     def test_an_enum_documented_on_one_side_only_is_not_a_mismatch(self, tree: Path) -> None:
         """The two spellings the format offers cannot carry the same information."""
         spelled_out = declare(

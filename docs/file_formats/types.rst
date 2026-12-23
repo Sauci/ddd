@@ -346,7 +346,7 @@ becomes a record of its own, at the word of its datatype's size that holds the f
 ``BIT_MASK`` of the field's bits in that word, the image's byte order deciding where they sit; a
 signed field of a measurement adds a ``BIT_OPERATION`` that sign extends it, and a signed field of
 a parameter is left out, which ``ddd check`` says as ``a2l-unrepresentable``, since a
-``CHARACTERISTIC`` cannot be sign extended. A run without the image, with a map or with no address
+``CHARACTERISTIC`` has no ``BIT_OPERATION`` to sign extend the field with. A run without the image, with a map or with no address
 source, leaves every bitfield out of the a2l and says so, as ``bitfield-left-out``. The record is
 shown on :doc:`the page on the a2l </a2l>`.
 

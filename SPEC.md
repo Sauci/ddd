@@ -1904,8 +1904,8 @@ Warnings:
   as is anything else the file never carries. Judged from the descriptions alone, it reads neither the image nor the map,
   so an object a run drops because its build holds none of it (`condition-left-out`) is named all
   the same, and stops a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The
-  text of a module fragment is the project's own A2L and is never checked. A signed bitfield of a
-  parameter is the third cause: a `CHARACTERISTIC` has no `BIT_OPERATION`, so nothing in the file
+  text of a module fragment is the project's own A2L and is never checked. The last cause named is a
+  signed bitfield of a parameter: a `CHARACTERISTIC` has no `BIT_OPERATION`, so nothing in the file
   could say that the field is to be sign extended, and a tool that follows the format would read a
   `-3` in a `sint8 : 4` as 13, past the limits the record states. The A2L leaves the member out, in
   every run, with or without an image, and the finding says so: one per variable and member
@@ -1978,10 +1978,9 @@ Warnings:
   the image and its limits from the description, so that a calibration tool reads the field as the
   image holds it, against the description's limits; a difference of encoding keeps the note a
   value member's has, that a tool reads the variable as the image does not hold it, since only the
-  description decides that the field is sign extended. It is
-  one finding per variable, naming each difference with what the description states and what
-  the image holds, located at the image, and a note gives the declaration the debug information
-  names. Where the units of the image describe one name at one address in two sizes, or a
+  description decides that the field is sign extended. It is one finding per variable, naming each
+  difference with what the description states and what the image holds, located at the image, and
+  a note gives the declaration the debug information names. Where the units of the image describe one name at one address in two sizes, or a
   description and the symbol table's size for it disagree, the finding says that instead, and
   the variable is compared with none of them, since none is the one description. A variable the
   image holds with no type (`-g1`) is not compared. A unit that declares the variable without
@@ -2956,12 +2955,14 @@ and the image, and nothing is written.
 The image is also the place where the description is held to the C that was compiled, which the
 generator cannot promise of what a project's own templates or a hand edit write. Each variable
 placed is compared with its object on the size and the encoding of an element, its shape and
-the qualifiers its kind carries, and each member placed on its size, its encoding and its shape;
-a difference is `elf-mismatch`, a warning, naming the variable, what the description states and
-what the image holds ([section 4](#4-consistency-checks)). A unit's declaration of a variable
-it does not define, a consumer's `extern`, is held to the qualifiers of its kind the same way
-where the image's debug information records it, which gcc's does for a variable a unit reads
-and clang's does not. The A2L is written from the description whatever the image holds.
+the qualifiers its kind carries, and each member placed on its size, its encoding and its shape,
+and a bitfield on its width as well; a difference is `elf-mismatch`, a warning, naming the
+variable, what the description states and what the image holds
+([section 4](#4-consistency-checks)). A unit's declaration of a variable it does not define, a
+consumer's `extern`, is held to the qualifiers of its kind the same way where the image's debug
+information records it, which gcc's does for a variable a unit reads and clang's does not. The A2L
+is written from the description whatever the image holds, but for where a bitfield's bits lie,
+which only the image says.
 
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an image the
 build reads itself - one without debug information, say. A symbol **must** be stated once: a map

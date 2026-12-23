@@ -8727,9 +8727,9 @@ class TestConstant:
     def test_removing_the_only_constant_a_file_declares_leaves_it_declaring_nothing(
         self, tmp_path: Path
     ) -> None:
-        """The file's own list may be empty, though `{"constants": []}` is a schema error: the
-        removal is applied, and what is left loads, reported as `empty-vocabulary` at the list - so
-        the project stays open rather than emptying the page.
+        """The file's own list may be empty: the removal is applied, and what is left,
+        `{"constants": []}`, loads, reported as `empty-vocabulary` at the list - so the project
+        stays open rather than emptying the page.
         """
         api = opened(tmp_path, SOLE_CONSTANT_IN_A_FILE)
         preview = get(api, "/api/constant-plan", action="remove", name="SOLE").body

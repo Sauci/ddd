@@ -779,6 +779,13 @@ class TestABitfieldStep:
             "Mixed.d": 20,
             "Mixed.e": 7,
         }
+        assert {symbol: held.ctype for symbol, held in found.held.items()} == {
+            "Mixed.a": U8,
+            "Mixed.b": S8,
+            "Mixed.c": U8,
+            "Mixed.d": U32,
+            "Mixed.e": S16,
+        }
 
     @pytest.mark.parametrize(
         ("order", "masks"),
@@ -938,6 +945,22 @@ class TestABitfieldStep:
         assert bits(image(stored("V", holder)), {"V.f": 1}) == Placed(
             {},
             {"V.f": "where 'V.f' lies cannot be worked out from the image's debug information"},
+        )
+
+    def test_a_bitfield_holds_the_declarations_and_descriptions_of_its_variable(self) -> None:
+        """What a value member of the variable holds, a bitfield of it holds the same."""
+        short = Struct("V_s", 2, (Member("f", U8, 0, 3),))
+        long = Struct("V_s", 4, (Member("f", U8, 0, 3),))
+        first = stored("V", short, unit="a.c", address=0x100)
+        second = stored("V", long, unit="b.c", address=0x100)
+        declaration = stored("V", short, unit="c.c", address=None, missing=DECLARED_ONLY)
+        other = stored("W", short, unit="c.c", address=None, missing=DECLARED_ONLY)
+        img = replace(image(first, second), declarations=(declaration, other))
+        held = bits(img, {"V.f": 1}).held["V.f"]
+        assert (held.variable, held.declarations, held.apart) == (
+            first,
+            (declaration,),
+            (first, second),
         )
 
     def test_values_and_bitfields_are_placed_in_one_call(self) -> None:

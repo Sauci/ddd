@@ -1983,6 +1983,12 @@ Information:
   would not notice. The finding says what the run assumed and how to state the other
   (`--byte-order big`, `BYTE_ORDER` of `ddd_generate` in cmake). An image states its own, and
   a run writing no A2L has none to default.
+- `bitfield-left-out`: the A2L is written without `--image`, from an address map or from no
+  address source, so it carries no bitfield member: only a linked image says where a field's bits
+  are. One finding per run, with no location, naming the members the A2L would carry with an
+  image, five of them in the file's order and the rest counted. A member the A2L leaves out in any
+  case is not among them: one its `a2l` block keeps out, one a condition left out, and a signed
+  bitfield of a parameter (`a2l-unrepresentable`).
 - `condition-left-out`: an object the A2L would carry states a condition, and the build
   does not hold it: the image defines no variable of its name, nor holds a symbol of it,
   or the address map with entries names neither the object nor any of its members. The A2L

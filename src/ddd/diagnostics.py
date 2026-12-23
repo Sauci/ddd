@@ -307,6 +307,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("byte-order-defaulted", Severity.INFO,
                "the a2l is written with neither --byte-order nor an image, so its byte order is "
                "a default rather than a choice"),
+        _check("bitfield-left-out", Severity.INFO,
+               "the a2l is written without an image, the one source that says where a bitfield's "
+               "bits are, so the bitfield members it would carry with one are left out"),
         _check("empty-component", Severity.INFO, "a component declares no variable at all"),
         _check("empty-vocabulary", Severity.INFO,
                "a types, units, constants, sections or rasters file declares nothing"),

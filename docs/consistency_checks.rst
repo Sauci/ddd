@@ -912,6 +912,12 @@ Information
        default and not a choice. The finding says what the run assumed and how to state the other
        one: ``--byte-order big``, or ``BYTE_ORDER`` of ``ddd_generate`` in cmake. An image states
        its own byte order.
+   * - ``bitfield-left-out``
+     - info
+     - the a2l is written without ``--image``, from ``--address-map`` or from no address source, so
+       it carries no bitfield member: only a linked image says where a field's bits are. One
+       finding per run, naming the members the a2l would carry with an image, five by name and the
+       rest counted.
    * - ``image-load-relative``
      - info
      - the image ``--image`` was given is position independent (``ET_DYN``): the addresses the a2l

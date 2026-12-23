@@ -11,7 +11,7 @@ import os
 import re
 import sys
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -1499,6 +1499,29 @@ def _check_image_coverage(
     )
 
 
+def _check_bitfield_coverage(
+    bitfields: Collection[str], placed: Placed, path: Path, bag: DiagnosticBag
+) -> None:
+    """Report the bitfields an image does not place, beside the values' finding, as it is worded.
+
+    The same finding and the same reasons, for the symbols of ``bitfields``: the ones the a2l
+    would carry, after the conditions have left theirs out. What differs is the harm. A value
+    the image cannot place reaches the a2l at address 0, but a bitfield written there without
+    its mask would claim the whole word, so the file leaves it out.
+    """
+    missing = [symbol for symbol in bitfields if symbol in placed.reasons]
+    if not missing:
+        return
+    reasons = dict.fromkeys(placed.reasons[symbol] for symbol in missing[:LISTED_LIMIT])
+    left = "it is" if len(missing) == 1 else "they are"
+    bag.add(
+        "address-missing",
+        f"the image has no address for {listed(missing)}; {left} left out of the a2l",
+        where(path),
+        notes=[(reason, None) for reason in reasons],
+    )
+
+
 def _check_image_agreement(
     dictionary: DataDictionary, placed: Placed, image: Image, path: Path, bag: DiagnosticBag
 ) -> None:
@@ -1737,6 +1760,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         Manifest,
         RemovalError,
         addressed_symbols,
+        carried_bitfields,
         conditional_objects,
         describe_write_failure,
         load_module_fragment,
@@ -1785,6 +1809,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         wants_addresses = getattr(args, "address_map", None) is not None
         addresses: dict[str, int] = {}
         links: dict[str, tuple[str, int]] = {}
+        masks: dict[str, int] = {}
         left_out: frozenset[str] = frozenset()
         byte_order: str | None = getattr(args, "byte_order", None)
         image_path: Path | None = getattr(args, "image", None)
@@ -1793,6 +1818,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             # Only a run writing the a2l gets here with an image: _selected refused it to the
             # others, as it refuses them the map. The symbols are the a2l's, as for a map.
             carried = addressed_symbols(dictionary)
+            bitfields = carried_bitfields(dictionary)
             image = _image_reader()(image_path)
             # The image states its byte order, so an option saying the other one is a mistake
             # about the target, which an a2l of the wrong order would only hide.
@@ -1824,10 +1850,11 @@ def _command_generate(args: argparse.Namespace) -> int:
                         )
                     ],
                 )
-            placed = addresses_from_image(image, carried)
+            placed = addresses_from_image(image, carried, bitfields)
             addresses = placed.addresses
             links = placed.links
-            weigh_addresses(addresses, carried, _as_typed(image_path).as_posix())
+            masks = placed.masks
+            weigh_addresses(addresses, (*carried, *bitfields), _as_typed(image_path).as_posix())
             # An object is compiled out where the image defines none of it, not where it
             # holds it and cannot place a part, or holds it in a way that is a defect.
             left_out, reaching = _leave_out(
@@ -1843,6 +1870,9 @@ def _command_generate(args: argparse.Namespace) -> int:
                 bag,
             )
             _check_image_coverage(reaching, placed, image_path, bag)
+            _check_bitfield_coverage(
+                carried_bitfields(dictionary, left_out), placed, image_path, bag
+            )
             _check_image_agreement(dictionary, placed, image, image_path, bag)
         elif wants_addresses:
             # The symbols the a2l of this run will state an address for, read once: they
@@ -1882,6 +1912,17 @@ def _command_generate(args: argparse.Namespace) -> int:
                 f"endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in "
                 f"cmake), and an image states its own",
             )
+        if args.render_a2l and image_path is None:
+            # Only an image says where a bitfield's bits are, so the file carries none of them
+            # in any other run. Counted after the conditions, as the file would carry them: a
+            # member a condition left out is not one this run could have written.
+            names = list(carried_bitfields(dictionary, left_out))
+            if names:
+                bag.add(
+                    "bitfield-left-out",
+                    f"the a2l leaves out {listed(names)}: only --image says where a bitfield's "
+                    "bits are",
+                )
         if bag.has_errors and not args.force:
             code = _verdict(EXIT_FINDINGS)
             _report_generated(bag, args)
@@ -1898,6 +1939,7 @@ def _command_generate(args: argparse.Namespace) -> int:
                         alignment_cap=alignment,
                         addresses=addresses,
                         links=links,
+                        masks=masks,
                         left_out=left_out,
                         # An image is a source whatever it places, the finding naming what it
                         # does not; a map is one once it has an entry, as for that finding.

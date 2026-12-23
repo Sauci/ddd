@@ -3973,10 +3973,11 @@ class TestRunning:
 
     @pytest.mark.parametrize("open_browser", [True, False])
     def test_it_prints_its_address_serves_and_exits_cleanly_when_interrupted(
-        self, project_file, pages, monkeypatch, capsys, open_browser
+        self, tmp_path, project_file, pages, monkeypatch, capsys, open_browser
     ) -> None:
         opener = Opened()
         stopped: list[bool] = []
+        served: list[GuiServer] = []
         monkeypatch.setattr(module.webbrowser, "open", opener)
         monkeypatch.setattr(Session, "start", lambda self: None)
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
@@ -3985,6 +3986,7 @@ class TestRunning:
         # Takes no wait: ``run`` tells the loop none, and the loop's own half second is the
         # longest an interrupt is kept waiting where it does not end the selector's wait.
         def interrupted(self):
+            served.append(self)
             raise KeyboardInterrupt
 
         monkeypatch.setattr(GuiServer, "serve_forever", interrupted)
@@ -3997,6 +3999,11 @@ class TestRunning:
         else:
             assert opener.addresses == []
         assert stopped == [True]
+        # Held here, as the thread that opens a browser holds it until the opener returns, the
+        # server has its socket closed by run itself: the port it listened on is free to be served
+        # on again.
+        (server,) = served
+        GuiServer(Api(Session(tmp_path)), pages, server.port).server_close()
 
     def test_ctrl_c_ends_ddd_gui_serving_in_a_process_of_its_own(
         self, tmp_path, project_file, pages

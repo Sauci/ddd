@@ -433,10 +433,9 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_layers.py`` holds the rules of which layered module may import which, as rows of the
-table above. All of them but the one for ``plugins.py`` read the imports under
-``if TYPE_CHECKING:`` as well as the ones that run; the rule for ``plugins.py`` is about what
-runs:
+The rows of the table above give these rules among others, and ``tests/test_layers.py`` holds
+them. Each but the one for ``plugins.py`` reads the imports under ``if TYPE_CHECKING:`` as well
+as the ones that run; the rule for ``plugins.py`` is about what runs:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
@@ -451,8 +450,8 @@ runs:
   core, and the range an ``ECU_ADDRESS`` holds is the a2l backend's to weigh, and
 * nothing under ``toolbox/`` imports a backend or ``ddd.cli``.
 
-``tests/test_backends.py`` holds the rules that are not rows of the table, as none of them says
-which module may import which:
+Beside the table, ``tests/test_backends.py`` holds rules that say nothing of which module may
+import which:
 
 * both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
   is spelled by both of them, so a new datatype cannot be added to the contract while one
@@ -648,7 +647,7 @@ describes behaviour, so that it stays plain what the gate alone guards.
 
 Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
 against a table of layers, which says which module may import which, and
-``tests/test_backends.py`` holds the rules beside it that do not, as described above.
+``tests/test_backends.py`` holds rules beside it that do not, as described above.
 ``tests/test_cmake.py`` configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the

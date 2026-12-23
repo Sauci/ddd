@@ -221,7 +221,7 @@ def test_a_big_endian_image_counts_a_fields_bits_from_the_most_significant(self,
 | --- | --- | --- | --- | --- | --- |
 | the window from byte 0 is more aligned than the one from byte 1 | little | 4: `low` U16 @0:8, `f` U16 @8:4 | 2 | 0 | `0x0F00` |
 | i386 aligns a `uint64_t` to 4: bits 32 to 71 lie in the eight bytes from byte 4 | little | 12: `a` U32 @0, `f` U64 @32:40 | 8 | 4 | `0x000000FFFFFFFFFF` |
-| the window from byte 8 is more aligned, and ends past the variable | little | 12: `a` U32 @0, `b` U32 @32, `f` U64 @64:8 | 8 | 4 | `0x000000FF00000000` |
+| the window from byte 8 would be more aligned, but ends past the variable | little | 12: `a` U32 @0, `b` U32 @32, `f` U64 @64:8 | 8 | 4 | `0x000000FF00000000` |
 | a field as wide as its datatype takes every bit | little | 8: `f` U64 @0:64 | 8 | 0 | `0xFFFFFFFFFFFFFFFF` |
 | the same, signed, of one byte | little | 1: `f` S8 @0:8 | 1 | 0 | `0xFF` |
 | at the top of its word | little | 2: `low` U16 @0:6, `f` U16 @6:10 | 2 | 0 | `0xFFC0` |
@@ -374,7 +374,7 @@ assert record(text, "MEASUREMENT", "X.flag") == (
 - `test_a_mask_is_written_two_digits_a_byte_of_its_word`, parametrized over `("uint8", 4, 0x1E, "0x1E")`, `("uint16", 9, 0x01FF, "0x01FF")`, `("uint64", 40, 0xFFFFFFFFFF, "0x000000FFFFFFFFFF")` and `("uint64", 64, 2**64 - 1, "0xFFFFFFFFFFFFFFFF")`: `f"      BIT_MASK {spelled}\n"` is in the record.
 - `test_an_enum_bitfield_gets_its_compu_vtab_once_its_record_is_written`: an enum conversion of two values on `bits_member("flag", "uint8", 2, conversion=...)`. `text.count("/begin COMPU_VTAB") == 1` with `**MASKED`, and `0` without.
 - `test_the_components_group_names_a_bitfield_record`: with `**MASKED`, `"X.flag"` is in the text of `/begin GROUP A` up to its `/end GROUP`.
-- `test_a_bitfield_of_a_rastered_measurement_keeps_its_event_format_and_display` (Review Focus 4). `X` is rastered as `TestMeasurementRasters` declares one, and the member states `a2l={"format": "%4.0", "display_identifier": "Flag"}`. The record holds `FORMAT "%4.0"`, `DISPLAY_IDENTIFIER Flag` and the raster's `IF_DATA XCP` block, word for word as `X.plain`'s does, after `BIT_MASK`.
+- `test_a_bitfield_of_a_rastered_measurement_keeps_its_event_format_and_display` (Review Focus 4). `X` is rastered as `TestMeasurementRasters` declares one, and the member states `a2l={"format": "%4.0", "display_identifier": "Flag"}`. The record holds `FORMAT "%4.0"`, `DISPLAY_IDENTIFIER Flag` and the raster's `IF_DATA XCP` block, word for word as `X.plain`'s record holds them, after `BIT_MASK`.
 - `test_a_run_without_masks_writes_no_bitfield`, over `bits_member("flag")` with `addresses` alone: `"X.flag" not in text`.
 - `test_carried_bitfields_are_every_bitfield_an_image_is_asked_about`. `S_t` holds `plain`, `bits_member("flag")`, `bits_member("bias", "sint8", 3)` and `bits_member("quiet", "uint8", 2, a2l={"export": False})`. `X`, a measurement, and `P`, a parameter, are both of `S_t`:
 
@@ -672,7 +672,7 @@ EOF
 ```
 
 - `test_several_bitfields_left_out_are_one_finding_in_the_plural`: `Status_t.level` and `Mixed_t.last` become bitfields. `... no address for 'Mixed.last', 'Status.level'; they are left out of the a2l`, with one note per reason.
-- `test_a_variable_a_feature_compiled_out_is_left_out_by_its_condition_alone` (Review Focus 1), parametrized over `Status_t`, which has a value member, and `Tuning_t`. Like `with_a_ghost`, a `Ghost` under `defined(FEATURE_X)` is added, but of that `typename`. The whole stderr is that of `test_a_conditional_variable_the_image_lacks_is_left_out_and_said_at_info`, with no `address-missing`, and `"Ghost" not in text`.
+- `test_a_variable_a_feature_compiled_out_is_left_out_by_its_condition_alone` (Review Focus 1), parametrized over the `Ghost`'s type: `Status_t`, which has a value member beside its bitfields, and `Ghost_t`, which the edit adds to the types file holding two unsigned bitfields and nothing else. No image holds `Ghost`, so its type need not be one an image holds. Like `with_a_ghost`, a `Ghost` under `defined(FEATURE_X)` is added, but of that `typename`. The whole stderr is that of `test_a_conditional_variable_the_image_lacks_is_left_out_and_said_at_info`, with no `address-missing`, and `"Ghost" not in text`.
 - The `bitfield-left-out` tests run `generate a2l` over the fixture project. `LEFT_OUT` is `"<project>: info[bitfield-left-out]: the a2l leaves out 'Cells[0].bias', 'Cells[0].valid', 'Cells[1].bias', 'Cells[1].valid', 'Cells[2].bias' and 29 others: only --image says where a bitfield's bits are\n"`.
   - `test_a_run_with_no_address_source_says_which_bitfields_it_leaves_out`: `LEFT_OUT` in stderr.
   - `test_a_run_with_a_map_says_the_same` writes the x86_64 row's `addresses` as a map, and asserts its whole stderr, which holds `LEFT_OUT` and no `address-missing`.
@@ -785,9 +785,9 @@ EOF
 - `test_the_parameters_signed_bitfield_is_the_one_the_a2l_does_not_carry`: `sorted(set(LISTED["bitfields"]) - set(LISTED["carried_bitfields"])) == ["Tuning.bias"]`.
 
 `tests/test_cli.py`:
-- `test_every_bitfield_record_selects_exactly_the_bits_its_compiler_set(row)`, over the five rows, runs `generate a2l --image <row>.elf`. For each path of `LISTED["carried_bitfields"]` it reads the record. `S` is its datatype's size: `UBYTE`/`SBYTE` 1, `UWORD`/`SWORD` 2, `ULONG`/`SLONG` 4, `A_UINT64`/`A_INT64` 8. `k` is its `SYMBOL_LINK` offset, `m` its `BIT_MASK`, and `ones = bytes.fromhex(row["bitfields"][path]["ones"])`. It asserts:
+- `test_every_bitfield_record_selects_exactly_the_bits_its_compiler_set(row)`, over the five rows, runs `generate a2l --image <row>.elf`. For each path of `LISTED["carried_bitfields"]` it reads the record. `S` is the size of its datatype, a measurement's own or the one a characteristic's `RL_VALUES_` layout names: `UBYTE`/`SBYTE` 1, `UWORD`/`SWORD` 2, `ULONG`/`SLONG` 4, `A_UINT64`/`A_INT64` 8. `k` is its `SYMBOL_LINK` offset, `m` its `BIT_MASK`, and `ones = bytes.fromhex(row["bitfields"][path]["ones"])`. It asserts:
   - `SYMBOL_LINK` names the path's variable;
-  - `ECU_ADDRESS == variable + k`;
+  - its address, a measurement's `ECU_ADDRESS` or the address a characteristic's first line holds, is `variable + k`;
   - `ones[:k]` and `ones[k + S:]` are all zero;
   - `int.from_bytes(ones[k:k + S], row["byte_order"]) == m`;
   - a signed field of a measurement states `BIT_OPERATION` with `RIGHT_SHIFT` equal to `(m & -m).bit_length() - 1` and `SIGN_EXTEND`, and every other field states none;

@@ -8,6 +8,7 @@ import json
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -251,6 +252,7 @@ S8 = Base("signed char", DW_ATE_SIGNED_CHAR, 1)
 U16 = Base("short unsigned int", DW_ATE_UNSIGNED, 2)
 S16 = Base("short int", DW_ATE_SIGNED, 2)
 U32 = Base("unsigned int", DW_ATE_UNSIGNED, 4)
+U64 = Base("long long unsigned int", DW_ATE_UNSIGNED, 8)
 PAIR = Struct("Pair_s", 2, (Member("lo", U8, 0), Member("hi", U8, 8)))
 INLET = Struct(
     "Inlet_s",
@@ -289,6 +291,7 @@ def image(
     objects: frozenset[tuple[str, int]] | None = None,
     sections: tuple[Section, ...] = (EVERYWHERE,),
     split_dwarf: bool = False,
+    byte_order: Literal["little", "big"] = "little",
 ) -> Image:
     """An image holding ``variables``. Unless ``objects`` says otherwise its symbol table holds
     each global at its address, as a linker that kept the variable leaves it."""
@@ -300,7 +303,7 @@ def image(
         )
     return Image(
         Path("hand.elf"),
-        "little",
+        byte_order,
         variables,
         sections,
         symbols,
@@ -320,6 +323,11 @@ def stored(
     external: bool = True,
 ) -> Variable:
     return Variable(name, unit, ctype, None, address, missing, external)
+
+
+VALUE_AS_BITFIELD = (
+    "the image holds '{}' as a bitfield, where the description states a value member"
+)
 
 
 def placed(img: Image, *symbols: str) -> Placed:
@@ -644,14 +652,14 @@ class TestThePath:
         self,
     ) -> None:
         """Each value member is where its own offset says, never where the sizes before it add up
-        to, and a path naming a bitfield is refused."""
+        to, and a value member's path that reaches a bitfield is not placed."""
         img = image(stored("Mixed", MIXED, address=0x500))
         symbols = ("Mixed.value", "Mixed.level", "Mixed.count", "Mixed.b", "Mixed.e")
         assert placed(img, *symbols) == Placed(
             {"Mixed.value": 0x502, "Mixed.level": 0x508, "Mixed.count": 0x50C},
             {
-                "Mixed.b": "'Mixed.b' is a bitfield, which an address cannot describe",
-                "Mixed.e": "'Mixed.e' is a bitfield, which an address cannot describe",
+                "Mixed.b": VALUE_AS_BITFIELD.format("Mixed.b"),
+                "Mixed.e": VALUE_AS_BITFIELD.format("Mixed.e"),
             },
         )
 
@@ -720,6 +728,226 @@ class TestThePath:
         assert reason(image(stored("Unions", unions)), "Unions[1].x") == (
             "where 'Unions[1]' lies cannot be worked out from the image's debug information"
         )
+
+
+def bits(img: Image, sizes: dict[str, int]) -> Placed:
+    return addresses_from_image(img, (), sizes)
+
+
+class TestABitfieldStep:
+    """A bitfield is placed at the word of its datatype that holds its bits, with its mask."""
+
+    FLAGS = Struct(
+        "Flags_s",
+        2,
+        (Member("ready", U8, 0, 1), Member("trim", S8, 1, 4), Member("count", U16, 5, 9)),
+    )
+
+    def test_each_bitfield_of_a_structure_lies_in_its_own_word(self) -> None:
+        found = bits(
+            image(stored("Mixed", MIXED, address=0x500)),
+            {"Mixed.a": 1, "Mixed.b": 1, "Mixed.c": 1, "Mixed.d": 4, "Mixed.e": 2},
+        )
+        assert found == Placed(
+            {
+                "Mixed.a": 0x500,
+                "Mixed.b": 0x500,
+                "Mixed.c": 0x501,
+                "Mixed.d": 0x504,
+                "Mixed.e": 0x506,
+            },
+            {},
+            masks={
+                "Mixed.a": 0x07,
+                "Mixed.b": 0x78,
+                "Mixed.c": 0x03,
+                "Mixed.d": 0x000FFFFF,
+                "Mixed.e": 0x07F0,
+            },
+        )
+        assert found.links == {
+            "Mixed.a": ("Mixed", 0),
+            "Mixed.b": ("Mixed", 0),
+            "Mixed.c": ("Mixed", 1),
+            "Mixed.d": ("Mixed", 4),
+            "Mixed.e": ("Mixed", 6),
+        }
+        assert {symbol: held.bits for symbol, held in found.held.items()} == {
+            "Mixed.a": 3,
+            "Mixed.b": 4,
+            "Mixed.c": 2,
+            "Mixed.d": 20,
+            "Mixed.e": 7,
+        }
+
+    @pytest.mark.parametrize(
+        ("order", "masks"),
+        [
+            ("little", {"F.ready": 0x01, "F.trim": 0x1E, "F.count": 0x3FE0}),
+            ("big", {"F.ready": 0x80, "F.trim": 0x78, "F.count": 0x07FC}),
+        ],
+    )
+    def test_a_big_endian_image_counts_a_fields_bits_from_the_most_significant(
+        self, order: Literal["little", "big"], masks: dict[str, int]
+    ) -> None:
+        found = bits(
+            image(stored("F", self.FLAGS, address=0x600), byte_order=order),
+            {"F.ready": 1, "F.trim": 1, "F.count": 2},
+        )
+        assert (found.addresses, found.masks) == (dict.fromkeys(masks, 0x600), masks)
+
+    @pytest.mark.parametrize(
+        ("order", "struct", "size", "offset", "mask"),
+        [
+            pytest.param(
+                "little",
+                Struct("V_s", 4, (Member("low", U16, 0, 8), Member("f", U16, 8, 4))),
+                2,
+                0,
+                0x0F00,
+                id="the window from byte 0 is more aligned than the one from byte 1",
+            ),
+            pytest.param(
+                "little",
+                Struct("V_s", 12, (Member("a", U32, 0), Member("f", U64, 32, 40))),
+                8,
+                4,
+                0x000000FFFFFFFFFF,
+                id="i386 aligns a uint64_t to 4: bits 32 to 71 lie in the eight bytes from byte 4",
+            ),
+            pytest.param(
+                "little",
+                Struct(
+                    "V_s",
+                    12,
+                    (Member("a", U32, 0), Member("b", U32, 32), Member("f", U64, 64, 8)),
+                ),
+                8,
+                4,
+                0x000000FF00000000,
+                id="the window from byte 8 would be more aligned, but ends past the variable",
+            ),
+            pytest.param(
+                "little",
+                Struct("V_s", 8, (Member("f", U64, 0, 64),)),
+                8,
+                0,
+                0xFFFFFFFFFFFFFFFF,
+                id="a field as wide as its datatype takes every bit",
+            ),
+            pytest.param(
+                "little",
+                Struct("V_s", 1, (Member("f", S8, 0, 8),)),
+                1,
+                0,
+                0xFF,
+                id="the same, signed, of one byte",
+            ),
+            pytest.param(
+                "little",
+                Struct("V_s", 2, (Member("low", U16, 0, 6), Member("f", U16, 6, 10))),
+                2,
+                0,
+                0xFFC0,
+                id="at the top of its word",
+            ),
+            pytest.param(
+                "big",
+                Struct("V_s", 1, (Member("x", U8, 0, 3), Member("f", U8, 3, 5))),
+                1,
+                0,
+                0x1F,
+                id="at the bottom of its word, on a big endian image",
+            ),
+        ],
+    )
+    def test_the_word_is_the_most_aligned_window_inside_the_variable(
+        self,
+        order: Literal["little", "big"],
+        struct: Struct,
+        size: int,
+        offset: int,
+        mask: int,
+    ) -> None:
+        found = bits(image(stored("V", struct, address=0x800), byte_order=order), {"V.f": size})
+        assert (found.addresses, found.links, found.masks) == (
+            {"V.f": 0x800 + offset},
+            {"V.f": ("V", offset)},
+            {"V.f": mask},
+        )
+
+    def test_a_bitfield_of_an_element_lies_in_the_element(self) -> None:
+        flagged = Struct(
+            "Flagged_s",
+            2,
+            (Member("raw", U8, 0), Member("valid", U8, 8, 1), Member("bias", S8, 9, 3)),
+        )
+        found = bits(
+            image(stored("Cells", Array(flagged, (3,)), address=0x700)), {"Cells[2].bias": 1}
+        )
+        assert found == Placed({"Cells[2].bias": 0x705}, {}, masks={"Cells[2].bias": 0x0E})
+        assert found.links == {"Cells[2].bias": ("Cells", 5)}
+
+    @pytest.mark.parametrize(
+        ("struct", "size", "said"),
+        [
+            pytest.param(
+                Struct("Tiny_s", 1, (Member("f", U16, 0, 4),)),
+                2,
+                "no word of 2 bytes inside 'V' holds the bits of 'V.f'",
+                id="a word wider than the variable",
+            ),
+            pytest.param(
+                Struct("Packed_s", 2, (Member("a", U8, 0, 4), Member("f", U8, 4, 8))),
+                1,
+                "no word of 1 byte inside 'V' holds the bits of 'V.f'",
+                id="bits across two bytes, for a word of one",
+            ),
+        ],
+    )
+    def test_a_field_no_word_of_its_datatype_holds_is_not_placed(
+        self, struct: Struct, size: int, said: str
+    ) -> None:
+        found = bits(image(stored("V", struct)), {"V.f": size})
+        assert found == Placed({}, {"V.f": said})
+
+    @pytest.mark.parametrize("symbol", ["Mixed.b", "Mixed.b.x"])
+    def test_a_value_member_the_image_holds_as_a_bitfield_is_not_placed(self, symbol: str) -> None:
+        assert reason(image(stored("Mixed", MIXED)), symbol) == (
+            "the image holds 'Mixed.b' as a bitfield, where the description states a value member"
+        )
+
+    def test_a_bitfield_the_image_holds_as_a_value_member_is_not_placed(self) -> None:
+        assert bits(image(stored("Mixed", MIXED)), {"Mixed.value": 2}) == Placed(
+            {},
+            {
+                "Mixed.value": "the image holds 'Mixed.value' as a value member, where the "
+                "description states a bitfield"
+            },
+        )
+
+    def test_a_bitfield_of_a_variable_the_image_lacks_is_absent(self) -> None:
+        assert bits(image(), {"Ghost.f": 1}) == Placed(
+            {},
+            {"Ghost.f": "the image's debug information holds no variable named 'Ghost'"},
+            frozenset({"Ghost.f"}),
+        )
+
+    def test_a_bitfield_whose_offset_the_image_does_not_state(self) -> None:
+        holder = Struct("V_s", 1, (Member("f", U8, None, 3),))
+        assert bits(image(stored("V", holder)), {"V.f": 1}) == Placed(
+            {},
+            {"V.f": "where 'V.f' lies cannot be worked out from the image's debug information"},
+        )
+
+    def test_values_and_bitfields_are_placed_in_one_call(self) -> None:
+        found = addresses_from_image(
+            image(stored("Mixed", MIXED, address=0x500)), ["Mixed.value"], {"Mixed.d": 4}
+        )
+        assert found == Placed(
+            {"Mixed.value": 0x502, "Mixed.d": 0x504}, {}, masks={"Mixed.d": 0x000FFFFF}
+        )
+        assert found.held["Mixed.value"].bits is None
 
 
 class TestWhatTheImageHoldsOfEachSymbol:

@@ -13294,10 +13294,10 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
         assert "Five findings for five changes." in flattened(COMPARING_DELIVERIES)
 
 
-class TestWhatThePagesSayOfTheNineSmallerVerdicts:
-    """Each sentence the pages gained for the nine findings of the branch's last task, held where
-    it is said: the grade of ``missing-producer`` in a dump, what reaches a baseline and what
-    does not, what a file must state to be a delivery, and the order a member's change is told."""
+class TestThePagesSayHowADeliveryIsJudged:
+    """Each sentence of the pages on judging a delivery, held where it is said: the grade of
+    ``missing-producer`` in a dump, what reaches a baseline and what does not, what a file must
+    state to be a delivery, and the order a member's change is told."""
 
     DICTIONARY = PAGES["docs/data_dictionary.rst"]
 

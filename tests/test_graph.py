@@ -122,7 +122,8 @@ def declaring(interfaces: dict[str, tuple[str, ...]]) -> Index:
 
 
 class TestFlows:
-    """Step 2's rule 1 and rule 2: which pairs of modules a flow joins."""
+    """Which pairs of modules a flow joins: the module of an object's owner and that of each
+    consumer but the owner, the flow carrying the object's name."""
 
     def test_a_flow_per_pair(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")
@@ -222,7 +223,7 @@ class TestFlows:
         ]
 
     def test_an_owner_naming_no_module_makes_no_flow(self) -> None:
-        """Rule 1's other half: a component the dictionary names but no module has is ignored."""
+        """A component the dictionary names but no module has is ignored."""
         b = a_module("b.ddd.json", "B")
         dictionary = a_dictionary(objects=(an_object("Speed", "Ghost", "B"),))
         graph = graph_of(dictionary, [b], [])
@@ -239,7 +240,9 @@ class TestFlows:
 
 
 class TestDisagreements:
-    """Step 2's rules 3 and 4: which finding colours which flow, and with which object."""
+    """Which finding colours which flow, and with which object: a finding of one module whose note
+    locates a second colours each flow between the two that carries the object it names, or every
+    flow between them when it names none, and the worst sets the flow's severity."""
 
     def test_a_disagreement_colours_its_flow(self) -> None:
         a, b = a_module("a.ddd.json", "A"), a_module("b.ddd.json", "B")

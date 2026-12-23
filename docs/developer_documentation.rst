@@ -450,7 +450,8 @@ as well as the ones that run; the rule for ``plugins.py`` is about what runs:
   core, and the range an ``ECU_ADDRESS`` holds is the a2l backend's to weigh, and
 * nothing under ``toolbox/`` imports a backend or ``ddd.cli``.
 
-``tests/test_backends.py`` holds the rules that are not about imports:
+``tests/test_backends.py`` holds the rules that are not rows of the table, as none of them says
+which module may import which:
 
 * both backends satisfy the ``ddd.backends.base.Backend`` protocol, and every datatype
   is spelled by both of them, so a new datatype cannot be added to the contract while one
@@ -645,9 +646,9 @@ their tests in ``tests/test_edge_cases.py`` rather than scattered through the su
 describes behaviour, so that it stays plain what the gate alone guards.
 
 Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
-against a table of layers, and ``tests/test_backends.py`` holds the rules beside it that are
-not about imports, as described above. ``tests/test_cmake.py`` configures and builds the
-cmake module -
+against a table of layers, which says which module may import which, and
+``tests/test_backends.py`` holds the rules beside it that do not, as described above.
+``tests/test_cmake.py`` configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to

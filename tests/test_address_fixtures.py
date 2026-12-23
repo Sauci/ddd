@@ -111,7 +111,10 @@ def test_a_consumed_variant_differs_from_the_generated_c_in_the_component_header
     assert OUTPUT.joinpath("consumer.c").is_file()
 
 
-def test_the_symbols_are_what_the_a2l_carries() -> None:
+def test_the_symbols_are_what_the_a2l_carries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As the DDD that ``symbols.json`` records: a release changes its version and nothing the
+    a2l carries."""
+    monkeypatch.setattr(cli, "GENERATOR", LISTED["generator"])
     assert listed() == LISTED, (
         "DDD no longer carries the symbols tests/fixtures/addresses/symbols.json lists: rewrite it "
         "with 'python docker/build_address_fixtures.py --generate', then rebuild the images"

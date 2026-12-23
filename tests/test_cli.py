@@ -7138,6 +7138,18 @@ def bias_warning(project: Path = ADDRESS_PROJECT) -> str:
     return BIAS_WARNING.format(where(project.parent / "engine.ddd.json").render(Path.cwd()))
 
 
+def bias_among(project: Path, image: Path, findings: str) -> str:
+    """The warning of ``Tuning.bias`` and ``findings``, the warnings located at ``image``, in the
+    order a run prints warnings: by the location's resolved path, which is the checkout's for the
+    image and the temporary directory's for a copy of the project, so that which comes first is
+    the host's, the container's and the windows runner's to say."""
+    blocks = [
+        ((project.parent / "engine.ddd.json").resolve().as_posix(), bias_warning(project)),
+        (image.resolve().as_posix(), findings),
+    ]
+    return "".join(text for _, text in sorted(blocks, key=lambda block: block[0]))
+
+
 NO_ADDRESS_SOURCE = "/* written with no address source: every address below is 0x00000000 */"
 """The line under ``ASAP2_VERSION`` of an a2l written with nothing to read its addresses from."""
 
@@ -7794,12 +7806,15 @@ class TestGenerateFromAnImage:
         arguments = [*self.arguments(tmp_path, project), "--image", "x86_64.elf"]
         assert main([*arguments, "--format", "json"]) == EXIT_OK
         found = json.loads(capsys.readouterr().out)["diagnostics"]
+        locations = {
+            "address-missing": X86_ADDRESSES.resolve().as_posix(),
+            "a2l-unrepresentable": (project.parent / "engine.ddd.json").resolve().as_posix(),
+        }
         assert [entry["check"] for entry in found] == [
-            "address-missing",
-            "a2l-unrepresentable",
+            *sorted(locations, key=locations.__getitem__),
             "image-load-relative",
         ]
-        assert found[:1] == [
+        assert [entry for entry in found if entry["check"] == "address-missing"] == [
             {
                 "check": "address-missing",
                 "severity": "warning",
@@ -7993,7 +8008,7 @@ class TestGenerateFromAnImage:
         assert main(arguments) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert capsys.readouterr().err == (
+        missing = (
             f"{shown}: warning[address-missing]: the image has no address for 'Bells[0].raw', "
             f"'Bells[0].v', 'Bells[1].raw', 'Bells[1].v', 'Bells[2].raw' and 2 others; they "
             f"reach the a2l at address 0\n"
@@ -8002,7 +8017,9 @@ class TestGenerateFromAnImage:
             f"'Bells[0].valid', 'Bells[1].bias', 'Bells[1].valid', 'Bells[2].bias' and 1 other; "
             f"they are left out of the a2l\n"
             f"    note: the image's debug information holds no variable named 'Bells'\n"
-            + bias_warning(project)
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
             + LOAD_RELATIVE_FINDING.format(shown)
             + "3 warnings, 1 info\n"
             f"wrote       {a2l.as_posix()} (created)\n"
@@ -8054,12 +8071,14 @@ class TestGenerateFromAnImage:
         assert main(arguments) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert capsys.readouterr().err == (
+        missing = (
             f"{shown}: warning[address-missing]: the image has no address for 'Status.level'; "
             f"it is left out of the a2l\n"
             f"    note: the image holds 'Status.level' as a value member, where the description "
             f"states a bitfield\n"
-            + bias_warning(project)
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
             + LOAD_RELATIVE_FINDING.format(shown)
             + "2 warnings, 1 info\n"
             f"wrote       {a2l.as_posix()} (created)\n"
@@ -8078,14 +8097,16 @@ class TestGenerateFromAnImage:
         assert main(arguments) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert capsys.readouterr().err == (
+        missing = (
             f"{shown}: warning[address-missing]: the image has no address for 'Mixed.last', "
             f"'Status.level'; they are left out of the a2l\n"
             f"    note: the image holds 'Mixed.last' as a value member, where the description "
             f"states a bitfield\n"
             f"    note: the image holds 'Status.level' as a value member, where the description "
             f"states a bitfield\n"
-            + bias_warning(project)
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
             + LOAD_RELATIVE_FINDING.format(shown)
             + "2 warnings, 1 info\n"
             f"wrote       {a2l.as_posix()} (created)\n"

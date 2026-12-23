@@ -1475,9 +1475,13 @@ def _check_address_coverage(
 
 
 def _check_image_coverage(
-    carried: tuple[str, ...], placed: Placed, path: Path, bag: DiagnosticBag
+    symbols: Collection[str],
+    ending: Callable[[list[str]], str],
+    placed: Placed,
+    path: Path,
+    bag: DiagnosticBag,
 ) -> None:
-    """Report the objects an image does not place, and why, as a map's missing ones are.
+    """Report the symbols an image does not place, and why, as a map's missing ones are.
 
     The finding is the map's, ``address-missing``, for the same harm - a symbol of the a2l at
     address 0, which a calibration tool reads and writes as readily as any other - without the
@@ -1486,40 +1490,28 @@ def _check_image_coverage(
     image lacks does - for the symbols the finding names; the rest are counted, as a map's are,
     so that an image whose definition file was compiled without ``-g``, every symbol of the
     project missing from its debug information, still gives a finding a few lines long.
+
+    It serves two lists, with one limit: the values the a2l carries, whose harm ``_at_address_0``
+    says, and the bitfields it would carry, whose harm ``_left_out_of_the_a2l`` says: a value the
+    image cannot place reaches the a2l at address 0, but a bitfield written there without its
+    mask would claim the whole word, so the file leaves it out.
     """
-    missing = [symbol for symbol in carried if symbol in placed.reasons]
+    missing = [symbol for symbol in symbols if symbol in placed.reasons]
     if not missing:
         return
     reasons = dict.fromkeys(placed.reasons[symbol] for symbol in missing[:LISTED_LIMIT])
     bag.add(
         "address-missing",
-        f"the image has no address for {_at_address_0(missing)}",
+        f"the image has no address for {ending(missing)}",
         where(path),
         notes=[(reason, None) for reason in reasons],
     )
 
 
-def _check_bitfield_coverage(
-    bitfields: Collection[str], placed: Placed, path: Path, bag: DiagnosticBag
-) -> None:
-    """Report the bitfields an image does not place, beside the values' finding, as it is worded.
-
-    The same finding and the same reasons, for the symbols of ``bitfields``: the ones the a2l
-    would carry, after the conditions have left theirs out. What differs is the harm. A value
-    the image cannot place reaches the a2l at address 0, but a bitfield written there without
-    its mask would claim the whole word, so the file leaves it out.
-    """
-    missing = [symbol for symbol in bitfields if symbol in placed.reasons]
-    if not missing:
-        return
-    reasons = dict.fromkeys(placed.reasons[symbol] for symbol in missing[:LISTED_LIMIT])
+def _left_out_of_the_a2l(missing: list[str]) -> str:
+    """``'A' and 'B'; they are left out of the a2l``: how the finding for bitfields ends."""
     left = "it is" if len(missing) == 1 else "they are"
-    bag.add(
-        "address-missing",
-        f"the image has no address for {listed(missing)}; {left} left out of the a2l",
-        where(path),
-        notes=[(reason, None) for reason in reasons],
-    )
+    return f"{listed(missing)}; {left} left out of the a2l"
 
 
 def _check_image_agreement(
@@ -1869,9 +1861,13 @@ def _command_generate(args: argparse.Namespace) -> int:
                 placed.reasons,
                 bag,
             )
-            _check_image_coverage(reaching, placed, image_path, bag)
-            _check_bitfield_coverage(
-                carried_bitfields(dictionary, left_out), placed, image_path, bag
+            _check_image_coverage(reaching, _at_address_0, placed, image_path, bag)
+            _check_image_coverage(
+                carried_bitfields(dictionary, left_out),
+                _left_out_of_the_a2l,
+                placed,
+                image_path,
+                bag,
             )
             _check_image_agreement(dictionary, placed, image, image_path, bag)
         elif wants_addresses:

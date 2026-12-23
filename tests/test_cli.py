@@ -7113,9 +7113,9 @@ class TestToolFromElf:
 ADDRESS_FIXTURES = Path(__file__).parent / "fixtures" / "addresses"
 ADDRESS_PROJECT = ADDRESS_FIXTURES / "project" / "project.ddd.json"
 ADDRESS_ROWS = json.loads((ADDRESS_FIXTURES / "manifest.json").read_text(encoding="utf-8"))["rows"]
-LISTED_FIELDS = json.loads((ADDRESS_FIXTURES / "symbols.json").read_text(encoding="utf-8"))
 """Five images of one project, each beside what its own toolchain says of it: ``nm``'s address
 of every variable, the compiler's ``offsetof`` of every member, and the target's byte order."""
+LISTED_FIELDS = json.loads((ADDRESS_FIXTURES / "symbols.json").read_text(encoding="utf-8"))
 X86_ADDRESSES = ADDRESS_FIXTURES / "x86_64.elf"
 
 BIAS_IGNORED = ["-W", "a2l-unrepresentable=ignore"]
@@ -7266,12 +7266,13 @@ def with_a_ghost_of_status(described: dict[str, Any]) -> None:
     with_a_ghost_of("Status_t")(described)
 
 
-def with_a_ghost_of(typename: str) -> Callable[[dict[str, Any]], None]:
-    """``with_a_ghost``, but of the type ``typename``, which holds bitfields."""
+def with_a_ghost_of(typename: str, kind: str = "measurement") -> Callable[[dict[str, Any]], None]:
+    """``with_a_ghost``, but of the type ``typename``, which holds bitfields, and of ``kind``."""
 
     def edit(described: dict[str, Any]) -> None:
         with_a_ghost(described)
         definition = described["component"]["interface"][-1]["definition"]
+        definition["kind"] = kind
         definition["typename"] = typename
         del definition["datatype"], definition["conversion"]
 
@@ -7449,7 +7450,7 @@ class TestGenerateFromAnImage:
         """Every object and member at the address ``nm`` and the compiler's own ``offsetof`` give it
         - the value members after bitfields included - and the byte order the image states: two of
         the rows are big endian, and ``i686`` lays the project out unlike the other four. Every
-        bitfield has its record, stating a ``BIT_MASK``."""
+        bitfield the a2l carries has its record, stating a ``BIT_MASK``."""
         expected = ADDRESS_ROWS[row]
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
         image = ADDRESS_FIXTURES / f"{row}.elf"
@@ -7733,8 +7734,9 @@ class TestGenerateFromAnImage:
 
         A bitfield's word is weighed as a value's address is, and refused naming the bitfield:
         ``Tuning`` holds values, which are placed first and would be refused first, so its run is
-        over a copy of the project whose ``Tuning_t`` keeps its two bitfields. The image still
-        holds the values, which the description then never asks about. The word of ``enable``
+        over a copy of the project whose ``Tuning_t`` keeps two of its three bitfields, ``enable``
+        and ``retries``, and drops ``bias``, which would be warned of. The image still holds the
+        values, which the description then never asks about. The word of ``enable``
         is six bytes in, after ``gain`` and ``shift``."""
         from elftools.elf.elffile import ELFFile
         from elftools.elf.sections import SymbolTableSection
@@ -8050,7 +8052,8 @@ class TestGenerateFromAnImage:
     def test_a_signed_bitfield_of_a_big_endian_row_is_shifted_by_3(
         self, tmp_path: Path, row: str
     ) -> None:
-        """The same field sits at the top of its byte when the byte order is the other one."""
+        """The same field, bits 3 to 6 of its byte, whichever the byte order: a mask is of the bits
+        of the word, and the shift that brings them down is the same."""
         image = ADDRESS_FIXTURES / f"{row}.elf"
         assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
         text = (tmp_path / "gen" / "AddressFixture.a2l").read_text(encoding="utf-8")
@@ -8112,15 +8115,29 @@ class TestGenerateFromAnImage:
             f"wrote       {a2l.as_posix()} (created)\n"
         )
 
-    @pytest.mark.parametrize("typename", ["Status_t", "Ghost_t"])
+    @pytest.mark.parametrize(
+        ("typename", "kind"),
+        [
+            ("Status_t", "measurement"),
+            ("Ghost_t", "measurement"),
+            ("Tuning_t", "parameter"),
+        ],
+    )
     def test_a_variable_a_feature_compiled_out_is_left_out_by_its_condition_alone(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], typename: str
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], typename: str, kind: str
     ) -> None:
         """``Ghost`` is of a type holding bitfields, with a value member beside them
         (``Status_t``) or with nothing else (``Ghost_t``, which the edit adds, holding two
         unsigned bitfields): no image holds it, so its type need not be one an image holds. The
         run says what it says of a ``Ghost`` of a value, ``condition-left-out`` once, and never
-        names a bitfield of it as one the image cannot place."""
+        names a bitfield of it as one the image cannot place.
+
+        ``Tuning_t`` of a parameter holds a signed bitfield, ``bias``, which the file leaves out
+        for no condition's sake. It does not count against the object, whose other members the
+        image lacks: were it asked of the image, the object would not be left out by its
+        condition, and its values would reach the a2l at address 0, where a calibration tool
+        writes them. Strict, and ignoring the warning of ``Tuning.bias``, the run stops at
+        nothing."""
 
         def ghost_of_bitfields(described: dict[str, Any]) -> None:
             described["types"].append(
@@ -8136,7 +8153,7 @@ class TestGenerateFromAnImage:
         )
         engine = project.parent / "engine.ddd.json"
         described = json.loads(engine.read_text(encoding="utf-8"))
-        with_a_ghost_of(typename)(described)
+        with_a_ghost_of(typename, kind)(described)
         engine.write_text(json.dumps(described, indent=2), encoding="utf-8")
         arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES), "--strict"]
         assert main([*arguments, *BIAS_IGNORED]) == EXIT_OK
@@ -8324,8 +8341,17 @@ class TestTheBitfieldsAnA2lWithoutAnImageLeavesOut:
     def test_a_run_with_no_address_source_says_which_bitfields_it_leaves_out(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
         assert main(self.arguments(tmp_path)) == EXIT_OK
-        assert self.LEFT_OUT in (capsys.readouterr().err)
+        assert capsys.readouterr().err == (
+            bias_warning()
+            + "<project>: "
+            + BYTE_ORDER_DEFAULTED
+            + self.LEFT_OUT
+            + "1 warning, 2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert "BIT_MASK" not in a2l.read_text(encoding="utf-8")
 
     def test_a_run_with_a_map_says_the_same(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -8349,20 +8375,38 @@ class TestTheBitfieldsAnA2lWithoutAnImageLeavesOut:
         """A ``Ghost`` of ``Status_t``, which the map names no part of: the condition leaves it
         out, with its bitfields, and the count of the others is what it was."""
         project = edited_project(tmp_path, "engine.ddd.json", with_a_ghost_of_status)
-        arguments = [*self.arguments(tmp_path, project), "--address-map", str(self.a_map(tmp_path))]
+        addresses = self.a_map(tmp_path)
+        arguments = [*self.arguments(tmp_path, project), "--address-map", str(addresses)]
         assert main(arguments) == EXIT_OK
-        err = capsys.readouterr().err
-        assert "info[condition-left-out]: the address map has no entry for 'Ghost'" in err
-        assert self.LEFT_OUT in err
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        # The findings of no place come first among the infos, the map's after them.
+        assert capsys.readouterr().err == (
+            bias_warning(project)
+            + "<project>: "
+            + BYTE_ORDER_DEFAULTED
+            + self.LEFT_OUT
+            + f"{where(addresses).render(Path.cwd())}: info[condition-left-out]: the address map "
+            f"has no entry for 'Ghost', which is only present in the build when "
+            f"'defined(FEATURE_X)'; it is left out of the a2l\n"
+            "1 warning, 3 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
 
-    def test_a_strict_run_with_a_map_still_writes_its_a2l(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("with_a_map", [False, True], ids=["no address source", "a map"])
+    def test_a_strict_run_still_writes_its_a2l(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], with_a_map: bool
     ) -> None:
         """``--strict`` raises warnings alone, and this finding is information."""
-        arguments = [*self.arguments(tmp_path), "--address-map", str(self.a_map(tmp_path))]
+        arguments = self.arguments(tmp_path)
+        if with_a_map:
+            arguments += ["--address-map", str(self.a_map(tmp_path))]
         assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_OK
-        assert "info[bitfield-left-out]" in capsys.readouterr().err
-        assert (tmp_path / "gen" / "AddressFixture.a2l").is_file()
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        assert capsys.readouterr().err == (
+            "<project>: " + BYTE_ORDER_DEFAULTED + self.LEFT_OUT + "2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert a2l.is_file()
 
     def test_a_run_with_an_image_says_nothing_of_it(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

@@ -2026,3 +2026,33 @@ class TestABitfieldsRecord:
         assert conditional_objects(dictionary) == (
             ConditionalObject("X", "defined(F)", ("X.flag", "X.plain")),
         )
+
+    def test_a_conditional_structure_lists_no_member_that_cannot_reach_the_file(
+        self, tree: Path
+    ) -> None:
+        """``bias`` is a signed bitfield of a parameter, which no ``CHARACTERISTIC`` can sign
+        extend, and ``quiet`` asked not to be exported: neither reaches the file, so neither
+        tells the object by its condition. Were one to, the object would be counted as present
+        in a build whose image holds none of what the file does carry."""
+        files = {
+            "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+            "t.ddd.json": types(
+                struct_type(
+                    "S_t",
+                    value_member("plain", "uint16"),
+                    bits_member("flag"),
+                    bits_member("bias", "sint8", 3),
+                    bits_member("quiet", "uint8", 2, a2l={"export": False}),
+                )
+            ),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", typename="S_t", kind="parameter", condition="defined(F)"),
+                description="a component",
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files)
+        assert dictionary is not None, [d.render() for d in bag]
+        assert conditional_objects(dictionary) == (
+            ConditionalObject("X", "defined(F)", ("X.flag", "X.plain")),
+        )

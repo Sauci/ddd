@@ -696,7 +696,7 @@ function unloaded(page: Page): Locator {
   return page.getByRole("status").getByRole("link", { name: "controller.ddd.json" });
 }
 
-test("a page waited for has drawn the revision by the time the journey goes on, and not the server alone", async ({
+test("a page waited for names the file a save from outside left unloaded by the time the journey goes on, which a wait on the server alone does not give", async ({
   page,
   gui,
 }) => {

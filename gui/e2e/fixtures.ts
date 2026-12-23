@@ -515,6 +515,10 @@ export async function caughtUpAfter<T>(
     const undone = "told the page that it had finished the analysis of a change";
     throw gaveUp(gui.address, undone, last, CHANGE_ANALYSIS_WAIT_MS);
   });
+  // The page's own request for the state has had its answer: a later revision, with no analysis
+  // under way. The two frames give what the page does with that answer, the render among it, the
+  // time to run before the journey looks. No journey shows them needed: those of helpers.spec.ts
+  // that look at the page at once after this pass without them.
   await twoFrames(page);
   return answer;
 }

@@ -630,7 +630,7 @@ def longest_name_in(directory: Path) -> int:
     taken = longest_name(directory)
     if sys.platform == "linux":
         assert taken == 255, (
-            f"the file system under pytest's own directory takes names of {taken} bytes at most, "
+            f"the file system under {directory.as_posix()} takes names of {taken} bytes at most, "
             "and the stage of a file created under the longest name has one of 255: where the "
             "temporary directory takes less, run these tests with pytest's --basetemp naming a "
             "directory, which pytest empties first, on a file system that takes names of 255 bytes"

@@ -31227,8 +31227,8 @@ class TestNoTestNamesTheFindingOfAReview:
         assert len(files) > 100
         labelled = self.labelled(files)
         assert labelled == [], (
-            "in the place of each label of a review's finding or of a plan's ruling, say in words "
-            f"what the test or the journey holds, and why: {'; '.join(labelled)}"
+            "in the place of each label of a review's finding or of a part's or a branch's ruling, "
+            f"say in words what the test or the journey holds, and why: {'; '.join(labelled)}"
         )
 
     def test_a_label_is_found_where_it_stands_and_a_look_alike_is_not(self, tmp_path: Path) -> None:

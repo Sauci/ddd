@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import codecs
 import contextlib
 import dataclasses
 import fnmatch
@@ -31191,10 +31192,15 @@ class TestNoTestNamesTheFindingOfAReview:
 
     @classmethod
     def labelled_in(cls, path: Path) -> list[str]:
-        """The ``line: label`` of each label of ``path``: none of a file holding a NUL byte, which
-        is no text, and a byte no UTF-8 spells read as the mark that stands in for it."""
+        """The ``line: label`` of each label of ``path``, read as UTF-16 where it opens with that
+        encoding's byte order mark and as UTF-8 otherwise: none of another file holding a NUL
+        byte, which is no text, and a byte its encoding does not spell read as the mark that
+        stands in for it."""
         data = path.read_bytes()
-        lines = [] if b"\0" in data else data.decode("utf-8", errors="replace").splitlines()
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            lines = data.decode("utf-16", errors="replace").splitlines()
+        else:
+            lines = [] if b"\0" in data else data.decode("utf-8", errors="replace").splitlines()
         return [
             f"{number}: {match.group(0)}"
             for number, line in enumerate(lines, 1)
@@ -31239,3 +31245,19 @@ class TestNoTestNamesTheFindingOfAReview:
             f"3: B{9}-{37}",
             f"4: {16}:C{1}",
         ]
+
+    def test_a_file_in_utf_16_is_read_as_text(self, tmp_path: Path) -> None:
+        """A file opening with UTF-16's byte order mark, as Windows PowerShell 5.1's ``>`` writes
+        one, holds a NUL byte beside every ASCII character and is read as UTF-16 all the same,
+        either byte order; a file holding a NUL byte without that mark is no text."""
+        # The label is put together here, so that this file holds none of its own.
+        text = f"first\nsaid as {16}:C{1}: here\n"
+        for name, data in (
+            ("little.txt", codecs.BOM_UTF16_LE + text.encode("utf-16-le")),
+            ("big.txt", codecs.BOM_UTF16_BE + text.encode("utf-16-be")),
+            ("unmarked.bin", text.encode("utf-16-le")),
+        ):
+            (tmp_path / name).write_bytes(data)
+        assert self.labelled_in(tmp_path / "little.txt") == [f"2: {16}:C{1}"]
+        assert self.labelled_in(tmp_path / "big.txt") == [f"2: {16}:C{1}"]
+        assert self.labelled_in(tmp_path / "unmarked.bin") == []

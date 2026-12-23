@@ -4400,9 +4400,8 @@ DRAWN_AT: dict[str, tuple[str, dict[str, Any], str]] = {
         },
         "a.ddd.json#component",
     ),
-    # At the list that is empty, which is the key making the file one of its kind - where the
-    # schema error the same file is refused with is drawn - rather than at the whole
-    # file, which an editor would underline from its first line to its last.
+    # At the list that is empty, which is the key making the file one of its kind, rather than at
+    # the whole file, which an editor would underline from its first line to its last.
     "empty-vocabulary": (
         "empty-vocabulary",
         {

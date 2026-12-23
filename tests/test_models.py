@@ -977,7 +977,7 @@ PREPROCESSOR_PRELUDE = "#define F(...) 1\n"
 arguments, and no other macro, so that any other identifier is an operand of value 0."""
 
 REFUSED_CONDITIONS = [
-    # Five conditions, each of which stops gcc in a generated header.
+    # Five conditions, each of which would stop gcc in a generated header.
     pytest.param(
         "defined(", "'defined' takes one identifier, bare or in parentheses", id="defined-open"
     ),

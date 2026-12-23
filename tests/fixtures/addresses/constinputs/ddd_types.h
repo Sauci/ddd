@@ -63,13 +63,14 @@ typedef struct
     uint8_t tail; /**< A byte after the four byte bitfields */
 } Status_t;
 
-/* Tuning_t - What the calibration tool may change: values around two bitfields */
+/* Tuning_t - What the calibration tool may change: values around three bitfields */
 typedef struct
 {
     float gain; /**< The loop gain */
     int16_t shift; /**< A signed offset, in counts */
     uint8_t enable : 1; /**< Whether the loop runs */
     uint8_t retries : 3; /**< How many times a failed step is tried again */
+    int8_t bias : 3; /**< Three signed bits a CHARACTERISTIC cannot sign-extend */
     uint16_t timeout; /**< Milliseconds before a step fails, after the bitfields */
 } Tuning_t;
 

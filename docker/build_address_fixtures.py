@@ -7,8 +7,8 @@ Two steps, each a mode of this script, both run from the repository root:
 1. ``python docker/build_address_fixtures.py --generate``, on the host, where DDD is importable,
    writes what ``ddd generate c`` writes for the project in ``tests/fixtures/addresses/project/``
    into ``tests/fixtures/addresses/generated/``; the symbols its a2l carries an ``ECU_ADDRESS``
-   for, and its bitfield members, which get none, into ``symbols.json``; the oracle's source,
-   ``oracle.c``; and the C of the two :data:`VARIANTS`.
+   for, every bitfield of the project and the ones its a2l carries, into ``symbols.json``; the
+   oracle's source, ``oracle.c``; and the C of the :data:`VARIANTS`.
 2. ``docker compose run --rm address-fixtures`` compiles and links that C for five rows of the
    toolbox's matrix (``build_elf_fixtures.py``), into ``tests/fixtures/addresses/<row>.elf``
    and, for each variant, ``tests/fixtures/addresses/<variant>/<row>.elf``, and writes
@@ -29,7 +29,10 @@ tests check against it. A variable's address is what ``nm`` says. A member's off
 variable is the compiler's own ``offsetof``, applied to a structure wrapping the variable's type,
 so that one spelling serves a structure member, an array element and both at once: ``oracle.c``
 compiles one constant per symbol into a section of its own, and ``readelf`` reads them back out
-of the image in the row's byte order. Constants rather than addresses stored in the image,
+of the image in the row's byte order. A bitfield has no offset, so the oracle asks the compiler
+another way: one constant per bitfield, its variable with that one field set to all ones, in a
+section of its own, which ``readelf`` reads back the same way. The bits that are set are the
+field's, wherever the row's compiler put them. Constants rather than addresses stored in the image,
 because a static PIE (the ``x86_64`` row) keeps an absolute address as a dynamic relocation whose
 bytes in the file are zero.
 
@@ -45,7 +48,7 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -67,6 +70,7 @@ MANIFEST = OUTPUT / "manifest.json"
 TEMPLATES = ROOT / "examples" / "templates"
 TOOLBOX = Path(build_elf_fixtures.__file__).resolve()
 SECTION = ".address_oracle"
+MASK_SECTION = ".mask_oracle"
 ENTRY = "address_oracle_entry"
 _TOOLBOX_ROWS = {row.name: row for row in build_elf_fixtures.ROWS}
 ROWS = tuple(_TOOLBOX_ROWS[name] for name in ("armv7m", "powerpc", "i686", "x86_64", "aarch64_be"))
@@ -75,6 +79,7 @@ ROWS = tuple(_TOOLBOX_ROWS[name] for name in ("armv7m", "powerpc", "i686", "x86_
 one target's rules is wrong on some row."""
 
 _STEP = re.compile(r"[.\[]")
+_DUMP_OF = re.compile(r"^Hex dump of section '(?P<name>[^']+)':")
 _DUMP = re.compile(r"^\s+0x[0-9a-f]+ (?P<bytes>[0-9a-f ]{35})")
 _ORACLE_HEAD = f"""\
 /* oracle.c - written by docker/build_address_fixtures.py out of symbols.json; do not edit.
@@ -83,6 +88,10 @@ _ORACLE_HEAD = f"""\
  * ECU_ADDRESS for, from the variable it belongs to, as this unit's compiler lays the variable
  * out: one constant per symbol, in the order symbols.json lists them. The build reads them back
  * out of each image and adds the variable's address, which nm gives.
+ *
+ * Then one constant per bitfield of the project, in the order symbols.json lists them, each in
+ * a section of its own: the variable it belongs to, with that one field set to all ones. The
+ * build reads each section back out of each image, and the bits set in it are the field's.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -91,9 +100,13 @@ _ORACLE_HEAD = f"""\
 
 __attribute__((used, section("{SECTION}"))) const uint32_t address_oracle[] = {{
 """
-_ORACLE_TAIL = f"""\
-}};
+_MASK_HEAD = """\
+};
 
+/* One constant per bitfield: its variable with that field set to all ones, in a section of its
+ * own, numbered as symbols.json lists the bitfields. */
+"""
+_ORACLE_TAIL = f"""\
 /* The image's entry point: the images are read, never run. */
 void {ENTRY}(void) {{}}
 """
@@ -120,14 +133,24 @@ def root_of(symbol: str) -> str:
     return _STEP.split(symbol, maxsplit=1)[0]
 
 
-def oracle_source(symbols: Sequence[str]) -> str:
-    """``oracle.c``: the offset of each symbol from its variable, in the order given."""
+def oracle_source(symbols: Sequence[str], bitfields: Mapping[str, Mapping[str, Any]]) -> str:
+    """``oracle.c``: the offset of each symbol from its variable, in the order given, and a
+    constant for each bitfield: its variable with that field set to all ones, in a section of
+    its own, numbered by the bitfield's place in ``bitfields``."""
     entries = []
     for symbol in symbols:
         root = root_of(symbol)
         steps = symbol[len(root) :]
         entries.append(f"    offsetof(struct {{ __typeof__({root}) r; }}, r{steps}),\n")
-    return _ORACLE_HEAD + "".join(entries) + _ORACLE_TAIL
+    masks = []
+    for index, (path, field) in enumerate(bitfields.items()):
+        root = root_of(path)
+        ones = "-1" if field["signed"] else f"0x{(1 << field['bits']) - 1:X}u"
+        masks.append(
+            f'__attribute__((used, section("{MASK_SECTION}.{index}"))) '
+            f"const __typeof__({root}) mask_oracle_{index} = {{{path[len(root) :]} = {ones}}};\n"
+        )
+    return _ORACLE_HEAD + "".join(entries) + _MASK_HEAD + "".join(masks) + "\n" + _ORACLE_TAIL
 
 
 def generate_c(directory: Path, project: Path = PROJECT, templates: Path = TEMPLATES) -> None:
@@ -208,10 +231,12 @@ def generate_variant(name: str, directory: Path) -> None:
 
 
 def listed() -> dict[str, Any]:
-    """The symbols the project's a2l carries an ``ECU_ADDRESS`` for, its bitfield members, which
-    it carries none for, and the DDD that says so."""
+    """The symbols the project's a2l carries an ``ECU_ADDRESS`` for, every bitfield of the
+    project with its width and its sign, the bitfields its a2l carries, and the DDD that says
+    so."""
     from ddd import DiagnosticBag
     from ddd.analysis import analyze
+    from ddd.backends import carried_bitfields
     from ddd.backends.a2l.model import addressed_symbols
     from ddd.cli import GENERATOR
     from ddd.loading import load_workspace
@@ -224,7 +249,12 @@ def listed() -> dict[str, Any]:
     return {
         "generator": GENERATOR,
         "addressed": list(addressed_symbols(dictionary)),
-        "bitfields": sorted(leaf.path for leaf in dictionary.leaves if leaf.bits is not None),
+        "bitfields": {
+            leaf.path: {"bits": leaf.bits, "signed": leaf.datatype.info.is_signed}
+            for leaf in sorted(dictionary.leaves, key=lambda leaf: leaf.path)
+            if leaf.bits is not None
+        },
+        "carried_bitfields": list(carried_bitfields(dictionary)),
     }
 
 
@@ -233,12 +263,13 @@ def generate() -> None:
     generate_c(GENERATED)
     found = listed()
     SYMBOLS.write_text(json.dumps(found, indent=2) + "\n", "utf-8", newline="\n")
-    ORACLE.write_text(oracle_source(found["addressed"]), "utf-8", newline="\n")
+    ORACLE.write_text(oracle_source(found["addressed"], found["bitfields"]), "utf-8", newline="\n")
     for variant in VARIANTS:
         shutil.rmtree(OUTPUT / variant, ignore_errors=True)
         generate_variant(variant, OUTPUT / variant)
     print(
-        f"wrote {len(found['addressed'])} symbols and {len(found['bitfields'])} bitfields into "
+        f"wrote {len(found['addressed'])} symbols, {len(found['bitfields'])} bitfields and the "
+        f"{len(found['carried_bitfields'])} of them the a2l carries into "
         f"{SYMBOLS.relative_to(ROOT).as_posix()}, and their oracle"
     )
 
@@ -306,6 +337,23 @@ def oracle_of(image: Path, byte_order: Literal["little", "big"]) -> list[int]:
     return [int.from_bytes(data[start : start + 4], byte_order) for start in range(0, len(data), 4)]
 
 
+def masks_of(image: Path, count: int) -> list[bytes]:
+    """The mask oracle's constants, as ``readelf`` dumps the section of each out of an image in
+    one run: the bytes of each constant, in the order of its section's number."""
+    sections = [f"{MASK_SECTION}.{index}" for index in range(count)]
+    command = ["readelf", *(word for name in sections for word in ("-x", name)), str(image)]
+    found: dict[str, bytearray] = {}
+    data = bytearray()
+    for line in run(command, cwd=OUTPUT).splitlines():
+        header = _DUMP_OF.match(line)
+        if header is not None:
+            data = found.setdefault(header["name"], bytearray())
+        match = _DUMP.match(line)
+        if match is not None:
+            data += bytes.fromhex(match["bytes"])
+    return [bytes(found[name]) for name in sections]
+
+
 def main() -> None:
     """Build every row, then the manifest."""
     found = json.loads(SYMBOLS.read_text(encoding="utf-8"))
@@ -323,6 +371,7 @@ def main() -> None:
             )
             offsets = dict(zip(found["addressed"], oracle_of(image, order), strict=True))
             symbols = addresses_of(image)
+            ones_of = masks_of(image, len(found["bitfields"]))
             rows[row.name] = {
                 "compiler": run([row.compiler[0], "--version"]).splitlines()[0],
                 "flags": [*row.compiler[1:], *row.target, *COMMON, *row.dwarf, *row.link],
@@ -332,7 +381,10 @@ def main() -> None:
                 "addresses": {
                     symbol: symbols[root_of(symbol)] + offset for symbol, offset in offsets.items()
                 },
-                "bitfields": found["bitfields"],
+                "bitfields": {
+                    path: {"variable": symbols[root_of(path)], "ones": ones.hex()}
+                    for path, ones in zip(found["bitfields"], ones_of, strict=True)
+                },
             }
     manifest = {"hashes": hashed(), "rows": rows}
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", "utf-8")

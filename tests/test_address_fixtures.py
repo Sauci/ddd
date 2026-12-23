@@ -29,6 +29,7 @@ from build_address_fixtures import (
     hashed,
     listed,
     oracle_source,
+    root_of,
 )
 
 from conftest import placement
@@ -110,19 +111,26 @@ def test_a_consumed_variant_differs_from_the_generated_c_in_the_component_header
     assert OUTPUT.joinpath("consumer.c").is_file()
 
 
-def test_the_symbols_are_the_ones_the_a2l_carries_and_the_bitfields_it_leaves_out() -> None:
-    fresh = listed()
-    assert (fresh["addressed"], fresh["bitfields"]) == (LISTED["addressed"], LISTED["bitfields"]), (
+def test_the_symbols_are_what_the_a2l_carries() -> None:
+    assert listed() == LISTED, (
         "DDD no longer carries the symbols tests/fixtures/addresses/symbols.json lists: rewrite it "
         "with 'python docker/build_address_fixtures.py --generate', then rebuild the images"
     )
 
 
 def test_the_oracle_is_written_from_the_symbols() -> None:
-    assert ORACLE.read_text(encoding="utf-8") == oracle_source(LISTED["addressed"]), (
+    assert ORACLE.read_text(encoding="utf-8") == oracle_source(
+        LISTED["addressed"], LISTED["bitfields"]
+    ), (
         "tests/fixtures/addresses/oracle.c is not the oracle of symbols.json: rewrite it with "
         "'python docker/build_address_fixtures.py --generate', then rebuild the images"
     )
+
+
+def test_the_parameters_signed_bitfield_is_the_one_the_a2l_does_not_carry() -> None:
+    """``Tuning.bias`` is a signed bitfield of a parameter, which a CHARACTERISTIC cannot
+    sign-extend: every other bitfield of the project is carried."""
+    assert sorted(set(LISTED["bitfields"]) - set(LISTED["carried_bitfields"])) == ["Tuning.bias"]
 
 
 def test_every_row_is_built_and_described() -> None:
@@ -156,10 +164,25 @@ def test_every_carried_symbol_has_an_address_on_every_row(row: str) -> None:
 
 
 @pytest.mark.parametrize("row", ROW_NAMES)
-def test_no_bitfield_member_has_an_address(row: str) -> None:
+def test_every_bitfield_is_read_back_with_as_many_bits_set_as_its_width(row: str) -> None:
+    """The compiler's own constant for each bitfield: its variable with that one field set to
+    all ones, so that the bits set are the field's, however the row lays it out."""
     bitfields = FIXTURES["rows"][row]["bitfields"]
-    assert bitfields == LISTED["bitfields"]
-    assert not set(bitfields) & set(FIXTURES["rows"][row]["addresses"])
+    assert sorted(bitfields) == sorted(LISTED["bitfields"])
+    for path, read in bitfields.items():
+        ones = int.from_bytes(bytes.fromhex(read["ones"]), "little")
+        assert ones.bit_count() == LISTED["bitfields"][path]["bits"], path
+
+
+@pytest.mark.parametrize("row", ROW_NAMES)
+def test_a_bitfields_variable_is_where_its_value_members_say(row: str) -> None:
+    """Two oracles, one address: ``nm``'s address of a variable is what the offsets oracle's
+    value members are added to, and what the mask oracle's bitfields are read from."""
+    fixtures = FIXTURES["rows"][row]
+    for path, read in fixtures["bitfields"].items():
+        for member, address in fixtures["addresses"].items():
+            if root_of(member) == root_of(path):
+                assert read["variable"] == address - fixtures["offsets"][member], (path, member)
 
 
 @pytest.mark.parametrize("row", ROW_NAMES)

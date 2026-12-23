@@ -57,7 +57,13 @@ from ddd.elf import (
 )
 from ddd.ir import DataDictionary
 from test_addresses import S8, S16, U8, U16, U32, image, stored
-from test_cli import ADDRESS_FIXTURES, ADDRESS_PROJECT, ADDRESS_ROWS
+from test_cli import (
+    ADDRESS_FIXTURES,
+    ADDRESS_PROJECT,
+    ADDRESS_ROWS,
+    BIAS_IGNORED,
+    bias_warning,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "elf"
 
@@ -822,15 +828,22 @@ class TestTheImagesOfTheAddressFixtures:
     ) -> None:
         """The agreeing control, strict: every placed variable and member, bitfields' units and
         two dimensions of structures among them."""
-        code, said = run_generate(capsys, tmp_path, ADDRESS_FIXTURES / f"{row}.elf", "--strict")
+        code, said = run_generate(
+            capsys, tmp_path, ADDRESS_FIXTURES / f"{row}.elf", "--strict", *BIAS_IGNORED
+        )
         assert code == EXIT_OK, said
         assert "elf-mismatch" not in said
 
     def said(self, tmp_path: Path, row: str, image_path: Path, findings: str, warnings: int) -> str:
         """What the run says of a variant's image: its warnings, then the one finding of a
-        position independent image where the row is one, the count, and the a2l it writes."""
+        position independent image where the row is one, the count, and the a2l it writes.
+        ``findings`` is the image's own, which stand after the project's ``Tuning.bias`` as the
+        images of the variants lie after the project in the sorted path; ``warnings`` counts them
+        and that one."""
         shown = where_of(image_path)
         noted = LOAD_RELATIVE.format(shown) if row == "x86_64" else ""
+        findings = bias_warning() + findings
+        warnings += 1
         count = f"{warnings} warning{'s' if warnings != 1 else ''}"
         count += ", 1 info" if row == "x86_64" else ""
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
@@ -873,7 +886,7 @@ class TestTheImagesOfTheAddressFixtures:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         image_path = ADDRESS_FIXTURES / "widened" / "armv7m.elf"
-        code, said = run_generate(capsys, tmp_path, image_path, "--strict")
+        code, said = run_generate(capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED)
         assert code == EXIT_FINDINGS
         assert "error[elf-mismatch]: 'Speed'" in said
         assert not (tmp_path / "gen" / "AddressFixture.a2l").exists()
@@ -883,7 +896,7 @@ class TestTheImagesOfTheAddressFixtures:
     ) -> None:
         image_path = ADDRESS_FIXTURES / "widened" / "armv7m.elf"
         code, said = run_generate(
-            capsys, tmp_path, image_path, "--strict", "-W", "elf-mismatch=ignore"
+            capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED, "-W", "elf-mismatch=ignore"
         )
         assert (code, said.startswith("wrote")) == (EXIT_OK, True)
         code, said = run_generate(capsys, tmp_path, image_path, "-W", "elf-mismatch=info")
@@ -954,10 +967,12 @@ class TestAConsumersDeclaration:
             f"lostqualifier/Engine.h:{declaration_line('lostqualifier', name)}\n"
             for name, stated in CONSUMED.items()
         )
-        count = f"{len(CONSUMED)} warnings" + (", 1 info" if row == "x86_64" else "")
+        count = f"{len(CONSUMED) + 1} warnings" + (", 1 info" if row == "x86_64" else "")
         noted = LOAD_RELATIVE.format(where_of(image_path)) if row == "x86_64" else ""
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert said == f"{findings}{noted}{count}\nwrote       {a2l.as_posix()} (created)\n"
+        assert said == (
+            f"{findings}{bias_warning()}{noted}{count}\nwrote       {a2l.as_posix()} (created)\n"
+        )
 
     @pytest.mark.parametrize("row", GCC_ROWS)
     def test_a_header_that_adds_const_is_said_for_each_variable_it_adds_it_to(
@@ -981,13 +996,14 @@ class TestAConsumersDeclaration:
         )
         assert said.startswith(findings), said
         assert said.count("elf-mismatch") == 2
-        assert "2 warnings" in said
+        assert bias_warning() in said
+        assert "3 warnings" in said
 
     def test_the_clang_row_states_no_declaration_of_a_const_either(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         image_path = ADDRESS_FIXTURES / "constinputs" / "aarch64_be.elf"
-        code, said = run_generate(capsys, tmp_path, image_path, "--strict")
+        code, said = run_generate(capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED)
         assert code == EXIT_OK, said
         assert "elf-mismatch" not in said
 

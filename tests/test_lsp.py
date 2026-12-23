@@ -11427,7 +11427,7 @@ class TestAUnitPlanTheEngineCannotMakeInAText:
     """Renaming ``rpm`` onto ``RPM`` where a units file lists both is a merge, which takes the
     entries of ``rpm`` out one after the other, each at the pointer the index found. In a text
     spelling one of those pointers as a key, the unit is still there as the parse reads it, so the
-    rename can be planned: the engine would take the member out with the entry, across the list's
+    rename could be planned: the engine would take the member out with the entry, across the list's
     end, and then find nothing at the next one, and its refusal would end Rename Symbol in an error
     answer, and the whole lightbulb with it, since a quick fix renaming a unit is planned as Rename
     Symbol plans it. The rename is refused instead, and its fix not offered, as for any text the

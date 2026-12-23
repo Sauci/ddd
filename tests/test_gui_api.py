@@ -8523,10 +8523,7 @@ def reading(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
 class TestASharedPlanReadsTheProjectOnlyToAdd:
     """Of the four verbs a vocabulary of the Shared files tab plans, only ``add`` needs to know
     where the vocabulary's own files are, which reads every file the project description includes -
-    and a panel asks for a plan at each keystroke. The other three read only what they plan: over a
-    generated project of 100,000 declarations given one constants file, setting its one constant's
-    value takes under 5 ms, where reading the description and the 1,683 files it includes first
-    takes 1.30 to 1.38 s (Linux development PC)."""
+    and a panel asks for a plan at each keystroke. The other three read only what they plan."""
 
     @pytest.mark.parametrize(
         ("route", "query", "status", "files"),

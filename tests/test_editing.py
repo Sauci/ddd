@@ -25,6 +25,7 @@ from conftest import (
     MARK_SAID,
     TOO_MANY_DIGITS,
     longest_name,
+    longest_name_in,
 )
 from ddd.backends.base import STAGING_SUFFIX as ARTEFACT_STAGING_SUFFIX
 from ddd.editing import (
@@ -1953,17 +1954,10 @@ class TestCreatingAFile:
         assert list(tmp_path.iterdir()) == []
 
     def test_a_file_is_created_under_the_longest_name_its_stage_leaves_room_for(self, tmp_path):
-        """234 bytes, 255 once staged: the most a file system takes, so that the stage - a name
-        of its own, 21 bytes longer than the file's - is created, and renamed away. Shorter by as
-        much as the host takes a shorter name in pytest's own directory, as a Windows that holds
-        a whole path to 259 characters does unless long paths are switched on; on Linux the host
-        takes 255 there."""
-        taken = longest_name(tmp_path)
-        if sys.platform == "linux":
-            assert taken == 255, (
-                f"the file system under pytest's own directory takes a name of {taken} at most"
-            )
-        longest = min(234, taken - 21)
+        """A file is created under the longest name ``longest_name_in`` gives for pytest's own
+        directory: its stage is created there and renamed away, the file holds what was written,
+        and nothing else is left beside it."""
+        longest = longest_name_in(tmp_path)
         path = tmp_path / ("n" * (longest - len(".ddd.json")) + ".ddd.json")
         assert len(path.name.encode("utf-8")) == longest
         apply_changes([created(path, UNITS_FILE)])

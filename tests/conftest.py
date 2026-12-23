@@ -614,6 +614,30 @@ def longest_name(directory: Path) -> int:
     return shortest
 
 
+LONGEST_NAME: Final = 234
+"""The longest name, in bytes, that a file can be created under where a name of 255 bytes is
+taken: its stage's name is the file's with a dot, eight hexadecimal digits and ``.ddd-staging``
+after it, 21 bytes more, and 255 bytes is the most ext4 takes, and never more than the 255 UTF-16
+units NTFS takes."""
+
+
+def longest_name_in(directory: Path) -> int:
+    """The longest name, in bytes, that a file can be created under in ``directory`` on this
+    host: :data:`LONGEST_NAME`, or the longest name the host takes there (:func:`longest_name`)
+    less the 21 bytes of a stage, where that is shorter - as it is under pytest's own directory on
+    a Windows that holds a whole path to :data:`WINDOWS_LONGEST_PATH` characters, unless long
+    paths are switched on. On Linux the host is held to take 255 there."""
+    taken = longest_name(directory)
+    if sys.platform == "linux":
+        assert taken == 255, (
+            f"the file system under pytest's own directory takes names of {taken} bytes at most, "
+            "and the stage of a file created under the longest name has one of 255: where the "
+            "temporary directory takes less, run these tests with pytest's --basetemp naming a "
+            "directory, which pytest empties first, on a file system that takes names of 255 bytes"
+        )
+    return min(LONGEST_NAME, taken - 21)
+
+
 class OsOpening:
     """The ``os`` module as one module of the package sees it, with ``open`` answered by
     ``opening``: every other name is the module's own. Put where the code under test asks

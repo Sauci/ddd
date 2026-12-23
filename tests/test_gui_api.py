@@ -30,6 +30,7 @@ from conftest import (
     LONE,
     LONE_SAID,
     LONG_WHOLE,
+    LONGEST_NAME,
     MARK,
     MARK_SAID,
     NAMED_BY_NO_TEXT,
@@ -49,7 +50,7 @@ from conftest import (
     directory_link,
     landed,
     long_paths_refused,
-    longest_name,
+    longest_name_in,
     looped,
     lying_under,
     membership,
@@ -563,27 +564,6 @@ def unit_edit(
         ],
         "label": label,
     }
-
-
-LONGEST_NAME: Final = 234
-"""The longest name a file can be created under, in bytes: staged under it, a dot, eight
-hexadecimal digits and ``.ddd-staging`` first, 255 bytes, the most ext4 takes - and never more than
-the 255 UTF-16 units NTFS takes."""
-
-
-def longest_name_in(directory: Path) -> int:
-    """The longest name a file can be created under in ``directory`` on this host: the shorter of
-    :data:`LONGEST_NAME` and 21 less than the longest name the host takes there, a stage's name
-    being the file's, a dot, eight hexadecimal digits and ``.ddd-staging``. On Linux the host
-    takes a name of 255 in pytest's own directory, and the answer is :data:`LONGEST_NAME`; a
-    Windows that holds a whole path to 259 characters, as it does unless long paths are switched
-    on, takes less there."""
-    taken = longest_name(directory)
-    if sys.platform == "linux":
-        assert taken == 255, (
-            f"the file system under pytest's own directory takes a name of {taken} at most"
-        )
-    return min(LONGEST_NAME, taken - 21)
 
 
 def too_long(name: str, length: int) -> str:

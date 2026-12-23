@@ -31161,9 +31161,13 @@ class TestEveryA2lTheSuiteMakesIsRead:
 
 
 class TestNoTestNamesTheFindingOfAReview:
-    """A test says what the tool promises, in words a reader of this repository can follow: it
-    carries no label of a review's finding, nor of a plan's ruling or part, which nobody who
-    reads it can open.
+    """A test says what the tool promises, in words a reader of this repository can follow: no
+    file of the tests or the journeys carries the label of a review's finding, nor the label of a
+    ruling that a plan numbers under one of its parts or branches, and those labels, in the shapes
+    below, are what is looked for. A plan's own rulings and decisions, by their numbers, are not
+    looked for: a test quotes, as the code writes it, a sentence of ``ddd.models.conversion`` that
+    names a decision and a ruling of a plan by their numbers, and a ruling's number, the letter R
+    and digits, is also how the tests name a raster or a component.
 
     A label is a number of one or two digits, a colon, and a letter and number (``C``, ``I`` or
     ``M``) - or a plan's letter ``P`` or ``B``, a number, an optional letter of the part, a hyphen
@@ -31221,7 +31225,11 @@ class TestNoTestNamesTheFindingOfAReview:
         the fixtures among them."""
         files = self.walked(ROOT / "tests") + self.walked(ROOT / "gui" / "e2e")
         assert len(files) > 100
-        assert self.labelled(files) == []
+        labelled = self.labelled(files)
+        assert labelled == [], (
+            "in the place of each label of a review's finding or of a plan's ruling, say in words "
+            f"what the test or the journey holds, and why: {'; '.join(labelled)}"
+        )
 
     def test_a_label_is_found_where_it_stands_and_a_look_alike_is_not(self, tmp_path: Path) -> None:
         # The labels are put together here, so that this file holds none of its own.

@@ -1239,10 +1239,11 @@ test("an object under a table is read, typed into and pasted into in raw counts,
   // 60 is the physical value of 2048 counts: typed here it is 60 counts, said so and written so.
   await typed(grid.getByRole("textbox", { name: "element 2" }), "60");
   await expect(page.getByText("Sets element 2 of ValueD to 60")).toBeVisible();
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
-  await expect
-    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
-    .toEqual([0, 60, 4095]);
+  // The grid takes no paste while an Apply is under way, which the file does not say is over.
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
+  expect(definitionOf(gui.directory, SENSOR_HUB, "ValueD").init).toEqual([0, 60, 4095]);
 
   await paste(page, "1\t2\t3");
   await expect(page.getByText("Replaces every value of ValueD")).toBeVisible();

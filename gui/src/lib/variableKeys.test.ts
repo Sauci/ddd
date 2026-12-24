@@ -409,6 +409,7 @@ describe("a value as a reader reads it", () => {
     ["conversion", '{ "points": [[3, 0.5]], "interpolate": false }', "table, 1 point"],
     ["conversion", '{ "kind": "table" }', "table, 0 points"],
     ["conversion", '{ "interpolate": true }', "table, 0 points"],
+    ["conversion", '{ "points": [[0, -40], [4095, 140]] }', "table, 2 points"],
     ["unit", "{", "{"],
     ["unit", "null", "null"],
     ["axis", '{  "a":  1  }', '{ "a": 1 }'],

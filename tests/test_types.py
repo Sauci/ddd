@@ -185,6 +185,18 @@ class TestValueMember:
                 )
             )
 
+    @pytest.mark.parametrize("datatype", ["boolean", "float64"])
+    def test_a_table_of_its_points_alone_needs_an_integer_datatype(self, datatype: str) -> None:
+        with pytest.raises(
+            ValidationError,
+            match=f"a table without interpolation requires an integer datatype, got '{datatype}'",
+        ):
+            Member.model_validate(
+                value_member(
+                    datatype=datatype, conversion={"interpolate": False, "points": [[0, 1]]}
+                )
+            )
+
     def test_it_has_no_bits(self) -> None:
         """A width quietly ignored would generate a full width member and move every offset."""
         with pytest.raises(ValidationError, match="a 'value' member has no 'bits'"):
@@ -325,6 +337,17 @@ class TestScalarType:
                 scalar_type(
                     datatype="float32",
                     conversion={"kind": "enum", "name": "E_t", "enumerators": {"A": 0}},
+                )
+            )
+
+    def test_a_table_of_its_points_alone_needs_an_integer_datatype(self) -> None:
+        with pytest.raises(
+            ValidationError,
+            match="a table without interpolation requires an integer datatype, got 'float32'",
+        ):
+            ScalarType.model_validate(
+                scalar_type(
+                    datatype="float32", conversion={"interpolate": False, "points": [[0, 1]]}
                 )
             )
 

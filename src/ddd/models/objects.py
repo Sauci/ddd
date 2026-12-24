@@ -40,6 +40,7 @@ from ddd.models.conversion import (
     Conversion,
     EnumConversion,
     StringConversion,
+    TableConversion,
     conversion_range,
     derived_range_is_finite,
     infinite_limits_message,
@@ -420,26 +421,30 @@ def refuse_restating(typename: str, stated: Container[str]) -> None:
         raise ValueError(msg)
 
 
-def refuse_enum_on_non_integer(datatype: Datatype | None, conversion: Conversion | None) -> None:
-    """Refuse an enum conversion on storage that cannot hold an enumerator exactly.
+def refuse_listed_values_on_non_integer(
+    datatype: Datatype | None, conversion: Conversion | None
+) -> None:
+    """Refuse a conversion that reads only the raw values it lists on storage that cannot hold
+    one exactly: an enum, and a table that does not interpolate.
 
     The same rule wherever a ``datatype`` and a ``conversion`` are stated side by side - on a
     definition, on a structure member and on a scalar type - shared the way
     :func:`refuse_restating` is, because letting one of the three accept what the others
     refuse would make the verdict depend on where the same pair happens to be written.
     ``boolean`` does not count as an integer datatype: an enumerator is an exact integer,
-    which a float cannot promise to hold and a truth value has no room for.
+    which a float cannot promise to hold and a truth value has no room for, and so is a point
+    nothing is read around.
     """
-    if (
-        isinstance(datatype, Datatype)
-        and isinstance(conversion, EnumConversion)
-        and not datatype.is_integer
-    ):
-        msg = (
-            f"enum conversion '{conversion.name}' requires an integer datatype, "
-            f"got '{datatype.value}'"
-        )
-        raise ValueError(msg)
+    if not isinstance(datatype, Datatype) or datatype.is_integer:
+        return
+    if isinstance(conversion, EnumConversion):
+        listing = f"enum conversion '{conversion.name}'"
+    elif isinstance(conversion, TableConversion) and not conversion.interpolate:
+        listing = "a table without interpolation"
+    else:
+        return
+    msg = f"{listing} requires an integer datatype, got '{datatype.value}'"
+    raise ValueError(msg)
 
 
 STRING_DATATYPES: Final = frozenset({Datatype.UINT8, Datatype.SINT8})
@@ -468,7 +473,7 @@ def refuse_string_misuse(
     """Refuse what a string cannot sit on or carry, wherever a datatype and a conversion meet.
 
     Shared between a definition, a structure member and a scalar type the way
-    :func:`refuse_enum_on_non_integer` is, so that the verdict cannot depend on where the
+    :func:`refuse_listed_values_on_non_integer` is, so that the verdict cannot depend on where the
     same pair happens to be written. The shape rule is not here: what "one dimension" is
     spelled as differs between a definition and a member, and a scalar type has no shape,
     so each states it in its own words - :func:`check_string_shape` for a definition.
@@ -695,8 +700,8 @@ class DataObject(_Frozen):
     """
 
     conversion: Conversion | None = None
-    """How a raw value maps to a physical one: identity, linear scaling, an enumeration, or
-    text read from the bytes (``string``).
+    """How a raw value maps to a physical one: identity, linear scaling, an enumeration, a table
+    of points, or text read from the bytes (``string``).
 
     Required wherever storage is named by ``datatype``, although the identity would be
     derivable: raw equalling physical is an engineering claim about the data, not a
@@ -704,16 +709,17 @@ class DataObject(_Frozen):
     without anything looking broken. A definition naming a ``typename`` states no conversion
     - the type fixes it. ``kind`` may be left out when the keys make it unambiguous:
     ``factor`` or ``offset`` means ``linear``, ``enumerators`` or ``name`` means ``enum``,
-    and ``{}`` means ``identity``. A ``string`` always states its ``kind``, having no key of
-    its own to be recognised by.
+    ``points`` or ``interpolate`` means ``table``, and ``{}`` means ``identity``. A ``string``
+    always states its ``kind``, having no key of its own to be recognised by.
     """
 
     limits: Limits | None = None
     """Physical limits of the object, in the unit given by ``unit``.
 
     Omitted, they are derived from ``datatype`` and ``conversion``: the whole range the
-    storage can hold, converted. State them to say that the software handles less than that,
-    which is what stops a calibration tool offering a value the software cannot take.
+    storage can hold, converted, or what the enumerators of an ``enum`` or the points of a
+    ``table`` span. State them to say that the software handles less than that, which is what
+    stops a calibration tool offering a value the software cannot take.
     Refused beside a ``string`` conversion: the range of text is the byte range of its
     datatype, and stated limits would offer a tool a range over character codes.
     """
@@ -802,8 +808,8 @@ class DataObject(_Frozen):
         return self.datatype
 
     @model_validator(mode="after")
-    def _enum_requires_integer(self) -> DataObject:
-        refuse_enum_on_non_integer(self.datatype, self.conversion)
+    def _listed_values_require_integer(self) -> DataObject:
+        refuse_listed_values_on_non_integer(self.datatype, self.conversion)
         return self
 
     @model_validator(mode="after")

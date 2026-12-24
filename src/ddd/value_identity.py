@@ -49,23 +49,35 @@ def same_value(key: str, raw: str) -> str:
     0}``. ``limits`` group by the two numbers :class:`~ddd.models.objects.Limits` resolves them
     to, compared exactly, as ``definition-mismatch`` compares them: ``{"min": 0, "max": 100}``
     groups with ``{"min": 0.0, "max": 100.0}``, and two whole numbers past 2^53 that the double
-    nearest each would make one stay two. Text the models refuse outright - a file may hold a
-    half-written conversion - falls back to its canonical json text like any other key: a caller
-    still has to do something with what is on disk.
+    nearest each would make one stay two. The points and the ``default`` of a table group so as
+    well. Text the models refuse outright - a file may hold a half-written conversion - falls back
+    to its canonical json text like any other key: a caller still has to do something with what
+    is on disk.
     """
     # Raw text of a parsed document: json, always, so there is nothing here to fail on.
     value = json.loads(raw)
     if key == "conversion":
         conversion = _parsed_conversion(value)
         if conversion is not None:
-            return json.dumps(conversion_interface_value(conversion), sort_keys=True)
+            return json.dumps(_exact(conversion_interface_value(conversion)), sort_keys=True)
     elif key == "limits":
         limits = _parsed_limits(value)
         if limits is not None:
-            # Each bound as the exact rational it is: an int and a float are one number where
-            # python's own comparison says so, which is the analysis's, and never by a rounding.
-            return json.dumps([str(Fraction(bound)) for bound in limits.as_tuple()])
+            return json.dumps(_exact(limits.as_tuple()))
     return json.dumps(value, sort_keys=True)
+
+
+def _exact(value: object) -> object:
+    """``value`` with every number a tuple of it holds spelled as the exact rational it is: an int
+    and a float are one number where python's own comparison says so, which is the analysis's, and
+    never by a rounding. The bounds of ``limits`` and the numbers of a table, which keep the
+    spelling their file gave them; a linear conversion's two are floats however they were written.
+    """
+    if isinstance(value, tuple):
+        return [_exact(item) for item in value]
+    if isinstance(value, int | float):
+        return str(Fraction(value))
+    return value
 
 
 def _parsed_conversion(value: Any) -> Conversion | None:

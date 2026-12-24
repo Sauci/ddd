@@ -76,7 +76,7 @@ from ddd.models.objects import (
     check_conversion_stated,
     check_storage_named_once,
     first_refused,
-    refuse_enum_on_non_integer,
+    refuse_listed_values_on_non_integer,
     refuse_restating,
     refuse_string_misuse,
 )
@@ -200,8 +200,8 @@ class Member(BaseModel):
     """
 
     conversion: Conversion | None = None
-    """How this member's raw value maps to a physical one: identity, linear, an enumeration,
-    or text read from the bytes (``string``).
+    """How this member's raw value maps to a physical one: identity, linear, an enumeration, a
+    table of points, or text read from the bytes (``string``).
 
     Required on a member whose storage is a base ``datatype``, exactly as on a definition;
     a member naming a scalar ``typename`` states none, the type fixing it.
@@ -255,8 +255,8 @@ class Member(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _enum_requires_integer(self) -> Member:
-        refuse_enum_on_non_integer(self.datatype, self.conversion)
+    def _listed_values_require_integer(self) -> Member:
+        refuse_listed_values_on_non_integer(self.datatype, self.conversion)
         return self
 
     @model_validator(mode="after")
@@ -408,8 +408,8 @@ class ScalarType(BaseModel):
     """Physical unit of the value, e.g. ``"rpm"``."""
 
     conversion: Conversion
-    """How a raw value maps to a physical one: identity, linear scaling, an enumeration, or
-    text read from the bytes (``string``).
+    """How a raw value maps to a physical one: identity, linear scaling, an enumeration, a table
+    of points, or text read from the bytes (``string``).
 
     Required: fixing what a value means is the one job a scalar type has, and the identity
     is part of the answer rather than a silence to interpret.
@@ -419,8 +419,8 @@ class ScalarType(BaseModel):
     """Physical limits, in the unit above; derived from datatype and conversion if omitted."""
 
     @model_validator(mode="after")
-    def _enum_requires_integer(self) -> ScalarType:
-        refuse_enum_on_non_integer(self.datatype, self.conversion)
+    def _listed_values_require_integer(self) -> ScalarType:
+        refuse_listed_values_on_non_integer(self.datatype, self.conversion)
         return self
 
     @model_validator(mode="after")

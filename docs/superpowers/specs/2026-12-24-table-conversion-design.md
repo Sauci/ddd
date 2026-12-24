@@ -72,9 +72,9 @@ An interpolating table may sit on a float, and on any integer datatype.
 
 - At a point, the physical value written there.
 - Between two points of an interpolating table, the value of the line through them. *This design's
-  call:* it is worked out exactly on the numbers as written, and rounded once. In floats, a table
-  through -0.1 and 0.3 reads -6.9e-18 where the line crosses zero, and a limit of 0 would then
-  report it.
+  call:* it is worked out exactly on the numbers as written, and rounded once. In floats, the line
+  from `[0, -0.1]` to `[8, 0.7]` reads -1.4e-17 at 1, where it crosses zero, and a limit of 0 would
+  then report it.
 - Anywhere else the table does not cover the raw value: it reads as the default where one is
   stated, and has no reading otherwise, as an enum value no enumerator names has none.
 

@@ -62,13 +62,16 @@ class TableConversion(_Frozen):
     def covers(self, raw: float) -> bool: ...            # whether the points give raw a reading
     def to_physical(self, raw: float) -> float | None: ...  # the reading, else the default
     def describe(self) -> str: ...                       # "table(4 points, interpolate=true, default=-40)"
+    def ambiguous_points(self) -> tuple[int, int] | None: ...
+        # the two points whose outputs keep a physical value from naming one raw value, or None
 
-def ambiguous_point(table: TableConversion) -> tuple[int, int] | None
-    # the two points whose outputs keep a physical value from naming one raw value, or None
-def where_tables_part(mine: Conversion | None, theirs: Conversion | None) -> str | None
+# Task 1 - ddd.models.objects
+def refuse_listed_values_on_non_integer(datatype, conversion) -> None  # was refuse_enum_on_non_integer
+
+# Task 2 - ddd.compare, beside the other clauses two reports share
+def where_the_tables_part(reference: Conversion | None, other: Conversion | None) -> str | None
     # "first differs at points[2]: [2048, 60] != [2048, 61]"; None unless both are tables that
     # differ in a point both have
-def refuse_conversion_on_non_integer(datatype, conversion) -> None   # was refuse_enum_on_non_integer
 
 # Task 3 - ddd.backends.a2l.model
 @dataclass(frozen=True, slots=True)
@@ -95,15 +98,14 @@ export function rawOnlyNote(reply: ValuesReply): string | null  // the sentence,
 
 - [ ] **Step 1: Write the failing tests** in a new class `TestATableConversion` of `tests/test_models.py`, over `CURVE = {"interpolate": True, "default": -40, "points": [[0, -40], [1024, 25], [2048, 60], [4095, 150]]}`:
   - the kind is inferred from `points` alone and from `interpolate` alone; `interpolate` and `points` are each required;
-  - the refusals, each as the loader words it and at its pointer: one interpolated point, `a table that interpolates needs at least two points, got 1`; raw values that do not rise, `the raw values of a table must rise strictly: [1] is 1024 and [2] is 512`, for a fall and for a repeat; a quoted number, a truth value, an infinity, a whole number past 64 bits, a triple, no point at all, 65,536 points;
+  - the refusals, each as the loader words it and at its pointer: one interpolated point, `a table that interpolates needs at least two points`; raw values that do not rise, `the raw values of a table must rise strictly: [1] is 1024 and [2] is 512`, for a fall and for a repeat; a quoted number, a truth value, an infinity, a whole number past 64 bits, a triple, no point at all, 65,536 points;
   - `to_physical` at a point (the number as written, an `int` staying one), between two points, below the first and above the last with a default and without; without interpolation, between two points; `covers` beside each;
-  - the exact line: points `[0, -0.1], [4, 0.3]` read `0.0` at 1;
+  - the exact line: points `[0, -0.1], [8, 0.7]` read `0.0` at 1;
   - `physical_range` is the span of the outputs in whole numbers where they are whole, the default left out;
   - `describe()` of a table of one point, of four, with a default and without;
   - `conversion_identity` equal for `60` and `60.0`, different for a changed point, default or `interpolate`; `same_value` one text for the first pair and two for the others;
   - `raw_reading` at a point, by the default, and `None` where the table has none;
-  - `ambiguous_point`: a rise, a fall, a rise then a fall, two equal neighbours; without interpolation, any two equal outputs, and none for an unordered table of distinct ones;
-  - `where_tables_part`: a changed point, a longer table (`None`), a table against a linear (`None`);
+  - `ambiguous_points`: a rise, a fall, a rise then a fall, two equal neighbours; without interpolation, any two equal outputs, and none for an unordered table of distinct ones;
   - a table of 65,535 points reads 100,000 raw values in under two seconds.
 - [ ] **Step 2: Write the failing tests of the datatype rule** beside the enum's: a definition, a member and a scalar type under a table without interpolation on `float32` are refused with `a table without interpolation requires an integer datatype, got 'float32'`; `boolean` too; an interpolating one is taken on `float32`.
 - [ ] **Step 3: Run them**, `$PY/python -m pytest tests/test_models.py tests/test_types.py --no-cov`; they fail on the missing name.
@@ -154,7 +156,7 @@ export function rawOnlyNote(reply: ValuesReply): string | null  // the sentence,
 **Files:** modify `src/ddd/compare.py`, `src/ddd/ir.py`, `SPEC.md` (sections on `changed-interface` and 5.3), `docs/data_dictionary.rst`. Test: `tests/test_compare.py`, `tests/test_dictionary_round_trip.py`, `tests/test_models.py`.
 
 - [ ] **Step 1: Write the failing tests:** a changed point is `changed-interface` with the clause that names it; a point added says the two counts; `interpolate` or the default changed shows in the spelling; the same table compares clean against a dictionary written and read back, `60` against `60.0` too; a member's table likewise; a dictionary with a table round-trips, and its `format` is 11; a format 10 dictionary reads back.
-- [ ] **Step 2: Run them**, implement (`ComparedField.detail` of the conversion is `where_tables_part`), and add the paragraph of format 11.
+- [ ] **Step 2: Run them**, implement (`ComparedField.detail` of the conversion is `where_the_tables_part`), and add the paragraph of format 11.
 - [ ] **Step 3: Update** every transcript and page that states format 10, run the test modules above with `tests/test_transcripts.py`, and commit: `tell where two tables part, and dump one as format 11`.
 
 ### Task 5: The template view and the hover

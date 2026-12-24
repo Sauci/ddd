@@ -10501,13 +10501,16 @@ REFUSED_BUT_NOT_BY_A_CONSTRAINT = [
     ("component", "Measurement", "unit", "Refused beside a ``string``"),
     ("component", "Measurement", "limits", "Refused beside a ``string``"),
     ("component", "A2lObjectOptions", "format", "Refused beside a ``string``"),
+    ("component", "TableConversion", "points", "The raw values rise strictly"),
+    ("component", "TableConversion", "interpolate", "which takes two points at least"),
+    ("component", "TableConversion", "interpolate", "which takes an integer datatype"),
 ]
-"""Four rules the loader enforces in python, with the phrase each description carries.
+"""The rules the loader enforces in python, with the phrase each description carries.
 
 An editor bound to the schema accepts what the loader then refuses - a header spelled
 ``"a b.h"``, a ``cycle`` of ``1234ms``, one enumerator name twice, a ``unit`` beside a
-string - so the description of the key says the rule, which is what the file formats index
-promises a reader of a key that no constraint can express.
+string, a table whose raw values fall - so the description of the key says the rule, which is
+what the file formats index promises a reader of a key that no constraint can express.
 """
 
 

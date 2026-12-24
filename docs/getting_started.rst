@@ -685,8 +685,8 @@ its sources.
 
 :doc:`file_formats/index` is the reference for everything a description file may contain. The
 thermostat used measurements and a parameter; the file formats also cover value blocks, curves,
-maps and their shared axes, enum conversions, preprocessor conditions and the per-object a2l
-settings.
+maps and their shared axes, enum and table conversions, preprocessor conditions and the
+per-object a2l settings.
 
 :doc:`command_line_interface` documents every command and every option, including the ones this
 page only mentioned in passing: ``--address-map``, the ``-W`` severity

@@ -1210,8 +1210,9 @@ variable's keys, one rule the language server's reconcile quick fix and ``ddd gu
 variable panel both read.
 
 That rule includes what the project would say of the declaration once a key is written, as far as
-the declaration and the type it names can say it. A rule between keys - an enumeration wants an
-integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
+the declaration and the type it names can say it. A rule between keys - an enumeration, or a table
+that does not interpolate, wants an integer datatype, a string a byte, one dimension and no unit -
+is held by the models and by no
 list of keys, and the analysis files three more ``schema`` findings from the declaration and its
 type: limits derived from a datatype and a conversion that are not finite on a declaration stating
 none of its own, a shape past the caps by its numbers alone, each constant it names counted as

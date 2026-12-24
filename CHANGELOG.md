@@ -50,13 +50,14 @@ object a component reads, or added a condition to it, cannot replace its baselin
 compare` only warned.  A condition no preprocessor takes is refused where it is written, and a call
 the cmake module cannot honour fails the configure.  The a2l states derived limits that reach the
 largest raw value, and takes a project's own text at the head of its `MODULE`; each component's
-header has an include guard of its own.  After an edit of a description, a build under Ninja or make
-compiles the components whose header changed and no others.  `ddd lsp` checks a file under the
-outermost project that includes it, and a rename reaches every project that holds a file it
-rewrites, or is refused.  `ddd gui` writes an edit whole or refuses it, says once what did not load,
-and can be used by keyboard and screen reader.  A plugin's failure says what it raised and where.
-The pages have a guide to `ddd gui` and one to adopting DDD on existing code, and say who can write
-a variable.
+header has an include guard of its own.  A conversion may list its points, a thermistor's or a flow
+sensor's, which the a2l carries as a `COMPU_TAB`.  After an edit of a description, a build under
+Ninja or make compiles the components whose header changed and no others.  `ddd lsp` checks a file
+under the outermost project that includes it, and a rename reaches every project that holds a file
+it rewrites, or is refused.  `ddd gui` writes an edit whole or refuses it, says once what did not
+load, and can be used by keyboard and screen reader.  A plugin's failure says what it raised and
+where.  The pages have a guide to `ddd gui` and one to adopting DDD on existing code, and say who
+can write a variable.
 
 What the entries below ask of a user, grouped by who meets it: each item names the entry that asks
 it and says what that entry says, and the entry has the rest.  An entry that says there is nothing
@@ -302,6 +303,8 @@ A script or a client reading what the tool prints:
     silences; and a map that is not UTF-8, one nested deeper than the interpreter reads and one
     holding an address written in decimal with more digits than it converts are a usage error naming
     the file, exit 2, where they were Python's own words or a traceback with exit 1.
+  - "A conversion may be a table of points, which the a2l carries as a `COMPU_TAB`": a
+    script that counts what `ddd checks` lists finds one more, `table-not-invertible`.
   - "A size past 65,535 is named, once, where it is declared": a script that read the text of such a
     warning, and its location, reads the new.
   - "A derived limit no longer stops short of the largest raw value": a script comparing the limits
@@ -480,6 +483,9 @@ A plugin's author:
   - "A plugin's check is held to what it registers": a plugin that builds a `CheckInfo` with a
     default severity that is no `Severity` writes `Severity.WARNING`, and a `-W` or a build's
     `SEVERITY` entry naming a check registered with `overridable=False` is dropped.
+  - "A conversion may be a table of points, which the a2l carries as a `COMPU_TAB`": a
+    plugin that calls `to_physical` on a conversion handles the `None` it answers for a raw value
+    that a table stating no `default` does not cover.
   - "`ddd.models` no longer exports the conversion interface nothing calls, and a loaded component
     keeps no `parents`": a plugin that imports `ConversionRule` or `IDENTITY`, calls `to_raw`, reads
     `parents` of a loaded component or project, or orders two `Location`s by `<` or `sorted()`,
@@ -1266,6 +1272,29 @@ A build of DDD from its sources, and a release of it:
   the head of this section, and the new field of `A2lOptions` is in the entry on the module
   fragment.  Nothing is migrated for the records, which are new, and a project that wants them gives
   the second run the image; the stricter `ddd check` is what a project meets.
+
+* **A conversion may be a table of points, which the a2l carries as a `COMPU_TAB`.**  No kind of
+  conversion could state what follows no factor and offset, a thermistor or a flow sensor, so such
+  an object had a line that is right at two of its points, or its raw counts.  The new kind
+  `table` lists raw values beside the physical ones they stand for, in `points`; says in
+  `interpolate`, which is required, whether a raw value between two points reads on the line
+  through them; and may state a `default`, the physical value a calibration tool shows for a raw
+  value the table does not cover.  In the a2l it is a `COMPU_TAB`, `CTAB_<unit>`, which a
+  `COMPU_METHOD`, `CM_TAB_<unit>`, of type `TAB_INTP` or `TAB_NOINTP` leads to, and a `default` is
+  its `DEFAULT_VALUE_NUMERIC`, a keyword that `a2l-keyword` refuses as a name with the others.
+  Limits nobody states are the least and the greatest physical value of the points.
+  `init-invalid` holds the raw values listed to the storage, `init-outside-limits` names an `init`
+  the table does not cover, and the new `table-not-invertible`, an error, names a calibration
+  object whose table gives several raw values one physical value, since a calibration tool turns
+  the value entered for it back into a raw one; `-W table-not-invertible=warning` relaxes it.
+  `ddd list` and the editor's hover state what an initial value reads under a table, `ddd compare`
+  names the first point in which two tables differ, the c templates are offered the points as
+  `.conversion.points`, which the example templates write nowhere, and the values page of `ddd
+  gui` shows an object under a table in raw counts, saying why.  The dumped dictionary is format
+  11, for the new kind, and an earlier one reads back unchanged.  No description has to change; a
+  plugin that calls `to_physical` on a conversion meets a `None` where a table stating no
+  `default` does not cover the raw value, and a script that counts what `ddd checks` lists finds
+  one more.
 
 * **A name that is a keyword of ASAP2 is an error, and a string or a name past the format's limits
   is named.**  A project whose variable, member, component or display identifier is `MAP`, `VALUE`,

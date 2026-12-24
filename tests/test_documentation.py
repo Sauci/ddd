@@ -44,7 +44,7 @@ import pytest
 import site_versions
 import verify_symbols
 from packaging.version import Version
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from conftest import (
     A2L_WORD,
@@ -132,12 +132,14 @@ from ddd.models import (
     MAX_ELEMENTS,
     Axis,
     Component,
+    Conversion,
     DataObject,
     Datatype,
     Declaration,
     Member,
     ObjectKind,
     ScalarType,
+    TableConversion,
     definition_problem,
     type_problem,
 )
@@ -151,6 +153,7 @@ from ddd.models import project as project_module
 from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
+    MAX_TABLE_POINTS,
     RELATIVE_TOLERANCE,
     derived_range_is_finite,
     infinite_limits_message,
@@ -17512,6 +17515,161 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "measurement is only read, and may stand under any table",
         ):
             assert claim in page, claim
+
+    CONVERSIONS_PAGE = "docs/file_formats/conversions.rst"
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            pytest.param(
+                SPEC.split("\n### 3.4 Conversions\n")[1].split("```json\n")[1].split("```")[0],
+                id="SPEC.md",
+            ),
+            pytest.param(
+                PAGES["docs/file_formats/conversions.rst"]
+                .split(".. code-block:: json\n")[1]
+                .split("\nThe conversion is the rule")[0],
+                id="conversions.rst",
+            ),
+        ],
+    )
+    def test_each_home_of_the_conversions_opens_with_one_of_every_kind(self, block: str) -> None:
+        decoder, rest, shown = json.JSONDecoder(), block.strip(), []
+        while rest:
+            stated, end = decoder.raw_decode(rest)
+            shown.append(type(TypeAdapter(Conversion).validate_python(stated)))
+            rest = rest[end:].strip()
+        union, *_ = get_args(Conversion)
+        assert set(shown) == set(get_args(union))
+        assert len(shown) == len(get_args(union))
+
+    def test_each_home_says_what_a_table_is_recognised_by(self) -> None:
+        assert (
+            "one stating `factor` or `offset` is `linear`, one stating `points` or `interpolate` "
+            "is a `table`, and one stating nothing, `{}`, is the identity"
+        ) in self.said(SPEC)
+        assert (
+            "one with a ``factor`` or an ``offset`` is linear, one with ``points`` or "
+            "``interpolate`` is a table, and one with none of them is the identity"
+        ) in self.said(PAGES[self.CONVERSIONS_PAGE])
+
+    def test_spec_3_4_states_the_rules_of_a_table(self) -> None:
+        bullet = self.said(SPEC.split("\n- `table` lists raw values")[1].split("\n- `")[0])
+        for claim in (
+            "`points` is required: pairs of a raw value and its physical value, "
+            f"{MAX_TABLE_POINTS:,} at most, which is as many as the A2L counts, the raw values "
+            "rising strictly from one point to the next",
+            "`true` reads a raw value between two points on the line through them, worked out "
+            "exactly on the numbers as written and rounded once, and takes at least two points",
+            "`false` reads the points alone, and takes an integer datatype, as an enum does",
+            "the physical value a calibration tool shows for a raw value the table does not cover, "
+            "which is one outside the points or, where `interpolate` is `false`, one that is no "
+            "point",
+            "Each of these numbers is finite and written as a number: neither text nor `true` "
+            "stands for one. A table that breaks one of these rules is `schema`",
+            "Every raw value listed **must** be one the storage holds (`init-invalid`), and the "
+            "table of a calibration object **must** lead back from each physical value to one raw "
+            "value (`table-not-invertible`)",
+            "The limits of an object that states none are the least and the greatest physical "
+            "value of the points; the `default` stays out of them, since a tool shows it and never "
+            "writes it",
+            "The generated C declares the object as it would under the identity",
+        ):
+            assert claim in bullet, claim
+
+    def test_spec_says_when_two_tables_are_one(self) -> None:
+        assert (
+            "Two tables are one where they state the same `interpolate`, the same `default` and "
+            "the same points, each a number and not a spelling, `60` and `60.0` alike; a point "
+            "more on the line through its neighbours makes another table"
+        ) in self.said(SPEC)
+
+    def test_spec_says_where_else_a_table_is_held_to_a_rule(self) -> None:
+        said = self.said(SPEC)
+        for claim in (
+            "for a `table` from the least and greatest physical value of its points; a `string`",
+            "An `enum` and a `table` list what they read, so theirs are the least and the greatest "
+            "of the list: of the enumerators, or of the physical values of the points, the "
+            "`default` of a table left out",
+            "A value a table does not cover ([section 3.4](#34-conversions)) has no reading to "
+            "weigh, and is `init-outside-limits` for that",
+            "Its `limits`, its enumerators and the raw values of its table are checked where the "
+            "type is declared",
+            "the names and values of an enum or the raw values of a table at its `conversion`",
+            "its `init`, and what its `kind` asks of the type's table (`table-not-invertible`)",
+            "an enum conversion, or a table that does not interpolate, on a non-integer datatype",
+            "The points of a table are offered as well, and no example template writes them: how "
+            "the software reads a table is its own",
+        ):
+            assert claim in said, claim
+
+    def test_the_conversions_page_lists_the_keys_of_a_table(self) -> None:
+        section = (
+            PAGES[self.CONVERSIONS_PAGE].split("\ntable\n-----\n")[1].split("\nstring\n---")[0]
+        )
+        keys = re.findall(r"^   \* - ``(\w+)``$", section, re.MULTILINE)
+        assert set(keys) == set(TableConversion.model_fields) - {"kind"}
+        assert len(keys) == len(set(keys))
+
+    def test_the_conversions_page_says_what_a_table_is_and_what_is_asked_of_it(self) -> None:
+        page = self.said(PAGES[self.CONVERSIONS_PAGE])
+        for claim in (
+            "The raw values rise strictly from one point to the next. One point is enough where "
+            f"the table does not interpolate, two where it does, and {MAX_TABLE_POINTS:,} are the "
+            "most the a2l can count",
+            "``true`` reads a raw value between two points on the line through them. ``false`` "
+            "reads the points alone, and takes an integer datatype, as an enum does",
+            "The physical value a calibration tool shows for a raw value the table does not cover",
+            "A table does not cover such a value, nor one before its first point or after its "
+            "last: no line is carried on past the points. There the ``default`` is shown, by a "
+            "calibration tool and by ``ddd list``, where the table states one",
+            "Every raw value of a table has to be one the storage holds, as every enumerator of an "
+            "enum has to (``init-invalid``)",
+            "An ``init`` the table does not cover is ``init-outside-limits``, a warning, whether "
+            "or not the table states a ``default``",
+            "the physical values rise or fall throughout where the table interpolates, and differ "
+            "from each other where it does not",
+            "A measurement is only read, so any table does for one",
+            "In the a2l a table is a ``COMPU_TAB``, which a ``COMPU_METHOD`` of type ``TAB_INTP`` "
+            "or ``TAB_NOINTP`` leads to",
+            "**table** - the least and the greatest physical value of the points. The ``default`` "
+            "stays out of them, since a tool shows it and never writes it",
+            "its least and greatest enumerator, and those of a table, each stated by a point: "
+            "nothing was computed, so a limit is held to them exactly",
+            "The format of a table does not depend on the datatype, so every object under one "
+            "table in one unit shares ``CM_TAB_<unit>`` and the points behind it, ``CTAB_<unit>``",
+        ):
+            assert claim in page, claim
+
+    def test_the_other_pages_that_name_the_kinds_name_the_table(self) -> None:
+        for page, claim in (
+            (
+                "docs/concept.rst",
+                "the identity, a linear factor and offset, an enumeration, a table of points, or "
+                "text",
+            ),
+            ("docs/getting_started.rst", "enum and table conversions"),
+            (
+                "docs/file_formats/variable_definition.rst",
+                "The reading in the other direction is defined for every raw value but one a "
+                ":doc:`table <conversions>` does not cover",
+            ),
+            (
+                "docs/editor_integration.rst",
+                "what an enum's numbers are called, what a table's points stand for,",
+            ),
+            (
+                "docs/editor_integration.rst",
+                "an enumeration, or a table that does not interpolate, needs an integer datatype, "
+                "and a string a byte datatype",
+            ),
+            (
+                "docs/developer_documentation.rst",
+                "an enumeration, or a table that does not interpolate, wants an integer datatype, "
+                "a string a byte",
+            ),
+        ):
+            assert claim in self.said(PAGES[page]), claim
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:

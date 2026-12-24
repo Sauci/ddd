@@ -37,6 +37,7 @@ from ddd.models.conversion import (
     TableConversion,
     conversion_range,
     raw_reading,
+    round_physical,
 )
 from ddd.models.objects import ObjectKind, broadcast, flatten, format_shape
 from ddd.models.types import ExternalType, Member, ScalarType, StructType
@@ -84,14 +85,15 @@ def sparkline(values: list[float], low: float, high: float) -> str:
 def _readings(entry: ResolvedObject) -> list[float]:
     """The init values in physical units, in the order they are stored, or none at all where one of
     them has no reading: a bar, or a span, would claim one for a raw value its table does not
-    cover."""
+    cover. Each is rounded as a reading is (:func:`~ddd.models.conversion.round_physical`), since
+    the ends of a drawing and of a span are spelled out."""
     if entry.init is None:
         return []
     read = [
         entry.conversion.to_physical(value)
         for value in flatten(broadcast(entry.init, tuple(entry.shape)))
     ]
-    known = [value for value in read if value is not None]
+    known = [round_physical(value) for value in read if value is not None]
     return known if len(known) == len(read) else []
 
 

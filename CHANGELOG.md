@@ -1296,6 +1296,12 @@ A build of DDD from its sources, and a release of it:
   `default` does not cover the raw value, and a script that counts what `ddd checks` lists finds
   one more.
 
+* **The hover rounds the values it draws as it rounds a reading.**  The two ends under a sparkline,
+  the span of the axis a curve names and the one value of a block that holds no other were spelled
+  with every digit the arithmetic left, `0.1 .. 0.30000000000000004 V` for one to three counts of a
+  tenth, where a scalar's `init` read `= 0.3 V`.  All of them are rounded to twelve digits now, as
+  the reading of a scalar is.  Nothing to migrate.
+
 * **A name that is a keyword of ASAP2 is an error, and a string or a name past the format's limits
   is named.**  A project whose variable, member, component or display identifier is `MAP`, `VALUE`,
   `ROOT` or `MODULE` was written to an a2l that a tool reading it refuses or misparses, and DDD said

@@ -2232,6 +2232,15 @@ class TestHover:
         drawn = self.table(tmp_path, dimensions=[3], init=[0, 1024, 4095])
         assert drawn.endswith("```text\n▁▃█\n-40 .. 150 degC\n```")
 
+    def test_a_drawn_value_between_two_points_is_rounded_as_a_reading_is(
+        self, tmp_path: Path
+    ) -> None:
+        """3000 reads 101.85637518319491 on the line, which a scalar init states in twelve
+        digits."""
+        assert self.table(tmp_path, init=3000).endswith("init `3000` = 101.856375183 degC")
+        drawn = self.table(tmp_path, dimensions=[3], init=[0, 1024, 3000])
+        assert drawn.endswith("\n-40 .. 101.856375183 degC\n```")
+
     def test_values_the_table_does_not_all_cover_are_not_drawn(self, tmp_path: Path) -> None:
         """A bar would claim a reading for the one that has none."""
         described = self.table(tmp_path, dimensions=[3], init=[0, 1024, 5000])
@@ -2240,8 +2249,12 @@ class TestHover:
 
     @pytest.mark.parametrize(
         ("points", "span"),
-        [([0, 512, 4095], " — -40 .. 150 degC"), ([0, 512, 5000], "")],
-        ids=["covered", "one-is-not"],
+        [
+            ([0, 512, 4095], " — -40 .. 150 degC"),
+            ([0, 512, 3000], " — -40 .. 101.856375183 degC"),
+            ([0, 512, 5000], ""),
+        ],
+        ids=["covered", "rounded-as-a-reading-is", "one-is-not"],
     )
     def test_an_axis_under_a_table_spans_what_its_points_read_as(
         self, tmp_path: Path, points: list[int], span: str
@@ -2428,6 +2441,25 @@ class TestHover:
             ),
         )
         assert "init `3` = 0.3 V" in describe(dictionary, "Offset")
+
+    def test_drawn_values_show_no_float_artifacts(self, tmp_path: Path) -> None:
+        """The ends of what is drawn are readings too, and so is the one value of a flat row."""
+        from ddd.lsp.hover import describe
+
+        stated = {
+            "kind": "value_block",
+            "datatype": "uint8",
+            "dimensions": [3],
+            "unit": "V",
+            "conversion": {"factor": 0.1},
+        }
+        dictionary = self.resolved(
+            tmp_path,
+            declare("output", "Rising", init=[1, 2, 3], **stated),
+            declare("output", "Flat", init=[3, 3, 3], **stated),
+        )
+        assert describe(dictionary, "Rising").endswith("\n0.1 .. 0.3 V\n```")
+        assert describe(dictionary, "Flat").endswith("init `0.3` V")
 
     def test_an_enum_init_reads_as_its_enumerator(self, tmp_path: Path) -> None:
         from ddd.lsp.hover import describe

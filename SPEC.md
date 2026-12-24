@@ -2524,7 +2524,13 @@ interface changed as well: the interface change is the finding to act on, and th
 would only bury it. This is deliberately coarser than reporting only a change of limits that
 is a consequence of the interface change, which nothing can decide; an independent change of
 the limits of the same object is therefore also held back until the interface change is
-resolved.
+resolved. The interface meant is what `changed-interface` compares of the object itself - its
+kind, datatype, unit, scaling, shape, referenced objects and locality, where a table keeps its
+point counts and the width of a bitfield - and, for a leaf, also what its variable answers for as
+interface: the variable's kind, its locality, its `type`, its array shape and its layout.
+`volatile` turned on is not part of it, although it is reported as `changed-interface`: it
+changes how a reader may reach the value and nothing the limits bound, so limits that changed
+beside it are reported.
 
 A dictionary of an older format is read with the defaults of that format: a baseline at
 format 3 or older states no `dimensions`, so shapes compare by value alone, those of a

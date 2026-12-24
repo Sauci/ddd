@@ -2212,21 +2212,23 @@ dropped, **shall** be `changed-condition`, the component then reading the object
 it did not. Neither is `narrowed-condition`, whose reason, a reader that looks for an object that
 is not there, is the producer's condition to give.
 `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
-file, and read it under the floor `ddd check --standalone` reads a component under, whether or not
+file, and read it under the floor `ddd check --standalone` reads a component under - the checks
+that need every component, held back ([section 4](#4-consistency-checks)) - whether or not
 the run said so, because a component given as the baseline is read one way by every caller.
 `ddd compare` has no `--standalone` of its own: a component file given as the baseline is read under
 that floor, as above, and one given as the candidate is read as a project's file is, an input nobody
 in it produces being its own error. Two versions of a component with inputs are therefore compared
 with `ddd check --baseline --standalone`, the command that takes the option. An archived dictionary
 carries no mark of how it was read, `ddd dump --standalone` included: the mark is a change of the
-format, and is deferred, so a comparison against such a dump is graded as one of a whole project is,
+format and is *planned*, so a comparison against such a dump is graded as one of a whole project is,
 whose readers the dump records as they were. A candidate given as a description is analysed too, and
 all of its findings are reported at their own severities, and its renames are written, whatever
 errors the baseline carries: a broken baseline withholds nothing of the candidate's, and one that
 could not be read at all, which leaves nothing to compare, still lets the candidate's findings be
 reported. A file that is neither a dictionary nor a description - it states no `format`, no
 `project` and no `component`, a file holding only a `name` among them - is no delivery, and is
-refused on either side in those words rather than read as an empty dictionary. The verdict is that
+refused on either side in those words rather than read as an empty dictionary: the finding is
+`schema`, and the side is one that could not be read. The verdict is that
 the candidate can replace the baseline exactly when no finding of the run is reported as an error -
 the candidate's own, the baseline's carried ones and the comparison's alike - and the exit code
 follows the verdict ([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and the
@@ -2275,7 +2277,12 @@ compile:
   first one that differs. An enum
   inside a project compares by its name alone ([section 4](#4-consistency-checks)), because
   `enum-conflict` owns the enumerators there and reporting them twice said nothing; a comparison of
-  two deliveries has no such finding to leave them to, so it compares them itself. Locality is
+  two deliveries has no such finding to leave them to, so it compares them itself. A referenced
+  object is compared as the object the reference names and not as its spelling: where the two
+  referents pair as one object, by `id`, or by name where no `id` says otherwise, nothing changed,
+  so an axis renamed under its `id`, the curve following, is the axis's rename alone; and a
+  spelling kept while the name passed to another object is a change, which the message says in so
+  many words, `now names a different object`. Locality is
   whether the object is local to its component ([section 2.1](#21-scope)); a local object becoming
   shared, or the reverse, changes who **may** use it. A bitfield's width and the layout of an
   instance are what a released structure fixed for its consumers
@@ -2438,7 +2445,7 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
 - `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement
   of a component read alone, got wider, so a reader sized for the range of the baseline may meet a
   value it was not written for. The ends are weighed as `narrowed-limits` weighs them.
-- `changed-owner`: another component produces the object now.
+- `changed-owner`: another component produces the object now, or one does where none did.
 - `changed-condition`: the preprocessor condition changed, namely the producer's, which is
   the one the dictionary records on the object
   ([section 3.3.1](#331-one-object-several-declarations)). A condition going away is this
@@ -2489,7 +2496,7 @@ different name:
 `'X' was added with an identical interface; if that was a rename, the id did not travel with it`. It
 asserts nothing and pairs nothing - the two may simply be different objects - and stays silent the
 moment more than one addition matches equally well. It stays silent too where a delivery offers more
-than a handful of additions alike in every one of those properties: a crowd no single candidate was
+than eight additions alike in every one of those properties: a crowd no single candidate was
 going to come out of, and the note is advisory where the answer to it is not. A removed instance
 with no leaf carries no such note, since it has no interface to match an addition on. This is the
 only part of the feature that helps a project which never adopts `id` at all.
@@ -2514,7 +2521,9 @@ each naming a path for a change that is on one line. A member's own change is to
 that reaches it, and the paths are in the order `ddd list` gives them, an index counted as a
 number - `[2]` before `[10]` - as are the removals, the additions and the renames. What is left at a
 member is what the member itself states: its datatype, its meaning, its shape, its width in bits and
-the A2L entry it asks for.
+the A2L entry it asks for. The `export` of the instance's own `a2l` block is the exception among
+what the variable states: it is folded into each leaf's ([section 5.3](#53-data-dictionary)), so a
+change of it is told at every leaf it changes, as that leaf's `changed-a2l`.
 
 A structure holding only members of external types, at any depth, holds nothing DDD can see
 into, and its variable has no leaf. What a leaf says of a variable - that it is gone, that it
@@ -2529,6 +2538,17 @@ migration map; another `id` under its name is `reused-name`; and a variable that
 `added-object`. The side a finding is about says whether the variable has a leaf: the
 baseline's for a removal, a rename and a reused name, the candidate's for an addition. A
 variable that has leaves is not said a second time at the variable.
+
+A plain data object and a structured one are two forms of one thing, a variable with a name and
+an `id`, and the two forms share one space of names and one of ids. A variable that passes from
+one form to the other - a `uint8` of flags turned into a structure of `bits` members is the
+ordinary case - **shall** therefore be paired as any object is, by its `id`, or by its name where no
+`id` says otherwise, and reported as `changed-interface`, once, at the variable, naming what it
+was and what it is: every reader's header declares another type, as it does where a `uint8`
+becomes a `uint16`. It is not one name gone and the same name new. The leaves the structure
+brings are the additions they are, and the leaves a structure takes away with it the removals. A
+name that the two forms state under two different ids **shall** be `reused-name`, as it is between
+two objects of one form.
 
 Limits **shall** be graded by the direction the data flows. Calibration data flows into the
 software, so widening its limits **shall** be silent, because every value the baseline
@@ -2558,17 +2578,6 @@ format 3 or older states no `dimensions`, so shapes compare by value alone, thos
 structure's members included; one at format 6 or older records no `plugins`, so
 `missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
 so its curves, maps and axes read as `none`, the layout it described, and each of them the
-A plain data object and a structured one are two forms of one thing, a variable with a name and
-an `id`, and the two forms share one space of names and one of ids. A variable that passes from
-one form to the other - a `uint8` of flags turned into a structure of `bits` members is the
-ordinary case - **shall** therefore be paired as any object is, by its `id`, or by its name where no
-`id` says otherwise, and reported as `changed-interface`, once, at the variable, naming what it
-was and what it is: every reader's header declares another type, as it does where a `uint8`
-becomes a `uint16`. It is not one name gone and the same name new. The leaves the structure
-brings are the additions they are, and the leaves a structure takes away with it the removals. A
-name that the two forms state under two different ids **shall** be `reused-name`, as it is between
-two objects of one form.
-
 candidate resolves to `leading` is `changed-interface`. Adopting a scalar type is not a
 change of interface, because the dictionary records the datatype a type resolves to
 ([section 5.3](#53-data-dictionary)).
@@ -3251,8 +3260,10 @@ least:
   description files in a browser on the developer's own computer, or, from a container, on its host
   once a fixed port is published there.
 - `ddd checks`: listing the available checks, each with its default severity, the unrelaxable ones
-  marked, the ones that need every component of a project marked `(project)` and the ones that grade
-  a delivery comparison marked `(comparison)`; in JSON a list rather than an object, one entry per
+  marked, the ones that need every component of a project marked `(project)` and the ones only a
+  delivery comparison files marked `(comparison)`, which leaves out `missing-producer`, a check of
+  the analysis that a comparison files too ([section 4.1](#41-comparing-two-deliveries)); in JSON
+  a list rather than an object, one entry per
   check carrying `check`, `default_severity`, `description`, `overridable`, `needs_every_component`
   and `comparison`, the built-in ones in the order of the registry and then each `--plugin`'s checks
   in their declared order.

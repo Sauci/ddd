@@ -18,6 +18,7 @@ from conftest import (
     project,
     render_files,
     run_analysis,
+    scalar_type,
     struct_type,
     types,
     value_member,
@@ -42,6 +43,7 @@ from ddd.backends.a2l.model import a2l_string, build_a2l_model
 from ddd.cli import EXIT_OK, main
 from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag
+from ddd.models import Datatype
 from ddd.models.conversion import conversion_identity
 
 
@@ -778,6 +780,46 @@ class TestTables:
         measured = [block.words[3].text for block in a2l_blocks(file.content, "MEASUREMENT")]
         assert measured == ["CM_TAB_DEGC"] * 50
         assert len(compared) == 1
+
+    @pytest.mark.parametrize(
+        ("changed", "written"),
+        [
+            ({"unit": "K"}, ['RAT_FUNC "%8.0" "K"', 'RAT_FUNC "%8.0" "rpm"']),
+            (
+                {"datatype": Datatype.FLOAT32},
+                ['RAT_FUNC "%8.0" "rpm"', 'RAT_FUNC "%8.3" "rpm"'],
+            ),
+        ],
+        ids=["unit", "datatype"],
+    )
+    def test_a_conversion_two_objects_share_is_a_method_for_each_unit_and_datatype(
+        self, tree: Path, changed: dict[str, Any], written: list[str]
+    ) -> None:
+        """A scalar type hands one conversion to every object that names it, and a plugin may have
+        given one of them another unit or datatype since."""
+        speed = scalar_type("Speed_t", "uint16", unit="rpm", conversion={"factor": 2})
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(speed),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "First", typename="Speed_t"),
+                    declare("local", "Second", typename="Speed_t"),
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        first, second = dictionary.objects
+        assert first.conversion is second.conversion
+        other = second.model_copy(update=changed)
+        handed = dictionary.model_copy(update={"objects": (first, other)})
+        (file,) = [f for f in render_files(handed, tree / "gen") if f.path.suffix == ".a2l"]
+        methods = [line for line in a2l_lines(file.content) if line.startswith("RAT_FUNC ")]
+        assert methods == written
+        used = {block.words[3].text for block in a2l_blocks(file.content, "MEASUREMENT")}
+        assert len(used) == 2
 
 
 class TestHelpers:

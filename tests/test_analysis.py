@@ -2433,8 +2433,21 @@ class TestATable:
                 "no point of its conversion table",
                 "0.5",
             ),
+            (
+                {"default": 0},
+                5000,
+                "outside the points of its conversion table, 0 to 4095",
+                "0",
+            ),
         ],
-        ids=["above", "above-with-a-default", "below", "between-two-points", "past-the-points"],
+        ids=[
+            "above",
+            "above-with-a-default",
+            "below",
+            "between-two-points",
+            "past-the-points",
+            "above-with-a-default-of-zero",
+        ],
     )
     def test_an_init_the_table_does_not_cover_is_told(
         self, tree: Path, stated: dict[str, Any], init: int, beyond: str, shown: str | None

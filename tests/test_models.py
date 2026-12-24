@@ -722,6 +722,11 @@ class TestATableConversion:
             pytest.param(CURVE, "table(4 points, interpolate=true, default=-40)", id="default"),
             pytest.param(STEPS, "table(3 points, interpolate=false)", id="no-default"),
             pytest.param(
+                {**STEPS, "default": 0},
+                "table(3 points, interpolate=false, default=0)",
+                id="a-default-of-zero",
+            ),
+            pytest.param(
                 {"interpolate": False, "points": [[0, 1]], "default": 2.0},
                 "table(1 point, interpolate=false, default=2)",
                 id="one-point",
@@ -792,6 +797,8 @@ class TestATableConversion:
         steps = self.table(**self.STEPS)
         assert conversion_module.raw_reading(steps, 2) == "= 30"
         assert conversion_module.raw_reading(steps, 3) is None
+        off = self.table(interpolate=False, points=[[3, 0]])
+        assert conversion_module.raw_reading(off, 3, "rpm") == "= 0 rpm"
 
     def test_a_raw_value_with_no_reading_is_outside_no_limit(self) -> None:
         """The check tells such a value on its own, by :meth:`TableConversion.covers`."""
@@ -799,6 +806,7 @@ class TestATableConversion:
         assert not reads_outside(steps, 3, 0, 1)
         assert reads_outside(steps, 2, 0, 29)
         assert not reads_outside(steps, 2, 0, 30)
+        assert reads_outside(self.table(interpolate=False, points=[[3, 0]]), 3, 1, 30)
 
     @pytest.mark.parametrize(
         ("outputs", "found"),

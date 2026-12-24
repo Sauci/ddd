@@ -1885,11 +1885,11 @@ or older.</p>
 <dt class="sig sig-object py" id="ddd.ir.ResolvedLeaf.bits">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">bits</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#ddd.ir.ResolvedLeaf.bits" title="Link to this definition"></a></dt>
 <dd><p>Width in bits when the member is a c bitfield.</p>
-<p>Such a leaf has no address of its own - <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not compile - so it reaches no
-a2l until a build tells DDD both where the word is and which bits inside it to read.</p>
+<p>Such a leaf has no address of its own - <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not compile - so it reaches the
+a2l at the word an image places it in, with its mask, and no other run carries it.</p>
 <p>Width in bits when the member is a c bitfield.</p>
-<p>Such a leaf has no address of its own - <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not compile - so it reaches no
-a2l until a build tells DDD both where the word is and which bits inside it to read.</p>
+<p>Such a leaf has no address of its own - <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not compile - so it reaches the
+a2l at the word an image places it in, with its mask, and no other run carries it.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">

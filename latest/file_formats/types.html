@@ -363,7 +363,8 @@ c declares them in. Every member states which shape it has, in the <code class="
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code></p></td>
 <td><p>a base <code class="docutils literal notranslate"><span class="pre">datatype</span></code> and a width in <code class="docutils literal notranslate"><span class="pre">bits</span></code>: a c bitfield. Consecutive bit members
-share a storage unit.</p></td>
+share a storage unit. It reaches the a2l, with a <code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code>, in a run given the linked
+image (<code class="docutils literal notranslate"><span class="pre">--image</span></code>) and in no other.</p></td>
 </tr>
 </tbody>
 </table>
@@ -447,6 +448,14 @@ and comes out <code class="docutils literal notranslate"><span class="pre">0</sp
 allocation order within a storage unit implementation defined: whether <code class="docutils literal notranslate"><span class="pre">ready</span> <span class="pre">:</span> <span class="pre">1</span></code> lands in
 the least or the most significant bit is a property of the compiler and the target, not of the
 description. Stating a position here would be stating something DDD cannot honour.</p>
+<p>The position the a2l needs is therefore read back from the build. With <code class="docutils literal notranslate"><span class="pre">--image</span></code>, a bitfield
+becomes a record of its own, at the word of its datatype’s size that holds the field, with a
+<code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code> of the field’s bits in that word, the image’s byte order deciding where they sit; a
+signed field of a measurement adds a <code class="docutils literal notranslate"><span class="pre">BIT_OPERATION</span></code> that sign extends it, and a signed field of
+a parameter is left out, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> says as <code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code>, since a
+<code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> has no <code class="docutils literal notranslate"><span class="pre">BIT_OPERATION</span></code> to sign extend the field with. A run without the image, with a map or with no address
+source, leaves every bitfield out of the a2l and says so, as <code class="docutils literal notranslate"><span class="pre">bitfield-left-out</span></code>. The record is
+shown on <a class="reference internal" href="../a2l.html"><span class="doc">the page on the a2l</span></a>.</p>
 </section>
 <section id="member-order-is-significant">
 <h3>Member order is significant<a class="headerlink" href="#member-order-is-significant" title="Link to this heading"></a></h3>
@@ -530,8 +539,8 @@ project, and its generated types header opens like this:</p>
 </div>
 <p>Three consequences follow from the layout being unknown, and all three are silences rather
 than findings. The member reaches <strong>no a2l</strong> - the format cannot describe storage whose
-layout DDD does not know - exactly as a <code class="docutils literal notranslate"><span class="pre">bits</span></code> member reaches none. A structure containing
-such a member gets <strong>no section-alignment estimate</strong>, because the strictest of the <em>other</em>
+layout DDD does not know - as a <code class="docutils literal notranslate"><span class="pre">bits</span></code> member reaches none in a run without an image. A
+structure containing such a member gets <strong>no section-alignment estimate</strong>, because the strictest of the <em>other</em>
 members would be an estimate of part of the structure dressed up as the whole. And the member
 contributes <strong>no leaf</strong>: it does not appear in <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> or in the dictionary’s
 <code class="docutils literal notranslate"><span class="pre">leaves</span></code>, because there is no datatype, unit or range to compare; a delivery comparison
@@ -659,15 +668,17 @@ the kind is the variable’s and every leaf of one variable has it:</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>A <code class="docutils literal notranslate"><span class="pre">bits</span></code> member reaches no a2l at all. <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not compile, so no build can
-report where that member is, and a <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code> carries a byte offset with nowhere to put
-a bit position: leaving the mask out would claim the whole word, and writing zero would
-claim nothing. Both are wrong answers dressed up as output, so the member waits for a build
-that can say. Everything else about it is generated as usual - the c declaration, the width,
+<p>A <code class="docutils literal notranslate"><span class="pre">bits</span></code> member reaches the a2l only in a run given the linked image. <code class="docutils literal notranslate"><span class="pre">&amp;s.ready</span></code> does not
+compile, so nothing but the image’s debug information can report where that member is, and a
+<code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code> carries a byte offset with nowhere to put a bit position: leaving the mask out
+would claim the whole word, and writing zero would claim nothing. Both are wrong answers
+dressed up as output, so a run without the image leaves the member out and says so, as
+<code class="docutils literal notranslate"><span class="pre">bitfield-left-out</span></code>, where a run with it writes the member’s record with its <code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code>
+(<a class="reference internal" href="../a2l.html"><span class="doc">The a2l file</span></a>). Everything else about it is generated as usual - the c declaration, the width,
 the limits derived from that width - and <code class="docutils literal notranslate"><span class="pre">Status_t</span></code> in the example is therefore fully
-described in <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code> and absent from <code class="docutils literal notranslate"><span class="pre">StructuredDevice.a2l</span></code>. A member of an
-external type reaches no a2l either, for a reason one step earlier: the format cannot
-describe storage whose layout DDD does not know.</p>
+described in <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code> and absent from <code class="docutils literal notranslate"><span class="pre">StructuredDevice.a2l</span></code>, which is written without
+an image. A member of an external type reaches no a2l in any run, for a reason one step
+earlier: the format cannot describe storage whose layout DDD does not know.</p>
 </div>
 </section>
 </section>

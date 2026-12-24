@@ -393,7 +393,8 @@ what a value is *for*, not what it controls.
    * - leaf
      - one member of an instance that holds a value, as the dictionary sees it: what appears
        in ``ddd list``, in the a2l and in an address map. A ``bits`` member appears in the
-       first alone, since C takes no address of a bitfield, and a member that an
+       first, and in the a2l of a run given an image, but never in an address map, since C takes
+       no address of a bitfield, and a member that an
        ``export: false`` keeps out of the a2l needs no address in the map either (see
        :doc:`file_formats/types`). A member naming an external type is opaque storage and is
        no leaf.

@@ -695,8 +695,8 @@
     <span class="n">bits</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="w">    </span><span class="sd">"""Width in bits when the member is a c bitfield.</span>
 
-<span class="sd">    Such a leaf has no address of its own - ``&amp;s.ready`` does not compile - so it reaches no</span>
-<span class="sd">    a2l until a build tells DDD both where the word is and which bits inside it to read.</span>
+<span class="sd">    Such a leaf has no address of its own - ``&amp;s.ready`` does not compile - so it reaches the</span>
+<span class="sd">    a2l at the word an image places it in, with its mask, and no other run carries it.</span>
 <span class="sd">    """</span>
 
     <span class="n">volatile</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>

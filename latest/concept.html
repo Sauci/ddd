@@ -501,7 +501,8 @@ the specification, <em>structured object</em>: the three are one thing.</p></td>
 <tr class="row-odd"><td><p>leaf</p></td>
 <td><p>one member of an instance that holds a value, as the dictionary sees it: what appears
 in <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code>, in the a2l and in an address map. A <code class="docutils literal notranslate"><span class="pre">bits</span></code> member appears in the
-first alone, since C takes no address of a bitfield, and a member that an
+first, and in the a2l of a run given an image, but never in an address map, since C takes
+no address of a bitfield, and a member that an
 <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> keeps out of the a2l needs no address in the map either (see
 <a class="reference internal" href="file_formats/types.html"><span class="doc">Type description</span></a>). A member naming an external type is opaque storage and is
 no leaf.</p></td>

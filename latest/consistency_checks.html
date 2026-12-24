@@ -960,7 +960,8 @@ everywhere else.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object the a2l carries cannot be fully described by the version DDD writes, or the a2l
-carries a string, an identifier or a part of one past what the format holds. An array of
+carries a string, an identifier or a part of one past what the format holds, or a signed
+bitfield of a parameter, which the a2l leaves out. An array of
 more than three dimensions is the first: the <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> of ASAP2 1.6.1 cannot carry
 it, and the extra dimensions are written out and only a 1.7 reader understands them; a
 member with too many is named once at its type, however many variables reach it. A
@@ -977,7 +978,8 @@ method describes itself as <code class="docutils literal notranslate"><span clas
 record before the image names the variable, is at most 255 characters (<code class="docutils literal notranslate"><span class="pre">MAX_STRING</span></code>); a
 record’s name is at most 1024 (<code class="docutils literal notranslate"><span class="pre">MAX_IDENT</span></code>); and a part of that name is at most 128
 (<code class="docutils literal notranslate"><span class="pre">MAX_PARTIAL_IDENT</span></code>), an array index counted within it, so an array of structures named
-with the full 128 characters passes it. The file is written whole. A string or the name of a
+with the full 128 characters passes it. The file is written whole, a signed bitfield of a
+parameter excepted. A string or the name of a
 member is the finding of the file that states it, once. It fires for what the descriptions
 send to the a2l: it skips what the a2l keeps out and holds what the closure over references
 brings in, so an object kept out of the a2l on its own is skipped unless an exported object
@@ -985,7 +987,16 @@ names it, an axis under an exported curve or a measurement an exported axis name
 <code class="docutils literal notranslate"><span class="pre">input</span></code>, while a member that states <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> is always skipped, since nothing
 names a member from outside. It reads neither the image nor the map, so an object a run drops
 because its build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) is reported all the same, and
-stops a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run.</p></td>
+stops a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run. A
+signed bitfield of a parameter is left out of the file: a <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> has
+no <code class="docutils literal notranslate"><span class="pre">BIT_OPERATION</span></code>, so nothing in the file could say that the field is to be sign
+extended, and the a2l leaves the member out of every run, with an image or without. One
+finding per variable and member declaration, at the variable’s definition, naming the
+records the member gives it, five by name and the rest counted: <code class="docutils literal notranslate"><span class="pre">'Xs.cells[0].bias',</span>
+<span class="pre">'Xs.cells[1].bias',</span> <span class="pre">'Xs.cells[2].bias',</span> <span class="pre">'Xs.cells[3].bias',</span> <span class="pre">'Xs.cells[4].bias'</span> <span class="pre">and</span> <span class="pre">2</span> <span class="pre">others</span>
+<span class="pre">are</span> <span class="pre">signed</span> <span class="pre">bitfields</span> <span class="pre">of</span> <span class="pre">a</span> <span class="pre">parameter,</span> <span class="pre">and</span> <span class="pre">a</span> <span class="pre">CHARACTERISTIC</span> <span class="pre">cannot</span> <span class="pre">sign-extend</span> <span class="pre">them,</span> <span class="pre">so</span> <span class="pre">the</span>
+<span class="pre">a2l</span> <span class="pre">leaves</span> <span class="pre">them</span> <span class="pre">out</span></code>. The same member of a measurement is carried. The keyword and length
+causes hold every bitfield that can reach the a2l, as they hold a value member.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">input-mismatch</span></code></p></td>
 <td><p>warning</p></td>
@@ -1018,7 +1029,12 @@ even where <code class="docutils literal notranslate"><span class="pre">conditio
 <td><p>warning</p></td>
 <td><p>an object that reaches the a2l has no entry in the map <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> was given, or
 the image <code class="docutils literal notranslate"><span class="pre">--image</span></code> was given does not place it, so its <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> stays 0; with
-an image, why it does not is a note of the finding. A map produced from a linker output
+an image, why it does not is a note of the finding. A bitfield the image does not place is
+not written at address 0, whose record would claim the whole word: the a2l leaves it out,
+and the finding names it, in a finding of its own beside the one for the other objects,
+ending <code class="docutils literal notranslate"><span class="pre">left</span> <span class="pre">out</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">a2l</span></code> where that one ends <code class="docutils literal notranslate"><span class="pre">reach</span> <span class="pre">the</span> <span class="pre">a2l</span> <span class="pre">at</span> <span class="pre">address</span> <span class="pre">0</span></code>, its
+reasons notes in the same way. A map is never asked about a bitfield, so a run with one
+raises its one finding as before. A map produced from a linker output
 legitimately lacks the objects that were not linked into this image, and an image lacks
 the objects a condition compiled out of it, which is why the run goes on; a post-link
 build that wants an a2l with no hole in it runs with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, which makes this an
@@ -1042,7 +1058,12 @@ hand edit write, and the image is the c that was compiled. One finding per varia
 each difference with what the description states and what the image holds. Where the
 units of the image describe one name at one address in two sizes, the finding says that
 and the variable is compared with none of them. A structure member is compared on its
-size, encoding and shape. A unit that declares the variable without defining it, as a
+size, encoding and shape, and a bitfield on its width as well, in the words a size is
+given (<code class="docutils literal notranslate"><span class="pre">as</span> <span class="pre">its</span> <span class="pre">width,</span> <span class="pre">the</span> <span class="pre">description</span> <span class="pre">states</span> <span class="pre">4</span> <span class="pre">bits</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">image</span> <span class="pre">holds</span> <span class="pre">5</span> <span class="pre">bits</span></code>); a
+<code class="docutils literal notranslate"><span class="pre">_Bool</span></code> bitfield of the image agrees with a <code class="docutils literal notranslate"><span class="pre">uint8</span></code> one of the description, which is
+how <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> describes it. After a difference of a bitfield’s size or width,
+a note says that the a2l takes the field’s bits from the image and its limits from the
+description. A unit that declares the variable without defining it, as a
 consumer does through a component header, is held to the qualifiers of the kind too,
 and the finding names the unit: a header that leaves out <code class="docutils literal notranslate"><span class="pre">volatile</span></code> lets that unit’s
 compiler read the variable once, and one that adds <code class="docutils literal notranslate"><span class="pre">const</span></code> leaves two declarations
@@ -1075,14 +1096,21 @@ default and not a choice. The finding says what the run assumed and how to state
 one: <code class="docutils literal notranslate"><span class="pre">--byte-order</span> <span class="pre">big</span></code>, or <code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> of <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code> in cmake. An image states
 its own byte order.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">image-load-relative</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bitfield-left-out</span></code></p></td>
+<td><p>info</p></td>
+<td><p>the a2l is written without <code class="docutils literal notranslate"><span class="pre">--image</span></code>, from <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> or from no address source, so
+it carries no bitfield member: only a linked image says where a field’s bits are. One
+finding per run, naming the members the a2l would carry with an image, five by name,
+sorted by path, and the rest counted.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">image-load-relative</span></code></p></td>
 <td><p>info</p></td>
 <td><p>the image <code class="docutils literal notranslate"><span class="pre">--image</span></code> was given is position independent (<code class="docutils literal notranslate"><span class="pre">ET_DYN</span></code>): the addresses the a2l
 takes from it are offsets from where it loads, and the a2l states them as they are. Right
 for a project that adds its load base when it reads the file, wrong for one that does not,
 which the note says.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code></p></td>
 <td><p>info</p></td>
 <td><p>an object that states a condition is absent from the build: the image <code class="docutils literal notranslate"><span class="pre">--image</span></code> was
 given defines no variable of its name and holds no symbol of it, or the map
@@ -1092,13 +1120,13 @@ finding per condition. A curve or map over an axis left out cannot be described 
 it and goes with it, which <code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code> names. Any other reason an image gives, and
 an object stating no condition, are <code class="docutils literal notranslate"><span class="pre">address-missing</span></code> instead, so that a hole stays one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">empty-component</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">empty-component</span></code></p></td>
 <td><p>info</p></td>
 <td><p>a component declares no variable at all. Perfectly legal - a component may have no global
 interface - but worth saying out loud, because the usual cause is a description file that
 was registered before it was written.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code></p></td>
 <td><p>info</p></td>
 <td><p>a types, units, constants, sections or rasters file declares nothing: its own list is
 empty, and the finding is drawn there. Legal as well, and an information rather than a
@@ -1107,7 +1135,7 @@ none - removing the last one in <code class="docutils literal notranslate"><span
 than held against the project. A units file declaring nothing still opts the project
 into <code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code>, so every stated unit no other units file declares is reported.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code></p></td>
 <td><p>info</p></td>
 <td><p>a declaration is missing from the dictionary and the finding that says why has been
 silenced - a <code class="docutils literal notranslate"><span class="pre">type-kind</span></code> relaxed to <code class="docutils literal notranslate"><span class="pre">ignore</span></code>, for instance. The declaration is left
@@ -1122,14 +1150,14 @@ for the one kept, and each declaration, type and constant of a component dropped
 declaration the component kept lacks is said to be missing from the dictionary; one it
 declares too is said to be dropped for that one.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">missing-id</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing-id</span></code></p></td>
 <td><p>info</p></td>
 <td><p>a declaration that produces a variable states no <code class="docutils literal notranslate"><span class="pre">id</span></code>, so a delivery that renames the
 variable is compared as a removal and an unrelated addition. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span></code> writes
 the identities; a project that has adopted them raises the check to <code class="docutils literal notranslate"><span class="pre">error</span></code>, so that a
 new declaration cannot go out without one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">presentation-ignored</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">presentation-ignored</span></code></p></td>
 <td><p>info</p></td>
 <td><p>an <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration states a <code class="docutils literal notranslate"><span class="pre">format</span></code> or a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code> in its <code class="docutils literal notranslate"><span class="pre">a2l</span></code>
 block, and the component producing the variable leaves that key unstated. The a2l takes

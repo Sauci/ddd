@@ -494,6 +494,18 @@ offset 0, so that an address patcher can fill its address in after the link even
 neither an image nor an address map was given; what a member names is on <a class="reference internal" href="a2l.html#a2l-addresses"><span class="std std-ref">the page
 on the a2l</span></a>.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code></p></td>
+<td><p>The bits of its word a bitfield member occupies, written after its <code class="docutils literal notranslate"><span class="pre">SYMBOL_LINK</span></code> in
+upper case hexadecimal, two digits for each byte of the word, on a <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code> or a
+<code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code>. Only a run given the linked image (<code class="docutils literal notranslate"><span class="pre">--image</span></code>) writes a bitfield,
+since only an image says where its bits are; any other run leaves it out.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BIT_OPERATION</span></code></p></td>
+<td><p>What a tool does to the bits it has read before it shows them. A run given the linked
+image writes one on the <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code> of a signed bitfield: <code class="docutils literal notranslate"><span class="pre">RIGHT_SHIFT</span></code> moves the
+field down to bit 0, and <code class="docutils literal notranslate"><span class="pre">SIGN_EXTEND</span></code> makes the result the signed number the field
+holds. A <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> has none, so a signed bitfield of a parameter is left out.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FORMAT</span></code></p></td>
 <td><p>The display format of one record, written on a <code class="docutils literal notranslate"><span class="pre">MEASUREMENT</span></code>, an <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> or a
 <code class="docutils literal notranslate"><span class="pre">CHARACTERISTIC</span></code> only where the object’s <code class="docutils literal notranslate"><span class="pre">a2l.format</span></code> states one, and then in

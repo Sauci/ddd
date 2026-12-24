@@ -821,16 +821,18 @@ address and raises no <code class="docutils literal notranslate"><span class="pr
 says so itself; a map that names some objects and not others raises it, once, for the
 objects it lacks, save a conditional one of which it names neither the object nor a
 member, which is left out of the a2l and reported at <code class="docutils literal notranslate"><span class="pre">info</span></code>: a structure the map names
-by its own name, as <code class="docutils literal notranslate"><span class="pre">nm</span></code> lists it, keeps its members <code class="docutils literal notranslate"><span class="pre">address-missing</span></code>.
+by its own name, as <code class="docutils literal notranslate"><span class="pre">nm</span></code> lists it, keeps its members <code class="docutils literal notranslate"><span class="pre">address-missing</span></code>. A map
+places no bitfield, so the a2l written from one leaves them out and says so once, as
+<code class="docutils literal notranslate"><span class="pre">bitfield-left-out</span></code>.
 What the a2l leaves out with that object is not raised either: a curve or a map over an
 axis so left out, and a measurement that asked to stay out of the file and was in it only
 as the input of such an axis.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ADDRESSES_FROM_IMAGE</span></code></p></td>
-<td><p>write the a2l once the image is linked, every address it carries read out of the
-image’s debug information, so that one build gives the complete a2l: the run before the
-link leaves the a2l out, as <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code> does, and <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code>, built by default,
-writes it after the link - again whenever the image relinks or a description changes,
+<td><p>write the a2l once the image is linked, every address it carries, and the word and the
+mask of every bitfield, read out of the image’s debug information, so that one build gives
+the complete a2l: the run before the link leaves the a2l out, as <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code> does, and
+<code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code>, built by default, writes it after the link - again whenever the image relinks or a description changes,
 and never otherwise. <code class="docutils literal notranslate"><span class="pre">DDD_A2L</span></code> names it here too, and <code class="docutils literal notranslate"><span class="pre">STRICT</span></code>,
 <code class="docutils literal notranslate"><span class="pre">SEVERITY</span></code> and <code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> apply to it. The image has to be ELF with DWARF, built
 with <code class="docutils literal notranslate"><span class="pre">-g</span></code> and without <code class="docutils literal notranslate"><span class="pre">-flto</span></code>. Refused together with <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> or <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code>.</p></td>
@@ -908,8 +910,9 @@ artefact a build cannot finish before the link. <code class="docutils literal no
 own after the link: the generation before the link leaves the a2l out, as <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code> does, and
 <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code>, built by default, runs <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> over the linked image,
 which reads every address the a2l carries out of the image’s debug information - an object by
-its name, a structure member by its access path, at the offset the compiler gave it. One build
-gives the complete a2l, with no map to extract and no member offset to work out by hand:</p>
+its name, a structure member by its access path, at the offset the compiler gave it, and a
+bitfield by the word that holds it and the mask of its bits. One build gives the complete a2l, with
+no map to extract and no member offset to work out by hand:</p>
 <div class="highlight-cmake notranslate"><div class="highlight"><pre><span></span><span class="nb">ddd_generate</span><span class="p">(</span><span class="s">firmware.elf</span>
 <span class="w">             </span><span class="s">TEMPLATE_DIRECTORY</span><span class="w"> </span><span class="s2">"${templates}"</span>
 <span class="w">             </span><span class="s">ADDRESSES_FROM_IMAGE</span><span class="p">)</span>
@@ -930,6 +933,11 @@ tool does not read; build it without -flto”. A project that links with <code c
 takes its addresses from a map instead (<code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code>, below), with the offset of each
 structure member worked out beside it, since the a2l has to describe the image that is
 flashed.</p>
+<p>The image route is also the only one that carries bitfields. A bitfield’s record states the word
+that holds the field and a <code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code> of its bits, which only the image’s debug information says,
+so the a2l written from a map, or with no address source, leaves every bitfield out and says so
+once at <code class="docutils literal notranslate"><span class="pre">info</span></code>, as <code class="docutils literal notranslate"><span class="pre">bitfield-left-out</span></code>. A project that wants them in its a2l reads the image
+(<a class="reference internal" href="a2l.html"><span class="doc">The a2l file</span></a>, <em>Bitfields</em>).</p>
 <p>The step holds the image to the description as well. Each variable it places is compared with
 its object on the size and encoding of an element, its shape and the qualifiers the generated c
 gives its kind, and one that differs is a warning, <code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>, saying what the description

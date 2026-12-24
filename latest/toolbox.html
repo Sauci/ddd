@@ -313,7 +313,9 @@ differ - one per compilation unit, each unit’s own - are <code class="docutils
 variable reaching either is printed. They differ when their members do, and also when they lay
 the same members out at other offsets or to another size: a name that one unit packs and
 another lays out as the target does is a conflict. A <code class="docutils literal notranslate"><span class="pre">_Bool</span></code> bitfield is described as a
-<code class="docutils literal notranslate"><span class="pre">uint8</span></code> one (<code class="docutils literal notranslate"><span class="pre">elf-boolean-bitfield</span></code>), since DDD refuses a boolean bitfield, and <code class="docutils literal notranslate"><span class="pre">const</span></code>
+<code class="docutils literal notranslate"><span class="pre">uint8</span></code> one (<code class="docutils literal notranslate"><span class="pre">elf-boolean-bitfield</span></code>), since DDD refuses a boolean bitfield, and the
+description still agrees with the image it came from: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> reads a <code class="docutils literal notranslate"><span class="pre">_Bool</span></code>
+bitfield of the image and a <code class="docutils literal notranslate"><span class="pre">uint8</span></code> one of the description as the same (<code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>). <code class="docutils literal notranslate"><span class="pre">const</span></code>
 or <code class="docutils literal notranslate"><span class="pre">volatile</span></code> on a member is dropped (<code class="docutils literal notranslate"><span class="pre">elf-qualifier-dropped</span></code>): DDD qualifies whole
 objects. A structured object states no initial value, as DDD requires; values the image holds
 for one are dropped and said to be (<code class="docutils literal notranslate"><span class="pre">elf-init-dropped</span></code>).</p>

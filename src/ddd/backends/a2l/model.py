@@ -13,6 +13,8 @@ The mapping follows ASAM MCD-2 MC (ASAP2) 1.6.1:
   ``COEFFS a b c d e f`` describe ``raw = (a*phys^2 + b*phys + c) / (d*phys^2 + e*phys + f)``,
   so ``phys = raw * factor + offset`` is written as ``COEFFS 0 1 -offset 0 0 factor``
 * an enum conversion becomes a ``COMPU_METHOD`` of type ``TAB_VERB`` plus a ``COMPU_VTAB``
+* a table conversion becomes a ``COMPU_METHOD`` of type ``TAB_INTP`` plus a ``COMPU_TAB`` of
+  the same type, both ``TAB_NOINTP`` where the table does not interpolate
 * a string parameter - a value block under a string conversion - becomes a ``CHARACTERISTIC``
   of type ``ASCII`` whose length is a ``NUMBER``, over the ordinary value layout of its
   datatype and with no compu method, which is the 1.6.1 form Vector's own files use; a
@@ -44,7 +46,9 @@ from ddd.models import (
     ObjectKind,
     PointCounts,
     StringConversion,
+    TableConversion,
     cannot_sign_extend,
+    conversion_identity,
     format_number,
 )
 
@@ -70,6 +74,18 @@ class CompuVtabView:
 
 
 @dataclass(frozen=True, slots=True)
+class CompuTabView:
+    name: str
+    description: str
+    conversion_type: str
+    points: tuple[tuple[str, str], ...]
+    """Each raw value and its physical value, spelled as the file writes them."""
+
+    default: str | None
+    """What a tool shows for a raw value the points do not cover, or ``None`` for nothing."""
+
+
+@dataclass(frozen=True, slots=True)
 class CompuMethodView:
     name: str
     description: str
@@ -77,7 +93,9 @@ class CompuMethodView:
     format: str
     unit: str
     coeffs: tuple[str, ...] | None = None
-    vtab: str | None = None
+    table: str | None = None
+    """The name of the table behind the method, verbal or numeric, and ``None`` for a method that
+    has none."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +252,7 @@ class A2lModel:
 
     compu_methods: tuple[CompuMethodView, ...]
     compu_vtabs: tuple[CompuVtabView, ...]
+    compu_tabs: tuple[CompuTabView, ...]
     record_layouts: tuple[RecordLayoutView, ...]
     measurements: tuple[MeasurementView, ...]
     characteristics: tuple[CharacteristicView, ...]
@@ -489,6 +508,7 @@ class _A2lModelBuilder:
             ),
             compu_methods=self._methods.methods(),
             compu_vtabs=self._methods.vtabs(),
+            compu_tabs=self._methods.tabs(),
             record_layouts=self._layouts.layouts(),
             measurements=tuple(measurements),
             characteristics=tuple(characteristics),
@@ -807,8 +827,16 @@ class _CompuMethodBuilder:
     def __init__(self) -> None:
         self._methods: dict[object, CompuMethodView] = {}
         self._vtabs: dict[str, CompuVtabView] = {}
+        self._tabs: list[CompuTabView] = []
         self._names: set[str] = set()
         self._counted: dict[str, int] = {}
+        self._asked: dict[tuple[int, str, Datatype], tuple[Conversion, str]] = {}
+        """The name of the method of each conversion asked after, by the object that states it.
+
+        The records of an array of a structure all state one object, and a table costs its every
+        point to compare. The object is kept beside the name, so that no other one comes to stand
+        at its place in memory.
+        """
 
     def reference(self, entry: ResolvedObject | ResolvedLeaf) -> str:
         conversion = entry.conversion
@@ -821,14 +849,21 @@ class _CompuMethodBuilder:
         if isinstance(conversion, IdentityConversion) and not unit:
             return NO_COMPU_METHOD
 
+        asked = (id(conversion), unit, entry.datatype)
+        if asked not in self._asked:
+            self._asked[asked] = (conversion, self._method(conversion, unit, entry.datatype))
+        return self._asked[asked][1]
+
+    def _method(self, conversion: Conversion, unit: str, datatype: Datatype) -> str:
+        """The name of the method of that conversion and unit, made on the first ask."""
         # The method's FORMAT is the fallback for every object referencing it, so an integer
         # and a float sharing one unit and conversion get one method each, not one between them.
-        key = (_conversion_key(conversion, unit), _default_format(entry.datatype, conversion))
+        key = (_conversion_key(conversion, unit), _default_format(datatype, conversion))
         existing = self._methods.get(key)
         if existing is not None:
             return existing.name
 
-        method = self._create(conversion, unit, entry.datatype)
+        method = self._create(conversion, unit, datatype)
         self._methods[key] = method
         return method.name
 
@@ -841,7 +876,20 @@ class _CompuMethodBuilder:
                 conversion_type="TAB_VERB",
                 format="%8.0",
                 unit=unit,
-                vtab=vtab.name,
+                table=vtab.name,
+            )
+        if isinstance(conversion, TableConversion):
+            name = self._unique(f"CM_TAB_{_slug(unit)}")
+            count = len(conversion.points)
+            read = "interpolated" if conversion.interpolate else "not interpolated"
+            tab = self._tab(name, conversion)
+            return CompuMethodView(
+                name=name,
+                description=f"table of {count} point{'' if count == 1 else 's'}, {read}",
+                conversion_type=tab.conversion_type,
+                format=_default_format(datatype, conversion),
+                unit=unit,
+                table=tab.name,
             )
         if isinstance(conversion, LinearConversion):
             return CompuMethodView(
@@ -883,6 +931,22 @@ class _CompuMethodBuilder:
         self._vtabs[name] = vtab
         return vtab
 
+    def _tab(self, method: str, conversion: TableConversion) -> CompuTabView:
+        """The table behind ``method``, which no other method leads to and which is named after
+        it, its suffix included: ``CTAB_DEGC_2`` stands behind ``CM_TAB_DEGC_2``."""
+        default = conversion.default
+        tab = CompuTabView(
+            name=f"CTAB_{method.removeprefix('CM_TAB_')}",
+            description=f"points of {method}",
+            conversion_type="TAB_INTP" if conversion.interpolate else "TAB_NOINTP",
+            points=tuple(
+                (format_number(raw), format_number(physical)) for raw, physical in conversion.points
+            ),
+            default=None if default is None else format_number(default),
+        )
+        self._tabs.append(tab)
+        return tab
+
     def _unique(self, base: str) -> str:
         """``base``, cut to what an a2l identifier may be long and told apart from the rest.
 
@@ -907,19 +971,30 @@ class _CompuMethodBuilder:
     def vtabs(self) -> tuple[CompuVtabView, ...]:
         return tuple(sorted(self._vtabs.values(), key=lambda vtab: vtab.name))
 
+    def tabs(self) -> tuple[CompuTabView, ...]:
+        return tuple(sorted(self._tabs, key=lambda tab: tab.name))
+
 
 def _conversion_key(conversion: Conversion, unit: str) -> object:
     if isinstance(conversion, EnumConversion):
         return ("enum", conversion.name, unit)
     if isinstance(conversion, LinearConversion):
         return ("linear", conversion.factor, conversion.offset, unit)
+    if isinstance(conversion, TableConversion):
+        return ("table", conversion_identity(conversion), unit)
     return ("identity", unit)
 
 
 def _default_format(datatype: Datatype, conversion: Conversion) -> str:
+    """Decimals unless every value shown is whole: the datatype and the numbers of a linear
+    conversion say so, and of a table the values it lists, its default among them, where it reads
+    no value between two of them."""
     integral = datatype.is_integer or datatype is Datatype.BOOLEAN
     if isinstance(conversion, LinearConversion):
         integral = integral and conversion.factor.is_integer() and conversion.offset.is_integer()
+    if isinstance(conversion, TableConversion):
+        shown = (*(physical for _, physical in conversion.points), conversion.default or 0)
+        integral = not conversion.interpolate and all(value.is_integer() for value in shown)
     return "%8.0" if integral else "%8.3"
 
 

@@ -6,7 +6,7 @@ import dataclasses
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -42,6 +42,7 @@ from ddd.backends.a2l.model import a2l_string, build_a2l_model
 from ddd.cli import EXIT_OK, main
 from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag
+from ddd.models.conversion import conversion_identity
 
 
 def a2l(tree: Path, *declarations: dict[str, Any], **options: Any) -> str:
@@ -560,6 +561,225 @@ class TestCompuMethods:
         assert tables == ["VTAB_Alpha_t", "VTAB_Zulu_t"]
 
 
+class TestTables:
+    """A table of points becomes a ``COMPU_TAB``, and a ``COMPU_METHOD`` that leads to it."""
+
+    POINTS: ClassVar[list[list[float]]] = [[0, -40], [1024, 25], [2048, 60], [4095, 150]]
+
+    def table(self, *points: list[float], **stated: Any) -> dict[str, Any]:
+        return {"interpolate": True, "points": list(points) or self.POINTS, **stated}
+
+    def under(self, name: str, conversion: dict[str, Any], **stated: Any) -> dict[str, Any]:
+        return declare(
+            "local", name, **{"datatype": "uint16", "unit": "degC", **stated}, conversion=conversion
+        )
+
+    def recorded(self, content: str, *opening: str) -> list[str]:
+        """The lines of each record the module holds of those kinds, in the file's order."""
+        held: list[str] = []
+        inside = False
+        for line in a2l_lines(content):
+            inside = inside or line.startswith(tuple(f"/begin {kind} " for kind in opening))
+            if inside:
+                held.append(line)
+            inside = inside and not line.startswith("/end ")
+        return held
+
+    def named(self, content: str) -> tuple[list[str], list[str]]:
+        """The names of the tables, and those of the methods."""
+        tables = [block.name for block in a2l_blocks(content, "COMPU_TAB")]
+        return tables, [block.name for block in a2l_blocks(content, "COMPU_METHOD")]
+
+    def test_a_table_and_the_method_that_leads_to_it(self, tree: Path) -> None:
+        content = a2l(tree, self.under("Temp", self.table(default=-40)))
+        assert self.recorded(content, "COMPU_TAB", "COMPU_METHOD") == [
+            '/begin COMPU_TAB CTAB_DEGC "points of CM_TAB_DEGC" TAB_INTP 4',
+            "0 -40",
+            "1024 25",
+            "2048 60",
+            "4095 150",
+            "DEFAULT_VALUE_NUMERIC -40",
+            "/end COMPU_TAB",
+            '/begin COMPU_METHOD CM_TAB_DEGC "table of 4 points, interpolated"',
+            'TAB_INTP "%8.3" "degC"',
+            "COMPU_TAB_REF CTAB_DEGC",
+            "/end COMPU_METHOD",
+        ]
+        assert "UWORD CM_TAB_DEGC 0 0 -40 150" in a2l_lines(content)
+
+    def test_a_table_read_at_its_points_alone_with_no_default(self, tree: Path) -> None:
+        conversion = self.table([3, 1.5], interpolate=False)
+        content = a2l(tree, self.under("Temp", conversion, unit="V"))
+        assert self.recorded(content, "COMPU_TAB", "COMPU_METHOD") == [
+            '/begin COMPU_TAB CTAB_V "points of CM_TAB_V" TAB_NOINTP 1',
+            "3 1.5",
+            "/end COMPU_TAB",
+            '/begin COMPU_METHOD CM_TAB_V "table of 1 point, not interpolated"',
+            'TAB_NOINTP "%8.3" "V"',
+            "COMPU_TAB_REF CTAB_V",
+            "/end COMPU_METHOD",
+        ]
+
+    def test_a_default_of_zero_is_written(self, tree: Path) -> None:
+        content = a2l(tree, self.under("Temp", self.table(default=0)))
+        assert "DEFAULT_VALUE_NUMERIC 0" in a2l_lines(content)
+
+    def test_a_number_is_written_as_short_as_it_reads_back(self, tree: Path) -> None:
+        """As every number of the file: a whole one without a decimal point, any other in the
+        fewest digits that give it back."""
+        conversion = self.table([-0.5, 1e-7], [0.1, 25.0], [2, -3.0], [1e20, 0.30000000000000004])
+        content = a2l(tree, self.under("Temp", conversion, datatype="float32"))
+        assert self.recorded(content, "COMPU_TAB")[1:-1] == [
+            "-0.5 1e-07",
+            "0.1 25",
+            "2 -3",
+            "1e+20 0.30000000000000004",
+        ]
+
+    @pytest.mark.parametrize(
+        ("stated", "written"),
+        [
+            ({"interpolate": False}, "%8.0"),
+            ({"interpolate": False, "points": [[0, 10.0], [1, 20]]}, "%8.0"),
+            ({"interpolate": False, "default": -40}, "%8.0"),
+            ({"interpolate": False, "default": 0.5}, "%8.3"),
+            ({"interpolate": False, "points": [[0, 10.5], [1, 20]]}, "%8.3"),
+            ({}, "%8.3"),
+        ],
+        ids=["whole", "whole-floats", "whole-default", "default", "point", "interpolated"],
+    )
+    def test_no_decimals_are_shown_where_every_value_shown_is_whole(
+        self, tree: Path, stated: dict[str, Any], written: str
+    ) -> None:
+        """A table read at its points alone shows those values and its default; one that
+        interpolates shows what lies between them as well."""
+        content = a2l(tree, self.under("Temp", {**self.table(), **stated}))
+        (method,) = a2l_blocks(content, "COMPU_METHOD")
+        assert method.strings[1] == written
+
+    def test_objects_under_one_table_share_its_records(self, tree: Path) -> None:
+        """Whatever their datatype, and however a number of the table is spelled."""
+        spelled = self.table([0.0, -40], [1024, 25.0], [2048, 60], [4095.0, 150.0])
+        content = a2l(
+            tree,
+            self.under("Temp", self.table()),
+            self.under("TempAgain", self.table(), datatype="sint32"),
+            self.under("TempF", spelled, datatype="float32"),
+        )
+        assert self.named(content) == (["CTAB_DEGC"], ["CM_TAB_DEGC"])
+        measured = [block.words[3].text for block in a2l_blocks(content, "MEASUREMENT")]
+        assert measured == ["CM_TAB_DEGC"] * 3
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {"interpolate": False},
+            {"default": -40},
+            {"points": [[0, -40], [1024, 25], [2048, 61], [4095, 150]]},
+            {"points": [[0, -40], [1024, 25], [2047, 60], [4095, 150]]},
+        ],
+        ids=["interpolate", "default", "physical", "raw"],
+    )
+    def test_another_table_of_the_unit_is_a_pair_of_its_own(
+        self, tree: Path, changed: dict[str, Any]
+    ) -> None:
+        content = a2l(
+            tree,
+            self.under("TempA", self.table()),
+            self.under("TempB", {**self.table(), **changed}),
+        )
+        assert self.named(content) == (
+            ["CTAB_DEGC", "CTAB_DEGC_2"],
+            ["CM_TAB_DEGC", "CM_TAB_DEGC_2"],
+        )
+        led = [block.words[-1].text for block in a2l_blocks(content, "COMPU_METHOD")]
+        assert led == ["CTAB_DEGC", "CTAB_DEGC_2"]
+
+    def test_one_table_in_two_units_is_two_pairs(self, tree: Path) -> None:
+        content = a2l(
+            tree,
+            self.under("Temp", self.table(), unit="K"),
+            self.under("Raw", self.table(), unit=""),
+        )
+        assert self.named(content) == (["CTAB_K", "CTAB_NONE"], ["CM_TAB_K", "CM_TAB_NONE"])
+
+    def test_a_table_keeps_step_with_a_method_an_enum_took_the_name_of(self, tree: Path) -> None:
+        """``CM_TAB_DEGC`` is the method of an enum named ``TAB_DEGC`` here, which comes first in
+        the file, so the table's method is the second of that name, and so is the table."""
+        enum = {"kind": "enum", "name": "TAB_DEGC", "enumerators": {"OFF": 0}}
+        content = a2l(tree, declare("local", "A", conversion=enum), self.under("B", self.table()))
+        assert self.named(content) == (["CTAB_DEGC_2"], ["CM_TAB_DEGC", "CM_TAB_DEGC_2"])
+
+    def test_the_tables_stand_between_the_verbal_ones_and_the_methods(self, tree: Path) -> None:
+        """Each kind in the order of its names, whichever record asks for one first."""
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0}}
+        content = a2l(
+            tree,
+            self.under("Alpha", self.table(), unit="V"),
+            self.under("Bravo", self.table(), unit="K"),
+            declare("local", "Mode", conversion=enum),
+        )
+        (module,) = a2l_blocks(content, "MODULE")
+        kinds = ("RECORD_LAYOUT", "COMPU_VTAB", "COMPU_TAB", "COMPU_METHOD", "MEASUREMENT")
+        assert [
+            (block.keyword, block.name) for block in module.blocks if block.keyword in kinds
+        ] == [
+            ("COMPU_VTAB", "VTAB_Mode_t"),
+            ("COMPU_TAB", "CTAB_K"),
+            ("COMPU_TAB", "CTAB_V"),
+            ("COMPU_METHOD", "CM_Mode_t"),
+            ("COMPU_METHOD", "CM_TAB_K"),
+            ("COMPU_METHOD", "CM_TAB_V"),
+            ("MEASUREMENT", "Alpha"),
+            ("MEASUREMENT", "Bravo"),
+            ("MEASUREMENT", "Mode"),
+        ]
+
+    def test_every_kind_of_record_names_the_method(self, tree: Path) -> None:
+        conversion = self.table()
+        content = a2l(
+            tree,
+            self.under("Ax", conversion, kind="axis", size=2),
+            self.under("Cu", conversion, kind="curve", axis="Ax"),
+            self.under("Pa", conversion, kind="parameter"),
+        )
+        lines = a2l_lines(content)
+        assert "0x00000000 NO_INPUT_QUANTITY RL_AXIS_UWORD 0 CM_TAB_DEGC 2 -40 150" in lines
+        assert "CURVE 0x00000000 RL_VALUES_UWORD 0 CM_TAB_DEGC -40 150" in lines
+        assert "COM_AXIS NO_INPUT_QUANTITY CM_TAB_DEGC 2 -40 150" in lines
+        assert "VALUE 0x00000000 RL_VALUES_UWORD 0 CM_TAB_DEGC -40 150" in lines
+        assert self.named(content) == (["CTAB_DEGC"], ["CM_TAB_DEGC"])
+
+    def test_the_records_of_an_array_of_a_structure_compare_their_table_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A table is as long to compare as its points are many, and an array of a structure asks
+        for its method once per record: 100,000 records under a table of 65,535 points."""
+        compared: list[Any] = []
+
+        def counted(conversion: Any) -> object:
+            compared.append(conversion)
+            return conversion_identity(conversion)
+
+        monkeypatch.setattr("ddd.backends.a2l.model.conversion_identity", counted)
+        member = value_member("temp", "uint16", unit="degC", conversion=self.table())
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Device", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(struct_type("Probe_t", member)),
+                "a.ddd.json": component(
+                    "A", declare("local", "Probes", typename="Probe_t", dimensions=[50])
+                ),
+            },
+        )
+        assert dictionary is not None, [d.render() for d in bag]
+        (file,) = [f for f in render_files(dictionary, tree / "gen") if f.path.suffix == ".a2l"]
+        measured = [block.words[3].text for block in a2l_blocks(file.content, "MEASUREMENT")]
+        assert measured == ["CM_TAB_DEGC"] * 50
+        assert len(compared) == 1
+
+
 class TestHelpers:
     def test_string_escaping(self) -> None:
         assert a2l_string('a "b" \\ c\nd') == 'a \\"b\\" \\\\ c d'
@@ -567,9 +787,10 @@ class TestHelpers:
     def test_every_text_the_template_quotes_is_escaped_the_tools_own_as_well(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A table's description, the names of its values and the note of a string are the
-        tool's own words, and they go through the escape that a person's text does: given a
-        quote and a backslash in each, the a2l reads back to them whole."""
+        """The description of either kind of table, the names of a verbal one's values and the
+        note of a string are the tool's own words, and they go through the escape that a
+        person's text does: given a quote and a backslash in each, the a2l reads back to them
+        whole."""
         said = 'a "quoted" \\ text \\'
 
         def quoting(*arguments: Any) -> Any:
@@ -586,8 +807,12 @@ class TestHelpers:
                 dataclasses.replace(record, annotation=said) if record.annotation else record
                 for record in model.measurements
             ]
+            points = [dataclasses.replace(table, description=said) for table in model.compu_tabs]
             return dataclasses.replace(
-                model, compu_vtabs=tuple(tables), measurements=tuple(records)
+                model,
+                compu_vtabs=tuple(tables),
+                compu_tabs=tuple(points),
+                measurements=tuple(records),
             )
 
         monkeypatch.setattr("ddd.backends.a2l.backend.build_a2l_model", quoting)
@@ -596,9 +821,12 @@ class TestHelpers:
             tree,
             declare("local", "Mode", conversion=mode),
             declare("local", "Name", conversion={"kind": "string"}, dimensions=[8]),
+            declare("local", "Temp", conversion={"interpolate": False, "points": [[0, 1]]}),
         )
         (table,) = a2l_blocks(content, "COMPU_VTAB")
         assert table.strings == [said, said, said]
+        (points,) = a2l_blocks(content, "COMPU_TAB")
+        assert points.strings == [said]
         (note,) = a2l_blocks(content, "ANNOTATION_TEXT")
         assert note.strings == [said]
 

@@ -257,9 +257,9 @@ class StringConversion(_Frozen):
 
 
 MAX_TABLE_POINTS: Final = 65535
-"""How many points a table may hold: what the count of an a2l ``COMPU_TAB``, a whole number of two
-bytes, can say. A table DDD cannot put into the a2l is of no use to a project that generates one,
-as an identifier longer than :data:`IDENTIFIER_MAX_LENGTH` is not."""
+"""How many points a table may hold: what the count at the head of the a2l's table, a whole number
+of two bytes, can say. A table DDD cannot put into the a2l is of no use to a project that generates
+one, as an identifier longer than :data:`IDENTIFIER_MAX_LENGTH` is not."""
 
 type TablePoint = Annotated[
     tuple[StatedNumber, StatedNumber],
@@ -283,7 +283,7 @@ def _raw_values_rise(points: tuple[TablePoint, ...]) -> tuple[TablePoint, ...]:
 
 
 class TableConversion(_Frozen):
-    """Raw values listed beside the physical ones they stand for: the a2l's ``COMPU_TAB``.
+    """Raw values listed beside the physical ones they stand for.
 
     For a curve no factor and offset describe, a thermistor's or a flow sensor's::
 

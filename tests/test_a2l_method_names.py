@@ -18,6 +18,7 @@ from ddd.models import (
     EnumConversion,
     Enumerator,
     LinearConversion,
+    TableConversion,
 )
 
 LONG = "u" * 1100
@@ -43,6 +44,10 @@ def entry(conversion: object, unit: str = "V") -> ResolvedLeaf:
 
 def scaled(factor: float, unit: str = "V") -> ResolvedLeaf:
     return entry(LinearConversion(factor=factor, offset=0.0), unit)
+
+
+def tabled(raw: int, unit: str = "V") -> ResolvedLeaf:
+    return entry(TableConversion(interpolate=False, points=[(raw, 0)]), unit)
 
 
 def named(name: str) -> ResolvedLeaf:
@@ -92,6 +97,22 @@ class TestTheNamesAreUnchanged:
         names = [builder.reference(scaled(factor, LONG)) for factor in (1.0, 2.0, 3.0)]
         assert [len(name) for name in names] == [IDENTIFIER_MAX_LENGTH] * 3
         assert [name[-2:] for name in names] == ["UU", "_2", "_3"]
+
+    def test_a_table_is_named_as_its_method_is_cut_and_suffixed_with_it(self) -> None:
+        builder = _CompuMethodBuilder()
+        names = [builder.reference(tabled(raw, LONG)) for raw in (1, 2, 3)]
+        assert [len(name) for name in names] == [IDENTIFIER_MAX_LENGTH] * 3
+        assert [table.name for table in builder.tabs()] == [
+            name.replace("CM_TAB_", "CTAB_") for name in sorted(names)
+        ]
+        assert [table.name[-2:] for table in builder.tabs()] == ["UU", "_2", "_3"]
+
+    def test_a_conversion_that_is_gone_lends_its_method_to_none_after_it(self) -> None:
+        """Each entry here is dropped as soon as it is named, so the next conversion may stand
+        where the last one stood in memory, and is another one all the same."""
+        builder = _CompuMethodBuilder()
+        names = [builder.reference(tabled(raw)) for raw in range(50)]
+        assert names == ["CM_TAB_V", *(f"CM_TAB_V_{index}" for index in range(2, 51))]
 
 
 class TestTheWorkGrowsWithTheMethods:

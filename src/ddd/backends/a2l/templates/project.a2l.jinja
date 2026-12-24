@@ -49,6 +49,17 @@ ASAP2_VERSION {{ model.version }}
 {% endfor %}
     /end COMPU_VTAB
 {% endfor %}
+{% for tab in model.compu_tabs %}
+
+    /begin COMPU_TAB {{ tab.name }} "{{ tab.description | a2l }}" {{ tab.conversion_type }} {{ tab.points | length }}
+{% for raw, physical in tab.points %}
+      {{ raw }} {{ physical }}
+{% endfor %}
+{% if tab.default is not none %}
+      DEFAULT_VALUE_NUMERIC {{ tab.default }}
+{% endif %}
+    /end COMPU_TAB
+{% endfor %}
 {% for method in model.compu_methods %}
 
     /begin COMPU_METHOD {{ method.name }} "{{ method.description | a2l }}"
@@ -56,8 +67,8 @@ ASAP2_VERSION {{ model.version }}
 {% if method.coeffs %}
       COEFFS {{ method.coeffs | join(" ") }}
 {% endif %}
-{% if method.vtab %}
-      COMPU_TAB_REF {{ method.vtab }}
+{% if method.table %}
+      COMPU_TAB_REF {{ method.table }}
 {% endif %}
     /end COMPU_METHOD
 {% endfor %}

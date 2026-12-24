@@ -17378,6 +17378,71 @@ class TestEveryHomeOfTheTableRulesSaysThem:
         assert "asking it of a ``RAT_FUNC`` and not of a ``COMPU_TAB``" in row
         assert "``-W table-not-invertible=warning`` relaxes it for a run" in row
 
+    def test_spec_5_2_says_which_records_a_table_becomes(self) -> None:
+        section = self.said(SPEC.split("\n### 5.2 A2L\n")[1].split("\n### ")[0])
+        for claim in (
+            "and one `COMPU_TAB` per method of a table; a string gets no method",
+            "the `COMPU_VTAB`s, the `COMPU_TAB`s, the `COMPU_METHOD`s, the `MEASUREMENT`s",
+            "`COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names",
+            "one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the suffix of its",
+            "or two tables in one unit",
+            "A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
+            "states the same type and how many points it holds, then a point to a line, the raw "
+            "value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table states a "
+            "`default` (ASAM MCD-2 MC 1.7.1, 4.7.43; ASAP2 1.51 has no such keyword)",
+            "A table's is `%8.0` where `interpolate` is `false` and every physical value the "
+            "table states is whole, its `default` among them, and `%8.3` otherwise, whatever the "
+            "datatype",
+        ):
+            assert claim in section, claim
+
+    def test_the_a2l_page_shows_the_records_the_writer_writes(self, tmp_path: Path) -> None:
+        points = [[0, -40], [1024, 25], [2048, 60], [4095, 150]]
+        measured = {
+            "name": "CoolantTemp",
+            "kind": "measurement",
+            "datatype": "uint16",
+            "unit": "degC",
+            "volatile": False,
+            "conversion": {"interpolate": True, "default": -40, "points": points},
+        }
+        write_tree(
+            tmp_path,
+            {
+                "project.ddd.json": {"project": {"name": "Device", "includes": ["a.ddd.json"]}},
+                "a.ddd.json": {
+                    "component": {
+                        "name": "A",
+                        "interface": [{"scope": "local", "definition": measured}],
+                    }
+                },
+            },
+        )
+        args = ["generate", "a2l", str(tmp_path / "project.ddd.json"), "-o", str(tmp_path / "out")]
+        assert main(args) == EXIT_OK
+        text = (tmp_path / "out" / "Device.a2l").read_text(encoding="utf-8")
+        records = text[text.index("    /begin COMPU_TAB") : text.index("    /begin MEASUREMENT")]
+        page = PAGES[A2L_PAGE]
+        assert "\n".join(f"   {line}".rstrip() for line in records.splitlines()) in page
+
+    def test_the_a2l_page_says_what_the_records_mean(self) -> None:
+        page = self.said(PAGES[A2L_PAGE])
+        for claim in (
+            "``COMPU_TAB`` - one per ``COMPU_METHOD`` of a table conversion",
+            "``TAB_INTP`` reads it along the line through them, and ``TAB_NOINTP`` reads nothing "
+            "but the points",
+            "Each line is one point, the raw value first",
+            "the value a tool shows for a raw value the points do not cover, and stands there "
+            "only where the description states one: ASAM MCD-2 MC 1.7.1 has the keyword (section "
+            "4.7.43) and ASAP2 1.51 has not",
+            "a second table in the same unit is ``CTAB_DEGC_2`` behind ``CM_TAB_DEGC_2``",
+            "an integer and a float object among them: the display format of a table does not "
+            "depend on the datatype",
+            "so ``ddd check`` refuses it on such an object, as ``table-not-invertible``; a "
+            "measurement is only read, and may stand under any table",
+        ):
+            assert claim in page, claim
+
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:
     """The limits half of the init rules, pinned by claim in each home: ``init-outside-limits``

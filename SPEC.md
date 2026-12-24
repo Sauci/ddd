@@ -2684,10 +2684,10 @@ ASAM MCD-2 MC output containing:
   unless that conversion is an identity with a unit or a linear one whose `factor` and
   `offset` are whole numbers, where the integer defaults to `%8.0` and the float to `%8.3`
   and each gets its own method - and one `COMPU_VTAB` per enum a record in the file refers
-  to; a string gets no method. An enum some declaration names and no exported record uses is
-  in the dictionary and not in the A2L, and gets no `COMPU_VTAB`: the conversion of a bitfield
-  member a run leaves out, say. An enum bitfield the file carries gets its table as any record's
-  enum does.
+  to, and one `COMPU_TAB` per method of a table; a string gets no method. An enum some
+  declaration names and no exported record uses is in the dictionary and not in the A2L, and gets
+  no `COMPU_VTAB`: the conversion of a bitfield member a run leaves out, say. An enum bitfield the
+  file carries gets its table as any record's enum does.
 - `IF_DATA XCP` on every `MEASUREMENT` whose object resolves to a measurement raster
   ([section 3.10](#310-measurement-rasters)), naming the raster's event channel in the
   `DEFAULT_EVENT_LIST` of a `DAQ_EVENT VARIABLE` block, so that a tool preselects the event
@@ -2705,11 +2705,12 @@ ASAM MCD-2 MC output containing:
   ([section 6](#6-address-information)).
 - deterministic order: records sorted by object name, member paths by path, `GROUP`s in the
   component order of the project. Inside the `MODULE` the record kinds come in a fixed
-  order: `MOD_COMMON`, `MOD_PAR`, the `RECORD_LAYOUT`s, the `COMPU_VTAB`s, the
-  `COMPU_METHOD`s, the `MEASUREMENT`s, the `AXIS_PTS`s, the `CHARACTERISTIC`s and the
+  order: `MOD_COMMON`, `MOD_PAR`, the `RECORD_LAYOUT`s, the `COMPU_VTAB`s, the `COMPU_TAB`s,
+  the `COMPU_METHOD`s, the `MEASUREMENT`s, the `AXIS_PTS`s, the `CHARACTERISTIC`s and the
   `GROUP`s; within `MEASUREMENT`, `AXIS_PTS` and `CHARACTERISTIC` the plain objects by
   name, then the leaves of structured objects by access path; the `RECORD_LAYOUT`s,
-  `COMPU_VTAB`s and `COMPU_METHOD`s by their generated names; the `GROUP`s as said.
+  `COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names; the `GROUP`s as
+  said.
 
 The A2L is written as `<project name>.a2l` into the output directory (`-o`), beside the C
 sources; a component generated on its own names the file after the component. The file is
@@ -2739,34 +2740,41 @@ gave neither the option nor an image reports the default (`byte-order-defaulted`
 Generated identifiers are deterministic: record layouts `RL_VALUES_<TYPE>` and `RL_AXIS_<TYPE>` per
 datatype and storage category, or, for one whose objects resolve `point_counts` to `leading`,
 `RL_MAP_COUNTED_<TYPE>`, `RL_CURVE_COUNTED_<TYPE>` and `RL_AXIS_COUNTED_<TYPE>`; computation methods
-`CM_<enum>`, `CM_LIN_<unit>` and `CM_IDENT_<unit>`, the unit slugged into identifier characters with
-`_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a record
-refers to. The suffix is added when the generated name collides - two linear conversions in one
-unit, or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
-by an integer and by a float object, or one enum met under two units - and the unsuffixed name goes
-to the method of the object whose record the file writes first: the measurements, then the axes,
-then the other calibration objects, curves and maps among them, the plain objects of each kind in
-the dictionary's name order and the structure members after them. An axis a curve reaches is met
-as an axis, not as the curve's, so a measurement that comes earlier in the file keeps the plain
-name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear conversion is a
-`RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope is the inverse of
-`factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
-`COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
-the same: a file written by an earlier version keeps the type of its methods, and the choice is not
-an option of the tool. An identity with a unit is `IDENTICAL`, and one without a unit gets no method
-at all: the record says `NO_COMPU_METHOD`. What the description files do not carry is emitted
-neutrally: resolution and accuracy of a `MEASUREMENT` and the `MaxDiff` of a `CHARACTERISTIC` and of
-an `AXIS_PTS` are 0. The display format defaults to `%8.0` for an integer or `boolean` datatype
-under an identity or under a linear conversion whose `factor` and `offset` are whole numbers, and to
-`%8.3` otherwise, but for an enum's method, which is always `%8.0`. The default is stated on the
-`COMPU_METHOD`, so an object with no method (`NO_COMPU_METHOD`: an identity without a unit, or a
-string, which has neither ([section 3.4](#34-conversions))) carries no format unless its own
-`format` states one ([section 3.3](#33-data-object-definition)), which is written on the record. An
-object stating no `description` carries its name as the A2L long identifier. Quoted strings escape
-backslash and quote and replace control characters by a space, and numbers are written in their
-shortest round trip form, an integral value without a decimal point, but for the value of a
-`SYSTEM_CONSTANT`, which holds the constant spelled as [section 3.9](#39-constant-vocabulary) writes
-it, a fractional constant keeping its decimal point: a constant written `1e3` is `"1000.0"` there.
+`CM_<enum>`, `CM_LIN_<unit>`, `CM_TAB_<unit>` and `CM_IDENT_<unit>`, the unit slugged into
+identifier characters with `_2`, `_3` appended on a collision, one `COMPU_VTAB` named `VTAB_<enum>`
+per enum a record refers to, and one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the
+suffix of its method. The suffix is added when the generated name collides - two linear conversions
+or two tables in one unit, or one identity with a unit, or one linear conversion with whole `factor`
+and `offset`, used by an integer and by a float object, or one enum met under two units - and the
+unsuffixed name goes to the method of the object whose record the file writes first: the
+measurements, then the axes, then the other calibration objects, curves and maps among them, the
+plain objects of each kind in the dictionary's name order and the structure members after them. An
+axis a curve reaches is met as an axis, not as the curve's, so a measurement that comes earlier in
+the file keeps the plain name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear
+conversion is a `RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope
+is the inverse of `factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function,
+whose `COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC`
+all the same: a file written by an earlier version keeps the type of its methods, and the choice is
+not an option of the tool. A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is
+`false`, referring to its `COMPU_TAB`, which states the same type and how many points it holds, then
+a point to a line, the raw value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table
+states a `default` (ASAM MCD-2 MC 1.7.1, 4.7.43; ASAP2 1.51 has no such keyword). An identity with a
+unit is `IDENTICAL`, and one without a unit gets no method at all: the record says
+`NO_COMPU_METHOD`. What the description files do not carry is emitted neutrally: resolution and
+accuracy of a `MEASUREMENT` and the `MaxDiff` of a `CHARACTERISTIC` and of an `AXIS_PTS` are 0. The
+display format defaults to `%8.0` for an integer or `boolean` datatype under an identity or under a
+linear conversion whose `factor` and `offset` are whole numbers, and to `%8.3` otherwise, but for an
+enum's method, which is always `%8.0`. A table's is `%8.0` where `interpolate` is `false` and every
+physical value the table states is whole, its `default` among them, and `%8.3` otherwise, whatever
+the datatype. The default is stated on the `COMPU_METHOD`, so an object with no method
+(`NO_COMPU_METHOD`: an identity without a unit, or a string, which has neither
+([section 3.4](#34-conversions))) carries no format unless its own `format` states one
+([section 3.3](#33-data-object-definition)), which is written on the record. An object stating no
+`description` carries its name as the A2L long identifier. Quoted strings escape backslash and quote
+and replace control characters by a space, and numbers are written in their shortest round trip
+form, an integral value without a decimal point, but for the value of a `SYSTEM_CONSTANT`, which
+holds the constant spelled as [section 3.9](#39-constant-vocabulary) writes it, a fractional
+constant keeping its decimal point: a constant written `1e3` is `"1000.0"` there.
 
 Export is closed over references: an exported curve or map pulls the axes it refers to into
 the A2L, and an axis in the file, exported in its own right or pulled in, pulls the

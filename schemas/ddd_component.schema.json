@@ -1994,7 +1994,7 @@
     },
     "TableConversion": {
       "additionalProperties": false,
-      "description": "Raw values listed beside the physical ones they stand for: the a2l's ``COMPU_TAB``.\n\nFor a curve no factor and offset describe, a thermistor's or a flow sensor's:\n\n    {\"interpolate\": true, \"points\": [[0, -40], [1024, 25], [2048, 60]]}\n\nAn enum lists raw values as well, but names them and leaves raw equal to physical. A table\ngives numbers in a unit, which a calibration tool plots, limits and, where the table\ninterpolates, reads between the points.",
+      "description": "Raw values listed beside the physical ones they stand for.\n\nFor a curve no factor and offset describe, a thermistor's or a flow sensor's:\n\n    {\"interpolate\": true, \"points\": [[0, -40], [1024, 25], [2048, 60]]}\n\nAn enum lists raw values as well, but names them and leaves raw equal to physical. A table\ngives numbers in a unit, which a calibration tool plots, limits and, where the table\ninterpolates, reads between the points.",
       "properties": {
         "kind": {
           "const": "table",

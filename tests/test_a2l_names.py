@@ -83,6 +83,12 @@ class TestTheKeywordList:
         for word in ("RIP_ADDR_W", "RIP_ADDR_X", "DEF_CHARACTERISTIC", "REF_CHARACTERISTIC"):
             assert is_a2l_keyword(word), word
 
+    def test_it_holds_both_defaults_of_a_table(self) -> None:
+        """``DEFAULT_VALUE`` is a text and ``DEFAULT_VALUE_NUMERIC`` a number, which a
+        ``COMPU_TAB`` shows for a raw value past its points."""
+        for word in ("DEFAULT_VALUE", "DEFAULT_VALUE_NUMERIC"):
+            assert is_a2l_keyword(word), word
+
     def test_the_name_of_a_parameter_of_the_grammar_is_not_a_keyword(self) -> None:
         """``InputQuantity`` names a parameter of ``AXIS_PTS`` and ``AXIS_DESCR``, as
         ``Conversion`` names another, and no block or attribute is called
@@ -106,7 +112,7 @@ class TestTheKeywordList:
         """The datatypes, the byte orders, the object and conversion types and the layouts'
         words, read off the string literals of the writer's own code (docstrings left out)."""
         words = a2l_writer_words()
-        assert {"UBYTE", "MSB_FIRST", "COM_AXIS", "RAT_FUNC", "VAL_BLK"} <= words
+        assert {"UBYTE", "MSB_FIRST", "COM_AXIS", "RAT_FUNC", "VAL_BLK", "TAB_INTP"} <= words
         assert words - A2L_WORDS_NOT_ASAP2S - A2L_KEYWORDS == set()
 
     def test_it_holds_every_word_a_record_layout_spells(self) -> None:

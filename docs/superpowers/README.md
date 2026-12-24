@@ -52,7 +52,7 @@ mockups.
 | 2026-10-07 | [The GUI's journeys on every platform](specs/2026-10-07-gui-journeys-every-platform-design.md) | [plan](plans/2026-10-07-gui-journeys-every-platform.md) | [#81](https://github.com/Sauci/ddd/pull/81), merged 2026-10-08 |
 | 2026-10-08 | [The GUI's journeys for every reader action](specs/2026-10-08-gui-journeys-every-action-design.md) | [plan](plans/2026-10-08-gui-journeys-every-action.md) | [#82](https://github.com/Sauci/ddd/pull/82), merged 2026-10-13 |
 | 2026-10-21 | [The GUI's journeys for the remaining reader actions](specs/2026-10-21-gui-journeys-remaining-design.md) | [plan](plans/2026-10-21-gui-journeys-remaining.md), and its [pre-flight](plans/2026-10-21-gui-journeys-remaining-preflight.md) | [#83](https://github.com/Sauci/ddd/pull/83), merged 2026-10-23 |
-| 2026-12-23 | [Bitfield members in the a2l](specs/2026-12-23-a2l-bitfields-design.md) | [plan](plans/2026-12-23-a2l-bitfields.md) | |
+| 2026-12-23 | [Bitfield members in the a2l](specs/2026-12-23-a2l-bitfields-design.md) | [plan](plans/2026-12-23-a2l-bitfields.md) | [#107](https://github.com/Sauci/ddd/pull/107), merged 2026-12-24 |
 
 ## Plans with no design
 

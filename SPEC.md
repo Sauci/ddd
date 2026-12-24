@@ -165,8 +165,8 @@ A build that does not require them stops after the first run.
 | **definition** | the part of a declaration that says what the object is: kind, datatype, shape, conversion and the remaining keys of [section 3.3](#33-data-object-definition) |
 | **data object** | the subject of a declaration: a measurement, parameter, value block, curve, map or axis |
 | **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object, which [section 3.3.2](#332-naming-a-declared-type) calls a structured object, whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename, its reuse of a name and its addition are reported there only where it has no leaf, the leaves saying them otherwise ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
-| **leaf** | one value-holding member of an instance, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
-| **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it, an instance being one; and also, where `ddd list` and its `ok:` line speak of variables, each row of that listing: a plain data object or a leaf of an instance, an instance being listed by its leaves ([section 7](#7-tool-interface)) |
+| **leaf** | one member of an instance that holds a value, a `value` member or a `bits` one, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
+| **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it, an instance being one; and also, where `ddd list` and the `ok:` line of `ddd check` speak of variables, each row of that listing: a plain data object or a leaf of an instance, an instance being listed by its leaves ([section 7](#7-tool-interface)) |
 | **table** | a curve, map or axis: a data object whose value is a set of points, so that a sentence setting a table beside an axis means a curve or a map. Where this specification means something else by the word, a table of keywords, a symbol table or the table `ddd list` prints, it says which |
 | **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition, which names another data object: a use of it, and no read ([section 3.3](#33-data-object-definition)). The declaration the others of one object are held against is its reference declaration, the producer's or the first one loaded ([section 3.3.1](#331-one-object-several-declarations)) |
 | **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool reads it and, by the A2L DDD writes, does not write it ([section 5.2](#52-a2l)) |
@@ -248,7 +248,10 @@ contract into completion, hover documentation and validation while typing. The k
 a string or `null`; any other value is `schema`. A finding of the contract points at the key it
 is about, a missing one included. A key a pointer cannot spell - one holding a `.`, a `[` or a
 `]`, or no character at all - is named in the message of a finding at or under it, of the
-contract or of the reader, and the finding points at the object holding it. The formal contract
+contract or of the reader, and the finding points at the object holding it. A key the contract
+lets carry `null` and that is written `null` counts as not written, whichever key it is:
+`"init": null` on a consumer's declaration states no initial value, and a `conversion` written
+`null` beside a `datatype` is a conversion left out. The formal contract
 is published by the tool itself as a JSON schema
 (`ddd schema`), in one file per format, covering project, component, types, units, sections,
 constants, rasters and the data dictionary, and every authored field of it **shall** carry its
@@ -256,7 +259,7 @@ documentation. The schema is not the loader's verdict, and neither is the strict
 it does not state every rule the models hold, so it accepts a few files the loader refuses (a
 declaration stating both `datatype` and `typename`, a `factor` of zero), and it publishes the
 keys of an `extensions` block as `propertyNames`, as the loader holds them. The other way round
-the loader reads a few values the schema refuses, and that is deferred: `volatile` and
+the loader reads a few values the schema refuses, and refusing them is *planned*: `volatile` and
 `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a `factor`, an `offset` or a
 limit's `min` or `max` as `true` or a string, and `bits` as `true` or `"1"`. The binding is per
 file rather than per directory because the kind of a description is stated in its content, not
@@ -280,7 +283,7 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
 
 - `"name"` (required): the C identifier of the project, also used as the A2L project and
   module name. It is not a name Windows keeps for a device (`NUL`, `CON`, `AUX`, `COM1`,
-  `LPT1` and the rest), the name of its A2L file being its own: `name-collision`
+  `LPT1` and the rest, in any case), the name of its A2L file being its own: `name-collision`
   ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"includes"` (optional): paths to component, types, units, sections, constants, rasters
@@ -317,7 +320,7 @@ path written into `includes` by a build system ([section 7.1](#71-build-system-i
 is. An entry of `includes` containing one of `*`, `?` or `[` and naming no file is a wildcard
 pattern, expanded
 with the usual shell rules: `*` and `?` match within one path component, `[...]` is a
-character class, and `**`, which **shall** be a whole path component, matches directories
+character class, and `**`, which **must** be a whole path component, matches directories
 recursively, on every Python: an entry ending in `**` names no file and is `include-empty`, and
 one holding `**` among other characters, `components/**.ddd.json`, is a pattern the tool cannot
 expand, which counts as matching nothing. `**/*.ddd.json` reaches every depth. A dot prefixed
@@ -332,8 +335,9 @@ loads before `alpha.ddd.json` everywhere. A pattern that matches nothing is
 cannot expand counts as matching nothing. An entry without a wildcard
 character is a literal path naming exactly one file, and if that file does not exist, or
 names a directory, the
-finding is `file-not-found` rather than `include-empty`: a pattern **may** legitimately be
-empty, while a named file **must not** be missing. A file that is not named `*.ddd.json`
+finding is `file-not-found` rather than `include-empty`: a pattern can legitimately be
+empty, which is why `include-empty` is relaxable ([section 4](#4-consistency-checks)), while a
+named file **must not** be missing. A file that is not named `*.ddd.json`
 is `file-extension`, reported after the file is read; loading continues.
 
 ### 3.2 Software component description
@@ -348,7 +352,7 @@ The top level key `"component"` is required, and it contains the following eleme
   the C library nor the bare name of a header an external type is included from - no
   directory, a leading `./` ignored - compared without regard to case, and not a name
   Windows keeps for a device (`NUL`, `CON`, `AUX`,
-  `COM1`, `LPT1` and the rest), all of them `name-collision`
+  `COM1`, `LPT1` and the rest, in any case), all of them `name-collision`
   ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"raster"` (optional): the measurement raster every measurement this component produces
@@ -506,7 +510,7 @@ because no datatype could hold it, rather than read as the floating point number
 or carried as its digits.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
-an identifier, which is tighter than the bound of C. The cap holds wherever a name is
+a part of an identifier ([section 4](#4-consistency-checks)), which is tighter than the bound of C. The cap holds wherever a name is
 written: objects, components, projects, enums, enumerators, types, members, constants
 ([section 3.9](#39-constant-vocabulary)) and `display_identifier`. The A2L counts an array
 index within the part of the identifier it ends, so the name of an array of structures that
@@ -668,8 +672,8 @@ stable rather than an accident of the file system.
 ##### 3.3.1.1 Interface
 
 The interface keys are `kind`, the datatype, stated as `datatype` or as `typename`, `unit`,
-`conversion`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`, `y_axis`
-and the `input` of an axis) and `volatile`. Every declaration **must** state the same thing, and a
+`conversion`, `limits`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`,
+`y_axis` and the `input` of an axis) and `volatile`. Every declaration **must** state the same thing, and a
 disagreement is `definition-mismatch`. `volatile` is interface rather than storage because it
 reaches every consumer's header as a type qualifier and tells their code whether the value can
 change under it; two components disagreeing about it would compile different assumptions about the
@@ -791,7 +795,7 @@ the question "where is this object's unit written down" has exactly one answer.
 A declaration naming a **scalar type** is an ordinary object whose datatype, unit,
 conversion and limits come from the type. A declaration naming a **structure** is a
 structured object: it generates one C object, and it reaches the A2L as one record per
-member that holds a value, or that is a `bits` member an image places, and that the format can
+`value` member, and per `bits` member an image places, that the format can
 describe - not a member of an external type, whose layout DDD does not know, and a `bits` member
 only in a run given `--image` ([section 5.2](#52-a2l)).
 
@@ -811,7 +815,7 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   not** be zero, `offset` defaults to 0.0, and both **must** be finite.
 - `enum` requires an integer datatype. `name` is required: it is the C identifier of the
   generated `typedef enum`, the identity under which `enum-conflict` compares enumerator
-  lists, and the name of the A2L `COMPU_VTAB`. `enumerators` is required and non-empty;
+  lists, and what the A2L names the `COMPU_VTAB` after, `VTAB_<name>` ([section 5.2](#52-a2l)). `enumerators` is required and non-empty;
   it **may** also be given as a list of `{"name", "value", "description"}` objects. The
   textual order of the enumerators counts in both forms: two declarations listing the same
   pairs in a different order disagree (`enum-conflict`). An enumerator name **must not**
@@ -821,11 +825,13 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   the datatype earns one finding, against the datatype. The variable itself is declared
   with its base datatype, never with the enum type; the `typedef enum` exists for the
   enumerators ([section 5.1](#51-c-code)). An enum converts nothing: physical and raw value
-  coincide, so the limits of an enum object, stated or derived, are enumerator values.
+  coincide, so the limits of an enum object, stated or derived, lie within the span of its
+  enumerators (`limits-out-of-range`): derived, they are the smallest and the largest of them,
+  and stated ones need name no enumerator.
 - `table` lists raw values beside the physical ones they stand for, where no `factor` and
   `offset` describe them. `points` is required: pairs of a raw value and its physical value,
-  65,535 at most, which is as many as the A2L counts, the raw values rising strictly from one
-  point to the next. `interpolate` is required as well, since the points do not say which is
+  one at least and 65,535 at most, which is as many as the A2L counts, the raw values rising
+  strictly from one point to the next. `interpolate` is required as well, since the points do not say which is
   meant. `true` reads a raw value between two points on the line through them, worked out
   exactly on the numbers as written and rounded once, and takes at least two points; `false`
   reads the points alone, and takes an integer datatype, as an enum does. `default` is
@@ -833,7 +839,7 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   cover, which is one outside the points or, where `interpolate` is `false`, one that is no
   point. Each of these numbers is finite and written as a number: neither text nor `true`
   stands for one. A table that breaks one of these rules is `schema`. Every raw value listed
-  **must** be one the storage holds (`init-invalid`), and the table of a calibration object
+  **must** be one the storage holds (`init-invalid`), and the table of a calibration object the A2L carries
   **must** lead back from each physical value to one raw value (`table-not-invertible`). The
   limits of an object that states none are the least and the greatest physical value of the
   points; the `default` stays out of them, since a tool shows it and never writes it. The
@@ -875,8 +881,13 @@ makes another table.
 
 Where several declarations state one enum with the same enumerators, the generated header
 and the dictionary carry the declaration that documents the most of them, the count of
-stated enumerator descriptions deciding and their texts breaking ties, so that the result
-does not depend on the order in which the project includes its components.
+stated enumerator descriptions deciding and their texts breaking ties - the descriptions are
+compared enumerator by enumerator, by code point, and the declaration whose first differing
+text sorts later is carried - so that the result
+does not depend on the order in which the project includes its components. Where the
+declarations state different enumerators and `enum-conflict` is relaxed, the one first in load
+order is carried ([section 3.3.1](#331-one-object-several-declarations)), so there the order of
+the includes does decide.
 
 ### 3.5 Memory placement
 
@@ -973,14 +984,14 @@ it. `ddd build-info` writes wherever its `-o` argument points; `ddd-build.json` 
 name under which the language server searches ([section 7.2](#72-editor-integration)), so
 a record that wants to be found keeps it. It is deliberately *not* named `*.ddd.json`: that extension means a DDD description
 file, `file-extension` enforces it, and `file-kind` would then reject this content for
-having none of the top level keys a description **may** have. It is a document *about* a
+having none of the top level keys that say what a description is. It is a document *about* a
 project rather than a description of one.
 
 | key | meaning |
 | --- | --- |
 | `format` | version of this document format, raised only when its shape changes; `1`, or `2` for a record with an `origin`, which is the highest this version understands |
 | `project` | absolute path of the project description the build runs DDD on; absolute because this file lives in the build tree while the project need not |
-| `image` | the build target the record was written for, by name, for example `firmware.elf`; a component linked into both a firmware and a test binary belongs to two projects, which need not agree about it. Optional on the command line (`--image`) and written as the empty string `""`, never as `null`, when no target is named; the build integration of [section 7.1](#71-build-system-integration) always names one |
+| `image` | the build target the record was written for, by name, for example `firmware.elf`; a component linked into both a firmware and a test binary belongs to two projects, which need not agree about it. Optional on the command line (`--image` of `ddd build-info`, which names a target and is not the `--image` of `ddd generate`, the path of a linked image, [section 6](#6-address-information)) and written as the empty string `""`, never as `null`, when no target is named; the build integration of [section 7.1](#71-build-system-integration) always names one |
 | `origin` | present only for a project description given to the build as `PROJECT`, a file somebody wrote and the build only reads, and then `given`; `ddd build-info` takes it as `--origin` and writes it for `given` alone, and the CMake integration passes the one of the mode `ddd_generate` was called in. A record of a description the build collected out of the C link closure, and writes again at every configure, has no such key, as no record of format `1` has; `collected` is what `--origin` says for it and what a record without the key is read as everywhere, and is never written |
 | `strict` | whether the build reports warnings as errors |
 | `severity` | the severity overrides the build applies, as `check=severity` ([section 4](#4-consistency-checks)), in the order given |
@@ -1081,11 +1092,12 @@ loads, and is `empty-vocabulary`.
   laid out; `description` is optional. Two members of one structure **must not** share a
   name (`schema`). Every member states `name`, `member` and its datatype, as `datatype` or
   as `typename`, and beside a `datatype` also its `conversion` (required); a member's
-  `description` is optional as well. `member` is the shape. A `value` member holds a base
+  `description` is optional as well. `member` says which of two forms the member has. A `value`
+  member holds a base
   `datatype` or a declared `typename`, optionally as an array (`dimensions`). A `bits`
   member holds a base integer `datatype` (a declared type carries no bitfield) and a width
   (`bits`, required there) of at least one bit and at most what that datatype holds; a
-  `bits` member takes no `dimensions`. A `value` member under a `string` conversion,
+  `bits` member takes no `dimensions`, and a `value` member no `bits`. A `value` member under a `string` conversion,
   stated or fixed by the scalar type it names, states exactly one dimension, and a `bits`
   member carries no string (`schema`).
 - An **external** type names a C type that DDD does not declare: `name` (required) is the
@@ -1322,11 +1334,12 @@ that field in the A2L, in bytes rather than characters, not a
 limit of the protocol, which length-prefixes an event channel name and carries far more. A
 longer one is refused rather than shortened (`schema`), because two names shortened to the
 same eight would collide in a calibration tool instead of here. No file DDD writes carries an
-event name yet; the limit applies anyway, so that a rasters file written today still loads
-once the module level `DAQ` block does. `event` is
+event name: the XCP block that would name one is *planned* ([section 5.2](#52-a2l)). The limit
+applies anyway, so that a rasters file written today still loads once that block is written. `event` is
 the event channel number the target's XCP configuration assigned, in `0 .. 0xFFFF` and
 distinct across the project: two rasters claiming one number is `duplicate-event`. `cycle` is
-the period, a whole number and one of the units `ns`, `us`, `ms`, `s`, and it **must** be a
+the period, written as digits with one of the units `ns`, `us`, `ms`, `s` straight after them -
+lower case, no sign, no fraction and no space, `1500us` rather than `1.5ms` - and it **must** be a
 period XCP carries (`schema`) - a count of 1 to 255 times a decade from 1 ns to 1 s, so
 `1500us` is one and `1234ms` is not. It is optional, and an event without one is not cyclic.
 Declaring a raster twice, in one file or across files, is `duplicate-raster`.
@@ -1844,7 +1857,9 @@ Errors:
   type, a declared constant and the member of a structure, two component names differing only in
   case, a component's header, `<name>.h`, and a header of the C library or the bare name of a header
   an external type is included from (no directory, a leading `./` ignored), without regard to case,
-  and the name of a component or of a project and the names Windows keeps for its devices. Of a
+  and the name of a component or of a project and the names Windows keeps for its devices, without
+  regard to case either: `CON`, `PRN`, `AUX`, `NUL`, and `COM` or `LPT` followed by one digit,
+  `COM0` to `COM9` and `LPT0` to `LPT9`. Of a
   declared type, the shipped types header makes a structure's name a typedef name and an external
   type's header declares its own, while no generated file holds a scalar type's name: a data object
   or a constant named like one is refused by a rule of DDD's own, which keeps a project's types in

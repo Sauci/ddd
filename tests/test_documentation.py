@@ -17558,8 +17558,8 @@ class TestEveryHomeOfTheTableRulesSaysThem:
         bullet = self.said(SPEC.split("\n- `table` lists raw values")[1].split("\n- `")[0])
         for claim in (
             "`points` is required: pairs of a raw value and its physical value, "
-            f"{MAX_TABLE_POINTS:,} at most, which is as many as the A2L counts, the raw values "
-            "rising strictly from one point to the next",
+            f"one at least and {MAX_TABLE_POINTS:,} at most, which is as many as the A2L counts, "
+            "the raw values rising strictly from one point to the next",
             "`true` reads a raw value between two points on the line through them, worked out "
             "exactly on the numbers as written and rounded once, and takes at least two points",
             "`false` reads the points alone, and takes an integer datatype, as an enum does",
@@ -17569,8 +17569,8 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "Each of these numbers is finite and written as a number: neither text nor `true` "
             "stands for one. A table that breaks one of these rules is `schema`",
             "Every raw value listed **must** be one the storage holds (`init-invalid`), and the "
-            "table of a calibration object **must** lead back from each physical value to one raw "
-            "value (`table-not-invertible`)",
+            "table of a calibration object the A2L carries **must** lead back from each physical "
+            "value to one raw value (`table-not-invertible`)",
             "The limits of an object that states none are the least and the greatest physical "
             "value of the points; the `default` stays out of them, since a tool shows it and never "
             "writes it",
@@ -18824,10 +18824,10 @@ class TestTheSchemaIsNotTheLoadersVerdict:
             "a declaration stating both `datatype` and `typename`, a `factor` of zero",
             "it publishes the keys of an `extensions` block as `propertyNames`, as the loader "
             "holds them",
-            "the loader reads a few values the schema refuses, and that is deferred: `volatile` "
-            'and `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a `factor`, '
-            "an `offset` or a limit's `min` or `max` as `true` or a string, and `bits` as "
-            '`true` or `"1"`.',
+            "the loader reads a few values the schema refuses, and refusing them is *planned*: "
+            '`volatile` and `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a '
+            "`factor`, an `offset` or a limit's `min` or `max` as `true` or a string, and `bits` "
+            'as `true` or `"1"`.',
         ):
             assert claim in spec, claim
 
@@ -19845,9 +19845,10 @@ class TestSpecKeepsToItsTerms:
         )
         assert (
             "the C object a data object is generated as, as the image, a build and a calibration "
-            "tool know it, an instance being one; and also, where `ddd list` and its `ok:` line "
-            "speak of variables, each row of that listing: a plain data object or a leaf of an "
-            "instance, an instance being listed by its leaves ([section 7](#7-tool-interface))"
+            "tool know it, an instance being one; and also, where `ddd list` and the `ok:` line of "
+            "`ddd check` speak of variables, each row of that listing: a plain data object or a "
+            "leaf of an instance, an instance being listed by its leaves "
+            "([section 7](#7-tool-interface))"
         ) in flattened(row)
         assert "where a sentence is about what a declaration states" not in row
 
@@ -21832,7 +21833,7 @@ class TestADoubleStarNamesDirectoriesAlone:
     def test_spec_says_a_trailing_double_star_names_no_file(self) -> None:
         text = flattened(SPEC)
         assert (
-            "`**`, which **shall** be a whole path component, matches directories recursively, "
+            "`**`, which **must** be a whole path component, matches directories recursively, "
             "on every Python: an entry ending in `**` names no file and is `include-empty`, and "
             "one holding `**` among other characters, `components/**.ddd.json`, is a pattern the "
             "tool cannot expand, which counts as matching nothing. `**/*.ddd.json` reaches every "

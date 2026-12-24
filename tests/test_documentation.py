@@ -5174,20 +5174,27 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     ) -> None:
         text, q = self.page(name)
         for sentence in (
-            f"a link with {q}--gc-sections{q} drops a definition no code references",
+            f"a link with {q}--gc-sections{q} drops a definition no code references once nothing "
+            "else its section holds is referenced either, the linker collecting sections and not "
+            "objects",
+            f"compiled with {q}-fdata-sections{q} each definition is a section of its own, and an "
+            "object nobody but the calibration tool reads goes; without it the definitions share "
+            "the sections of their unit, and such an object stays for as long as code references "
+            "another object of its section",
             f"the a2l then carries its object at address 0 or, given the image with "
             f"{q}--image{q}, reports it {q}address-missing{q}",
             f"the example template {q}ddd_globals.c.jinja2{q} puts {q}DDD_RETAIN{q} before every "
             "definition, and it is empty unless the project defines it",
             f"on elf a project that links with {q}--gc-sections{q} defines it as "
             f"{q}__attribute__((used, retain)){q}, which with gcc 15.2.0, binutils 2.46 and "
-            f"{q}-fdata-sections{q} kept every object of the demo where the empty macro kept "
-            f"none, and {q}used{q} alone kept none",
+            f"{q}-fdata-sections{q} kept every object of the demo where the empty macro lost "
+            f"those four, and {q}used{q} alone lost them too",
             f"on pe gcc ignores {q}retain{q}, so the macro does not keep a definition there, and "
             "a reference to the object from code that is linked, or a linker script that keeps "
             "the section, does",
-            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46 gave the same result with "
-            f"{q}-fdata-sections{q} and without it",
+            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46, as "
+            f"{q}examples/cmake{q} builds it, dropped the four of its 22 definitions that no code "
+            f"references with {q}-fdata-sections{q}, and none without it",
         ):
             assert sentence.lower() in text
         assert "on this host" not in text

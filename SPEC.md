@@ -2740,15 +2740,21 @@ nobody but the calibration tool reads, and the A2L is left describing storage th
 does not contain.
 
 That holds for an archive and not for the linker's own collection of sections. A link with
-`--gc-sections` drops a definition no code references, with or without `-fdata-sections`,
-and an object nobody but the calibration tool reads goes with it: the A2L then
+`--gc-sections` drops a definition no code references once nothing else its section holds is
+referenced either, the linker collecting sections and not objects. Compiled with
+`-fdata-sections` each definition is a section of its own, and an object nobody but the
+calibration tool reads goes; without it the definitions share the sections of their unit, and
+such an object stays for as long as code references another object of its section. Where one
+goes, the A2L then
 carries its object at address 0 or, given the image with `--image`, reports it
-`address-missing`. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
-result with `-fdata-sections` and without it. The example template `ddd_globals.c.jinja2`
+`address-missing`. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46, as
+`examples/cmake` builds it, dropped the four of its 22 definitions that no code references
+with `-fdata-sections`, and none without it. The example template `ddd_globals.c.jinja2`
 puts `DDD_RETAIN` before every definition, and it is empty unless the project defines it, so
 that the C is what it was. On ELF a project that links with `--gc-sections` defines it as
 `__attribute__((used, retain))`, which with gcc 15.2.0, binutils 2.46 and `-fdata-sections`
-kept every object of the demo where the empty macro kept none, and `used` alone kept none;
+kept every object of the demo where the empty macro lost those four, and `used` alone lost
+them too;
 it needs a gcc that knows `retain` and a binutils that keeps such a section. On PE gcc
 ignores `retain`, so the macro does not keep a definition there, and a reference to the
 object from code that is linked, or a linker script that keeps the section, does.

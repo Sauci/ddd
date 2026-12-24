@@ -8,7 +8,7 @@ import { useDebounced } from "../hooks/useDebounced";
 import { useKept } from "../hooks/useKept";
 import { useWritten } from "../hooks/useWritten";
 import { backToName } from "../lib/announcing";
-import { drawable, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
+import { drawable, inPhysical, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
 import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planOffered, typedOffer, typedPlan, withComma, withTyped } from "../lib/typedCells";
@@ -104,7 +104,8 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // kept on screen (`appliesOver`).
   const current = shown !== undefined && appliesOver(shown, state);
 
-  const [physical, setPhysical] = useState(true);
+  // The reading the reader chose, which the grid is in where it has two (`inPhysical`, below).
+  const [chosen, setChosen] = useState(true);
   // Every cell typed into, held until an Apply writes them or a pasted table takes their place
   // (`withTyped`): each keeps the reading it was typed in, so the toggle changes what it shows,
   // never what it sets.
@@ -286,6 +287,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   }
   // Past both branches above there is an answer to draw, and `shown` is made from it.
   const reply = shown ?? answer;
+  const physical = inPhysical(reply, chosen);
   // A server that stopped answering leaves the grid as it was, and says so under its heading.
   const banner = values.isError && <Banner tone="error">{values.error.message}</Banner>;
   if (!drawable(reply) && reply.stated !== "text") {
@@ -321,7 +323,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
       refusal={shownSentence}
       changesShown={changesShown}
       busy={stopped || apply.isPending}
-      onPhysical={setPhysical}
+      onPhysical={setChosen}
       onTyped={(cell) => {
         setTyped((held) => withTyped(held, cell));
         setFailed(null);

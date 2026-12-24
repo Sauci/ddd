@@ -2036,6 +2036,36 @@ export const VALUES_CURVE: ValuesReply = {
   findings: [],
 };
 
+/** A thermistor's table of four points, in degC: no object of examples/demo is under one. */
+const POINTS = {
+  kind: "table",
+  interpolate: true,
+  points: [
+    [0, -40],
+    [1024, 25],
+    [2048, 60],
+    [4095, 140],
+  ],
+  default: null,
+};
+
+/** CurveA under that table (AnObjectUnderATable), its limits the least and the greatest physical
+ * value of the points. Built from CurveA's own answer, as VALUES_BLOCK_WIDE is from BlockA's. */
+export const VALUES_CURVE_TABLED: ValuesReply = {
+  ...VALUES_CURVE,
+  unit: "degC",
+  conversion: POINTS,
+  minimum: -40,
+  maximum: 140,
+};
+
+/** CurveA as it is over an AxisA under that table (ACurveAgainstAnAxisUnderATable): the
+ * breakpoints are what the page has no physical reading of. */
+export const VALUES_CURVE_OVER_A_TABLE: ValuesReply = {
+  ...VALUES_CURVE,
+  axes: [{ ...axisA("axis"), unit: "degC", conversion: POINTS }],
+};
+
 /** MapA: four rows of six, x_axis AxisA and y_axis AxisB - AMapWithBothHeaders exists to prove
  * its row labels are AxisB's own readings (0, 30, 70, 100 physical) and not indices. */
 export const VALUES_MAP: ValuesReply = {

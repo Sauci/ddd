@@ -1202,6 +1202,56 @@ test("a value of more than twelve significant digits reads whole in physical", a
   await expectRow(grid, ["1234567890123", "1.23456789012345"]);
 });
 
+// The page has no arithmetic for a table of points, so an object under one is in raw: nothing on the
+// page shows a count as the physical value it is not.
+
+test("an object under a table is read, typed into and pasted into in raw counts, and says why", async ({
+  page,
+  copiedGui,
+}) => {
+  const table = {
+    interpolate: true,
+    points: [
+      [0, -40],
+      [1024, 25],
+      [2048, 60],
+      [4095, 140],
+    ],
+  };
+  const gui = await copiedGui("demo", valueDOf("uint16", table, [0, 1024, 4095]));
+  await openValues(page, gui.address, "ValueD", "SensorHub");
+  const grid = page.getByRole("grid", { name: "Values of ValueD" });
+  await expectRow(grid, ["0", "1024", "4095"]);
+  await expect(
+    page.getByText(
+      "'ValueD' is converted by a table of points, which this page does not work out: " +
+        "the grid shows and takes raw counts",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Physical or raw" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Raw" })).toHaveCount(0);
+  // The line above the grid still names the conversion, and the limits the table gives.
+  await expect(
+    page.getByText("measurement · uint16 · no unit · table, 4 points · -40 … 140", { exact: true }),
+  ).toBeVisible();
+
+  // 60 is the physical value of 2048 counts: typed here it is 60 counts, said so and written so.
+  await typed(grid.getByRole("textbox", { name: "element 2" }), "60");
+  await expect(page.getByText("Sets element 2 of ValueD to 60")).toBeVisible();
+  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await expect
+    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
+    .toEqual([0, 60, 4095]);
+
+  await paste(page, "1\t2\t3");
+  await expect(page.getByText("Replaces every value of ValueD")).toBeVisible();
+  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await expect
+    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
+    .toEqual([1, 2, 3]);
+});
+
 // The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow:
 // drawn from what the file states, a curve of six over an axis stating three breakpoints would draw
 // three cells, and a short init would read 0 in the cells it lacks.

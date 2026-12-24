@@ -1489,6 +1489,32 @@ class TestTheGuideToTheValuesGrid:
         ) in text
         assert "wherever the double would send another number than the one typed" not in text
 
+    def test_an_object_under_a_table_is_said_to_be_in_raw_alone(self) -> None:
+        """What ``rawOnlyNote``, ``physicalRead`` and the plot do with a table of points, said
+        where the guide describes the page and where it describes the grid, the cells typed into
+        and the picture."""
+        text = flattened(GUI_GUIDE)
+        for claim in (
+            "An object converted by a table of points, or laid against an axis that is, is shown "
+            "in raw alone, and a sentence says so where the two buttons stand otherwise.",
+            "An object whose conversion is a :doc:`table of points <file_formats/conversions>`, "
+            "or one laid against an axis whose conversion is, has no such toggle: the page works "
+            "out no physical value from a table, so the grid shows raw counts and takes raw "
+            "counts, typed or pasted, and a sentence in the toggle's place names the one of the "
+            "two that is under the table.",
+            "A physical value typed before its file put the object under a table is refused, as "
+            "the page works out no raw count from one.",
+            "with its declared limits ruled across it wherever they fall inside the drawn range - "
+            "none for an object under a table, whose limits are physical and come to no raw count "
+            "the page works out",
+        ):
+            assert claim in text, claim
+        assert (
+            "It works out neither from the other under a table of points, so an object under one, "
+            "or against an axis under one, is shown and taken in raw alone (``rawOnlyNote``, "
+            "``gui/src/lib/objectValues.ts``)."
+        ) in flattened(PAGES[DEVELOPER])
+
     def test_the_values_grid_is_said_to_write_numbers_as_they_are(self) -> None:
         """What ``numbers.ts`` and ``object_values.py`` write of a number typed, and what Physical
         shows, said on the guide, where the grid is described."""

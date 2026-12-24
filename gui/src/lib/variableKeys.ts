@@ -263,7 +263,9 @@ function conversion(fields: Record<string, unknown>): string {
       ? "linear"
       : fields.enumerators !== undefined || fields.name !== undefined
         ? "enum"
-        : "identity");
+        : fields.points !== undefined || fields.interpolate !== undefined
+          ? "table"
+          : "identity");
   if (kind === "linear") {
     const factor = `×${String(fields.factor ?? 1)}`;
     const offset =
@@ -272,10 +274,17 @@ function conversion(fields: Record<string, unknown>): string {
   }
   if (kind === "enum") {
     if (typeof fields.name === "string") return `enum ${fields.name}`;
-    const listed = Array.isArray(fields.enumerators) ? fields.enumerators.length : 0;
-    return `enum, ${listed} enumerator${listed === 1 ? "" : "s"}`;
+    return `enum, ${counted(fields.enumerators, "enumerator")}`;
   }
+  if (kind === "table") return `table, ${counted(fields.points, "point")}`;
   return String(kind);
+}
+
+/** How many entries a list of the file holds, `4 points` or `1 enumerator`: none where the file
+ * holds no list there. */
+function counted(list: unknown, entry: string): string {
+  const entries = Array.isArray(list) ? list.length : 0;
+  return `${entries} ${entry}${entries === 1 ? "" : "s"}`;
 }
 
 function signed(value: unknown): string {

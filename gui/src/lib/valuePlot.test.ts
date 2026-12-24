@@ -205,6 +205,24 @@ describe("plotted", () => {
     expect(plotted(withLimit, false).rules.map((rule) => rule.value)).toEqual([204]);
   });
 
+  test("under a table no limit is ruled: the page works out no raw count from one", () => {
+    // 700 and 1000 lie among the counts 650 to 1200, so a limit taken for a count would be drawn.
+    const conversion = {
+      kind: "table",
+      interpolate: true,
+      points: [
+        [0, 700],
+        [4095, 1000],
+      ],
+      default: null,
+    };
+    const tabled: ValuesReply = { ...CURVE_A, conversion, minimum: 700, maximum: 1000 };
+    expect(plotted(tabled, false).rules).toEqual([]);
+    // An axis's table is about the axis: the object's own limits are ruled as ever.
+    const over: ValuesReply = { ...CURVE_B, maximum: 102, axes: [{ ...AXIS_A, conversion }] };
+    expect(plotted(over, false).rules.map((rule) => rule.value)).toEqual([204]);
+  });
+
   test("a range of zero gets a span of its own", () => {
     // CurveB reads 100 throughout, so there is nothing to scale; 100 ± a twentieth of itself.
     const plot = plotted(CURVE_B, true);

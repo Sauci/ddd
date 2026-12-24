@@ -187,14 +187,15 @@ draw as a grid opens the declaration's values, on a page of its own with a way b
    ``PairCurve`` ends with its two findings.
 
 The values page shows a grid, in :guilabel:`Physical` or in :guilabel:`Raw`, labelled by its
-axes' breakpoints, or by plain indices where it has none. The grid has a column for each its shape
-has, and a row for each: a breakpoint only labels its column, so the columns past an axis's last
-breakpoint are drawn unlabelled and a breakpoint past the shape labels none. A cell the file does
-not state - past the end of a short ``init``, or any cell of a declaration stating none - is drawn
-hollow, empty under a dashed border, its name saying it is not stated. Under the grid the values
-are drawn as a picture, which changes nothing. It draws what the file states, as the cells do: a
-scalar's one value draws none, and nor does a grid whose file states nothing, every cell of it
-hollow.
+axes' breakpoints, or by plain indices where it has none. An object converted by a table of points,
+or laid against an axis that is, is shown in raw alone, and a sentence says so where the two buttons
+stand otherwise. The grid has a column for each its shape has, and a row for each: a breakpoint only
+labels its column, so the columns past an axis's last breakpoint are drawn unlabelled and a
+breakpoint past the shape labels none. A cell the file does not state - past the end of a short
+``init``, or any cell of a declaration stating none - is drawn hollow, empty under a dashed border,
+its name saying it is not stated. Under the grid the values are drawn as a picture, which changes
+nothing. It draws what the file states, as the cells do: a scalar's one value draws none, and nor
+does a grid whose file states nothing, every cell of it hollow.
 
 Cells typed into are held together, each showing what was typed into it, and previewed as one
 change - in a sentence naming how many elements it sets, the first five of them and what each is set
@@ -570,6 +571,11 @@ draw, and plain text where they do not.
 The page shows its values as a grid, laid against its axes' breakpoints or plain indices and named
 with the axis on each edge, in physical or in raw by a toggle.
 
+An object whose conversion is a :doc:`table of points <file_formats/conversions>`, or one laid
+against an axis whose conversion is, has no such toggle: the page works out no physical value from a
+table, so the grid shows raw counts and takes raw counts, typed or pasted, and a sentence in the
+toggle's place names the one of the two that is under the table.
+
 A scalar, a number of no dimensions, reads ``scalar`` there and opens the same page as a grid of one
 cell, its ``init``: the cell reads 3200 in raw and 800 in physical for ``ParameterA`` of
 ``examples/demo``, a value typed into it changes the declaration's own ``init`` alone - added, and
@@ -621,7 +627,9 @@ instead - the cells typed set in it, every other holding the value the file stat
 and the preview shows it.
 
 A cell keeps the reading it was typed in: turned from physical to raw, the grid shows the count it
-sets.
+sets. A physical value, typed or pasted, is read again as the file changes: a new factor gives it
+another count, and a conversion that is now a table has it refused, as the page works out no raw
+count from one.
 
 A cell typed back to its file's value - a ``float32``'s to the same float32 - drops out of the
 change, and a cell the page refuses holds Apply back for them all, named in the sentence.
@@ -646,7 +654,8 @@ joining them where a row holds more than one, laid against its axis's own breakp
 spaced, exactly as those breakpoints are - or over plain indices where it has no axis, or one
 stating fewer breakpoints than the shape has columns, its ticks then reading the indices too, and no
 axis named under them, with its declared limits ruled across it wherever they fall inside the drawn
-range.
+range - none for an object under a table, whose limits are physical and come to no raw count the
+page works out.
 
 It follows the same toggle, offers no control of its own, changes nothing, and is drawn under a
 read-only grid exactly as under a writable one.

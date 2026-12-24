@@ -110,11 +110,13 @@ alone says where its bits sit, and only where the format can describe it: see `B
      - one per distinct combination of conversion, unit **and** display format
    * - ``COMPU_VTAB``
      - one per enum conversion a record in the file refers to
+   * - ``COMPU_TAB``
+     - one per ``COMPU_METHOD`` of a table conversion
    * - ``GROUP``
      - one per component that exports at least one object
 
-The record layouts, the compu methods and the verbal tables are each written in the order of
-their names, whichever record asks for one first.
+The record layouts, the compu methods, the verbal tables and the tables of points are each
+written in the order of their names, whichever record asks for one first.
 
 The record layouts and the compu methods are shared rather than repeated per object, because
 they describe *how* a value is stored and scaled rather than *which* value it is, and two
@@ -352,6 +354,46 @@ different definitions of ``StateA_t``, one table can serve every object that use
 upper limit of ``StateA`` is 15 rather than 255, because the limits of an enum-converted
 object default to the range its enumerators actually span, and offering the calibration
 engineer values that mean nothing is worse than offering too few.
+
+Tables of points
+----------------
+
+A table conversion becomes a ``COMPU_TAB``, which lists the points, and a ``COMPU_METHOD`` that
+leads to it and carries the unit. The type of the two says what a tool makes of a raw value
+between two points: ``TAB_INTP`` reads it along the line through them, and ``TAB_NOINTP`` reads
+nothing but the points:
+
+.. code-block:: text
+
+       /begin COMPU_TAB CTAB_DEGC "points of CM_TAB_DEGC" TAB_INTP 4
+         0 -40
+         1024 25
+         2048 60
+         4095 150
+         DEFAULT_VALUE_NUMERIC -40
+       /end COMPU_TAB
+
+       /begin COMPU_METHOD CM_TAB_DEGC "table of 4 points, interpolated"
+         TAB_INTP "%8.3" "degC"
+         COMPU_TAB_REF CTAB_DEGC
+       /end COMPU_METHOD
+
+Each line is one point, the raw value first. ``DEFAULT_VALUE_NUMERIC`` is the ``default`` of the
+description, the value a tool shows for a raw value the points do not cover, and stands there
+only where the description states one: ASAM MCD-2 MC 1.7.1 has the keyword (section 4.7.43) and
+ASAP2 1.51 has not.
+
+A table is named after the method that leads to it, and each method has a table of its own, so a
+second table in the same unit is ``CTAB_DEGC_2`` behind ``CM_TAB_DEGC_2``. Objects under one table
+in one unit share the pair, an integer and a float object among them: the display format of a
+table does not depend on the datatype. It is ``%8.0`` where the table reads nothing but its points
+and every value it can show is whole, and ``%8.3`` otherwise.
+
+A tool that changes a calibration object has to read its table backwards, from the value entered
+to a raw one. A table that gives two raw values one physical value - an interpolated one that rises
+and then falls, or two points that state the same - says nothing of which to write, so
+``ddd check`` refuses it on such an object, as ``table-not-invertible``; a measurement is only
+read, and may stand under any table.
 
 Strings
 -------

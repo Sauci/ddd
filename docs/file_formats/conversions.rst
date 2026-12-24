@@ -14,6 +14,7 @@ the definition:
    { "kind": "identity" }
    { "kind": "linear", "factor": 0.25, "offset": -40.0 }
    { "kind": "enum", "name": "StateA_t", "enumerators": { "STATE_OFF": 0, "STATE_FAULT": 15 } }
+   { "kind": "table", "interpolate": true, "points": [[0, -40], [1024, 25], [2048, 60]] }
    { "kind": "string" }
 
 The conversion is the rule that maps the **raw** value - the number in the storage the target
@@ -23,17 +24,19 @@ components sharing a variable have to agree: a rescaling that only one side know
 failure that compiles, links, runs, and reports every value wrong by a constant factor.
 
 ``kind`` may be omitted when the shape of the object makes it unambiguous. An object with
-``enumerators`` or a ``name`` is an enum, one with a ``factor`` or an ``offset`` is linear, and
-one with neither is the identity. That is why ``{"factor": 0.001}`` is a complete conversion,
-and it is the form most of ``examples/demo/`` uses. Spelling ``kind`` out is never wrong and
-is worth doing wherever the file is read more often than it is written. A string is the one
-kind that is always spelled out: a conversion with no key of its own is the identity.
+``enumerators`` or a ``name`` is an enum, one with a ``factor`` or an ``offset`` is linear, one
+with ``points`` or ``interpolate`` is a table, and one with none of them is the identity. That
+is why ``{"factor": 0.001}`` is a complete conversion, and it is the form most of
+``examples/demo/`` uses. Spelling ``kind`` out is never wrong and is worth doing wherever the
+file is read more often than it is written. A string is the one kind that is always spelled
+out: a conversion with no key of its own is the identity.
 
-All four kinds are at work in that demo, and ``ddd list`` shows what each of them comes to: an
-initial value is printed raw, with the reading its conversion gives it beside it - nothing for
-the identity of ``FlagA``, 800 Hz for the linear conversion of ``ParameterA``, and the name
-``STATE_OFF`` for the enum of ``StateA`` - and, for the string ``SoftwareLabel``, the quoted
-text itself, which is the raw value spelled as the file spells it, with no reading to add.
+Every kind but the table, which has an example of its own below, is at work in that demo, and
+``ddd list`` shows what each of them comes to: an initial value is printed raw, with the
+reading its conversion gives it beside it - nothing for the identity of ``FlagA``, 800 Hz for
+the linear conversion of ``ParameterA``, and the name ``STATE_OFF`` for the enum of ``StateA``
+- and, for the string ``SoftwareLabel``, the quoted text itself, which is the raw value spelled
+as the file spells it, with no reading to add.
 
 .. code-block:: text
 
@@ -330,6 +333,155 @@ And two enumerators sharing a value is a warning rather than an error, because i
 and occasionally intended - an alias for a state that has been renamed - but it makes the a2l
 table ambiguous, since the calibration tool has two names to choose from for the same reading.
 
+table
+-----
+
+Some quantities follow no factor and offset: the temperature a thermistor measures, the flow
+through a sensor, the speed each relay setting of a fan gives. A table conversion lists raw
+values beside the physical ones they stand for. ``thermistor.ddd.json`` is a component with
+two of them, one that is read between its points and one that is not:
+
+.. code-block:: json
+
+   {
+     "component": {
+       "name": "Cooling",
+       "interface": [
+         {
+           "scope": "local",
+           "definition": {
+             "name": "CoolantTemp",
+             "id": "79hj74psq7g8",
+             "kind": "measurement",
+             "description": "Coolant temperature, read from a thermistor",
+             "datatype": "uint16",
+             "unit": "degC",
+             "conversion": {
+               "interpolate": true,
+               "default": -40,
+               "points": [[0, -40], [1024, 25], [2048, 60], [4095, 150]]
+             },
+             "init": 512,
+             "volatile": false
+           }
+         },
+         {
+           "scope": "local",
+           "definition": {
+             "name": "FanSetting",
+             "id": "vm3jyp5yz2rs",
+             "kind": "parameter",
+             "description": "Relays that drive the fan, one setting for each speed",
+             "datatype": "uint8",
+             "unit": "rpm",
+             "conversion": {
+               "interpolate": false,
+               "points": [[0, 0], [1, 1200], [2, 1800], [4, 2600]]
+             },
+             "init": 2,
+             "volatile": false
+           }
+         }
+       ]
+     }
+   }
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 15 63
+
+   * - key
+     - default
+     - meaning
+   * - ``points``
+     - required
+     - The points of the table, each a raw value and the physical value it stands for. The raw
+       values rise strictly from one point to the next. One point is enough where the table
+       does not interpolate, two where it does, and 65,535 are the most the a2l can count.
+   * - ``interpolate``
+     - required
+     - ``true`` reads a raw value between two points on the line through them. ``false`` reads
+       the points alone, and takes an integer datatype, as an enum does. The points do not say
+       which of the two is meant, so the key has no default.
+   * - ``default``
+     - none
+     - The physical value a calibration tool shows for a raw value the table does not cover.
+
+What a table reads
+~~~~~~~~~~~~~~~~~~
+
+``ddd list`` states what an initial value reads, as it does under every other conversion:
+
+.. code-block:: text
+
+   $ ddd list thermistor.ddd.json
+   VARIABLE     KIND         DATATYPE  UNIT  SHAPE  INIT               PRODUCER         CONSUMERS
+   CoolantTemp  measurement  uint16    degC  -      512 (= -7.5 degC)  Cooling (local)  -
+   FanSetting   parameter    uint8     rpm   -      2 (= 1800 rpm)     Cooling (local)  -
+
+512 is half way between the first two points of ``CoolantTemp``, so it reads half way between
+-40 and 25. For ``FanSetting``, 2 reads 1800 because a point says so, and 3 reads nothing. A
+table does not cover such a value, nor one before its first point or after its last: no line is
+carried on past the points. There the ``default`` is shown, by a calibration tool and by
+``ddd list``, where the table states one.
+
+What is checked
+~~~~~~~~~~~~~~~
+
+Every raw value of a table has to be one the storage holds, as every enumerator of an enum has
+to (``init-invalid``). An ``init`` the table does not cover is ``init-outside-limits``, a
+warning, whether or not the table states a ``default``: the ``default`` is what a tool shows for
+a value it cannot read, not what the value means.
+
+The table of a calibration object is read the other way as well, since a calibration tool turns
+the value entered for a parameter into the raw one it writes. One physical value then has to
+come from one raw value: the physical values rise or fall throughout where the table
+interpolates, and differ from each other where it does not. In ``fan.ddd.json``, two settings
+give one speed:
+
+.. code-block:: json
+
+   {
+     "component": {
+       "name": "Cooling",
+       "interface": [
+         {
+           "scope": "local",
+           "definition": {
+             "name": "FanSetting",
+             "id": "vm3jyp5yz2rs",
+             "kind": "parameter",
+             "datatype": "uint8",
+             "unit": "rpm",
+             "conversion": {
+               "interpolate": false,
+               "points": [[0, 0], [1, 1200], [2, 1800], [3, 1800]]
+             },
+             "volatile": false
+           }
+         }
+       ]
+     }
+   }
+
+.. code-block:: text
+
+   $ ddd check fan.ddd.json
+   fan.ddd.json#component.interface[0].definition.conversion: error[table-not-invertible]: a calibration tool cannot turn a value entered for 'FanSetting' back into one raw value: the physical values of its conversion table must differ, and points[2] and points[3] both state 1800
+   1 error
+
+A measurement is only read, so any table does for one. ``-W table-not-invertible=warning``
+relaxes the check, for a project that knows which raw value its calibration tool picks.
+
+What a table generates
+~~~~~~~~~~~~~~~~~~~~~~
+
+In c, nothing: ``CoolantTemp`` is the ``uint16_t`` it would be under any conversion, and how the
+software reads the table is its own. A project that wants the points in its c writes them from
+``.conversion.points`` in a template of its own (:doc:`../templates`). In the a2l a table is a
+``COMPU_TAB``, which a ``COMPU_METHOD`` of type ``TAB_INTP`` or ``TAB_NOINTP`` leads to; the
+:doc:`a2l page <../a2l>` shows the two.
+
 string
 ------
 
@@ -430,6 +582,8 @@ storage, run through the conversion:
 * **enum** - the smallest and the largest enumerator value. The values in between do not have
   to be contiguous, and the range is about what the tool may display, not about what the
   storage could hold.
+* **table** - the least and the greatest physical value of the points. The ``default`` stays out
+  of them, since a tool shows it and never writes it.
 * **string** - the byte range of the datatype, 0 .. 255 for a ``uint8``; nobody may state others.
 
 The derivation can run past the largest float there is: a ``float64`` under any factor whose
@@ -455,8 +609,9 @@ largest term of the sum that derived the end - the raw end times the factor, or 
 and of the limit, so a limit copied out of an a2l an earlier version wrote is not reported as
 off the range, nor a limit of 0 that a raw end and an offset cancel to. The raw ends of an
 integer datatype under the identity are the exception, and so are the ends of an enum's span,
-its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
-and a ``uint32`` stating a ``max`` of 4294967296 is ``limits-out-of-range``.
+its least and greatest enumerator, and those of a table, each stated by a point: nothing was
+computed, so a limit is held to them exactly, and a ``uint32`` stating a ``max`` of 4294967296
+is ``limits-out-of-range``.
 
 A **negative factor swaps the two ends**, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with ``min`` above ``max``
@@ -523,6 +678,8 @@ numbered suffix - the demo scales one percentage by 0.5 and another by 0.1, and 
 the datatype and the conversion, ``%8.0`` where every physical value is whole and ``%8.3``
 otherwise, and it is the third part of the key: an integer and a float object scaled the same
 way in the same unit derive different formats and get a method each, with the same
-coefficients and a numbered suffix. A single object can override the format with its own
+coefficients and a numbered suffix. The format of a table does not depend on the datatype, so
+every object under one table in one unit shares ``CM_TAB_<unit>`` and the points behind it,
+``CTAB_<unit>``. A single object can override the format with its own
 ``a2l.format``, which is described with the :doc:`variable definition <variable_definition>`.
 A string gets no method at all: it has no unit, and no method reads a byte as a character.

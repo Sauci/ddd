@@ -1202,6 +1202,93 @@ test("a value of more than twelve significant digits reads whole in physical", a
   await expectRow(grid, ["1234567890123", "1.23456789012345"]);
 });
 
+// The page has no arithmetic for a table of points, so an object under one is in raw: nothing on the
+// page shows a count as the physical value it is not.
+
+test("an object under a table is read, typed into and pasted into in raw counts, and says why", async ({
+  page,
+  copiedGui,
+}) => {
+  const table = {
+    interpolate: true,
+    points: [
+      [0, -40],
+      [1024, 25],
+      [2048, 60],
+      [4095, 140],
+    ],
+  };
+  const gui = await copiedGui("demo", valueDOf("uint16", table, [0, 1024, 4095]));
+  await openValues(page, gui.address, "ValueD", "SensorHub");
+  const grid = page.getByRole("grid", { name: "Values of ValueD" });
+  await expectRow(grid, ["0", "1024", "4095"]);
+  await expect(
+    page.getByText(
+      "'ValueD' is converted by a table of points, which this page does not work out: " +
+        "the grid shows and takes raw counts",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Physical or raw" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Raw" })).toHaveCount(0);
+  // The line above the grid still names the conversion, and the limits the table gives.
+  await expect(
+    page.getByText("measurement · uint16 · no unit · table, 4 points · -40 … 140", { exact: true }),
+  ).toBeVisible();
+
+  // 60 is the physical value of 2048 counts: typed here it is 60 counts, said so and written so.
+  await typed(grid.getByRole("textbox", { name: "element 2" }), "60");
+  await expect(page.getByText("Sets element 2 of ValueD to 60")).toBeVisible();
+  // The grid takes no paste while an Apply is under way, which the file does not say is over.
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
+  expect(definitionOf(gui.directory, SENSOR_HUB, "ValueD").init).toEqual([0, 60, 4095]);
+
+  await paste(page, "1\t2\t3");
+  await expect(page.getByText("Replaces every value of ValueD")).toBeVisible();
+  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await expect
+    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
+    .toEqual([1, 2, 3]);
+});
+
+// A block pasted is held as it was pasted, as a cell typed into is, and read against the file as it
+// stands: what a physical value comes to in counts is the conversion's to say, and the file can
+// change it under an open page.
+test("a block pasted in physical is read again as its conversion changes, and refused under a table", async ({
+  page,
+  copiedGui,
+}) => {
+  const under = (conversion: Record<string, unknown>) => valueDOf("uint16", conversion, [0, 2, 4]);
+  const gui = await copiedGui("demo", under({ factor: 0.5 }));
+  await openValues(page, gui.address, "ValueD", "SensorHub");
+  await paste(page, "60\t25\t30");
+  const offer = page.getByRole("region", { name: "Replace the values" });
+  const apply = offer.getByRole("button", { name: "Apply to 1 file" });
+  await expect(apply).toBeVisible();
+
+  const table = {
+    interpolate: true,
+    points: [
+      [0, -40],
+      [4095, 140],
+    ],
+  };
+  await caughtUpAfter(page, gui, () => under(table)(gui.directory));
+  await expect(offer.getByRole("status")).toHaveText(
+    "'60' is a physical value, and this page works out no raw count from a table",
+  );
+  await expect(apply).toHaveCount(0);
+
+  // 60 is 120 counts of a half, and 240 of a quarter.
+  await caughtUpAfter(page, gui, () => under({ factor: 0.25 })(gui.directory));
+  await apply.click();
+  await expect
+    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
+    .toEqual([240, 100, 120]);
+});
+
 // The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow:
 // drawn from what the file states, a curve of six over an axis stating three breakpoints would draw
 // three cells, and a short init would read 0 in the cells it lacks.
@@ -1782,9 +1869,13 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await undo.click();
   const strip = page.getByRole("region", { name: "Undo" });
   await expect(strip.getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
-  await strip.getByRole("button", { name: "Put back 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    strip.getByRole("button", { name: "Put back 1 file" }).click(),
+  );
 
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+  // The Apply let the table go: it is not offered again over the values put back.
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
 });
 
 // The demo carries no finding on its own, so this journey's is built from outside - BlockA's own

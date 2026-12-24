@@ -16,6 +16,7 @@ import {
   drawable,
   elementLabel,
   heldReadings,
+  inPhysical,
   limitsLine,
   noGridNote,
   nothingPasted,
@@ -29,6 +30,7 @@ import {
   physicalText,
   plotDrawn,
   rawOf,
+  rawOnlyNote,
   rounded,
   rowHeader,
   statedNote,
@@ -783,6 +785,92 @@ const FLAG_A: ValuesReply = {
   maximum: 1,
   rows: [[0]],
 };
+
+/** CurveA read through a table of four points, as `GET /api/values` answers one: its file still
+ * holds raw counts, and its limits are the least and the greatest physical value of the points. */
+const TABLED: ValuesReply = {
+  ...CURVE_A,
+  unit: "degC",
+  conversion: {
+    kind: "table",
+    interpolate: true,
+    points: [
+      [0, -40],
+      [1024, 25],
+      [2048, 60],
+      [4095, 140],
+    ],
+    default: null,
+  },
+  minimum: -40,
+  maximum: 140,
+};
+
+/** `reply` with the axis at `position` read through TABLED's table. */
+function overATable(reply: ValuesReply, position: string): ValuesReply {
+  return {
+    ...reply,
+    axes: reply.axes.map((axis) =>
+      axis.position === position ? { ...axis, conversion: TABLED.conversion } : axis,
+    ),
+  };
+}
+
+describe("a table is read in raw alone", () => {
+  const because = "is converted by a table of points, which this page does not work out";
+
+  test("an object under one says so, in place of the choice of a reading", () => {
+    expect(rawOnlyNote(TABLED)).toBe(`'CurveA' ${because}: the grid shows and takes raw counts`);
+  });
+
+  test("and so does an object laid against an axis under one, naming the axis", () => {
+    const note = (name: string) => `'${name}' ${because}: the grid shows and takes raw counts`;
+    expect(rawOnlyNote(overATable(CURVE_A, "axis"))).toBe(note("AxisA"));
+    expect(rawOnlyNote(overATable(MAP_A, "x_axis"))).toBe(note("AxisA"));
+    expect(rawOnlyNote(overATable(MAP_A, "y_axis"))).toBe(note("AxisB"));
+    // The object itself where both are, being what the page is about.
+    expect(rawOnlyNote(overATable(TABLED, "axis"))).toBe(note("CurveA"));
+  });
+
+  test.each([
+    { kind: "identity" },
+    { kind: "linear", factor: 0.5, offset: 0 },
+    { kind: "enum", name: "Gear_e", enumerators: [{ name: "PARK", value: 0 }] },
+    { kind: "string" },
+  ])("a conversion of kind $kind keeps the choice", (conversion) => {
+    expect(rawOnlyNote({ ...CURVE_A, conversion })).toBeNull();
+  });
+
+  test("the reading is the reader's choice, and raw where there is none to make", () => {
+    expect([true, false].map((chosen) => inPhysical(CURVE_A, chosen))).toEqual([true, false]);
+    expect([true, false].map((chosen) => inPhysical(TABLED, chosen))).toEqual([false, false]);
+  });
+
+  test("a value typed in physical before the file named the table is refused, not stored as a count", () => {
+    const held = { row: 0, column: 2, typed: "7.5", physical: true };
+    expect(cellRead(held.typed, TABLED, true)).toEqual({
+      refusal: "'7.5' is a physical value, and this page works out no raw count from a table",
+      ambiguous: false,
+    });
+    expect(cellText(TABLED, [held], 0, 2, false)).toBe("7.5");
+    // Under an axis's table the object's own conversion still says what 7.5 ms is in counts.
+    expect(cellRead(held.typed, overATable(CURVE_A, "axis"), true)).toEqual({ raw: 750 });
+  });
+
+  test("and one typed in raw is the count", () => {
+    expect(cellRead("750", TABLED, false)).toEqual({ raw: 750 });
+  });
+
+  test("a block pasted before it is refused as the cell is, and one pasted in raw is its counts", () => {
+    expect(pasted("12\t9\t8\t7.5\t7\t6.5", TABLED, true)).toEqual({
+      rows: null,
+      header: false,
+      refusal: "'12' is a physical value, and this page works out no raw count from a table",
+      ambiguous: null,
+    });
+    expect(pasted("12\t9\t8\t7\t6\t5", TABLED, false).rows).toEqual([[12, 9, 8, 7, 6, 5]]);
+  });
+});
 
 describe("a boolean takes 0 and 1 alone", () => {
   test.each([

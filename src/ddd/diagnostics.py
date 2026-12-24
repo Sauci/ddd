@@ -67,9 +67,10 @@ LISTED_LIMIT: Final = 5
 """How many names a finding spells out before it starts counting instead."""
 
 
-def listed(names: Sequence[str]) -> str:
-    """``'A', 'B' and 3 others``: enough to recognise, never a screenful."""
-    spelled = ", ".join(f"'{name}'" for name in names[:LISTED_LIMIT])
+def listed(names: Sequence[str], *, quoted: bool = True) -> str:
+    """``'A', 'B' and 3 others``: enough to recognise, never a screenful. Numbers are listed
+    without the quotes, ``quoted`` unset."""
+    spelled = ", ".join(f"'{name}'" if quoted else name for name in names[:LISTED_LIMIT])
     rest = len(names) - LISTED_LIMIT
     return f"{spelled} and {rest} other{'s' if rest != 1 else ''}" if rest > 0 else spelled
 
@@ -250,8 +251,13 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("reference-kind", Severity.ERROR,
                "a reference points at an object of the wrong kind"),
         _check("init-invalid", Severity.ERROR,
-               "an initial value or an enumerator does not fit the datatype or the shape, the "
-               "points of an axis do not rise, or a string init breaks the rules for one"),
+               "an initial value, an enumerator or a raw value of a conversion table does not fit "
+               "the datatype or the shape, the points of an axis do not rise, or a string init "
+               "breaks the rules for one"),
+        _check("table-not-invertible", Severity.ERROR,
+               "the conversion table of a calibration object gives several raw values one "
+               "physical value, so a calibration tool cannot turn a value entered for it back "
+               "into one raw value"),
         _check("point-counts-unrepresentable", Severity.ERROR,
                "a table stores its point counts in a datatype that cannot hold them"),
         # Filed by the loader (`ddd.loading`) at each entry of a `plugins` list that a run given
@@ -276,7 +282,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "the physical limits exceed what the datatype can represent"),
         _check("init-outside-limits", Severity.WARNING,
                "an initial value reads, through its conversion, outside the limits stated for "
-               "its object, or, where none are, outside the span of its enumeration"),
+               "its object, or, where none are, outside the span of its enumeration, or is no raw "
+               "value its conversion table covers"),
         _check("elf-mismatch", Severity.WARNING,
                "the image the a2l takes its addresses from holds a variable with another size, "
                "encoding, width, qualifiers or shape than its description states, or describes it "

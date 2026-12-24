@@ -110,8 +110,9 @@ constant's value and its description, because the number is declared somewhere e
 statement of what is being counted. What the server says of an object is a summary, resolved against
 the whole project rather than read off the file: the shape a curve took from its axis, the limits
 derived from a datatype and a conversion nobody wrote down, who writes it and who reads it in every
-project holding the file, what an enum's numbers are called, the physical reading of a scalar
-``init`` beside the raw value the file states, and the initial values as a sparkline. Those are the
+project holding the file, what an enum's numbers are called, what a table's points stand for, the
+physical reading of a scalar ``init`` beside the raw value the file states, and the initial values
+as a sparkline. Those are the
 *initial* values - DDD describes an interface, and what an engineer calibrates lives in the
 calibration tool. A map is drawn a row at a time against one shared scale, and an object whose
 values are all the same is stated rather than drawn - a row of identical bars looks like a reading
@@ -308,8 +309,9 @@ write the variable, or none does, which leaves it no owner.
 .. _editor-a-file-that-does-not-load:
 
 A fix is offered only where every file it writes still loads, as far as the declaration and the
-type it names can say. Some rules hold between keys, and the models say them: an enumeration needs
-an integer datatype, and a string a byte datatype, one dimension, no unit and no limits. Three
+type it names can say. Some rules hold between keys, and the models say them: an enumeration, or a
+table that does not interpolate, needs an integer datatype, and a string a byte datatype, one
+dimension, no unit and no limits. Three
 more are the analysis's, and need no more of the project to be asked: the limits a datatype and a
 conversion derive have to stay finite where the declaration states none, which a ``float64`` under
 a factor of two does not; a shape stays within the caps on its dimensions and on the elements its

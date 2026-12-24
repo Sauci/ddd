@@ -7,6 +7,7 @@ import {
   rawOf,
   rounded,
   rowHeader,
+  tabled,
   wanted,
 } from "./objectValues";
 
@@ -240,7 +241,9 @@ function drawn(reply: ValuesReply, physical: boolean): Plot {
       ? Array.from({ length: wanted(reply)[1] }, (_, index) => String(index))
       : columnHeader(reply, physical)
     ).map((label, index) => ({ x: xAt(index), label })),
-    rules: [reply.minimum, reply.maximum]
+    // The limits are physical, and under a table the page works out no raw count from one, so none
+    // is ruled: 140 degC would stand at 140 counts.
+    rules: (tabled(reply.conversion) ? [] : [reply.minimum, reply.maximum])
       .map((limit) => (physical ? limit : rawOf(limit, reply.conversion, reply.datatype)))
       .filter((value) => value >= low && value <= high)
       .map((value) => ({ value, y: yAt(value) })),

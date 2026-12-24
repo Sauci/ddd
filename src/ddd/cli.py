@@ -3003,10 +3003,10 @@ def _init_cell(entry: Comparable) -> str:
     """The raw init of one row and, where the conversion gives it one, its physical reading.
 
     Raw first, because raw is what the file states and the generated c carries verbatim; the
-    reading in parentheses is the forward conversion, which every raw scalar has. A nested
-    init is abbreviated to ``[...]``, because the table is one line per variable and a map's
-    worth of numbers belongs to the hover and the calibration tool. Text output only: the
-    json payload of ``ddd list`` is a published shape and carries the raw value as data.
+    reading in parentheses is the forward conversion. A nested init is abbreviated to
+    ``[...]``, because the table is one line per variable and a map's worth of numbers belongs
+    to the hover and the calibration tool. Text output only: the json payload of ``ddd list``
+    is a published shape and carries the raw value as data.
     """
     from ddd.models import format_number, raw_reading
 

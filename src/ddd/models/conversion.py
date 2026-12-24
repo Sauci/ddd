@@ -1,19 +1,30 @@
 """Conversions between the raw (implementation) and the physical value of a data object.
 
-The four variants form a tagged union discriminated on ``kind``, and each one answers two
+The five variants form a tagged union discriminated on ``kind``, and each one answers two
 questions: ``to_physical``, the physical value a raw value stands for, and ``describe``, a
-short phrase naming the rule. They share no base class, because the variants are pydantic
-models whose only shared state is their tag: inheritance would put a ``kind`` field where
-each variant needs its own literal.
+short phrase naming the rule. A table alone may answer the first with ``None``: it gives no
+reading to a raw value its points do not cover. They share no base class, because the variants
+are pydantic models whose only shared state is their tag: inheritance would put a ``kind``
+field where each variant needs its own literal.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
+from fractions import Fraction
 from math import isclose, isfinite, ulp
+from operator import itemgetter
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 from ddd.models.common import (
     C_IDENTIFIER_PATTERN,
@@ -21,6 +32,8 @@ from ddd.models.common import (
     Datatype,
     Identifier,
     Real,
+    StatedNumber,
+    first_fall,
     format_number,
 )
 
@@ -223,8 +236,8 @@ class StringConversion(_Frozen):
 
     Stated on a ``uint8`` or ``sint8`` array of one dimension; the rules sit beside the
     datatype because the same pair is written in three places. ``kind`` is required here,
-    unlike on the other three kinds: a string has no key of its own to be inferred from,
-    and ``{}`` is the identity.
+    unlike on the other kinds: a string has no key of its own to be inferred from, and ``{}``
+    is the identity.
 
     The two mappings are the identity on one byte, so that the derived limits of a string
     are the raw range of its datatype - which is what the a2l record states - and nothing
@@ -243,11 +256,159 @@ class StringConversion(_Frozen):
         return "string"
 
 
+MAX_TABLE_POINTS: Final = 65535
+"""How many points a table may hold: what the count at the head of the a2l's table, a whole number
+of two bytes, can say. A table DDD cannot put into the a2l is of no use to a project that generates
+one, as an identifier longer than :data:`IDENTIFIER_MAX_LENGTH` is not."""
+
+type TablePoint = Annotated[
+    tuple[StatedNumber, StatedNumber],
+    Field(description="A raw value, and the physical value it stands for: ``[1024, 25]``."),
+]
+"""One point of a table: a raw value, and the physical value it stands for."""
+
+
+def _raw_values_rise(points: tuple[TablePoint, ...]) -> tuple[TablePoint, ...]:
+    """Refuse points whose raw values do not each lie above the one before, naming the first."""
+    raws = [raw for raw, _ in points]
+    fall = first_fall(raws)
+    if fall is not None:
+        msg = (
+            f"the raw values of a conversion table must rise strictly: "
+            f"[{fall - 1}] is {format_number(raws[fall - 1])} "
+            f"and [{fall}] is {format_number(raws[fall])}"
+        )
+        raise ValueError(msg)
+    return points
+
+
+class TableConversion(_Frozen):
+    """Raw values listed beside the physical ones they stand for.
+
+    For a curve no factor and offset describe, a thermistor's or a flow sensor's::
+
+        {"interpolate": true, "points": [[0, -40], [1024, 25], [2048, 60]]}
+
+    An enum lists raw values as well, but names them and leaves raw equal to physical. A table
+    gives numbers in a unit, which a calibration tool plots, limits and, where the table
+    interpolates, reads between the points.
+    """
+
+    kind: Literal["table"] = "table"
+    """The tag of this kind, which may be left out: a block stating ``points`` or ``interpolate``
+    is a table."""
+
+    interpolate: Annotated[bool, Field(strict=True)]
+    """Whether a raw value between two points reads as the value of the line through them.
+
+    ``true`` for a curve sampled at its points, which takes two points at least. ``false`` where
+    the raw values listed are the only ones that mean anything, which takes an integer datatype,
+    as an enum does. Required, since a table says neither by itself.
+    """
+
+    points: Annotated[
+        tuple[TablePoint, ...],
+        Field(min_length=1, max_length=MAX_TABLE_POINTS),
+        AfterValidator(_raw_values_rise),
+    ]
+    """The points of the table, each a raw value and the physical value it stands for.
+
+    The raw values rise strictly from one point to the next, and each fits the storage
+    (``init-invalid``). The least and the greatest physical value are the limits of an object
+    that states none. A calibration tool turns a value entered for a parameter, a value block, an
+    axis, a curve or a map back into a raw one, so the physical values of such an object's table
+    rise or fall throughout, or, where the table does not interpolate, differ from each other
+    (``table-not-invertible``).
+    """
+
+    default: StatedNumber | None = None
+    """The physical value a calibration tool shows for a raw value the table does not cover: one
+    outside its points or, where the table does not interpolate, one that is no point.
+
+    Only shown, never written, so the limits leave it out. Omitted, such a raw value has no
+    reading.
+    """
+
+    @model_validator(mode="after")
+    def _two_points_to_read_between(self) -> TableConversion:
+        if self.interpolate and len(self.points) < 2:
+            msg = "a conversion table that interpolates needs at least two points"
+            raise ValueError(msg)
+        return self
+
+    def covers(self, raw: float) -> bool:
+        """Whether the points give ``raw`` a reading of its own, where the ``default`` stands in
+        for one: from the first point to the last where the table interpolates, and otherwise at
+        a point alone."""
+        if self.interpolate:
+            return self.points[0][0] <= raw <= self.points[-1][0]
+        at = bisect_left(self.points, raw, key=itemgetter(0))
+        return at < len(self.points) and self.points[at][0] == raw
+
+    def to_physical(self, raw: float) -> float | None:
+        """The physical value of ``raw``: by the points where they cover it, else the ``default``,
+        else none."""
+        if not self.covers(raw):
+            return self.default
+        above = bisect_right(self.points, raw, key=itemgetter(0))
+        below = self.points[above - 1]
+        return below[1] if below[0] == raw else _on_the_line(below, self.points[above], raw)
+
+    def ambiguous_points(self) -> tuple[int, int] | None:
+        """Two points that keep a physical value from naming one raw value, or ``None`` where every
+        physical value the table reads comes from one raw value alone.
+
+        The first two that do, in the order of the points: neighbours where the table
+        interpolates, whose physical values are equal or run the other way than those before
+        them, and otherwise any two that state one physical value.
+        """
+        outputs = [physical for _, physical in self.points]
+        if not self.interpolate:
+            stated: dict[float, int] = {}
+            for at, physical in enumerate(outputs):
+                if physical in stated:
+                    return stated[physical], at
+                stated[physical] = at
+            return None
+        rises = outputs[0] < outputs[1]
+        for at in range(1, len(outputs)):
+            before, here = outputs[at - 1], outputs[at]
+            if before == here or (before < here) is not rises:
+                return at - 1, at
+        return None
+
+    def describe(self) -> str:
+        """The table in a length that does not grow with it, each key as the file spells it."""
+        count = f"{len(self.points)} point{'' if len(self.points) == 1 else 's'}"
+        interpolate = "true" if self.interpolate else "false"
+        default = "" if self.default is None else f", default={format_number(self.default)}"
+        return f"table({count}, interpolate={interpolate}{default})"
+
+
+def _on_the_line(below: TablePoint, above: TablePoint, raw: float) -> float:
+    """The physical value ``raw``, between two points, has on the line through them.
+
+    Worked out exactly on the numbers as they are written, and rounded once. In floats the line
+    from ``[0, -0.1]`` to ``[8, 0.7]`` reads -1.3877787807814457e-17 at 1, where it crosses zero: a
+    limit of 0 would report it, and no tolerance taken of the reading absorbs such a tail.
+    """
+    raw_below, low, raw_above, high, at = (_as_a_ratio(n) for n in (*below, *above, raw))
+    return float(low + (at - raw_below) * (high - low) / (raw_above - raw_below))
+
+
+def _as_a_ratio(number: float) -> Fraction:
+    """``number`` exactly: a float as the decimal it is written as, ``0.1`` a tenth and not the
+    binary fraction nearest it."""
+    return Fraction(repr(number)) if isinstance(number, float) else Fraction(number)
+
+
 def _infer_kind(data: Any) -> Any:
     """Allow ``kind`` to be omitted when the shape of the object is unambiguous."""
     if isinstance(data, dict) and "kind" not in data:
         data = dict(data)
-        if "enumerators" in data or "name" in data:
+        if "points" in data or "interpolate" in data:
+            data["kind"] = "table"
+        elif "enumerators" in data or "name" in data:
             data["kind"] = "enum"
         elif "factor" in data or "offset" in data:
             data["kind"] = "linear"
@@ -257,7 +418,7 @@ def _infer_kind(data: Any) -> Any:
 
 
 Conversion = Annotated[
-    IdentityConversion | LinearConversion | EnumConversion | StringConversion,
+    IdentityConversion | LinearConversion | EnumConversion | StringConversion | TableConversion,
     Field(discriminator="kind"),
     BeforeValidator(_infer_kind),
 ]
@@ -271,12 +432,13 @@ def conversion_identity(conversion: Conversion) -> object:
     An enumerator's ``description`` is documentation, not interface: the two spellings the
     file format offers - the mapping shorthand and the list of objects - cannot even carry
     the same text, and two conversions differing only in it mean the same mapping. The
-    ordered name and value pairs do count, exactly as ``enum-conflict`` counts them, and
-    everything else compares as written, because ``linear`` with factor 1 is deliberately
-    not the identity. This is what a delivery comparison compares and what ``enum-conflict``
-    holds two declarations of one enum to; the in-project interface table narrows an enum to
-    its name instead (:func:`conversion_interface_value`), the enumerators being
-    ``enum-conflict``'s there.
+    ordered name and value pairs do count, exactly as ``enum-conflict`` counts them, and so
+    does every number of a table, by its value: ``60`` and ``60.0`` are one point, as python
+    compares them. Everything else compares as written, because ``linear`` with factor 1 is
+    deliberately not the identity. This is what a delivery comparison compares and what
+    ``enum-conflict`` holds two declarations of one enum to; the in-project interface table
+    narrows an enum to its name instead (:func:`conversion_interface_value`), the enumerators
+    being ``enum-conflict``'s there.
     """
     if isinstance(conversion, EnumConversion):
         return (
@@ -284,14 +446,16 @@ def conversion_identity(conversion: Conversion) -> object:
             conversion.name,
             tuple((entry.name, entry.value) for entry in conversion.enumerators),
         )
+    if isinstance(conversion, TableConversion):
+        return ("table", conversion.interpolate, conversion.default, conversion.points)
     return conversion.model_dump(mode="json")
 
 
 def conversion_interface_value(conversion: Conversion) -> object:
     """What two declarations of one object, within a project, have to agree on about a conversion.
 
-    An identity or a linear conversion is compared in full, by :func:`conversion_identity` -
-    kind and parameters both, completed the way the models complete them: ``{"factor": 2}``
+    Every kind but an enum is compared in full, by :func:`conversion_identity` - kind and
+    parameters both, completed the way the models complete them: ``{"factor": 2}``
     and ``{"kind": "linear", "factor": 2, "offset": 0}`` agree. An enum narrows to its name
     alone: the enumerators, descriptions included, are ``enum-conflict``'s to agree on, and
     folding them in here as well would turn one mistake into two findings - the second of
@@ -326,8 +490,8 @@ def round_physical(value: float) -> float:
     A whole number passes through untouched, because there is no tail to take off one and
     making it a float would cost digits rather than save them: the identity hands back the raw
     count it was given, and the largest ``uint64`` count is exact as an ``int`` and wrong by
-    one as a ``float``. Only a linear conversion multiplies, and its factor is always a float,
-    so everything this has to round arrives as one.
+    one as a ``float``. Only a linear conversion and the line between two points of a table
+    compute a value, and both answer a float, so everything this has to round arrives as one.
 
     Infinities and NaN pass through as well: ``f"{inf:.12g}"`` is ``inf``, which reads back as
     itself, so the callers that ask whether a derived range stayed finite still get an answer.
@@ -363,7 +527,7 @@ def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
     the two the same number, and having one spelling of it is what keeps the check that reports
     narrowing and the check that reports an impossible limit from disagreeing about which
     computed values are equal. An integer's raw end under the identity computed nothing, and nor
-    did an enumeration's span, and the analysis holds a limit to them exactly.
+    did an enumeration's span or a table's, and the analysis holds a limit to them exactly.
     :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
     reading, which a sum that cancels needs.
 
@@ -391,6 +555,9 @@ def largest_term(conversion: Conversion, value: float) -> float:
     """The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: under a
     linear conversion the count times the factor, which is ``value`` less the offset, or the
     offset; under any other, which sums nothing, ``value`` itself.
+
+    A table between two points is no sum either: its line is worked out exactly and rounded
+    once (:meth:`TableConversion.to_physical`), which leaves no tail.
 
     What a tolerance taken of ``value`` alone misses where the sum cancels (:func:`is_below`):
     ``sint8`` under factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, the
@@ -424,8 +591,13 @@ def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -
     derived limits that are not finite comes to once limits are stated beside it
     (:func:`derived_range_is_finite`). No infinity is close to a finite number, however wide the
     tolerance taken of the product, which is infinite as well (:func:`math.isclose`).
+
+    A raw value a table does not cover is outside no range, whatever ``default`` stands in for
+    its reading: the check says of it that the table does not cover it, which is what is wrong.
     """
     reading = conversion.to_physical(raw)
+    if reading is None or (isinstance(conversion, TableConversion) and not conversion.covers(raw)):
+        return False
     if isinstance(reading, int):
         return reading < low or reading > high
     scale = largest_term(conversion, reading)
@@ -470,11 +642,17 @@ def physical_range(conversion: Conversion, raw_min: float, raw_max: float) -> tu
     of the arithmetic comes off a short decimal, as it always did -
     ``uint8`` under ``{"factor": 0.03}`` states ``7.65``, not ``7.6499999999999995`` - and an
     end that really has more digits keeps them (:func:`_derived_end`). The identity states the
-    raw ends themselves, which are kept as they are: ``float32`` stops at ``FLT_MAX``.
+    raw ends themselves, which are kept as they are: ``float32`` stops at ``FLT_MAX``. An enum
+    and a table state the least and the greatest of the values they list, whatever the raw ends
+    are; a table's as they are written, its ``default`` left out, which is shown for a raw value
+    and never written for one.
     """
     if isinstance(conversion, EnumConversion):
         values = conversion.values
         return float(min(values)), float(max(values))
+    if isinstance(conversion, TableConversion):
+        outputs = [physical for _, physical in conversion.points]
+        return min(outputs), max(outputs)
     low = _derived_end(conversion.to_physical(raw_min))
     high = _derived_end(conversion.to_physical(raw_max))
     return (low, high) if low <= high else (high, low)
@@ -517,7 +695,9 @@ def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | Non
     physical image under a linear conversion, while most physical values are the image of no
     raw count at all. Under the identity the physical value *is* the raw one, and an enum
     names only the values of its table - both answer ``None`` rather than repeat the number
-    they were given. The unit rides along on a linear reading because the physical value is
+    they were given. A table of points reads a raw value it covers by its points and any other
+    by its ``default``, and answers ``None`` where it states none, there being nothing to say.
+    The unit rides along on a linear reading, and on a table's, because the physical value is
     the one it belongs to; an enumerator name carries no unit.
 
     The reading is rounded the way a derived limit is, to :data:`SIGNIFICANT_DIGITS` digits.
@@ -533,8 +713,10 @@ def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | Non
     was. The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's hover
     each put it after the raw value as it comes.
     """
-    if isinstance(conversion, LinearConversion):
+    if isinstance(conversion, LinearConversion | TableConversion):
         reading = conversion.to_physical(raw)
+        if reading is None:
+            return None
         if not isfinite(reading):
             side = "past the largest" if reading > 0 else "below the lowest"
             return f"which reads {side} float"

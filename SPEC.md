@@ -425,7 +425,7 @@ Attributes common to every kind:
 | `description` | `""` | offered to the C templates as the text of a comment, long identifier in the A2L |
 | `unit` | `""` | physical unit; checked against the vocabulary where the project has a units file, even one declaring nothing ([section 3.8](#38-unit-vocabulary)); a `string` has none (`schema`) |
 | `conversion` | required beside `datatype` | raw to physical conversion ([section 3.4](#34-conversions)); a `typename` fixes it instead |
-| `limits` | derived | physical `min`/`max` with `min` not above `max`, stated together or not at all; when omitted they follow from the datatype and the conversion, and for an `enum` from the smallest and largest enumerator; a `string` states none, its range being the byte range of its datatype (`schema`) |
+| `limits` | derived | physical `min`/`max` with `min` not above `max`, stated together or not at all; when omitted they follow from the datatype and the conversion, and for an `enum` from the smallest and largest enumerator, for a `table` from the least and greatest physical value of its points; a `string` states none, its range being the byte range of its datatype (`schema`) |
 | `init` | `null` | raw initial value, or the text of a `string` ([section 3.4](#34-conversions)); `null` means implicit zero initialisation, of the values alone where a curve, map or axis stores its point counts ahead of them (below) |
 | `section` | none | linker section the object is placed in ([section 3.5](#35-memory-placement)); a storage key the producer states |
 | `raster` | none | measurement raster the object is updated in ([section 3.10](#310-measurement-rasters)), else the producing component's default; a key the producer states, on a measurement only |
@@ -485,21 +485,25 @@ description never wrote.
 
 Derived limits are the raw range pushed through the conversion: under the identity they are
 the raw ends themselves, and under a linear conversion each end is converted, the pair
-being swapped into order when `factor` is negative. A pairing of datatype and conversion
-whose derived limits are not finite, the converted raw range overflowing the largest
-finite floating point value, is refused where it is written (`schema`) unless limits are
-stated in the same place: infinite limits are no range the dictionary, the A2L or a
+being swapped into order when `factor` is negative. An `enum` and a `table` list what they
+read, so theirs are the least and the greatest of the list: of the enumerators, or of the
+physical values of the points, the `default` of a table left out. A pairing of datatype
+and conversion whose derived limits are not finite, the converted raw range overflowing
+the largest finite floating point value, is refused where it is written (`schema`) unless
+limits are stated in the same place: infinite limits are no range the dictionary, the A2L or a
 calibration tool could carry, and stated ones are what the object resolves to, so a
 `float64` in `degF` under `{"factor": 1.8, "offset": 32}` is written with its limits. Each
 place is asked on its own, as whatever writes a definition asks it of that definition alone,
 so a declaration of such an object that leaves its limits to another states them too.
-`boolean` does not count as an integer datatype: an enum conversion refuses it, and so does
-a `bits` member ([section 3.7](#37-type-description)).
+`boolean` does not count as an integer datatype: an enum conversion refuses it, and so do
+a table that does not interpolate ([section 3.4](#34-conversions)) and a `bits` member
+([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
-constant, a dimension, a conversion's `factor` or `offset`, a whole number in an `extensions`
-block - fits 64 bits; a larger one is `schema` where it is written, because no datatype could
-hold it, rather than read as the floating point number nearest it or carried as its digits.
+constant, a dimension, a conversion's `factor` or `offset`, a number of its table, a whole
+number in an `extensions` block - fits 64 bits; a larger one is `schema` where it is written,
+because no datatype could hold it, rather than read as the floating point number nearest it
+or carried as its digits.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
 an identifier, which is tighter than the bound of C. The cap holds wherever a name is
@@ -564,7 +568,9 @@ Kind specific attributes:
   nobody states are derived from the storage and hold every value it does, but an enum
   conversion's, which are the span of its enumerators and are weighed as stated ones are, and
   an object stating no `init` states nothing to weigh. Within that span it is not compared
-  against the enumerators themselves: a value no enumerator names is no finding.
+  against the enumerators themselves: a value no enumerator names is no finding. A value a
+  table does not cover ([section 3.4](#34-conversions)) has no reading to weigh, and is
+  `init-outside-limits` for that.
   On an `axis` the points the `init` states **must** rise strictly, each above the one before
   (`init-invalid`). The rule is DDD's own, for the interpolation that searches an axis's points
   in rising order: the A2L DDD writes states no `MONOTONY` for an axis, and the rule claims
@@ -795,6 +801,8 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
 { "kind": "identity" }
 { "kind": "linear", "factor": 0.25, "offset": -40.0 }
 { "kind": "enum", "name": "StateA_t", "enumerators": { "STATE_OFF": 0, "STATE_FAULT": 15 } }
+{ "kind": "table", "interpolate": true, "default": -40,
+  "points": [[0, -40], [1024, 25], [2048, 60], [4095, 150]] }
 { "kind": "string" }
 ```
 
@@ -814,6 +822,23 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   with its base datatype, never with the enum type; the `typedef enum` exists for the
   enumerators ([section 5.1](#51-c-code)). An enum converts nothing: physical and raw value
   coincide, so the limits of an enum object, stated or derived, are enumerator values.
+- `table` lists raw values beside the physical ones they stand for, where no `factor` and
+  `offset` describe them. `points` is required: pairs of a raw value and its physical value,
+  65,535 at most, which is as many as the A2L counts, the raw values rising strictly from one
+  point to the next. `interpolate` is required as well, since the points do not say which is
+  meant. `true` reads a raw value between two points on the line through them, worked out
+  exactly on the numbers as written and rounded once, and takes at least two points; `false`
+  reads the points alone, and takes an integer datatype, as an enum does. `default` is
+  optional: the physical value a calibration tool shows for a raw value the table does not
+  cover, which is one outside the points or, where `interpolate` is `false`, one that is no
+  point. Each of these numbers is finite and written as a number: neither text nor `true`
+  stands for one. A table that breaks one of these rules is `schema`. Every raw value listed
+  **must** be one the storage holds (`init-invalid`), and the table of a calibration object
+  **must** lead back from each physical value to one raw value (`table-not-invertible`). The
+  limits of an object that states none are the least and the greatest physical value of the
+  points; the `default` stays out of them, since a tool shows it and never writes it. The
+  generated C declares the object as it would under the identity ([section 5.1](#51-c-code)),
+  and the A2L carries the points ([section 5.2](#52-a2l)).
 - `string` reads a one dimensional array of `uint8` or `sint8` as text, one byte per
   character. A conversion is a string only where `kind` says so: it has no key of its own
   to be inferred from, and a conversion stating nothing is the identity rather than a
@@ -828,9 +853,9 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   format has no string arrays.
 - `kind` **may** be omitted, unlike the `kind` of a definition, because the other keys
   decide it: a conversion stating `enumerators` or `name` is an `enum`, one stating
-  `factor` or `offset` is `linear`, and one stating nothing, `{}`, is the identity; a
-  `string` is never inferred. Unknown keys are rejected here as everywhere, so a
-  conversion cannot match two kinds at once.
+  `factor` or `offset` is `linear`, one stating `points` or `interpolate` is a `table`, and
+  one stating nothing, `{}`, is the identity; a `string` is never inferred. Unknown keys are
+  rejected here as everywhere, so a conversion cannot match two kinds at once.
 
 A conversion **must** be stated wherever the datatype is stated as `datatype`, that is on a
 definition, on a member and on a scalar type, although the identity would be derivable
@@ -843,7 +868,10 @@ member naming a `typename` states no conversion, because the type fixes it
 `linear` with `factor` 1 and `offset` 0 is not the identity: conversions compare as written
 (`definition-mismatch`), and the A2L carries what was written, a `RAT_FUNC` against an
 `IDENTICAL` ([section 5.2](#52-a2l)). One mapping, spelled two ways, is a disagreement
-about the spelling, and the spelling is what every consumer's tooling sees.
+about the spelling, and the spelling is what every consumer's tooling sees. Two tables are one
+where they state the same `interpolate`, the same `default` and the same points, each a number
+and not a spelling, `60` and `60.0` alike; a point more on the line through its neighbours
+makes another table.
 
 Where several declarations state one enum with the same enumerators, the generated header
 and the dictionary carry the declaration that documents the most of them, the count of
@@ -1041,12 +1069,14 @@ loads, and is `empty-vocabulary`.
   measurements of one type can differ in whether an interrupt writes one of them. Its
   `datatype` is a base datatype: a scalar type cannot be declared in terms of a second
   one, so a chain of aliases, and with it a scalar cycle, cannot be written at all. Its
-  `limits` and its enumerators are checked where the type is declared, once and whether or
-  not any declaration names it: `limits-out-of-range` at its `limits`, and the names and
-  values of an enum at its `conversion`; its enum reaches the types header on the same
-  terms as a structure member's ([section 5.1](#51-c-code)). A declaration naming the type
-  restates none of what the type fixes ([section 3.3.2](#332-naming-a-declared-type)), so
-  what is checked there is what it adds of its own, its `init`.
+  `limits`, its enumerators and the raw values of its table are checked where the type is
+  declared, once and whether or not any declaration names it: `limits-out-of-range` at its
+  `limits`, and the names and values of an enum or the raw values of a table at its
+  `conversion`; its enum reaches the types header on the same terms as a structure member's
+  ([section 5.1](#51-c-code)). A declaration naming the type restates none of what the type
+  fixes ([section 3.3.2](#332-naming-a-declared-type)), so what is checked there is what it
+  adds of its own, its `init`, and what its `kind` asks of the type's table
+  (`table-not-invertible`).
 - A **struct** type declares `members` (required and non-empty), in the order they are
   laid out; `description` is optional. Two members of one structure **must not** share a
   name (`schema`). Every member states `name`, `member` and its datatype, as `datatype` or
@@ -1587,10 +1617,10 @@ constant of a component.
 
 The `schema` check carries every violation of the published file contracts
 ([section 3](#3-file-formats)), including the rules this document states in prose, such as
-a zero `factor`, an enum conversion on a non-integer datatype, a `string` conversion where
-[section 3.4](#34-conversions) refuses one, or a key restated that a named type already
-fixes: they are shape errors of one file, located where they are written, and need no
-identifier of their own.
+a zero `factor`, an enum conversion, or a table that does not interpolate, on a non-integer
+datatype, a `string` conversion where [section 3.4](#34-conversions) refuses one, or a key
+restated that a named type already fixes: they are shape errors of one file, located where
+they are written, and need no identifier of their own.
 
 A finding about several declarations of one object is reported once per declaration that deviates,
 anchored where the deviation is written, with a note pointing at the reference declaration, which is
@@ -1715,7 +1745,22 @@ Errors:
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
   rounds to zero in a floating point datatype, or the points an axis's initial value states
   do not rise strictly, or a string init is not printable ASCII, leaves no room for its
-  terminator, or is written on an object that is not a string.
+  terminator, or is written on an object that is not a string. The raw values a table lists
+  ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial value
+  is, a bitfield's width included: a table is refused for one out of its range, one written as a
+  fraction on an integer, or one a floating point datatype rounds to zero.
+- `table-not-invertible`: a calibration object the A2L carries reads its values by a table
+  ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
+  `interpolate`, the physical values turn round or stand still from one point to the next, and
+  without it, two points state the same one. A calibration tool turns a value entered into it back
+  into a raw one, and nothing in the file says which of the several it writes. The rule is DDD's
+  own: the standard asks it of a `RAT_FUNC` (ASAM MCD-2 MC 1.7.1, 4.7.42) and nothing of a
+  `COMPU_TAB`. An error, and `-W table-not-invertible=warning` relaxes it, for a tool known to pick
+  the raw value the project wants. A `measurement` is only read, so any table does, and so does the
+  table of an object kept out of the A2L. Filed once per object, at the `conversion` its producing
+  declaration states, or at its `typename` with a note leading to the scalar type that fixes it,
+  since the same type may serve a measurement well; for a structured `parameter` it is filed once
+  per member under such a table, naming the records.
 - `point-counts-unrepresentable`: a table stores its point counts in a datatype that cannot
   hold them - a `boolean` table, or an integer one whose range stops short of a count. Only
   a counted table is checked; a float holds any count a shape can have.
@@ -1849,8 +1894,10 @@ Warnings:
 - `unused-output`: an output is declared as input by nobody: a curve, a map or an axis
   naming it is no `input` declaration.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
-  conversion; for an enum that is the span of its enumerators. The raw end of an integer
-  datatype under the identity, and an end of an enum's span, an enumerator's value, computed
+  conversion; for an enum that is the span of its enumerators, and for a table the span of the
+  physical values its points state. The raw end of an integer
+  datatype under the identity, and an end of an enum's span or a table's, an enumerator's value or a
+  point's, computed
   nothing and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
   its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its span. Any other end
   allows a relative tolerance of 1e-11, taken of the largest term of the sum that computed
@@ -1872,7 +1919,11 @@ Warnings:
   of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
   `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
   alone, and limits nobody states hold every value the storage does, but an enum
-  conversion's: a note names the enum whose span an init is weighed against.
+  conversion's: a note names the enum whose span an init is weighed against. An initial value its
+  table does not cover ([section 3.4](#34-conversions)) - outside the points, or, without
+  `interpolate`, no point - is reported as that, with a note leading to the table, and not weighed
+  against the limits: it has no reading of its own, and a `default` the table states is what a
+  calibration tool shows in its place.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
@@ -2165,7 +2216,10 @@ compile:
   table keeps its point counts, the width of a bitfield, the `type` an instance names, the layout of
   an instance or the value of a constant changed. Scaling is the conversion, compared by its kind
   and by its parameters, and an enum by its name together with its enumerators in order; a
-  description, of an object or of an enumerator, is documentation and is never compared. An enum
+  description, of an object or of an enumerator, is documentation and is never compared. A table
+  compares by its `interpolate`, its `default` and every one of its points, a number by its value
+  and not by its spelling; a message states how many points a table has, not each, and so names the
+  first one that differs. An enum
   inside a project compares by its name alone ([section 4](#4-consistency-checks)), because
   `enum-conflict` owns the enumerators there and reporting them twice said nothing; a comparison of
   two deliveries has no such finding to leave them to, so it compares them itself. Locality is
@@ -2539,7 +2593,8 @@ a scale macro of its own, and the example `{component}` template writes the fact
 offset of a linear conversion as two macros beside each input and output, so that a rescale
 changes the header every reader includes and the readers are compiled again; code that wrote
 the number itself is not read, and a check compares descriptions and never a description with
-code. The declared constants
+code. The points of a table are offered as well, and no example template writes them: how the
+software reads a table is its own. The declared constants
 ([section 3.9](#39-constant-vocabulary)) are offered to the templates as well, and an
 object dimensioned by a constant carries the constant's name in its definition and in
 every declaration; the example templates emit each constant as a `#define`. The enum
@@ -2664,7 +2719,8 @@ ASAM MCD-2 MC output containing:
   unless that conversion is an identity with a unit or a linear one whose `factor` and
   `offset` are whole numbers, where the integer defaults to `%8.0` and the float to `%8.3`
   and each gets its own method - and one `COMPU_VTAB` per enum a record in the file refers
-  to; a string gets no method. An enum some declaration names and no exported record uses is
+  to, and one `COMPU_TAB` per method of a table; a string gets no method. An enum some
+  declaration names and no exported record uses is
   in the dictionary and not in the A2L, and gets no `COMPU_VTAB`: the conversion of a bitfield
   member a run leaves out, say. An enum bitfield the file carries gets its table as any record's
   enum does.
@@ -2685,11 +2741,11 @@ ASAM MCD-2 MC output containing:
   ([section 6](#6-address-information)).
 - deterministic order: records sorted by object name, member paths by path, `GROUP`s in the
   component order of the project. Inside the `MODULE` the record kinds come in a fixed
-  order: `MOD_COMMON`, `MOD_PAR`, the `RECORD_LAYOUT`s, the `COMPU_VTAB`s, the
+  order: `MOD_COMMON`, `MOD_PAR`, the `RECORD_LAYOUT`s, the `COMPU_VTAB`s, the `COMPU_TAB`s, the
   `COMPU_METHOD`s, the `MEASUREMENT`s, the `AXIS_PTS`s, the `CHARACTERISTIC`s and the
   `GROUP`s; within `MEASUREMENT`, `AXIS_PTS` and `CHARACTERISTIC` the plain objects by
   name, then the leaves of structured objects by access path; the `RECORD_LAYOUT`s,
-  `COMPU_VTAB`s and `COMPU_METHOD`s by their generated names; the `GROUP`s as said.
+  `COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names; the `GROUP`s as said.
 
 The A2L is written as `<project name>.a2l` into the output directory (`-o`), beside the C
 sources; a component generated on its own names the file after the component. The file is
@@ -2719,10 +2775,12 @@ gave neither the option nor an image reports the default (`byte-order-defaulted`
 Generated identifiers are deterministic: record layouts `RL_VALUES_<TYPE>` and `RL_AXIS_<TYPE>` per
 datatype and storage category, or, for one whose objects resolve `point_counts` to `leading`,
 `RL_MAP_COUNTED_<TYPE>`, `RL_CURVE_COUNTED_<TYPE>` and `RL_AXIS_COUNTED_<TYPE>`; computation methods
-`CM_<enum>`, `CM_LIN_<unit>` and `CM_IDENT_<unit>`, the unit slugged into identifier characters with
-`_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a record
-refers to. The suffix is added when the generated name collides - two linear conversions in one
-unit, or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
+`CM_<enum>`, `CM_LIN_<unit>`, `CM_TAB_<unit>` and `CM_IDENT_<unit>`, the unit slugged into
+identifier characters with `_2`, `_3` appended on a collision, one `COMPU_VTAB` named `VTAB_<enum>`
+per enum a record refers to, and one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the
+suffix of its method. The suffix is added when the generated name collides - two linear conversions
+in one unit, or two tables,
+or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
 by an integer and by a float object, or one enum met under two units - and the unsuffixed name goes
 to the method of the object whose record the file writes first: the measurements, then the axes,
 then the other calibration objects, curves and maps among them, the plain objects of each kind in
@@ -2733,12 +2791,18 @@ name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear conversion
 `factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
 `COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
 the same: a file written by an earlier version keeps the type of its methods, and the choice is not
-an option of the tool. An identity with a unit is `IDENTICAL`, and one without a unit gets no method
+an option of the tool. A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`,
+referring to its `COMPU_TAB`, which states the same type and how many points it holds, then a point
+to a line, the raw value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table states a
+`default` (ASAM MCD-2 MC 1.7.1, 4.7.43; ASAP2 1.51 has no such keyword). An identity with a unit is
+`IDENTICAL`, and one without a unit gets no method
 at all: the record says `NO_COMPU_METHOD`. What the description files do not carry is emitted
 neutrally: resolution and accuracy of a `MEASUREMENT` and the `MaxDiff` of a `CHARACTERISTIC` and of
 an `AXIS_PTS` are 0. The display format defaults to `%8.0` for an integer or `boolean` datatype
 under an identity or under a linear conversion whose `factor` and `offset` are whole numbers, and to
-`%8.3` otherwise, but for an enum's method, which is always `%8.0`. The default is stated on the
+`%8.3` otherwise, but for an enum's method, which is always `%8.0`. A table's is `%8.0` where
+`interpolate` is `false` and every physical value the table states is whole, its `default` among
+them, and `%8.3` otherwise, whatever the datatype. The default is stated on the
 `COMPU_METHOD`, so an object with no method (`NO_COMPU_METHOD`: an identity without a unit, or a
 string, which has neither ([section 3.4](#34-conversions))) carries no format unless its own
 `format` states one ([section 3.3](#33-data-object-definition)), which is written on the record. An
@@ -2834,7 +2898,7 @@ Selectable output versions (1.5.1, 1.6, 1.7), `FUNCTION` and nested groups, a mo
 ### 5.3 Data dictionary
 
 `ddd dump` publishes the resolved project as one JSON document, the contract between the checking
-front end and every backend, DDD's own and a project's. Its `format` is `10`: a whole number of at
+front end and every backend, DDD's own and a project's. Its `format` is `11`: a whole number of at
 least 1, written as a number and not as text, of which a reader **shall** refuse a higher one and
 reads a lower one with the defaults of that format ([section 4.1](#41-comparing-two-deliveries)). A
 dictionary is read under the JSON rules a description file is read under
@@ -2850,7 +2914,8 @@ neither it, nor `project`, nor `component` is no delivery
 A component records `name`, `description`, `source` and its `declarations`, each a `name`, a `scope`
 and a `condition`; only declarations whose object resolved are listed. An object records what its
 producing declaration states, resolved: `name`, `id`, `extensions`, `kind`, `datatype`,
-`description`, `unit`, `conversion` with its `kind` spelled out, `limits` (`min`, `max`, the stated
+`description`, `unit`, `conversion` with its `kind` spelled out and each number of a table as the
+declaration wrote it, `limits` (`min`, `max`, the stated
 ones or the ones the datatype and conversion imply), `shape` (the numbers) and `dimensions` (the
 spelling, constant names kept), `init` as the declaration wrote it - a list nested one level per
 dimension, a scalar left a scalar even on an array, which is the broadcast the declaration states
@@ -3265,7 +3330,7 @@ These rules hold of every file written the way `generate` writes an artefact: it
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names
-its own format (`format`, today `10`), raised only when the document's shape changes, so
+its own format (`format`, today `11`), raised only when the document's shape changes, so
 that an archived delivery says which shape it carries, which is what the build record's
 `format` does for it ([section 3.6](#36-build-record)). A reader handed a dictionary whose
 `format` is newer than the one it implements refuses it (`schema`), located at the file;

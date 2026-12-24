@@ -118,7 +118,8 @@ underscores."""
 A2L_WORDS_NOT_ASAP2S: Final = frozenset(
     {
         "ASAP2", "UTF", "NONE", "DEG", "MICRO", "OHM", "PCT",
-        "CM_", "CM_IDENT_", "CM_LIN_", "RL_", "RL_AXIS_", "RL_VALUES_", "VTAB_",
+        "CM_", "CM_IDENT_", "CM_LIN_", "CM_TAB_", "CTAB_", "RL_", "RL_AXIS_", "RL_VALUES_",
+        "VTAB_",
         "NO_COMPU_METHOD", "NO_INPUT_QUANTITY",
     }
 )  # fmt: skip

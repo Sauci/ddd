@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections import OrderedDict
 from fractions import Fraction
 from math import inf, ulp
@@ -42,6 +43,7 @@ from ddd.models import (
     ProjectFile,
     SectionsFile,
     StringConversion,
+    TableConversion,
     broadcast,
     definition_problem,
     format_shape,
@@ -63,6 +65,7 @@ from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
 from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
+from ddd.value_identity import same_value
 
 FLT_MAX = 3.4028234663852886e38
 
@@ -484,6 +487,368 @@ class TestConversions:
         assert isinstance(parsed.conversion, EnumConversion)
         assert parsed.conversion.spell_enumerators() == "B=1, A=0, C=15"
         assert parsed.conversion.spell_enumerators(parsed.conversion.enumerators[1:]) == "A=0, C=15"
+
+
+class TestATableConversion:
+    """A table of raw values and the physical values they stand for, the a2l's ``COMPU_TAB``."""
+
+    CURVE: ClassVar[dict[str, Any]] = {
+        "interpolate": True,
+        "points": [[0, -40], [1024, 25], [2048, 60], [4095, 150]],
+        "default": -40,
+    }
+    """A sensor's curve, as the design states one."""
+
+    STEPS: ClassVar[dict[str, Any]] = {"interpolate": False, "points": [[1, 10], [2, 30], [5, 20]]}
+    """Values that stand alone: nothing is read between two of them, and no default is stated."""
+
+    @staticmethod
+    def table(**stated: Any) -> TableConversion:
+        return TableConversion.model_validate(stated)
+
+    @staticmethod
+    def refused(tree: Path, conversion: object) -> tuple[str, str]:
+        """Where the loader refuses ``conversion`` on a ``uint16``, below its definition, and what
+        it says: its one finding. An infinity is written as the literal that reads as one."""
+        stating = component("A", declare("local", "X", "uint16", conversion=conversion))
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": json.dumps(stating).replace("Infinity", "1e999"),
+            },
+        )
+        assert dictionary is None
+        (found,) = bag
+        assert found.check == "schema"
+        assert found.location.pointer is not None
+        return found.location.pointer.removeprefix("component.interface[0].definition."), (
+            found.message
+        )
+
+    @pytest.mark.parametrize("kind", [{}, {"kind": "table"}], ids=["left-out", "stated"])
+    def test_the_kind_is_said_by_the_points(self, kind: dict[str, str]) -> None:
+        conversion = definition(datatype="uint16", conversion={**kind, **self.CURVE}).conversion
+        assert isinstance(conversion, TableConversion)
+        assert conversion.points == ((0, -40), (1024, 25), (2048, 60), (4095, 150))
+        assert conversion.interpolate is True
+        assert conversion.default == -40
+
+    def test_no_default_is_none(self) -> None:
+        assert self.table(**self.STEPS).default is None
+        assert self.table(**self.STEPS, default=None).default is None
+
+    @pytest.mark.parametrize(
+        ("left_out", "pointer"),
+        [("points", "conversion.points"), ("interpolate", "conversion.interpolate")],
+    )
+    def test_each_half_is_required_and_either_says_the_kind(
+        self, tree: Path, left_out: str, pointer: str
+    ) -> None:
+        """``interpolate`` has no default: whether a tool reads between the points is a fact of the
+        curve, and neither answer is one to guess."""
+        stated = {key: value for key, value in self.CURVE.items() if key != left_out}
+        assert self.refused(tree, stated) == (pointer, "Field required")
+
+    def test_no_other_key_is_taken(self, tree: Path) -> None:
+        pointer, message = self.refused(tree, {**self.CURVE, "factor": 2})
+        assert (pointer, message) == (
+            "conversion.factor",
+            "Extra inputs are not permitted (got: 2)",
+        )
+
+    def test_reading_between_points_takes_two(self, tree: Path) -> None:
+        one = {"interpolate": True, "points": [[0, 1]]}
+        assert self.refused(tree, one) == (
+            "conversion",
+            "a conversion table that interpolates needs at least two points "
+            '(got: {"interpolate": true, "points": [[0, 1]], "kind": "table"})',
+        )
+        assert self.table(interpolate=False, points=[[0, 1]]).points == ((0, 1),)
+
+    @pytest.mark.parametrize(
+        ("points", "said"),
+        [
+            pytest.param(
+                [[0, 1], [1024, 2], [512, 3], [100, 4]], "[1] is 1024 and [2] is 512", id="falling"
+            ),
+            pytest.param([[0, 1], [7, 2], [7.0, 3]], "[1] is 7 and [2] is 7", id="repeated"),
+            pytest.param([[4095, 1], [0, 2]], "[0] is 4095 and [1] is 0", id="the-first-pair"),
+        ],
+    )
+    def test_the_raw_values_rise(self, tree: Path, points: list[Any], said: str) -> None:
+        """The first pair that does not is named: a table copied with its raw values falling is
+        told which way they run."""
+        assert self.refused(tree, {"interpolate": True, "points": points}) == (
+            "conversion.points",
+            f"the raw values of a conversion table must rise strictly: {said} "
+            f"(got: {json.dumps(points)})",
+        )
+
+    @pytest.mark.parametrize(
+        ("points", "pointer", "said"),
+        [
+            pytest.param([], "", "Input should have at least 1 item, not 0 (got: [])", id="none"),
+            pytest.param([[0]], "[0][1]", "Field required", id="no-physical-value"),
+            pytest.param(
+                [[0, 1, 2]],
+                "[0]",
+                "Input should have at most 2 items, not 3 (got: [0, 1, 2])",
+                id="three-numbers",
+            ),
+            pytest.param([["0", 1]], "[0][0]", 'Input should be a number (got: "0")', id="text"),
+            pytest.param([[0, True]], "[0][1]", "Input should be a number (got: true)", id="truth"),
+            pytest.param(
+                [[0, 2**64]], "[0][1]", f"does not fit 64 bits (got: {2**64})", id="past-64-bits"
+            ),
+            pytest.param([[0, inf]], "[0][1]", TOO_LARGE, id="infinite"),
+        ],
+    )
+    def test_a_point_is_two_numbers(
+        self, tree: Path, points: list[Any], pointer: str, said: str
+    ) -> None:
+        """Each number as it is written: text and a truth value are none, where a limit reads
+        ``"0"`` as 0 and ``true`` as 1."""
+        assert self.refused(tree, {"interpolate": False, "points": points}) == (
+            f"conversion.points{pointer}",
+            said,
+        )
+
+    @pytest.mark.parametrize("value", ["-40", False], ids=["text", "truth"])
+    def test_the_default_is_a_number(self, tree: Path, value: object) -> None:
+        assert self.refused(tree, {**self.STEPS, "default": value}) == (
+            "conversion.default",
+            f"Input should be a number (got: {json.dumps(value)})",
+        )
+
+    @pytest.mark.parametrize("value", ["true", 1], ids=["text", "count"])
+    def test_whether_to_interpolate_is_a_truth_value(self, tree: Path, value: object) -> None:
+        pointer, message = self.refused(tree, {**self.CURVE, "interpolate": value})
+        assert (pointer, message) == (
+            "conversion.interpolate",
+            f"Input should be a valid boolean (got: {json.dumps(value)})",
+        )
+
+    def test_a_table_holds_what_the_a2l_can_count(self) -> None:
+        """The count of a ``COMPU_TAB`` is a whole number of two bytes."""
+        most = self.table(interpolate=False, points=[(raw, 0) for raw in range(65535)])
+        assert len(most.points) == 65535
+        with pytest.raises(ValidationError, match="should have at most 65535 items"):
+            self.table(interpolate=False, points=[(raw, 0) for raw in range(65536)])
+
+    def test_a_table_of_its_points_alone_needs_an_integer_datatype(self) -> None:
+        """A stored float is almost never exactly a point, and a truth value has no room for
+        points: the rule of an enum, whose values stand alone as these do."""
+        for datatype in ("float32", "boolean"):
+            with pytest.raises(ValidationError) as refused:
+                definition(datatype=datatype, conversion=self.STEPS)
+            (error,) = refused.value.errors()
+            assert error["msg"] == (
+                "Value error, a conversion table without interpolation requires an integer "
+                f"datatype, got '{datatype}'"
+            )
+        assert definition(datatype="uint8", conversion=self.STEPS).datatype is Datatype.UINT8
+
+    @pytest.mark.parametrize("datatype", ["float32", "boolean", "sint16"])
+    def test_an_interpolated_table_sits_on_any_datatype(self, datatype: str) -> None:
+        line = {"interpolate": True, "points": [[0, 1], [1, 3]]}
+        assert definition(datatype=datatype, conversion=line).datatype is Datatype(datatype)
+
+    def test_a_reading_at_a_point_is_the_number_written_there(self) -> None:
+        curve = self.table(interpolate=True, points=[[0, -40], [10, 2.5], [2**64 - 1, 2**64 - 1]])
+        assert [curve.to_physical(raw) for raw in (0, 10, 2**64 - 1)] == [-40, 2.5, 2**64 - 1]
+        assert isinstance(curve.to_physical(0), int)
+        assert isinstance(curve.to_physical(2**64 - 1), int)
+
+    @pytest.mark.parametrize(
+        ("raw", "reading"),
+        [(512, -7.5), (1536, 42.5), (0.5, -39.96826171875), (4094, 149.95603321934538)],
+    )
+    def test_a_reading_between_two_points_is_on_the_line_through_them(
+        self, raw: float, reading: float
+    ) -> None:
+        curve = self.table(**self.CURVE)
+        assert curve.to_physical(raw) == reading
+        assert curve.covers(raw)
+
+    def test_the_line_is_worked_out_on_the_numbers_as_written(self) -> None:
+        """In floats the line from -0.1 to 0.7 crosses zero below it, and an init there would be
+        told to lie past a limit of 0."""
+        assert -0.1 + (1 - 0) * (0.7 - -0.1) / (8 - 0) == -1.3877787807814457e-17
+        curve = self.table(interpolate=True, points=[[0, -0.1], [8, 0.7]])
+        assert curve.to_physical(1) == 0
+        assert not reads_outside(curve, 1, 0, 1)
+
+    @pytest.mark.parametrize("raw", [-1, 4096, 1e30])
+    def test_a_raw_value_past_the_points_reads_as_the_default(self, raw: float) -> None:
+        curve = self.table(**self.CURVE)
+        assert curve.to_physical(raw) == -40
+        assert not curve.covers(raw)
+        silent = self.table(interpolate=True, points=self.CURVE["points"])
+        assert silent.to_physical(raw) is None
+        assert not silent.covers(raw)
+
+    def test_a_table_that_does_not_interpolate_reads_its_points_alone(self) -> None:
+        steps = self.table(**self.STEPS)
+        assert [steps.to_physical(raw) for raw in range(7)] == [None, 10, 30, None, None, 20, None]
+        assert [steps.covers(raw) for raw in range(7)] == [False, True, True] + [False] * 2 + [
+            True,
+            False,
+        ]
+        told = self.table(**self.STEPS, default=0)
+        assert [told.to_physical(raw) for raw in range(7)] == [0, 10, 30, 0, 0, 20, 0]
+
+    def test_a_truth_value_is_the_count_it_stands_for(self) -> None:
+        """What the init of a ``boolean`` states: at a point, and between two of them, where no
+        text of it is a number."""
+        at = self.table(interpolate=True, points=[[0, 5], [1, 10]])
+        assert at.to_physical(True) == 10
+        between = self.table(interpolate=True, points=[[-1, 0], [3, 8]])
+        assert between.to_physical(True) == 4
+
+    def test_the_range_is_the_span_of_the_outputs_as_written(self) -> None:
+        """In whole numbers where they are whole, so that a limit is held to them exactly, and
+        without the default, which no tool writes."""
+        low, high = physical_range(self.table(**self.CURVE), 0, 65535)
+        assert (low, high) == (-40, 150)
+        assert isinstance(low, int)
+        assert isinstance(high, int)
+        inside = self.table(interpolate=False, points=[[0, 3], [1, 0.1], [2, 7.5]], default=99)
+        assert physical_range(inside, 0, 255) == (0.1, 7.5)
+
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            pytest.param(CURVE, "table(4 points, interpolate=true, default=-40)", id="default"),
+            pytest.param(STEPS, "table(3 points, interpolate=false)", id="no-default"),
+            pytest.param(
+                {**STEPS, "default": 0},
+                "table(3 points, interpolate=false, default=0)",
+                id="a-default-of-zero",
+            ),
+            pytest.param(
+                {"interpolate": False, "points": [[0, 1]], "default": 2.0},
+                "table(1 point, interpolate=false, default=2)",
+                id="one-point",
+            ),
+        ],
+    )
+    def test_it_is_described_in_a_length_that_does_not_grow(
+        self, stated: dict[str, Any], said: str
+    ) -> None:
+        assert self.table(**stated).describe() == said
+
+    CHANGED: ClassVar[dict[str, dict[str, Any]]] = {
+        "a-physical-value": {"points": [[0, -40], [1024, 25], [2048, 61], [4095, 150]]},
+        "a-raw-value": {"points": [[0, -40], [1024, 25], [2049, 60], [4095, 150]]},
+        "a-point-more": {"points": [[0, -40], [1024, 25], [2048, 60], [4095, 150], [4096, 151]]},
+        "the-default": {"default": -41},
+        "no-default": {"default": None},
+        "whether-it-interpolates": {"interpolate": False},
+    }
+
+    def test_two_spellings_of_one_table_are_one_conversion(self) -> None:
+        """A number is what it is equal to: ``60`` and ``60.0`` are one, in the check, in a
+        delivery and in the panel of ``ddd gui``, which groups by a text."""
+        points = [[0.0, -40.0], [1024, 25], [2048.0, 60.0], [4095, 150]]
+        spelled = {"kind": "table", "interpolate": True, "points": points, "default": -40.0}
+        mine, theirs = self.table(**self.CURVE), self.table(**spelled)
+        assert conversion_module.conversion_identity(mine) == (
+            conversion_module.conversion_identity(theirs)
+        )
+        assert conversion_module.conversion_interface_value(mine) == (
+            conversion_module.conversion_interface_value(theirs)
+        )
+        assert same_value("conversion", json.dumps(self.CURVE)) == (
+            same_value("conversion", json.dumps(spelled))
+        )
+
+    @pytest.mark.parametrize("change", CHANGED.values(), ids=CHANGED)
+    def test_a_table_that_differs_in_anything_is_another_conversion(
+        self, change: dict[str, Any]
+    ) -> None:
+        changed = {**self.CURVE, **change}
+        mine, theirs = self.table(**self.CURVE), self.table(**changed)
+        for identity in (
+            conversion_module.conversion_identity,
+            conversion_module.conversion_interface_value,
+        ):
+            assert identity(mine) != identity(theirs)
+        assert same_value("conversion", json.dumps(self.CURVE)) != (
+            same_value("conversion", json.dumps(changed))
+        )
+
+    def test_two_whole_numbers_past_2_53_stay_two(self) -> None:
+        """The double nearest each is one number, and neither is it."""
+        one, other = (
+            {"interpolate": False, "points": [[raw, 0]]} for raw in (2**53 + 1, 2**53 + 2)
+        )
+        assert same_value("conversion", json.dumps(one)) != (
+            same_value("conversion", json.dumps(other))
+        )
+
+    def test_the_reading_of_a_raw_value_is_its_physical_one(self) -> None:
+        """Beside the raw value ``ddd list`` and the hover state, rounded as a limit is; the
+        default's for a raw value no point covers, and none where the table states none."""
+        curve = self.table(**self.CURVE)
+        assert conversion_module.raw_reading(curve, 2048, "degC") == "= 60 degC"
+        assert conversion_module.raw_reading(curve, 4094, "degC") == "= 149.956033219 degC"
+        assert conversion_module.raw_reading(curve, 9999, "degC") == "= -40 degC"
+        steps = self.table(**self.STEPS)
+        assert conversion_module.raw_reading(steps, 2) == "= 30"
+        assert conversion_module.raw_reading(steps, 3) is None
+        off = self.table(interpolate=False, points=[[3, 0]])
+        assert conversion_module.raw_reading(off, 3, "rpm") == "= 0 rpm"
+
+    def test_a_raw_value_with_no_reading_is_outside_no_limit(self) -> None:
+        """The check tells such a value on its own, by :meth:`TableConversion.covers`."""
+        steps = self.table(**self.STEPS)
+        assert not reads_outside(steps, 3, 0, 1)
+        assert reads_outside(steps, 2, 0, 29)
+        assert not reads_outside(steps, 2, 0, 30)
+        assert reads_outside(self.table(interpolate=False, points=[[3, 0]]), 3, 1, 30)
+
+    @pytest.mark.parametrize(
+        ("outputs", "found"),
+        [
+            pytest.param([1, 2, 3], None, id="rising"),
+            pytest.param([3, 2, 1], None, id="falling"),
+            pytest.param([1], None, id="one-point"),
+            pytest.param([1, 3, 2, 0], (1, 2), id="up-then-down"),
+            pytest.param([3, 1, 2], (1, 2), id="down-then-up"),
+            pytest.param([1, 2, 2, 3], (1, 2), id="level"),
+            pytest.param([5, 5], (0, 1), id="level-from-the-start"),
+        ],
+    )
+    def test_an_interpolated_physical_value_names_one_raw_one_where_the_outputs_run_one_way(
+        self, outputs: list[float], found: tuple[int, int] | None
+    ) -> None:
+        points = list(enumerate(outputs))
+        padded = [*points, (len(points), outputs[-1] + 1)] if len(points) == 1 else points
+        table = self.table(interpolate=True, points=padded)
+        assert table.ambiguous_points() == found
+
+    @pytest.mark.parametrize(
+        ("outputs", "found"),
+        [
+            pytest.param([1, 3, 2, 0], None, id="in-any-order"),
+            pytest.param([1], None, id="one-point"),
+            pytest.param([1, 3, 2, 3.0, 2], (1, 3), id="the-first-repeated"),
+        ],
+    )
+    def test_a_physical_value_of_a_point_names_it_where_no_other_states_it(
+        self, outputs: list[float], found: tuple[int, int] | None
+    ) -> None:
+        table = self.table(interpolate=False, points=list(enumerate(outputs)))
+        assert table.ambiguous_points() == found
+
+    def test_a_long_init_under_a_long_table_is_read_in_seconds(self) -> None:
+        """A raw value is looked up by halving the points, not by walking them: walked, these
+        100,000 readings of 65,535 points take minutes."""
+        table = self.table(interpolate=True, points=[(raw, raw) for raw in range(0, 131070, 2)])
+        started = time.perf_counter()
+        assert sum(1 for raw in range(100_000) if table.to_physical(raw) == raw) == 100_000
+        assert time.perf_counter() - started < 20
 
 
 class TestLimits:
@@ -2056,7 +2421,7 @@ class TestDictionaryFormat:
         )
         assert dictionary is not None, messages(bag)
         payload = dictionary.model_dump(mode="json")
-        assert payload["format"] == DICTIONARY_FORMAT == 10
+        assert payload["format"] == DICTIONARY_FORMAT == 11
         entry = next(o for o in payload["objects"] if o["name"] == "Label")
         assert entry["conversion"] == {"kind": "string"}
         assert entry["init"] == "V1.2"

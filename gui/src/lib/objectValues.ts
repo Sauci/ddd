@@ -33,6 +33,14 @@ function number(value: unknown, fallback: number): number {
   return typeof value === "number" ? value : fallback;
 }
 
+/** Whether `conversion` is a table of points, the one kind this page has no arithmetic for: a
+ * physical value under one is no raw count, and the page works out neither from the other. So
+ * nothing below is asked for a physical reading under one (`inPhysical`), and a value typed in
+ * physical before its file named the table is refused (`physicalRead`). */
+export function tabled(conversion: Conversion): boolean {
+  return conversion.kind === "table";
+}
+
 /** A linear conversion's factor and offset as the decimals the reply spells them in, or `null` for
  * any other conversion - the identity, an enum, a string - which hands the raw count back, as
  * `raw_reading` in the models does and says. A factor of zero, which the models refuse, is none
@@ -303,8 +311,15 @@ function rawRead(decimal: Decimal, said: string, datatype: string): CellRead {
  * sentence it is refused with, naming it as `said`. A whole datatype's count is weighed against
  * ±2^53, not the value typed (1e16 at a factor of 1000 is 1e13, inside it), and a float's against
  * what its datatype holds. A fraction is the conversion's to round, the decimal holding every digit
- * of it. */
+ * of it. Under a table no value is typed in physical (`inPhysical`): one typed before the file
+ * named the table is refused, rather than 7.5 ms stored as 8 counts. */
 function physicalRead(decimal: Decimal, said: string, reply: ValuesReply): CellRead {
+  if (tabled(reply.conversion)) {
+    return {
+      refusal: `'${said}' is a physical value, and this page works out no raw count from a table`,
+      ambiguous: false,
+    };
+  }
   const linear = linearOf(reply.conversion);
   const count = rawCount(decimal, linear, reply.datatype);
   if ("raw" in count) return count;
@@ -410,6 +425,36 @@ export function noGridNote(reply: ValuesReply): string | null {
   if (reply.stated === "text") return `'${reply.name}' is initialised with text, not with a grid`;
   if (reply.unshown === null) return null;
   return `'${reply.unshown}' holds a whole number at or past ±2^53, ${INEXACT}, so the grid cannot show it`;
+}
+
+/** Why the grid of `reply` is drawn in raw alone, or `null` where the reader chooses between
+ * physical and raw. The page works out no physical value from a table of points (`tabled`), so a
+ * grid that shows any - the object's own, or a breakpoint of an axis it is laid against - would
+ * show the raw count as one. The object is named before an axis, being what the page is about. */
+export function rawOnlyNote(reply: ValuesReply): string | null {
+  const read = [reply, ...reply.axes].find((one) => tabled(one.conversion));
+  if (read === undefined) return null;
+  return (
+    `'${read.name}' is converted by a table of points, which this page does not work out: ` +
+    "the grid shows and takes raw counts"
+  );
+}
+
+/** Whether the grid of `reply` is drawn in physical: as the reader chose (`chosen`), and in raw
+ * where there is no choice to make (`rawOnlyNote`), whatever was chosen before. */
+export function inPhysical(reply: ValuesReply, chosen: boolean): boolean {
+  return chosen && rawOnlyNote(reply) === null;
+}
+
+/** A block pasted into the grid, held as it was pasted: its text as the clipboard held it, whether
+ * the grid was in physical then, and, where a comma of it could be a decimal point or a thousands
+ * separator, which the reader said it is. Held as a cell typed into is (`TypedCell`) and never as
+ * the counts it came to: `pasted` reads it against the values shown, so what its numbers come to is
+ * for the conversion the file states now to say, not for the one it stated at the paste. */
+export interface PastedBlock {
+  text: string;
+  physical: boolean;
+  comma?: CommaMeaning | undefined;
 }
 
 /** A pasted block, read against the object the grid is showing. Exactly one of `rows` and `refusal`

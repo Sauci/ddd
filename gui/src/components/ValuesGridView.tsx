@@ -33,6 +33,7 @@ import {
   pasteHint,
   pastes,
   plotDrawn,
+  rawOnlyNote,
   rowHeader,
   statedNote,
   statedValue,
@@ -68,7 +69,8 @@ export interface ValuesGridViewProps {
    * revision failed, the grid drawn being the last one read (`useKept`) - omitted where nothing
    * failed, which is every story. */
   banner?: ReactNode;
-  /** Reading in physical values rather than raw counts. */
+  /** Reading in physical values rather than raw counts: never where `rawOnlyNote` says why there
+   * is no such reading, which the screen sees to (`inPhysical`). */
   physical: boolean;
   /** Every cell typed into and held, with its text (`typedCells.ts`); none while a pasted table
    * owns the offer, or nothing has been typed. */
@@ -332,6 +334,7 @@ export function ValuesGridView(props: ValuesGridViewProps) {
   const readOnly = reply.read_only;
   const stated = statedNote(reply);
   const noGrid = noGridNote(reply);
+  const rawOnly = rawOnlyNote(reply);
   // A field under the offer held at the window's foot - the offer drawn over the field being typed
   // into, near the foot, or the focus moved by a key to a field it covers - is scrolled until it
   // stands above it (`scrollFromUnder`): on the field's focus, and after every render, since the
@@ -399,24 +402,28 @@ export function ValuesGridView(props: ValuesGridViewProps) {
         <p className="quiet">{noGrid}</p>
       ) : (
         <>
-          <fieldset className="values-toggle" aria-label="Physical or raw">
-            <Button
-              variant={physical ? "primary" : "secondary"}
-              aria-pressed={physical}
-              isDisabled={busy}
-              onPress={() => props.onPhysical(true)}
-            >
-              Physical
-            </Button>
-            <Button
-              variant={physical ? "secondary" : "primary"}
-              aria-pressed={!physical}
-              isDisabled={busy}
-              onPress={() => props.onPhysical(false)}
-            >
-              Raw
-            </Button>
-          </fieldset>
+          {rawOnly !== null ? (
+            <p className="quiet">{rawOnly}</p>
+          ) : (
+            <fieldset className="values-toggle" aria-label="Physical or raw">
+              <Button
+                variant={physical ? "primary" : "secondary"}
+                aria-pressed={physical}
+                isDisabled={busy}
+                onPress={() => props.onPhysical(true)}
+              >
+                Physical
+              </Button>
+              <Button
+                variant={physical ? "secondary" : "primary"}
+                aria-pressed={!physical}
+                isDisabled={busy}
+                onPress={() => props.onPhysical(false)}
+              >
+                Raw
+              </Button>
+            </fieldset>
+          )}
           {columnAxis !== "" && <p className="values-axis">{columnAxis} →</p>}
           <div ref={table} className={oneCell(reply) ? "values-table values-one" : "values-table"}>
             <GridTable

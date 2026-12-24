@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import type { PlanReply, ValuesReply } from "../api/types";
-import type { TypedCell } from "../lib/objectValues";
+import { inPhysical, type TypedCell } from "../lib/objectValues";
 import { withTyped } from "../lib/typedCells";
 import { holdOf } from "../lib/valuesHold";
 import {
@@ -15,6 +15,8 @@ import {
   VALUES_BLOCK_WIDE,
   VALUES_CURVE,
   VALUES_CURVE_B,
+  VALUES_CURVE_OVER_A_TABLE,
+  VALUES_CURVE_TABLED,
   VALUES_MAP,
   VALUES_PARAMETER_A,
   VALUES_SOFTWARE_LABEL,
@@ -47,7 +49,7 @@ interface Props {
 function View({
   reply,
   backTo,
-  physical: initialPhysical,
+  physical: initialChosen,
   typed: initialTyped = [],
   plan = null,
   refusal = null,
@@ -56,7 +58,7 @@ function View({
   busy = false,
   banner,
 }: Props) {
-  const [physical, setPhysical] = useState(initialPhysical);
+  const [chosen, setChosen] = useState(initialChosen);
   const [typed, setTyped] = useState<readonly TypedCell[]>(initialTyped);
   const [changesShown, setChangesShown] = useState(initialChangesShown);
   return (
@@ -64,8 +66,8 @@ function View({
       reply={reply}
       backTo={backTo}
       banner={banner}
-      physical={physical}
-      onPhysical={setPhysical}
+      physical={inPhysical(reply, chosen)}
+      onPhysical={setChosen}
       typed={typed}
       onTyped={(cell) => setTyped((held) => withTyped(held, cell))}
       plan={plan}
@@ -87,6 +89,18 @@ export const ACurveAgainstItsAxis = () => (
 
 export const ACurveInRawCounts = () => (
   <View reply={VALUES_CURVE} backTo="Controller" physical={false} />
+);
+
+// CurveA under a table of points: no choice between physical and raw, a sentence saying why in its
+// place, and the counts its file holds.
+export const AnObjectUnderATable = () => (
+  <View reply={VALUES_CURVE_TABLED} backTo="Controller" physical />
+);
+
+// CurveA's own conversion over an AxisA under a table: the sentence names the axis, and the values
+// are in raw with the breakpoints, one reading holding for the whole grid.
+export const ACurveAgainstAnAxisUnderATable = () => (
+  <View reply={VALUES_CURVE_OVER_A_TABLE} backTo="Controller" physical />
 );
 
 export const AMapWithBothHeaders = () => <View reply={VALUES_MAP} backTo="Controller" physical />;

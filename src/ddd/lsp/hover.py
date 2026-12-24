@@ -32,7 +32,13 @@ from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObjec
 from ddd.lsp.navigation import Loaded
 from ddd.models.common import format_number
 from ddd.models.component import Scope
-from ddd.models.conversion import EnumConversion, conversion_range, raw_reading
+from ddd.models.conversion import (
+    EnumConversion,
+    TableConversion,
+    conversion_range,
+    raw_reading,
+    round_physical,
+)
 from ddd.models.objects import ObjectKind, broadcast, flatten, format_shape
 from ddd.models.types import ExternalType, Member, ScalarType, StructType
 from ddd.paths import told_apart
@@ -42,7 +48,8 @@ BARS: Final = "▁▂▃▄▅▆▇█"
 """Eight levels, which is as much as a proportional font renders evenly."""
 
 MAX_ENUMERATORS: Final = 12
-"""Past this many, a hover is a wall of text rather than a reminder."""
+"""Past this many enumerators, or points of a table, a hover is a wall of text rather than a
+reminder."""
 
 _AXIS_KEYS: Final = ("axis", "x_axis", "y_axis", "input")
 
@@ -75,6 +82,22 @@ def sparkline(values: list[float], low: float, high: float) -> str:
     )
 
 
+def _readings(entry: ResolvedObject) -> list[float]:
+    """The init values in physical units, in the order they are stored, or none at all where one of
+    them has no reading, its table neither covering it nor stating a ``default``: a bar, or a span,
+    would claim one. Each is rounded as a reading is
+    (:func:`~ddd.models.conversion.round_physical`), since the ends of a drawing and of a span are
+    spelled out."""
+    if entry.init is None:
+        return []
+    read = [
+        entry.conversion.to_physical(value)
+        for value in flatten(broadcast(entry.init, tuple(entry.shape)))
+    ]
+    known = [round_physical(value) for value in read if value is not None]
+    return known if len(known) == len(read) else []
+
+
 def rows(entry: ResolvedObject) -> list[list[float]]:
     """The init values in physical units, one list per row of the object.
 
@@ -84,14 +107,10 @@ def rows(entry: ResolvedObject) -> list[list[float]]:
     string, which ``_drawing`` states as text before it ever asks, and a list stating nothing,
     which the checks report as ``init-invalid``. A scalar has no dimension to take the width of
     a row from, so the rows of such a list were cut at a width of nothing, and a hover on it
-    ended the session.
+    ended the session. An init with a value that has no reading draws none either
+    (:func:`_readings`).
     """
-    if entry.init is None:
-        return []
-    values = [
-        entry.conversion.to_physical(value)
-        for value in flatten(broadcast(entry.init, tuple(entry.shape)))
-    ]
+    values = _readings(entry)
     if not values:
         return []
     width = entry.shape[-1] if entry.shape else len(values)
@@ -446,8 +465,9 @@ def _did_not_load(unloaded: Sequence[Path], role: str) -> list[str]:
 def _facts(entry: ResolvedObject, dictionary: DataDictionary) -> list[str]:
     """The resolved properties, as a table an editor renders."""
     rendered = [("unit", _cell(entry.unit) if entry.unit else "*none*")]
-    # An enumeration's limits are the span of its table, which is the datatype's only where the
-    # table runs from the datatype's lowest value to its highest: they are compared with that.
+    # An enumeration's limits are the span of its enumerators, which is the datatype's only where
+    # they run from the datatype's lowest value to its highest: they are compared with that. A
+    # table's are the span of its points, of which nothing is said of the datatype.
     whole = (entry.datatype.raw_min, entry.datatype.raw_max)
     low, high = (
         whole
@@ -459,7 +479,8 @@ def _facts(entry: ResolvedObject, dictionary: DataDictionary) -> list[str]:
         # Said rather than guessed at: the dictionary has resolved away whether this was
         # written down or worked out, but that it *is* the whole range is worth knowing,
         # because it means nothing has been narrowed for the calibration tool.
-        limits += " — the full range of the datatype"
+        table = isinstance(entry.conversion, TableConversion)
+        limits += f" — the full range of the {'table' if table else 'datatype'}"
     rendered.append(("limits", limits))
     rendered.append(("conversion", _cell(entry.conversion.describe())))
     if entry.shape:
@@ -474,9 +495,9 @@ def _facts(entry: ResolvedObject, dictionary: DataDictionary) -> list[str]:
     # Always, unlike the rows above it: every definition states this one, so leaving it out
     # when it is false would be the reader's only way of confusing "no" with "not asked".
     rendered.append(("volatile", "yes" if entry.volatile else "no"))
-    table = ["| | |", "|---|---|"]
-    table += [f"| {label} | {value} |" for label, value in rendered]
-    return table + _enumerators(entry)
+    facts = ["| | |", "|---|---|"]
+    facts += [f"| {label} | {value} |" for label, value in rendered]
+    return facts + _listed_values(entry)
 
 
 def _axis_range(dictionary: DataDictionary, target: str) -> str:
@@ -484,32 +505,40 @@ def _axis_range(dictionary: DataDictionary, target: str) -> str:
 
     Only for an axis, and only when it has points: an init stating none, which the checks
     report as ``init-invalid``, has no span either, and asking one of no points ended the
-    session. The ``input`` of an axis names a measurement rather than an axis, and its init is
-    one value, so a range of it would be a number repeated twice.
+    session. Nor is one said where a point has no reading (:func:`_readings`). The ``input`` of an
+    axis names a measurement rather than an axis, and its init is one value, so a range of it would
+    be a number repeated twice.
     """
     axis = dictionary.by_name.get(target)
-    if axis is None or axis.kind is not ObjectKind.AXIS or axis.init is None:
+    if axis is None or axis.kind is not ObjectKind.AXIS:
         return ""
-    points = [
-        axis.conversion.to_physical(value)
-        for value in flatten(broadcast(axis.init, tuple(axis.shape)))
-    ]
+    points = _readings(axis)
     if not points:
         return ""
     span = f"{format_number(min(points))} .. {format_number(max(points))} {_bars(axis.unit)}"
     return f" — {span.rstrip()}"
 
 
-def _enumerators(entry: ResolvedObject) -> list[str]:
-    """The verbal values, when the conversion has any; the reason the datatype is an integer."""
+def _listed_values(entry: ResolvedObject) -> list[str]:
+    """The raw values the conversion lists, when it lists any, each with what it stands for: the
+    verbal values of an enum, the reason its datatype is an integer, or the points of a table."""
     conversion = entry.conversion
-    if not isinstance(conversion, EnumConversion):
+    if isinstance(conversion, EnumConversion):
+        title, count = conversion.name, len(conversion.enumerators)
+        listed = [
+            f"`{item.value}` {item.name}" for item in conversion.enumerators[:MAX_ENUMERATORS]
+        ]
+    elif isinstance(conversion, TableConversion):
+        title, count = "Points", len(conversion.points)
+        listed = [
+            f"`{format_number(raw)}` {format_number(physical)}"
+            for raw, physical in conversion.points[:MAX_ENUMERATORS]
+        ]
+    else:
         return []
-    shown = conversion.enumerators[:MAX_ENUMERATORS]
-    listed = [f"`{item.value}` {item.name}" for item in shown]
-    if len(conversion.enumerators) > len(shown):
-        listed.append(f"… {len(conversion.enumerators) - len(shown)} more")
-    return ["", f"**{conversion.name}**: " + " · ".join(listed)]
+    if count > len(listed):
+        listed.append(f"… {count - len(listed)} more")
+    return ["", f"**{title}**: " + " · ".join(listed)]
 
 
 def _drawing(entry: ResolvedObject) -> list[str]:
@@ -540,12 +569,14 @@ def _stated_init(entry: ResolvedObject, raw: float) -> str:
     """One scalar init: the raw value the file states, and what it reads as.
 
     The raw value first, because raw is what ``init`` *is* - the generated c carries it
-    verbatim. The reading beside it is the forward conversion, which every raw value has;
-    under the identity the two are one number, and an enum whose table does not name the
-    value has no reading to add - both state the raw value alone, as before.
+    verbatim. The reading beside it is the forward conversion, which every raw value has but one
+    a table does not cover: that one is stated without the unit, which is not its own. Under the
+    identity the two are one number, and an enum whose table does not name the value has no
+    reading to add - both state the raw value alone, as before.
     """
     stated = f"init `{format_number(raw)}`"
     reading = raw_reading(entry.conversion, raw, entry.unit)
     if reading is None:
-        return f"{stated} {entry.unit}".rstrip()
+        unit = "" if isinstance(entry.conversion, TableConversion) else entry.unit
+        return f"{stated} {unit}".rstrip()
     return f"{stated} {reading}"

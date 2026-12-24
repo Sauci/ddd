@@ -277,6 +277,19 @@ change.
 """
 
 
+StatedNumber = Annotated[
+    Annotated[int, Field(strict=True, ge=-(2**63), le=2**64 - 1)]
+    | Annotated[Real, Field(strict=True)],
+    BeforeValidator(within_64_bits),
+]
+"""A :data:`Number` that nothing but a number spells: ``"0"`` and ``true`` are refused, where a
+:data:`Number` reads them as 0 and 1.
+
+What the points of a table hold. Nothing downstream could tell such a point from one somebody
+meant, a table being a list of numbers and nothing else.
+"""
+
+
 FLOAT32_MAX: Final = 3.4028234663852886e38
 FLOAT64_MAX: Final = 1.7976931348623157e308
 

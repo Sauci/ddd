@@ -74,10 +74,10 @@ EDITORS: Final = {
 """Which field the page offers beside the values already in play, per key.
 
 ``none`` is not "nothing may be chosen": a value in play is always offered, and for a
-``conversion`` or a ``dimensions`` that is all - four kinds of conversion, an enumeration's
-enumerators and a list of dimensions are a second loader's worth of form, and an editor writes
-them better than a panel would. The rest are one field wide: a name, a number, a truth value,
-a range, or the unit picker.
+``conversion`` or a ``dimensions`` that is all - five kinds of conversion, an enumeration's
+enumerators, a table's points and a list of dimensions are a second loader's worth of form, and
+an editor writes them better than a panel would. The rest are one field wide: a name, a number,
+a truth value, a range, or the unit picker.
 """
 
 

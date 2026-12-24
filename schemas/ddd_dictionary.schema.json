@@ -731,6 +731,9 @@
             },
             {
               "$ref": "#/$defs/StringConversion"
+            },
+            {
+              "$ref": "#/$defs/TableConversion"
             }
           ],
           "description": "Always present: the conversion the member states, or the one of the scalar type it names.",
@@ -739,7 +742,8 @@
               "enum": "#/$defs/EnumConversion",
               "identity": "#/$defs/IdentityConversion",
               "linear": "#/$defs/LinearConversion",
-              "string": "#/$defs/StringConversion"
+              "string": "#/$defs/StringConversion",
+              "table": "#/$defs/TableConversion"
             },
             "propertyName": "kind"
           },
@@ -1064,6 +1068,9 @@
             },
             {
               "$ref": "#/$defs/StringConversion"
+            },
+            {
+              "$ref": "#/$defs/TableConversion"
             }
           ],
           "description": "Always present: the conversion the declaration states, as a base ``datatype`` needs one.",
@@ -1072,7 +1079,8 @@
               "enum": "#/$defs/EnumConversion",
               "identity": "#/$defs/IdentityConversion",
               "linear": "#/$defs/LinearConversion",
-              "string": "#/$defs/StringConversion"
+              "string": "#/$defs/StringConversion",
+              "table": "#/$defs/TableConversion"
             },
             "propertyName": "kind"
           },
@@ -1336,7 +1344,7 @@
     },
     "StringConversion": {
       "additionalProperties": false,
-      "description": "Bytes read as text: each element of the array holds one character code.\n\nStated on a ``uint8`` or ``sint8`` array of one dimension; the rules sit beside the\ndatatype because the same pair is written in three places. ``kind`` is required here,\nunlike on the other three kinds: a string has no key of its own to be inferred from,\nand ``{}`` is the identity.\n\nThe two mappings are the identity on one byte, so that the derived limits of a string\nare the raw range of its datatype - which is what the a2l record states - and nothing\nthat ranges a conversion has to know that a string exists. A byte has no reading of its\nown, so no reading is produced for it, as for the identity.",
+      "description": "Bytes read as text: each element of the array holds one character code.\n\nStated on a ``uint8`` or ``sint8`` array of one dimension; the rules sit beside the\ndatatype because the same pair is written in three places. ``kind`` is required here,\nunlike on the other kinds: a string has no key of its own to be inferred from, and ``{}``\nis the identity.\n\nThe two mappings are the identity on one byte, so that the derived limits of a string\nare the raw range of its datatype - which is what the a2l record states - and nothing\nthat ranges a conversion has to know that a string exists. A byte has no reading of its\nown, so no reading is produced for it, as for the identity.",
       "properties": {
         "kind": {
           "const": "string",
@@ -1350,13 +1358,97 @@
       ],
       "title": "StringConversion",
       "type": "object"
+    },
+    "TableConversion": {
+      "additionalProperties": false,
+      "description": "Raw values listed beside the physical ones they stand for.\n\nFor a curve no factor and offset describe, a thermistor's or a flow sensor's:\n\n    {\"interpolate\": true, \"points\": [[0, -40], [1024, 25], [2048, 60]]}\n\nAn enum lists raw values as well, but names them and leaves raw equal to physical. A table\ngives numbers in a unit, which a calibration tool plots, limits and, where the table\ninterpolates, reads between the points.",
+      "properties": {
+        "kind": {
+          "const": "table",
+          "default": "table",
+          "description": "The tag of this kind, which may be left out: a block stating ``points`` or ``interpolate``\nis a table.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "interpolate": {
+          "description": "Whether a raw value between two points reads as the value of the line through them.\n\n``true`` for a curve sampled at its points, which takes two points at least. ``false`` where\nthe raw values listed are the only ones that mean anything, which takes an integer datatype,\nas an enum does. Required, since a table says neither by itself.",
+          "title": "Interpolate",
+          "type": "boolean"
+        },
+        "points": {
+          "description": "The points of the table, each a raw value and the physical value it stands for.\n\nThe raw values rise strictly from one point to the next, and each fits the storage\n(``init-invalid``). The least and the greatest physical value are the limits of an object\nthat states none. A calibration tool turns a value entered for a parameter, a value block, an\naxis, a curve or a map back into a raw one, so the physical values of such an object's table\nrise or fall throughout, or, where the table does not interpolate, differ from each other\n(``table-not-invertible``).",
+          "items": {
+            "$ref": "#/$defs/TablePoint"
+          },
+          "maxItems": 65535,
+          "minItems": 1,
+          "title": "Points",
+          "type": "array"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The physical value a calibration tool shows for a raw value the table does not cover: one\noutside its points or, where the table does not interpolate, one that is no point.\n\nOnly shown, never written, so the limits leave it out. Omitted, such a raw value has no\nreading.",
+          "title": "Default"
+        }
+      },
+      "required": [
+        "interpolate",
+        "points"
+      ],
+      "title": "TableConversion",
+      "type": "object"
+    },
+    "TablePoint": {
+      "description": "A raw value, and the physical value it stands for: ``[1024, 25]``.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "type": "array"
     }
   },
   "additionalProperties": false,
   "description": "The resolved data of one project.\n\nWhat ``ddd dump`` writes and every backend reads. Unlike the description files, this one\nis produced rather than authored: every derived property is already worked out, so a\nconsumer never has to repeat the resolution and two consumers can never disagree about it.",
   "properties": {
     "format": {
-      "default": 10,
+      "default": 11,
       "description": "Version of this document format, raised only when the shape of the document changes.\n\nStamped so that a dictionary archived next to a delivery can be read back years later by\na version of DDD that can say \"this file is newer than I understand\" rather than misread\nit. It does not follow the version of the tool.\n\nA whole number of at least 1, and strictly that: ``\"9\"``, ``9.0`` and ``0`` are not\nversions any DDD ever wrote, and the check that refuses a dictionary from a newer DDD has\nno version to compare them with.",
       "minimum": 1,
       "title": "Format",

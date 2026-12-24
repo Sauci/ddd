@@ -169,7 +169,7 @@ A build that does not require them stops after the first run.
 | **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it, an instance being one; and also, where `ddd list` and its `ok:` line speak of variables, each row of that listing: a plain data object or a leaf of an instance, an instance being listed by its leaves ([section 7](#7-tool-interface)) |
 | **table** | a curve, map or axis: a data object whose value is a set of points, so that a sentence setting a table beside an axis means a curve or a map. Where this specification means something else by the word, a table of keywords, a symbol table or the table `ddd list` prints, it says which |
 | **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition, which names another data object: a use of it, and no read ([section 3.3](#33-data-object-definition)). The declaration the others of one object are held against is its reference declaration, the producer's or the first one loaded ([section 3.3.1](#331-one-object-several-declarations)) |
-| **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool can both read and write it as well |
+| **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool reads it and, by the A2L DDD writes, does not write it ([section 5.2](#52-a2l)) |
 | **calibration object** | a data object the software never writes: a parameter, value block, curve, map or axis, generated `const` and changed, if at all, by a calibration tool |
 | **scope** | ownership and visibility of a data object with respect to the declaring component |
 | **producer** | the component that owns a data object; its declaration is the authoritative one |
@@ -436,7 +436,7 @@ Attributes common to every kind:
 `volatile` has no default because there is nothing to derive one from. Unlike `limits`,
 which follow from the datatype and the conversion, it states something about the running
 system that only the project knows. A measurement needs it when an interrupt, a second
-core, a peripheral or a calibration tool writes the variable; a calibration object needs it
+core or a peripheral writes the variable; a calibration object needs it
 when a calibration tool is to change the value while the software runs. Both answers have a
 cost, and the tool therefore asks instead of choosing one silently.
 
@@ -2697,7 +2697,9 @@ ASAM MCD-2 MC output containing:
 - `MEASUREMENT` for every measurement, `CHARACTERISTIC` for parameters, value blocks, curves and
   maps, `AXIS_PTS` for axes, except for an object that states `export: false`, unless the closure
   below brings it in, an object the build does not hold, a curve or a map whose axis the build
-  leaves out, and an instance, which reaches the file as its leaves. A value block under a `string`
+  leaves out, and an instance, which reaches the file as its leaves. No `MEASUREMENT` carries
+  `READ_WRITE`: the file gives a calibration tool a measurement to read, and none to write.
+  A value block under a `string`
   conversion is a `CHARACTERISTIC` of type `ASCII` whose length is a `NUMBER`, deposited through the
   value layout of its datatype, with `NO_COMPU_METHOD`, the raw range of the datatype as limits and
   no `MATRIX_DIM`; a string measurement is the `UBYTE` or `SBYTE` array it is, with its `MATRIX_DIM`

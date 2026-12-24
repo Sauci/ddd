@@ -1603,7 +1603,8 @@ one whose severity cannot be changed is the usage error an override of a fixed c
 or a map and an axis that each have a producer in the run, so what a run was not shown has no say in
 it.
 
-`incomplete-project` is not one of them, although every one of the nine can be its cause: a
+`incomplete-project` is not one of them, although three of the nine can be its cause, the three
+whose finding drops a declaration, `unknown-type`, `unknown-constant` and `unknown-reference`: a
 run that holds them back for a component read alone weighs the cause instead, and reports
 nothing where it is itself the reason nobody did - a declaration dropped because its constant
 lives in a file nobody handed over is not an omission. What is left is a declaration a caller's
@@ -1647,7 +1648,8 @@ when it states them and otherwise at the first declaration that does
 ([section 3.3.1.1](#3311-interface)). `multiple-producers` is therefore reported on every producer
 after the first, `missing-producer` once per consumer, and `unused-output` once, on the producer. A
 scope clash involving a `local` declaration is `local-conflict` alone, never `multiple-producers` as
-well.
+well: it is reported at each other declaration of the object, with a note at the `local` one, and
+where two declarations are `local` the first in load order is the one the others are held against.
 
 Errors:
 
@@ -1664,7 +1666,12 @@ Errors:
   both of them state limits. A declaration that omits limits defers to the producer rather
   than disagreeing with it, a relaxation `volatile` has no use for, being required on every
   definition ([section 3.3.1](#331-one-object-several-declarations)).
-- `duplicate-declaration`: a component declares the same object more than once.
+- `duplicate-declaration`: a component declares the same object more than once. The declaration
+  written first is the component's and builds the object; each later one is the finding, with a
+  note at the first, and counts for nothing, so an `input` followed by an `output` of one object
+  in one component is `missing-producer` as well. Relaxed to `ignore`, a later one goes
+  unreported: `incomplete-project` does not count it, the component's declaration of the object,
+  the first, being in the dictionary.
 - `consumer-storage`: an `input` declaration states `init` or `section`. What an object
   starts out as, and where it lives, is decided by the component that produces it, so a
   reader stating either is claiming storage it does not own, rather than holding an opinion
@@ -1756,7 +1763,10 @@ Errors:
   ([section 3.10](#310-measurement-rasters)), which would put two rasters on one event.
 - `enum-conflict`: one enum name is used with different enumerators. The ordered name and
   value pairs are compared, in the textual order of the file, for the list form and the
-  mapping form alike, so a reordering conflicts and the free text descriptions do not.
+  mapping form alike, so a reordering conflicts and the free text descriptions do not. It is
+  reported at each `conversion` whose enumerators differ from those of the enum's first
+  declaration in load order, with a note spelling out the list stated there and a note, at that
+  first declaration, spelling out the list it differs from.
 - `init-invalid`: an initial value or an enumerator does not fit the datatype or the shape,
   or a `boolean`'s initial value is written other than `true`, `false`, `1` or `0` - `1.0`
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
@@ -1776,15 +1786,21 @@ Errors:
   the raw value the project wants. A `measurement` is only read, so any table does, and so does the
   table of an object kept out of the A2L. Filed once per object, at the `conversion` its producing
   declaration states, or at its `typename` with a note leading to the scalar type that fixes it,
-  since the same type may serve a measurement well; for a structured `parameter` it is filed once
-  per member under such a table, naming the records.
+  since the same type may serve a measurement well; where the run holds no producer of the object,
+  the declaration is the one the object is built from
+  ([section 3.3.1](#331-one-object-several-declarations)). For a structured `parameter` it is filed once
+  per member under such a table, naming the records: one finding per variable and member
+  declaration, located at the variable's definition, with a note at the member's table, five
+  records by name and the rest counted, as `a2l-unrepresentable` names them. A bitfield under such
+  a table is held as a `value` member is, with an image or without one, but for a signed bitfield
+  of a parameter, which the A2L leaves out (`a2l-unrepresentable`).
 - `point-counts-unrepresentable`: a table stores its point counts in a datatype that cannot
   hold them - a `boolean` table, or an integer one whose range stops short of a count. Only
   a counted table is checked; a float holds any count a shape can have.
 - `unknown-reference`, `reference-kind`: a curve, map or axis refers to an object that does
   not exist or has the wrong kind. A structured object ([section 3.3.2](#332-naming-a-declared-type))
   is the wrong kind for the `input` of an axis as well, although an instance of a structure
-  is of kind `measurement`: it reaches the A2L as one record per value-holding member and
+  is of kind `measurement`: it reaches the A2L as the records of its members and
   none of its own ([section 5.2](#52-a2l)), so an axis indexed by it would name a record the
   file does not carry. So are an array and a `string` object, though each has a record: the
   input quantity names a measurement whole, never one of its elements, and a string holds
@@ -1797,7 +1813,8 @@ Errors:
   the one to act on, and the referring object is dropped with it.
 - `reserved-identifier`: a name is one C keeps from a program where the generated C writes
   it, by the scopes of C11 7.1.3, or one DDD keeps for itself. Wherever it is written, a
-  name is refused that is a C keyword, that `<stdint.h>` or `<stdbool.h>` declares or brings
+  name is refused that is a keyword of C11 or of C23, `nullptr`, `typeof` and `constexpr` among
+  those the later standard added, that `<stdint.h>` or `<stdbool.h>` declares or brings
   in with it - `<stddef.h>`'s `size_t`, `ptrdiff_t`, `wchar_t`, `max_align_t`, `NULL` and
   `offsetof` among them - or that begins with two underscores, or with one and a capital
   letter, which C reserves for any use. Data objects, structures, enums, enumerators and
@@ -2017,7 +2034,7 @@ Warnings:
   ([section 6](#6-address-information)). With one, a
   symbol the map omits is written at address zero, and a calibration tool reads and writes
   there as readily as anywhere else. It is one finding per run, naming up to five of the
-  uncovered objects and counting the rest, with a note naming, the same way, the entries of
+  uncovered objects, the first by code point of their paths, and counting the rest, with a note naming, the same way, the entries of
   the map that name nothing the A2L carries, because those are usually the old spellings of
   the same objects. A map is never asked about a bitfield, which only an image places, so the one
   finding per run stays that. Given an image instead ([section 6](#6-address-information)), it
@@ -2037,7 +2054,10 @@ Warnings:
   generated C gives its kind, `const` on everything but a measurement and `volatile` where the
   description says so. A type is compared by what it resolves to, typedefs and qualifiers seen
   through: a `UWORD` defined as `uint16_t` agrees with a `uint16`, and a `uint32_t` behind a
-  `uint16` does not. A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does.
+  `uint16` does not. A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does, and
+  an enumeration of the image with the integer of its size and its sign, which is what a
+  description states for an enum object, an integer under an `enum` conversion; its enumerators
+  are not compared.
   The member a path ends at is compared on its size, its encoding and its shape, its variable
   carrying the qualifiers, and an instance on its qualifiers and its shape. A bitfield the image
   places is compared on its size and its encoding and also on its width, in the words a size is
@@ -2080,7 +2100,10 @@ Information:
 - `bitfield-left-out`: the A2L is written without `--image`, from an address map or from no
   address source, so it carries no bitfield member: only a linked image says where a field's bits
   are. One finding per run, with no location, naming the members the A2L would carry with an
-  image, five of them, sorted by path, and the rest counted. A member the A2L leaves out in any
+  image, five of them, sorted by path, and the rest counted: a path is compared by code point
+  here, as `address-missing` compares one, so `Cells[10]` comes before `Cells[2]`, where
+  `a2l-unrepresentable` and `table-not-invertible` name the records of one member in the order of
+  their indices, an index counting as a number. A member the A2L leaves out in any
   case is not among them: one its `a2l` block keeps out, one a condition left out, and a signed
   bitfield of a parameter (`a2l-unrepresentable`).
 - `condition-left-out`: an object the A2L would carry states a condition, and the build
@@ -2128,7 +2151,8 @@ Information:
   component dropped. Of those, the message says that one the component kept declares too is
   dropped for that one, which the dictionary carries, that a declaration the component kept
   lacks is not in the data dictionary, and that a type or a constant it lacks goes with its
-  component.
+  component. A later declaration of an object its component already declares is none of these,
+  as `duplicate-declaration` says.
 - `missing-id`: a producing declaration states no `id`, an instance's among them. The key
   is an adoption a project takes up one component at a time, so its absence is reported at
   `info` rather than held against a project that has not started; `-W missing-id=error` is how a project that has

@@ -440,7 +440,7 @@ def refuse_listed_values_on_non_integer(
     if isinstance(conversion, EnumConversion):
         listing = f"enum conversion '{conversion.name}'"
     elif isinstance(conversion, TableConversion) and not conversion.interpolate:
-        listing = "a table without interpolation"
+        listing = "a conversion table without interpolation"
     else:
         return
     msg = f"{listing} requires an integer datatype, got '{datatype.value}'"

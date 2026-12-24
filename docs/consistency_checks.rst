@@ -718,7 +718,21 @@ or an a2l file that does not do what the description says - or that does not com
        terminator, or sits on an object that is not a string. The values of one initialiser
        that are wrong in the same way are one finding, which names how many there are and what
        else is among them: a table typed one datatype too narrow is one mistake, not one per
-       element.
+       element. The raw values a :doc:`table conversion <file_formats/conversions>` lists are held to
+       the storage in the same ways, a bitfield's width included.
+   * - ``table-not-invertible``
+     - error
+     - a calibration object the a2l carries reads its values by a
+       :doc:`table conversion <file_formats/conversions>` that gives several raw values one physical
+       value: its physical values turn round or stand still from one point to the next where the
+       table interpolates, or two points state the same one where it does not. A calibration tool
+       turns a value entered into it back into a raw one, and nothing in the a2l says which of the
+       several it writes. A measurement is only read, so any table does. The finding is the
+       declaration's, once per object, at the ``conversion`` it states or at the ``typename``
+       whose type fixes it, with a note leading there; for a structured parameter it is one per
+       member under such a table, and names the records. The rule is DDD's own, the standard
+       asking it of a ``RAT_FUNC`` and not of a ``COMPU_TAB``, and
+       ``-W table-not-invertible=warning`` relaxes it for a run.
    * - ``point-counts-unrepresentable``
      - error
      - a table stores its point counts in a datatype that cannot hold them: a ``boolean``
@@ -779,9 +793,10 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - the declared physical limits are wider than what the datatype can represent through the
        conversion, so part of the declared range is unreachable. An integer datatype under the
-       identity is held to its raw ends exactly, and an enum to the span of its enumerators,
-       since nothing was computed: a ``uint32`` whose ``max`` is 4294967296 is one count past
-       it. Any other end allows a relative tolerance of 1e-11, taken of the largest term of the
+       identity is held to its raw ends exactly, an enum to the span of its enumerators and a
+       table to the span of the physical values its points state, since nothing was computed: a
+       ``uint32`` whose ``max`` is 4294967296 is one count past it. Any other end allows a
+       relative tolerance of 1e-11, taken of the largest term of the
        sum that computed it - the raw end times the factor, or the offset - and of the limit,
        so a limit at the edge of a scaled or a floating point range is not refused for
        rounding, a limit of 0 that a raw end and an offset cancel to among them.
@@ -797,7 +812,10 @@ it is either a smell or a decision somebody should have taken consciously.
        relative tolerance of ``limits-out-of-range`` taken of the magnitudes that produced it -
        the count times the factor, the offset - and of the limit, so a reading at a limit is
        not reported for rounding, a limit of 0 that a count and an offset cancel to among them.
-       A value the storage does not hold is ``init-invalid`` alone.
+       A value the storage does not hold is ``init-invalid`` alone. One a
+       :doc:`table conversion <file_formats/conversions>` does not cover is told as that, with a note
+       leading to the table, whether or not the table states a ``default``: a calibration tool
+       has no reading of what the object starts as.
        ``-W init-outside-limits=ignore`` relaxes it for a run.
    * - ``section-alignment``
      - warning

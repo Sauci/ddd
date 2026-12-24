@@ -26,8 +26,10 @@ from conftest import (
     value_member,
 )
 from ddd import analysis
-from ddd.diagnostics import CHECKS, DiagnosticBag, Severity
+from ddd.diagnostics import CHECKS, DiagnosticBag, Location, Severity
 from ddd.models import Datatype
+from ddd.models import conversion as conversion_module
+from ddd.models import types as types_module
 from ddd.models.common import InitProblem
 
 
@@ -2192,6 +2194,760 @@ class TestAnInitAgainstTheLimitsOfItsObject:
             tree, files, severities=("init-outside-limits=ignore",), strict=True
         )
         assert checks(relaxed) == []
+
+
+def found(bag: DiagnosticBag) -> list[tuple[str, str, str, list[tuple[str, str]]]]:
+    """Every finding whole: its severity and check, what it says, where, and its notes."""
+
+    def place(location: Location | None) -> str:
+        assert location is not None
+        return f"{location.path.name}#{location.pointer}"
+
+    return [
+        (
+            f"{one.severity.value}[{one.check}]",
+            one.message,
+            place(one.location),
+            [(text, place(where)) for text, where in one.notes],
+        )
+        for one in bag
+    ]
+
+
+class TestATable:
+    """What the analysis asks of a table of points: that its storage holds each raw value it lists,
+    that stated limits stay within what it reads, that an init is a raw value it covers, and that
+    a calibration tool can read the table of a calibration object backwards."""
+
+    POINTS: ClassVar[list[list[float]]] = [[0, -40], [1024, 25], [2048, 60], [4095, 150]]
+    HERE: Final = "a.ddd.json#component.interface[0].definition"
+
+    def table(self, *points: list[float], **stated: Any) -> dict[str, Any]:
+        return {"interpolate": True, "points": list(points) or self.POINTS, **stated}
+
+    def analysed(self, tree: Path, *declarations: dict[str, Any], **files: Any) -> DiagnosticBag:
+        """The findings of a project of one component, and of the files given beside it."""
+        named = {f"{name}.ddd.json": content for name, content in files.items()}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *named, "a.ddd.json"),
+                **named,
+                "a.ddd.json": component("A", *declarations),
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("datatype", "raws", "named", "said"),
+        [
+            ("uint16", [0, 70000], "70000", "do not fit into uint16"),
+            ("uint16", [-1, 0, 65535, 65536], "-1, 65536", "do not fit into uint16"),
+            (
+                "uint16",
+                [0, 1024.0, 2048.5],
+                "1024.0, 2048.5",
+                "are written as fractional numbers, but uint16 holds whole ones",
+            ),
+            (
+                "uint16",
+                [0, 70000.5],
+                "70000.5",
+                "are written as fractional numbers, but uint16 holds whole ones",
+            ),
+            ("float32", [0, 1e-50], "1e-50", "round to zero in float32"),
+            ("float32", [0, 1e39], "1e+39", "do not fit into float32"),
+            ("boolean", [0, 1, 2], "2", "do not fit into boolean"),
+            (
+                "uint8",
+                [0, 300, 301, 302, 303, 304, 305],
+                "300, 301, 302, 303, 304 and 1 other",
+                "do not fit into uint8",
+            ),
+            (
+                "uint8",
+                list(range(250, 266)),
+                "256, 257, 258, 259, 260 and 5 others",
+                "do not fit into uint8",
+            ),
+        ],
+    )
+    def test_a_raw_value_the_storage_cannot_hold_is_refused(
+        self, tree: Path, datatype: str, raws: list[float], named: str, said: str
+    ) -> None:
+        """At the conversion, in the way an init of that value is wrong, and in one alone."""
+        points = [[raw, at] for at, raw in enumerate(raws)]
+        bag = self.analysed(tree, declare("local", "X", datatype, conversion=self.table(*points)))
+        assert found(bag) == [
+            (
+                "error[init-invalid]",
+                f"raw value(s) {named} of the conversion table {said}",
+                f"{self.HERE}.conversion",
+                [],
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("datatype", "raws"),
+        [
+            ("uint16", [0, 65535]),
+            ("sint8", [-128, 127]),
+            ("uint64", [0, 2**64 - 1]),
+            ("boolean", [0, 1]),
+            ("float32", [0, 0.5, 1e-40]),
+            ("float64", [0, 1e-50]),
+        ],
+    )
+    def test_the_ends_of_the_storage_are_held(
+        self, tree: Path, datatype: str, raws: list[float]
+    ) -> None:
+        points = [[raw, at] for at, raw in enumerate(sorted(raws))]
+        bag = self.analysed(tree, declare("local", "X", datatype, conversion=self.table(*points)))
+        assert found(bag) == []
+
+    def test_each_way_of_being_wrong_is_a_finding_of_its_own(self, tree: Path) -> None:
+        points = [[0, 0], [1.5, 1], [2, 2], [300, 3]]
+        bag = self.analysed(tree, declare("local", "X", "uint8", conversion=self.table(*points)))
+        assert [message for _, message, _, _ in found(bag)] == [
+            "raw value(s) 1.5 of the conversion table are written as fractional numbers, but uint8 "
+            "holds whole ones",
+            "raw value(s) 300 of the conversion table do not fit into uint8",
+        ]
+
+    @pytest.mark.parametrize(
+        ("member", "raws", "said"),
+        [
+            (
+                bits_member("mode", "uint8", 2),
+                [0, 3, 4, 5],
+                "4, 5 of the conversion table do not fit into the 2-bit field of uint8",
+            ),
+            (
+                bits_member("mode", "uint8", 2),
+                [0, 1.0],
+                "1.0 of the conversion table are written as fractional numbers, but the 2-bit "
+                "field of uint8 holds whole ones",
+            ),
+            (
+                value_member("mode", "sint8"),
+                [0, 127, 200],
+                "200 of the conversion table do not fit into sint8",
+            ),
+        ],
+        ids=["bits", "a-fraction-of-bits", "value"],
+    )
+    def test_a_member_s_table_is_held_to_the_member_s_storage(
+        self, tree: Path, member: dict[str, Any], raws: list[float], said: str
+    ) -> None:
+        conversion = self.table(*([raw, raw] for raw in raws))
+        bag = self.analysed(
+            tree,
+            declare("local", "X", typename="S_t"),
+            t=types(struct_type("S_t", {**member, "conversion": conversion})),
+        )
+        assert found(bag) == [
+            (
+                "error[init-invalid]",
+                f"raw value(s) {said}",
+                "t.ddd.json#types[0].members[0].conversion",
+                [],
+            )
+        ]
+
+    @pytest.mark.parametrize("named", [0, 2], ids=["nobody", "two-declarations"])
+    def test_the_table_of_a_scalar_type_is_answered_at_the_type_once(
+        self, tree: Path, named: int
+    ) -> None:
+        bag = self.analysed(
+            tree,
+            declare("local", "Y"),
+            *(declare("local", f"X{index}", typename="Temp_t") for index in range(named)),
+            t=types(scalar_type("Temp_t", "uint8", conversion=self.table([0, 0], [256, 1]))),
+        )
+        assert found(bag) == [
+            (
+                "error[init-invalid]",
+                "raw value(s) 256 of the conversion table do not fit into uint8",
+                "t.ddd.json#types[0].conversion",
+                [],
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("points", "limits", "said"),
+        [
+            (POINTS, {"min": -40, "max": 150}, None),
+            (POINTS, {"min": -40, "max": 150.0000000001}, "[-40, 150.0000000001] exceed"),
+            (POINTS, {"min": -40.0000000001, "max": 150}, "[-40.0000000001, 150] exceed"),
+            ([[0, 0.5], [9, 99.5]], {"min": 0.5, "max": 99.5000000001}, "[0.5, 99.5000000001]"),
+            ([[0, 0.5], [9, 99.5]], {"min": 0.4999999999999, "max": 99.5}, "[0.4999999999999"),
+            ([[0, 0.5], [9, 99.5]], {"min": 0.5, "max": 99.5}, None),
+        ],
+        ids=["the-ends", "above", "below", "above-a-fraction", "below-a-fraction", "fractions"],
+    )
+    def test_limits_are_held_to_the_points_exactly(
+        self,
+        tree: Path,
+        points: list[list[float]],
+        limits: dict[str, float],
+        said: str | None,
+    ) -> None:
+        """Every end is a number the file states, so nothing computed asks for a tolerance."""
+        bag = self.analysed(
+            tree,
+            declare("local", "X", "uint16", conversion=self.table(*points), limits=limits),
+        )
+        if said is None:
+            assert found(bag) == []
+            return
+        ((severity, message, where, _),) = found(bag)
+        assert severity == "warning[limits-out-of-range]"
+        assert said in message
+        assert message.endswith("that uint16 can represent with this conversion")
+        assert where == f"{self.HERE}.limits"
+
+    TOLD: ClassVar[list[tuple[str, str]]] = [
+        ("the table is stated here", "a.ddd.json#component.interface[0].definition.conversion")
+    ]
+
+    @pytest.mark.parametrize(
+        ("stated", "init", "beyond", "shown"),
+        [
+            ({}, 5000, "outside the points of its conversion table, 0 to 4095", None),
+            (
+                {"default": -40},
+                5000,
+                "outside the points of its conversion table, 0 to 4095",
+                "-40",
+            ),
+            (
+                {"points": [[8, 0], [16, 1.5]]},
+                7,
+                "outside the points of its conversion table, 8 to 16",
+                None,
+            ),
+            ({"interpolate": False}, 3, "no point of its conversion table", None),
+            (
+                {"interpolate": False, "default": 0.5},
+                5000,
+                "no point of its conversion table",
+                "0.5",
+            ),
+        ],
+        ids=["above", "above-with-a-default", "below", "between-two-points", "past-the-points"],
+    )
+    def test_an_init_the_table_does_not_cover_is_told(
+        self, tree: Path, stated: dict[str, Any], init: int, beyond: str, shown: str | None
+    ) -> None:
+        """With a default or without: the default is what a tool shows for a value it cannot
+        read, and not what the value means."""
+        conversion = {**self.table(), **stated}
+        bag = self.analysed(tree, declare("local", "X", "uint16", conversion=conversion, init=init))
+        rest = (
+            "and the table states no default for it"
+            if shown is None
+            else f"so a calibration tool shows the default {shown} for it"
+        )
+        assert found(bag) == [
+            (
+                "warning[init-outside-limits]",
+                f"init value {init} is {beyond}, {rest}",
+                f"{self.HERE}.init",
+                self.TOLD,
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("interpolate", "init"), [(True, [0, 1, 4095]), (False, [0, 1024, 4095])]
+    )
+    def test_an_init_the_table_covers_is_no_finding(
+        self, tree: Path, interpolate: bool, init: list[int]
+    ) -> None:
+        conversion = self.table(interpolate=interpolate)
+        bag = self.analysed(
+            tree, declare("local", "X", "uint16", conversion=conversion, init=init, dimensions=[3])
+        )
+        assert found(bag) == []
+
+    def test_an_init_covered_and_past_stated_limits_is_told_with_its_reading(
+        self, tree: Path
+    ) -> None:
+        bag = self.analysed(
+            tree,
+            declare(
+                "local",
+                "X",
+                "uint16",
+                unit="degC",
+                conversion=self.table(),
+                limits={"min": -40, "max": 100},
+                init=4095,
+            ),
+        )
+        assert found(bag) == [
+            (
+                "warning[init-outside-limits]",
+                "init value 4095 (= 150 degC) is outside the limits [-40, 100] of 'X', the range "
+                "a calibration tool offers",
+                f"{self.HERE}.init",
+                [],
+            )
+        ]
+
+    def test_each_value_of_an_init_is_told_once(self, tree: Path) -> None:
+        """One the storage does not hold, two the table does not cover - whose default is past the
+        limits as well - and one past the limits: three mistakes, each value in one of them."""
+        bag = self.analysed(
+            tree,
+            declare(
+                "local",
+                "X",
+                "uint16",
+                conversion=self.table(default=-40),
+                limits={"min": 0, "max": 100},
+                init=[2048, 5000, 70000, 4095, 6000],
+                dimensions=[5],
+            ),
+        )
+        assert [(check, message) for check, message, _, _ in found(bag)] == [
+            ("error[init-invalid]", "init value 70000 does not fit into uint16 (0 .. 65535)"),
+            (
+                "warning[init-outside-limits]",
+                "init value 5000 is outside the points of its conversion table, 0 to 4095, so a "
+                "calibration tool shows the default -40 for it; 2 of the 5 init values are wrong "
+                "this way, the others: 6000",
+            ),
+            (
+                "warning[init-outside-limits]",
+                "init value 4095 (= 150) is outside the limits [0, 100] of 'X', the range a "
+                "calibration tool offers",
+            ),
+        ]
+
+    def test_the_table_a_scalar_type_fixes_is_where_the_note_leads(self, tree: Path) -> None:
+        bag = self.analysed(
+            tree,
+            declare("local", "X", typename="Temp_t", init=5000),
+            t=types(scalar_type("Temp_t", "uint16", conversion=self.table())),
+        )
+        assert found(bag) == [
+            (
+                "warning[init-outside-limits]",
+                "init value 5000 is outside the points of its conversion table, 0 to 4095, and "
+                "the table states no default for it",
+                f"{self.HERE}.init",
+                [
+                    (
+                        "the table is fixed here, by the type 'Temp_t'",
+                        "t.ddd.json#types[0].conversion",
+                    )
+                ],
+            )
+        ]
+
+    TURNS: ClassVar[list[list[float]]] = [[0, -40], [1024, 25], [2048, 60], [4095, 50]]
+
+    @staticmethod
+    def backwards(named: str, why: str) -> str:
+        return (
+            f"a calibration tool cannot turn a value entered for {named} back into one raw value: "
+            f"the physical values of {why}"
+        )
+
+    RISES: Final = (
+        "its conversion table must rise or fall throughout, and points[2] states 60 before "
+    )
+
+    @pytest.mark.parametrize(
+        ("stated", "why"),
+        [
+            ({"points": TURNS}, f"{RISES}points[3] states 50"),
+            (
+                {"points": [[0, 9], [1, 4.5], [2, 4.5], [3, 1]]},
+                "its conversion table must rise or fall throughout, and points[1] states 4.5 "
+                "before points[2] states 4.5",
+            ),
+            (
+                {"interpolate": False, "points": [[0, 5], [1, 60], [2, 4], [3, 60.0], [4, 5]]},
+                "its conversion table must differ, and points[1] and points[3] both state 60",
+            ),
+        ],
+        ids=["turns", "stands-still", "repeats"],
+    )
+    def test_a_parameter_s_table_that_does_not_read_backwards_is_refused(
+        self, tree: Path, stated: dict[str, Any], why: str
+    ) -> None:
+        conversion = {**self.table(), **stated}
+        bag = self.analysed(
+            tree, declare("local", "TempA", "uint16", kind="parameter", conversion=conversion)
+        )
+        assert found(bag) == [
+            (
+                "error[table-not-invertible]",
+                self.backwards("'TempA'", why),
+                f"{self.HERE}.conversion",
+                [],
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {},
+            {"points": [[0, 9], [1, 4.5], [2, 1]]},
+            {"interpolate": False, "points": [[0, 5], [1, 60], [2, 4]]},
+            {"interpolate": False, "points": [[0, 5]]},
+        ],
+        ids=["rises", "falls", "differs", "one-point"],
+    )
+    def test_a_table_that_reads_backwards_is_no_finding(
+        self, tree: Path, stated: dict[str, Any]
+    ) -> None:
+        conversion = {**self.table(), **stated}
+        bag = self.analysed(
+            tree, declare("local", "TempA", "uint16", kind="parameter", conversion=conversion)
+        )
+        assert found(bag) == []
+
+    @pytest.mark.parametrize(
+        ("definition", "told"),
+        [
+            ({"kind": "parameter"}, True),
+            ({"kind": "value_block", "dimensions": [2]}, True),
+            ({"kind": "axis", "size": 2}, True),
+            ({"kind": "curve", "axis": "Ax"}, True),
+            ({"kind": "map", "x_axis": "Ax", "y_axis": "Ax"}, True),
+            ({"kind": "measurement"}, False),
+            ({"kind": "parameter", "a2l": {"export": False}}, False),
+        ],
+        ids=["parameter", "value-block", "axis", "curve", "map", "measurement", "not-in-the-a2l"],
+    )
+    def test_every_kind_a_tool_writes_is_asked(
+        self, tree: Path, definition: dict[str, Any], told: bool
+    ) -> None:
+        """A measurement is only read, so any table does; and nothing writes an object the a2l
+        does not carry."""
+        bag = self.analysed(
+            tree,
+            declare("local", "X", "uint16", conversion=self.table(*self.TURNS), **definition),
+            declare("local", "Ax", "uint16", kind="axis", size=2),
+        )
+        assert checks(bag) == (["table-not-invertible"] if told else [])
+
+    def test_an_axis_an_exported_curve_brings_into_the_a2l_is_asked(self, tree: Path) -> None:
+        kept = {"a2l": {"export": False}}
+        bag = self.analysed(
+            tree,
+            declare(
+                "local",
+                "Ax",
+                "uint16",
+                kind="axis",
+                size=2,
+                conversion=self.table(*self.TURNS),
+                **kept,
+            ),
+            declare("local", "Gain", "uint16", kind="curve", axis="Ax"),
+        )
+        assert [(check, where) for check, _, where, _ in found(bag)] == [
+            ("error[table-not-invertible]", f"{self.HERE}.conversion")
+        ]
+
+    def test_an_object_two_components_declare_is_told_once_at_its_producer(
+        self, tree: Path
+    ) -> None:
+        shared = {"kind": "parameter", "conversion": self.table(*self.TURNS)}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("input", "X", "uint16", **shared)],
+                b=[declare("output", "X", "uint16", **shared)],
+            ),
+        )
+        assert [(check, where) for check, _, where, _ in found(bag)] == [
+            (
+                "error[table-not-invertible]",
+                "b.ddd.json#component.interface[0].definition.conversion",
+            )
+        ]
+
+    def test_a_type_s_table_is_told_where_a_parameter_names_the_type(self, tree: Path) -> None:
+        """Not at the type, which serves the measurement beside it well."""
+        bag = self.analysed(
+            tree,
+            declare("local", "TempA", typename="Temp_t", kind="parameter"),
+            declare("local", "TempB", typename="Temp_t"),
+            t=types(scalar_type("Temp_t", "uint16", conversion=self.table(*self.TURNS))),
+        )
+        assert found(bag) == [
+            (
+                "error[table-not-invertible]",
+                self.backwards("'TempA'", f"{self.RISES}points[3] states 50"),
+                f"{self.HERE}.typename",
+                [
+                    (
+                        "the table is fixed here, by the type 'Temp_t'",
+                        "t.ddd.json#types[0].conversion",
+                    )
+                ],
+            )
+        ]
+
+    def test_a_project_may_relax_the_question(self, tree: Path) -> None:
+        assert CHECKS["table-not-invertible"].default_severity is Severity.ERROR
+        assert CHECKS["table-not-invertible"].overridable
+        files = two_components(
+            a=[
+                declare(
+                    "local",
+                    "X",
+                    "uint16",
+                    kind="parameter",
+                    conversion=self.table(*self.TURNS),
+                )
+            ],
+            b=[declare("local", "Y")],
+        )
+        _, bag = run_analysis(tree, files, severities=("table-not-invertible=ignore",))
+        assert checks(bag) == []
+
+    def structured(self, tree: Path, *entries: dict[str, Any], **definition: Any) -> DiagnosticBag:
+        """The findings of a variable of the structure ``S_t`` that ``entries`` declare."""
+        variable = {"kind": "parameter", **definition}
+        return self.analysed(
+            tree, declare("local", "X", typename="S_t", **variable), t=types(*entries)
+        )
+
+    def test_a_member_of_a_parameter_is_asked_as_a_parameter_is(self, tree: Path) -> None:
+        member = value_member("t", "uint16", conversion=self.table(*self.TURNS))
+        bag = self.structured(tree, struct_type("S_t", value_member("v"), member))
+        assert found(bag) == [
+            (
+                "error[table-not-invertible]",
+                self.backwards("'X.t'", f"{self.RISES}points[3] states 50"),
+                self.HERE,
+                [("the table is stated here", "t.ddd.json#types[0].members[1].conversion")],
+            )
+        ]
+
+    def test_the_records_of_one_member_are_one_finding(self, tree: Path) -> None:
+        """An array of structures under a parameter is a member's, and each member under a table a
+        tool cannot read backwards is one finding, however many records it makes."""
+        cell = struct_type(
+            "Cell_t",
+            value_member("t", typename="Temp_t"),
+            value_member("u", "uint16", conversion=self.table(*self.TURNS)),
+        )
+        bag = self.structured(
+            tree,
+            struct_type("S_t", value_member("cells", typename="Cell_t", dimensions=[7])),
+            cell,
+            scalar_type(
+                "Temp_t",
+                "uint8",
+                conversion={"interpolate": False, "points": [[0, 5], [1, 5]]},
+            ),
+        )
+
+        def records(member: str) -> str:
+            named = ", ".join(f"'X.cells[{index}].{member}'" for index in range(5))
+            return f"{named} and 2 others"
+
+        assert found(bag) == [
+            (
+                "error[table-not-invertible]",
+                self.backwards(
+                    records("t"),
+                    "their conversion table must differ, and points[0] and points[1] both state 5",
+                ),
+                self.HERE,
+                [
+                    (
+                        "the table is fixed here, by the type 'Temp_t'",
+                        "t.ddd.json#types[2].conversion",
+                    )
+                ],
+            ),
+            (
+                "error[table-not-invertible]",
+                self.backwards(
+                    records("u"),
+                    "their conversion table must rise or fall throughout, and points[2] states 60 "
+                    "before points[3] states 50",
+                ),
+                self.HERE,
+                [("the table is stated here", "t.ddd.json#types[1].members[1].conversion")],
+            ),
+        ]
+
+    @pytest.mark.parametrize(
+        ("member", "definition"),
+        [
+            (value_member("t", "uint16"), {"kind": "measurement"}),
+            (value_member("t", "uint16"), {"a2l": {"export": False}}),
+            (value_member("t", "uint16", a2l={"export": False}), {}),
+        ],
+        ids=["a-measurement", "an-object-not-in-the-a2l", "a-member-not-in-the-a2l"],
+    )
+    def test_a_member_no_tool_writes_is_not_asked(
+        self, tree: Path, member: dict[str, Any], definition: dict[str, Any]
+    ) -> None:
+        conversion = self.table(*self.TURNS)
+        bag = self.structured(
+            tree, struct_type("S_t", {**member, "conversion": conversion}), **definition
+        )
+        assert found(bag) == []
+
+    def test_a_member_the_a2l_leaves_out_is_told_for_that_alone(self, tree: Path) -> None:
+        """A signed bitfield of a parameter has no record, so no tool writes it."""
+        conversion = self.table([-4, 0], [0, 1], [3, 0])
+        bag = self.structured(
+            tree, struct_type("S_t", bits_member("bias", "sint8", 3, conversion=conversion))
+        )
+        assert checks(bag) == ["a2l-unrepresentable"]
+
+    @pytest.mark.parametrize(
+        ("other", "said"),
+        [
+            (
+                {"points": [[0, -40], [1024, 25], [2048, 61], [4095, 150]]},
+                "table(4 points, interpolate=true) != table(4 points, interpolate=true) (first "
+                "differs at points[2]: [2048, 61] != [2048, 60])",
+            ),
+            (
+                {"points": [[0, -40], [1024.5, 25], [2048, 60], [4095, 150]]},
+                "table(4 points, interpolate=true) != table(4 points, interpolate=true) (first "
+                "differs at points[1]: [1024.5, 25] != [1024, 25])",
+            ),
+            (
+                {"points": [[0, -40], [1024, 25], [2048, 60]]},
+                "table(3 points, interpolate=true) != table(4 points, interpolate=true)",
+            ),
+            (
+                {"default": 0},
+                "table(4 points, interpolate=true, default=0) != table(4 points, interpolate=true)",
+            ),
+            (
+                {"interpolate": False},
+                "table(4 points, interpolate=false) != table(4 points, interpolate=true)",
+            ),
+        ],
+        ids=["an-output", "an-input", "a-shorter-table", "a-default", "interpolate"],
+    )
+    def test_two_declarations_say_where_their_tables_part(
+        self, tree: Path, other: dict[str, Any], said: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", "float32", conversion=self.table())]
+                if other.get("interpolate", True)
+                else [declare("output", "X", "uint16", conversion=self.table())],
+                b=[
+                    declare(
+                        "input",
+                        "X",
+                        "float32" if other.get("interpolate", True) else "uint16",
+                        conversion={**self.table(), **other},
+                    )
+                ],
+            ),
+        )
+        assert [(check, message) for check, message, _, _ in found(bag)] == [
+            (
+                "error[definition-mismatch]",
+                f"'X' is declared differently by component 'B' than by 'A' (conversion: {said})",
+            )
+        ]
+
+    def test_a_table_against_another_kind_is_told_by_their_spellings(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", "uint16", conversion={"factor": 0.1})],
+                b=[declare("input", "X", "uint16", conversion=self.table())],
+            ),
+        )
+        assert (
+            "(conversion: table(4 points, interpolate=true) != linear(factor=0.1, offset=0))"
+            in (messages(bag))
+        ), messages(bag)
+
+    def test_one_table_spelled_two_ways_is_one_table(self, tree: Path) -> None:
+        spelled = [[0, -40.0], [1024, 25.0], [2048, 6e1], [4095, 150]]
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", "uint16", conversion=self.table(default=0))],
+                b=[declare("input", "X", "uint16", conversion=self.table(*spelled, default=0.0))],
+            ),
+        )
+        assert found(bag) == []
+
+    def test_an_axis_and_its_input_under_two_tables_say_where_they_part(self, tree: Path) -> None:
+        """Beside a unit that differs: two tables of one length read alike otherwise."""
+        bag = self.analysed(
+            tree,
+            declare(
+                "local",
+                "Ax",
+                "uint16",
+                kind="axis",
+                size=2,
+                unit="degC",
+                input="Temp",
+                conversion=self.table(),
+            ),
+            declare(
+                "local",
+                "Temp",
+                "uint16",
+                unit="K",
+                conversion=self.table([0, 233], [1024, 298], [2048, 333], [4095, 423]),
+            ),
+        )
+        (finding,) = bag
+        assert finding.check == "input-mismatch"
+        assert [text for text, _ in finding.notes] == [
+            "the input is declared here",
+            "the conversions differ too: 'Ax' is table(4 points, interpolate=true), 'Temp' is "
+            "table(4 points, interpolate=true) (first differs at points[0]: [0, -40] != [0, 233])",
+        ]
+
+    @pytest.mark.parametrize("typed", [False, True], ids=["by-the-member", "by-a-type"])
+    def test_the_ends_of_a_member_s_table_are_looked_for_once_for_all_its_records(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+    ) -> None:
+        """They are looked for among all of its points, so the walk is counted: 100,000 records
+        under a table of 65,535 points took over two minutes, each looking for them again."""
+        looked: list[Any] = []
+        ends = conversion_module.physical_range
+
+        def counted(conversion: Any, raw_min: float, raw_max: float) -> tuple[float, float]:
+            looked.append(conversion)
+            return ends(conversion, raw_min, raw_max)
+
+        monkeypatch.setattr(conversion_module, "physical_range", counted)
+        monkeypatch.setattr(types_module, "physical_range", counted)
+        entries = [scalar_type("Temp_t", "uint16", conversion=self.table())] if typed else []
+        member = (
+            value_member("temp", typename="Temp_t")
+            if typed
+            else value_member("temp", "uint16", conversion=self.table())
+        )
+
+        def walks(records: int) -> int:
+            looked.clear()
+            bag = self.analysed(
+                tree,
+                declare("local", "X", typename="S_t", dimensions=[records]),
+                t=types(*entries, struct_type("S_t", member)),
+            )
+            assert found(bag) == []
+            return len(looked)
+
+        assert walks(1) > 0
+        assert walks(50) == walks(1)
 
 
 def _named(place: str, name: str) -> dict[str, Any]:

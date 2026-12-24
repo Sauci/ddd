@@ -13,7 +13,7 @@ import difflib
 import math
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from ddd.compare import (
@@ -22,6 +22,7 @@ from ddd.compare import (
     describe_references,
     differing,
     spell_out,
+    where_the_tables_part,
 )
 from ddd.diagnostics import CHECKS, DiagnosticBag, Location, index_order, listed
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
@@ -63,6 +64,7 @@ from ddd.models import (
     Shape,
     StringConversion,
     StructType,
+    TableConversion,
     WrittenShape,
     bitfield_range,
     cannot_sign_extend,
@@ -234,9 +236,10 @@ def _range_held(conversion: Conversion, raw_min: float, raw_max: float) -> tuple
 
     An enumeration's span in the whole numbers its least and greatest enumerators are, which
     nothing computed, so that ``limits-out-of-range`` holds a limit to it exactly, as to an
-    integer's raw end under the identity; any other conversion's derived range.
-    :func:`~ddd.models.physical_range` gives the same span as floats, the limits a dictionary
-    carries.
+    integer's raw end under the identity; any other conversion's derived range, a table's the
+    least and the greatest of its physical values as they are written.
+    :func:`~ddd.models.physical_range` gives an enumeration's span as floats, the limits a
+    dictionary carries.
     """
     if isinstance(conversion, EnumConversion):
         return min(conversion.values), max(conversion.values)
@@ -301,6 +304,29 @@ def _not_rising(name: str, said: str) -> str:
     """The sentence ``init-invalid`` files of the points of axis ``name`` that do not rise,
     ``said`` saying where."""
     return f"the points of axis '{name}' do not rise strictly: {said}"
+
+
+def _not_invertible(names: Sequence[str], conversion: TableConversion) -> str | None:
+    """What ``table-not-invertible`` says of ``names``, the object or the records of a member that
+    read their values by ``conversion``, or ``None`` where each physical value of the table comes
+    from one raw value alone (:meth:`~ddd.models.TableConversion.ambiguous_points`)."""
+    ambiguous = conversion.ambiguous_points()
+    if ambiguous is None:
+        return None
+    first, second = ambiguous
+    before, after = (format_number(conversion.points[at][1]) for at in ambiguous)
+    if conversion.interpolate:
+        why = (
+            f"must rise or fall throughout, and points[{first}] states {before} before "
+            f"points[{second}] states {after}"
+        )
+    else:
+        why = f"must differ, and points[{first}] and points[{second}] both state {after}"
+    return (
+        f"a calibration tool cannot turn a value entered for {listed(names)} back into one raw "
+        f"value: the physical values of {'their' if len(names) > 1 else 'its'} conversion "
+        f"table {why}"
+    )
 
 
 type _InitFault = tuple[list[float | int | bool], Callable[[Any], str], str]
@@ -407,6 +433,7 @@ _INTERFACE_FIELDS: tuple[ComparedField[DataObject], ...] = (
         "conversion",
         _conversion_value,
         lambda d: d.conversion.describe() if d.conversion is not None else "none",
+        detail=lambda mine, theirs: where_the_tables_part(mine.conversion, theirs.conversion),
     ),
     # ``limits`` are not in the table: a declaration may omit them, so the resolved answer is
     # not always the reference declaration's - see :meth:`_Analysis._limits_reference`, which
@@ -484,6 +511,26 @@ class _A2lScope:
     a ``display_identifier`` stands in it by that identifier; none when no member above does."""
     display_source: int = -1
     """Where the innermost member stating a display identifier sits in the chain."""
+
+
+type _MemberPaths = dict[tuple[str, int], list[str]]
+"""For a member declaration - the name of its structure and its position there - the paths of the
+records it makes, in the order the walk meets them."""
+
+
+@dataclass(frozen=True, slots=True)
+class _MembersTold:
+    """The members of a structured variable a finding is made of, once per member declaration and
+    not once per record, as the walk gathers them beside its leaves (:meth:`_Analysis._flatten`).
+    """
+
+    unsigned: _MemberPaths = field(default_factory=dict)
+    """The signed bitfields of a parameter, which the a2l leaves out because a ``CHARACTERISTIC``
+    cannot sign-extend them (:func:`~ddd.models.cannot_sign_extend`)."""
+
+    tables: _MemberPaths = field(default_factory=dict)
+    """The members of a parameter the a2l carries under a table of points: a calibration tool turns
+    a value entered for one back into a raw value, which the table has to allow."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1013,6 +1060,9 @@ class _Analysis:
         :func:`_nesting_depths`, and every type nesting one of them is added here too, in
         :meth:`_refuse_deep_nesting` - the same walk-safety invariant a poisoned type gives
         the rest of the analysis, stated over "unwalkable" instead of "unusable"."""
+        self._meanings: dict[tuple[str, int], tuple[Datatype, str, Conversion, Limits]] = {}
+        """What each value member holds and how to read it, by its structure's name and its
+        position there; filled as :meth:`_member_meaning` is asked."""
         self._type_leaves: dict[str, int] = {}
         """How many leaves one variable of each declared type contributes, by name.
 
@@ -1209,22 +1259,45 @@ class _Analysis:
                     pending.append(referenced)
         return reached
 
-    def _register_member_enums(self, entry: LoadedType) -> None:
-        """An enumeration a member names is one the types header has to declare.
+    def _check_conversion(
+        self,
+        conversion: Conversion,
+        datatype: Datatype,
+        storage: _Storage,
+        location: Location,
+    ) -> None:
+        """What a conversion lists, answered where it is written beside a base ``datatype``: a
+        declaration, a structure member or a scalar type.
 
-        A member's conversion reaches the a2l as a ``COMPU_VTAB``, and its enumerators are c
-        identifiers like any others: they need the same typedef, and the same screening against
-        the names everything else takes.
+        An enumeration is one the types header has to declare, so its name and its enumerators
+        are screened against the names everything else takes, and the values an enumeration or a
+        table lists are held to ``storage``: the datatype, or the bits a member narrows it to.
+        """
+        if isinstance(conversion, EnumConversion):
+            self._register_enum(conversion, location, storage)
+            self._check_enum_fits(conversion, storage, location)
+        elif isinstance(conversion, TableConversion):
+            self._check_table_fits(conversion, datatype, storage, location)
+
+    def _check_member_conversions(self, entry: LoadedType) -> None:
+        """What each member's own conversion lists, as a declaration's is asked.
+
+        A member's enumeration reaches the a2l as a ``COMPU_VTAB``, and its enumerators are c
+        identifiers like any others: they need the same typedef.
         """
         structure = entry.structure
         if structure is None:
             return
         for index, member in enumerate(structure.members):
-            if isinstance(member.conversion, EnumConversion):
-                location = entry.location(f"members[{index}].conversion")
-                storage = _Storage.of_member(member)
-                self._register_enum(member.conversion, location, storage)
-                self._check_enum_fits(member.conversion, storage, location)
+            if member.conversion is None:
+                continue
+            assert member.datatype is not None  # a member naming a type states no conversion
+            self._check_conversion(
+                member.conversion,
+                member.datatype,
+                _Storage.of_member(member),
+                entry.location(f"members[{index}].conversion"),
+            )
 
     def _check_member_limits(self, entry: LoadedType) -> None:
         """A member's stated limits are held to its storage, as a declaration's are.
@@ -1251,25 +1324,24 @@ class _Analysis:
             )
 
     def _check_scalar_type(self, entry: LoadedType) -> None:
-        """A scalar type's own limits and enum, answered where the type is declared.
+        """A scalar type's own limits and what its conversion lists, answered where the type is
+        declared.
 
         Once, and whether or not a declaration names it. What a type fixes is the type's to
         answer: asking every declaration instead reported one mistake once per component, at
         files whose authors cannot fix it - the limits are not written there and may not be -
         and said nothing at all about a type the project has declared and nobody names yet.
         The members of a structure are already checked here for the same reason, by
-        :meth:`_register_member_enums` and :meth:`_check_member_limits`.
+        :meth:`_check_member_conversions` and :meth:`_check_member_limits`.
         """
         declared = entry.declared
         if not isinstance(declared, ScalarType):
             return
         datatype = declared.datatype
         conversion = declared.conversion
-        if isinstance(conversion, EnumConversion):
-            location = entry.location("conversion")
-            storage = _Storage.of(datatype)
-            self._register_enum(conversion, location, storage)
-            self._check_enum_fits(conversion, storage, location)
+        self._check_conversion(
+            conversion, datatype, _Storage.of(datatype), entry.location("conversion")
+        )
         if declared.limits is not None:
             self._check_limits_fit(
                 declared.limits,
@@ -1710,7 +1782,7 @@ class _Analysis:
             self._check_member_names(entry)
             self._check_member_dimensions(entry)
             self._check_opaque_members(entry)
-            self._register_member_enums(entry)
+            self._check_member_conversions(entry)
             self._check_member_limits(entry)
             self._check_scalar_type(entry)
             self._check_string_members(entry)
@@ -3024,15 +3096,16 @@ class _Analysis:
 
         self._check_limits(definition, ref.location("definition.limits"))
 
-        conversion = definition.conversion
-        if isinstance(conversion, EnumConversion):
-            # At the conversion, where the enum is written, as it is on a declared type: the
-            # whole definition is what an editor underlines for a finding located there, and
-            # the name, the datatype and the limits have nothing to do with this one.
-            written = ref.location("definition.conversion")
-            storage = _Storage.of(definition.storage)
-            self._register_enum(conversion, written, storage)
-            self._check_enum_fits(conversion, storage, written)
+        assert definition.conversion is not None  # it names a base datatype, which states one
+        # At the conversion, where the enum or the table is written, as it is on a declared type:
+        # the whole definition is what an editor underlines for a finding located there, and the
+        # name, the datatype and the limits have nothing to do with this one.
+        self._check_conversion(
+            definition.conversion,
+            definition.storage,
+            _Storage.of(definition.storage),
+            ref.location("definition.conversion"),
+        )
 
     def _check_init(self, definition: DataObject, location: Location) -> None:
         """What an init holds that its storage cannot: one finding per way of being wrong.
@@ -3075,6 +3148,58 @@ class _Analysis:
         for offending, spell, predicate in faults:
             self._report_init(offending, values, spell, predicate, location)
 
+    def _the_table_of(self, ref: DeclarationRef) -> tuple[str, Location]:
+        """The note leading to the table a declaration reads its values by: its own, or the one the
+        scalar type it names fixes."""
+        if ref.resolved is None:
+            return ("the table is stated here", ref.location("definition.conversion"))
+        return self._table_of_type(_named_type(ref))
+
+    def _table_of_type(self, named: str) -> tuple[str, Location]:
+        """The note leading to the table the scalar type of that name fixes."""
+        return (
+            f"the table is fixed here, by the type '{named}'",
+            self._types[named].location("conversion"),
+        )
+
+    def _check_init_is_covered(self, ref: DeclarationRef) -> None:
+        """An init its table gives no reading: a raw value outside the points or, where the table
+        does not interpolate, one that is no point.
+
+        ``init-outside-limits``, a warning as for a value past them: the storage holds the value,
+        and a calibration tool shows nothing for what the object starts as. Told where the table
+        states a ``default`` as well, which is what a tool shows for a value it cannot read and
+        not what the value means. Such a value is not weighed against the limits
+        (:func:`~ddd.models.reads_outside`): one mistake is one finding.
+        """
+        definition = ref.definition
+        conversion = definition.conversion
+        if definition.init is None or not isinstance(conversion, TableConversion):
+            return
+        values = definition.scalar_values()
+        _, held = _init_by_fault(definition, values)
+        first, last = (format_number(conversion.points[at][0]) for at in (0, -1))
+        beyond = (
+            f"is outside the points of its conversion table, {first} to {last}"
+            if conversion.interpolate
+            else "is no point of its conversion table"
+        )
+        default = conversion.default
+        shown = (
+            "and the table states no default for it"
+            if default is None
+            else f"so a calibration tool shows the default {format_number(default)} for it"
+        )
+        self._report_init(
+            [value for value in held if not conversion.covers(value)],
+            values,
+            _as_written,
+            f"{beyond}, {shown}",
+            ref.location("definition.init"),
+            check="init-outside-limits",
+            notes=[self._the_table_of(ref)],
+        )
+
     def _check_init_within_limits(
         self, ref: DeclarationRef, limits_reference: DeclarationRef | None
     ) -> None:
@@ -3087,7 +3212,8 @@ class _Analysis:
         Where nobody states any they are derived, and a derived range holds every value the
         storage does but an enumeration's, which is the span of its enumerators: an init is
         weighed against that span as against stated limits, and not against the enumerators one
-        by one, so a value between two of them is no finding.
+        by one, so a value between two of them is no finding. A table's derived range holds every
+        value its points cover, and one they do not is :meth:`_check_init_is_covered`'s.
         Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
         beside the raw one, by :func:`~ddd.models.reads_outside`: a reading that is a whole number,
         an integer's count under a conversion that computes nothing, is compared exactly, and a
@@ -3214,21 +3340,23 @@ class _Analysis:
         An end that is a whole number - an integer's raw end under the identity, or an
         enumerator's value at an end of an enumeration's span (:func:`_range_held`) - computed
         nothing and rounded nothing, so a limit is held to it exactly: a relative tolerance is
-        1.8e8 counts wide at the top of a ``uint64``. Only an end the conversion computed went
+        1.8e8 counts wide at the top of a ``uint64``. So is a table's end, whole or not, which is
+        a physical value one of its points states. Only an end the conversion computed went
         through a float, and is weighed with the tolerance the arithmetic needs, taken of the
         largest term of the sum that computed it as well (:func:`~ddd.models.largest_term`), as
         an init's reading is: ``sint8`` under factor 0.7 and offset -88.9 derives a top of
         ``-1.4210854715202004e-14``, and a ``max`` of 0 is on it.
         """
         low, high = _range_held(conversion, raw_min, raw_max)
+        stated = isinstance(conversion, TableConversion)
         below = (
             limits.min < low
-            if isinstance(low, int)
+            if stated or isinstance(low, int)
             else is_below(limits.min, low, scale=largest_term(conversion, low))
         )
         above = (
             limits.max > high
-            if isinstance(high, int)
+            if stated or isinstance(high, int)
             else is_above(limits.max, high, scale=largest_term(conversion, high))
         )
         if below or above:
@@ -3356,6 +3484,43 @@ class _Analysis:
                 f"{storage.phrase}",
                 location,
             )
+
+    def _check_table_fits(
+        self,
+        conversion: TableConversion,
+        datatype: Datatype,
+        storage: _Storage,
+        location: Location,
+    ) -> None:
+        """Report the raw values of a table its storage cannot hold, one finding per way of being
+        wrong, as :meth:`_check_init` reports an init's and by the same rule
+        (:func:`~ddd.models.common.init_problem`), a bitfield's narrower range asked after it.
+
+        A point the storage never holds is one the table was not made for: the raw value of
+        another datatype, or a physical value written first.
+        """
+        wrong: dict[InitProblem, list[float]] = {way: [] for way in InitProblem}
+        for raw, _ in conversion.points:
+            way = init_problem(raw, datatype)
+            if way is None and not storage.raw_min <= raw <= storage.raw_max:
+                way = InitProblem.OUT_OF_RANGE
+            if way is not None:
+                wrong[way].append(raw)
+        # A truth value is no point: the models refuse one.
+        for way, spell, said in (
+            (
+                InitProblem.FRACTION,
+                repr,
+                f"are written as fractional numbers, but {storage.phrase} holds whole ones",
+            ),
+            (InitProblem.OUT_OF_RANGE, format_number, f"do not fit into {storage.phrase}"),
+            (InitProblem.ROUNDS_TO_ZERO, format_number, f"round to zero in {storage.phrase}"),
+        ):
+            if wrong[way]:
+                named = listed([spell(raw) for raw in wrong[way]], quoted=False)
+                self._bag.add(
+                    "init-invalid", f"raw value(s) {named} of the conversion table {said}", location
+                )
 
     def _select_producer(self, name: str, refs: list[DeclarationRef]) -> DeclarationRef | None:
         """Determine the owning declaration and report every ownership violation.
@@ -3829,11 +3994,11 @@ class _Analysis:
             ),
         )
         leaves: list[ResolvedLeaf] = []
-        unsigned: dict[tuple[str, int], list[str]] = {}
+        told = _MembersTold()
         if self._type_leaves[named]:
             for suffix in _element_paths(instance.shape):
-                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, unsigned)
-        self._check_a2l_instance(instance, leaves, unsigned, reference)
+                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, told)
+        self._check_a2l_instance(instance, leaves, told, reference)
         return instance, leaves
 
     def _flatten(
@@ -3842,7 +4007,7 @@ class _Analysis:
         entry: LoadedType,
         path: str,
         out: list[ResolvedLeaf],
-        unsigned: dict[tuple[str, int], list[str]],
+        told: _MembersTold,
         chain: tuple[tuple[LoadedType, int, Member], ...] = (),
         scope: _A2lScope | None = None,
     ) -> None:
@@ -3853,10 +4018,8 @@ class _Analysis:
         one address that describes ``cell[0].raw`` and ``cell[1].raw`` at the same time. An
         array of values is left whole: the a2l describes that with a ``MATRIX_DIM``.
 
-        ``unsigned`` gathers, for each member declaration (the structure's name and the member's
-        position), the paths of the records the a2l leaves out because a ``CHARACTERISTIC``
-        cannot sign-extend them (:func:`~ddd.models.cannot_sign_extend`), in the order the walk
-        meets them: :meth:`_check_a2l_instance` says each declaration once.
+        ``told`` gathers the paths of the records two findings are made of, for
+        :meth:`_check_a2l_instance` to say each member declaration once.
 
         ``chain`` is the members the walk came down through, each with the structure that
         declares it: what the a2l's name of a leaf is made of, and so where a finding about a
@@ -3880,13 +4043,15 @@ class _Analysis:
             here = f"{path}.{member.name}"
             nested = self._member_nested_structure(member)
             if nested is None:
-                datatype, unit, conversion, limits = self._member_meaning(member)
+                datatype, unit, conversion, limits = self._member_meaning(entry, position)
                 carried = instance.a2l.exported and scope.exported and member.a2l.exported
                 if carried:
                     if cannot_sign_extend(instance.kind, datatype, member.bits):
-                        unsigned.setdefault((entry.name, position), []).append(here)
+                        told.unsigned.setdefault((entry.name, position), []).append(here)
                     else:
                         self._check_a2l_member(entry, position, member, chain, scope)
+                        if instance.is_calibration and isinstance(conversion, TableConversion):
+                            told.tables.setdefault((entry.name, position), []).append(here)
                 out.append(
                     ResolvedLeaf(
                         path=here,
@@ -3929,7 +4094,7 @@ class _Analysis:
                     self._types[member.typename],
                     f"{here}{suffix}",
                     out,
-                    unsigned,
+                    told,
                     (*chain, (entry, position, member)),
                     below
                     if below.shown is None
@@ -4127,6 +4292,35 @@ class _Analysis:
             reference.location("definition.unit"),
         )
 
+    def _check_reads_backwards(
+        self, name: str, definition: DataObject, reference: DeclarationRef
+    ) -> None:
+        """``table-not-invertible``: a calibration object the a2l carries, under a table that gives
+        one physical value for several raw ones.
+
+        A calibration tool shows the physical value and turns the one entered back into a raw one,
+        which it writes: under a table that rises and then falls, or that repeats a value, there are
+        several to choose from, and the format does not say which it writes. ASAM MCD-2 MC asks
+        the same of a ``RAT_FUNC`` (section 4.7.42) and nothing of a ``COMPU_TAB``, so an error a
+        project may turn down. A measurement is only read.
+
+        Filed at the declaration, where it states its conversion or names the type that fixes it:
+        the same type serves a measurement well, so the type is not what is wrong.
+        """
+        conversion = definition.conversion
+        if not definition.is_calibration or not isinstance(conversion, TableConversion):
+            return
+        problem = _not_invertible([name], conversion)
+        if problem is None:
+            return
+        fixed = reference.resolved is not None
+        self._bag.add(
+            "table-not-invertible",
+            problem,
+            reference.location("definition.typename" if fixed else "definition.conversion"),
+            notes=[self._the_table_of(reference)] if fixed else [],
+        )
+
     def _check_a2l_member(
         self,
         entry: LoadedType,
@@ -4239,7 +4433,7 @@ class _Analysis:
         self,
         instance: ResolvedInstance,
         leaves: list[ResolvedLeaf],
-        unsigned: dict[tuple[str, int], list[str]],
+        told: _MembersTold,
         reference: DeclarationRef,
     ) -> None:
         """What the a2l writes of a structured variable, which it carries as its members.
@@ -4247,7 +4441,10 @@ class _Analysis:
         The variable's own name is the first part of every record's, and the longest record
         name is the one that can pass what the format holds. A signed bitfield of a parameter
         has no record, the design's section 5, and is told once per member declaration
-        (``unsigned``, :meth:`_flatten`), naming the records it would have been.
+        (``told``, :meth:`_flatten`), naming the records it would have been. So is a member of a
+        parameter whose table a tool cannot read backwards, as an object of its own would be
+        (:meth:`_check_reads_backwards`), with a note leading to the table: the type is sound, and
+        may be a measurement's elsewhere.
 
         The leaves held are the ones the file carries: those it exports, and not those a
         ``CHARACTERISTIC`` cannot sign-extend. The ``MAX_IDENT`` length is the longest of their
@@ -4256,7 +4453,9 @@ class _Analysis:
         member's ``SYMBOL_LINK`` is the path until an image names the variable, and a bitfield
         reaches the file only with an image.
         """
-        for paths in unsigned.values():
+        for (structure, position), paths in told.tables.items():
+            self._check_member_reads_backwards(structure, position, paths, reference)
+        for paths in told.unsigned.values():
             plural = len(paths) > 1
             self._bag.add(
                 "a2l-unrepresentable",
@@ -4294,6 +4493,29 @@ class _Analysis:
                 reference.location("definition"),
             )
 
+    def _check_member_reads_backwards(
+        self, structure: str, position: int, paths: list[str], reference: DeclarationRef
+    ) -> None:
+        """``table-not-invertible``, of the records one member declaration makes of a parameter."""
+        entry = self._types[structure]
+        _, _, conversion, _ = self._member_meaning(entry, position)
+        assert isinstance(conversion, TableConversion)
+        problem = _not_invertible(paths, conversion)
+        if problem is None:
+            return
+        assert entry.structure is not None  # it has the member
+        member = entry.structure.members[position]
+        self._bag.add(
+            "table-not-invertible",
+            problem,
+            reference.location("definition"),
+            notes=[
+                ("the table is stated here", entry.location(f"members[{position}].conversion"))
+                if member.typename is None
+                else self._table_of_type(member.typename)
+            ],
+        )
+
     def _check_a2l_groups(self, carried: set[str]) -> None:
         """A component the a2l writes a group for: its name, and its description."""
         for loaded in self._workspace.components:
@@ -4313,8 +4535,22 @@ class _Analysis:
         entry = self._declared_of(member)
         return entry if isinstance(entry, StructType) else None
 
-    def _member_meaning(self, member: Member) -> tuple[Datatype, str, Conversion, Limits]:
-        """What a value member holds and how to read it, from the member or from its type."""
+    def _member_meaning(
+        self, entry: LoadedType, position: int
+    ) -> tuple[Datatype, str, Conversion, Limits]:
+        """What a value member holds and how to read it, from the member or from its type.
+
+        Worked out once for a member, whatever the records it makes: the limits of a member
+        stating none are looked for among every point of its table.
+        """
+        meaning = self._meanings.get((entry.name, position))
+        if meaning is None:
+            assert entry.structure is not None
+            meaning = self._meaning_of(entry.structure.members[position])
+            self._meanings[entry.name, position] = meaning
+        return meaning
+
+    def _meaning_of(self, member: Member) -> tuple[Datatype, str, Conversion, Limits]:
         if member.typename is None:
             assert member.datatype is not None
             assert member.conversion is not None
@@ -4349,6 +4585,7 @@ class _Analysis:
                 self._check_ignored_presentation(producer, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
+            self._check_init_is_covered(ref)
             self._check_init_within_limits(ref, limits_reference)
 
         self._check_unused(name, producer, self._consumers(name))
@@ -4368,6 +4605,7 @@ class _Analysis:
 
         if reaches_a2l:
             self._check_a2l_object(name, definition, reference)
+            self._check_reads_backwards(name, definition, reference)
             if definition.kind not in (ObjectKind.CURVE, ObjectKind.MAP):
                 self._a2l_count(
                     f"'{name}'",
@@ -4716,11 +4954,12 @@ class _Analysis:
             assert conversion is not None
             assert input_conversion is not None
             if conversion_identity(conversion) != conversion_identity(input_conversion):
+                part = where_the_tables_part(input_conversion, conversion)
                 notes.append(
                     (
                         f"the conversions differ too: '{variable.name}' is "
                         f"{conversion.describe()}, '{measurement.name}' is "
-                        f"{input_conversion.describe()}",
+                        f"{input_conversion.describe()}{f' ({part})' if part else ''}",
                         None,
                     )
                 )

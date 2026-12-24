@@ -189,7 +189,8 @@ class TestValueMember:
     def test_a_table_of_its_points_alone_needs_an_integer_datatype(self, datatype: str) -> None:
         with pytest.raises(
             ValidationError,
-            match=f"a table without interpolation requires an integer datatype, got '{datatype}'",
+            match="a conversion table without interpolation requires an integer datatype, "
+            f"got '{datatype}'",
         ):
             Member.model_validate(
                 value_member(
@@ -343,7 +344,8 @@ class TestScalarType:
     def test_a_table_of_its_points_alone_needs_an_integer_datatype(self) -> None:
         with pytest.raises(
             ValidationError,
-            match="a table without interpolation requires an integer datatype, got 'float32'",
+            match="a conversion table without interpolation requires an integer datatype, "
+            "got 'float32'",
         ):
             ScalarType.model_validate(
                 scalar_type(

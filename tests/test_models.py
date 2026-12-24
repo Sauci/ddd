@@ -561,7 +561,7 @@ class TestATableConversion:
         one = {"interpolate": True, "points": [[0, 1]]}
         assert self.refused(tree, one) == (
             "conversion",
-            "a table that interpolates needs at least two points "
+            "a conversion table that interpolates needs at least two points "
             '(got: {"interpolate": true, "points": [[0, 1]], "kind": "table"})',
         )
         assert self.table(interpolate=False, points=[[0, 1]]).points == ((0, 1),)
@@ -581,7 +581,8 @@ class TestATableConversion:
         told which way they run."""
         assert self.refused(tree, {"interpolate": True, "points": points}) == (
             "conversion.points",
-            f"the raw values of a table must rise strictly: {said} (got: {json.dumps(points)})",
+            f"the raw values of a conversion table must rise strictly: {said} "
+            f"(got: {json.dumps(points)})",
         )
 
     @pytest.mark.parametrize(
@@ -643,8 +644,8 @@ class TestATableConversion:
                 definition(datatype=datatype, conversion=self.STEPS)
             (error,) = refused.value.errors()
             assert error["msg"] == (
-                "Value error, a table without interpolation requires an integer datatype, "
-                f"got '{datatype}'"
+                "Value error, a conversion table without interpolation requires an integer "
+                f"datatype, got '{datatype}'"
             )
         assert definition(datatype="uint8", conversion=self.STEPS).datatype is Datatype.UINT8
 

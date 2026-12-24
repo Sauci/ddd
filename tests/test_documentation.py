@@ -16745,8 +16745,9 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
     def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
-        assert "under the identity, and an end of an enum's span, an enumerator's value" in entry
-        assert "computed nothing and are compared exactly" in entry
+        assert "for a table the span of the physical values its points state" in entry
+        assert "under the identity, and an end of an enum's span or a table's, an" in entry
+        assert "enumerator's value or a point's, computed nothing and are compared exactly" in entry
         assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
         assert "is one count past its storage" in entry
         assert "Any other end allows a relative tolerance of 1e-11" in entry
@@ -16754,8 +16755,8 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
     def test_the_reference_row_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``limits-out-of-range``")[1].split("\n   * - ")[0]
         said = self.said(row)
-        assert "is held to its raw ends exactly, and an enum to the span of its" in said
-        assert "since nothing was computed" in said
+        assert "is held to its raw ends exactly, an enum to the span of its enumerators and" in said
+        assert "a table to the span of the physical values its points state, since nothing" in said
         assert "is one count past it" in said
         assert "Any other end allows a relative tolerance of 1e-11" in said
 
@@ -16816,13 +16817,17 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         fit = self.said(_Analysis._check_limits_fit.__doc__)
         assert "so a limit is held to it exactly" in fit
         assert "or an enumerator's value at an end of an enumeration's span" in fit
+        assert "So is a table's end, whole or not, which is a physical value one of its" in fit
         held = self.said(_range_held.__doc__)
         assert "An enumeration's span in the whole numbers its least and greatest" in held
         assert "holds a limit to it exactly, as to an integer's raw end" in held
-        assert "gives the same span as floats, the limits a dictionary carries" in held
+        assert "a table's the least and the greatest of its physical values as they are" in held
+        assert "gives an enumeration's span as floats, the limits a dictionary carries" in held
         tolerance = self.said(is_below.__doc__)
         assert "from disagreeing about which computed values are equal" in tolerance
-        assert "computed nothing, and nor did an enumeration's span, and the analysis" in tolerance
+        assert (
+            "computed nothing, and nor did an enumeration's span or a table's, and the analysis"
+        ) in tolerance
 
 
 class TestEveryHomeOfTheNarrowedToleranceSaysIt:
@@ -17315,6 +17320,63 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
             "is one sentence for a ``boolean``, which holds a truth value and nothing else, as "
             "the check says it."
         ) in words
+
+
+class TestEveryHomeOfTheTableRulesSaysThem:
+    """What a table of points asks of its storage, of an init and of a calibration object, pinned
+    by claim in each home."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def spec_entry(self, check: str) -> str:
+        return self.said(SPEC.split(f"- `{check}`:")[1].split("\n- `")[0])
+
+    def reference_row(self, check: str) -> str:
+        return self.said(CONSISTENCY_CHECKS.split(f"* - ``{check}``")[1].split("\n   * - ")[0])
+
+    def test_both_homes_hold_a_tables_raw_values_to_the_storage(self) -> None:
+        entry = self.spec_entry("init-invalid")
+        assert "The raw values a table lists ([section 3.4](#34-conversions)) are held to" in entry
+        assert "a bitfield's width included" in entry
+        assert "one out of its range, one written as a fraction on an integer, or one a" in entry
+        row = self.reference_row("init-invalid")
+        assert "conversion <file_formats/conversions>` lists are held to the storage in" in row
+        assert "a bitfield's width included" in row
+
+    def test_both_homes_say_an_init_the_table_does_not_cover_is_told_as_that(self) -> None:
+        entry = self.spec_entry("init-outside-limits")
+        assert "An initial value its table does not cover ([section 3.4](#34-conversions))" in entry
+        assert "outside the points, or, without `interpolate`, no point" in entry
+        assert "and not weighed against the limits" in entry
+        assert "a `default` the table states is what a calibration tool shows in its" in entry
+        row = self.reference_row("init-outside-limits")
+        assert "does not cover is told as that, with a note leading to the table" in row
+        assert "whether or not the table states a ``default``" in row
+
+    def test_the_spec_says_which_table_a_tool_cannot_read_backwards(self) -> None:
+        entry = self.spec_entry("table-not-invertible")
+        assert "that gives several raw values one physical value" in entry
+        assert "with `interpolate`, the physical values turn round or stand still from one" in entry
+        assert "and without it, two points state the same one" in entry
+        assert "asks it of a `RAT_FUNC` (ASAM MCD-2 MC 1.7.1, 4.7.42) and nothing of a" in entry
+        assert "`-W table-not-invertible=warning` relaxes it" in entry
+        assert "A `measurement` is only read, so any table does, and so does the table of" in entry
+        assert "an object kept out of the A2L" in entry
+        assert "at its `typename` with a note leading to the scalar type that fixes it" in entry
+        assert "once per member under such a table, naming the records" in entry
+
+    def test_the_reference_row_says_which_table_a_tool_cannot_read_backwards(self) -> None:
+        row = self.reference_row("table-not-invertible")
+        assert "that gives several raw values one physical value" in row
+        assert "turn round or stand still from one point to the next where the table" in row
+        assert "or two points state the same one where it does not" in row
+        assert "A measurement is only read, so any table does" in row
+        assert "at the ``conversion`` it states or at the ``typename`` whose type fixes it" in row
+        assert "one per member under such a table, and names the records" in row
+        assert "asking it of a ``RAT_FUNC`` and not of a ``COMPU_TAB``" in row
+        assert "``-W table-not-invertible=warning`` relaxes it for a run" in row
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:

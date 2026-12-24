@@ -10,7 +10,7 @@ field where each variant needs its own literal.
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from fractions import Fraction
 from math import isclose, isfinite, ulp
@@ -274,7 +274,7 @@ def _raw_values_rise(points: tuple[TablePoint, ...]) -> tuple[TablePoint, ...]:
     fall = first_fall(raws)
     if fall is not None:
         msg = (
-            f"the raw values of a table must rise strictly: "
+            f"the raw values of a conversion table must rise strictly: "
             f"[{fall - 1}] is {format_number(raws[fall - 1])} "
             f"and [{fall}] is {format_number(raws[fall])}"
         )
@@ -315,7 +315,7 @@ class TableConversion(_Frozen):
 
     The raw values rise strictly from one point to the next, and each fits the storage
     (``init-invalid``). The least and the greatest physical value are the limits of an object
-    that states none. A calibration tool turns a value typed for a parameter, a value block, an
+    that states none. A calibration tool turns a value entered for a parameter, a value block, an
     axis, a curve or a map back into a raw one, so the physical values of such an object's table
     rise or fall throughout, or, where the table does not interpolate, differ from each other
     (``table-not-invertible``).
@@ -332,29 +332,27 @@ class TableConversion(_Frozen):
     @model_validator(mode="after")
     def _two_points_to_read_between(self) -> TableConversion:
         if self.interpolate and len(self.points) < 2:
-            msg = "a table that interpolates needs at least two points"
+            msg = "a conversion table that interpolates needs at least two points"
             raise ValueError(msg)
         return self
 
-    def _read(self, raw: float) -> float | None:
-        """What the points alone read ``raw`` as, or ``None`` where they do not cover it."""
-        above = bisect_right(self.points, raw, key=itemgetter(0))
-        if above and self.points[above - 1][0] == raw:
-            return self.points[above - 1][1]
-        if not self.interpolate or above in (0, len(self.points)):
-            return None
-        return _on_the_line(self.points[above - 1], self.points[above], raw)
-
     def covers(self, raw: float) -> bool:
-        """Whether the points give ``raw`` a reading of its own, where the default is what stands
-        in for one."""
-        return self._read(raw) is not None
+        """Whether the points give ``raw`` a reading of its own, where the ``default`` stands in
+        for one: from the first point to the last where the table interpolates, and otherwise at
+        a point alone."""
+        if self.interpolate:
+            return self.points[0][0] <= raw <= self.points[-1][0]
+        at = bisect_left(self.points, raw, key=itemgetter(0))
+        return at < len(self.points) and self.points[at][0] == raw
 
     def to_physical(self, raw: float) -> float | None:
         """The physical value of ``raw``: by the points where they cover it, else the ``default``,
         else none."""
-        reading = self._read(raw)
-        return self.default if reading is None else reading
+        if not self.covers(raw):
+            return self.default
+        above = bisect_right(self.points, raw, key=itemgetter(0))
+        below = self.points[above - 1]
+        return below[1] if below[0] == raw else _on_the_line(below, self.points[above], raw)
 
     def ambiguous_points(self) -> tuple[int, int] | None:
         """Two points that keep a physical value from naming one raw value, or ``None`` where every
@@ -438,10 +436,9 @@ def conversion_identity(conversion: Conversion) -> object:
     does every number of a table, by its value: ``60`` and ``60.0`` are one point, as python
     compares them. Everything else compares as written, because ``linear`` with factor 1 is
     deliberately not the identity. This is what a delivery comparison compares and what
-    ``enum-conflict``
-    holds two declarations of one enum to; the in-project interface table narrows an enum to
-    its name instead (:func:`conversion_interface_value`), the enumerators being
-    ``enum-conflict``'s there.
+    ``enum-conflict`` holds two declarations of one enum to; the in-project interface table
+    narrows an enum to its name instead (:func:`conversion_interface_value`), the enumerators
+    being ``enum-conflict``'s there.
     """
     if isinstance(conversion, EnumConversion):
         return (
@@ -530,7 +527,7 @@ def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
     the two the same number, and having one spelling of it is what keeps the check that reports
     narrowing and the check that reports an impossible limit from disagreeing about which
     computed values are equal. An integer's raw end under the identity computed nothing, and nor
-    did an enumeration's span, and the analysis holds a limit to them exactly.
+    did an enumeration's span or a table's, and the analysis holds a limit to them exactly.
     :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
     reading, which a sum that cancels needs.
 
@@ -595,11 +592,11 @@ def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -
     (:func:`derived_range_is_finite`). No infinity is close to a finite number, however wide the
     tolerance taken of the product, which is infinite as well (:func:`math.isclose`).
 
-    A raw value that reads as nothing, one a table without a default does not cover, is outside no
-    range: the check says of it that the table does not cover it, which is what is wrong.
+    A raw value a table does not cover is outside no range, whatever ``default`` stands in for
+    its reading: the check says of it that the table does not cover it, which is what is wrong.
     """
     reading = conversion.to_physical(raw)
-    if reading is None:
+    if reading is None or (isinstance(conversion, TableConversion) and not conversion.covers(raw)):
         return False
     if isinstance(reading, int):
         return reading < low or reading > high

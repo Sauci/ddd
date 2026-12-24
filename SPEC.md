@@ -1715,7 +1715,22 @@ Errors:
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
   rounds to zero in a floating point datatype, or the points an axis's initial value states
   do not rise strictly, or a string init is not printable ASCII, leaves no room for its
-  terminator, or is written on an object that is not a string.
+  terminator, or is written on an object that is not a string. The raw values a table lists
+  ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial
+  value is, a bitfield's width included: a table is refused for one out of its range, one
+  written as a fraction on an integer, or one a floating point datatype rounds to zero.
+- `table-not-invertible`: a calibration object the A2L carries reads its values by a table
+  ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
+  `interpolate`, the physical values turn round or stand still from one point to the next, and
+  without it, two points state the same one. A calibration tool turns a value entered into it
+  back into a raw one, and nothing in the file says which of the several it writes. The rule is
+  DDD's own: the standard asks it of a `RAT_FUNC` (ASAM MCD-2 MC 1.7.1, 4.7.42) and nothing of a
+  `COMPU_TAB`. An error, and `-W table-not-invertible=warning` relaxes it, for a tool known to
+  pick the raw value the project wants. A `measurement` is only read, so any table does, and so
+  does the table of an object kept out of the A2L. Filed once per object, at the `conversion`
+  its producing declaration states, or at its `typename` with a note leading to the scalar type
+  that fixes it, since the same type may serve a measurement well; for a structured `parameter`
+  it is filed once per member under such a table, naming the records.
 - `point-counts-unrepresentable`: a table stores its point counts in a datatype that cannot
   hold them - a `boolean` table, or an integer one whose range stops short of a count. Only
   a counted table is checked; a float holds any count a shape can have.
@@ -1849,9 +1864,10 @@ Warnings:
 - `unused-output`: an output is declared as input by nobody: a curve, a map or an axis
   naming it is no `input` declaration.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
-  conversion; for an enum that is the span of its enumerators. The raw end of an integer
-  datatype under the identity, and an end of an enum's span, an enumerator's value, computed
-  nothing and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
+  conversion; for an enum that is the span of its enumerators, and for a table the span of the
+  physical values its points state. The raw end of an integer datatype under the identity, and
+  an end of an enum's span or a table's, an enumerator's value or a point's, computed nothing
+  and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
   its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its span. Any other end
   allows a relative tolerance of 1e-11, taken of the largest term of the sum that computed
   it - the raw end times the factor, or the offset - and of the limit, so a limit spelled
@@ -1872,7 +1888,11 @@ Warnings:
   of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
   `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
   alone, and limits nobody states hold every value the storage does, but an enum
-  conversion's: a note names the enum whose span an init is weighed against.
+  conversion's: a note names the enum whose span an init is weighed against. An initial value
+  its table does not cover ([section 3.4](#34-conversions)) - outside the points, or, without
+  `interpolate`, no point - is reported as that, with a note leading to the table, and not
+  weighed against the limits: it has no reading of its own, and a `default` the table states is
+  what a calibration tool shows in its place.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by

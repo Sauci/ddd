@@ -46,6 +46,7 @@ from ddd.models import (
     EnumConversion,
     ObjectKind,
     PointCounts,
+    TableConversion,
     conversion_identity,
     format_number,
     format_shape,
@@ -53,6 +54,7 @@ from ddd.models import (
     is_below,
     largest_term,
 )
+from ddd.models.conversion import TablePoint
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +156,31 @@ def _describe_conversion(conversion: Conversion) -> str:
     if isinstance(conversion, EnumConversion):
         return f"enum({conversion.name}: {conversion.spell_enumerators()})"
     return conversion.describe()
+
+
+def where_the_tables_part(reference: Conversion | None, other: Conversion | None) -> str | None:
+    """``first differs at points[2]: [2048, 61] != [2048, 60]``, ``other``'s point first as in the
+    message beside it, or nothing when the spellings already say it.
+
+    A table spells its count of points and no point, so that a finding stays a line however many
+    it has, and two tables of one length then read alike on a finding whose content is that they
+    differ. Silent where one side is no table, and where the points agree as far as the shorter
+    table goes: the counts, ``interpolate`` and the default are spelled. Shared by the two tables
+    that compare a conversion, this module's and :mod:`ddd.analysis`'s, as
+    :func:`describe_references` is.
+    """
+    if not isinstance(reference, TableConversion) or not isinstance(other, TableConversion):
+        return None
+    for index, (mine, theirs) in enumerate(zip(reference.points, other.points, strict=False)):
+        if mine != theirs:
+            return f"first differs at points[{index}]: {_point(theirs)} != {_point(mine)}"
+    return None
+
+
+def _point(point: TablePoint) -> str:
+    """One point as the file writes it, ``[1024, 25]``."""
+    raw, physical = point
+    return f"[{format_number(raw)}, {format_number(physical)}]"
 
 
 _MOST_INIT_ELEMENTS = 4

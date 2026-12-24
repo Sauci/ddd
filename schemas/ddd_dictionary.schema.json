@@ -1376,7 +1376,7 @@
           "type": "boolean"
         },
         "points": {
-          "description": "The points of the table, each a raw value and the physical value it stands for.\n\nThe raw values rise strictly from one point to the next, and each fits the storage\n(``init-invalid``). The least and the greatest physical value are the limits of an object\nthat states none. A calibration tool turns a value typed for a parameter, a value block, an\naxis, a curve or a map back into a raw one, so the physical values of such an object's table\nrise or fall throughout, or, where the table does not interpolate, differ from each other\n(``table-not-invertible``).",
+          "description": "The points of the table, each a raw value and the physical value it stands for.\n\nThe raw values rise strictly from one point to the next, and each fits the storage\n(``init-invalid``). The least and the greatest physical value are the limits of an object\nthat states none. A calibration tool turns a value entered for a parameter, a value block, an\naxis, a curve or a map back into a raw one, so the physical values of such an object's table\nrise or fall throughout, or, where the table does not interpolate, differ from each other\n(``table-not-invertible``).",
           "items": {
             "$ref": "#/$defs/TablePoint"
           },

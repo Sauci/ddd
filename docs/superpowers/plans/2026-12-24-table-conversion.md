@@ -98,7 +98,7 @@ export function rawOnlyNote(reply: ValuesReply): string | null  // the sentence,
 
 - [ ] **Step 1: Write the failing tests** in a new class `TestATableConversion` of `tests/test_models.py`, over `CURVE = {"interpolate": True, "default": -40, "points": [[0, -40], [1024, 25], [2048, 60], [4095, 150]]}`:
   - the kind is inferred from `points` alone and from `interpolate` alone; `interpolate` and `points` are each required;
-  - the refusals, each as the loader words it and at its pointer: one interpolated point, `a table that interpolates needs at least two points`; raw values that do not rise, `the raw values of a table must rise strictly: [1] is 1024 and [2] is 512`, for a fall and for a repeat; a quoted number, a truth value, an infinity, a whole number past 64 bits, a triple, no point at all, 65,536 points;
+  - the refusals, each as the loader words it and at its pointer: one interpolated point, `a conversion table that interpolates needs at least two points`; raw values that do not rise, `the raw values of a conversion table must rise strictly: [1] is 1024 and [2] is 512`, for a fall and for a repeat; a quoted number, a truth value, an infinity, a whole number past 64 bits, a triple, no point at all, 65,536 points;
   - `to_physical` at a point (the number as written, an `int` staying one), between two points, below the first and above the last with a default and without; without interpolation, between two points; `covers` beside each;
   - the exact line: points `[0, -0.1], [8, 0.7]` read `0.0` at 1;
   - `physical_range` is the span of the outputs in whole numbers where they are whole, the default left out;
@@ -107,7 +107,7 @@ export function rawOnlyNote(reply: ValuesReply): string | null  // the sentence,
   - `raw_reading` at a point, by the default, and `None` where the table has none;
   - `ambiguous_points`: a rise, a fall, a rise then a fall, two equal neighbours; without interpolation, any two equal outputs, and none for an unordered table of distinct ones;
   - a table of 65,535 points reads 100,000 raw values in under two seconds.
-- [ ] **Step 2: Write the failing tests of the datatype rule** beside the enum's: a definition, a member and a scalar type under a table without interpolation on `float32` are refused with `a table without interpolation requires an integer datatype, got 'float32'`; `boolean` too; an interpolating one is taken on `float32`.
+- [ ] **Step 2: Write the failing tests of the datatype rule** beside the enum's: a definition, a member and a scalar type under a table without interpolation on `float32` are refused with `a conversion table without interpolation requires an integer datatype, got 'float32'`; `boolean` too; an interpolating one is taken on `float32`.
 - [ ] **Step 3: Run them**, `$PY/python -m pytest tests/test_models.py tests/test_types.py --no-cov`; they fail on the missing name.
 - [ ] **Step 4: Implement** the interfaces above. The line is `Fraction` arithmetic on the shortest decimal of each number, rounded once by `float()`; the lookup is `bisect_right` with a key. `reads_outside` answers `False` for a raw value with no reading, which the check tells apart first.
 - [ ] **Step 5: Regenerate the schemas**, `PYTHONPATH=src $PY/python -m ddd schema all -o schemas`, and read the diff: one new entry of the union wherever a conversion is published.
@@ -121,16 +121,16 @@ export function rawOnlyNote(reply: ValuesReply): string | null  // the sentence,
 
 | Case | Finding |
 | --- | --- |
-| input 70000 on `uint16`; inputs 4 and 5 on a member of 2 bits; the same on a scalar type nobody names | `init-invalid`: `input(s) 70000 of the table do not fit into uint16`, at the conversion |
-| inputs `1024.0`, `2048.5` on `uint16` | `init-invalid`: `input(s) 1024.0, 2048.5 of the table are written as fractional numbers, but uint16 holds whole ones` |
-| input `1e-50` on `float32` | `init-invalid`: `input(s) 1e-50 of the table round to zero in float32` |
+| input 70000 on `uint16`; inputs 4 and 5 on a member of 2 bits; the same on a scalar type nobody names | `init-invalid`: `raw value(s) 70000 of the conversion table do not fit into uint16`, at the conversion |
+| inputs `1024.0`, `2048.5` on `uint16` | `init-invalid`: `raw value(s) 1024.0, 2048.5 of the conversion table are written as fractional numbers, but uint16 holds whole ones` |
+| input `1e-50` on `float32` | `init-invalid`: `raw value(s) 1e-50 of the conversion table round to zero in float32` |
 | ten inputs too large | the first five, then `and 5 others` |
 | `limits` a hair past the outputs, `150.0000000001` | `limits-out-of-range`, held exactly |
-| init past the points, no default, and with one | `init-outside-limits`: `init value 5000 is outside the points of its table, 0 to 4095, and the table states no default for it`; `…, so a calibration tool shows the default -40 for it`; a note at the conversion, `the table is stated here` |
-| init that is no point, without interpolation | `init value 3 is no point of its table, and the table states no default for it` |
+| init past the points, no default, and with one | `init-outside-limits`: `init value 5000 is outside the points of its conversion table, 0 to 4095, and the table states no default for it`; `…, so a calibration tool shows the default -40 for it`; a note at the conversion, `the table is stated here` |
+| init that is no point, without interpolation | `init value 3 is no point of its conversion table, and the table states no default for it` |
 | init covered, outside stated limits | `init-outside-limits` as for any conversion, with the reading beside the value |
-| a parameter whose table rises then falls | `table-not-invertible`: `a calibration tool cannot turn a value typed for 'TempA' back into one raw count: the physical values of its table must rise or fall throughout, and points[2] states 60 before points[3] states 50` |
-| the same without interpolation, a repeated output | `…: the physical values of its table must differ, and points[1] and points[3] both state 60` |
+| a parameter whose table rises then falls | `table-not-invertible`: `a calibration tool cannot turn a value entered for 'TempA' back into one raw value: the physical values of its conversion table must rise or fall throughout, and points[2] states 60 before points[3] states 50` |
+| the same without interpolation, a repeated output | `…: the physical values of its conversion table must differ, and points[1] and points[3] both state 60` |
 | the same on a measurement, on an object kept out of the a2l, on an input whose producer is elsewhere | nothing; one finding at the producer |
 | the same on a member of a parameter-kind structure, in an array of it | one finding per variable and member, naming the paths |
 | the same fixed by a scalar type a measurement and a parameter name | one, at the parameter's declaration, with a note `the table is fixed here, by the type 'Temp_t'` |

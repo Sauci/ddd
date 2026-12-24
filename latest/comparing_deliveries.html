@@ -462,7 +462,11 @@ wrong in the same way, and the message names which ones differ. A conversion com
 kind and its parameters, and an enum by its name together with its enumerators in order:
 revaluing <code class="docutils literal notranslate"><span class="pre">ON</span></code> from 1 to 2 changes every reading of every recording keyed on it, while
 documenting an enumerator changes nothing, so descriptions are no more compared here than
-anywhere else. A dimension compares as its spelling and its value: a name from the
+anywhere else. A <a class="reference internal" href="file_formats/conversions.html"><span class="doc">table</span></a> compares by its <code class="docutils literal notranslate"><span class="pre">interpolate</span></code>, its
+<code class="docutils literal notranslate"><span class="pre">default</span></code> and every one of its points, <code class="docutils literal notranslate"><span class="pre">60</span></code> and <code class="docutils literal notranslate"><span class="pre">60.0</span></code> being one number. A message states how
+many points a table has and lists none of them, so it names the first one that differs, the
+candidate’s before the baseline’s: <code class="docutils literal notranslate"><span class="pre">first</span> <span class="pre">differs</span> <span class="pre">at</span> <span class="pre">points[2]:</span> <span class="pre">[2048,</span> <span class="pre">61]</span> <span class="pre">!=</span> <span class="pre">[2048,</span> <span class="pre">60]</span></code>.
+A dimension compares as its spelling and its value: a name from the
 <a class="reference internal" href="file_formats/constants.html"><span class="doc">constant vocabulary</span></a> and the number it stands for are
 different spellings of one size, and the spelling is what the generated code carries, so
 respelling <code class="docutils literal notranslate"><span class="pre">[8]</span></code> as <code class="docutils literal notranslate"><span class="pre">[&quot;PRESSURE_CELLS&quot;]</span></code> changes the interface even while the number

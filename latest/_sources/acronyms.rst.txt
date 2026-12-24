@@ -298,6 +298,15 @@ fragment meets them.
      - That verbal table itself - the list of raw values and the text shown for each of them.
        DDD emits one per enum conversion, filled with the enumerator names, so that a
        calibration tool displays ``STATE_FAULT`` where the software stores ``15``.
+   * - ``TAB_INTP``
+     - The ``COMPU_METHOD`` type used for a table conversion that interpolates: a raw value
+       between two points reads along the line through them. A table that reads nothing but its
+       points is a ``TAB_NOINTP``.
+   * - ``COMPU_TAB``
+     - That table of points itself, which a method names through its ``COMPU_TAB_REF`` as it does
+       a verbal table: a raw value and the physical value it stands for on each line, and then,
+       where the description states a ``default``, a ``DEFAULT_VALUE_NUMERIC``, the value a tool
+       shows for a raw value the points do not cover.
    * - ``NO_COMPU_METHOD``
      - The placeholder written instead of a method name for an object whose conversion is the
        identity and which has no unit, so that its raw value is already the physical one, and

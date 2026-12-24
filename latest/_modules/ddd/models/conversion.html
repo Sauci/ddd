@@ -100,20 +100,31 @@
   <h1>Source code for ddd.models.conversion</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Conversions between the raw (implementation) and the physical value of a data object.</span>
 
-<span class="sd">The four variants form a tagged union discriminated on ``kind``, and each one answers two</span>
+<span class="sd">The five variants form a tagged union discriminated on ``kind``, and each one answers two</span>
 <span class="sd">questions: ``to_physical``, the physical value a raw value stands for, and ``describe``, a</span>
-<span class="sd">short phrase naming the rule. They share no base class, because the variants are pydantic</span>
-<span class="sd">models whose only shared state is their tag: inheritance would put a ``kind`` field where</span>
-<span class="sd">each variant needs its own literal.</span>
+<span class="sd">short phrase naming the rule. A table alone may answer the first with ``None``: it gives no</span>
+<span class="sd">reading to a raw value its points do not cover. They share no base class, because the variants</span>
+<span class="sd">are pydantic models whose only shared state is their tag: inheritance would put a ``kind``</span>
+<span class="sd">field where each variant needs its own literal.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">bisect</span><span class="w"> </span><span class="kn">import</span> <span class="n">bisect_left</span><span class="p">,</span> <span class="n">bisect_right</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">fractions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Fraction</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">isclose</span><span class="p">,</span> <span class="n">isfinite</span><span class="p">,</span> <span class="n">ulp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">itemgetter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Final</span><span class="p">,</span> <span class="n">Literal</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">BeforeValidator</span><span class="p">,</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_validator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AfterValidator</span><span class="p">,</span>
+    <span class="n">BaseModel</span><span class="p">,</span>
+    <span class="n">BeforeValidator</span><span class="p">,</span>
+    <span class="n">ConfigDict</span><span class="p">,</span>
+    <span class="n">Field</span><span class="p">,</span>
+    <span class="n">model_validator</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.common</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">C_IDENTIFIER_PATTERN</span><span class="p">,</span>
@@ -121,6 +132,8 @@
     <span class="n">Datatype</span><span class="p">,</span>
     <span class="n">Identifier</span><span class="p">,</span>
     <span class="n">Real</span><span class="p">,</span>
+    <span class="n">StatedNumber</span><span class="p">,</span>
+    <span class="n">first_fall</span><span class="p">,</span>
     <span class="n">format_number</span><span class="p">,</span>
 <span class="p">)</span>
 
@@ -337,8 +350,8 @@
 
 <span class="sd">    Stated on a ``uint8`` or ``sint8`` array of one dimension; the rules sit beside the</span>
 <span class="sd">    datatype because the same pair is written in three places. ``kind`` is required here,</span>
-<span class="sd">    unlike on the other three kinds: a string has no key of its own to be inferred from,</span>
-<span class="sd">    and ``{}`` is the identity.</span>
+<span class="sd">    unlike on the other kinds: a string has no key of its own to be inferred from, and ``{}``</span>
+<span class="sd">    is the identity.</span>
 
 <span class="sd">    The two mappings are the identity on one byte, so that the derived limits of a string</span>
 <span class="sd">    are the raw range of its datatype - which is what the a2l record states - and nothing</span>
@@ -358,11 +371,162 @@
 
 
 
+<span class="n">MAX_TABLE_POINTS</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="mi">65535</span>
+<span class="sd">"""How many points a table may hold: what the count at the head of the a2l's table, a whole number</span>
+<span class="sd">of two bytes, can say. A table DDD cannot put into the a2l is of no use to a project that generates</span>
+<span class="sd">one, as an identifier longer than :data:`IDENTIFIER_MAX_LENGTH` is not."""</span>
+
+<span class="nb">type</span> <span class="n">TablePoint</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
+    <span class="nb">tuple</span><span class="p">[</span><span class="n">StatedNumber</span><span class="p">,</span> <span class="n">StatedNumber</span><span class="p">],</span>
+    <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"A raw value, and the physical value it stands for: ``[1024, 25]``."</span><span class="p">),</span>
+<span class="p">]</span>
+<span class="sd">"""One point of a table: a raw value, and the physical value it stands for."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_raw_values_rise</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">TablePoint</span><span class="p">,</span> <span class="o">...</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">TablePoint</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Refuse points whose raw values do not each lie above the one before, naming the first."""</span>
+    <span class="n">raws</span> <span class="o">=</span> <span class="p">[</span><span class="n">raw</span> <span class="k">for</span> <span class="n">raw</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">points</span><span class="p">]</span>
+    <span class="n">fall</span> <span class="o">=</span> <span class="n">first_fall</span><span class="p">(</span><span class="n">raws</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fall</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"the raw values of a conversion table must rise strictly: "</span>
+            <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">fall</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">] is </span><span class="si">{</span><span class="n">format_number</span><span class="p">(</span><span class="n">raws</span><span class="p">[</span><span class="n">fall</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">])</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="sa">f</span><span class="s2">"and [</span><span class="si">{</span><span class="n">fall</span><span class="si">}</span><span class="s2">] is </span><span class="si">{</span><span class="n">format_number</span><span class="p">(</span><span class="n">raws</span><span class="p">[</span><span class="n">fall</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">points</span>
+
+
+<div class="viewcode-block" id="TableConversion">
+<a class="viewcode-back" href="../../../data_contracts.html#ddd.models.TableConversion">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">TableConversion</span><span class="p">(</span><span class="n">_Frozen</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raw values listed beside the physical ones they stand for.</span>
+
+<span class="sd">    For a curve no factor and offset describe, a thermistor's or a flow sensor's::</span>
+
+<span class="sd">        {"interpolate": true, "points": [[0, -40], [1024, 25], [2048, 60]]}</span>
+
+<span class="sd">    An enum lists raw values as well, but names them and leaves raw equal to physical. A table</span>
+<span class="sd">    gives numbers in a unit, which a calibration tool plots, limits and, where the table</span>
+<span class="sd">    interpolates, reads between the points.</span>
+<span class="sd">    """</span>
+
+    <span class="n">kind</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"table"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"table"</span>
+<span class="w">    </span><span class="sd">"""The tag of this kind, which may be left out: a block stating ``points`` or ``interpolate``</span>
+<span class="sd">    is a table."""</span>
+
+    <span class="n">interpolate</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="n">Field</span><span class="p">(</span><span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+<span class="w">    </span><span class="sd">"""Whether a raw value between two points reads as the value of the line through them.</span>
+
+<span class="sd">    ``true`` for a curve sampled at its points, which takes two points at least. ``false`` where</span>
+<span class="sd">    the raw values listed are the only ones that mean anything, which takes an integer datatype,</span>
+<span class="sd">    as an enum does. Required, since a table says neither by itself.</span>
+<span class="sd">    """</span>
+
+    <span class="n">points</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span>
+        <span class="nb">tuple</span><span class="p">[</span><span class="n">TablePoint</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span>
+        <span class="n">Field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="n">MAX_TABLE_POINTS</span><span class="p">),</span>
+        <span class="n">AfterValidator</span><span class="p">(</span><span class="n">_raw_values_rise</span><span class="p">),</span>
+    <span class="p">]</span>
+<span class="w">    </span><span class="sd">"""The points of the table, each a raw value and the physical value it stands for.</span>
+
+<span class="sd">    The raw values rise strictly from one point to the next, and each fits the storage</span>
+<span class="sd">    (``init-invalid``). The least and the greatest physical value are the limits of an object</span>
+<span class="sd">    that states none. A calibration tool turns a value entered for a parameter, a value block, an</span>
+<span class="sd">    axis, a curve or a map back into a raw one, so the physical values of such an object's table</span>
+<span class="sd">    rise or fall throughout, or, where the table does not interpolate, differ from each other</span>
+<span class="sd">    (``table-not-invertible``).</span>
+<span class="sd">    """</span>
+
+    <span class="n">default</span><span class="p">:</span> <span class="n">StatedNumber</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="w">    </span><span class="sd">"""The physical value a calibration tool shows for a raw value the table does not cover: one</span>
+<span class="sd">    outside its points or, where the table does not interpolate, one that is no point.</span>
+
+<span class="sd">    Only shown, never written, so the limits leave it out. Omitted, such a raw value has no</span>
+<span class="sd">    reading.</span>
+<span class="sd">    """</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_two_points_to_read_between</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TableConversion</span><span class="p">:</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolate</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="s2">"a conversion table that interpolates needs at least two points"</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">covers</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">raw</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the points give ``raw`` a reading of its own, where the ``default`` stands in</span>
+<span class="sd">        for one: from the first point to the last where the table interpolates, and otherwise at</span>
+<span class="sd">        a point alone."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolate</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">raw</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="n">bisect_left</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">itemgetter</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">at</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="n">at</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">raw</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">to_physical</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">raw</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The physical value of ``raw``: by the points where they cover it, else the ``default``,</span>
+<span class="sd">        else none."""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">covers</span><span class="p">(</span><span class="n">raw</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span>
+        <span class="n">above</span> <span class="o">=</span> <span class="n">bisect_right</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">itemgetter</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="n">below</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="n">above</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">below</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">below</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">raw</span> <span class="k">else</span> <span class="n">_on_the_line</span><span class="p">(</span><span class="n">below</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">[</span><span class="n">above</span><span class="p">],</span> <span class="n">raw</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">ambiguous_points</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Two points that keep a physical value from naming one raw value, or ``None`` where every</span>
+<span class="sd">        physical value the table reads comes from one raw value alone.</span>
+
+<span class="sd">        The first two that do, in the order of the points: neighbours where the table</span>
+<span class="sd">        interpolates, whose physical values are equal or run the other way than those before</span>
+<span class="sd">        them, and otherwise any two that state one physical value.</span>
+<span class="sd">        """</span>
+        <span class="n">outputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">physical</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">physical</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolate</span><span class="p">:</span>
+            <span class="n">stated</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">for</span> <span class="n">at</span><span class="p">,</span> <span class="n">physical</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">outputs</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">physical</span> <span class="ow">in</span> <span class="n">stated</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">stated</span><span class="p">[</span><span class="n">physical</span><span class="p">],</span> <span class="n">at</span>
+                <span class="n">stated</span><span class="p">[</span><span class="n">physical</span><span class="p">]</span> <span class="o">=</span> <span class="n">at</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">rises</span> <span class="o">=</span> <span class="n">outputs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">outputs</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">at</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">outputs</span><span class="p">)):</span>
+            <span class="n">before</span><span class="p">,</span> <span class="n">here</span> <span class="o">=</span> <span class="n">outputs</span><span class="p">[</span><span class="n">at</span> <span class="o">-</span> <span class="mi">1</span><span class="p">],</span> <span class="n">outputs</span><span class="p">[</span><span class="n">at</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">before</span> <span class="o">==</span> <span class="n">here</span> <span class="ow">or</span> <span class="p">(</span><span class="n">before</span> <span class="o">&lt;</span> <span class="n">here</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">rises</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">at</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">at</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">describe</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""The table in a length that does not grow with it, each key as the file spells it."""</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">)</span><span class="si">}</span><span class="s2"> point</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">points</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">interpolate</span> <span class="o">=</span> <span class="s2">"true"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">interpolate</span> <span class="k">else</span> <span class="s2">"false"</span>
+        <span class="n">default</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">", default=</span><span class="si">{</span><span class="n">format_number</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">default</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"table(</span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2">, interpolate=</span><span class="si">{</span><span class="n">interpolate</span><span class="si">}{</span><span class="n">default</span><span class="si">}</span><span class="s2">)"</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_on_the_line</span><span class="p">(</span><span class="n">below</span><span class="p">:</span> <span class="n">TablePoint</span><span class="p">,</span> <span class="n">above</span><span class="p">:</span> <span class="n">TablePoint</span><span class="p">,</span> <span class="n">raw</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The physical value ``raw``, between two points, has on the line through them.</span>
+
+<span class="sd">    Worked out exactly on the numbers as they are written, and rounded once. In floats the line</span>
+<span class="sd">    from ``[0, -0.1]`` to ``[8, 0.7]`` reads -1.3877787807814457e-17 at 1, where it crosses zero: a</span>
+<span class="sd">    limit of 0 would report it, and no tolerance taken of the reading absorbs such a tail.</span>
+<span class="sd">    """</span>
+    <span class="n">raw_below</span><span class="p">,</span> <span class="n">low</span><span class="p">,</span> <span class="n">raw_above</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">at</span> <span class="o">=</span> <span class="p">(</span><span class="n">_as_a_ratio</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">below</span><span class="p">,</span> <span class="o">*</span><span class="n">above</span><span class="p">,</span> <span class="n">raw</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">low</span> <span class="o">+</span> <span class="p">(</span><span class="n">at</span> <span class="o">-</span> <span class="n">raw_below</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">high</span> <span class="o">-</span> <span class="n">low</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">raw_above</span> <span class="o">-</span> <span class="n">raw_below</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_a_ratio</span><span class="p">(</span><span class="n">number</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Fraction</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``number`` exactly: a float as the decimal it is written as, ``0.1`` a tenth and not the</span>
+<span class="sd">    binary fraction nearest it."""</span>
+    <span class="k">return</span> <span class="n">Fraction</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">number</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">number</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span> <span class="k">else</span> <span class="n">Fraction</span><span class="p">(</span><span class="n">number</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_infer_kind</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Allow ``kind`` to be omitted when the shape of the object is unambiguous."""</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"kind"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
         <span class="n">data</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
-        <span class="k">if</span> <span class="s2">"enumerators"</span> <span class="ow">in</span> <span class="n">data</span> <span class="ow">or</span> <span class="s2">"name"</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
+        <span class="k">if</span> <span class="s2">"points"</span> <span class="ow">in</span> <span class="n">data</span> <span class="ow">or</span> <span class="s2">"interpolate"</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
+            <span class="n">data</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"table"</span>
+        <span class="k">elif</span> <span class="s2">"enumerators"</span> <span class="ow">in</span> <span class="n">data</span> <span class="ow">or</span> <span class="s2">"name"</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
             <span class="n">data</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"enum"</span>
         <span class="k">elif</span> <span class="s2">"factor"</span> <span class="ow">in</span> <span class="n">data</span> <span class="ow">or</span> <span class="s2">"offset"</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
             <span class="n">data</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"linear"</span>
@@ -372,7 +536,7 @@
 
 
 <span class="n">Conversion</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span>
-    <span class="n">IdentityConversion</span> <span class="o">|</span> <span class="n">LinearConversion</span> <span class="o">|</span> <span class="n">EnumConversion</span> <span class="o">|</span> <span class="n">StringConversion</span><span class="p">,</span>
+    <span class="n">IdentityConversion</span> <span class="o">|</span> <span class="n">LinearConversion</span> <span class="o">|</span> <span class="n">EnumConversion</span> <span class="o">|</span> <span class="n">StringConversion</span> <span class="o">|</span> <span class="n">TableConversion</span><span class="p">,</span>
     <span class="n">Field</span><span class="p">(</span><span class="n">discriminator</span><span class="o">=</span><span class="s2">"kind"</span><span class="p">),</span>
     <span class="n">BeforeValidator</span><span class="p">(</span><span class="n">_infer_kind</span><span class="p">),</span>
 <span class="p">]</span>
@@ -386,12 +550,13 @@
 <span class="sd">    An enumerator's ``description`` is documentation, not interface: the two spellings the</span>
 <span class="sd">    file format offers - the mapping shorthand and the list of objects - cannot even carry</span>
 <span class="sd">    the same text, and two conversions differing only in it mean the same mapping. The</span>
-<span class="sd">    ordered name and value pairs do count, exactly as ``enum-conflict`` counts them, and</span>
-<span class="sd">    everything else compares as written, because ``linear`` with factor 1 is deliberately</span>
-<span class="sd">    not the identity. This is what a delivery comparison compares and what ``enum-conflict``</span>
-<span class="sd">    holds two declarations of one enum to; the in-project interface table narrows an enum to</span>
-<span class="sd">    its name instead (:func:`conversion_interface_value`), the enumerators being</span>
-<span class="sd">    ``enum-conflict``'s there.</span>
+<span class="sd">    ordered name and value pairs do count, exactly as ``enum-conflict`` counts them, and so</span>
+<span class="sd">    does every number of a table, by its value: ``60`` and ``60.0`` are one point, as python</span>
+<span class="sd">    compares them. Everything else compares as written, because ``linear`` with factor 1 is</span>
+<span class="sd">    deliberately not the identity. This is what a delivery comparison compares and what</span>
+<span class="sd">    ``enum-conflict`` holds two declarations of one enum to; the in-project interface table</span>
+<span class="sd">    narrows an enum to its name instead (:func:`conversion_interface_value`), the enumerators</span>
+<span class="sd">    being ``enum-conflict``'s there.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">EnumConversion</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">(</span>
@@ -399,14 +564,16 @@
             <span class="n">conversion</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
             <span class="nb">tuple</span><span class="p">((</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">conversion</span><span class="o">.</span><span class="n">enumerators</span><span class="p">),</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">TableConversion</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="s2">"table"</span><span class="p">,</span> <span class="n">conversion</span><span class="o">.</span><span class="n">interpolate</span><span class="p">,</span> <span class="n">conversion</span><span class="o">.</span><span class="n">default</span><span class="p">,</span> <span class="n">conversion</span><span class="o">.</span><span class="n">points</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">conversion</span><span class="o">.</span><span class="n">model_dump</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"json"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">conversion_interface_value</span><span class="p">(</span><span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">object</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What two declarations of one object, within a project, have to agree on about a conversion.</span>
 
-<span class="sd">    An identity or a linear conversion is compared in full, by :func:`conversion_identity` -</span>
-<span class="sd">    kind and parameters both, completed the way the models complete them: ``{"factor": 2}``</span>
+<span class="sd">    Every kind but an enum is compared in full, by :func:`conversion_identity` - kind and</span>
+<span class="sd">    parameters both, completed the way the models complete them: ``{"factor": 2}``</span>
 <span class="sd">    and ``{"kind": "linear", "factor": 2, "offset": 0}`` agree. An enum narrows to its name</span>
 <span class="sd">    alone: the enumerators, descriptions included, are ``enum-conflict``'s to agree on, and</span>
 <span class="sd">    folding them in here as well would turn one mistake into two findings - the second of</span>
@@ -441,8 +608,8 @@
 <span class="sd">    A whole number passes through untouched, because there is no tail to take off one and</span>
 <span class="sd">    making it a float would cost digits rather than save them: the identity hands back the raw</span>
 <span class="sd">    count it was given, and the largest ``uint64`` count is exact as an ``int`` and wrong by</span>
-<span class="sd">    one as a ``float``. Only a linear conversion multiplies, and its factor is always a float,</span>
-<span class="sd">    so everything this has to round arrives as one.</span>
+<span class="sd">    one as a ``float``. Only a linear conversion and the line between two points of a table</span>
+<span class="sd">    compute a value, and both answer a float, so everything this has to round arrives as one.</span>
 
 <span class="sd">    Infinities and NaN pass through as well: ``f"{inf:.12g}"`` is ``inf``, which reads back as</span>
 <span class="sd">    itself, so the callers that ask whether a derived range stayed finite still get an answer.</span>
@@ -478,7 +645,7 @@
 <span class="sd">    the two the same number, and having one spelling of it is what keeps the check that reports</span>
 <span class="sd">    narrowing and the check that reports an impossible limit from disagreeing about which</span>
 <span class="sd">    computed values are equal. An integer's raw end under the identity computed nothing, and nor</span>
-<span class="sd">    did an enumeration's span, and the analysis holds a limit to them exactly.</span>
+<span class="sd">    did an enumeration's span or a table's, and the analysis holds a limit to them exactly.</span>
 <span class="sd">    :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's</span>
 <span class="sd">    reading, which a sum that cancels needs.</span>
 
@@ -506,6 +673,9 @@
 <span class="w">    </span><span class="sd">"""The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: under a</span>
 <span class="sd">    linear conversion the count times the factor, which is ``value`` less the offset, or the</span>
 <span class="sd">    offset; under any other, which sums nothing, ``value`` itself.</span>
+
+<span class="sd">    A table between two points is no sum either: its line is worked out exactly and rounded</span>
+<span class="sd">    once (:meth:`TableConversion.to_physical`), which leaves no tail.</span>
 
 <span class="sd">    What a tolerance taken of ``value`` alone misses where the sum cancels (:func:`is_below`):</span>
 <span class="sd">    ``sint8`` under factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, the</span>
@@ -539,8 +709,13 @@
 <span class="sd">    derived limits that are not finite comes to once limits are stated beside it</span>
 <span class="sd">    (:func:`derived_range_is_finite`). No infinity is close to a finite number, however wide the</span>
 <span class="sd">    tolerance taken of the product, which is infinite as well (:func:`math.isclose`).</span>
+
+<span class="sd">    A raw value a table does not cover is outside no range, whatever ``default`` stands in for</span>
+<span class="sd">    its reading: the check says of it that the table does not cover it, which is what is wrong.</span>
 <span class="sd">    """</span>
     <span class="n">reading</span> <span class="o">=</span> <span class="n">conversion</span><span class="o">.</span><span class="n">to_physical</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">reading</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">TableConversion</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">conversion</span><span class="o">.</span><span class="n">covers</span><span class="p">(</span><span class="n">raw</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="kc">False</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">reading</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">reading</span> <span class="o">&lt;</span> <span class="n">low</span> <span class="ow">or</span> <span class="n">reading</span> <span class="o">&gt;</span> <span class="n">high</span>
     <span class="n">scale</span> <span class="o">=</span> <span class="n">largest_term</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">reading</span><span class="p">)</span>
@@ -585,11 +760,17 @@
 <span class="sd">    of the arithmetic comes off a short decimal, as it always did -</span>
 <span class="sd">    ``uint8`` under ``{"factor": 0.03}`` states ``7.65``, not ``7.6499999999999995`` - and an</span>
 <span class="sd">    end that really has more digits keeps them (:func:`_derived_end`). The identity states the</span>
-<span class="sd">    raw ends themselves, which are kept as they are: ``float32`` stops at ``FLT_MAX``.</span>
+<span class="sd">    raw ends themselves, which are kept as they are: ``float32`` stops at ``FLT_MAX``. An enum</span>
+<span class="sd">    and a table state the least and the greatest of the values they list, whatever the raw ends</span>
+<span class="sd">    are; a table's as they are written, its ``default`` left out, which is shown for a raw value</span>
+<span class="sd">    and never written for one.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">EnumConversion</span><span class="p">):</span>
         <span class="n">values</span> <span class="o">=</span> <span class="n">conversion</span><span class="o">.</span><span class="n">values</span>
         <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">values</span><span class="p">)),</span> <span class="nb">float</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">values</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">TableConversion</span><span class="p">):</span>
+        <span class="n">outputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">physical</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">physical</span> <span class="ow">in</span> <span class="n">conversion</span><span class="o">.</span><span class="n">points</span><span class="p">]</span>
+        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">outputs</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">outputs</span><span class="p">)</span>
     <span class="n">low</span> <span class="o">=</span> <span class="n">_derived_end</span><span class="p">(</span><span class="n">conversion</span><span class="o">.</span><span class="n">to_physical</span><span class="p">(</span><span class="n">raw_min</span><span class="p">))</span>
     <span class="n">high</span> <span class="o">=</span> <span class="n">_derived_end</span><span class="p">(</span><span class="n">conversion</span><span class="o">.</span><span class="n">to_physical</span><span class="p">(</span><span class="n">raw_max</span><span class="p">))</span>
     <span class="k">return</span> <span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">)</span> <span class="k">if</span> <span class="n">low</span> <span class="o">&lt;=</span> <span class="n">high</span> <span class="k">else</span> <span class="p">(</span><span class="n">high</span><span class="p">,</span> <span class="n">low</span><span class="p">)</span>
@@ -632,7 +813,9 @@
 <span class="sd">    physical image under a linear conversion, while most physical values are the image of no</span>
 <span class="sd">    raw count at all. Under the identity the physical value *is* the raw one, and an enum</span>
 <span class="sd">    names only the values of its table - both answer ``None`` rather than repeat the number</span>
-<span class="sd">    they were given. The unit rides along on a linear reading because the physical value is</span>
+<span class="sd">    they were given. A table of points reads a raw value it covers by its points and any other</span>
+<span class="sd">    by its ``default``, and answers ``None`` where it states none, there being nothing to say.</span>
+<span class="sd">    The unit rides along on a linear reading, and on a table's, because the physical value is</span>
 <span class="sd">    the one it belongs to; an enumerator name carries no unit.</span>
 
 <span class="sd">    The reading is rounded the way a derived limit is, to :data:`SIGNIFICANT_DIGITS` digits.</span>
@@ -648,8 +831,10 @@
 <span class="sd">    was. The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's hover</span>
 <span class="sd">    each put it after the raw value as it comes.</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">LinearConversion</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">LinearConversion</span> <span class="o">|</span> <span class="n">TableConversion</span><span class="p">):</span>
         <span class="n">reading</span> <span class="o">=</span> <span class="n">conversion</span><span class="o">.</span><span class="n">to_physical</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">reading</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">isfinite</span><span class="p">(</span><span class="n">reading</span><span class="p">):</span>
             <span class="n">side</span> <span class="o">=</span> <span class="s2">"past the largest"</span> <span class="k">if</span> <span class="n">reading</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"below the lowest"</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"which reads </span><span class="si">{</span><span class="n">side</span><span class="si">}</span><span class="s2"> float"</span>

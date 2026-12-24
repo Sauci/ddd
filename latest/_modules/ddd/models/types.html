@@ -176,7 +176,7 @@
     <span class="n">check_conversion_stated</span><span class="p">,</span>
     <span class="n">check_storage_named_once</span><span class="p">,</span>
     <span class="n">first_refused</span><span class="p">,</span>
-    <span class="n">refuse_enum_on_non_integer</span><span class="p">,</span>
+    <span class="n">refuse_listed_values_on_non_integer</span><span class="p">,</span>
     <span class="n">refuse_restating</span><span class="p">,</span>
     <span class="n">refuse_string_misuse</span><span class="p">,</span>
 <span class="p">)</span>
@@ -302,8 +302,8 @@
 <span class="sd">    """</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="w">    </span><span class="sd">"""How this member's raw value maps to a physical one: identity, linear, an enumeration,</span>
-<span class="sd">    or text read from the bytes (``string``).</span>
+<span class="w">    </span><span class="sd">"""How this member's raw value maps to a physical one: identity, linear, an enumeration, a</span>
+<span class="sd">    table of points, or text read from the bytes (``string``).</span>
 
 <span class="sd">    Required on a member whose storage is a base ``datatype``, exactly as on a definition;</span>
 <span class="sd">    a member naming a scalar ``typename`` states none, the type fixing it.</span>
@@ -357,8 +357,8 @@
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_enum_requires_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Member</span><span class="p">:</span>
-        <span class="n">refuse_enum_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_listed_values_require_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Member</span><span class="p">:</span>
+        <span class="n">refuse_listed_values_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
@@ -516,8 +516,8 @@
 <span class="w">    </span><span class="sd">"""Physical unit of the value, e.g. ``"rpm"``."""</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span>
-<span class="w">    </span><span class="sd">"""How a raw value maps to a physical one: identity, linear scaling, an enumeration, or</span>
-<span class="sd">    text read from the bytes (``string``).</span>
+<span class="w">    </span><span class="sd">"""How a raw value maps to a physical one: identity, linear scaling, an enumeration, a table</span>
+<span class="sd">    of points, or text read from the bytes (``string``).</span>
 
 <span class="sd">    Required: fixing what a value means is the one job a scalar type has, and the identity</span>
 <span class="sd">    is part of the answer rather than a silence to interpret.</span>
@@ -527,8 +527,8 @@
 <span class="w">    </span><span class="sd">"""Physical limits, in the unit above; derived from datatype and conversion if omitted."""</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_enum_requires_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScalarType</span><span class="p">:</span>
-        <span class="n">refuse_enum_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_listed_values_require_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScalarType</span><span class="p">:</span>
+        <span class="n">refuse_listed_values_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>

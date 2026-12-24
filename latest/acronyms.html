@@ -471,6 +471,17 @@ named through a <code class="docutils literal notranslate"><span class="pre">COM
 DDD emits one per enum conversion, filled with the enumerator names, so that a
 calibration tool displays <code class="docutils literal notranslate"><span class="pre">STATE_FAULT</span></code> where the software stores <code class="docutils literal notranslate"><span class="pre">15</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TAB_INTP</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> type used for a table conversion that interpolates: a raw value
+between two points reads along the line through them. A table that reads nothing but its
+points is a <code class="docutils literal notranslate"><span class="pre">TAB_NOINTP</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">COMPU_TAB</span></code></p></td>
+<td><p>That table of points itself, which a method names through its <code class="docutils literal notranslate"><span class="pre">COMPU_TAB_REF</span></code> as it does
+a verbal table: a raw value and the physical value it stands for on each line, and then,
+where the description states a <code class="docutils literal notranslate"><span class="pre">default</span></code>, a <code class="docutils literal notranslate"><span class="pre">DEFAULT_VALUE_NUMERIC</span></code>, the value a tool
+shows for a raw value the points do not cover.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NO_COMPU_METHOD</span></code></p></td>
 <td><p>The placeholder written instead of a method name for an object whose conversion is the
 identity and which has no unit, so that its raw value is already the physical one, and

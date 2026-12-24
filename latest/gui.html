@@ -302,14 +302,15 @@ values, and every unit, a grey <code class="docutils literal notranslate"><span 
 </figcaption>
 </figure>
 <p>The values page shows a grid, in <span class="guilabel">Physical</span> or in <span class="guilabel">Raw</span>, labelled by its
-axes’ breakpoints, or by plain indices where it has none. The grid has a column for each its shape
-has, and a row for each: a breakpoint only labels its column, so the columns past an axis’s last
-breakpoint are drawn unlabelled and a breakpoint past the shape labels none. A cell the file does
-not state - past the end of a short <code class="docutils literal notranslate"><span class="pre">init</span></code>, or any cell of a declaration stating none - is drawn
-hollow, empty under a dashed border, its name saying it is not stated. Under the grid the values
-are drawn as a picture, which changes nothing. It draws what the file states, as the cells do: a
-scalar’s one value draws none, and nor does a grid whose file states nothing, every cell of it
-hollow.</p>
+axes’ breakpoints, or by plain indices where it has none. An object converted by a table of points,
+or laid against an axis that is, is shown in raw alone, and a sentence says so where the two buttons
+stand otherwise. The grid has a column for each its shape has, and a row for each: a breakpoint only
+labels its column, so the columns past an axis’s last breakpoint are drawn unlabelled and a
+breakpoint past the shape labels none. A cell the file does not state - past the end of a short
+<code class="docutils literal notranslate"><span class="pre">init</span></code>, or any cell of a declaration stating none - is drawn hollow, empty under a dashed border,
+its name saying it is not stated. Under the grid the values are drawn as a picture, which changes
+nothing. It draws what the file states, as the cells do: a scalar’s one value draws none, and nor
+does a grid whose file states nothing, every cell of it hollow.</p>
 <p>Cells typed into are held together, each showing what was typed into it, and previewed as one
 change - in a sentence naming how many elements it sets, the first five of them and what each is set
 to, then how many more, and the producing file it lands in - that one Apply writes, like every other
@@ -628,6 +629,10 @@ or the one a type it names fixes, as its panel does.</p>
 draw, and plain text where they do not.</p>
 <p>The page shows its values as a grid, laid against its axes’ breakpoints or plain indices and named
 with the axis on each edge, in physical or in raw by a toggle.</p>
+<p>An object whose conversion is a <a class="reference internal" href="file_formats/conversions.html"><span class="doc">table of points</span></a>, or one laid
+against an axis whose conversion is, has no such toggle: the page works out no physical value from a
+table, so the grid shows raw counts and takes raw counts, typed or pasted, and a sentence in the
+toggle’s place names the one of the two that is under the table.</p>
 <p>A scalar, a number of no dimensions, reads <code class="docutils literal notranslate"><span class="pre">scalar</span></code> there and opens the same page as a grid of one
 cell, its <code class="docutils literal notranslate"><span class="pre">init</span></code>: the cell reads 3200 in raw and 800 in physical for <code class="docutils literal notranslate"><span class="pre">ParameterA</span></code> of
 <code class="docutils literal notranslate"><span class="pre">examples/demo</span></code>, a value typed into it changes the declaration’s own <code class="docutils literal notranslate"><span class="pre">init</span></code> alone - added, and
@@ -666,7 +671,9 @@ one value for every cell, states none, or writes too short an array, the whole <
 instead - the cells typed set in it, every other holding the value the file states for it, or zero -
 and the preview shows it.</p>
 <p>A cell keeps the reading it was typed in: turned from physical to raw, the grid shows the count it
-sets.</p>
+sets. A physical value, typed or pasted, is read again as the file changes: a new factor gives it
+another count, and a conversion that is now a table has it refused, as the page works out no raw
+count from one.</p>
 <p>A cell typed back to its file’s value - a <code class="docutils literal notranslate"><span class="pre">float32</span></code>’s to the same float32 - drops out of the
 change, and a cell the page refuses holds Apply back for them all, named in the sentence.</p>
 <p>A plan whose edit would leave its file as it was, every byte the same - a table pasted over the
@@ -685,7 +692,8 @@ joining them where a row holds more than one, laid against its axis’s own brea
 spaced, exactly as those breakpoints are - or over plain indices where it has no axis, or one
 stating fewer breakpoints than the shape has columns, its ticks then reading the indices too, and no
 axis named under them, with its declared limits ruled across it wherever they fall inside the drawn
-range.</p>
+range - none for an object under a table, whose limits are physical and come to no raw count the
+page works out.</p>
 <p>It follows the same toggle, offers no control of its own, changes nothing, and is drawn under a
 read-only grid exactly as under a writable one.</p>
 <p>The toggle always rescales to its own range: for a positive conversion the same numbers in a

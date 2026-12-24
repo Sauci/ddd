@@ -1210,8 +1210,9 @@ variable's keys, one rule the language server's reconcile quick fix and ``ddd gu
 variable panel both read.
 
 That rule includes what the project would say of the declaration once a key is written, as far as
-the declaration and the type it names can say it. A rule between keys - an enumeration wants an
-integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
+the declaration and the type it names can say it. A rule between keys - an enumeration, or a table
+that does not interpolate, wants an integer datatype, a string a byte, one dimension and no unit -
+is held by the models and by no
 list of keys, and the analysis files three more ``schema`` findings from the declaration and its
 type: limits derived from a datatype and a conversion that are not finite on a declaration stating
 none of its own, a shape past the caps by its numbers alone, each constant it names counted as
@@ -1358,9 +1359,11 @@ project declares and has no grid for is refused ``invalid`` by ``GET /api/values
 sentence saying why (``no_grid_because``), and only one nothing declares ``not-found``. The
 raw count a physical value comes to is the page's to work out, exactly, in
 ``gui/src/lib/numbers.ts`` (``rawCount``), an exact half going to the even count, as
-``ddd.models.round_physical`` rounds the digit it keeps. A whole number the page sends at or
-past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as a value
-(``_acceptable``) and as a limit (``limits_refusal``).
+``ddd.models.round_physical`` rounds the digit it keeps. It works out neither from the other
+under a table of points, so an object under one, or against an axis under one, is shown and
+taken in raw alone (``rawOnlyNote``, ``gui/src/lib/objectValues.ts``). A whole number the page
+sends at or past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as a
+value (``_acceptable``) and as a limit (``limits_refusal``).
 
 ``ddd.component_table`` reads the rows ``GET /api/component`` answers for a component's
 table, one for each declaration of its interface. One field of a row is put together there:

@@ -1308,8 +1308,9 @@ the two can never disagree about it - as <code class="docutils literal notransla
 variable’s keys, one rule the language server’s reconcile quick fix and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s
 variable panel both read.</p>
 <p>That rule includes what the project would say of the declaration once a key is written, as far as
-the declaration and the type it names can say it. A rule between keys - an enumeration wants an
-integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
+the declaration and the type it names can say it. A rule between keys - an enumeration, or a table
+that does not interpolate, wants an integer datatype, a string a byte, one dimension and no unit -
+is held by the models and by no
 list of keys, and the analysis files three more <code class="docutils literal notranslate"><span class="pre">schema</span></code> findings from the declaration and its
 type: limits derived from a datatype and a conversion that are not finite on a declaration stating
 none of its own, a shape past the caps by its numbers alone, each constant it names counted as
@@ -1451,9 +1452,11 @@ project declares and has no grid for is refused <code class="docutils literal no
 sentence saying why (<code class="docutils literal notranslate"><span class="pre">no_grid_because</span></code>), and only one nothing declares <code class="docutils literal notranslate"><span class="pre">not-found</span></code>. The
 raw count a physical value comes to is the page’s to work out, exactly, in
 <code class="docutils literal notranslate"><span class="pre">gui/src/lib/numbers.ts</span></code> (<code class="docutils literal notranslate"><span class="pre">rawCount</span></code>), an exact half going to the even count, as
-<code class="docutils literal notranslate"><span class="pre">ddd.models.round_physical</span></code> rounds the digit it keeps. A whole number the page sends at or
-past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as a value
-(<code class="docutils literal notranslate"><span class="pre">_acceptable</span></code>) and as a limit (<code class="docutils literal notranslate"><span class="pre">limits_refusal</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">ddd.models.round_physical</span></code> rounds the digit it keeps. It works out neither from the other
+under a table of points, so an object under one, or against an axis under one, is shown and
+taken in raw alone (<code class="docutils literal notranslate"><span class="pre">rawOnlyNote</span></code>, <code class="docutils literal notranslate"><span class="pre">gui/src/lib/objectValues.ts</span></code>). A whole number the page
+sends at or past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as a
+value (<code class="docutils literal notranslate"><span class="pre">_acceptable</span></code>) and as a limit (<code class="docutils literal notranslate"><span class="pre">limits_refusal</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd.component_table</span></code> reads the rows <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/component</span></code> answers for a component’s
 table, one for each declaration of its interface. One field of a row is put together there:
 the shape text - the declaration’s dimensions joined by a multiplication sign, the kind’s own

@@ -775,7 +775,7 @@
 <span class="sd">"""</span>
 
 
-<span class="n">DICTIONARY_FORMAT</span> <span class="o">=</span> <span class="mi">10</span>
+<span class="n">DICTIONARY_FORMAT</span> <span class="o">=</span> <span class="mi">11</span>
 <span class="sd">"""Version of the dictionary format itself.</span>
 
 <span class="sd">A dumped dictionary is meant to be archived next to a delivery and read back by a later</span>
@@ -793,6 +793,9 @@
 <span class="sd">Format 10 widened a leaf's ``display_identifier`` from one plain identifier to a path of them,</span>
 <span class="sd">``V[1].J.b``, which a member naming a structure composes for the leaves below it. A format 9</span>
 <span class="sd">dictionary carries at most a plain identifier there, and reads back unchanged.</span>
+
+<span class="sd">Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads</span>
+<span class="sd">back unchanged.</span>
 <span class="sd">"""</span>
 
 

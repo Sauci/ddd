@@ -140,6 +140,7 @@
     <span class="n">Conversion</span><span class="p">,</span>
     <span class="n">EnumConversion</span><span class="p">,</span>
     <span class="n">StringConversion</span><span class="p">,</span>
+    <span class="n">TableConversion</span><span class="p">,</span>
     <span class="n">conversion_range</span><span class="p">,</span>
     <span class="n">derived_range_is_finite</span><span class="p">,</span>
     <span class="n">infinite_limits_message</span><span class="p">,</span>
@@ -529,26 +530,30 @@
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">refuse_enum_on_non_integer</span><span class="p">(</span><span class="n">datatype</span><span class="p">:</span> <span class="n">Datatype</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Refuse an enum conversion on storage that cannot hold an enumerator exactly.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">refuse_listed_values_on_non_integer</span><span class="p">(</span>
+    <span class="n">datatype</span><span class="p">:</span> <span class="n">Datatype</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span> <span class="o">|</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse a conversion that reads only the raw values it lists on storage that cannot hold</span>
+<span class="sd">    one exactly: an enum, and a table that does not interpolate.</span>
 
 <span class="sd">    The same rule wherever a ``datatype`` and a ``conversion`` are stated side by side - on a</span>
 <span class="sd">    definition, on a structure member and on a scalar type - shared the way</span>
 <span class="sd">    :func:`refuse_restating` is, because letting one of the three accept what the others</span>
 <span class="sd">    refuse would make the verdict depend on where the same pair happens to be written.</span>
 <span class="sd">    ``boolean`` does not count as an integer datatype: an enumerator is an exact integer,</span>
-<span class="sd">    which a float cannot promise to hold and a truth value has no room for.</span>
+<span class="sd">    which a float cannot promise to hold and a truth value has no room for, and so is a point</span>
+<span class="sd">    nothing is read around.</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="p">(</span>
-        <span class="nb">isinstance</span><span class="p">(</span><span class="n">datatype</span><span class="p">,</span> <span class="n">Datatype</span><span class="p">)</span>
-        <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">EnumConversion</span><span class="p">)</span>
-        <span class="ow">and</span> <span class="ow">not</span> <span class="n">datatype</span><span class="o">.</span><span class="n">is_integer</span>
-    <span class="p">):</span>
-        <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"enum conversion '</span><span class="si">{</span><span class="n">conversion</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' requires an integer datatype, "</span>
-            <span class="sa">f</span><span class="s2">"got '</span><span class="si">{</span><span class="n">datatype</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">'"</span>
-        <span class="p">)</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">datatype</span><span class="p">,</span> <span class="n">Datatype</span><span class="p">)</span> <span class="ow">or</span> <span class="n">datatype</span><span class="o">.</span><span class="n">is_integer</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">EnumConversion</span><span class="p">):</span>
+        <span class="n">listing</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"enum conversion '</span><span class="si">{</span><span class="n">conversion</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">'"</span>
+    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conversion</span><span class="p">,</span> <span class="n">TableConversion</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">conversion</span><span class="o">.</span><span class="n">interpolate</span><span class="p">:</span>
+        <span class="n">listing</span> <span class="o">=</span> <span class="s2">"a conversion table without interpolation"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">listing</span><span class="si">}</span><span class="s2"> requires an integer datatype, got '</span><span class="si">{</span><span class="n">datatype</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">'"</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
 
 
 <span class="n">STRING_DATATYPES</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="n">Datatype</span><span class="o">.</span><span class="n">UINT8</span><span class="p">,</span> <span class="n">Datatype</span><span class="o">.</span><span class="n">SINT8</span><span class="p">})</span>
@@ -577,7 +582,7 @@
 <span class="w">    </span><span class="sd">"""Refuse what a string cannot sit on or carry, wherever a datatype and a conversion meet.</span>
 
 <span class="sd">    Shared between a definition, a structure member and a scalar type the way</span>
-<span class="sd">    :func:`refuse_enum_on_non_integer` is, so that the verdict cannot depend on where the</span>
+<span class="sd">    :func:`refuse_listed_values_on_non_integer` is, so that the verdict cannot depend on where the</span>
 <span class="sd">    same pair happens to be written. The shape rule is not here: what "one dimension" is</span>
 <span class="sd">    spelled as differs between a definition and a member, and a scalar type has no shape,</span>
 <span class="sd">    so each states it in its own words - :func:`check_string_shape` for a definition.</span>
@@ -806,8 +811,8 @@
 <span class="sd">    """</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="w">    </span><span class="sd">"""How a raw value maps to a physical one: identity, linear scaling, an enumeration, or</span>
-<span class="sd">    text read from the bytes (``string``).</span>
+<span class="w">    </span><span class="sd">"""How a raw value maps to a physical one: identity, linear scaling, an enumeration, a table</span>
+<span class="sd">    of points, or text read from the bytes (``string``).</span>
 
 <span class="sd">    Required wherever storage is named by ``datatype``, although the identity would be</span>
 <span class="sd">    derivable: raw equalling physical is an engineering claim about the data, not a</span>
@@ -815,16 +820,17 @@
 <span class="sd">    without anything looking broken. A definition naming a ``typename`` states no conversion</span>
 <span class="sd">    - the type fixes it. ``kind`` may be left out when the keys make it unambiguous:</span>
 <span class="sd">    ``factor`` or ``offset`` means ``linear``, ``enumerators`` or ``name`` means ``enum``,</span>
-<span class="sd">    and ``{}`` means ``identity``. A ``string`` always states its ``kind``, having no key of</span>
-<span class="sd">    its own to be recognised by.</span>
+<span class="sd">    ``points`` or ``interpolate`` means ``table``, and ``{}`` means ``identity``. A ``string``</span>
+<span class="sd">    always states its ``kind``, having no key of its own to be recognised by.</span>
 <span class="sd">    """</span>
 
     <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="w">    </span><span class="sd">"""Physical limits of the object, in the unit given by ``unit``.</span>
 
 <span class="sd">    Omitted, they are derived from ``datatype`` and ``conversion``: the whole range the</span>
-<span class="sd">    storage can hold, converted. State them to say that the software handles less than that,</span>
-<span class="sd">    which is what stops a calibration tool offering a value the software cannot take.</span>
+<span class="sd">    storage can hold, converted, or what the enumerators of an ``enum`` or the points of a</span>
+<span class="sd">    ``table`` span. State them to say that the software handles less than that, which is what</span>
+<span class="sd">    stops a calibration tool offering a value the software cannot take.</span>
 <span class="sd">    Refused beside a ``string`` conversion: the range of text is the byte range of its</span>
 <span class="sd">    datatype, and stated limits would offer a tool a range over character codes.</span>
 <span class="sd">    """</span>
@@ -913,8 +919,8 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">datatype</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_enum_requires_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
-        <span class="n">refuse_enum_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_listed_values_require_integer</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataObject</span><span class="p">:</span>
+        <span class="n">refuse_listed_values_on_non_integer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conversion</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>

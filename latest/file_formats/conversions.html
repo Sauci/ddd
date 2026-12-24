@@ -122,6 +122,7 @@ the definition:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"identity"</span><span class="w"> </span><span class="p">}</span>
 <span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"linear"</span><span class="p">,</span><span class="w"> </span><span class="nt">"factor"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.25</span><span class="p">,</span><span class="w"> </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mf">-40.0</span><span class="w"> </span><span class="p">}</span>
 <span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"enum"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"StateA_t"</span><span class="p">,</span><span class="w"> </span><span class="nt">"enumerators"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"STATE_OFF"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"STATE_FAULT"</span><span class="p">:</span><span class="w"> </span><span class="mi">15</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"table"</span><span class="p">,</span><span class="w"> </span><span class="nt">"interpolate"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"points"</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">-40</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">1024</span><span class="p">,</span><span class="w"> </span><span class="mi">25</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">2048</span><span class="p">,</span><span class="w"> </span><span class="mi">60</span><span class="p">]]</span><span class="w"> </span><span class="p">}</span>
 <span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="w"> </span><span class="p">}</span>
 </pre></div>
 </div>
@@ -131,16 +132,18 @@ the a2l show 23.5 degC where the image holds 235, and it is one of the attribute
 components sharing a variable have to agree: a rescaling that only one side knows about is the
 failure that compiles, links, runs, and reports every value wrong by a constant factor.</p>
 <p><code class="docutils literal notranslate"><span class="pre">kind</span></code> may be omitted when the shape of the object makes it unambiguous. An object with
-<code class="docutils literal notranslate"><span class="pre">enumerators</span></code> or a <code class="docutils literal notranslate"><span class="pre">name</span></code> is an enum, one with a <code class="docutils literal notranslate"><span class="pre">factor</span></code> or an <code class="docutils literal notranslate"><span class="pre">offset</span></code> is linear, and
-one with neither is the identity. That is why <code class="docutils literal notranslate"><span class="pre">{&quot;factor&quot;:</span> <span class="pre">0.001}</span></code> is a complete conversion,
-and it is the form most of <code class="docutils literal notranslate"><span class="pre">examples/demo/</span></code> uses. Spelling <code class="docutils literal notranslate"><span class="pre">kind</span></code> out is never wrong and
-is worth doing wherever the file is read more often than it is written. A string is the one
-kind that is always spelled out: a conversion with no key of its own is the identity.</p>
-<p>All four kinds are at work in that demo, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> shows what each of them comes to: an
-initial value is printed raw, with the reading its conversion gives it beside it - nothing for
-the identity of <code class="docutils literal notranslate"><span class="pre">FlagA</span></code>, 800 Hz for the linear conversion of <code class="docutils literal notranslate"><span class="pre">ParameterA</span></code>, and the name
-<code class="docutils literal notranslate"><span class="pre">STATE_OFF</span></code> for the enum of <code class="docutils literal notranslate"><span class="pre">StateA</span></code> - and, for the string <code class="docutils literal notranslate"><span class="pre">SoftwareLabel</span></code>, the quoted
-text itself, which is the raw value spelled as the file spells it, with no reading to add.</p>
+<code class="docutils literal notranslate"><span class="pre">enumerators</span></code> or a <code class="docutils literal notranslate"><span class="pre">name</span></code> is an enum, one with a <code class="docutils literal notranslate"><span class="pre">factor</span></code> or an <code class="docutils literal notranslate"><span class="pre">offset</span></code> is linear, one
+with <code class="docutils literal notranslate"><span class="pre">points</span></code> or <code class="docutils literal notranslate"><span class="pre">interpolate</span></code> is a table, and one with none of them is the identity. That
+is why <code class="docutils literal notranslate"><span class="pre">{&quot;factor&quot;:</span> <span class="pre">0.001}</span></code> is a complete conversion, and it is the form most of
+<code class="docutils literal notranslate"><span class="pre">examples/demo/</span></code> uses. Spelling <code class="docutils literal notranslate"><span class="pre">kind</span></code> out is never wrong and is worth doing wherever the
+file is read more often than it is written. A string is the one kind that is always spelled
+out: a conversion with no key of its own is the identity.</p>
+<p>Every kind but the table, which has an example of its own below, is at work in that demo, and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> shows what each of them comes to: an initial value is printed raw, with the
+reading its conversion gives it beside it - nothing for the identity of <code class="docutils literal notranslate"><span class="pre">FlagA</span></code>, 800 Hz for
+the linear conversion of <code class="docutils literal notranslate"><span class="pre">ParameterA</span></code>, and the name <code class="docutils literal notranslate"><span class="pre">STATE_OFF</span></code> for the enum of <code class="docutils literal notranslate"><span class="pre">StateA</span></code>
+- and, for the string <code class="docutils literal notranslate"><span class="pre">SoftwareLabel</span></code>, the quoted text itself, which is the raw value spelled
+as the file spells it, with no reading to add.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd list examples/demo/demo.ddd.json
 VARIABLE          KIND         DATATYPE  UNIT  SHAPE   INIT               PRODUCER               CONSUMERS
 ...
@@ -421,6 +424,154 @@ and occasionally intended - an alias for a state that has been renamed - but it 
 table ambiguous, since the calibration tool has two names to choose from for the same reading.</p>
 </section>
 </section>
+<section id="table">
+<h2>table<a class="headerlink" href="#table" title="Link to this heading"></a></h2>
+<p>Some quantities follow no factor and offset: the temperature a thermistor measures, the flow
+through a sensor, the speed each relay setting of a fan gives. A table conversion lists raw
+values beside the physical ones they stand for. <code class="docutils literal notranslate"><span class="pre">thermistor.ddd.json</span></code> is a component with
+two of them, one that is read between its points and one that is not:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"component"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cooling"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"interface"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CoolantTemp"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"79hj74psq7g8"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"measurement"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Coolant temperature, read from a thermistor"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uint16"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"degC"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"interpolate"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="mi">-40</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">"points"</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">-40</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">1024</span><span class="p">,</span><span class="w"> </span><span class="mi">25</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">2048</span><span class="p">,</span><span class="w"> </span><span class="mi">60</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">4095</span><span class="p">,</span><span class="w"> </span><span class="mi">150</span><span class="p">]]</span>
+<span class="w">          </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">"init"</span><span class="p">:</span><span class="w"> </span><span class="mi">512</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"volatile"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">},</span>
+<span class="w">      </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FanSetting"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"vm3jyp5yz2rs"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"parameter"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Relays that drive the fan, one setting for each speed"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uint8"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rpm"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"interpolate"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">"points"</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1200</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1800</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">2600</span><span class="p">]]</span>
+<span class="w">          </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">"init"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"volatile"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 15.0%" />
+<col style="width: 63.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>key</p></th>
+<th class="head"><p>default</p></th>
+<th class="head"><p>meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">points</span></code></p></td>
+<td><p>required</p></td>
+<td><p>The points of the table, each a raw value and the physical value it stands for. The raw
+values rise strictly from one point to the next. One point is enough where the table
+does not interpolate, two where it does, and 65,535 are the most the a2l can count.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">interpolate</span></code></p></td>
+<td><p>required</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> reads a raw value between two points on the line through them. <code class="docutils literal notranslate"><span class="pre">false</span></code> reads
+the points alone, and takes an integer datatype, as an enum does. The points do not say
+which of the two is meant, so the key has no default.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">default</span></code></p></td>
+<td><p>none</p></td>
+<td><p>The physical value a calibration tool shows for a raw value the table does not cover.</p></td>
+</tr>
+</tbody>
+</table>
+<section id="what-a-table-reads">
+<h3>What a table reads<a class="headerlink" href="#what-a-table-reads" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> states what an initial value reads, as it does under every other conversion:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd list thermistor.ddd.json
+VARIABLE     KIND         DATATYPE  UNIT  SHAPE  INIT               PRODUCER         CONSUMERS
+CoolantTemp  measurement  uint16    degC  -      512 (= -7.5 degC)  Cooling (local)  -
+FanSetting   parameter    uint8     rpm   -      2 (= 1800 rpm)     Cooling (local)  -
+</pre></div>
+</div>
+<p>512 is half way between the first two points of <code class="docutils literal notranslate"><span class="pre">CoolantTemp</span></code>, so it reads half way between
+-40 and 25. For <code class="docutils literal notranslate"><span class="pre">FanSetting</span></code>, 2 reads 1800 because a point says so, and 3 reads nothing. A
+table does not cover such a value, nor one before its first point or after its last: no line is
+carried on past the points. There the <code class="docutils literal notranslate"><span class="pre">default</span></code> is shown, by a calibration tool and by
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code>, where the table states one.</p>
+</section>
+<section id="what-is-checked">
+<h3>What is checked<a class="headerlink" href="#what-is-checked" title="Link to this heading"></a></h3>
+<p>Every raw value of a table has to be one the storage holds, as every enumerator of an enum has
+to (<code class="docutils literal notranslate"><span class="pre">init-invalid</span></code>). An <code class="docutils literal notranslate"><span class="pre">init</span></code> the table does not cover is <code class="docutils literal notranslate"><span class="pre">init-outside-limits</span></code>, a
+warning, whether or not the table states a <code class="docutils literal notranslate"><span class="pre">default</span></code>: the <code class="docutils literal notranslate"><span class="pre">default</span></code> is what a tool shows for
+a value it cannot read, not what the value means.</p>
+<p>The table of a calibration object is read the other way as well, since a calibration tool turns
+the value entered for a parameter into the raw one it writes. One physical value then has to
+come from one raw value: the physical values rise or fall throughout where the table
+interpolates, and differ from each other where it does not. In <code class="docutils literal notranslate"><span class="pre">fan.ddd.json</span></code>, two settings
+give one speed:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"component"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Cooling"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"interface"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="p">{</span>
+<span class="w">        </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local"</span><span class="p">,</span>
+<span class="w">        </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">          </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FanSetting"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"vm3jyp5yz2rs"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"parameter"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uint8"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rpm"</span><span class="p">,</span>
+<span class="w">          </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"interpolate"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">            </span><span class="nt">"points"</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1200</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1800</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">1800</span><span class="p">]]</span>
+<span class="w">          </span><span class="p">},</span>
+<span class="w">          </span><span class="nt">"volatile"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">      </span><span class="p">}</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check fan.ddd.json
+fan.ddd.json#component.interface[0].definition.conversion: error[table-not-invertible]: a calibration tool cannot turn a value entered for 'FanSetting' back into one raw value: the physical values of its conversion table must differ, and points[2] and points[3] both state 1800
+1 error
+</pre></div>
+</div>
+<p>A measurement is only read, so any table does for one. <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">table-not-invertible=warning</span></code>
+relaxes the check, for a project that knows which raw value its calibration tool picks.</p>
+</section>
+<section id="what-a-table-generates">
+<h3>What a table generates<a class="headerlink" href="#what-a-table-generates" title="Link to this heading"></a></h3>
+<p>In c, nothing: <code class="docutils literal notranslate"><span class="pre">CoolantTemp</span></code> is the <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code> it would be under any conversion, and how the
+software reads the table is its own. A project that wants the points in its c writes them from
+<code class="docutils literal notranslate"><span class="pre">.conversion.points</span></code> in a template of its own (<a class="reference internal" href="../templates.html"><span class="doc">Templates</span></a>). In the a2l a table is a
+<code class="docutils literal notranslate"><span class="pre">COMPU_TAB</span></code>, which a <code class="docutils literal notranslate"><span class="pre">COMPU_METHOD</span></code> of type <code class="docutils literal notranslate"><span class="pre">TAB_INTP</span></code> or <code class="docutils literal notranslate"><span class="pre">TAB_NOINTP</span></code> leads to; the
+<a class="reference internal" href="../a2l.html"><span class="doc">a2l page</span></a> shows the two.</p>
+</section>
+</section>
 <section id="string">
 <h2>string<a class="headerlink" href="#string" title="Link to this heading"></a></h2>
 <p>Some byte arrays are not numbers at all: a software label, a vehicle identification number, a
@@ -511,6 +662,8 @@ storage, run through the conversion:</p>
 <li><p><strong>enum</strong> - the smallest and the largest enumerator value. The values in between do not have
 to be contiguous, and the range is about what the tool may display, not about what the
 storage could hold.</p></li>
+<li><p><strong>table</strong> - the least and the greatest physical value of the points. The <code class="docutils literal notranslate"><span class="pre">default</span></code> stays out
+of them, since a tool shows it and never writes it.</p></li>
 <li><p><strong>string</strong> - the byte range of the datatype, 0 .. 255 for a <code class="docutils literal notranslate"><span class="pre">uint8</span></code>; nobody may state others.</p></li>
 </ul>
 <p>The derivation can run past the largest float there is: a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under any factor whose
@@ -535,8 +688,9 @@ largest term of the sum that derived the end - the raw end times the factor, or 
 and of the limit, so a limit copied out of an a2l an earlier version wrote is not reported as
 off the range, nor a limit of 0 that a raw end and an offset cancel to. The raw ends of an
 integer datatype under the identity are the exception, and so are the ends of an enum’s span,
-its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
-and a <code class="docutils literal notranslate"><span class="pre">uint32</span></code> stating a <code class="docutils literal notranslate"><span class="pre">max</span></code> of 4294967296 is <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code>.</p>
+its least and greatest enumerator, and those of a table, each stated by a point: nothing was
+computed, so a limit is held to them exactly, and a <code class="docutils literal notranslate"><span class="pre">uint32</span></code> stating a <code class="docutils literal notranslate"><span class="pre">max</span></code> of 4294967296
+is <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code>.</p>
 <p>A <strong>negative factor swaps the two ends</strong>, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with <code class="docutils literal notranslate"><span class="pre">min</span></code> above <code class="docutils literal notranslate"><span class="pre">max</span></code>
 would be rejected by the very validation that keeps hand-written limits sane. An <code class="docutils literal notranslate"><span class="pre">sint8</span></code> with
@@ -598,7 +752,9 @@ numbered suffix - the demo scales one percentage by 0.5 and another by 0.1, and 
 the datatype and the conversion, <code class="docutils literal notranslate"><span class="pre">%8.0</span></code> where every physical value is whole and <code class="docutils literal notranslate"><span class="pre">%8.3</span></code>
 otherwise, and it is the third part of the key: an integer and a float object scaled the same
 way in the same unit derive different formats and get a method each, with the same
-coefficients and a numbered suffix. A single object can override the format with its own
+coefficients and a numbered suffix. The format of a table does not depend on the datatype, so
+every object under one table in one unit shares <code class="docutils literal notranslate"><span class="pre">CM_TAB_&lt;unit&gt;</span></code> and the points behind it,
+<code class="docutils literal notranslate"><span class="pre">CTAB_&lt;unit&gt;</span></code>. A single object can override the format with its own
 <code class="docutils literal notranslate"><span class="pre">a2l.format</span></code>, which is described with the <a class="reference internal" href="variable_definition.html"><span class="doc">variable definition</span></a>.
 A string gets no method at all: it has no unit, and no method reads a byte as a character.</p>
 </section>

@@ -444,16 +444,20 @@ for a structured variable, whose members state their own.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.conversion</span></code></p></td>
 <td><p>What turns the raw value into the physical one, as the a2l states it, or nothing for a
-structured variable. <code class="docutils literal notranslate"><span class="pre">.conversion.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">identity</span></code>, <code class="docutils literal notranslate"><span class="pre">linear</span></code>, <code class="docutils literal notranslate"><span class="pre">enum</span></code> or
-<code class="docutils literal notranslate"><span class="pre">string</span></code>. A <code class="docutils literal notranslate"><span class="pre">linear</span></code> one has <code class="docutils literal notranslate"><span class="pre">.conversion.factor</span></code> and <code class="docutils literal notranslate"><span class="pre">.conversion.offset</span></code>
+structured variable. <code class="docutils literal notranslate"><span class="pre">.conversion.kind</span></code> is <code class="docutils literal notranslate"><span class="pre">identity</span></code>, <code class="docutils literal notranslate"><span class="pre">linear</span></code>, <code class="docutils literal notranslate"><span class="pre">enum</span></code>, <code class="docutils literal notranslate"><span class="pre">table</span></code>
+or <code class="docutils literal notranslate"><span class="pre">string</span></code>. A <code class="docutils literal notranslate"><span class="pre">linear</span></code> one has <code class="docutils literal notranslate"><span class="pre">.conversion.factor</span></code> and <code class="docutils literal notranslate"><span class="pre">.conversion.offset</span></code>
 (physical = raw * factor + offset), each also as a c literal in
 <code class="docutils literal notranslate"><span class="pre">.conversion.factor_literal</span></code> and <code class="docutils literal notranslate"><span class="pre">.conversion.offset_literal</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">.conversion.coefficients</span></code>, the six numbers of the a2l’s rational function
 (<code class="docutils literal notranslate"><span class="pre">0</span> <span class="pre">1</span> <span class="pre">-offset</span> <span class="pre">0</span> <span class="pre">0</span> <span class="pre">factor</span></code>) with <code class="docutils literal notranslate"><span class="pre">.conversion.coefficient_literals</span></code> beside them. An
 <code class="docutils literal notranslate"><span class="pre">enum</span></code> one has <code class="docutils literal notranslate"><span class="pre">.conversion.name</span></code> and <code class="docutils literal notranslate"><span class="pre">.conversion.enumerators</span></code>, each with
 <code class="docutils literal notranslate"><span class="pre">.name</span></code>, <code class="docutils literal notranslate"><span class="pre">.value</span></code> and <code class="docutils literal notranslate"><span class="pre">.description</span></code>: the enum’s entries in <code class="docutils literal notranslate"><span class="pre">model.enums</span></code>, so an
-object whose own copy documents less states the copy the types header declares. A field
-a kind does not have is empty.</p></td>
+object whose own copy documents less states the copy the types header declares. A
+<code class="docutils literal notranslate"><span class="pre">table</span></code> one has <code class="docutils literal notranslate"><span class="pre">.conversion.points</span></code>, pairs of a raw value and its physical one, the
+raw values rising; <code class="docutils literal notranslate"><span class="pre">.conversion.interpolate</span></code>, true where a value between two points
+reads along the line through them and false where only the points have a reading; and
+<code class="docutils literal notranslate"><span class="pre">.conversion.default</span></code>, what a calibration tool shows for a raw value the points do not
+cover, or nothing. A field a kind does not have is empty.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.limits</span></code></p></td>
 <td><p>The range the a2l states: the limits the description states, or what the datatype and
@@ -515,8 +519,10 @@ that begins with two underscores, or with one and a capital letter, but not one 
 further in. C++ reserves that too, so a C++ unit including the header meets <code class="docutils literal notranslate"><span class="pre">Speed__FACTOR</span></code> as
 a name reserved to the implementation; a project whose readers are C++ renames the macros in the
 two lines of the <code class="docutils literal notranslate"><span class="pre">scale</span></code> macro of <code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code> that spell them. The example writes
-nothing for any other kind of conversion: an <code class="docutils literal notranslate"><span class="pre">identity</span></code> and a <code class="docutils literal notranslate"><span class="pre">string</span></code> have no scale, and the
-<code class="docutils literal notranslate"><span class="pre">typedef</span> <span class="pre">enum</span></code> of an <code class="docutils literal notranslate"><span class="pre">enum</span></code> is already in the types header. A project whose copied templates
+nothing for any other kind of conversion: an <code class="docutils literal notranslate"><span class="pre">identity</span></code> and a <code class="docutils literal notranslate"><span class="pre">string</span></code> have no scale, the
+<code class="docutils literal notranslate"><span class="pre">typedef</span> <span class="pre">enum</span></code> of an <code class="docutils literal notranslate"><span class="pre">enum</span></code> is already in the types header, and how the software reads a
+<code class="docutils literal notranslate"><span class="pre">table</span></code> is the software’s own. A project that wants the points of one in its c writes them from
+<code class="docutils literal notranslate"><span class="pre">.conversion.points</span></code> in a template of its own. A project whose copied templates
 do not write the macros gains them by copying the two lines and the macro of <code class="docutils literal notranslate"><span class="pre">_macros.jinja2</span></code>.</p>
 </section>
 <section id="a-component-header">

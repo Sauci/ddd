@@ -1,0 +1,14 @@
+<map id="Entity Relationship Diagram created by erdantic" name="Entity Relationship Diagram created by erdantic">
+<area shape="rect" id="node1" title="ddd.models.conversion.TableConversion
+
+Raw values listed beside the physical ones they stand for.
+
+For a curve no factor and offset describe, a thermistor&#39;s or a flow sensor&#39;s::
+
+ &#160;&#160;&#160;{&quot;interpolate&quot;: true, &quot;points&quot;: [[0, &#45;40], [1024, 25], [2048, 60]]}
+
+An enum lists raw values as well, but names them and leaves raw equal to physical. A table
+gives numbers in a unit, which a calibration tool plots, limits and, where the table
+interpolates, reads between the points.
+" alt="" coords="5,5,292,155"/>
+</map>

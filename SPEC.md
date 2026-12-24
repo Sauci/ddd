@@ -2302,7 +2302,9 @@ compile:
   gives, `[N=8] != [N=4]`, since the spelling alone reads the same on both sides of a size that
   changed behind it. The description of a constant is documentation and is never compared, and a
   baseline of format 3 or older, which recorded no constants, has none to compare them with. The
-  header of an external member is part of the layout above, and is said once, at the variable.
+  header of an external member is part of the layout above, and is said once, at the variable. A
+  variable that passes between a plain object and a structured one is this check too, said once,
+  at the variable (below).
 - `renamed-read-object`: an object of the baseline that a component read, or an output of a
   component read alone, is offered under a different name. A reader may be a binary compiled against
   the baseline's headers, and it looks for a spelling that is gone. It is found as `renamed-object`
@@ -2537,6 +2539,17 @@ format 3 or older states no `dimensions`, so shapes compare by value alone, thos
 structure's members included; one at format 6 or older records no `plugins`, so
 `missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
 so its curves, maps and axes read as `none`, the layout it described, and each of them the
+A plain data object and a structured one are two forms of one thing, a variable with a name and
+an `id`, and the two forms share one space of names and one of ids. A variable that passes from
+one form to the other - a `uint8` of flags turned into a structure of `bits` members is the
+ordinary case - **shall** therefore be paired as any object is, by its `id`, or by its name where no
+`id` says otherwise, and reported as `changed-interface`, once, at the variable, naming what it
+was and what it is: every reader's header declares another type, as it does where a `uint8`
+becomes a `uint16`. It is not one name gone and the same name new. The leaves the structure
+brings are the additions they are, and the leaves a structure takes away with it the removals. A
+name that the two forms state under two different ids **shall** be `reused-name`, as it is between
+two objects of one form.
+
 candidate resolves to `leading` is `changed-interface`. Adopting a scalar type is not a
 change of interface, because the dictionary records the datatype a type resolves to
 ([section 5.3](#53-data-dictionary)).

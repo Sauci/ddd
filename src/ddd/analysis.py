@@ -23,7 +23,7 @@ from ddd.compare import (
     differing,
     spell_out,
 )
-from ddd.diagnostics import CHECKS, DiagnosticBag, Location, index_order
+from ddd.diagnostics import CHECKS, DiagnosticBag, Location, index_order, listed
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
 from ddd.file_names import device_named
 from ddd.ir import (
@@ -65,6 +65,7 @@ from ddd.models import (
     StructType,
     WrittenShape,
     bitfield_range,
+    cannot_sign_extend,
     check_shape,
     check_string_member_shape,
     conversion_identity,
@@ -1125,7 +1126,11 @@ class _Analysis:
             | {
                 instance.name
                 for instance, leaves in instances
-                if any(leaf.a2l.exported and leaf.bits is None for leaf in leaves)
+                if any(
+                    leaf.a2l.exported
+                    and not cannot_sign_extend(leaf.kind, leaf.datatype, leaf.bits)
+                    for leaf in leaves
+                )
             }
         )
 
@@ -3824,10 +3829,11 @@ class _Analysis:
             ),
         )
         leaves: list[ResolvedLeaf] = []
+        unsigned: dict[tuple[str, int], list[str]] = {}
         if self._type_leaves[named]:
             for suffix in _element_paths(instance.shape):
-                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves)
-        self._check_a2l_instance(instance, leaves, reference)
+                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, unsigned)
+        self._check_a2l_instance(instance, leaves, unsigned, reference)
         return instance, leaves
 
     def _flatten(
@@ -3836,6 +3842,7 @@ class _Analysis:
         entry: LoadedType,
         path: str,
         out: list[ResolvedLeaf],
+        unsigned: dict[tuple[str, int], list[str]],
         chain: tuple[tuple[LoadedType, int, Member], ...] = (),
         scope: _A2lScope | None = None,
     ) -> None:
@@ -3845,6 +3852,11 @@ class _Analysis:
         path; an *array* of structures contributes them once per element, because there is no
         one address that describes ``cell[0].raw`` and ``cell[1].raw`` at the same time. An
         array of values is left whole: the a2l describes that with a ``MATRIX_DIM``.
+
+        ``unsigned`` gathers, for each member declaration (the structure's name and the member's
+        position), the paths of the records the a2l leaves out because a ``CHARACTERISTIC``
+        cannot sign-extend them (:func:`~ddd.models.cannot_sign_extend`), in the order the walk
+        meets them: :meth:`_check_a2l_instance` says each declaration once.
 
         ``chain`` is the members the walk came down through, each with the structure that
         declares it: what the a2l's name of a leaf is made of, and so where a finding about a
@@ -3870,8 +3882,11 @@ class _Analysis:
             if nested is None:
                 datatype, unit, conversion, limits = self._member_meaning(member)
                 carried = instance.a2l.exported and scope.exported and member.a2l.exported
-                if carried and member.bits is None:
-                    self._check_a2l_member(entry, position, member, chain, scope)
+                if carried:
+                    if cannot_sign_extend(instance.kind, datatype, member.bits):
+                        unsigned.setdefault((entry.name, position), []).append(here)
+                    else:
+                        self._check_a2l_member(entry, position, member, chain, scope)
                 out.append(
                     ResolvedLeaf(
                         path=here,
@@ -3914,6 +3929,7 @@ class _Analysis:
                     self._types[member.typename],
                     f"{here}{suffix}",
                     out,
+                    unsigned,
                     (*chain, (entry, position, member)),
                     below
                     if below.shown is None
@@ -4220,20 +4236,47 @@ class _Analysis:
             )
 
     def _check_a2l_instance(
-        self, instance: ResolvedInstance, leaves: list[ResolvedLeaf], reference: DeclarationRef
+        self,
+        instance: ResolvedInstance,
+        leaves: list[ResolvedLeaf],
+        unsigned: dict[tuple[str, int], list[str]],
+        reference: DeclarationRef,
     ) -> None:
         """What the a2l writes of a structured variable, which it carries as its members.
 
         The variable's own name is the first part of every record's, and the longest record
-        name is the one that can pass what the format holds.
+        name is the one that can pass what the format holds. A signed bitfield of a parameter
+        has no record, the design's section 5, and is told once per member declaration
+        (``unsigned``, :meth:`_flatten`), naming the records it would have been.
+
+        The leaves held are the ones the file carries: those it exports, and not those a
+        ``CHARACTERISTIC`` cannot sign-extend. The ``MAX_IDENT`` length is the longest of their
+        paths, a bitfield's among them, since a record's name is an identifier whatever it
+        holds. The ``MAX_STRING`` one is the longest of their value members' alone: a value
+        member's ``SYMBOL_LINK`` is the path until an image names the variable, and a bitfield
+        reaches the file only with an image.
         """
-        carried = [leaf for leaf in leaves if leaf.a2l.exported and leaf.bits is None]
+        for paths in unsigned.values():
+            plural = len(paths) > 1
+            self._bag.add(
+                "a2l-unrepresentable",
+                f"{listed(paths)} {'are signed bitfields' if plural else 'is a signed bitfield'} "
+                f"of a parameter, and a CHARACTERISTIC cannot sign-extend "
+                f"{'them' if plural else 'it'}, so the a2l leaves {'them' if plural else 'it'} out",
+                reference.location("definition"),
+            )
+        carried = [
+            leaf
+            for leaf in leaves
+            if leaf.a2l.exported and not cannot_sign_extend(leaf.kind, leaf.datatype, leaf.bits)
+        ]
         if not carried:
             return
         where = reference.location("definition.name")
         self._a2l_keyword(instance.name, where)
         self._a2l_partial(f"name '{instance.name}'", instance.name, instance.shape, where)
         longest = max(len(leaf.path) for leaf in carried)
+        linked = max((len(leaf.path) for leaf in carried if leaf.bits is None), default=0)
         if longest > _A2L_MAX_IDENT:
             self._bag.add(
                 "a2l-unrepresentable",
@@ -4241,10 +4284,10 @@ class _Analysis:
                 f"an identifier of the a2l of ASAP2 1.6.1 carries {_A2L_MAX_IDENT} (MAX_IDENT)",
                 reference.location("definition"),
             )
-        elif longest > _A2L_MAX_STRING:
+        elif linked > _A2L_MAX_STRING:
             self._bag.add(
                 "a2l-unrepresentable",
-                f"'{instance.name}' reaches the a2l under a path of {longest} characters, but "
+                f"'{instance.name}' reaches the a2l under a path of {linked} characters, but "
                 f"a string of the a2l of ASAP2 1.6.1 carries {_A2L_MAX_STRING} (MAX_STRING), "
                 f"which is what the SYMBOL_LINK of a record holds until the image names the "
                 f"variable",

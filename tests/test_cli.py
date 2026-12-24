@@ -21,6 +21,7 @@ from typing import Any, ClassVar
 
 import elftools
 import pytest
+from build_address_fixtures import root_of
 from pydantic import BaseModel, ConfigDict
 
 from conftest import (
@@ -34,6 +35,7 @@ from conftest import (
     MARK_SAID,
     TEMPLATES,
     TOO_MANY_DIGITS,
+    bits_member,
     child_environment,
     component,
     created_while_resolved,
@@ -41,6 +43,7 @@ from conftest import (
     directory_link,
     os_opening,
     project,
+    struct_type,
     types,
     value_member,
     write_tree,
@@ -4742,7 +4745,9 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
         arguments = ["generate", "a2l", str(ADDRESS_PROJECT), "-o", str(tree / "gen")]
         assert main([*arguments, "--image", "x86_64.elf", "--byte-order", "big"]) == EXIT_USAGE
         assert capsys.readouterr().err == (
-            "ddd: --byte-order big contradicts 'x86_64.elf', which is little endian\n"
+            bias_warning()
+            + "1 warning\n"
+            + "ddd: --byte-order big contradicts 'x86_64.elf', which is little endian\n"
         )
 
 
@@ -7110,7 +7115,40 @@ ADDRESS_PROJECT = ADDRESS_FIXTURES / "project" / "project.ddd.json"
 ADDRESS_ROWS = json.loads((ADDRESS_FIXTURES / "manifest.json").read_text(encoding="utf-8"))["rows"]
 """Five images of one project, each beside what its own toolchain says of it: ``nm``'s address
 of every variable, the compiler's ``offsetof`` of every member, and the target's byte order."""
+LISTED_FIELDS = json.loads((ADDRESS_FIXTURES / "symbols.json").read_text(encoding="utf-8"))
 X86_ADDRESSES = ADDRESS_FIXTURES / "x86_64.elf"
+
+BIAS_IGNORED = ["-W", "a2l-unrepresentable=ignore"]
+"""``Tuning.bias``, a signed bitfield of a parameter, gives the project a warning that a strict
+build stops at. A strict run over the project, or a copy of it, is about its own finding, and
+ignores this one so that it stops, or does not, at that finding alone."""
+
+BIAS_WARNING = (
+    "{}#component.interface[16].definition: warning[a2l-unrepresentable]: 'Tuning.bias' is a "
+    "signed bitfield of a parameter, and a CHARACTERISTIC cannot sign-extend it, so the a2l "
+    "leaves it out\n"
+)
+"""What a run over the fixture project says of ``Tuning.bias``, at the ``engine.ddd.json`` the
+run read: its location is spelled against the working directory, as every finding's is."""
+
+
+def bias_warning(project: Path = ADDRESS_PROJECT) -> str:
+    """The warning of ``Tuning.bias`` as a run over ``project``, the fixtures' or a copy of it,
+    prints it."""
+    return BIAS_WARNING.format(where(project.parent / "engine.ddd.json").render(Path.cwd()))
+
+
+def bias_among(project: Path, image: Path, findings: str) -> str:
+    """The warning of ``Tuning.bias`` and ``findings``, the warnings located at ``image``, in the
+    order a run prints warnings: by the location's resolved path, which is the checkout's for the
+    image and the temporary directory's for a copy of the project, so that which comes first is
+    the host's, the container's and the windows runner's to say."""
+    blocks = [
+        ((project.parent / "engine.ddd.json").resolve().as_posix(), bias_warning(project)),
+        (image.resolve().as_posix(), findings),
+    ]
+    return "".join(text for _, text in sorted(blocks, key=lambda block: block[0]))
+
 
 NO_ADDRESS_SOURCE = "/* written with no address source: every address below is 0x00000000 */"
 """The line under ``ASAP2_VERSION`` of an a2l written with nothing to read its addresses from."""
@@ -7119,17 +7157,56 @@ NO_ADDRESS_SOURCE = "/* written with no address source: every address below is 0
 def a2l_addresses(text: str) -> dict[str, int]:
     """Every record of an a2l and the address it states, read back out of the file: a
     measurement's on its ``ECU_ADDRESS`` line, a characteristic's on its ``VALUE`` or
-    ``VAL_BLK`` line."""
+    ``VAL_BLK`` line.
+
+    A record that states a ``BIT_MASK`` is left out: the manifest's ``addresses`` are the value
+    members', and a bitfield's word is held to the mask oracle
+    (``test_every_bitfield_record_selects_exactly_the_bits_its_compiler_set``) instead."""
     found: dict[str, int] = {}
     record: str | None = None
+    address: int | None = None
+    masked = False
     for line in text.splitlines():
         words = line.split()
         if words[:2] in (["/begin", "MEASUREMENT"], ["/begin", "CHARACTERISTIC"]):
-            record = words[2]
-        elif record is not None and words[:1] in (["ECU_ADDRESS"], ["VALUE"], ["VAL_BLK"]):
-            found[record] = int(words[1], 16)
+            record, address, masked = words[2], None, False
+        elif (
+            record is not None
+            and address is None
+            and words[:1]
+            in (
+                ["ECU_ADDRESS"],
+                ["VALUE"],
+                ["VAL_BLK"],
+            )
+        ):
+            address = int(words[1], 16)
+        elif words[:1] == ["BIT_MASK"]:
+            masked = True
+        elif record is not None and words[:2] in (
+            ["/end", "MEASUREMENT"],
+            ["/end", "CHARACTERISTIC"],
+        ):
+            if address is not None and not masked:
+                found[record] = address
             record = None
     return found
+
+
+def a2l_record(text: str, name: str) -> str:
+    """The record ``name`` of an a2l whole, from its ``/begin`` line to its ``/end`` line."""
+    lines = text.splitlines(keepends=True)
+    (start,) = [
+        index
+        for index, line in enumerate(lines)
+        if line.split()[:1] == ["/begin"]
+        and line.split()[1:2] in (["MEASUREMENT"], ["CHARACTERISTIC"])
+        and line.split()[2:3] == [name]
+    ]
+    kind = lines[start].split()[1]
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+    end = lines.index(f"{indent}/end {kind}\n", start)
+    return "".join(lines[start : end + 1])
 
 
 def edited_project(tmp_path: Path, file: str, edit: Callable[[dict[str, Any]], None]) -> Path:
@@ -7166,6 +7243,40 @@ def with_a_ghost(described: dict[str, Any]) -> None:
             },
         }
     )
+
+
+def as_a_bitfield(
+    type_name: str, member: str, datatype: str, bits: int
+) -> Callable[[dict[str, Any]], None]:
+    """An edit of the types file: ``type_name``'s value member ``member`` becomes a bitfield of
+    ``bits`` bits, which the C of every image still holds as the value it was."""
+
+    def edit(described: dict[str, Any]) -> None:
+        (entry,) = [entry for entry in described["types"] if entry["name"] == type_name]
+        entry["members"] = [
+            bits_member(member, datatype, bits) if each["name"] == member else each
+            for each in entry["members"]
+        ]
+
+    return edit
+
+
+def with_a_ghost_of_status(described: dict[str, Any]) -> None:
+    """``with_a_ghost``, but of ``Status_t``."""
+    with_a_ghost_of("Status_t")(described)
+
+
+def with_a_ghost_of(typename: str, kind: str = "measurement") -> Callable[[dict[str, Any]], None]:
+    """``with_a_ghost``, but of the type ``typename``, which holds bitfields, and of ``kind``."""
+
+    def edit(described: dict[str, Any]) -> None:
+        with_a_ghost(described)
+        definition = described["component"]["interface"][-1]["definition"]
+        definition["kind"] = kind
+        definition["typename"] = typename
+        del definition["datatype"], definition["conversion"]
+
+    return edit
 
 
 class TestASignedEnumFromAnImage:
@@ -7251,7 +7362,7 @@ class TestADefaultedByteOrder:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert main(self.arguments(tmp_path, "--strict")) == EXIT_OK
+        assert main(self.arguments(tmp_path, "--strict", *BIAS_IGNORED)) == EXIT_OK
         err = capsys.readouterr().err
         assert BYTE_ORDER_DEFAULTED in err
         assert "      BYTE_ORDER MSB_LAST\n" in a2l.read_text(encoding="utf-8")
@@ -7292,7 +7403,7 @@ class TestGenerateFromAnImage:
         the run says so at info, so that a strict build does not stop at it."""
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
         arguments = [*self.arguments(tmp_path), "--image", str(X86_ADDRESSES), "--strict"]
-        assert main(arguments) == EXIT_OK
+        assert main([*arguments, *BIAS_IGNORED]) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         assert capsys.readouterr().err == (
             LOAD_RELATIVE_NOTE.format(shown) + f"wrote       {a2l.as_posix()} (created)\n"
@@ -7323,7 +7434,9 @@ class TestGenerateFromAnImage:
         addresses.write_text("[" * 200_000, encoding="utf-8")
         assert main([*self.arguments(tmp_path), "--address-map", str(addresses)]) == EXIT_USAGE
         assert capsys.readouterr().err == (
-            f"ddd: the address map '{addresses.as_posix()}' is not valid json: it is nested "
+            bias_warning()
+            + "1 warning\n"
+            + f"ddd: the address map '{addresses.as_posix()}' is not valid json: it is nested "
             f"more deeply than this tool reads\n"
         )
 
@@ -7335,22 +7448,101 @@ class TestGenerateFromAnImage:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str
     ) -> None:
         """Every object and member at the address ``nm`` and the compiler's own ``offsetof`` give it
-        - the value members after bitfields included, and no bitfield anywhere - and the byte order
-        the image states: two of the rows are big endian, and ``i686`` lays the project out unlike
-        the other four."""
+        - the value members after bitfields included - and the byte order the image states: two of
+        the rows are big endian, and ``i686`` lays the project out unlike the other four. Every
+        bitfield the a2l carries has its record, stating a ``BIT_MASK``."""
         expected = ADDRESS_ROWS[row]
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
         image = ADDRESS_FIXTURES / f"{row}.elf"
         assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
         noted = (
-            LOAD_RELATIVE_NOTE.format(where(image).render(Path.cwd())) if row == "x86_64" else ""
+            LOAD_RELATIVE_FINDING.format(where(image).render(Path.cwd())) + "1 warning, 1 info\n"
+            if row == "x86_64"
+            else "1 warning\n"
         )
-        assert capsys.readouterr().err == f"{noted}wrote       {a2l.as_posix()} (created)\n"
+        assert capsys.readouterr().err == (
+            f"{bias_warning()}{noted}wrote       {a2l.as_posix()} (created)\n"
+        )
         text = a2l.read_text(encoding="utf-8")
         assert a2l_addresses(text) == expected["addresses"]
-        assert [path for path in expected["bitfields"] if path in text] == []
+        assert [
+            path
+            for path in LISTED_FIELDS["carried_bitfields"]
+            if "BIT_MASK" not in a2l_record(text, path)
+        ] == []
         order = {"little": "MSB_LAST", "big": "MSB_FIRST"}[expected["byte_order"]]
         assert f"      BYTE_ORDER {order}\n" in text
+
+    @pytest.mark.parametrize("row", sorted(ADDRESS_ROWS))
+    def test_every_bitfield_record_selects_exactly_the_bits_its_compiler_set(
+        self, tmp_path: Path, row: str
+    ) -> None:
+        """The compiler's own constant for each bitfield is its variable with the field set to
+        all ones, read back out of the image. The record's word is where those bits lie, and its
+        mask is those bits, in the row's byte order."""
+        expected = ADDRESS_ROWS[row]
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        image = ADDRESS_FIXTURES / f"{row}.elf"
+        assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
+        text = a2l.read_text(encoding="utf-8")
+        sizes = {
+            "UBYTE": 1,
+            "SBYTE": 1,
+            "UWORD": 2,
+            "SWORD": 2,
+            "ULONG": 4,
+            "SLONG": 4,
+            "A_UINT64": 8,
+            "A_INT64": 8,
+        }
+        for path in LISTED_FIELDS["carried_bitfields"]:
+            record = a2l_record(text, path)
+            lines = [line.split() for line in record.splitlines()]
+            variable = expected["bitfields"][path]["variable"]
+            ones = bytes.fromhex(expected["bitfields"][path]["ones"])
+            if lines[0][1] == "MEASUREMENT":
+                (datatype,) = [words[0] for words in lines if words[:1] and words[0] in sizes]
+                (address,) = [int(words[1], 16) for words in lines if words[:1] == ["ECU_ADDRESS"]]
+            else:
+                (first,) = [words for words in lines if words[:1] in (["VALUE"], ["VAL_BLK"])]
+                datatype = first[2].removeprefix("RL_VALUES_")
+                address = int(first[1], 16)
+            (link,) = [words for words in lines if words[:1] == ["SYMBOL_LINK"]]
+            (mask,) = [int(words[1], 16) for words in lines if words[:1] == ["BIT_MASK"]]
+            size, offset = sizes[datatype], int(link[2])
+            assert link[1] == f'"{root_of(path)}"', path
+            assert address == variable + offset, path
+            assert ones[:offset] == bytes(offset), path
+            assert ones[offset + size :] == bytes(len(ones) - offset - size), path
+            assert int.from_bytes(ones[offset : offset + size], expected["byte_order"]) == mask, (
+                path
+            )
+            operation = [words for words in lines if words[:1] == ["RIGHT_SHIFT"]]
+            signed = LISTED_FIELDS["bitfields"][path]["signed"]
+            if signed and lines[0][1] == "MEASUREMENT":
+                assert operation == [["RIGHT_SHIFT", str((mask & -mask).bit_length() - 1)]], path
+                assert ["SIGN_EXTEND"] in lines, path
+            else:
+                assert operation == [] and ["SIGN_EXTEND"] not in lines, path
+        left_out = [
+            line
+            for line in text.splitlines()
+            if line.split()[:1] == ["/begin"] and line.split()[2:3] == ["Tuning.bias"]
+        ]
+        assert left_out == []
+
+    @pytest.mark.parametrize("row", sorted(ADDRESS_ROWS))
+    def test_a_mask_past_32_bits_is_written_whole(self, tmp_path: Path, row: str) -> None:
+        """A forty bit field and a seven bit one, in an eight byte word: the mask is the whole
+        word's, sixteen hex digits, where it lies in the row's byte order."""
+        order = ADDRESS_ROWS[row]["byte_order"]
+        image = ADDRESS_FIXTURES / f"{row}.elf"
+        assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
+        text = (tmp_path / "gen" / "AddressFixture.a2l").read_text(encoding="utf-8")
+        big = {"little": "0x000000FFFFFFFFFF", "big": "0xFFFFFFFFFF000000"}[order]
+        assert f"      BIT_MASK {big}\n" in a2l_record(text, "Mixed.big")
+        if row in ("x86_64", "armv7m"):
+            assert "      BIT_MASK 0x00007F0000000000\n" in a2l_record(text, "Mixed.small")
 
     @pytest.mark.parametrize(
         ("row", "wide"), [("i686", 4), ("x86_64", 8), ("armv7m", 8), ("powerpc", 8)]
@@ -7425,7 +7617,9 @@ class TestGenerateFromAnImage:
         arguments = [*self.arguments(tmp_path), "--image", str(image), "--byte-order", other]
         assert main(arguments) == EXIT_USAGE
         assert capsys.readouterr().err == (
-            f"ddd: --byte-order {other} contradicts '{image.as_posix()}', which is {stated} "
+            bias_warning()
+            + "1 warning\n"
+            + f"ddd: --byte-order {other} contradicts '{image.as_posix()}', which is {stated} "
             f"endian\n"
         )
         assert not (tmp_path / "gen").exists()
@@ -7489,7 +7683,9 @@ class TestGenerateFromAnImage:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], image: Path, said: str
     ) -> None:
         assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_USAGE
-        assert capsys.readouterr().err == f"ddd: {said.format(image.as_posix())}\n"
+        assert capsys.readouterr().err == (
+            bias_warning() + f"1 warning\nddd: {said.format(image.as_posix())}\n"
+        )
         assert not (tmp_path / "gen").exists()
 
     def test_without_pyelftools_an_image_is_refused_saying_how_to_install_it(
@@ -7504,57 +7700,97 @@ class TestGenerateFromAnImage:
         monkeypatch.delitem(sys.modules, "ddd.elf", raising=False)
         assert main([*self.arguments(tmp_path), "--image", str(X86_ADDRESSES)]) == EXIT_USAGE
         assert capsys.readouterr().err == (
+            bias_warning() + "1 warning\n"
             "ddd: reading an ELF image needs pyelftools, which is not installed: "
             "pip install 'pyelftools>=0.32,<1'\n"
         )
 
     @pytest.mark.parametrize("typed", ["absolute", "relative"])
+    @pytest.mark.parametrize(
+        ("variable", "named", "word"),
+        [
+            pytest.param("Speed", "Speed", 0, id="a value"),
+            pytest.param("Tuning", "Tuning.enable", 6, id="a variable of bitfields alone"),
+        ],
+    )
     def test_a_carried_address_beyond_32_bits_is_refused_naming_the_symbol_and_the_image(
         self,
         tmp_path: Path,
         typed: str,
+        variable: str,
+        named: str,
+        word: int,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         """A 64 bit target may place its data above 4 GB, where no ``ECU_ADDRESS`` reaches.
-        ``Speed`` is moved there in a copy of the x86_64 image: its DWARF locates it with an
-        expression of nine bytes, ``DW_OP_addr`` (3) and the address, which the copy rewrites. An
-        image is placed where its symbol table and its sections agree with the DWARF, so the copy
-        moves Speed's symbol too, and its section grows to hold both addresses. The image is
-        named as it was typed, relative where it was."""
+        ``variable`` is moved there in a copy of the x86_64 image, at the value of its symbol: its
+        DWARF locates it with an expression of nine bytes, ``DW_OP_addr`` (3) and the address,
+        which the copy rewrites. An image is placed where its symbol table and its sections agree
+        with the DWARF, so the copy moves the symbol too, and its section grows to hold both
+        addresses; a section the file holds the contents of is made one it does not, so that its
+        grown size does not run past the end of the file. The image is named as it was typed,
+        relative where it was.
+
+        A bitfield's word is weighed as a value's address is, and refused naming the bitfield:
+        ``Tuning`` holds values, which are placed first and would be refused first, so its run is
+        over a copy of the project whose ``Tuning_t`` keeps two of its three bitfields, ``enable``
+        and ``retries``, and drops ``bias``, which would be warned of. The image still holds the
+        values, which the description then never asks about. The word of ``enable``
+        is six bytes in, after ``gain`` and ``shift``."""
         from elftools.elf.elffile import ELFFile
         from elftools.elf.sections import SymbolTableSection
 
-        address = ADDRESS_ROWS["x86_64"]["addresses"]["Speed"]
-        moved = address + 0x1_0000_0000
-        data = bytearray(X86_ADDRESSES.read_bytes())
-        located = bytes([9, 3]) + address.to_bytes(8, "little")
-        assert data.count(located) == 1, "the x86_64 image no longer locates Speed this way"
-        data = bytearray(bytes(data).replace(located, bytes([9, 3]) + moved.to_bytes(8, "little")))
+        def bitfields_alone(described: dict[str, Any]) -> None:
+            (tuning,) = [entry for entry in described["types"] if entry["name"] == "Tuning_t"]
+            tuning["members"] = [
+                member for member in tuning["members"] if member["name"] in ("enable", "retries")
+            ]
+
+        project = (
+            ADDRESS_PROJECT
+            if variable == "Speed"
+            else edited_project(tmp_path, "types.ddd.json", bitfields_alone)
+        )
         with X86_ADDRESSES.open("rb") as stream:
             elf = ELFFile(stream)
             symbols = elf.get_section_by_name(".symtab")
             assert isinstance(symbols, SymbolTableSection)
-            (index,) = [i for i, sym in enumerate(symbols.iter_symbols()) if sym.name == "Speed"]
+            (index,) = [i for i, sym in enumerate(symbols.iter_symbols()) if sym.name == variable]
+            address = symbols.get_symbol(index)["st_value"]
             value_at = symbols["sh_offset"] + index * symbols["sh_entsize"] + 8
             (holder,) = [
                 s
                 for s in elf.iter_sections()
                 if s["sh_addr"] <= address < s["sh_addr"] + s["sh_size"] and s["sh_addr"]
             ]
-            size_at = elf["e_shoff"] + elf.get_section_index(holder.name) * elf["e_shentsize"] + 32
+            header_at = elf["e_shoff"] + elf.get_section_index(holder.name) * elf["e_shentsize"]
+        moved = address + 0x1_0000_0000
+        data = bytearray(X86_ADDRESSES.read_bytes())
+        located = bytes([9, 3]) + address.to_bytes(8, "little")
+        assert data.count(located) == 1, f"the x86_64 image no longer locates {variable} this way"
+        data = bytearray(bytes(data).replace(located, bytes([9, 3]) + moved.to_bytes(8, "little")))
         data[value_at : value_at + 8] = moved.to_bytes(8, "little")
+        size_at = header_at + 32
         data[size_at : size_at + 8] = (0x1_0000_0000 + holder["sh_size"]).to_bytes(8, "little")
+        if holder["sh_type"] == "SHT_PROGBITS":
+            # ``Tuning`` is a constant, in a section the file holds, whose grown size would run
+            # past the end of it: the copy keeps no contents for it, as ``.bss`` keeps none.
+            data[header_at + 4 : header_at + 8] = (8).to_bytes(4, "little")
         image = tmp_path / "above.elf"
         image.write_bytes(bytes(data))
         shown = image.as_posix()
         if typed == "relative":
             monkeypatch.chdir(tmp_path)
             shown = image.name
-        assert main([*self.arguments(tmp_path), "--image", shown]) == EXIT_USAGE
-        assert capsys.readouterr().err == (
-            LOAD_RELATIVE_NOTE.format(shown)
-            + f"ddd: {shown}: address of 'Speed' is {moved}, outside the range "
+        assert main([*self.arguments(tmp_path, project), "--image", shown]) == EXIT_USAGE
+        findings = LOAD_RELATIVE_NOTE.format(shown)
+        if variable == "Speed":
+            findings = (
+                bias_warning(project) + LOAD_RELATIVE_FINDING.format(shown) + "1 warning, 1 info\n"
+            )
+        assert capsys.readouterr().err == findings + (
+            f"ddd: {shown}: address of '{named}' is {moved + word}, outside the range "
             f"0 .. 0xFFFFFFFF that an a2l address can hold\n"
         )
 
@@ -7572,8 +7808,15 @@ class TestGenerateFromAnImage:
         arguments = [*self.arguments(tmp_path, project), "--image", "x86_64.elf"]
         assert main([*arguments, "--format", "json"]) == EXIT_OK
         found = json.loads(capsys.readouterr().out)["diagnostics"]
-        assert [entry["check"] for entry in found] == ["address-missing", "image-load-relative"]
-        assert found[:1] == [
+        locations = {
+            "address-missing": X86_ADDRESSES.resolve().as_posix(),
+            "a2l-unrepresentable": (project.parent / "engine.ddd.json").resolve().as_posix(),
+        }
+        assert [entry["check"] for entry in found] == [
+            *sorted(locations, key=locations.__getitem__),
+            "image-load-relative",
+        ]
+        assert [entry for entry in found if entry["check"] == "address-missing"] == [
             {
                 "check": "address-missing",
                 "severity": "warning",
@@ -7602,7 +7845,7 @@ class TestGenerateFromAnImage:
     ) -> None:
         project = edited_project(tmp_path, "types.ddd.json", with_a_window)
         arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
-        assert main([*arguments, "--strict"]) == EXIT_FINDINGS
+        assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_FINDINGS
         shown = where(X86_ADDRESSES).render(Path.cwd())
         assert capsys.readouterr().err == (
             f"{shown}: error[address-missing]: the image has no address for 'Tuning.window'; "
@@ -7620,7 +7863,7 @@ class TestGenerateFromAnImage:
         out, so the a2l has no record of it, and a strict run does not stop at it."""
         project = edited_project(tmp_path, "engine.ddd.json", with_a_ghost)
         arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
-        assert main([*arguments, "--strict"]) == EXIT_OK
+        assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
         assert capsys.readouterr().err == (
@@ -7684,7 +7927,7 @@ class TestGenerateFromAnImage:
         tuning["condition"] = "defined(FEATURE_T)"
         engine.write_text(json.dumps(described, indent=2), encoding="utf-8")
         arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
-        assert main([*arguments, "--strict"]) == EXIT_FINDINGS
+        assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_FINDINGS
         captured = capsys.readouterr().err
         assert "error[address-missing]: the image has no address for 'Tuning.window'" in captured
         assert "condition-left-out" not in captured
@@ -7739,7 +7982,7 @@ class TestGenerateFromAnImage:
 
         project = edited_project(tmp_path, "engine.ddd.json", both)
         arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
-        assert main([*arguments, "--strict"]) == EXIT_FINDINGS
+        assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_FINDINGS
         captured = capsys.readouterr().err
         assert (
             "error[address-missing]: the image has no address for 'Phantom'; it reaches" in captured
@@ -7754,7 +7997,8 @@ class TestGenerateFromAnImage:
         ``Spool``: seven symbols it cannot place. The finding names five, the members of
         ``Bells`` sharing one reason, and counts the rest, as it counts a map's: an image whose
         definition file was compiled without ``-g`` misses every symbol of the project, and the
-        finding has to stay short. ``Spool``'s reason is not among the notes."""
+        finding has to stay short. ``Spool``'s reason is not among the notes. The six bitfields of
+        ``Bells`` are a finding of their own, which ends as a bitfield's does: left out."""
 
         def renamed(described: dict[str, Any]) -> None:
             for entry in described["component"]["interface"]:
@@ -7766,15 +8010,165 @@ class TestGenerateFromAnImage:
         assert main(arguments) == EXIT_OK
         shown = where(X86_ADDRESSES).render(Path.cwd())
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert capsys.readouterr().err == (
+        missing = (
             f"{shown}: warning[address-missing]: the image has no address for 'Bells[0].raw', "
             f"'Bells[0].v', 'Bells[1].raw', 'Bells[1].v', 'Bells[2].raw' and 2 others; they "
             f"reach the a2l at address 0\n"
             f"    note: the image's debug information holds no variable named 'Bells'\n"
+            f"{shown}: warning[address-missing]: the image has no address for 'Bells[0].bias', "
+            f"'Bells[0].valid', 'Bells[1].bias', 'Bells[1].valid', 'Bells[2].bias' and 1 other; "
+            f"they are left out of the a2l\n"
+            f"    note: the image's debug information holds no variable named 'Bells'\n"
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
             + LOAD_RELATIVE_FINDING.format(shown)
-            + "1 warning, 1 info\n"
+            + "3 warnings, 1 info\n"
             f"wrote       {a2l.as_posix()} (created)\n"
         )
+
+    def test_status_trim_is_the_record_the_design_shows(self, tmp_path: Path) -> None:
+        """``Status.trim``, a signed field of four bits: the x86_64 image holds it at bits 1 to 4
+        of the variable's first byte, so its mask is 0x1E and its right shift 1. Its word is the
+        variable's address, which is ``Status.level``'s less its offset."""
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        assert main([*self.arguments(tmp_path), "--image", str(X86_ADDRESSES)]) == EXIT_OK
+        row = ADDRESS_ROWS["x86_64"]
+        word = row["addresses"]["Status.level"] - row["offsets"]["Status.level"]
+        assert a2l_record(a2l.read_text(encoding="utf-8"), "Status.trim") == (
+            '    /begin MEASUREMENT Status.trim "Four signed bits after it"\n'
+            "      SBYTE NO_COMPU_METHOD 0 0 -8 7\n"
+            f"      ECU_ADDRESS 0x{word:08X}\n"
+            '      SYMBOL_LINK "Status" 0\n'
+            "      BIT_MASK 0x1E\n"
+            "      /begin BIT_OPERATION\n"
+            "        RIGHT_SHIFT 1\n"
+            "        SIGN_EXTEND\n"
+            "      /end BIT_OPERATION\n"
+            "    /end MEASUREMENT\n"
+        )
+
+    @pytest.mark.parametrize("row", ["powerpc", "aarch64_be"])
+    def test_a_signed_bitfield_of_a_big_endian_row_is_shifted_by_3(
+        self, tmp_path: Path, row: str
+    ) -> None:
+        """The same field, bits 3 to 6 of its byte, whichever the byte order: a mask is of the bits
+        of the word, and the shift that brings them down is the same."""
+        image = ADDRESS_FIXTURES / f"{row}.elf"
+        assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_OK
+        text = (tmp_path / "gen" / "AddressFixture.a2l").read_text(encoding="utf-8")
+        record = a2l_record(text, "Status.trim")
+        assert "      BIT_MASK 0x78\n" in record
+        assert "        RIGHT_SHIFT 3\n" in record
+
+    def test_a_bitfield_the_image_holds_as_a_value_member_is_left_out_and_said_missing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The description states ``Status.level`` as a bitfield of four bits, where the C the
+        image was built from holds a byte. Written at address 0 without its mask the record
+        would claim a whole word, so it is left out, and the finding says so."""
+        project = edited_project(
+            tmp_path, "types.ddd.json", as_a_bitfield("Status_t", "level", "uint8", 4)
+        )
+        arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
+        assert main(arguments) == EXIT_OK
+        shown = where(X86_ADDRESSES).render(Path.cwd())
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        missing = (
+            f"{shown}: warning[address-missing]: the image has no address for 'Status.level'; "
+            f"it is left out of the a2l\n"
+            f"    note: the image holds 'Status.level' as a value member, where the description "
+            f"states a bitfield\n"
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
+            + LOAD_RELATIVE_FINDING.format(shown)
+            + "2 warnings, 1 info\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert "Status.level" not in a2l.read_text(encoding="utf-8")
+
+    def test_several_bitfields_left_out_are_one_finding_in_the_plural(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def both(described: dict[str, Any]) -> None:
+            as_a_bitfield("Status_t", "level", "uint8", 4)(described)
+            as_a_bitfield("Mixed_t", "last", "uint32", 4)(described)
+
+        project = edited_project(tmp_path, "types.ddd.json", both)
+        arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES)]
+        assert main(arguments) == EXIT_OK
+        shown = where(X86_ADDRESSES).render(Path.cwd())
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        missing = (
+            f"{shown}: warning[address-missing]: the image has no address for 'Mixed.last', "
+            f"'Status.level'; they are left out of the a2l\n"
+            f"    note: the image holds 'Mixed.last' as a value member, where the description "
+            f"states a bitfield\n"
+            f"    note: the image holds 'Status.level' as a value member, where the description "
+            f"states a bitfield\n"
+        )
+        assert capsys.readouterr().err == (
+            bias_among(project, X86_ADDRESSES, missing)
+            + LOAD_RELATIVE_FINDING.format(shown)
+            + "2 warnings, 1 info\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+
+    @pytest.mark.parametrize(
+        ("typename", "kind"),
+        [
+            ("Status_t", "measurement"),
+            ("Ghost_t", "measurement"),
+            ("Tuning_t", "parameter"),
+        ],
+    )
+    def test_a_variable_a_feature_compiled_out_is_left_out_by_its_condition_alone(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], typename: str, kind: str
+    ) -> None:
+        """``Ghost`` is of a type holding bitfields, with a value member beside them
+        (``Status_t``) or with nothing else (``Ghost_t``, which the edit adds, holding two
+        unsigned bitfields): no image holds it, so its type need not be one an image holds. The
+        run says what it says of a ``Ghost`` of a value, ``condition-left-out`` once, and never
+        names a bitfield of it as one the image cannot place.
+
+        ``Tuning_t`` of a parameter holds a signed bitfield, ``bias``, which the file leaves out
+        for no condition's sake. It does not count against the object, whose other members the
+        image lacks: were it asked of the image, the object would not be left out by its
+        condition, and its values would reach the a2l at address 0, where a calibration tool
+        writes them. Strict, and ignoring the warning of ``Tuning.bias``, the run stops at
+        nothing."""
+
+        def ghost_of_bitfields(described: dict[str, Any]) -> None:
+            described["types"].append(
+                struct_type(
+                    "Ghost_t", bits_member("on", "uint8", 1), bits_member("off", "uint8", 3)
+                )
+            )
+
+        project = edited_project(
+            tmp_path,
+            "types.ddd.json",
+            ghost_of_bitfields if typename == "Ghost_t" else lambda _: None,
+        )
+        engine = project.parent / "engine.ddd.json"
+        described = json.loads(engine.read_text(encoding="utf-8"))
+        with_a_ghost_of(typename, kind)(described)
+        engine.write_text(json.dumps(described, indent=2), encoding="utf-8")
+        arguments = [*self.arguments(tmp_path, project), "--image", str(X86_ADDRESSES), "--strict"]
+        assert main([*arguments, *BIAS_IGNORED]) == EXIT_OK
+        shown = where(X86_ADDRESSES).render(Path.cwd())
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        assert capsys.readouterr().err == (
+            LOAD_RELATIVE_FINDING.format(shown)
+            + f"{shown}: info[condition-left-out]: the image has no address for 'Ghost', which "
+            f"is only present in the build when 'defined(FEATURE_X)'; it is left out of the "
+            f"a2l\n"
+            f"    note: the image's debug information holds no variable named 'Ghost'\n"
+            f"2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert "Ghost" not in a2l.read_text(encoding="utf-8")
 
     @staticmethod
     def gold_project(tmp_path: Path) -> Path:
@@ -7879,7 +8273,9 @@ class TestGenerateFromAnImage:
         a2l = output / "AddressFixture.a2l"
         assert main([*self.arguments(tmp_path), "--image", str(X86_ADDRESSES)]) == EXIT_OK
         assert capsys.readouterr().err == (
-            LOAD_RELATIVE_NOTE.format(where(X86_ADDRESSES).render(Path.cwd()))
+            bias_warning()
+            + LOAD_RELATIVE_FINDING.format(where(X86_ADDRESSES).render(Path.cwd()))
+            + "1 warning, 1 info\n"
             + f"wrote       {a2l.as_posix()} (created)\n"
         )
         kept = {
@@ -7920,6 +8316,116 @@ class TestAnA2lWrittenWithNoAddressSource:
         assert head[1] == "ASAP2_VERSION 1 61", "the version is no longer on the second line"
         assert (head[2] == NO_ADDRESS_SOURCE) is said
         assert NO_ADDRESS_SOURCE not in head[3:]
+
+
+class TestTheBitfieldsAnA2lWithoutAnImageLeavesOut:
+    """Only an image says where a bitfield's bits are, so a run that writes the a2l without one
+    says, once and at info, which bitfields its file leaves out."""
+
+    LEFT_OUT = (
+        "<project>: info[bitfield-left-out]: the a2l leaves out 'Cells[0].bias', 'Cells[0].valid', "
+        "'Cells[1].bias', 'Cells[1].valid', 'Cells[2].bias' and 29 others: only --image says "
+        "where a bitfield's bits are\n"
+    )
+
+    def arguments(self, tmp_path: Path, project: Path = ADDRESS_PROJECT) -> list[str]:
+        return ["generate", "a2l", str(project), "-o", str(tmp_path / "gen")]
+
+    @staticmethod
+    def a_map(tmp_path: Path) -> Path:
+        """The x86_64 row's addresses, as the map a build writes."""
+        addresses = tmp_path / "addresses.json"
+        addresses.write_text(json.dumps(ADDRESS_ROWS["x86_64"]["addresses"]), encoding="utf-8")
+        return addresses
+
+    def test_a_run_with_no_address_source_says_which_bitfields_it_leaves_out(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        assert main(self.arguments(tmp_path)) == EXIT_OK
+        assert capsys.readouterr().err == (
+            bias_warning()
+            + "<project>: "
+            + BYTE_ORDER_DEFAULTED
+            + self.LEFT_OUT
+            + "1 warning, 2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert "BIT_MASK" not in a2l.read_text(encoding="utf-8")
+
+    def test_a_run_with_a_map_says_the_same(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        arguments = [*self.arguments(tmp_path), "--address-map", str(self.a_map(tmp_path))]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == (
+            bias_warning()
+            + "<project>: "
+            + BYTE_ORDER_DEFAULTED
+            + self.LEFT_OUT
+            + "1 warning, 2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert "BIT_MASK" not in a2l.read_text(encoding="utf-8")
+
+    def test_a_map_run_does_not_count_the_bitfields_a_condition_left_out(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A ``Ghost`` of ``Status_t``, which the map names no part of: the condition leaves it
+        out, with its bitfields, and the count of the others is what it was."""
+        project = edited_project(tmp_path, "engine.ddd.json", with_a_ghost_of_status)
+        addresses = self.a_map(tmp_path)
+        arguments = [*self.arguments(tmp_path, project), "--address-map", str(addresses)]
+        assert main(arguments) == EXIT_OK
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        # The findings of no place come first among the infos, the map's after them.
+        assert capsys.readouterr().err == (
+            bias_warning(project)
+            + "<project>: "
+            + BYTE_ORDER_DEFAULTED
+            + self.LEFT_OUT
+            + f"{where(addresses).render(Path.cwd())}: info[condition-left-out]: the address map "
+            f"has no entry for 'Ghost', which is only present in the build when "
+            f"'defined(FEATURE_X)'; it is left out of the a2l\n"
+            "1 warning, 3 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+
+    @pytest.mark.parametrize("with_a_map", [False, True], ids=["no address source", "a map"])
+    def test_a_strict_run_still_writes_its_a2l(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], with_a_map: bool
+    ) -> None:
+        """``--strict`` raises warnings alone, and this finding is information."""
+        arguments = self.arguments(tmp_path)
+        if with_a_map:
+            arguments += ["--address-map", str(self.a_map(tmp_path))]
+        assert main([*arguments, "--strict", *BIAS_IGNORED]) == EXIT_OK
+        a2l = tmp_path / "gen" / "AddressFixture.a2l"
+        assert capsys.readouterr().err == (
+            "<project>: " + BYTE_ORDER_DEFAULTED + self.LEFT_OUT + "2 infos\n"
+            f"wrote       {a2l.as_posix()} (created)\n"
+        )
+        assert a2l.is_file()
+
+    def test_a_run_with_an_image_says_nothing_of_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main([*self.arguments(tmp_path), "--image", str(X86_ADDRESSES)]) == EXIT_OK
+        assert "bitfield-left-out" not in capsys.readouterr().err
+
+    def test_a_project_without_bitfields_says_nothing_of_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["generate", "a2l", str(DEMO), "-o", str(tmp_path / "gen")]) == EXIT_OK
+        assert "bitfield-left-out" not in capsys.readouterr().err
+
+    def test_a_run_writing_only_c_says_nothing_of_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["generate", "c", str(ADDRESS_PROJECT), "-o", str(tmp_path / "gen")]
+        assert main([*arguments, "-t", str(TEMPLATES)]) == EXIT_OK
+        assert "bitfield-left-out" not in capsys.readouterr().err
 
 
 class TestTheLastResort:

@@ -42,7 +42,8 @@ plugin could import from `ddd` is DDD's own.
 This release reads linked images, gives `ddd gui` a Files, a Shared files and a Compare tab, and
 carries the answer to a review of the whole tool.  This is what a reader will notice, area by area.
 An image gives the declarations of its variables, and the addresses of the a2l, which then leaves
-out what the build compiled out; a variable it holds otherwise than its description says is named.
+out what the build compiled out and carries a structure's bitfields, each with its `BIT_MASK`; a
+variable it holds otherwise than its description says is named.
 The checks refuse a name that is a keyword of ASAP2, and warn of an initial value outside its
 object's limits and of an axis that states another unit than its input.  A delivery that renamed an
 object a component reads, or added a condition to it, cannot replace its baseline now, where `ddd
@@ -107,6 +108,15 @@ A description, a template and what the tool writes from them:
     is named": the error costs a rename, and `-W a2l-keyword=ignore` relaxes it for a name the
     target's tool accepts; the warning stops a `--strict` or `STRICT` build, and `-W
     a2l-unrepresentable=ignore` lets it through.
+  - "A bitfield member reaches the a2l, with a `BIT_MASK`, where the image places it": a project
+    with a bitfield named like an ASAP2 keyword meets `a2l-keyword`, an error that stops `ddd
+    check`, `ddd generate` and a build that passed, which a rename costs, and `-W
+    a2l-keyword=ignore` relaxes; a project with a signed bitfield in a parameter meets
+    `a2l-unrepresentable`, a warning that stops a `--strict` or `STRICT` build, until the member is
+    unsigned, or a measurement's, or `-W a2l-unrepresentable=ignore` lets it through; a tool that
+    expected the a2l to hold no bitfield finds a record with a `BIT_MASK` for each one the image
+    places, and a `--strict` or `STRICT` build whose image does not place a bitfield stops at
+    `address-missing`, which it did not name before.
   - "A size past 65,535 is named, once, where it is declared": a `--strict` or `STRICT` build with
     such a size stops; the cost is a smaller object, or `-W a2l-unrepresentable=ignore`.
   - "`--const-inputs` and `CONST_INPUTS` are gone, and a header that adds `const` is named": the
@@ -680,8 +690,8 @@ An install and the tool's python:
     gone.
   - "`ddd generate a2l --a2l-module-fragment FILE` puts a project's own text at the head of the
     `MODULE`": code that builds `A2lOptions` by position meets its new fields: `alignment_cap`
-    stands second, after `byte_order`, and `links`, `has_address_source`, `left_out` and
-    `module_fragment` after `addresses`.
+    stands second, after `byte_order`, and `links`, `has_address_source`, `left_out`,
+    `module_fragment` and `masks` after `addresses`.
   - "The a2l's addresses out of the linked image: `ddd generate a2l --image`": a caller of
     `load_address_map` or `ADDRESS_PATTERN` takes them from `ddd.addresses` and not `ddd.backends`,
     `load_address_map` takes no `carried` any more, and a caller reading a map checks the 32-bit
@@ -1207,12 +1217,13 @@ A build of DDD from its sources, and a release of it:
   and a fragment holding a `MOD_PAR` in a project that declares named constants, which DDD writes a
   `MOD_PAR` for, are usage errors, exit `2`.  Where a project declares none, the fragment's
   `MOD_PAR` is the module's, so an `EPK` can only be carried through the fragment there.  Nothing is
-  migrated for the option, which is new.  `A2lOptions`, public through `ddd.backends`, gains five
+  migrated for the option, which is new.  `A2lOptions`, public through `ddd.backends`, gains six
   fields in this release: `module_fragment`, `links`, which a member's `SYMBOL_LINK` below is
   written from, `alignment_cap`, which `MOD_COMMON`'s alignments below are, `left_out`, named above,
-  and `has_address_source`, which says whether the run had a source of addresses.  `alignment_cap`
-  stands second, after `byte_order`, and `links`, `has_address_source`, `left_out` and
-  `module_fragment` after `addresses`, so code that builds the options by position meets them there:
+  `has_address_source`, which says whether the run had a source of addresses, and `masks`, which
+  holds each placed bitfield's mask.  `alignment_cap` stands second, after `byte_order`, and
+  `links`, `has_address_source`, `left_out`, `module_fragment` and `masks` after `addresses`, so
+  code that builds the options by position meets them there:
   in `A2lOptions(ByteOrder.BIG, "1 61")` the version 0.11.0 took second is taken for
   `alignment_cap`, in a third position the addresses 0.11.0 took there are taken for `version`, and
   in a fourth, which 0.11.0 refused, they are the `addresses`.
@@ -1227,6 +1238,34 @@ A build of DDD from its sources, and a release of it:
   the variable and the offset instead.  Before the link, and with `--address-map`, the record is as
   it was, the path at offset 0: a map holds no member's offset, and a debug information reader may
   resolve the path, which was not tried.
+
+* **A bitfield member reaches the a2l, with a `BIT_MASK`, where the image places it.**  A `bits`
+  member of a structure had no record in the a2l, `SPEC.md` marking it planned and `ddd check` saying
+  nothing of it, so the file left a calibration tool without the flags and counters a project packs
+  into bitfields.  With `ddd generate a2l --image` it is a record of its own now, a `MEASUREMENT` for
+  a measurement and a `CHARACTERISTIC` of type `VALUE` for a parameter, at the word that holds the
+  field: as many bytes as the member's `datatype`, the most aligned window of that size inside the
+  variable that holds the field's bits, which the image's own offsets and byte order give.  Its
+  `ECU_ADDRESS` is the word's address, its `SYMBOL_LINK` names the variable and the word's offset in
+  it, and its `BIT_MASK` states the field's bits in upper case hexadecimal, two digits for each byte
+  of the word, up to 64 bits: `0x1E` for the `sint8 : 4` of the address fixtures that sits at bits 1
+  to 4 of a byte.  A signed field of a measurement adds a `BIT_OPERATION` with `RIGHT_SHIFT` and
+  `SIGN_EXTEND`, so a calibration tool shows `-3` and not 13.  A `CHARACTERISTIC` has no
+  `BIT_OPERATION`, so a signed bitfield of a parameter cannot be described, and the a2l leaves it
+  out of every run, with `a2l-unrepresentable`, a warning, from `ddd check` and `ddd generate`: one
+  per variable and member, naming its records.  A run without `--image`, with `--address-map` or
+  with no address source, still leaves every bitfield out, and says so, once, at `info`, as the new
+  `bitfield-left-out`, naming five by path and counting the rest; `--strict` raises warnings alone,
+  so such a run still writes its a2l.  A bitfield the image does not place is not written at address
+  0, as a value is, since a record without its mask would claim the whole word: `address-missing`
+  names it in a finding of its own beside the values', ending "left out of the a2l", with its
+  reasons as notes.  `elf-mismatch` holds a placed bitfield to the width its description states, and
+  a `_Bool` bitfield of the image agrees with the `uint8` one `ddd tool from-elf` describes it by;
+  after a difference of a bitfield's size or width its note says that the a2l takes the field's bits
+  from the image and its limits from the description.  What this asks of a project is in the list at
+  the head of this section, and the new field of `A2lOptions` is in the entry on the module
+  fragment.  Nothing is migrated for the records, which are new, and a project that wants them gives
+  the second run the image; the stricter `ddd check` is what a project meets.
 
 * **A name that is a keyword of ASAP2 is an error, and a string or a name past the format's limits
   is named.**  A project whose variable, member, component or display identifier is `MAP`, `VALUE`,

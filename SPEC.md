@@ -785,9 +785,9 @@ the question "where is this object's unit written down" has exactly one answer.
 A declaration naming a **scalar type** is an ordinary object whose datatype, unit,
 conversion and limits come from the type. A declaration naming a **structure** is a
 structured object: it generates one C object, and it reaches the A2L as one record per
-member that holds a value and that the format can describe - not a member of an external
-type, whose layout DDD does not know, and not a `bits` member, which no `SYMBOL_LINK` can
-address ([section 5.2](#52-a2l)).
+member that holds a value, or that is a `bits` member an image places, and that the format can
+describe - not a member of an external type, whose layout DDD does not know, and a `bits` member
+only in a run given `--image` ([section 5.2](#52-a2l)).
 
 ### 3.4 Conversions
 
@@ -1877,9 +1877,10 @@ Warnings:
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
   the A2L version DDD writes, or the A2L carries a string, an identifier or a part of one past what
-  the format holds. It is a warning, and the file is written whole. An array of more than three
-  dimensions is the first: the `MATRIX_DIM` of version 1.6.1 cannot carry it, and a 1.7 reader
-  accepts the dimensions written out; a member with too many is named once at its type, however many
+  the format holds, or a signed bitfield of a parameter, which the A2L leaves out. It is a warning,
+  and the file is written whole but for that last cause, whose member the file leaves out. An
+  array of more than three dimensions is the first: the `MATRIX_DIM` of version 1.6.1 cannot carry
+  it, and a 1.7 reader accepts the dimensions written out; a member with too many is named once at its type, however many
   variables reach it. A size past 65,535 is the second: the `MATRIX_DIM` of an array, a string
   measurement's among them, the `NUMBER` of a string characteristic and the `MaxAxisPoints` of an
   axis are a `uint` of two bytes in ASAP2 1.6.1, and the record is written with the number whole;
@@ -1898,10 +1899,20 @@ Warnings:
   over references brings in, so an object kept out of the A2L on its own is skipped unless an
   exported object names it, an axis under an exported curve or a measurement an exported axis names
   as its `input`, while a member that states `export: false` is always skipped, since nothing names
-  a member from outside. Judged from the descriptions alone, it reads neither the image nor the map,
+  a member from outside. A bitfield is held as a value member is, by `a2l-keyword` and by the length
+  causes above, as far as it can reach the file: a signed bitfield of a parameter is skipped by them,
+  as is anything else the file never carries. Judged from the descriptions alone, it reads neither the image nor the map,
   so an object a run drops because its build holds none of it (`condition-left-out`) is named all
   the same, and stops a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The
-  text of a module fragment is the project's own A2L and is never checked.
+  text of a module fragment is the project's own A2L and is never checked. The last cause named is a
+  signed bitfield of a parameter: a `CHARACTERISTIC` has no `BIT_OPERATION`, so nothing in the file
+  could say that the field is to be sign extended, and a tool that follows the format would read a
+  `-3` in a `sint8 : 4` as 13, past the limits the record states. The A2L leaves the member out, in
+  every run, with or without an image, and the finding says so: one per variable and member
+  declaration, located at the variable's definition, naming its records, five by name and the rest
+  counted, however many the member gives the variable: the member `bias` of the seven elements of a
+  structure array `Xs.cells` is named `'Xs.cells[0].bias'` to `'Xs.cells[4].bias'` and 2 others, in
+  one finding. The same member of a measurement is carried, with a `BIT_OPERATION`.
 - `input-mismatch`: an axis and the measurement its `input` names state different units, as
   `Hz` and `rpm`, compared to the letter as every unit is. The A2L writes both conversions, a
   `COM_AXIS` and a `MEASUREMENT`, and ASAP2 1.6.1 (3.5.17) expects the two to lead to the same
@@ -1938,10 +1949,15 @@ Warnings:
   there as readily as anywhere else. It is one finding per run, naming up to five of the
   uncovered objects and counting the rest, with a note naming, the same way, the entries of
   the map that name nothing the A2L carries, because those are usually the old spellings of
-  the same objects. Given an image instead ([section 6](#6-address-information)), it fires
-  for every object the image does not place, located at the image, and its notes say why:
+  the same objects. A map is never asked about a bitfield, which only an image places, so the one
+  finding per run stays that. Given an image instead ([section 6](#6-address-information)), it
+  fires for every object the image does not place, located at the image, and its notes say why:
   one per reason, said once however many of the objects named share it, for the objects the
-  finding names.
+  finding names. A bitfield the image does not place is a finding of its own, beside the one for
+  the values and located the same way, its reasons notes the same way: the image has no address for
+  the bitfields it names, and its last words are `left out of the a2l`, where the values' finding
+  ends `they reach the a2l at address 0`. A record at address 0 without its `BIT_MASK` would claim
+  the whole word, so the file leaves a bitfield out and does not write it there.
 
 - `elf-mismatch`: the image `--image` was given holds a variable it places otherwise than the
   description states. Each variable the image places is compared on four things: the size of
@@ -1953,10 +1969,18 @@ Warnings:
   through: a `UWORD` defined as `uint16_t` agrees with a `uint16`, and a `uint32_t` behind a
   `uint16` does not. A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does.
   The member a path ends at is compared on its size, its encoding and its shape, its variable
-  carrying the qualifiers, and an instance on its qualifiers and its shape. It is
-  one finding per variable, naming each difference with what the description states and what
-  the image holds, located at the image, and a note gives the declaration the debug information
-  names. Where the units of the image describe one name at one address in two sizes, or a
+  carrying the qualifiers, and an instance on its qualifiers and its shape. A bitfield the image
+  places is compared on its size and its encoding and also on its width, in the words a size is
+  given: `as its width, the description states 4 bits and the image holds 5 bits`. A `_Bool`
+  bitfield of the image agrees with a `uint8` one of the description, which is how `ddd tool
+  from-elf` describes it ([section 7.3](#73-toolbox)), since DDD refuses a boolean bitfield. After
+  a difference of a bitfield's size or width, a note says that the A2L takes the field's bits from
+  the image and its limits from the description, so that a calibration tool reads the field as the
+  image holds it, against the description's limits; a difference of encoding keeps the note a
+  value member's has, that a tool reads the variable as the image does not hold it, since only the
+  description decides that the field is sign extended. It is one finding per variable, naming each
+  difference with what the description states and what the image holds, located at the image, and
+  a note gives the declaration the debug information names. Where the units of the image describe one name at one address in two sizes, or a
   description and the symbol table's size for it disagree, the finding says that instead, and
   the variable is compared with none of them, since none is the one description. A variable the
   image holds with no type (`-g1`) is not compared. A unit that declares the variable without
@@ -1983,6 +2007,12 @@ Information:
   would not notice. The finding says what the run assumed and how to state the other
   (`--byte-order big`, `BYTE_ORDER` of `ddd_generate` in cmake). An image states its own, and
   a run writing no A2L has none to default.
+- `bitfield-left-out`: the A2L is written without `--image`, from an address map or from no
+  address source, so it carries no bitfield member: only a linked image says where a field's bits
+  are. One finding per run, with no location, naming the members the A2L would carry with an
+  image, five of them, sorted by path, and the rest counted. A member the A2L leaves out in any
+  case is not among them: one its `a2l` block keeps out, one a condition left out, and a signed
+  bitfield of a parameter (`a2l-unrepresentable`).
 - `condition-left-out`: an object the A2L would carry states a condition, and the build
   does not hold it: the image defines no variable of its name, nor holds a symbol of it,
   or the address map with entries names neither the object nor any of its members. The A2L
@@ -2634,9 +2664,10 @@ ASAM MCD-2 MC output containing:
   unless that conversion is an identity with a unit or a linear one whose `factor` and
   `offset` are whole numbers, where the integer defaults to `%8.0` and the float to `%8.3`
   and each gets its own method - and one `COMPU_VTAB` per enum a record in the file refers
-  to; a string gets no method. An enum some declaration names and no exported record uses -
-  the conversion of a bitfield member, say - is in the dictionary and not in the A2L, and
-  gets no `COMPU_VTAB`.
+  to; a string gets no method. An enum some declaration names and no exported record uses is
+  in the dictionary and not in the A2L, and gets no `COMPU_VTAB`: the conversion of a bitfield
+  member a run leaves out, say. An enum bitfield the file carries gets its table as any record's
+  enum does.
 - `IF_DATA XCP` on every `MEASUREMENT` whose object resolves to a measurement raster
   ([section 3.10](#310-measurement-rasters)), naming the raster's event channel in the
   `DEFAULT_EVENT_LIST` of a `DAQ_EVENT VARIABLE` block, so that a tool preselects the event
@@ -2736,7 +2767,8 @@ out goes with it, and since the build holds the curve or the map, `reference-lef
 it at `warning` ([section 4](#4-consistency-checks)).
 
 A structured object ([section 3.3.2](#332-naming-a-declared-type)) reaches the A2L as one object per
-value-holding member, named by its C access path: an `Inlet` of the `Inlet_t` of
+value-holding member, and per `bits` member a run given `--image` places, named by its C access
+path: an `Inlet` of the `Inlet_t` of
 [section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and a member that is
 itself a structure contributes its members beneath its own name. The path is at once the A2L name
 and the key of the address map ([section 6](#6-address-information)). `SYMBOL_LINK` names the linker
@@ -2755,9 +2787,31 @@ instead, one set of members per `[index]`, `Inlet[2].raw` for the third element.
 ordinary per-datatype `RECORD_LAYOUT`, the structure itself getting no record of its own, and the
 component's `GROUP` references the member paths. A member of an external type
 ([section 3.7](#37-type-description)) reaches no A2L: the format cannot describe storage whose
-layout DDD does not know. A `bits` member reaches no A2L at all: `SYMBOL_LINK` can carry a byte
-offset but not a bit position. Carrying a bitfield waits for a build to report both the word and the
-bits *(planned)*.
+layout DDD does not know.
+
+A `bits` member is a record of its own in a run given `--image`, because only an image says where
+its bits are, and no other run writes one. The record sits at the *word* that holds the field: as
+many bytes as the member's `datatype`, the most aligned window of that size which starts at a byte
+of the variable, ends inside it and holds the field's bits. The image's offsets and byte order give
+the window and the bits, and a field no such window holds is not placed
+([section 6](#6-address-information)). `ECU_ADDRESS` is the word's address, and `SYMBOL_LINK` names
+the variable and the word's offset in it, in bytes. A `BIT_MASK` follows the `SYMBOL_LINK`: the
+field's bits in the word, read as an integer of the record's datatype in the image's byte order, in
+upper case hexadecimal with two digits for each byte of the word, `0x1E` for a `UBYTE` and
+`0x000000FFFFFFFFFF` for an `A_UINT64`. A tool masks what it reads and shifts it right to the
+mask's lowest set bit, so the field reads as its own number, whose limits are those of its width
+and not of its datatype. A signed field of a measurement adds a `BIT_OPERATION` stating
+`RIGHT_SHIFT` by that position, 0 included, and `SIGN_EXTEND`, which copies the field's top bit
+into every bit on its left. A `CHARACTERISTIC` has no `BIT_OPERATION`, so a signed field of a
+parameter cannot say that it is to be sign extended: it is left out of every run, and
+`a2l-unrepresentable` says so at `ddd check` ([section 4](#4-consistency-checks)). The format
+allows a `BIT_MASK` on a `MEASUREMENT` and on a `CHARACTERISTIC`, and a `BIT_OPERATION` on a
+`MEASUREMENT` alone (ASAM MCD-2 MC 1.7.1, 4.7.29, 4.7.37 and 4.7.99 for the mask, 4.7.30 and 4.7.99
+for the operation; ASAP2 1.51, 6.3.21 and 6.3.22). Everything else a bitfield's record holds is any
+member's: the conversion and its method, the limits, `FORMAT`, `DISPLAY_IDENTIFIER`, the raster's
+`IF_DATA XCP`, the condition comment and the component's `GROUP`. A run without `--image`, with an
+address map or with no address source, leaves every bitfield out of the file and says so once, as
+`bitfield-left-out` at `info`.
 
 What the A2L cannot state itself - the `A2ML` that describes an `IF_DATA` (the format asks
 for it), a module level `IF_DATA`, the `EPK` and its `ADDR_EPK`, a `MEMORY_SEGMENT` - is the
@@ -2855,9 +2909,15 @@ one variable at one address, as `-fcommon` makes them, describe one variable, an
 same name never stands for it, every object a dictionary describes being a global. A member is found
 along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
 member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
-index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. The
-type a path ends at is held to the declaration afterwards, as `elf-mismatch`
-([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
+index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. A
+`bits` member is placed in the same walk, at its word ([section 5.2](#52-a2l)): the bits the image
+gives it, counted from the start of its variable, and the window of the member's datatype that holds
+them, the most aligned one of those that end inside the variable. The mask is that of the image's
+position and width, so where a build puts the field is the build's to say; the description's width
+gives the limits, and where the two differ `elf-mismatch` says so. A path is placed only as the
+description states it: a step that reaches a bitfield where the description states a value member,
+or a member where it states a bitfield, is not placed. The type a path ends at is held to the
+declaration afterwards, as `elf-mismatch` ([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
 object symbol of its name at the address its debug information gives it, and where a section of the
 image holds that address: a linker that discards a unit under `--gc-sections` leaves one of two
 things: gold keeps the debug information of the unit and leaves each variable at its offset in the
@@ -2869,7 +2929,9 @@ of the suite are linked by, and none of the toolchains they are built with prefi
 symbols; an image another linker wrote is read as these are, and no further. The A2L takes the byte
 order the image states: a `--byte-order` that agrees is accepted, and one that contradicts the image
 is a usage error. A symbol the image does not place keeps address `0x00000000` and is reported by
-`address-missing` ([section 4](#4-consistency-checks)). Only where its object states a condition and
+`address-missing` ([section 4](#4-consistency-checks)); a `bits` member the image does not place is
+left out of the A2L instead, since a record without its `BIT_MASK` would claim the whole word, and
+`address-missing` names it in a finding of its own. Only where its object states a condition and
 the image defines no variable of that name, and holds no symbol of it, is the object taken for one
 the build left out of the A2L and reported by `condition-left-out` instead; every other reason below
 is a defect in what the build holds. Why a symbol is not placed is a note of the finding: the image
@@ -2883,20 +2945,24 @@ without `-g`, or the debug information split into `.dwo` files (`-gsplit-dwarf`)
 does not read; the name names globals at several addresses; its type has no member of that name, the
 C code and the declaration disagreeing; a step indexes what is not an array, or names a member of
 what is not a structure; the variable has no type, which `-g1` leaves; an index is out of range;
-where a step lies cannot be worked out from the image's debug information; or a step names a
-bitfield, whose bits an address cannot describe. An address outside `0 .. 0xFFFFFFFF` for a symbol
-the A2L states an address for is a usage error naming the symbol and the image, and nothing is
-written.
+where a step lies cannot be worked out from the image's debug information; a path reaches a
+bitfield of the image where the description states a value member, or a value member of the image
+where it states a bitfield; or no window of the bitfield's datatype inside the variable holds its
+bits, as a packed structure can leave it. An address outside `0 .. 0xFFFFFFFF` for a symbol
+the A2L states an address for, the word of a bitfield included, is a usage error naming the symbol
+and the image, and nothing is written.
 
 The image is also the place where the description is held to the C that was compiled, which the
 generator cannot promise of what a project's own templates or a hand edit write. Each variable
 placed is compared with its object on the size and the encoding of an element, its shape and
-the qualifiers its kind carries, and each member placed on its size, its encoding and its shape;
-a difference is `elf-mismatch`, a warning, naming the variable, what the description states and
-what the image holds ([section 4](#4-consistency-checks)). A unit's declaration of a variable
-it does not define, a consumer's `extern`, is held to the qualifiers of its kind the same way
-where the image's debug information records it, which gcc's does for a variable a unit reads
-and clang's does not. The A2L is written from the description whatever the image holds.
+the qualifiers its kind carries, and each member placed on its size, its encoding and its shape,
+and a bitfield on its width as well; a difference is `elf-mismatch`, a warning, naming the
+variable, what the description states and what the image holds
+([section 4](#4-consistency-checks)). A unit's declaration of a variable it does not define, a
+consumer's `extern`, is held to the qualifiers of its kind the same way where the image's debug
+information records it, which gcc's does for a variable a unit reads and clang's does not. The A2L
+is written from the description whatever the image holds, but for where a bitfield's bits lie,
+which only the image says.
 
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an image the
 build reads itself - one without debug information, say. A symbol **must** be stated once: a map

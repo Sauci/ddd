@@ -1,36 +1,36 @@
 {
   "hashes": {
-    "tests/fixtures/addresses/generated/.ddd-manifest.json": "d35e63eb198baa740eee95a03f3c3535b8343b9773f2fadca509e5b477c6377a",
+    "tests/fixtures/addresses/generated/.ddd-manifest.json": "f71633312166b3b8f5c04663a27a6efaa2ab66a7b2d7fe9609336d24a9e770a2",
     "tests/fixtures/addresses/generated/Engine.h": "67728de58e8d0d6016d61b99b3c1066725d5582678559a9285a862e384fd730b",
     "tests/fixtures/addresses/generated/ddd_globals.c": "5034111fa43a0c977cebfb64fdd555b599c720fef9c435d972b798d6cbf8f77f",
     "tests/fixtures/addresses/generated/ddd_globals.h": "3a3a475a0fcf988de85a39d30ec73873bab876553102f752b47c273c29dad1af",
-    "tests/fixtures/addresses/generated/ddd_types.h": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a",
+    "tests/fixtures/addresses/generated/ddd_types.h": "22decf5253f36576c739a4927ba7044c6450165078cd10ba059019e0c3c1f8e3",
     "tests/fixtures/addresses/unqualified/Engine.h": "f8e0191b0439dc7a3bd6a49af69c6fcb9a3c23a78385f10b5f6b63c5f6969390",
     "tests/fixtures/addresses/unqualified/ddd_globals.c": "b14bc8c564436d5f6e813ad82fce6003e815cabf740c2737aace88b697eb9b17",
     "tests/fixtures/addresses/unqualified/ddd_globals.h": "64d7c4b97d9641afb0c6f7164f2a37083895651a393358b248ba86a32bae0a12",
-    "tests/fixtures/addresses/unqualified/ddd_types.h": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a",
+    "tests/fixtures/addresses/unqualified/ddd_types.h": "22decf5253f36576c739a4927ba7044c6450165078cd10ba059019e0c3c1f8e3",
     "tests/fixtures/addresses/widened/Engine.h": "6bc9b3aeed70395695343db0290b16f8d55db5aeb462953025be794177401d22",
     "tests/fixtures/addresses/widened/ddd_globals.c": "9dc1792befe668e6cc3ea07e0492d44eb1d0fef7e8c352597237701999445dea",
     "tests/fixtures/addresses/widened/ddd_globals.h": "3de9803c44bddce054d8650f645211239987f86d1645e060c8cd77b0922bfd78",
-    "tests/fixtures/addresses/widened/ddd_types.h": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a",
+    "tests/fixtures/addresses/widened/ddd_types.h": "22decf5253f36576c739a4927ba7044c6450165078cd10ba059019e0c3c1f8e3",
     "tests/fixtures/addresses/lostqualifier/Engine.h": "f8e0191b0439dc7a3bd6a49af69c6fcb9a3c23a78385f10b5f6b63c5f6969390",
     "tests/fixtures/addresses/lostqualifier/ddd_globals.c": "5034111fa43a0c977cebfb64fdd555b599c720fef9c435d972b798d6cbf8f77f",
     "tests/fixtures/addresses/lostqualifier/ddd_globals.h": "3a3a475a0fcf988de85a39d30ec73873bab876553102f752b47c273c29dad1af",
-    "tests/fixtures/addresses/lostqualifier/ddd_types.h": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a",
+    "tests/fixtures/addresses/lostqualifier/ddd_types.h": "22decf5253f36576c739a4927ba7044c6450165078cd10ba059019e0c3c1f8e3",
     "tests/fixtures/addresses/constinputs/Engine.h": "ad368fb65ed1f5de98891fc107a757622729dd582ae0a27a124aaed5918de867",
     "tests/fixtures/addresses/constinputs/ddd_globals.c": "5034111fa43a0c977cebfb64fdd555b599c720fef9c435d972b798d6cbf8f77f",
     "tests/fixtures/addresses/constinputs/ddd_globals.h": "3a3a475a0fcf988de85a39d30ec73873bab876553102f752b47c273c29dad1af",
-    "tests/fixtures/addresses/constinputs/ddd_types.h": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a",
-    "tests/fixtures/addresses/unqualified/.ddd-manifest.json": "15af007b97751689674827dff92dfbb9932958e043b5a67966e8eb94721df5d8",
-    "tests/fixtures/addresses/widened/.ddd-manifest.json": "d3c8fb293432563d3cfdb47bf2bc2ef46b3929c0d8796237de018dab21a8033c",
-    "tests/fixtures/addresses/lostqualifier/.ddd-manifest.json": "00413a5628961ccdd722eafb653874b3215e6075e33b80dec2166ba806605d07",
-    "tests/fixtures/addresses/constinputs/.ddd-manifest.json": "148049f022d575f04b0b0fe4e7fff890d051094dde1fc16c3cc629d2e99fbc4b",
-    "tests/fixtures/addresses/oracle.c": "7e8ae2e1ecf3d2943c596398cb1d3f1afa99ad97028240a70ebb19f336a4f31c",
+    "tests/fixtures/addresses/constinputs/ddd_types.h": "22decf5253f36576c739a4927ba7044c6450165078cd10ba059019e0c3c1f8e3",
+    "tests/fixtures/addresses/unqualified/.ddd-manifest.json": "07e440bfa8c6b1e945f9c3ffa5167d6247ee71651493f1e8bef12fabbeb424fd",
+    "tests/fixtures/addresses/widened/.ddd-manifest.json": "68fdb0944bf5725dfd8ddac6b2c64b419500a5057c38fd45a013aab344ca18e0",
+    "tests/fixtures/addresses/lostqualifier/.ddd-manifest.json": "3a636e14658da2f47e037dfc7dd2dfe15c7b77c5142777397caed69744cb94d4",
+    "tests/fixtures/addresses/constinputs/.ddd-manifest.json": "7020f2c216f5f28e665620bc2288164cdd38eb092c29cdec1fe97fb7c72b3961",
+    "tests/fixtures/addresses/oracle.c": "980e45d049d5a36738e6e785c88a17ee724f13710a7c63425963ceff2ae75de6",
     "tests/fixtures/addresses/consumer.c": "251028befc703b6c08d86cba24b362b4d0b78bed6cec85775e97385c1f3f6b21",
-    "tests/fixtures/addresses/symbols.json": "61f4f8df27ea3edd8ac5788dbe9979c2f7f5f4c87f38900866b61ab80cc97136",
+    "tests/fixtures/addresses/symbols.json": "eb5b3d72e8aa7222bb5f41dac13bf79ebb1c434a143c6ff58f3ec02ef57efc7f",
     "docker/elf-fixtures.Dockerfile": "2a1a95cd898e573af445df1683b4d531134794c14d2c38a1ce761d12c94ba521",
     "docker/build_elf_fixtures.py": "ab981e2e03b235c9569158859e52181ae0a1dbc11759fca365f48854b88391d2",
-    "docker/build_address_fixtures.py": "ac7860956c315dd6f8b10c0d0d86c4dae3093f6a3031ac673046903b93ec4517"
+    "docker/build_address_fixtures.py": "de40921a2ac8fce99583fd2f2c1008aeda247c152e97b6e9835adb31c059c3d6"
   },
   "rows": {
     "armv7m": {
@@ -95,89 +95,195 @@
         "Tuning.timeout": 8
       },
       "addresses": {
-        "Cells[0].raw": 98672,
-        "Cells[0].v": 98676,
-        "Cells[1].raw": 98678,
-        "Cells[1].v": 98682,
-        "Cells[2].raw": 98684,
-        "Cells[2].v": 98688,
+        "Cells[0].raw": 99576,
+        "Cells[0].v": 99580,
+        "Cells[1].raw": 99582,
+        "Cells[1].v": 99586,
+        "Cells[2].raw": 99588,
+        "Cells[2].v": 99592,
         "Enabled": 32800,
-        "Energy": 98664,
+        "Energy": 99568,
         "Gain": 32796,
-        "Gear": 98660,
-        "Grid[0][0].raw": 98624,
-        "Grid[0][0].v": 98628,
-        "Grid[0][1].raw": 98630,
-        "Grid[0][1].v": 98634,
-        "Grid[0][2].raw": 98636,
-        "Grid[0][2].v": 98640,
-        "Grid[1][0].raw": 98642,
-        "Grid[1][0].v": 98646,
-        "Grid[1][1].raw": 98648,
-        "Grid[1][1].v": 98652,
-        "Grid[1][2].raw": 98654,
-        "Grid[1][2].v": 98658,
-        "Inlet.cells[0].raw": 98608,
-        "Inlet.cells[0].v": 98612,
-        "Inlet.cells[1].raw": 98614,
-        "Inlet.cells[1].v": 98618,
-        "Inlet.history": 98600,
-        "Inlet.latest.timestamp": 98596,
-        "Inlet.latest.value": 98592,
-        "Inlet.state": 98620,
+        "Gear": 99564,
+        "Grid[0][0].raw": 99528,
+        "Grid[0][0].v": 99532,
+        "Grid[0][1].raw": 99534,
+        "Grid[0][1].v": 99538,
+        "Grid[0][2].raw": 99540,
+        "Grid[0][2].v": 99544,
+        "Grid[1][0].raw": 99546,
+        "Grid[1][0].v": 99550,
+        "Grid[1][1].raw": 99552,
+        "Grid[1][1].v": 99556,
+        "Grid[1][2].raw": 99558,
+        "Grid[1][2].v": 99562,
+        "Inlet.cells[0].raw": 99512,
+        "Inlet.cells[0].v": 99516,
+        "Inlet.cells[1].raw": 99518,
+        "Inlet.cells[1].v": 99522,
+        "Inlet.history": 99504,
+        "Inlet.latest.timestamp": 99500,
+        "Inlet.latest.value": 99496,
+        "Inlet.state": 99524,
         "Limit": 32792,
-        "Mixed.after": 98569,
-        "Mixed.last": 98584,
-        "Mixed.next": 98570,
-        "Ratio": 98564,
-        "Samples": 98556,
-        "Speed": 98552,
-        "Status.level": 98538,
-        "Status.tail": 98548,
-        "Status.word": 98542,
+        "Mixed.after": 99473,
+        "Mixed.last": 99488,
+        "Mixed.next": 99474,
+        "Ratio": 99468,
+        "Samples": 99460,
+        "Speed": 99456,
+        "Status.level": 99442,
+        "Status.tail": 99452,
+        "Status.word": 99446,
         "Table": 32784,
-        "Ticks": 98528,
-        "Torque": 98524,
+        "Ticks": 99432,
+        "Torque": 99424,
         "Tuning.gain": 32772,
         "Tuning.shift": 32776,
         "Tuning.timeout": 32780
       },
-      "bitfields": [
-        "Cells[0].bias",
-        "Cells[0].valid",
-        "Cells[1].bias",
-        "Cells[1].valid",
-        "Cells[2].bias",
-        "Cells[2].valid",
-        "Grid[0][0].bias",
-        "Grid[0][0].valid",
-        "Grid[0][1].bias",
-        "Grid[0][1].valid",
-        "Grid[0][2].bias",
-        "Grid[0][2].valid",
-        "Grid[1][0].bias",
-        "Grid[1][0].valid",
-        "Grid[1][1].bias",
-        "Grid[1][1].valid",
-        "Grid[1][2].bias",
-        "Grid[1][2].valid",
-        "Inlet.cells[0].bias",
-        "Inlet.cells[0].valid",
-        "Inlet.cells[1].bias",
-        "Inlet.cells[1].valid",
-        "Mixed.big",
-        "Mixed.flags",
-        "Mixed.small",
-        "Status.count",
-        "Status.delta",
-        "Status.drift",
-        "Status.mode",
-        "Status.ready",
-        "Status.trim",
-        "Status.wide",
-        "Tuning.enable",
-        "Tuning.retries"
-      ]
+      "bitfields": {
+        "Cells[0].bias": {
+          "variable": 99576,
+          "ones": "00000e000000000000000000000000000000"
+        },
+        "Cells[0].valid": {
+          "variable": 99576,
+          "ones": "000001000000000000000000000000000000"
+        },
+        "Cells[1].bias": {
+          "variable": 99576,
+          "ones": "00000000000000000e000000000000000000"
+        },
+        "Cells[1].valid": {
+          "variable": 99576,
+          "ones": "000000000000000001000000000000000000"
+        },
+        "Cells[2].bias": {
+          "variable": 99576,
+          "ones": "00000000000000000000000000000e000000"
+        },
+        "Cells[2].valid": {
+          "variable": 99576,
+          "ones": "000000000000000000000000000001000000"
+        },
+        "Grid[0][0].bias": {
+          "variable": 99528,
+          "ones": "00000e000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][0].valid": {
+          "variable": 99528,
+          "ones": "000001000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].bias": {
+          "variable": 99528,
+          "ones": "00000000000000000e000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].valid": {
+          "variable": 99528,
+          "ones": "000000000000000001000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].bias": {
+          "variable": 99528,
+          "ones": "00000000000000000000000000000e000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].valid": {
+          "variable": 99528,
+          "ones": "000000000000000000000000000001000000000000000000000000000000000000000000"
+        },
+        "Grid[1][0].bias": {
+          "variable": 99528,
+          "ones": "00000000000000000000000000000000000000000e000000000000000000000000000000"
+        },
+        "Grid[1][0].valid": {
+          "variable": 99528,
+          "ones": "000000000000000000000000000000000000000001000000000000000000000000000000"
+        },
+        "Grid[1][1].bias": {
+          "variable": 99528,
+          "ones": "00000000000000000000000000000000000000000000000000000e000000000000000000"
+        },
+        "Grid[1][1].valid": {
+          "variable": 99528,
+          "ones": "000000000000000000000000000000000000000000000000000001000000000000000000"
+        },
+        "Grid[1][2].bias": {
+          "variable": 99528,
+          "ones": "00000000000000000000000000000000000000000000000000000000000000000e000000"
+        },
+        "Grid[1][2].valid": {
+          "variable": 99528,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000001000000"
+        },
+        "Inlet.cells[0].bias": {
+          "variable": 99496,
+          "ones": "0000000000000000000000000000000000000e00000000000000000000000000"
+        },
+        "Inlet.cells[0].valid": {
+          "variable": 99496,
+          "ones": "0000000000000000000000000000000000000100000000000000000000000000"
+        },
+        "Inlet.cells[1].bias": {
+          "variable": 99496,
+          "ones": "0000000000000000000000000000000000000000000000000e00000000000000"
+        },
+        "Inlet.cells[1].valid": {
+          "variable": 99496,
+          "ones": "0000000000000000000000000000000000000000000000000100000000000000"
+        },
+        "Mixed.big": {
+          "variable": 99472,
+          "ones": "0000000000000000ffffffffff0000000000000000000000"
+        },
+        "Mixed.flags": {
+          "variable": 99472,
+          "ones": "070000000000000000000000000000000000000000000000"
+        },
+        "Mixed.small": {
+          "variable": 99472,
+          "ones": "000000000000000000000000007f00000000000000000000"
+        },
+        "Status.count": {
+          "variable": 99440,
+          "ones": "00000000ff0100000000000000000000"
+        },
+        "Status.delta": {
+          "variable": 99440,
+          "ones": "0000000000fe00000000000000000000"
+        },
+        "Status.drift": {
+          "variable": 99440,
+          "ones": "00000000000000000000f0ff00000000"
+        },
+        "Status.mode": {
+          "variable": 99440,
+          "ones": "001f0000000000000000000000000000"
+        },
+        "Status.ready": {
+          "variable": 99440,
+          "ones": "01000000000000000000000000000000"
+        },
+        "Status.trim": {
+          "variable": 99440,
+          "ones": "1e000000000000000000000000000000"
+        },
+        "Status.wide": {
+          "variable": 99440,
+          "ones": "0000000000000000ffff0f0000000000"
+        },
+        "Tuning.bias": {
+          "variable": 32772,
+          "ones": "000000000000700000000000"
+        },
+        "Tuning.enable": {
+          "variable": 32772,
+          "ones": "000000000000010000000000"
+        },
+        "Tuning.retries": {
+          "variable": 32772,
+          "ones": "0000000000000e0000000000"
+        }
+      }
     },
     "powerpc": {
       "compiler": "powerpc-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
@@ -288,42 +394,148 @@
         "Tuning.shift": 268435688,
         "Tuning.timeout": 268435692
       },
-      "bitfields": [
-        "Cells[0].bias",
-        "Cells[0].valid",
-        "Cells[1].bias",
-        "Cells[1].valid",
-        "Cells[2].bias",
-        "Cells[2].valid",
-        "Grid[0][0].bias",
-        "Grid[0][0].valid",
-        "Grid[0][1].bias",
-        "Grid[0][1].valid",
-        "Grid[0][2].bias",
-        "Grid[0][2].valid",
-        "Grid[1][0].bias",
-        "Grid[1][0].valid",
-        "Grid[1][1].bias",
-        "Grid[1][1].valid",
-        "Grid[1][2].bias",
-        "Grid[1][2].valid",
-        "Inlet.cells[0].bias",
-        "Inlet.cells[0].valid",
-        "Inlet.cells[1].bias",
-        "Inlet.cells[1].valid",
-        "Mixed.big",
-        "Mixed.flags",
-        "Mixed.small",
-        "Status.count",
-        "Status.delta",
-        "Status.drift",
-        "Status.mode",
-        "Status.ready",
-        "Status.trim",
-        "Status.wide",
-        "Tuning.enable",
-        "Tuning.retries"
-      ]
+      "bitfields": {
+        "Cells[0].bias": {
+          "variable": 268501164,
+          "ones": "000070000000000000000000000000000000"
+        },
+        "Cells[0].valid": {
+          "variable": 268501164,
+          "ones": "000080000000000000000000000000000000"
+        },
+        "Cells[1].bias": {
+          "variable": 268501164,
+          "ones": "000000000000000070000000000000000000"
+        },
+        "Cells[1].valid": {
+          "variable": 268501164,
+          "ones": "000000000000000080000000000000000000"
+        },
+        "Cells[2].bias": {
+          "variable": 268501164,
+          "ones": "000000000000000000000000000070000000"
+        },
+        "Cells[2].valid": {
+          "variable": 268501164,
+          "ones": "000000000000000000000000000080000000"
+        },
+        "Grid[0][0].bias": {
+          "variable": 268501128,
+          "ones": "000070000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][0].valid": {
+          "variable": 268501128,
+          "ones": "000080000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].bias": {
+          "variable": 268501128,
+          "ones": "000000000000000070000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].valid": {
+          "variable": 268501128,
+          "ones": "000000000000000080000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].bias": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000070000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].valid": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000080000000000000000000000000000000000000000000"
+        },
+        "Grid[1][0].bias": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000070000000000000000000000000000000"
+        },
+        "Grid[1][0].valid": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000080000000000000000000000000000000"
+        },
+        "Grid[1][1].bias": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000000000000000070000000000000000000"
+        },
+        "Grid[1][1].valid": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000000000000000080000000000000000000"
+        },
+        "Grid[1][2].bias": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000070000000"
+        },
+        "Grid[1][2].valid": {
+          "variable": 268501128,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000080000000"
+        },
+        "Inlet.cells[0].bias": {
+          "variable": 268501096,
+          "ones": "0000000000000000000000000000000000007000000000000000000000000000"
+        },
+        "Inlet.cells[0].valid": {
+          "variable": 268501096,
+          "ones": "0000000000000000000000000000000000008000000000000000000000000000"
+        },
+        "Inlet.cells[1].bias": {
+          "variable": 268501096,
+          "ones": "0000000000000000000000000000000000000000000000007000000000000000"
+        },
+        "Inlet.cells[1].valid": {
+          "variable": 268501096,
+          "ones": "0000000000000000000000000000000000000000000000008000000000000000"
+        },
+        "Mixed.big": {
+          "variable": 268501072,
+          "ones": "0000000000000000ffffffffff0000000000000000000000"
+        },
+        "Mixed.flags": {
+          "variable": 268501072,
+          "ones": "e00000000000000000000000000000000000000000000000"
+        },
+        "Mixed.small": {
+          "variable": 268501072,
+          "ones": "00000000000000000000000000fe00000000000000000000"
+        },
+        "Status.count": {
+          "variable": 268501056,
+          "ones": "00000000ff8000000000000000000000"
+        },
+        "Status.delta": {
+          "variable": 268501056,
+          "ones": "00000000007f00000000000000000000"
+        },
+        "Status.drift": {
+          "variable": 268501056,
+          "ones": "000000000000000000000fff00000000"
+        },
+        "Status.mode": {
+          "variable": 268501056,
+          "ones": "00f80000000000000000000000000000"
+        },
+        "Status.ready": {
+          "variable": 268501056,
+          "ones": "80000000000000000000000000000000"
+        },
+        "Status.trim": {
+          "variable": 268501056,
+          "ones": "78000000000000000000000000000000"
+        },
+        "Status.wide": {
+          "variable": 268501056,
+          "ones": "0000000000000000fffff00000000000"
+        },
+        "Tuning.bias": {
+          "variable": 268435684,
+          "ones": "0000000000000e0000000000"
+        },
+        "Tuning.enable": {
+          "variable": 268435684,
+          "ones": "000000000000800000000000"
+        },
+        "Tuning.retries": {
+          "variable": 268435684,
+          "ones": "000000000000700000000000"
+        }
+      }
     },
     "i686": {
       "compiler": "i686-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
@@ -434,42 +646,148 @@
         "Tuning.shift": 134520836,
         "Tuning.timeout": 134520840
       },
-      "bitfields": [
-        "Cells[0].bias",
-        "Cells[0].valid",
-        "Cells[1].bias",
-        "Cells[1].valid",
-        "Cells[2].bias",
-        "Cells[2].valid",
-        "Grid[0][0].bias",
-        "Grid[0][0].valid",
-        "Grid[0][1].bias",
-        "Grid[0][1].valid",
-        "Grid[0][2].bias",
-        "Grid[0][2].valid",
-        "Grid[1][0].bias",
-        "Grid[1][0].valid",
-        "Grid[1][1].bias",
-        "Grid[1][1].valid",
-        "Grid[1][2].bias",
-        "Grid[1][2].valid",
-        "Inlet.cells[0].bias",
-        "Inlet.cells[0].valid",
-        "Inlet.cells[1].bias",
-        "Inlet.cells[1].valid",
-        "Mixed.big",
-        "Mixed.flags",
-        "Mixed.small",
-        "Status.count",
-        "Status.delta",
-        "Status.drift",
-        "Status.mode",
-        "Status.ready",
-        "Status.trim",
-        "Status.wide",
-        "Tuning.enable",
-        "Tuning.retries"
-      ]
+      "bitfields": {
+        "Cells[0].bias": {
+          "variable": 134525104,
+          "ones": "00000e000000000000000000000000000000"
+        },
+        "Cells[0].valid": {
+          "variable": 134525104,
+          "ones": "000001000000000000000000000000000000"
+        },
+        "Cells[1].bias": {
+          "variable": 134525104,
+          "ones": "00000000000000000e000000000000000000"
+        },
+        "Cells[1].valid": {
+          "variable": 134525104,
+          "ones": "000000000000000001000000000000000000"
+        },
+        "Cells[2].bias": {
+          "variable": 134525104,
+          "ones": "00000000000000000000000000000e000000"
+        },
+        "Cells[2].valid": {
+          "variable": 134525104,
+          "ones": "000000000000000000000000000001000000"
+        },
+        "Grid[0][0].bias": {
+          "variable": 134525056,
+          "ones": "00000e000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][0].valid": {
+          "variable": 134525056,
+          "ones": "000001000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].bias": {
+          "variable": 134525056,
+          "ones": "00000000000000000e000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].valid": {
+          "variable": 134525056,
+          "ones": "000000000000000001000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].bias": {
+          "variable": 134525056,
+          "ones": "00000000000000000000000000000e000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].valid": {
+          "variable": 134525056,
+          "ones": "000000000000000000000000000001000000000000000000000000000000000000000000"
+        },
+        "Grid[1][0].bias": {
+          "variable": 134525056,
+          "ones": "00000000000000000000000000000000000000000e000000000000000000000000000000"
+        },
+        "Grid[1][0].valid": {
+          "variable": 134525056,
+          "ones": "000000000000000000000000000000000000000001000000000000000000000000000000"
+        },
+        "Grid[1][1].bias": {
+          "variable": 134525056,
+          "ones": "00000000000000000000000000000000000000000000000000000e000000000000000000"
+        },
+        "Grid[1][1].valid": {
+          "variable": 134525056,
+          "ones": "000000000000000000000000000000000000000000000000000001000000000000000000"
+        },
+        "Grid[1][2].bias": {
+          "variable": 134525056,
+          "ones": "00000000000000000000000000000000000000000000000000000000000000000e000000"
+        },
+        "Grid[1][2].valid": {
+          "variable": 134525056,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000001000000"
+        },
+        "Inlet.cells[0].bias": {
+          "variable": 134525024,
+          "ones": "0000000000000000000000000000000000000e00000000000000000000000000"
+        },
+        "Inlet.cells[0].valid": {
+          "variable": 134525024,
+          "ones": "0000000000000000000000000000000000000100000000000000000000000000"
+        },
+        "Inlet.cells[1].bias": {
+          "variable": 134525024,
+          "ones": "0000000000000000000000000000000000000000000000000e00000000000000"
+        },
+        "Inlet.cells[1].valid": {
+          "variable": 134525024,
+          "ones": "0000000000000000000000000000000000000000000000000100000000000000"
+        },
+        "Mixed.big": {
+          "variable": 134525000,
+          "ones": "00000000ffffffffff00000000000000"
+        },
+        "Mixed.flags": {
+          "variable": 134525000,
+          "ones": "07000000000000000000000000000000"
+        },
+        "Mixed.small": {
+          "variable": 134525000,
+          "ones": "0000000000000000007f000000000000"
+        },
+        "Status.count": {
+          "variable": 134524968,
+          "ones": "00000000ff0100000000000000000000"
+        },
+        "Status.delta": {
+          "variable": 134524968,
+          "ones": "0000000000fe00000000000000000000"
+        },
+        "Status.drift": {
+          "variable": 134524968,
+          "ones": "00000000000000000000f0ff00000000"
+        },
+        "Status.mode": {
+          "variable": 134524968,
+          "ones": "001f0000000000000000000000000000"
+        },
+        "Status.ready": {
+          "variable": 134524968,
+          "ones": "01000000000000000000000000000000"
+        },
+        "Status.trim": {
+          "variable": 134524968,
+          "ones": "1e000000000000000000000000000000"
+        },
+        "Status.wide": {
+          "variable": 134524968,
+          "ones": "0000000000000000ffff0f0000000000"
+        },
+        "Tuning.bias": {
+          "variable": 134520832,
+          "ones": "000000000000700000000000"
+        },
+        "Tuning.enable": {
+          "variable": 134520832,
+          "ones": "000000000000010000000000"
+        },
+        "Tuning.retries": {
+          "variable": 134520832,
+          "ones": "0000000000000e0000000000"
+        }
+      }
     },
     "x86_64": {
       "compiler": "x86_64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
@@ -580,42 +898,148 @@
         "Tuning.shift": 8196,
         "Tuning.timeout": 8200
       },
-      "bitfields": [
-        "Cells[0].bias",
-        "Cells[0].valid",
-        "Cells[1].bias",
-        "Cells[1].valid",
-        "Cells[2].bias",
-        "Cells[2].valid",
-        "Grid[0][0].bias",
-        "Grid[0][0].valid",
-        "Grid[0][1].bias",
-        "Grid[0][1].valid",
-        "Grid[0][2].bias",
-        "Grid[0][2].valid",
-        "Grid[1][0].bias",
-        "Grid[1][0].valid",
-        "Grid[1][1].bias",
-        "Grid[1][1].valid",
-        "Grid[1][2].bias",
-        "Grid[1][2].valid",
-        "Inlet.cells[0].bias",
-        "Inlet.cells[0].valid",
-        "Inlet.cells[1].bias",
-        "Inlet.cells[1].valid",
-        "Mixed.big",
-        "Mixed.flags",
-        "Mixed.small",
-        "Status.count",
-        "Status.delta",
-        "Status.drift",
-        "Status.mode",
-        "Status.ready",
-        "Status.trim",
-        "Status.wide",
-        "Tuning.enable",
-        "Tuning.retries"
-      ]
+      "bitfields": {
+        "Cells[0].bias": {
+          "variable": 16592,
+          "ones": "00000e000000000000000000000000000000"
+        },
+        "Cells[0].valid": {
+          "variable": 16592,
+          "ones": "000001000000000000000000000000000000"
+        },
+        "Cells[1].bias": {
+          "variable": 16592,
+          "ones": "00000000000000000e000000000000000000"
+        },
+        "Cells[1].valid": {
+          "variable": 16592,
+          "ones": "000000000000000001000000000000000000"
+        },
+        "Cells[2].bias": {
+          "variable": 16592,
+          "ones": "00000000000000000000000000000e000000"
+        },
+        "Cells[2].valid": {
+          "variable": 16592,
+          "ones": "000000000000000000000000000001000000"
+        },
+        "Grid[0][0].bias": {
+          "variable": 16544,
+          "ones": "00000e000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][0].valid": {
+          "variable": 16544,
+          "ones": "000001000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].bias": {
+          "variable": 16544,
+          "ones": "00000000000000000e000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].valid": {
+          "variable": 16544,
+          "ones": "000000000000000001000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].bias": {
+          "variable": 16544,
+          "ones": "00000000000000000000000000000e000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].valid": {
+          "variable": 16544,
+          "ones": "000000000000000000000000000001000000000000000000000000000000000000000000"
+        },
+        "Grid[1][0].bias": {
+          "variable": 16544,
+          "ones": "00000000000000000000000000000000000000000e000000000000000000000000000000"
+        },
+        "Grid[1][0].valid": {
+          "variable": 16544,
+          "ones": "000000000000000000000000000000000000000001000000000000000000000000000000"
+        },
+        "Grid[1][1].bias": {
+          "variable": 16544,
+          "ones": "00000000000000000000000000000000000000000000000000000e000000000000000000"
+        },
+        "Grid[1][1].valid": {
+          "variable": 16544,
+          "ones": "000000000000000000000000000000000000000000000000000001000000000000000000"
+        },
+        "Grid[1][2].bias": {
+          "variable": 16544,
+          "ones": "00000000000000000000000000000000000000000000000000000000000000000e000000"
+        },
+        "Grid[1][2].valid": {
+          "variable": 16544,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000001000000"
+        },
+        "Inlet.cells[0].bias": {
+          "variable": 16512,
+          "ones": "0000000000000000000000000000000000000e00000000000000000000000000"
+        },
+        "Inlet.cells[0].valid": {
+          "variable": 16512,
+          "ones": "0000000000000000000000000000000000000100000000000000000000000000"
+        },
+        "Inlet.cells[1].bias": {
+          "variable": 16512,
+          "ones": "0000000000000000000000000000000000000000000000000e00000000000000"
+        },
+        "Inlet.cells[1].valid": {
+          "variable": 16512,
+          "ones": "0000000000000000000000000000000000000000000000000100000000000000"
+        },
+        "Mixed.big": {
+          "variable": 16480,
+          "ones": "0000000000000000ffffffffff0000000000000000000000"
+        },
+        "Mixed.flags": {
+          "variable": 16480,
+          "ones": "070000000000000000000000000000000000000000000000"
+        },
+        "Mixed.small": {
+          "variable": 16480,
+          "ones": "000000000000000000000000007f00000000000000000000"
+        },
+        "Status.count": {
+          "variable": 16432,
+          "ones": "00000000ff0100000000000000000000"
+        },
+        "Status.delta": {
+          "variable": 16432,
+          "ones": "0000000000fe00000000000000000000"
+        },
+        "Status.drift": {
+          "variable": 16432,
+          "ones": "00000000000000000000f0ff00000000"
+        },
+        "Status.mode": {
+          "variable": 16432,
+          "ones": "001f0000000000000000000000000000"
+        },
+        "Status.ready": {
+          "variable": 16432,
+          "ones": "01000000000000000000000000000000"
+        },
+        "Status.trim": {
+          "variable": 16432,
+          "ones": "1e000000000000000000000000000000"
+        },
+        "Status.wide": {
+          "variable": 16432,
+          "ones": "0000000000000000ffff0f0000000000"
+        },
+        "Tuning.bias": {
+          "variable": 8192,
+          "ones": "000000000000700000000000"
+        },
+        "Tuning.enable": {
+          "variable": 8192,
+          "ones": "000000000000010000000000"
+        },
+        "Tuning.retries": {
+          "variable": 8192,
+          "ones": "0000000000000e0000000000"
+        }
+      }
     },
     "aarch64_be": {
       "compiler": "Debian clang version 19.1.7 (3+b1)",
@@ -679,89 +1103,195 @@
         "Tuning.timeout": 8
       },
       "addresses": {
-        "Cells[0].raw": 2228792,
-        "Cells[0].v": 2228796,
-        "Cells[1].raw": 2228798,
-        "Cells[1].v": 2228802,
-        "Cells[2].raw": 2228804,
-        "Cells[2].v": 2228808,
+        "Cells[0].raw": 2229688,
+        "Cells[0].v": 2229692,
+        "Cells[1].raw": 2229694,
+        "Cells[1].v": 2229698,
+        "Cells[2].raw": 2229700,
+        "Cells[2].v": 2229704,
         "Enabled": 2097496,
-        "Energy": 2228816,
+        "Energy": 2229712,
         "Gain": 2097500,
-        "Gear": 2228824,
-        "Grid[0][0].raw": 2228826,
-        "Grid[0][0].v": 2228830,
-        "Grid[0][1].raw": 2228832,
-        "Grid[0][1].v": 2228836,
-        "Grid[0][2].raw": 2228838,
-        "Grid[0][2].v": 2228842,
-        "Grid[1][0].raw": 2228844,
-        "Grid[1][0].v": 2228848,
-        "Grid[1][1].raw": 2228850,
-        "Grid[1][1].v": 2228854,
-        "Grid[1][2].raw": 2228856,
-        "Grid[1][2].v": 2228860,
-        "Inlet.cells[0].raw": 2228880,
-        "Inlet.cells[0].v": 2228884,
-        "Inlet.cells[1].raw": 2228886,
-        "Inlet.cells[1].v": 2228890,
-        "Inlet.history": 2228872,
-        "Inlet.latest.timestamp": 2228868,
-        "Inlet.latest.value": 2228864,
-        "Inlet.state": 2228892,
+        "Gear": 2229720,
+        "Grid[0][0].raw": 2229722,
+        "Grid[0][0].v": 2229726,
+        "Grid[0][1].raw": 2229728,
+        "Grid[0][1].v": 2229732,
+        "Grid[0][2].raw": 2229734,
+        "Grid[0][2].v": 2229738,
+        "Grid[1][0].raw": 2229740,
+        "Grid[1][0].v": 2229744,
+        "Grid[1][1].raw": 2229746,
+        "Grid[1][1].v": 2229750,
+        "Grid[1][2].raw": 2229752,
+        "Grid[1][2].v": 2229756,
+        "Inlet.cells[0].raw": 2229776,
+        "Inlet.cells[0].v": 2229780,
+        "Inlet.cells[1].raw": 2229782,
+        "Inlet.cells[1].v": 2229786,
+        "Inlet.history": 2229768,
+        "Inlet.latest.timestamp": 2229764,
+        "Inlet.latest.value": 2229760,
+        "Inlet.state": 2229788,
         "Limit": 2097504,
-        "Mixed.after": 2228897,
-        "Mixed.last": 2228912,
-        "Mixed.next": 2228898,
-        "Ratio": 2228920,
-        "Samples": 2228924,
-        "Speed": 2228932,
-        "Status.level": 2228938,
-        "Status.tail": 2228948,
-        "Status.word": 2228942,
+        "Mixed.after": 2229793,
+        "Mixed.last": 2229808,
+        "Mixed.next": 2229794,
+        "Ratio": 2229816,
+        "Samples": 2229820,
+        "Speed": 2229828,
+        "Status.level": 2229834,
+        "Status.tail": 2229844,
+        "Status.word": 2229838,
         "Table": 2097506,
-        "Ticks": 2228952,
-        "Torque": 2228788,
+        "Ticks": 2229848,
+        "Torque": 2229680,
         "Tuning.gain": 2097516,
         "Tuning.shift": 2097520,
         "Tuning.timeout": 2097524
       },
-      "bitfields": [
-        "Cells[0].bias",
-        "Cells[0].valid",
-        "Cells[1].bias",
-        "Cells[1].valid",
-        "Cells[2].bias",
-        "Cells[2].valid",
-        "Grid[0][0].bias",
-        "Grid[0][0].valid",
-        "Grid[0][1].bias",
-        "Grid[0][1].valid",
-        "Grid[0][2].bias",
-        "Grid[0][2].valid",
-        "Grid[1][0].bias",
-        "Grid[1][0].valid",
-        "Grid[1][1].bias",
-        "Grid[1][1].valid",
-        "Grid[1][2].bias",
-        "Grid[1][2].valid",
-        "Inlet.cells[0].bias",
-        "Inlet.cells[0].valid",
-        "Inlet.cells[1].bias",
-        "Inlet.cells[1].valid",
-        "Mixed.big",
-        "Mixed.flags",
-        "Mixed.small",
-        "Status.count",
-        "Status.delta",
-        "Status.drift",
-        "Status.mode",
-        "Status.ready",
-        "Status.trim",
-        "Status.wide",
-        "Tuning.enable",
-        "Tuning.retries"
-      ]
+      "bitfields": {
+        "Cells[0].bias": {
+          "variable": 2229688,
+          "ones": "000070000000000000000000000000000000"
+        },
+        "Cells[0].valid": {
+          "variable": 2229688,
+          "ones": "000080000000000000000000000000000000"
+        },
+        "Cells[1].bias": {
+          "variable": 2229688,
+          "ones": "000000000000000070000000000000000000"
+        },
+        "Cells[1].valid": {
+          "variable": 2229688,
+          "ones": "000000000000000080000000000000000000"
+        },
+        "Cells[2].bias": {
+          "variable": 2229688,
+          "ones": "000000000000000000000000000070000000"
+        },
+        "Cells[2].valid": {
+          "variable": 2229688,
+          "ones": "000000000000000000000000000080000000"
+        },
+        "Grid[0][0].bias": {
+          "variable": 2229722,
+          "ones": "000070000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][0].valid": {
+          "variable": 2229722,
+          "ones": "000080000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].bias": {
+          "variable": 2229722,
+          "ones": "000000000000000070000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][1].valid": {
+          "variable": 2229722,
+          "ones": "000000000000000080000000000000000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].bias": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000070000000000000000000000000000000000000000000"
+        },
+        "Grid[0][2].valid": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000080000000000000000000000000000000000000000000"
+        },
+        "Grid[1][0].bias": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000070000000000000000000000000000000"
+        },
+        "Grid[1][0].valid": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000080000000000000000000000000000000"
+        },
+        "Grid[1][1].bias": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000000000000000070000000000000000000"
+        },
+        "Grid[1][1].valid": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000000000000000080000000000000000000"
+        },
+        "Grid[1][2].bias": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000070000000"
+        },
+        "Grid[1][2].valid": {
+          "variable": 2229722,
+          "ones": "000000000000000000000000000000000000000000000000000000000000000080000000"
+        },
+        "Inlet.cells[0].bias": {
+          "variable": 2229760,
+          "ones": "0000000000000000000000000000000000007000000000000000000000000000"
+        },
+        "Inlet.cells[0].valid": {
+          "variable": 2229760,
+          "ones": "0000000000000000000000000000000000008000000000000000000000000000"
+        },
+        "Inlet.cells[1].bias": {
+          "variable": 2229760,
+          "ones": "0000000000000000000000000000000000000000000000007000000000000000"
+        },
+        "Inlet.cells[1].valid": {
+          "variable": 2229760,
+          "ones": "0000000000000000000000000000000000000000000000008000000000000000"
+        },
+        "Mixed.big": {
+          "variable": 2229792,
+          "ones": "0000000000000000ffffffffff0000000000000000000000"
+        },
+        "Mixed.flags": {
+          "variable": 2229792,
+          "ones": "e00000000000000000000000000000000000000000000000"
+        },
+        "Mixed.small": {
+          "variable": 2229792,
+          "ones": "00000000000000000000000000fe00000000000000000000"
+        },
+        "Status.count": {
+          "variable": 2229832,
+          "ones": "00000000ff8000000000000000000000"
+        },
+        "Status.delta": {
+          "variable": 2229832,
+          "ones": "00000000007f00000000000000000000"
+        },
+        "Status.drift": {
+          "variable": 2229832,
+          "ones": "000000000000000000000fff00000000"
+        },
+        "Status.mode": {
+          "variable": 2229832,
+          "ones": "00f80000000000000000000000000000"
+        },
+        "Status.ready": {
+          "variable": 2229832,
+          "ones": "80000000000000000000000000000000"
+        },
+        "Status.trim": {
+          "variable": 2229832,
+          "ones": "78000000000000000000000000000000"
+        },
+        "Status.wide": {
+          "variable": 2229832,
+          "ones": "0000000000000000fffff00000000000"
+        },
+        "Tuning.bias": {
+          "variable": 2097516,
+          "ones": "0000000000000e0000000000"
+        },
+        "Tuning.enable": {
+          "variable": 2097516,
+          "ones": "000000000000800000000000"
+        },
+        "Tuning.retries": {
+          "variable": 2097516,
+          "ones": "000000000000700000000000"
+        }
+      }
     }
   }
 }

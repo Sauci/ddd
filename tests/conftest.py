@@ -819,6 +819,8 @@ def build_backends(**options: Any) -> list[Backend]:
     emit_a2l = options.pop("emit_a2l", True)
     byte_order = options.pop("byte_order", ByteOrder.LITTLE)
     addresses = options.pop("addresses", None)
+    links = options.pop("links", None)
+    masks = options.pop("masks", None)
     left_out = options.pop("left_out", frozenset())
     module_fragment = options.pop("module_fragment", None)
     if options:
@@ -831,6 +833,8 @@ def build_backends(**options: Any) -> list[Backend]:
                 A2lOptions(
                     byte_order=byte_order,
                     addresses=addresses or {},
+                    links=links or {},
+                    masks=masks or {},
                     has_address_source=bool(addresses),
                     left_out=left_out,
                     module_fragment=module_fragment,

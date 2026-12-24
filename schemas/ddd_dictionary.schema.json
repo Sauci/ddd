@@ -790,7 +790,7 @@
             }
           ],
           "default": null,
-          "description": "Width in bits when the member is a c bitfield.\n\nSuch a leaf has no address of its own - ``&s.ready`` does not compile - so it reaches no\na2l until a build tells DDD both where the word is and which bits inside it to read.",
+          "description": "Width in bits when the member is a c bitfield.\n\nSuch a leaf has no address of its own - ``&s.ready`` does not compile - so it reaches the\na2l at the word an image places it in, with its mask, and no other run carries it.",
           "title": "Bits"
         },
         "volatile": {

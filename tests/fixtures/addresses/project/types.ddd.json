@@ -293,7 +293,7 @@
     {
       "type": "struct",
       "name": "Tuning_t",
-      "description": "What the calibration tool may change: values around two bitfields",
+      "description": "What the calibration tool may change: values around three bitfields",
       "members": [
         {
           "name": "gain",
@@ -328,6 +328,16 @@
           "member": "bits",
           "description": "How many times a failed step is tried again",
           "datatype": "uint8",
+          "bits": 3,
+          "conversion": {
+            "kind": "identity"
+          }
+        },
+        {
+          "name": "bias",
+          "member": "bits",
+          "description": "Three signed bits a CHARACTERISTIC cannot sign-extend",
+          "datatype": "sint8",
           "bits": 3,
           "conversion": {
             "kind": "identity"

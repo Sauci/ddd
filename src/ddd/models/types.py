@@ -641,3 +641,17 @@ def bitfield_range(datatype: Datatype, bits: int) -> tuple[Number, Number]:
         top = (1 << (bits - 1)) - 1
         return (-top - 1, top)
     return (0, (1 << bits) - 1)
+
+
+def cannot_sign_extend(kind: ObjectKind, datatype: Datatype, bits: int | None) -> bool:
+    """A signed bitfield of a variable the a2l describes as a ``CHARACTERISTIC``.
+
+    A field of ``bits`` bits holds a signed number only once the bits read from its word are
+    shifted down and sign extended, and the format has one place to say so: the
+    ``BIT_OPERATION`` of a ``MEASUREMENT`` (the design's section 5). A ``CHARACTERISTIC`` has
+    no such block, so nothing in the file could tell a tool the field is signed, and a record
+    that reads it as unsigned would be a wrong answer dressed as output; the member is left
+    out instead. A field of an unsigned datatype, a value member and a measurement are not
+    affected.
+    """
+    return bits is not None and datatype.info.is_signed and kind is not ObjectKind.MEASUREMENT

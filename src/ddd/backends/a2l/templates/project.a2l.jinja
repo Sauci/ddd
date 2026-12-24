@@ -70,6 +70,15 @@ ASAP2_VERSION {{ model.version }}
       {{ measurement.datatype }} {{ measurement.compu_method }} 0 0 {{ measurement.lower }} {{ measurement.upper }}
       ECU_ADDRESS {{ measurement.address }}
       SYMBOL_LINK "{{ measurement.link[0] }}" {{ measurement.link[1] }}
+{% if measurement.bit_mask %}
+      BIT_MASK {{ measurement.bit_mask }}
+{% endif %}
+{% if measurement.right_shift is not none %}
+      /begin BIT_OPERATION
+        RIGHT_SHIFT {{ measurement.right_shift }}
+        SIGN_EXTEND
+      /end BIT_OPERATION
+{% endif %}
 {% if measurement.matrix_dim %}
       MATRIX_DIM {{ measurement.matrix_dim }}
 {% endif %}
@@ -122,6 +131,9 @@ ASAP2_VERSION {{ model.version }}
     /begin CHARACTERISTIC {{ characteristic.name }} "{{ characteristic.description | a2l }}"
       {{ characteristic.type }} {{ characteristic.address }} {{ characteristic.deposit }} 0 {{ characteristic.compu_method }} {{ characteristic.lower }} {{ characteristic.upper }}
       SYMBOL_LINK "{{ characteristic.link[0] }}" {{ characteristic.link[1] }}
+{% if characteristic.bit_mask %}
+      BIT_MASK {{ characteristic.bit_mask }}
+{% endif %}
 {% if characteristic.matrix_dim %}
       MATRIX_DIM {{ characteristic.matrix_dim }}
 {% endif %}

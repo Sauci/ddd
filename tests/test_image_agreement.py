@@ -23,7 +23,16 @@ from typing import Any
 
 import pytest
 
-from conftest import component, declare, messages, project, run_analysis, struct_type, types
+from conftest import (
+    bits_member,
+    component,
+    declare,
+    messages,
+    project,
+    run_analysis,
+    struct_type,
+    types,
+)
 from conftest import value_member as member_of
 from ddd.addresses import addresses_from_image
 from ddd.agreement import disagreements
@@ -48,7 +57,13 @@ from ddd.elf import (
 )
 from ddd.ir import DataDictionary
 from test_addresses import S8, S16, U8, U16, U32, image, stored
-from test_cli import ADDRESS_FIXTURES, ADDRESS_PROJECT, ADDRESS_ROWS
+from test_cli import (
+    ADDRESS_FIXTURES,
+    ADDRESS_PROJECT,
+    ADDRESS_ROWS,
+    BIAS_IGNORED,
+    bias_warning,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "elf"
 
@@ -87,11 +102,14 @@ def described(*declarations: dict[str, Any], tmp_path: Path, **files: Any) -> Da
 
 
 def judged(
-    dictionary: DataDictionary, held: Image, *symbols: str
+    dictionary: DataDictionary,
+    held: Image,
+    *symbols: str,
+    bitfields: dict[str, int] | None = None,
 ) -> tuple[list[str], list[tuple[str, ...]]]:
-    """What the comparison says of ``symbols`` as ``held`` holds them: the sentences, and the
-    notes of each."""
-    placed = addresses_from_image(held, symbols)
+    """What the comparison says of ``symbols`` as ``held`` holds them, and of ``bitfields``, each
+    with the size of its datatype: the sentences, and the notes of each."""
+    placed = addresses_from_image(held, symbols, bitfields)
     assert placed.reasons == {}
     found = disagreements(dictionary, placed, held)
     return [entry.message for entry in found], [entry.notes for entry in found]
@@ -547,6 +565,90 @@ class TestAStructuredVariable:
         assert [text.split("'")[1] for text in said] == ["S.raw", "S.seen"]
 
 
+BITS = (
+    "the a2l takes the field's bits from the image and its limits from the description, so "
+    "a calibration tool reads the field as the image holds it, against the description's limits"
+)
+TODAY = (
+    "the a2l is written from the description, so a calibration tool reads this variable as "
+    "the image does not hold it"
+)
+
+
+class TestABitfieldMember:
+    """``S`` of ``Flags_t`` holds a value ``raw`` and a bitfield ``f``: the field is held to the
+    width its description states as well, and its note says what the a2l then does."""
+
+    def judged(
+        self, tmp_path: Path, stated: dict[str, Any], held: CType, width: int | None, size: int
+    ) -> tuple[list[str], list[tuple[str, ...]]]:
+        flags = struct_type("Flags_t", member_of("raw", "uint8"), stated)
+        dictionary = described(
+            declare("local", "S", typename="Flags_t"),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(flags)},
+        )
+        layout = Struct("Flags_t", 4, (Member("raw", U8, 0), Member("f", held, 8, width)))
+        return judged(dictionary, image(stored("S", layout)), bitfields={"S.f": size})
+
+    def test_a_bitfield_of_another_width_says_both(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint8", 4), U8, 5, 1)
+        assert said == [says("S.f", differs("width", "4 bits", "5 bits"))]
+        assert notes == [(BITS,)]
+
+    def test_a_width_of_one_bit_is_spelled_in_the_singular(self, tmp_path: Path) -> None:
+        said, _ = self.judged(tmp_path, bits_member("f", "uint8", 1), U8, 2, 1)
+        assert said == [says("S.f", differs("width", "1 bit", "2 bits"))]
+
+    def test_a_bitfield_of_another_size_has_the_note_of_its_bits(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 4, 2)
+        assert said == [says("S.f", differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"))]
+        assert notes == [(BITS,)]
+
+    def test_a_bitfield_of_another_encoding_keeps_todays_note(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "sint8", 4), U8, 4, 1)
+        assert said == [says("S.f", differs("encoding", "a signed integer", "an unsigned integer"))]
+        assert notes == [(TODAY,)]
+
+    def test_the_width_follows_the_size(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 5, 2)
+        assert said == [
+            says(
+                "S.f",
+                differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"),
+                differs("width", "4 bits", "5 bits"),
+            )
+        ]
+        assert notes == [(BITS,)]
+
+    def test_a_bool_bitfield_agrees_with_a_uint8_one(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint8", 1), BOOL, 1, 1)
+        assert (said, notes) == ([], [])
+
+    def test_a_bool_bitfield_is_held_to_a_uint16_one(self, tmp_path: Path) -> None:
+        said, notes = self.judged(tmp_path, bits_member("f", "uint16", 1), BOOL, 1, 2)
+        assert said == [
+            says(
+                "S.f",
+                differs("size", "2 bytes (uint16)", "1 byte (_Bool)"),
+                differs("encoding", "an unsigned integer", "a boolean"),
+            )
+        ]
+        assert notes == [(TODAY,)]
+
+    def test_a_bool_value_member_is_still_held_to_a_uint8_one(self, tmp_path: Path) -> None:
+        flags = struct_type("Flags_t", member_of("raw", "uint8"), member_of("f", "uint8"))
+        dictionary = described(
+            declare("local", "S", typename="Flags_t"),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(flags)},
+        )
+        layout = Struct("Flags_t", 2, (Member("raw", U8, 0), Member("f", BOOL, 8)))
+        said, notes = judged(dictionary, image(stored("S", layout)), "S.f")
+        assert said == [says("S.f", differs("encoding", "an unsigned integer", "a boolean"))]
+        assert notes == [(TODAY,)]
+
+
 class TestUnitsOfHandBuiltImages:
     """The same account where the image states fewer things than a linked one does."""
 
@@ -726,15 +828,22 @@ class TestTheImagesOfTheAddressFixtures:
     ) -> None:
         """The agreeing control, strict: every placed variable and member, bitfields' units and
         two dimensions of structures among them."""
-        code, said = run_generate(capsys, tmp_path, ADDRESS_FIXTURES / f"{row}.elf", "--strict")
+        code, said = run_generate(
+            capsys, tmp_path, ADDRESS_FIXTURES / f"{row}.elf", "--strict", *BIAS_IGNORED
+        )
         assert code == EXIT_OK, said
         assert "elf-mismatch" not in said
 
     def said(self, tmp_path: Path, row: str, image_path: Path, findings: str, warnings: int) -> str:
         """What the run says of a variant's image: its warnings, then the one finding of a
-        position independent image where the row is one, the count, and the a2l it writes."""
+        position independent image where the row is one, the count, and the a2l it writes.
+        ``findings`` is the image's own, which stand after the project's ``Tuning.bias`` as the
+        images of the variants lie after the project in the sorted path; ``warnings`` counts them
+        and that one."""
         shown = where_of(image_path)
         noted = LOAD_RELATIVE.format(shown) if row == "x86_64" else ""
+        findings = bias_warning() + findings
+        warnings += 1
         count = f"{warnings} warning{'s' if warnings != 1 else ''}"
         count += ", 1 info" if row == "x86_64" else ""
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
@@ -777,7 +886,7 @@ class TestTheImagesOfTheAddressFixtures:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         image_path = ADDRESS_FIXTURES / "widened" / "armv7m.elf"
-        code, said = run_generate(capsys, tmp_path, image_path, "--strict")
+        code, said = run_generate(capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED)
         assert code == EXIT_FINDINGS
         assert "error[elf-mismatch]: 'Speed'" in said
         assert not (tmp_path / "gen" / "AddressFixture.a2l").exists()
@@ -787,7 +896,7 @@ class TestTheImagesOfTheAddressFixtures:
     ) -> None:
         image_path = ADDRESS_FIXTURES / "widened" / "armv7m.elf"
         code, said = run_generate(
-            capsys, tmp_path, image_path, "--strict", "-W", "elf-mismatch=ignore"
+            capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED, "-W", "elf-mismatch=ignore"
         )
         assert (code, said.startswith("wrote")) == (EXIT_OK, True)
         code, said = run_generate(capsys, tmp_path, image_path, "-W", "elf-mismatch=info")
@@ -858,10 +967,12 @@ class TestAConsumersDeclaration:
             f"lostqualifier/Engine.h:{declaration_line('lostqualifier', name)}\n"
             for name, stated in CONSUMED.items()
         )
-        count = f"{len(CONSUMED)} warnings" + (", 1 info" if row == "x86_64" else "")
+        count = f"{len(CONSUMED) + 1} warnings" + (", 1 info" if row == "x86_64" else "")
         noted = LOAD_RELATIVE.format(where_of(image_path)) if row == "x86_64" else ""
         a2l = tmp_path / "gen" / "AddressFixture.a2l"
-        assert said == f"{findings}{noted}{count}\nwrote       {a2l.as_posix()} (created)\n"
+        assert said == (
+            f"{findings}{bias_warning()}{noted}{count}\nwrote       {a2l.as_posix()} (created)\n"
+        )
 
     @pytest.mark.parametrize("row", GCC_ROWS)
     def test_a_header_that_adds_const_is_said_for_each_variable_it_adds_it_to(
@@ -885,13 +996,14 @@ class TestAConsumersDeclaration:
         )
         assert said.startswith(findings), said
         assert said.count("elf-mismatch") == 2
-        assert "2 warnings" in said
+        assert bias_warning() in said
+        assert "3 warnings" in said
 
     def test_the_clang_row_states_no_declaration_of_a_const_either(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         image_path = ADDRESS_FIXTURES / "constinputs" / "aarch64_be.elf"
-        code, said = run_generate(capsys, tmp_path, image_path, "--strict")
+        code, said = run_generate(capsys, tmp_path, image_path, "--strict", *BIAS_IGNORED)
         assert code == EXIT_OK, said
         assert "elf-mismatch" not in said
 

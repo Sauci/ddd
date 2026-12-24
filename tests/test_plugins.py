@@ -3466,8 +3466,8 @@ class TestGenerate:
         root = self.project_with_tags(tree)
         arguments = ["generate", "nvm", root, "-o", str(tree / "out"), "-W", "missing-id=ignore"]
         assert main(arguments) == EXIT_USAGE
-        # _listed() quotes every name it lists (see its docstring), so the single artefact it
-        # names here, 'tag', comes back quoted too - matching every other _listed() message.
+        # listed() quotes every name it lists (see its docstring), so the single artefact it
+        # names here, 'tag', comes back quoted too - matching every other listed() message.
         assert (
             "'nvm' is not an artefact of this project; it provides: 'tag'"
             in capsys.readouterr().err

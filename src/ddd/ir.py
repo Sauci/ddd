@@ -572,8 +572,8 @@ class ResolvedLeaf(_Frozen):
     bits: int | None = None
     """Width in bits when the member is a c bitfield.
 
-    Such a leaf has no address of its own - ``&s.ready`` does not compile - so it reaches no
-    a2l until a build tells DDD both where the word is and which bits inside it to read.
+    Such a leaf has no address of its own - ``&s.ready`` does not compile - so it reaches the
+    a2l at the word an image places it in, with its mask, and no other run carries it.
     """
 
     volatile: bool = False

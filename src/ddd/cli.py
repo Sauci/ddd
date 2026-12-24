@@ -11,7 +11,7 @@ import os
 import re
 import sys
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -19,6 +19,7 @@ from ddd import __version__
 from ddd.deliveries import Resolved, compare_deliveries, read_baseline, read_dictionary
 from ddd.diagnostics import (
     CHECKS,
+    LISTED_LIMIT,
     STANDALONE_POLICY,
     DiagnosticBag,
     Location,
@@ -26,6 +27,7 @@ from ddd.diagnostics import (
     SeverityPolicy,
     UnknownCheckError,
     escape_control_characters,
+    listed,
     where,
 )
 from ddd.names import (
@@ -1463,7 +1465,7 @@ def _check_address_coverage(
     unused = sorted(set(addresses) - set(carried))
     notes: list[tuple[str, Location | None]] = []
     if unused:
-        notes.append((f"the map also carries {_listed(unused)}, which the a2l does not", None))
+        notes.append((f"the map also carries {listed(unused)}, which the a2l does not", None))
     bag.add(
         "address-missing",
         f"the address map has no entry for {_at_address_0(missing)}",
@@ -1473,9 +1475,13 @@ def _check_address_coverage(
 
 
 def _check_image_coverage(
-    carried: tuple[str, ...], placed: Placed, path: Path, bag: DiagnosticBag
+    symbols: Collection[str],
+    ending: Callable[[list[str]], str],
+    placed: Placed,
+    path: Path,
+    bag: DiagnosticBag,
 ) -> None:
-    """Report the objects an image does not place, and why, as a map's missing ones are.
+    """Report the symbols an image does not place, and why, as a map's missing ones are.
 
     The finding is the map's, ``address-missing``, for the same harm - a symbol of the a2l at
     address 0, which a calibration tool reads and writes as readily as any other - without the
@@ -1484,17 +1490,28 @@ def _check_image_coverage(
     image lacks does - for the symbols the finding names; the rest are counted, as a map's are,
     so that an image whose definition file was compiled without ``-g``, every symbol of the
     project missing from its debug information, still gives a finding a few lines long.
+
+    It serves two lists, with one limit: the values the a2l carries, whose harm ``_at_address_0``
+    says, and the bitfields it would carry, whose harm ``_left_out_of_the_a2l`` says: a value the
+    image cannot place reaches the a2l at address 0, but a bitfield written there without its
+    mask would claim the whole word, so the file leaves it out.
     """
-    missing = [symbol for symbol in carried if symbol in placed.reasons]
+    missing = [symbol for symbol in symbols if symbol in placed.reasons]
     if not missing:
         return
-    reasons = dict.fromkeys(placed.reasons[symbol] for symbol in missing[:_LISTED_LIMIT])
+    reasons = dict.fromkeys(placed.reasons[symbol] for symbol in missing[:LISTED_LIMIT])
     bag.add(
         "address-missing",
-        f"the image has no address for {_at_address_0(missing)}",
+        f"the image has no address for {ending(missing)}",
         where(path),
         notes=[(reason, None) for reason in reasons],
     )
+
+
+def _left_out_of_the_a2l(missing: list[str]) -> str:
+    """``'A' and 'B'; they are left out of the a2l``: how the finding for bitfields ends."""
+    left = "it is" if len(missing) == 1 else "they are"
+    return f"{listed(missing)}; {left} left out of the a2l"
 
 
 def _check_image_agreement(
@@ -1543,13 +1560,13 @@ def _leave_out(
         plural = len(names) != 1
         reasons_given = dict.fromkeys(
             reasons[symbol]
-            for entry in objects[:_LISTED_LIMIT]
+            for entry in objects[:LISTED_LIMIT]
             for symbol in entry.symbols[:1]
             if symbol in reasons
         )
         bag.add(
             "condition-left-out",
-            f"{lacking} {_listed(names)}, which {'are' if plural else 'is'} only present in "
+            f"{lacking} {listed(names)}, which {'are' if plural else 'is'} only present in "
             f"the build when '{condition}'; {'they are' if plural else 'it is'} left out of "
             "the a2l",
             where(path),
@@ -1569,7 +1586,7 @@ def _leave_out(
         plural = len(names) != 1
         bag.add(
             "reference-left-out",
-            f"{_listed(names)} {'refer' if plural else 'refers'} to the axis '{axis}', which is "
+            f"{listed(names)} {'refer' if plural else 'refers'} to the axis '{axis}', which is "
             f"only present in the build when '{condition_of[axis]}' and is left out of the a2l; "
             f"the a2l cannot describe {'them' if plural else 'it'} without the axis, so "
             f"{'they are' if plural else 'it is'} left out too",
@@ -1582,18 +1599,7 @@ def _at_address_0(missing: list[str]) -> str:
     """``'A', 'B' and 3 others; they reach the a2l at address 0``: how ``address-missing`` ends,
     whichever source left the symbols out."""
     reach = "it reaches" if len(missing) == 1 else "they reach"
-    return f"{_listed(missing)}; {reach} the a2l at address 0"
-
-
-_LISTED_LIMIT = 5
-"""How many names a finding spells out before it starts counting instead."""
-
-
-def _listed(names: list[str]) -> str:
-    """``'A', 'B' and 3 others``: enough to recognise, never a screenful."""
-    spelled = ", ".join(f"'{name}'" for name in names[:_LISTED_LIMIT])
-    rest = len(names) - _LISTED_LIMIT
-    return f"{spelled} and {rest} other{'s' if rest != 1 else ''}" if rest > 0 else spelled
+    return f"{listed(missing)}; {reach} the a2l at address 0"
 
 
 def _selected(args: argparse.Namespace) -> None:
@@ -1746,6 +1752,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         Manifest,
         RemovalError,
         addressed_symbols,
+        carried_bitfields,
         conditional_objects,
         describe_write_failure,
         load_module_fragment,
@@ -1794,6 +1801,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         wants_addresses = getattr(args, "address_map", None) is not None
         addresses: dict[str, int] = {}
         links: dict[str, tuple[str, int]] = {}
+        masks: dict[str, int] = {}
         left_out: frozenset[str] = frozenset()
         byte_order: str | None = getattr(args, "byte_order", None)
         image_path: Path | None = getattr(args, "image", None)
@@ -1802,6 +1810,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             # Only a run writing the a2l gets here with an image: _selected refused it to the
             # others, as it refuses them the map. The symbols are the a2l's, as for a map.
             carried = addressed_symbols(dictionary)
+            bitfields = carried_bitfields(dictionary)
             image = _image_reader()(image_path)
             # The image states its byte order, so an option saying the other one is a mistake
             # about the target, which an a2l of the wrong order would only hide.
@@ -1833,10 +1842,11 @@ def _command_generate(args: argparse.Namespace) -> int:
                         )
                     ],
                 )
-            placed = addresses_from_image(image, carried)
+            placed = addresses_from_image(image, carried, bitfields)
             addresses = placed.addresses
             links = placed.links
-            weigh_addresses(addresses, carried, _as_typed(image_path).as_posix())
+            masks = placed.masks
+            weigh_addresses(addresses, (*carried, *bitfields), _as_typed(image_path).as_posix())
             # An object is compiled out where the image defines none of it, not where it
             # holds it and cannot place a part, or holds it in a way that is a defect.
             left_out, reaching = _leave_out(
@@ -1851,7 +1861,14 @@ def _command_generate(args: argparse.Namespace) -> int:
                 placed.reasons,
                 bag,
             )
-            _check_image_coverage(reaching, placed, image_path, bag)
+            _check_image_coverage(reaching, _at_address_0, placed, image_path, bag)
+            _check_image_coverage(
+                carried_bitfields(dictionary, left_out),
+                _left_out_of_the_a2l,
+                placed,
+                image_path,
+                bag,
+            )
             _check_image_agreement(dictionary, placed, image, image_path, bag)
         elif wants_addresses:
             # The symbols the a2l of this run will state an address for, read once: they
@@ -1891,6 +1908,17 @@ def _command_generate(args: argparse.Namespace) -> int:
                 f"endian target needs --byte-order big (the BYTE_ORDER of ddd_generate in "
                 f"cmake), and an image states its own",
             )
+        if args.render_a2l and image_path is None:
+            # Only an image says where a bitfield's bits are, so the file carries none of them
+            # in any other run. Counted after the conditions, as the file would carry them: a
+            # member a condition left out is not one this run could have written.
+            names = list(carried_bitfields(dictionary, left_out))
+            if names:
+                bag.add(
+                    "bitfield-left-out",
+                    f"the a2l leaves out {listed(names)}: only --image says where a bitfield's "
+                    "bits are",
+                )
         if bag.has_errors and not args.force:
             code = _verdict(EXIT_FINDINGS)
             _report_generated(bag, args)
@@ -1907,6 +1935,7 @@ def _command_generate(args: argparse.Namespace) -> int:
                         alignment_cap=alignment,
                         addresses=addresses,
                         links=links,
+                        masks=masks,
                         left_out=left_out,
                         # An image is a source whatever it places, the finding naming what it
                         # does not; a map is one once it has an entry, as for that finding.
@@ -1929,7 +1958,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         if name is not None:
             plugin = next((entry for entry in resolved.plugins if entry.name == name), None)
             if plugin is None:
-                provided = _listed([entry.name for entry in resolved.plugins if entry.backend])
+                provided = listed([entry.name for entry in resolved.plugins if entry.backend])
                 msg = (
                     f"'{name}' is not an artefact of this project; it provides: "
                     f"{provided or 'no plugin artefact'}"
@@ -2589,11 +2618,11 @@ def _command_artefacts(args: argparse.Namespace) -> int:
     # Nothing at all when the root file could not be read: the built-in pair exists whatever
     # happens, but the question asked was what *this* project generates, and that is unanswered.
     # Reporting half of it would invite a build to act on an answer DDD does not have.
-    listed: list[dict[str, str]] = []
+    rows: list[dict[str, str]] = []
     silent: list[str] = []
     if not unreadable:
-        listed = [{"name": name, "kind": "built-in"} for name in BUILT_IN_GENERATED]
-        listed += [
+        rows = [{"name": name, "kind": "built-in"} for name in BUILT_IN_GENERATED]
+        rows += [
             {"name": plugin.name, "kind": "plugin"}
             for plugin in plugins
             if plugin.backend is not None
@@ -2607,7 +2636,7 @@ def _command_artefacts(args: argparse.Namespace) -> int:
     code = _verdict(EXIT_FINDINGS if unreadable else EXIT_OK)
     if args.format == "json":
         payload = {
-            "artefacts": listed,
+            "artefacts": rows,
             "plugins_without_artefact": silent,
             **_diagnostics_payload(bag),
         }
@@ -2617,9 +2646,9 @@ def _command_artefacts(args: argparse.Namespace) -> int:
     if unreadable:
         _report(bag, "text")
         return code
-    width = max(len(entry["name"]) for entry in listed)
+    width = max(len(entry["name"]) for entry in rows)
     with _reported_on_failure(bag, "text"):
-        for entry in listed:
+        for entry in rows:
             print(f"{entry['name']:<{width}}  {entry['kind']}")
     if silent:
         one = len(silent) == 1
@@ -2627,7 +2656,7 @@ def _command_artefacts(args: argparse.Namespace) -> int:
         # line this tool writes about what it did, and the two must not interleave.
         sys.stdout.flush()
         _to_stderr(
-            f"note: the project also names {_listed(silent)}, which "
+            f"note: the project also names {listed(silent)}, which "
             f"{'provides' if one else 'provide'} no artefact of its own; the c artefact "
             f"renders any template reading such a plugin's block\n"
         )

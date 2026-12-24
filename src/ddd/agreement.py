@@ -145,10 +145,12 @@ def _differences(
     datatype: Datatype | None,
     shape: tuple[int, ...],
     qualifiers: tuple[bool, bool] | None,
+    widths: tuple[int, int] | None = None,
 ) -> list[str]:
     """What ``held`` says differently from the description: ``datatype``, which is None for a
     structure, whose members are compared where they are placed, its ``shape``, and its
-    ``qualifiers`` (const and volatile) where the comparison is of the whole variable."""
+    ``qualifiers`` (const and volatile) where the comparison is of the whole variable. A
+    bitfield also has its ``widths``, the description's and the image's, in bits."""
     seen = _seen(held)
     core = seen.core
     found: list[str] = []
@@ -158,7 +160,9 @@ def _differences(
         if _kind(core) is None:
             found.append(_says("type", datatype.value, f"{seen.spelled}, which is not a number"))
         else:
-            found.extend(_numeric(core, datatype, seen.spelled))
+            found.extend(_numeric(core, datatype, seen.spelled, bitfield=widths is not None))
+    if widths is not None and widths[0] != widths[1]:
+        found.append(_says("width", _bits(widths[0]), _bits(widths[1])))
     if seen.dimensions != shape:
         found.append(_says("shape", _shape(shape), _shape(seen.dimensions)))
     if qualifiers is not None and qualifiers != (seen.const, seen.volatile):
@@ -168,7 +172,7 @@ def _differences(
     return found
 
 
-def _numeric(core: CType, datatype: Datatype, spelled: str) -> list[str]:
+def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -> list[str]:
     assert isinstance(core, Base | Enum)
     found: list[str] = []
     if core.size != datatype.size:
@@ -184,7 +188,11 @@ def _numeric(core: CType, datatype: Datatype, spelled: str) -> list[str]:
     # A boolean of one byte is as often an unsigned one - AUTOSAR's boolean is - and C's own is
     # a base type of its own: the description's boolean is either.
     one_byte_flag = datatype is Datatype.BOOLEAN and kind == "an unsigned integer"
-    if kind != wanted and not one_byte_flag:
+    # ddd tool from-elf describes a _Bool bitfield as a uint8 one (elf-boolean-bitfield), the
+    # description refusing a boolean bitfield: the image's boolean agrees with it, and with no
+    # other datatype.
+    boolean_field = bitfield and datatype is Datatype.UINT8 and kind == "a boolean"
+    if kind != wanted and not one_byte_flag and not boolean_field:
         enumeration = " enumeration" if isinstance(core, Enum) else ""
         found.append(_says("encoding", wanted, f"{kind}{enumeration}"))
     return found
@@ -194,7 +202,12 @@ def _bytes(count: int) -> str:
     return f"{count} byte" if count == 1 else f"{count} bytes"
 
 
+def _bits(count: int) -> str:
+    return f"{count} bit" if count == 1 else f"{count} bits"
+
+
 _QUALIFIERS = "as its qualifiers"
+_ENCODING = "as its encoding"
 
 
 def _says(what: str, stated: str, holds: str) -> str:
@@ -258,7 +271,8 @@ def disagreements(dictionary: DataDictionary, placed: Placed, image: Image) -> l
                 )
             )
             problems.extend(_members(symbols, leaves))
-        found.extend(_reported(variable, problems))
+        bitfields = frozenset(symbol for symbol, held in symbols if held.bits is not None)
+        found.extend(_reported(variable, problems, bitfields))
         found.extend(_declarations(name, symbols[0][1], objects.get(name) or instances[name]))
     return found
 
@@ -310,28 +324,54 @@ def _members(
                 datatype=leaves[symbol].datatype,
                 shape=tuple(leaves[symbol].shape),
                 qualifiers=None,
+                widths=_widths(leaves[symbol], held),
             ),
         )
         for symbol, held in symbols
     ]
 
 
-def _reported(variable: Variable, problems: list[tuple[str, list[str]]]) -> list[Mismatch]:
+def _widths(leaf: ResolvedLeaf, held: Held) -> tuple[int, int] | None:
+    """The width of a bitfield in the description and in the image; None for a value member."""
+    if held.bits is None:
+        return None
+    # Only a symbol the description states as a bitfield is placed as one (Task 1's
+    # ``bitfields``), so its leaf states a width.
+    assert leaf.bits is not None
+    return (leaf.bits, held.bits)
+
+
+def _reported(
+    variable: Variable, problems: list[tuple[str, list[str]]], bitfields: frozenset[str]
+) -> list[Mismatch]:
     return [
         Mismatch(
             f"'{symbol}' is not held by the image as its description states: {'; '.join(found)}",
-            _notes(variable, qualifiers_only=all(text.startswith(_QUALIFIERS) for text in found)),
+            _notes(
+                variable,
+                qualifiers_only=all(text.startswith(_QUALIFIERS) for text in found),
+                bits_only=symbol in bitfields
+                and not any(text.startswith(_ENCODING) for text in found),
+            ),
         )
         for symbol, found in problems
         if found
     ]
 
 
-def _notes(variable: Variable, *, qualifiers_only: bool) -> tuple[str, ...]:
-    """What follows from the difference: the a2l is written from the description, so a size, an
-    encoding or a shape the image does not hold is read wrongly by whoever reads the a2l; a
-    qualifier is no part of the a2l, and what changes is the code compiled from the C."""
-    if qualifiers_only:
+def _notes(variable: Variable, *, qualifiers_only: bool, bits_only: bool) -> tuple[str, ...]:
+    """What follows from the difference, in three cases. The a2l is written from the description,
+    so a size, an encoding or a shape the image does not hold is read wrongly by whoever reads
+    the a2l; a qualifier is no part of the a2l, and what changes is the code compiled from the C;
+    and a bitfield's mask is the image's, so a size or a width that differs puts only its limits
+    wrong, where an encoding misreads the field."""
+    if bits_only:
+        consequence = (
+            "the a2l takes the field's bits from the image and its limits from the description, "
+            "so a calibration tool reads the field as the image holds it, against the "
+            "description's limits"
+        )
+    elif qualifiers_only:
         consequence = (
             "the a2l carries no qualifier, so what differs is the code compiled from this "
             "definition, which treats the variable as the image holds it"

@@ -811,7 +811,8 @@ it is either a smell or a decision somebody should have taken consciously.
    * - ``a2l-unrepresentable``
      - warning
      - an object the a2l carries cannot be fully described by the version DDD writes, or the a2l
-       carries a string, an identifier or a part of one past what the format holds. An array of
+       carries a string, an identifier or a part of one past what the format holds, or a signed
+       bitfield of a parameter, which the a2l leaves out. An array of
        more than three dimensions is the first: the ``MATRIX_DIM`` of ASAP2 1.6.1 cannot carry
        it, and the extra dimensions are written out and only a 1.7 reader understands them; a
        member with too many is named once at its type, however many variables reach it. A
@@ -828,7 +829,8 @@ it is either a smell or a decision somebody should have taken consciously.
        record before the image names the variable, is at most 255 characters (``MAX_STRING``); a
        record's name is at most 1024 (``MAX_IDENT``); and a part of that name is at most 128
        (``MAX_PARTIAL_IDENT``), an array index counted within it, so an array of structures named
-       with the full 128 characters passes it. The file is written whole. A string or the name of a
+       with the full 128 characters passes it. The file is written whole, a signed bitfield of a
+       parameter excepted. A string or the name of a
        member is the finding of the file that states it, once. It fires for what the descriptions
        send to the a2l: it skips what the a2l keeps out and holds what the closure over references
        brings in, so an object kept out of the a2l on its own is skipped unless an exported object
@@ -836,7 +838,16 @@ it is either a smell or a decision somebody should have taken consciously.
        ``input``, while a member that states ``export: false`` is always skipped, since nothing
        names a member from outside. It reads neither the image nor the map, so an object a run drops
        because its build holds none of it (``condition-left-out``) is reported all the same, and
-       stops a ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
+       stops a ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run. A
+       signed bitfield of a parameter is left out of the file: a ``CHARACTERISTIC`` has
+       no ``BIT_OPERATION``, so nothing in the file could say that the field is to be sign
+       extended, and the a2l leaves the member out of every run, with an image or without. One
+       finding per variable and member declaration, at the variable's definition, naming the
+       records the member gives it, five by name and the rest counted: ``'Xs.cells[0].bias',
+       'Xs.cells[1].bias', 'Xs.cells[2].bias', 'Xs.cells[3].bias', 'Xs.cells[4].bias' and 2 others
+       are signed bitfields of a parameter, and a CHARACTERISTIC cannot sign-extend them, so the
+       a2l leaves them out``. The same member of a measurement is carried. The keyword and length
+       causes hold every bitfield that can reach the a2l, as they hold a value member.
    * - ``input-mismatch``
      - warning
      - an axis and the measurement its ``input`` names state different units. The a2l writes both
@@ -865,7 +876,12 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - an object that reaches the a2l has no entry in the map ``--address-map`` was given, or
        the image ``--image`` was given does not place it, so its ``ECU_ADDRESS`` stays 0; with
-       an image, why it does not is a note of the finding. A map produced from a linker output
+       an image, why it does not is a note of the finding. A bitfield the image does not place is
+       not written at address 0, whose record would claim the whole word: the a2l leaves it out,
+       and the finding names it, in a finding of its own beside the one for the other objects,
+       ending ``left out of the a2l`` where that one ends ``reach the a2l at address 0``, its
+       reasons notes in the same way. A map is never asked about a bitfield, so a run with one
+       raises its one finding as before. A map produced from a linker output
        legitimately lacks the objects that were not linked into this image, and an image lacks
        the objects a condition compiled out of it, which is why the run goes on; a post-link
        build that wants an a2l with no hole in it runs with ``--strict``, which makes this an
@@ -888,7 +904,12 @@ it is either a smell or a decision somebody should have taken consciously.
        each difference with what the description states and what the image holds. Where the
        units of the image describe one name at one address in two sizes, the finding says that
        and the variable is compared with none of them. A structure member is compared on its
-       size, encoding and shape. A unit that declares the variable without defining it, as a
+       size, encoding and shape, and a bitfield on its width as well, in the words a size is
+       given (``as its width, the description states 4 bits and the image holds 5 bits``); a
+       ``_Bool`` bitfield of the image agrees with a ``uint8`` one of the description, which is
+       how ``ddd tool from-elf`` describes it. After a difference of a bitfield's size or width,
+       a note says that the a2l takes the field's bits from the image and its limits from the
+       description. A unit that declares the variable without defining it, as a
        consumer does through a component header, is held to the qualifiers of the kind too,
        and the finding names the unit: a header that leaves out ``volatile`` lets that unit's
        compiler read the variable once, and one that adds ``const`` leaves two declarations
@@ -912,6 +933,12 @@ Information
        default and not a choice. The finding says what the run assumed and how to state the other
        one: ``--byte-order big``, or ``BYTE_ORDER`` of ``ddd_generate`` in cmake. An image states
        its own byte order.
+   * - ``bitfield-left-out``
+     - info
+     - the a2l is written without ``--image``, from ``--address-map`` or from no address source, so
+       it carries no bitfield member: only a linked image says where a field's bits are. One
+       finding per run, naming the members the a2l would carry with an image, five by name,
+       sorted by path, and the rest counted.
    * - ``image-load-relative``
      - info
      - the image ``--image`` was given is position independent (``ET_DYN``): the addresses the a2l

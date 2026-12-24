@@ -39,6 +39,7 @@ from ddd.models import (
     StructType,
     TypesFile,
     bitfield_range,
+    cannot_sign_extend,
 )
 
 
@@ -566,3 +567,18 @@ class TestStringMembersAndTypes:
                     conversion={"kind": "string"},
                 )
             )
+
+
+@pytest.mark.parametrize(
+    ("kind", "datatype", "bits", "expected"),
+    [
+        (ObjectKind.PARAMETER, Datatype.SINT8, 3, True),
+        (ObjectKind.MEASUREMENT, Datatype.SINT8, 3, False),
+        (ObjectKind.PARAMETER, Datatype.UINT8, 3, False),
+        (ObjectKind.PARAMETER, Datatype.SINT8, None, False),
+    ],
+)
+def test_only_a_signed_bitfield_of_a_characteristic_cannot_be_sign_extended(
+    kind: ObjectKind, datatype: Datatype, bits: int | None, expected: bool
+) -> None:
+    assert cannot_sign_extend(kind, datatype, bits) is expected

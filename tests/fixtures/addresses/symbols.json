@@ -48,7 +48,149 @@
     "Tuning.shift",
     "Tuning.timeout"
   ],
-  "bitfields": [
+  "bitfields": {
+    "Cells[0].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Cells[0].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Cells[1].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Cells[1].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Cells[2].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Cells[2].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[0][0].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[0][0].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[0][1].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[0][1].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[0][2].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[0][2].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[1][0].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[1][0].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[1][1].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[1][1].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Grid[1][2].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Grid[1][2].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Inlet.cells[0].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Inlet.cells[0].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Inlet.cells[1].bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Inlet.cells[1].valid": {
+      "bits": 1,
+      "signed": false
+    },
+    "Mixed.big": {
+      "bits": 40,
+      "signed": false
+    },
+    "Mixed.flags": {
+      "bits": 3,
+      "signed": false
+    },
+    "Mixed.small": {
+      "bits": 7,
+      "signed": true
+    },
+    "Status.count": {
+      "bits": 9,
+      "signed": false
+    },
+    "Status.delta": {
+      "bits": 7,
+      "signed": true
+    },
+    "Status.drift": {
+      "bits": 12,
+      "signed": true
+    },
+    "Status.mode": {
+      "bits": 5,
+      "signed": false
+    },
+    "Status.ready": {
+      "bits": 1,
+      "signed": false
+    },
+    "Status.trim": {
+      "bits": 4,
+      "signed": true
+    },
+    "Status.wide": {
+      "bits": 20,
+      "signed": false
+    },
+    "Tuning.bias": {
+      "bits": 3,
+      "signed": true
+    },
+    "Tuning.enable": {
+      "bits": 1,
+      "signed": false
+    },
+    "Tuning.retries": {
+      "bits": 3,
+      "signed": false
+    }
+  },
+  "carried_bitfields": [
     "Cells[0].bias",
     "Cells[0].valid",
     "Cells[1].bias",

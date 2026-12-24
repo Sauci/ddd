@@ -259,13 +259,20 @@ class TestAKeywordIsRefused:
             "'ROOT' is a keyword of ASAP2 1.6.1, which an identifier of the a2l may not be"
         ]
 
-    def test_a_structure_whose_members_are_all_bitfields_writes_nothing(self, tree: Path) -> None:
+    def test_a_structure_whose_members_are_all_bitfields_is_held_as_one_of_values(
+        self, tree: Path
+    ) -> None:
         files = {
             "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
             "a.ddd.json": component("ROOT", declare("local", "MAP", typename="S_t")),
             "t.ddd.json": types(struct_type("S_t", bits_member("flag"))),
         }
-        assert checks(over(tree, files)) == []
+        assert sorted(at(over(tree, files), "a2l-keyword")) == [
+            "a.ddd.json#component.interface[0].definition.name: error[a2l-keyword]: "
+            "'MAP' is a keyword of ASAP2 1.6.1, which an identifier of the a2l may not be",
+            "a.ddd.json#component.name: error[a2l-keyword]: "
+            "'ROOT' is a keyword of ASAP2 1.6.1, which an identifier of the a2l may not be",
+        ]
 
     def test_a_member_called_map_is_the_type_files_and_is_said_once(self, tree: Path) -> None:
         files = {
@@ -309,8 +316,8 @@ class TestAKeywordIsRefused:
         assert checks(over(tree, files)) == []
 
 
-class TestWhatTheA2lDoesNotCarryIsNotHeld:
-    def test_a_bitfield_member_has_no_record(self, tree: Path) -> None:
+class TestABitfieldIsHeldAsTheFileCarriesIt:
+    def test_a_bitfield_member_is_held_as_a_value_member_is(self, tree: Path) -> None:
         files = {
             "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
             "a.ddd.json": component("A", declare("local", "X", typename="S_t")),
@@ -322,8 +329,22 @@ class TestWhatTheA2lDoesNotCarryIsNotHeld:
                 )
             ),
         }
-        assert checks(over(tree, files)) == []
+        bag = over(tree, files)
+        assert at(bag, "a2l-keyword") == [
+            "t.ddd.json#types[0].members[1].name: error[a2l-keyword]: "
+            "'MAP' is a keyword of ASAP2 1.6.1, which an identifier of the a2l may not be"
+        ]
+        assert at(bag, "a2l-unrepresentable") == [
+            "t.ddd.json#types[0].members[1].description: warning[a2l-unrepresentable]: the "
+            "description of member 'MAP' of structure 'S_t' is a string of 300 characters, but "
+            "the a2l of ASAP2 1.6.1 carries 255 (MAX_STRING); it is written whole",
+            "t.ddd.json#types[0].members[1].unit: warning[a2l-unrepresentable]: the unit of "
+            "member 'MAP' of structure 'S_t' is a string of 300 characters, but the a2l of "
+            "ASAP2 1.6.1 carries 255 (MAX_STRING); it is written whole",
+        ]
 
+
+class TestWhatTheA2lDoesNotCarryIsNotHeld:
     def test_a_member_the_a2l_leaves_out_is_not_held(self, tree: Path) -> None:
         files = {
             "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
@@ -634,20 +655,22 @@ class TestAStringPastTheLimit:
         assert checks(over(tree, files)) == []
 
 
-def chain(depth: int, width: int | list[int]) -> dict[str, Any]:
+def chain(depth: int, width: int | list[int], leaf: dict[str, Any] | None = None) -> dict[str, Any]:
     """An instance ``X`` of a chain of structures, each nesting the next through a member of
     ``width`` characters, so a leaf's path is ``X`` and ``depth`` members long. A list gives
-    each member its own width."""
+    each member its own width. ``leaf`` is the last structure's one member, named as the others
+    are; a value member where none is given."""
     widths = width if isinstance(width, list) else [width] * depth
     entries = []
     for level in range(depth):
         name = f"S{level}_t"
         member_name = "m" * widths[level]
-        member = (
-            value_member(member_name, typename=f"S{level + 1}_t")
-            if level + 1 < depth
-            else value_member(member_name)
-        )
+        if level + 1 < depth:
+            member = value_member(member_name, typename=f"S{level + 1}_t")
+        elif leaf is not None:
+            member = {**leaf, "name": member_name}
+        else:
+            member = value_member(member_name)
         entries.append(struct_type(name, member))
     return {
         "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
@@ -690,6 +713,10 @@ class TestAPathPastTheLimit:
             "holds until the image names the variable"
         ]
 
+    def test_a_bitfield_path_past_255_draws_no_symbol_link_finding(self, tree: Path) -> None:
+        # A bitfield reaches the file only with an image, whose SYMBOL_LINK names the variable.
+        assert checks(over(tree, chain(3, 100, leaf=bits_member("v")))) == []
+
     def test_a_path_of_255_is_clean(self, tree: Path) -> None:
         # 1 + 2 * 127 = 255: two members of 126 characters
         assert checks(over(tree, chain(2, 126))) == []
@@ -697,6 +724,14 @@ class TestAPathPastTheLimit:
     def test_a_path_past_1024_is_an_identifier_past_the_limit(self, tree: Path) -> None:
         # 1 + 8 * 129 = 1033
         bag = over(tree, chain(8, 128))
+        assert at(bag, "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'X' reaches the a2l under a path of 1033 characters, but an identifier of the "
+            "a2l of ASAP2 1.6.1 carries 1024 (MAX_IDENT)"
+        ]
+
+    def test_a_bitfield_path_past_1024_is_an_identifier_past_the_limit(self, tree: Path) -> None:
+        bag = over(tree, chain(8, 128, leaf=bits_member("v")))
         assert at(bag, "a2l-unrepresentable") == [
             "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
             "'X' reaches the a2l under a path of 1033 characters, but an identifier of the "
@@ -803,3 +838,104 @@ class TestAPartialIdentifierPastTheLimit:
             "A", declare("local", "x" * 128, typename="S_t", dimensions=[2], a2l={"export": False})
         )
         assert checks(over(tree, files)) == []
+
+
+class TestASignedBitfieldOfAParameter:
+    """The design's section 5: a CHARACTERISTIC has no BIT_OPERATION to sign-extend with."""
+
+    @staticmethod
+    def files(
+        *members: dict[str, Any], declaration: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
+            "a.ddd.json": component(
+                "A",
+                declaration or declare("local", "X", typename="S_t", kind="parameter"),
+            ),
+            "t.ddd.json": types(
+                struct_type(
+                    "S_t", value_member("v"), *(members or (bits_member("bias", "sint8", 3),))
+                )
+            ),
+        }
+
+    def test_it_is_said_once_at_the_variables_definition(self, tree: Path) -> None:
+        assert at(over(tree, self.files()), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'X.bias' is a signed bitfield of a parameter, and a CHARACTERISTIC cannot "
+            "sign-extend it, so the a2l leaves it out"
+        ]
+
+    def test_an_array_of_structures_names_its_records_in_one_finding(self, tree: Path) -> None:
+        # A parameter states no dimensions of its own, so the array is a member's.
+        files = {
+            "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
+            "a.ddd.json": component(
+                "A", declare("local", "Xs", typename="Cells_t", kind="parameter")
+            ),
+            "t.ddd.json": types(
+                struct_type("S_t", value_member("v"), bits_member("bias", "sint8", 3)),
+                struct_type("Cells_t", value_member("cells", typename="S_t", dimensions=[7])),
+            ),
+        }
+        assert at(over(tree, files), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'Xs.cells[0].bias', 'Xs.cells[1].bias', 'Xs.cells[2].bias', 'Xs.cells[3].bias', "
+            "'Xs.cells[4].bias' and 2 others are signed bitfields of a parameter, and a "
+            "CHARACTERISTIC cannot sign-extend them, so the a2l leaves them out"
+        ]
+
+    def test_a_structure_reached_twice_names_both_records_in_one_finding(self, tree: Path) -> None:
+        files = {
+            "project.ddd.json": project("Device", "a.ddd.json", "t.ddd.json"),
+            "a.ddd.json": component(
+                "A", declare("local", "P", typename="Pair_t", kind="parameter")
+            ),
+            "t.ddd.json": types(
+                struct_type("S_t", value_member("v"), bits_member("bias", "sint8", 3)),
+                struct_type(
+                    "Pair_t",
+                    value_member("first", typename="S_t"),
+                    value_member("second", typename="S_t"),
+                ),
+            ),
+        }
+        assert at(over(tree, files), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'P.first.bias', 'P.second.bias' are signed bitfields of a parameter, and a "
+            "CHARACTERISTIC cannot sign-extend them, so the a2l leaves them out"
+        ]
+
+    def test_two_signed_bitfields_are_two_findings(self, tree: Path) -> None:
+        files = self.files(bits_member("bias", "sint8", 3), bits_member("trim", "sint16", 4))
+        assert at(over(tree, files), "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'X.bias' is a signed bitfield of a parameter, and a CHARACTERISTIC cannot "
+            "sign-extend it, so the a2l leaves it out",
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'X.trim' is a signed bitfield of a parameter, and a CHARACTERISTIC cannot "
+            "sign-extend it, so the a2l leaves it out",
+        ]
+
+    def test_a_measurement_carries_it_and_is_not_told(self, tree: Path) -> None:
+        files = self.files(declaration=declare("local", "X", typename="S_t"))
+        assert at(over(tree, files), "a2l-unrepresentable") == []
+
+    def test_an_unsigned_bitfield_of_a_parameter_is_not_told(self, tree: Path) -> None:
+        files = self.files(bits_member("bias", "uint8", 3))
+        assert at(over(tree, files), "a2l-unrepresentable") == []
+
+    def test_a_member_kept_out_by_its_a2l_block_is_not_told(self, tree: Path) -> None:
+        files = self.files(bits_member("bias", "sint8", 3, a2l={"export": False}))
+        assert at(over(tree, files), "a2l-unrepresentable") == []
+
+    def test_its_name_is_not_held_by_the_a2l_checks(self, tree: Path) -> None:
+        files = self.files(bits_member("MAP", "sint8", 3))
+        bag = over(tree, files)
+        assert at(bag, "a2l-keyword") == []
+        assert at(bag, "a2l-unrepresentable") == [
+            "a.ddd.json#component.interface[0].definition: warning[a2l-unrepresentable]: "
+            "'X.MAP' is a signed bitfield of a parameter, and a CHARACTERISTIC cannot "
+            "sign-extend it, so the a2l leaves it out"
+        ]

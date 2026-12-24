@@ -197,7 +197,9 @@ differ - one per compilation unit, each unit's own - are ``elf-type-conflict``, 
 variable reaching either is printed. They differ when their members do, and also when they lay
 the same members out at other offsets or to another size: a name that one unit packs and
 another lays out as the target does is a conflict. A ``_Bool`` bitfield is described as a
-``uint8`` one (``elf-boolean-bitfield``), since DDD refuses a boolean bitfield, and ``const``
+``uint8`` one (``elf-boolean-bitfield``), since DDD refuses a boolean bitfield, and the
+description still agrees with the image it came from: ``ddd generate a2l --image`` reads a ``_Bool``
+bitfield of the image and a ``uint8`` one of the description as the same (``elf-mismatch``). ``const``
 or ``volatile`` on a member is dropped (``elf-qualifier-dropped``): DDD qualifies whole
 objects. A structured object states no initial value, as DDD requires; values the image holds
 for one are dropped and said to be (``elf-init-dropped``).

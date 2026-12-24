@@ -3220,7 +3220,8 @@ message(STATUS "DDD_A2L=${{a2l}}")
     ) -> None:
         """The definition file compiled without debug information, as a project's flags for
         generated code may have it: no symbol of the a2l has an address in the image, and the
-        build stops rather than ship an a2l whose every address is 0. A unit reading ``Cells``
+        build stops rather than ship an a2l whose every address is 0. ``Tuning.bias``'s warning is
+        ignored, so that the build stops at the addresses alone. A unit reading ``Cells``
         through its component's header, as a consumer does, is compiled with it, so the image's
         debug information declares ``Cells`` there, and the note still names -g."""
         (tmp_path / "consumer.c").write_text(
@@ -3229,7 +3230,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
         )
         self.write(
             tmp_path,
-            options="\n             STRICT",
+            options='\n             STRICT\n             SEVERITY "a2l-unrepresentable=ignore"',
             tail=(
                 "target_compile_options(img_ddd_globals PRIVATE -g0)\n"
                 "target_sources(img PRIVATE consumer.c)"

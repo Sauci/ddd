@@ -39,7 +39,7 @@ refuses the file, naming it, and a script writes it with ``-o`` instead, as desc
 
    $ ddd dump examples/demo/demo.ddd.json
    {
-     "format": 10,
+     "format": 11,
      "name": "DemoDevice",
      "description": "Demonstration project showing every kind of data object",
      "source": "demo.ddd.json",
@@ -233,10 +233,12 @@ The format field
 
 A dumped dictionary is meant to be archived next to a delivery and read back by a later
 version of DDD, possibly years later. The ``format`` field stamps the shape of the document
-- currently ``10`` - and changes only when that shape changes, not with every release of the
+- currently ``11`` - and changes only when that shape changes, not with every release of the
 tool. Format 10 lets a leaf's ``display_identifier`` be a path of identifiers, ``V[1].J.b``,
 which a member naming a structure composes for every leaf below it; a format 9 dictionary
-holds at most one identifier there, and reads back unchanged.
+holds at most one identifier there, and reads back unchanged. Format 11 carries a
+:doc:`table conversion <file_formats/conversions>`, each number of it as the description wrote it;
+a format 10 dictionary holds none, and reads back unchanged.
 
 It is also what tells a dictionary from any other json file: every dump states it, and a file that
 states neither it, nor ``project``, nor ``component`` - a file holding only a ``name``, say - is no
@@ -250,7 +252,7 @@ one that is newer:
 .. code-block:: text
 
    $ ddd compare baseline.json demo.ddd.json
-   baseline.json#format: error[schema]: in the baseline: this dictionary is in format 11, and this DDD understands up to 10; use a newer DDD to read it
+   baseline.json#format: error[schema]: in the baseline: this dictionary is in format 12, and this DDD understands up to 11; use a newer DDD to read it
    1 error
 
 Refusing is the only safe answer: reading the file anyway would compare a delivery against
@@ -303,7 +305,7 @@ elided here for space):
      "description": "The resolved data of one project.",
      "properties": {
        "format": {
-         "default": 10,
+         "default": 11,
          "minimum": 1,
          "title": "Format",
          "type": "integer"

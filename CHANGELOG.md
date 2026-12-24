@@ -273,7 +273,7 @@ A delivery comparison:
   - "A structure member's `export: false`, `format` and `display_identifier` reach the records below
     it": `ddd compare` against a baseline 0.11.0 archived reports `changed-a2l` for every such leaf,
     and `ddd check --baseline --strict` of a project unchanged since exits 1 after the upgrade,
-    until the baseline is dumped again with this version; the dumped dictionary is format 10, which
+    until the baseline is dumped again with this version; the dumped dictionary is format 11, which
     0.11.0 refuses as the dictionary of a newer DDD, and a format 9 dictionary reads back unchanged.
   - "The limits tolerance is one unit in the twelfth significant digit": a limit moved by between
     1e-11 and 1e-9 of its end is newly reported by `narrowed-limits`, `narrowed-read-limits` and
@@ -1365,10 +1365,10 @@ A build of DDD from its sources, and a release of it:
   gives them its format and display identifier, and another, over two, leaves them out with
   `export: false`.  It is a warning, so `ddd check --baseline --strict` of a project unchanged since
   passes with 0.11.0 and exits 1 after the upgrade, its four warnings made errors; dumping the
-  baseline again with this version clears them.  The dumped dictionary is format 10, for the display
-  identifier a leaf takes from a member above it, a path of identifiers where format 9 held one; a
-  format 9 dictionary reads back unchanged, and 0.11.0, which reads up to format 9, refuses a format
-  10 one as the dictionary of a newer DDD.
+  baseline again with this version clears them.  Format 10 of the dumped dictionary lets the display
+  identifier of a leaf be the path it takes from a member above it, where format 9 held one
+  identifier; a format 9 dictionary reads back unchanged, and 0.11.0, which reads up to format 9,
+  refuses what this version dumps as the dictionary of a newer DDD.
 
 * **A derived limit no longer stops short of the largest raw value, and never passes the largest a
   float holds.**  A limit written from a datatype and a conversion was rounded to twelve significant
@@ -1458,8 +1458,7 @@ A build of DDD from its sources, and a release of it:
   accepted for that delivery by relaxing `changed-interface`.  A nested array whose size a constant
   names where a number did, or the other way, is accepted the same way, or keeps the spelling of the
   baseline.  A `-W changed-storage=...` kept to let `volatile` turned on pass no longer reaches it,
-  and a script that matched the old reorder message follows the new one.  No file format changes;
-  the dictionary stays format 10.
+  and a script that matched the old reorder message follows the new one.  No file format changes.
 
 * **A constant that is gone stops a comparison, one that is new does not, and a constant's size is
   told as the number.**  `removed-constant` is a new error, since a reader that uses the macro no

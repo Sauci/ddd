@@ -651,7 +651,7 @@ rescaled. They differ only in what they are called, and a leaf answers to its pa
 """
 
 
-DICTIONARY_FORMAT = 10
+DICTIONARY_FORMAT = 11
 """Version of the dictionary format itself.
 
 A dumped dictionary is meant to be archived next to a delivery and read back by a later
@@ -669,6 +669,9 @@ back with ``none`` everywhere, which is the layout it described.
 Format 10 widened a leaf's ``display_identifier`` from one plain identifier to a path of them,
 ``V[1].J.b``, which a member naming a structure composes for the leaves below it. A format 9
 dictionary carries at most a plain identifier there, and reads back unchanged.
+
+Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads
+back unchanged.
 """
 
 

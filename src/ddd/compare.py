@@ -406,6 +406,7 @@ _INTERFACE_FIELDS: tuple[ComparedField[Comparable], ...] = (
         "conversion",
         lambda o: conversion_identity(o.conversion),
         lambda o: _describe_conversion(o.conversion),
+        detail=lambda old, new: where_the_tables_part(old.conversion, new.conversion),
     ),
     # A dimension compares as its (spelling, value) pair: a name and its value are different
     # spellings of one size, and the spelling is what the generated code carries, so a

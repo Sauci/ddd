@@ -5,8 +5,10 @@ path of every leaf below it, so ``V[1].j.b`` with ``j`` displayed ``J`` is publi
 ``V[1].J.b``. The leaf's ``a2l`` block carried that path in the field of the block a project
 writes, one plain identifier, and built it without validation: the dump wrote what its own reader
 refused, and a project stating such an identifier could not archive a baseline. The leaf's block
-has a model of its own, whose display identifier is a path, and the dictionary is format 10. The
-block a project writes keeps its one plain identifier.
+has a model of its own, whose display identifier is a path, which format 10 of the dictionary lets
+it be. The block a project writes keeps its one plain identifier.
+
+Format 11 carries a conversion that is a table of points, as the description states it.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import ValidationError
@@ -336,13 +338,80 @@ class TestADumpReadsBack:
         }
         dictionary, target = dumped(tree, files)
         document = json.loads(target.read_text(encoding="utf-8"))
-        assert DICTIONARY_FORMAT == document["format"] == 10
+        assert DICTIONARY_FORMAT == document["format"] == 11
         document["format"] = 9
         target.write_text(json.dumps(document), encoding="utf-8")
         loaded = read_back(target)
         assert loaded.format == 9
         assert loaded.leaves == dictionary.leaves
         assert loaded.leaves[0].a2l.display_identifier == "Raw"
+
+    TABLE: ClassVar[dict[str, Any]] = {
+        "kind": "table",
+        "interpolate": True,
+        "points": [[0, -40], [1024, 25.5], [2048.0, 60], [4095, 150]],
+        "default": -40,
+    }
+
+    def test_a_table_is_dumped_as_the_description_states_it(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Each number of a table keeps the spelling it was written with, the raw values among
+        them, so that the document can be read beside the description; and the baseline it makes
+        checks and compares clean."""
+        files = {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "T", "float32", conversion=self.TABLE, id="abcdefghjkmn"),
+                declare("local", "V", typename="S_t", id="bcdefghjkmnp"),
+            ),
+            "types.ddd.json": types(
+                struct_type(
+                    "S_t",
+                    {
+                        "name": "raw",
+                        "member": "value",
+                        "datatype": "uint16",
+                        "conversion": {"interpolate": False, "points": [[0, 1], [1, 2.5]]},
+                    },
+                )
+            ),
+        }
+        dictionary, target = dumped(tree, files)
+        document = json.loads(target.read_text(encoding="utf-8"))
+        assert document["format"] == 11
+        assert json.dumps(document["objects"][0]["conversion"]) == json.dumps(
+            {name: self.TABLE[name] for name in ("kind", "interpolate", "points", "default")}
+        )
+        assert document["leaves"][0]["conversion"] == {
+            "kind": "table",
+            "interpolate": False,
+            "points": [[0, 1], [1, 2.5]],
+            "default": None,
+        }
+        assert read_back(target) == dictionary
+
+        root = tree / "project.ddd.json"
+        for command in (
+            ["check", "--baseline", str(target), "--strict", str(root)],
+            ["compare", str(target), str(root)],
+        ):
+            status = main(command)
+            printed = capsys.readouterr()
+            assert status == EXIT_OK, printed.err
+            assert not FINDING.search(printed.out + printed.err), printed.err
+
+    def test_a_dictionary_of_format_10_reads_back_as_before(self, tree: Path) -> None:
+        """Format 11 adds a kind of conversion and changes none, so a format 10 dictionary, which
+        carries no table, is read as it was."""
+        dictionary, target = dumped(tree, MEMBERS_STATING_A_BLOCK)
+        document = json.loads(target.read_text(encoding="utf-8"))
+        document["format"] = 10
+        target.write_text(json.dumps(document), encoding="utf-8")
+        loaded = read_back(target)
+        assert loaded.format == 10
+        assert loaded == dictionary.model_copy(update={"format": 10})
 
     def test_a_dictionary_stating_the_least_each_record_asks_reads_as_the_literal(
         self, tree: Path

@@ -4493,7 +4493,7 @@ class TestTheReleaseNote:
         )
 
     def test_it_states_the_format_of_the_dictionary_it_ships(self) -> None:
-        """Three entries tell a reader which format to expect; one bump makes all three wrong."""
+        """An entry that tells a reader which format to expect is wrong after the next bump."""
         from ddd.ir import DICTIONARY_FORMAT
 
         stated = re.findall(
@@ -11610,9 +11610,10 @@ class TestTheReleaseNoteSaysHowADeliveryIsJudged:
         assert stale not in entry
 
 
-class TestWhatThePagesSayOfFormat10:
-    """A leaf's display identifier is a path in the dumped dictionary, which format 10 lets it be;
-    the pages that state the format the tool writes state the one it writes."""
+class TestWhatThePagesSayOfTheDictionarysFormats:
+    """A leaf's display identifier is a path in the dumped dictionary, which format 10 lets it be,
+    and format 11 carries a table conversion; the pages that state the format the tool writes state
+    the one it writes."""
 
     SPEC_TEXT = flattened(SPEC)
     DICTIONARY = flattened(PAGES["docs/data_dictionary.rst"])
@@ -11649,11 +11650,22 @@ class TestWhatThePagesSayOfFormat10:
             in (text)
         )
         assert (
-            "The dumped dictionary is format 10, for the display identifier a leaf takes from a "
-            "member above it, a path of identifiers where format 9 held one; a format 9 dictionary "
-            "reads back unchanged, and 0.11.0, which reads up to format 9, refuses a format 10 one "
-            "as the dictionary of a newer DDD"
+            "Format 10 of the dumped dictionary lets the display identifier of a leaf be the path "
+            "it takes from a member above it, where format 9 held one identifier; a format 9 "
+            "dictionary reads back unchanged, and 0.11.0, which reads up to format 9, refuses what "
+            "this version dumps as the dictionary of a newer DDD"
         ) in text
+
+    def test_format_11_is_said_to_carry_a_table(self) -> None:
+        assert (
+            "Format 11 carries a :doc:`table conversion <file_formats/conversions>`, each number "
+            "of it as the description wrote it; a format 10 dictionary holds none, and reads back "
+            "unchanged"
+        ) in self.DICTIONARY
+        assert (
+            "`conversion` with its `kind` spelled out and each number of a table as the "
+            "declaration wrote it"
+        ) in self.SPEC_TEXT
 
 
 def format_statements_of(text: str) -> tuple[list[tuple[int, str]], list[int]]:
@@ -17378,6 +17390,22 @@ class TestEveryHomeOfTheTableRulesSaysThem:
         assert "asking it of a ``RAT_FUNC`` and not of a ``COMPU_TAB``" in row
         assert "``-W table-not-invertible=warning`` relaxes it for a run" in row
 
+    def test_each_home_of_changed_interface_says_how_a_table_compares(self) -> None:
+        assert (
+            "A table compares by its `interpolate`, its `default` and every one of its points, a "
+            "number by its value and not by its spelling; a message states how many points a "
+            "table has, not each, and so names the first one that differs"
+        ) in self.said(SPEC.split("\n- `changed-interface`:")[1].split("\n- `")[0])
+        assert (
+            "and a table by every number it states, naming the first point that differs"
+        ) in self.reference_row("changed-interface")
+        assert (
+            "compares by its ``interpolate``, its ``default`` and every one of its points, ``60`` "
+            "and ``60.0`` being one number. A message states how many points a table has and lists "
+            "none of them, so it names the first one that differs, the candidate's before the "
+            "baseline's: ``first differs at points[2]: [2048, 61] != [2048, 60]``"
+        ) in self.said(PAGES["docs/comparing_deliveries.rst"])
+
     def test_spec_5_2_says_which_records_a_table_becomes(self) -> None:
         section = self.said(SPEC.split("\n### 5.2 A2L\n")[1].split("\n### ")[0])
         for claim in (
@@ -17385,7 +17413,7 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "the `COMPU_VTAB`s, the `COMPU_TAB`s, the `COMPU_METHOD`s, the `MEASUREMENT`s",
             "`COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names",
             "one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the suffix of its",
-            "or two tables in one unit",
+            "two linear conversions in one unit, or two tables, or one identity with a unit",
             "A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
             "states the same type and how many points it holds, then a point to a line, the raw "
             "value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table states a "
@@ -17438,7 +17466,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "a second table in the same unit is ``CTAB_DEGC_2`` behind ``CM_TAB_DEGC_2``",
             "an integer and a float object among them: the display format of a table does not "
             "depend on the datatype",
-            "so ``ddd check`` refuses it on such an object, as ``table-not-invertible``; a "
+            "A table that gives two raw values one physical value - an interpolated one that "
+            "rises and then falls, or two points that state the same - says nothing of which to "
+            "write, so ``ddd check`` refuses it on such an object, as ``table-not-invertible``; a "
             "measurement is only read, and may stand under any table",
         ):
             assert claim in page, claim

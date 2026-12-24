@@ -1048,7 +1048,8 @@ registry can be read in one place.
        compiled against: a reader built without the qualifier reaches it through an lvalue that is
        not volatile, which C leaves undefined, and the finding is not repeated as
        ``changed-storage``. Scaling compares an enum by its name and its ordered enumerators, whose
-       descriptions are documentation and are not compared.
+       descriptions are documentation and are not compared, and a table by every number it states,
+       naming the first point that differs.
    * - ``renamed-read-object``
      - error
      - an object of the baseline that a component read, or an output of a component read alone, is

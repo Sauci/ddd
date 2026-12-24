@@ -323,6 +323,112 @@ class TestBreakingChanges:
         )
 
 
+def table(*points: tuple[float, float], interpolate: bool = True, **rest: Any) -> dict[str, Any]:
+    """A table conversion as a description states it."""
+    return {"interpolate": interpolate, "points": [list(point) for point in points], **rest}
+
+
+class TestATableIsComparedPointByPoint:
+    """A table is the numbers of its points, and each of them is what a reader of the object relies
+    on. The spelling counts the points and lists none, so that a finding stays a line however many
+    there are, and names the first one that moved."""
+
+    WAS = table((0, -40), (1024, 25), (2048, 60), (4095, 150))
+    SPELLED = "table(4 points, interpolate=true)"
+
+    @pytest.mark.parametrize(
+        ("now", "said"),
+        [
+            pytest.param(
+                table((0, -40), (1024, 25), (2048, 61), (4095, 150)),
+                f"{SPELLED} != {SPELLED} (first differs at points[2]: [2048, 61] != [2048, 60])",
+                id="a physical value",
+            ),
+            pytest.param(
+                table((0, -40), (1000, 25), (2048, 61), (4095, 150)),
+                f"{SPELLED} != {SPELLED} (first differs at points[1]: [1000, 25] != [1024, 25])",
+                id="a raw value, before another change",
+            ),
+            pytest.param(
+                table((0, -40), (1024, 25), (2048, 60), (4095, 150), (5000, 151)),
+                f"table(5 points, interpolate=true) != {SPELLED}",
+                id="a point more at the end",
+            ),
+            pytest.param(
+                table((0, -40), (512, 0.5), (1024, 25), (2048, 60), (4095, 150)),
+                f"table(5 points, interpolate=true) != {SPELLED} "
+                "(first differs at points[1]: [512, 0.5] != [1024, 25])",
+                id="a point more among the others",
+            ),
+            pytest.param(
+                table((0, -40), (1024, 25), (2048, 60), (4095, 150), interpolate=False),
+                f"table(4 points, interpolate=false) != {SPELLED}",
+                id="what lies between two points",
+            ),
+            pytest.param(
+                table((0, -40), (1024, 25), (2048, 60), (4095, 150), default=-40),
+                f"table(4 points, interpolate=true, default=-40) != {SPELLED}",
+                id="a default",
+            ),
+            pytest.param(
+                {"factor": 0.5, "offset": -40},
+                f"linear(factor=0.5, offset=-40) != {SPELLED}",
+                id="another kind",
+            ),
+        ],
+    )
+    def test_a_changed_table_is_breaking(self, tree: Path, now: dict[str, Any], said: str) -> None:
+        old = one_component(tree, "old", declare("local", "X", "uint16", conversion=self.WAS))
+        new = one_component(tree, "new", declare("local", "X", "uint16", conversion=now))
+        [finding] = verdict(old, new)
+        assert (finding.check, finding.severity) == ("changed-interface", Severity.ERROR)
+        assert finding.message == f"'X' is not the same object any more (conversion: {said})"
+
+    def test_the_table_of_a_member_is_told_at_the_member(self, tree: Path) -> None:
+        def structured(name: str, conversion: dict[str, Any]) -> DataDictionary:
+            write_tree(
+                tree,
+                {
+                    f"{name}.ddd.json": project("P", f"{name}-t.ddd.json", f"{name}-a.ddd.json"),
+                    f"{name}-t.ddd.json": types(
+                        struct_type("Pair_t", value_member("v", "uint16", conversion=conversion))
+                    ),
+                    f"{name}-a.ddd.json": component(
+                        "A", declare("local", "V", typename="Pair_t", dimensions=[2])
+                    ),
+                },
+            )
+            return resolve(tree, f"{name}.ddd.json")
+
+        now = table((0, -40), (1024, 25), (2048, 60), (4095, 149.5))
+        found = [f.message for f in verdict(structured("old", self.WAS), structured("new", now))]
+        assert found == [
+            f"'V[{record}].v' is not the same object any more (conversion: {self.SPELLED} != "
+            f"{self.SPELLED} (first differs at points[3]: [4095, 149.5] != [4095, 150]))"
+            for record in (0, 1)
+        ]
+
+    def test_a_number_spelled_otherwise_is_the_same_point(self, tree: Path) -> None:
+        """``60`` and ``60.0`` are one number, as they are for two declarations of one object."""
+        spelled = table((0.0, -40.0), (1024, 25.0), (2.048e3, 60), (4095, 150), default=1e2)
+        stated = table((0, -40), (1024, 25), (2048, 60), (4095, 150), default=100)
+        old = one_component(tree, "old", declare("local", "X", "float32", conversion=stated))
+        new = one_component(tree, "new", declare("local", "X", "float32", conversion=spelled))
+        assert checks(verdict(old, new)) == []
+
+    def test_a_renamed_object_under_a_table_is_still_recognised(self, tree: Path) -> None:
+        """The note about an identity that did not travel looks for the object by everything it
+        states, its table among it, whichever way the table's numbers are spelled."""
+        old = one_component(tree, "old", declare("local", "Was", "float32", conversion=self.WAS))
+        same = table((0, -40.0), (1024, 25), (2048.0, 60), (4095, 150))
+        new = one_component(tree, "new", declare("local", "Is", "float32", conversion=same))
+        [removed] = (f for f in verdict(old, new) if f.check == "removed-unused-object")
+        assert [note for note, _ in removed.notes] == [
+            "'Is' was added with an identical interface; if that was a rename, the id did not "
+            "travel with it"
+        ]
+
+
 class TestGradedChanges:
     def test_an_added_object_is_only_information(self, tree: Path) -> None:
         old = one_component(tree, "old", declare("local", "X"))
@@ -3504,7 +3610,7 @@ def test_a_dumped_baseline_survives_a_rename_end_to_end(tree, capsys):
     baseline = tree / "baseline.json"
     assert main(["dump", str(tree / "before.ddd.json")]) == EXIT_OK
     baseline.write_text(capsys.readouterr().out, encoding="utf-8")
-    assert json.loads(baseline.read_text(encoding="utf-8"))["format"] == 10
+    assert json.loads(baseline.read_text(encoding="utf-8"))["format"] == 11
 
     write_tree(
         tree,

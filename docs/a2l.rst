@@ -390,9 +390,10 @@ table does not depend on the datatype. It is ``%8.0`` where the table reads noth
 and every value it can show is whole, and ``%8.3`` otherwise.
 
 A tool that changes a calibration object has to read its table backwards, from the value entered
-to a raw one. A table that rises and then falls has two raw values for one physical value and says
-nothing of which to write, so ``ddd check`` refuses it on such an object, as
-``table-not-invertible``; a measurement is only read, and may stand under any table.
+to a raw one. A table that gives two raw values one physical value - an interpolated one that rises
+and then falls, or two points that state the same - says nothing of which to write, so
+``ddd check`` refuses it on such an object, as ``table-not-invertible``; a measurement is only
+read, and may stand under any table.
 
 Strings
 -------

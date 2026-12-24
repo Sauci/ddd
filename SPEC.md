@@ -1270,7 +1270,8 @@ tool as the root of a run it is refused, with a hint that it belongs in a projec
   `18446744073709551615ULL`, and the smallest 64 bit signed number as
   `(-9223372036854775807LL - 1)`, since C has no literal for it. The A2L carries the
   spelling alone, as the text of a `SYSTEM_CONSTANT`. So the author picks the type a template
-  emits, not its format.
+  emits, not its format, and a delivery that turns a whole number into a fractional one, or the
+  reverse, has changed the constant ([section 4.1](#41-comparing-two-deliveries)).
   Every declared constant reaches the outputs whether or not a shape names it - one
   `SYSTEM_CONSTANT` each in the A2L, and the whole vocabulary handed to the C templates - so
   a gain, an offset or a count of zero belongs here as much as a size does. The value is a
@@ -2296,7 +2297,13 @@ compile:
   against the baseline's headers reaches the object through an lvalue that is not volatile, which C
   leaves undefined. A constant is compared as an entry, by its name, on its value: every constant
   reaches the generated header as a macro and the A2L as a `SYSTEM_CONSTANT`, whether or not an
-  object is dimensioned by it, so a changed value is a changed interface, said at the constant. An
+  object is dimensioned by it, so a changed value is a changed interface, said at the constant. The
+  value is the number and also which of the two it is, a whole number or a fractional one
+  ([section 3.9](#39-constant-vocabulary)), since that is what the macro expands to: `2` respelled
+  `2.0` **shall** be `changed-interface` as a changed number is, a reader's `#if N == 2` or
+  `x[N]` no longer compiling and its `a / N` turning from an integer division into a floating
+  one, while `2.0` respelled `2.00`, or `1000.0` respelled `1e3`, reaches the outputs as it did and
+  is no change. An
   object it dimensions says its own shape at the object as well, because the macro and the size are
   two facts and neither stands for the other, and that shape is told with the size each constant
   gives, `[N=8] != [N=4]`, since the spelling alone reads the same on both sides of a size that

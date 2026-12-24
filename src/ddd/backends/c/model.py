@@ -35,6 +35,7 @@ from ddd.models import (
     ObjectKind,
     PointCounts,
     Scope,
+    TableConversion,
     format_shape,
     stored_counts,
 )
@@ -61,11 +62,13 @@ REMOVED_DECLARATION_CONST = (
 class ConversionView:
     """What turns an object's raw value into its physical one, as the a2l states it.
 
-    ``kind`` is ``identity``, ``linear``, ``enum`` or ``string``. The other fields say what
-    the kind has and are empty or ``None`` for a kind that has not: a ``linear`` conversion
+    ``kind`` is ``identity``, ``linear``, ``enum``, ``table`` or ``string``. The other fields say
+    what the kind has and are empty or ``None`` for a kind that has not: a ``linear`` conversion
     has a ``factor`` and an ``offset`` (physical = raw * factor + offset), an ``enum`` its
     ``name`` and ``enumerators``, which are its entry's in ``model.enums``, the copy the types
-    header declares.
+    header declares, and a ``table`` its ``points``, each a raw value and its physical one, the
+    ``interpolate`` that says whether a value between two of them reads along the line through
+    them, and a ``default`` where the description states one.
     """
 
     kind: str
@@ -73,6 +76,9 @@ class ConversionView:
     offset: float | None = None
     name: str = ""
     enumerators: tuple[EnumeratorView, ...] = ()
+    interpolate: bool | None = None
+    points: tuple[tuple[float, float], ...] = ()
+    default: float | None = None
 
     @property
     def factor_literal(self) -> str:
@@ -749,6 +755,13 @@ def _conversion_view(
             known = tuple(_enumerator_view(e) for e in conversion.enumerators)
             enumerators[conversion.name] = known
         return ConversionView(kind="enum", name=conversion.name, enumerators=known)
+    if isinstance(conversion, TableConversion):
+        return ConversionView(
+            kind="table",
+            interpolate=conversion.interpolate,
+            points=conversion.points,
+            default=conversion.default,
+        )
     return ConversionView(kind=conversion.kind)
 
 

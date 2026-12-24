@@ -23,8 +23,9 @@ from conftest import (
     struct_type,
     types,
 )
-from ddd.backends.c.model import build_code_model
+from ddd.backends.c.model import CodeModel, ConversionView, build_code_model
 from ddd.backends.c.options import COptions
+from ddd.ir import DataDictionary
 
 
 def analysed(tree: Path, files: dict[str, Any]) -> Any:
@@ -42,8 +43,12 @@ def two_components(speed: dict[str, Any], **more: Any) -> dict[str, Any]:
     }
 
 
+def code_model(dictionary: DataDictionary) -> CodeModel:
+    return build_code_model(dictionary, COptions(), "ddd")
+
+
 def views(tree: Path, files: dict[str, Any]) -> dict[str, Any]:
-    model = build_code_model(analysed(tree, files), COptions(), "ddd")
+    model = code_model(analysed(tree, files))
     return {view.name: view for group in model.groups for view in group.variables}
 
 
@@ -53,6 +58,16 @@ def headers(tree: Path, files: dict[str, Any]) -> dict[str, str]:
 
 
 LINEAR = {"datatype": "sint16", "unit": "degC", "conversion": {"factor": 0.1, "offset": -40.0}}
+
+TABLE = {
+    "datatype": "uint16",
+    "unit": "degC",
+    "conversion": {
+        "interpolate": True,
+        "default": -41,
+        "points": [[0, -40], [1024, 25.5], [2048, 60]],
+    },
+}
 
 
 class TestWhatAViewOffers:
@@ -92,6 +107,7 @@ class TestWhatAViewOffers:
         conversion = views(tree, two_components({"datatype": "uint8"}))["Speed"].conversion
         assert conversion.kind == "identity"
         assert (conversion.factor, conversion.offset, conversion.enumerators) == (None, None, ())
+        assert (conversion.interpolate, conversion.points, conversion.default) == (None, (), None)
         assert (conversion.factor_literal, conversion.offset_literal) == ("", "")
         assert conversion.coefficients == ()
         assert conversion.coefficient_literals == ()
@@ -105,6 +121,28 @@ class TestWhatAViewOffers:
             ("MODE_OFF", 0),
             ("MODE_ON", 1),
         ]
+
+    def test_a_table_offers_its_points_and_how_a_value_between_them_reads(self, tree: Path) -> None:
+        """The numbers as the description wrote them, a raw value and its physical one in turn."""
+        dictionary = analysed(tree, two_components(TABLE))
+        [view] = (v for g in code_model(dictionary).groups for v in g.variables)
+        assert view.conversion == ConversionView(
+            kind="table",
+            interpolate=True,
+            points=((0, -40), (1024, 25.5), (2048, 60)),
+            default=-41,
+        )
+        assert repr(view.conversion.points) == "((0, -40), (1024, 25.5), (2048, 60))"
+        [entry] = dictionary.objects
+        assert view.conversion.points is entry.conversion.points, "a long table is not copied"
+
+    def test_a_table_read_at_its_points_alone_says_so_and_states_no_default(
+        self, tree: Path
+    ) -> None:
+        listed = {**TABLE, "conversion": {"interpolate": False, "points": [[0, 1], [3, 1.5]]}}
+        assert views(tree, two_components(listed))["Speed"].conversion == ConversionView(
+            kind="table", interpolate=False, points=((0, 1), (3, 1.5)), default=None
+        )
 
     def test_a_string_is_a_kind(self, tree: Path) -> None:
         text = {
@@ -273,8 +311,15 @@ class TestWhatTheExampleHeaderWrites:
         assert "__FACTOR" not in headers(tree, files)["A.h"]
 
     def test_no_other_kind_of_conversion_writes_one(self, tree: Path) -> None:
-        for speed in ({"datatype": "uint8"}, {"datatype": "uint8", "conversion": MODE_T}):
+        for speed in ({"datatype": "uint8"}, {"datatype": "uint8", "conversion": MODE_T}, TABLE):
             assert "__FACTOR" not in headers(tree, two_components(speed))["Cons.h"]
+
+    def test_the_example_templates_write_nothing_of_a_table(self, tree: Path) -> None:
+        """Every generated c file is the one an object read as its raw value has: what the software
+        makes of a table is in the software, or in a template of the project's own."""
+        written = headers(tree, two_components(TABLE))
+        assert "int16_t Speed;" in written["Prod.h"]
+        assert written == headers(tree, two_components({**TABLE, "conversion": {}}))
 
     def test_the_names_are_ones_a_project_cannot_hold(self, tree: Path) -> None:
         from ddd.models import is_reserved_identifier

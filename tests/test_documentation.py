@@ -17406,6 +17406,20 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "baseline's: ``first differs at points[2]: [2048, 61] != [2048, 60]``"
         ) in self.said(PAGES["docs/comparing_deliveries.rst"])
 
+    def test_the_templates_page_says_what_a_view_holds_of_a_table(self) -> None:
+        page = self.said(PAGES["docs/templates.rst"])
+        for claim in (
+            "``.conversion.kind`` is ``identity``, ``linear``, ``enum``, ``table`` or ``string``",
+            "``.conversion.points``, pairs of a raw value and its physical one, the raw values "
+            "rising",
+            "``.conversion.interpolate``, true where a value between two points reads along the "
+            "line through them and false where only the points have a reading",
+            "how the software reads a ``table`` is the software's own. A project that wants the "
+            "points of one in its c writes them from ``.conversion.points`` in a template of its "
+            "own",
+        ):
+            assert claim in page, claim
+
     def test_spec_5_2_says_which_records_a_table_becomes(self) -> None:
         section = self.said(SPEC.split("\n### 5.2 A2L\n")[1].split("\n### ")[0])
         for claim in (

@@ -303,16 +303,20 @@ themselves:
        for a structured variable, whose members state their own.
    * - ``.conversion``
      - What turns the raw value into the physical one, as the a2l states it, or nothing for a
-       structured variable. ``.conversion.kind`` is ``identity``, ``linear``, ``enum`` or
-       ``string``. A ``linear`` one has ``.conversion.factor`` and ``.conversion.offset``
+       structured variable. ``.conversion.kind`` is ``identity``, ``linear``, ``enum``, ``table``
+       or ``string``. A ``linear`` one has ``.conversion.factor`` and ``.conversion.offset``
        (physical = raw * factor + offset), each also as a c literal in
        ``.conversion.factor_literal`` and ``.conversion.offset_literal``, and
        ``.conversion.coefficients``, the six numbers of the a2l's rational function
        (``0 1 -offset 0 0 factor``) with ``.conversion.coefficient_literals`` beside them. An
        ``enum`` one has ``.conversion.name`` and ``.conversion.enumerators``, each with
        ``.name``, ``.value`` and ``.description``: the enum's entries in ``model.enums``, so an
-       object whose own copy documents less states the copy the types header declares. A field
-       a kind does not have is empty.
+       object whose own copy documents less states the copy the types header declares. A
+       ``table`` one has ``.conversion.points``, pairs of a raw value and its physical one, the
+       raw values rising; ``.conversion.interpolate``, true where a value between two points
+       reads along the line through them and false where only the points have a reading; and
+       ``.conversion.default``, what a calibration tool shows for a raw value the points do not
+       cover, or nothing. A field a kind does not have is empty.
    * - ``.limits``
      - The range the a2l states: the limits the description states, or what the datatype and
        the conversion imply. ``.limits.min`` and ``.limits.max``, each also as a c literal in
@@ -372,8 +376,10 @@ that begins with two underscores, or with one and a capital letter, but not one 
 further in. C++ reserves that too, so a C++ unit including the header meets ``Speed__FACTOR`` as
 a name reserved to the implementation; a project whose readers are C++ renames the macros in the
 two lines of the ``scale`` macro of ``_macros.jinja2`` that spell them. The example writes
-nothing for any other kind of conversion: an ``identity`` and a ``string`` have no scale, and the
-``typedef enum`` of an ``enum`` is already in the types header. A project whose copied templates
+nothing for any other kind of conversion: an ``identity`` and a ``string`` have no scale, the
+``typedef enum`` of an ``enum`` is already in the types header, and how the software reads a
+``table`` is the software's own. A project that wants the points of one in its c writes them from
+``.conversion.points`` in a template of its own. A project whose copied templates
 do not write the macros gains them by copying the two lines and the macro of ``_macros.jinja2``.
 
 A component header

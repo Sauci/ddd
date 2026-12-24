@@ -9,6 +9,10 @@ copied from a file: the standard's text is not part of this project. It holds
 * the values the grammar fixes: the datatypes, the object and axis types, the conversion
   types, the byte orders, the index modes, the monotony values, the memory types and the like.
 
+One word stands here on another ground: ``DEFAULT_VALUE_NUMERIC``, by which the a2l of a table
+states its ``default``. ASAM MCD-2 MC 1.7.1 has it (section 4.7.43) and ASAP2 1.51 has not, and
+which version between the two took it in is not settled here. DDD writes it, so no name may be it.
+
 The words inside an ``IF_DATA`` block (``XCP``, ``DAQ_EVENT``, ``EVENT`` and the rest of what
 DDD writes for an object's event) belong to the interface's own metalanguage, not to ASAP2,
 and are not here: a measurement called ``EVENT`` is a name.

@@ -495,13 +495,15 @@ calibration tool could carry, and stated ones are what the object resolves to, s
 `float64` in `degF` under `{"factor": 1.8, "offset": 32}` is written with its limits. Each
 place is asked on its own, as whatever writes a definition asks it of that definition alone,
 so a declaration of such an object that leaves its limits to another states them too.
-`boolean` does not count as an integer datatype: an enum conversion refuses it, and so does
-a `bits` member ([section 3.7](#37-type-description)).
+`boolean` does not count as an integer datatype: an enum conversion refuses it, and so do
+a table that does not interpolate ([section 3.4](#34-conversions)) and a `bits` member
+([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
-constant, a dimension, a conversion's `factor` or `offset`, a whole number in an `extensions`
-block - fits 64 bits; a larger one is `schema` where it is written, because no datatype could
-hold it, rather than read as the floating point number nearest it or carried as its digits.
+constant, a dimension, a conversion's `factor` or `offset`, a number of its table, a whole
+number in an `extensions` block - fits 64 bits; a larger one is `schema` where it is written,
+because no datatype could hold it, rather than read as the floating point number nearest it
+or carried as its digits.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
 an identifier, which is tighter than the bound of C. The cap holds wherever a name is

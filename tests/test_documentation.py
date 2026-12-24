@@ -12261,10 +12261,10 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
     def test_spec_3_3_holds_a_factor_an_offset_and_a_block_s_whole_number_to_64_bits(self) -> None:
         assert (
             "Every integer a description states - an initial value, a limit, an enumerator's "
-            "value, a constant, a dimension, a conversion's `factor` or `offset`, a whole number "
-            "in an `extensions` block - fits 64 bits; a larger one is `schema` where it is "
-            "written, because no datatype could hold it, rather than read as the floating point "
-            "number nearest it or carried as its digits."
+            "value, a constant, a dimension, a conversion's `factor` or `offset`, a number of its "
+            "table, a whole number in an `extensions` block - fits 64 bits; a larger one is "
+            "`schema` where it is written, because no datatype could hold it, rather than read as "
+            "the floating point number nearest it or carried as its digits."
         ) in self.SPEC_TEXT
 
     def test_the_pages_say_what_a_block_holds(self) -> None:
@@ -17599,6 +17599,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "the names and values of an enum or the raw values of a table at its `conversion`",
             "its `init`, and what its `kind` asks of the type's table (`table-not-invertible`)",
             "an enum conversion, or a table that does not interpolate, on a non-integer datatype",
+            "`boolean` does not count as an integer datatype: an enum conversion refuses it, and "
+            "so do a table that does not interpolate ([section 3.4](#34-conversions)) and a "
+            "`bits` member ([section 3.7](#37-type-description))",
             "The points of a table are offered as well, and no example template writes them: how "
             "the software reads a table is its own",
         ):

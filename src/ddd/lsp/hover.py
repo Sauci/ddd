@@ -84,9 +84,10 @@ def sparkline(values: list[float], low: float, high: float) -> str:
 
 def _readings(entry: ResolvedObject) -> list[float]:
     """The init values in physical units, in the order they are stored, or none at all where one of
-    them has no reading: a bar, or a span, would claim one for a raw value its table does not
-    cover. Each is rounded as a reading is (:func:`~ddd.models.conversion.round_physical`), since
-    the ends of a drawing and of a span are spelled out."""
+    them has no reading, its table neither covering it nor stating a ``default``: a bar, or a span,
+    would claim one. Each is rounded as a reading is
+    (:func:`~ddd.models.conversion.round_physical`), since the ends of a drawing and of a span are
+    spelled out."""
     if entry.init is None:
         return []
     read = [
@@ -504,9 +505,9 @@ def _axis_range(dictionary: DataDictionary, target: str) -> str:
 
     Only for an axis, and only when it has points: an init stating none, which the checks
     report as ``init-invalid``, has no span either, and asking one of no points ended the
-    session. Nor is one said of points a table does not all cover (:func:`_readings`). The
-    ``input`` of an axis names a measurement rather than an axis, and its init is one value, so a
-    range of it would be a number repeated twice.
+    session. Nor is one said where a point has no reading (:func:`_readings`). The ``input`` of an
+    axis names a measurement rather than an axis, and its init is one value, so a range of it would
+    be a number repeated twice.
     """
     axis = dictionary.by_name.get(target)
     if axis is None or axis.kind is not ObjectKind.AXIS:

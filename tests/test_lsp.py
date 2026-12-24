@@ -2404,7 +2404,7 @@ class TestHover:
 
     def test_a_scalar_init_states_its_physical_reading(self, tmp_path: Path) -> None:
         """Raw first, because raw is what ``init`` is and what the generated c carries; the
-        reading beside it is the forward conversion, which every raw value has."""
+        reading beside it is the forward conversion."""
         from ddd.lsp.hover import describe
 
         dictionary = self.resolved(

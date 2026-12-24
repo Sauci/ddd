@@ -1175,7 +1175,11 @@ C leaves both to the compiler, so DDD reads them back out of the build rather th
 predicting them, which is why the address map of
 [section 6](#6-address-information) is keyed on access paths. The limits
 of a bitfield do follow from its stated width, because offering a two bit field over the
-whole range of the word carrying it would invite a value the field cannot hold.
+whole range of the word carrying it would invite a value the field cannot hold. The range of
+the width - 0 .. 2^w - 1 for a field of w bits, and -2^(w-1) .. 2^(w-1) - 1 under a signed
+datatype - stands for the range of the datatype wherever a rule weighs a value against it: the
+enumerators of an enum on the member and the raw values of its table (`init-invalid`), and
+the limits it states (`limits-out-of-range`).
 
 ### 3.8 Unit vocabulary
 

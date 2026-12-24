@@ -2658,7 +2658,11 @@ and after a Windows device ([section 4](#4-consistency-checks)). A template in a
 subdirectory of the template directory is importable but never rendered. A project template
 receives two variables: `filename`, the name of the file being rendered, and `model`, the
 resolved view of the dictionary; a `{component}` template additionally receives `header`,
-the view of its component. The rendering is strict: a name a template misspells, or a
+the view of its component. The names those views give a template - the attributes of the model,
+of a variable and of a component's header - are documented in the templates page of the
+documentation, under *What a template receives*, and that page is the contract a project's
+templates are written against, as the plugins page is a plugin's
+([section 3.11](#311-plugins)); the example templates are a worked set. The rendering is strict: a name a template misspells, or a
 template that does not parse, is a usage error naming the template, the line and, for a
 template rendered per component, the component ([section 7](#7-tool-interface)), not
 silently empty output; so is any other exception a template's own body raises - a division
@@ -2694,7 +2698,10 @@ conversions a declaration states, or a structure member carries, or a declared t
 whether or not any declaration names it ([section 3.4](#34-conversions)), are offered with
 their enumerators, and the example templates emit a `typedef enum` for each; a variable
 under an enum conversion is declared with its base datatype, the `typedef enum` being for
-the enumerators alone. A `string` object is declared as the byte array it is, and a text
+the enumerators alone. The declared structures ([section 3.7](#37-type-description)) are offered
+too, each after every structure it nests, with its members in declared order and a `bits` member
+with its width, and the example templates emit each as a `typedef struct` in the types header,
+a bitfield as `uint8_t ready : 1`. A `string` object is declared as the byte array it is, and a text
 `init` is offered as a C string literal with `"`, `\` and `?` escaped, the rest of the
 array being zero by the rules of C. A curve, map or axis that stores its point counts ahead
 of its values is offered flat, as [section 3.3](#33-data-object-definition) declares it,

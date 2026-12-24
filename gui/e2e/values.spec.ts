@@ -1869,9 +1869,13 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await undo.click();
   const strip = page.getByRole("region", { name: "Undo" });
   await expect(strip.getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
-  await strip.getByRole("button", { name: "Put back 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    strip.getByRole("button", { name: "Put back 1 file" }).click(),
+  );
 
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+  // The Apply let the table go: it is not offered again over the values put back.
+  await expect(page.getByRole("region", { name: "Replace the values" })).toHaveCount(0);
 });
 
 // The demo carries no finding on its own, so this journey's is built from outside - BlockA's own

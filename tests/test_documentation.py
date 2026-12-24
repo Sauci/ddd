@@ -13235,7 +13235,11 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
         assert "Limits **shall** be graded by the direction the data flows" in flat
         assert "so widening them **shall** be `widened-limits`, a warning" in flat
         assert "narrowing them **shall** be `narrowed-read-limits`, an information" in flat
-        assert "A range that moved both ways is a widening." in flat
+        assert (
+            "A range that moved both ways is a widening for such a measurement, whose reader may "
+            "meet a value on the side that grew, and a narrowing for calibration data, of which a "
+            "value the baseline allowed no longer fits."
+        ) in flat
         assert "A measurement nobody reads has no reader to promise anything to" in flat
         assert "so widening its limits **shall** be silent" in flat
         assert "Widening a limit **shall** be silent" not in flat

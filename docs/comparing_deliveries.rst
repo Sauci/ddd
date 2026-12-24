@@ -723,9 +723,10 @@ it. Widening them is therefore ``widened-limits``, a warning: a measurement that
 0 .. 100 and is now 0 .. 60000 hands its readers values they were never written for, which
 neither the compiler nor the linker can see, and which ``--strict`` turns into "cannot
 replace". Narrowing them is ``narrowed-read-limits``, an information, because a reader still
-gets values inside the range it was written for. A range that moved both ways is a widening.
-A measurement nobody reads has no reader to promise anything to, and keeps the grades of
-calibration data.
+gets values inside the range it was written for. A range that moved both ways is a widening
+for such a measurement, whose reader may meet a value on the side that grew, and a narrowing
+for calibration data, of which a value the baseline allowed no longer fits. A measurement
+nobody reads has no reader to promise anything to, and keeps the grades of calibration data.
 
 A symptom is not reported under its cause
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

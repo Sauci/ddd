@@ -2516,7 +2516,9 @@ somebody reads are what the producer states for its readers, which may hold a lo
 by the value or a clamp sized for it, so widening them **shall** be `widened-limits`, a
 warning, and narrowing them **shall** be `narrowed-read-limits`, an information, because a
 reader still gets values inside the range it was written for. A range that moved both ways
-is a widening. A measurement nobody reads has no reader to promise anything to, and keeps the
+is a widening for such a measurement, whose reader may meet a value on the side that grew, and
+a narrowing for calibration data, of which a value the baseline allowed no longer fits. A
+measurement nobody reads has no reader to promise anything to, and keeps the
 grades of calibration data. Limits that changed **shall not** be reported on an object whose
 interface changed as well: the interface change is the finding to act on, and the limits
 would only bury it. This is deliberately coarser than reporting only a change of limits that

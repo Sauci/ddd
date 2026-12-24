@@ -860,6 +860,16 @@ describe("a table is read in raw alone", () => {
   test("and one typed in raw is the count", () => {
     expect(cellRead("750", TABLED, false)).toEqual({ raw: 750 });
   });
+
+  test("a block pasted before it is refused as the cell is, and one pasted in raw is its counts", () => {
+    expect(pasted("12\t9\t8\t7.5\t7\t6.5", TABLED, true)).toEqual({
+      rows: null,
+      header: false,
+      refusal: "'12' is a physical value, and this page works out no raw count from a table",
+      ambiguous: null,
+    });
+    expect(pasted("12\t9\t8\t7\t6\t5", TABLED, false).rows).toEqual([[12, 9, 8, 7, 6, 5]]);
+  });
 });
 
 describe("a boolean takes 0 and 1 alone", () => {

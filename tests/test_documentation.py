@@ -1505,8 +1505,9 @@ class TestTheGuideToTheValuesGrid:
             "out no physical value from a table, so the grid shows raw counts and takes raw "
             "counts, typed or pasted, and a sentence in the toggle's place names the one of the "
             "two that is under the table.",
-            "A physical value typed before its file put the object under a table is refused, as "
-            "the page works out no raw count from one.",
+            "A physical value, typed or pasted, is read again as the file changes: a new factor "
+            "gives it another count, and a conversion that is now a table has it refused, as the "
+            "page works out no raw count from one.",
             "with its declared limits ruled across it wherever they fall inside the drawn range - "
             "none for an object under a table, whose limits are physical and come to no raw count "
             "the page works out",

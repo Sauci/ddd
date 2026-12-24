@@ -446,6 +446,17 @@ export function inPhysical(reply: ValuesReply, chosen: boolean): boolean {
   return chosen && rawOnlyNote(reply) === null;
 }
 
+/** A block pasted into the grid, held as it was pasted: its text as the clipboard held it, whether
+ * the grid was in physical then, and, where a comma of it could be a decimal point or a thousands
+ * separator, which the reader said it is. Held as a cell typed into is (`TypedCell`) and never as
+ * the counts it came to: `pasted` reads it against the values shown, so what its numbers come to is
+ * for the conversion the file states now to say, not for the one it stated at the paste. */
+export interface PastedBlock {
+  text: string;
+  physical: boolean;
+  comma?: CommaMeaning | undefined;
+}
+
 /** A pasted block, read against the object the grid is showing. Exactly one of `rows` and `refusal`
  * is set, so a reader narrows on `refusal === null` and needs no fallback for the other;
  * `ambiguous` is the value whose comma could be a decimal point or a thousands separator, where

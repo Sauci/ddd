@@ -627,8 +627,9 @@ instead - the cells typed set in it, every other holding the value the file stat
 and the preview shows it.
 
 A cell keeps the reading it was typed in: turned from physical to raw, the grid shows the count it
-sets. A physical value typed before its file put the object under a table is refused, as the page
-works out no raw count from one.
+sets. A physical value, typed or pasted, is read again as the file changes: a new factor gives it
+another count, and a conversion that is now a table has it refused, as the page works out no raw
+count from one.
 
 A cell typed back to its file's value - a ``float32``'s to the same float32 - drops out of the
 change, and a cell the page refuses holds Apply back for them all, named in the sentence.

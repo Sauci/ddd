@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { getCellsPlan, getValuePlan, getValues, getValuesPlan } from "../api/client";
 import type { State, ValuesReply } from "../api/types";
 import { ValuesGridView } from "../components/ValuesGridView";
@@ -8,7 +8,13 @@ import { useDebounced } from "../hooks/useDebounced";
 import { useKept } from "../hooks/useKept";
 import { useWritten } from "../hooks/useWritten";
 import { backToName } from "../lib/announcing";
-import { drawable, inPhysical, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
+import {
+  drawable,
+  inPhysical,
+  type PastedBlock,
+  pasted,
+  type TypedCell,
+} from "../lib/objectValues";
 import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planOffered, typedOffer, typedPlan, withComma, withTyped } from "../lib/typedCells";
@@ -57,7 +63,7 @@ interface Props {
  * typed into and planned as any cell is. Each of them keeps the heading and the way back.
  *
  * Cells typed into and a table pasted are two ways to reach the same mutation, so only one owns the
- * preview, the sentence and Apply at a time: `pastedRows` and `typed` are cleared by each other's
+ * preview, the sentence and Apply at a time: `pastedBlock` and `typed` are cleared by each other's
  * own action - a table pasted takes the place of every cell typed before it, and a cell typed after
  * it takes the table's - and `shownPlan`/`shownSentence`/`label` below choose between the two once,
  * rather than at each prop. One value pasted into a cell is a cell typed (`pastedValue`): its field
@@ -118,29 +124,22 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // Without the paste side of that, a failure left over from an earlier cell apply would sit under
   // a perfectly good pasted table.
   const [failed, setFailed] = useState<string | null>(null);
-  // A pasted table's counts, row-major, or `null` where nothing has been pasted; and the sentence a
-  // pasted block was refused with, if any - the two ways `onPaste` below can answer, from `Pasted`.
-  // Held apart from the typed cells so a paste and a typed cell never both hold something (each
-  // clears the other's state below).
-  const [pastedRows, setPastedRows] = useState<number[][] | null>(null);
-  const [pasteRefusal, setPasteRefusal] = useState<string | null>(null);
-  // The block last pasted, as the clipboard held it and in the reading it was pasted in, and the
-  // value of it whose comma could be a decimal point or a thousands separator, where that is what
-  // it was refused for: the reader's answer to what the comma means reads the block again.
-  const [pastedText, setPastedText] = useState<{ text: string; physical: boolean } | null>(null);
-  const [pasteAmbiguous, setPasteAmbiguous] = useState<string | null>(null);
-  // Whether the block pasted had its first row and column taken for a header, which the sentence
-  // over its preview says (`Pasted.header`). Read only while a pasted block owns the offer, and set
-  // by every block read (`keepPasted`), so nothing else clears it.
-  const [pasteHeader, setPasteHeader] = useState(false);
-  // What a block pasted, or read again with the meaning of its comma, answers (`pasted`), kept in
-  // one place: its counts or its refusal, the value whose comma it asks about, and its header.
-  const keepPasted = (block: Pasted) => {
-    setPastedRows(block.rows);
-    setPasteRefusal(block.refusal);
-    setPasteAmbiguous(block.ambiguous);
-    setPasteHeader(block.header);
-  };
+  // The block pasted, held as it was pasted until an Apply writes it, or `null` where none is. Held
+  // apart from the typed cells so a paste and a typed cell never both hold something (each clears
+  // the other's state below).
+  const [pastedBlock, setPastedBlock] = useState<PastedBlock | null>(null);
+  // What that block comes to against the values shown (`pasted`): its counts, or the sentence it is
+  // refused with. Read again as the values shown change, as the typed cells are below, since the
+  // file can change the conversion under it; and only then, since a block can hold a map's
+  // thousands of cells.
+  const block = useMemo(
+    () =>
+      pastedBlock === null || shown === undefined
+        ? null
+        : pasted(pastedBlock.text, shown, pastedBlock.physical, pastedBlock.comma),
+    [pastedBlock, shown],
+  );
+  const pastedRows = block === null ? null : block.rows;
 
   // What the cells typed into set, read against the values shown (`typedOffer`): `null` while
   // `shown` has not arrived yet, or one of the cells is refused - `ValuesGridView` finds that same
@@ -152,8 +151,8 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   const cellRequest = shown === undefined || changes === null ? null : typedPlan(shown, changes);
   // A cell is typed into character by character, so its plan is debounced: the request changes on
   // every keystroke the same way every other plain field on the page does, one `useDebounced` call
-  // covering every cell, as `VariablePanel`'s own settle request is. A pasted table is not:
-  // `pastedRows` is set once, by the one paste event, never a stream of keystrokes to wait out, so
+  // covering every cell, as `VariablePanel`'s own settle request is. A pasted table is not: it
+  // comes whole, by the one paste event, never a stream of keystrokes to wait out, so
   // `table` below keeps asking for its plan at once, as every other query in this file does. The
   // `appliesOver` gate (`current`) is applied after the debounce, never before it (`gated`): it
   // closes as a revision lands, so the query never asks for cells over the older answer kept on
@@ -188,14 +187,12 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   });
 
   // One offer under the grid at a time: whichever of the two was last acted on owns the preview,
-  // the sentence and Apply. `pastedRows` is cleared when a cell is typed into and `typed` when a
-  // block is pasted (both below), so these never both hold something. `pasteRefusal` alone -
-  // `pastedRows` still `null` - is still a paste: a block the parser itself refuses (a wrong shape,
-  // a cell that is not a number) never reaches `pastedRows` at all, since `Pasted` holds exactly
-  // one of the two. Gating on `pastedRows` alone would fall through to the cell's own refusal chain
-  // below, silently dropping the parser's own sentence for a paste that was never a cell to begin
-  // with.
-  const pasting = pastedRows !== null || pasteRefusal !== null;
+  // the sentence and Apply. `pastedBlock` is cleared when a cell is typed into and `typed` when a
+  // block is pasted (both below), so these never both hold something. A block the parser itself
+  // refuses (a wrong shape, a cell that is not a number) is still a paste, with no `pastedRows`:
+  // gating on those alone would fall through to the cell's own refusal chain below, silently
+  // dropping the parser's own sentence for a paste that was never a cell to begin with. So `block`
+  // is what decides.
   // Whether a pasted table's plan is on its way (`planning`, lib/plans.ts): asked at once, as
   // `table` is keyed; a typed cell's is on its way once its debounce and its gate let it.
   const shownTable = planShown(
@@ -212,13 +209,14 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // reader to see any sooner. Never the cell's plan while it is an earlier keystroke's
   // (`shownCell.plan`, already `null` then): that plan is for text the reader has since typed
   // past, and is dropped exactly as one still loading would be.
-  const offer = pasting
-    ? offerShown(failed, {
-        plan: table.data ?? null,
-        refusal: pasteRefusal ?? (table.isError ? table.error.message : null),
-        pending: shownTable.pending,
-      })
-    : offerShown(failed, shownCell);
+  const offer =
+    block !== null
+      ? offerShown(failed, {
+          plan: table.data ?? null,
+          refusal: block.refusal ?? (table.isError ? table.error.message : null),
+          pending: shownTable.pending,
+        })
+      : offerShown(failed, shownCell);
   // A plan that changes nothing is no offer at all (`planOffered`): the server answers one with no
   // file to change.
   const shownPlan = planOffered(offer.plan);
@@ -227,11 +225,12 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // What either offer's own edit is called, for the undo stack: the whole object for a paste,
   // the element or the elements the typed cells set - `pasteLabel`'s and `valuesLabel`'s own
   // difference.
-  const label = pasting
-    ? pasteLabel(name)
-    : shown === undefined || changes === null || changes.length === 0
-      ? null
-      : valuesLabel(shown.name, changes, shown.shape);
+  const label =
+    block !== null
+      ? pasteLabel(name)
+      : shown === undefined || changes === null || changes.length === 0
+        ? null
+        : valuesLabel(shown.name, changes, shown.shape);
   // What Apply would write, held once it is written.
   const written = writtenBy(pastedRows, cellRequest);
 
@@ -250,10 +249,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
     onSuccess: (reply, applied) => {
       setHold(holdOf(reply.edit, applied.before, applied.written));
       setTyped([]);
-      setPastedRows(null);
-      setPasteRefusal(null);
-      setPastedText(null);
-      setPasteAmbiguous(null);
+      setPastedBlock(null);
       return Promise.all([
         queries.invalidateQueries({ queryKey: ["values"] }),
         queries.invalidateQueries({ queryKey: ["component"] }),
@@ -327,10 +323,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
       onTyped={(cell) => {
         setTyped((held) => withTyped(held, cell));
         setFailed(null);
-        setPastedRows(null);
-        setPasteRefusal(null);
-        setPastedText(null);
-        setPasteAmbiguous(null);
+        setPastedBlock(null);
       }}
       onChangesShown={setChangesShown}
       // Offered only once a plan of what is written has come, so there is always something here.
@@ -338,21 +331,20 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
         if (written !== null) apply.mutate({ before: reply, written });
       }}
       onBack={onBack}
-      pasteAmbiguous={pasteAmbiguous}
-      pasteHeader={pasteHeader}
+      pasteAmbiguous={block === null ? null : block.ambiguous}
+      pasteHeader={block?.header === true}
       // What a comma that could be either means, as the reader says with one press: the block
       // pasted is read again with it, or each typed cell holding such a comma takes it.
       onComma={(meaning) => {
-        if (pastedText !== null) {
-          keepPasted(pasted(pastedText.text, reply, pastedText.physical, meaning));
+        if (pastedBlock !== null) {
+          setPastedBlock({ ...pastedBlock, comma: meaning });
         } else {
           setTyped((held) => withComma(held, reply, meaning));
         }
         setFailed(null);
       }}
       onPaste={(text) => {
-        setPastedText({ text, physical });
-        keepPasted(pasted(text, reply, physical));
+        setPastedBlock({ text, physical });
         setFailed(null);
         setTyped([]);
       }}

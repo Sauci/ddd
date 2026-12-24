@@ -1253,6 +1253,42 @@ test("an object under a table is read, typed into and pasted into in raw counts,
     .toEqual([1, 2, 3]);
 });
 
+// A block pasted is held as it was pasted, as a cell typed into is, and read against the file as it
+// stands: what a physical value comes to in counts is the conversion's to say, and the file can
+// change it under an open page.
+test("a block pasted in physical is read again as its conversion changes, and refused under a table", async ({
+  page,
+  copiedGui,
+}) => {
+  const under = (conversion: Record<string, unknown>) => valueDOf("uint16", conversion, [0, 2, 4]);
+  const gui = await copiedGui("demo", under({ factor: 0.5 }));
+  await openValues(page, gui.address, "ValueD", "SensorHub");
+  await paste(page, "60\t25\t30");
+  const offer = page.getByRole("region", { name: "Replace the values" });
+  const apply = offer.getByRole("button", { name: "Apply to 1 file" });
+  await expect(apply).toBeVisible();
+
+  const table = {
+    interpolate: true,
+    points: [
+      [0, -40],
+      [4095, 140],
+    ],
+  };
+  await caughtUpAfter(page, gui, () => under(table)(gui.directory));
+  await expect(offer.getByRole("status")).toHaveText(
+    "'60' is a physical value, and this page works out no raw count from a table",
+  );
+  await expect(apply).toHaveCount(0);
+
+  // 60 is 120 counts of a half, and 240 of a quarter.
+  await caughtUpAfter(page, gui, () => under({ factor: 0.25 })(gui.directory));
+  await apply.click();
+  await expect
+    .poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueD").init)
+    .toEqual([240, 100, 120]);
+});
+
 // The grid's columns and rows are the shape's, and a cell the file does not state is drawn hollow:
 // drawn from what the file states, a curve of six over an axis stating three breakpoints would draw
 // three cells, and a short init would read 0 in the cells it lacks.

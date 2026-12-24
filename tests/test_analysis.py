@@ -2718,9 +2718,16 @@ class TestATable:
             tree, declare("local", "X", typename="S_t", **variable), t=types(*entries)
         )
 
-    def test_a_member_of_a_parameter_is_asked_as_a_parameter_is(self, tree: Path) -> None:
-        member = value_member("t", "uint16", conversion=self.table(*self.TURNS))
-        bag = self.structured(tree, struct_type("S_t", value_member("v"), member))
+    @pytest.mark.parametrize(
+        "member",
+        [value_member("t", "uint16"), bits_member("t", "uint16", 12)],
+        ids=["a-value", "a-bitfield"],
+    )
+    def test_a_member_of_a_parameter_is_asked_as_a_parameter_is(
+        self, tree: Path, member: dict[str, Any]
+    ) -> None:
+        turns = {**member, "conversion": self.table(*self.TURNS)}
+        bag = self.structured(tree, struct_type("S_t", value_member("v"), turns))
         assert found(bag) == [
             (
                 "error[table-not-invertible]",
@@ -2729,6 +2736,19 @@ class TestATable:
                 [("the table is stated here", "t.ddd.json#types[0].members[1].conversion")],
             )
         ]
+
+    def test_a_member_s_table_that_reads_backwards_is_no_finding(self, tree: Path) -> None:
+        """Its own, and the one the scalar type it names fixes."""
+        bag = self.structured(
+            tree,
+            struct_type(
+                "S_t",
+                value_member("t", "uint16", conversion=self.table()),
+                value_member("u", typename="Temp_t"),
+            ),
+            scalar_type("Temp_t", "uint16", conversion=self.table()),
+        )
+        assert found(bag) == []
 
     def test_the_records_of_one_member_are_one_finding(self, tree: Path) -> None:
         """An array of structures under a parameter is a member's, and each member under a table a

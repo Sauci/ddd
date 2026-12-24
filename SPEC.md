@@ -2200,8 +2200,17 @@ given a condition or another one `narrowed-condition`, turned `volatile` `change
 the limits of a measurement widened are `widened-limits` and narrowed `narrowed-read-limits`. An
 input the component stopped reading is `removed-input`, an information, because a component that
 reads less harms nobody, and any other change of an input is graded as one of an object its
-component reads. An object it declares `local` keeps its grade, `removed-unused-object`, because no
-other component can read it, as it keeps every grade of an object nobody reads.
+component reads, but for its condition, below. An object it declares `local` keeps its grade,
+`removed-unused-object`, because no other component can read it, as it keeps every grade of an
+object nobody reads. The condition of an input is graded apart. With no producer in the run, the
+condition the dictionary records on an input of a component read alone is the reader's own
+([section 3.3.1](#331-one-object-several-declarations)): it says in which builds the component
+reads the object, and not in which builds the object is there, which is its producer's to say and
+which the run was not shown. A condition added to such an input **shall** therefore be
+`removed-input`, the component reading the object in fewer builds, and one replaced by another, or
+dropped, **shall** be `changed-condition`, the component then reading the object in a build where
+it did not. Neither is `narrowed-condition`, whose reason, a reader that looks for an object that
+is not there, is the producer's condition to give.
 `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
 file, and read it under the floor `ddd check --standalone` reads a component under, whether or not
 the run said so, because a component given as the baseline is read one way by every caller.
@@ -2329,7 +2338,8 @@ compile:
   against another, so it takes a replacement as the builds changing, and it names the readers, or
   says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
   only the warning below and does not reach this error; the same narrowing of an object nobody
-  reads, and a condition going away, stay `changed-condition`.
+  reads, and a condition going away, stay `changed-condition`. The condition of an input of a
+  component read alone is the reader's own and not the object's, and is never this check (above).
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2434,7 +2444,9 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
   ([section 3.3.1](#331-one-object-several-declarations)). A condition going away is this
   check whoever reads the object, because the object is then in every build; one added or
   replaced is this check only for an object nobody reads, and `narrowed-condition` where a
-  component reads it or it is an output of a component read alone.
+  component reads it or it is an output of a component read alone. On an input of a component
+  read alone the condition is the reader's own (above): replaced or dropped it is this check, and
+  added it is `removed-input`.
 - `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as resolved,
   [section 3.3.1](#331-one-object-several-declarations)), `format` or `display_identifier`. The
   instance's name at the head of a composed `display_identifier` is not a change of it, a rename of
@@ -2467,9 +2479,9 @@ Information:
 - `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output
   measurement of a component read alone, got tighter, which is an information, because a reader
   still gets values inside the range it was written for.
-- `removed-input`: an input of a baseline that is a component read alone is gone: the
-  component stops reading it, which harms nobody. Reported only for a component file, and
-  with one severity whatever else the run grades.
+- `removed-input`: an input of a baseline that is a component read alone is gone, or is put under
+  a condition where it had none: the component stops reading it, in every build or in some, which
+  harms nobody. Reported only for a component file.
 
 A `removed-object`, `removed-input` or `removed-unused-object` finding carries a note when exactly
 one addition in the candidate is identical to it in interface, storage and references, and under a

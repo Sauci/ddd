@@ -277,7 +277,9 @@ it costs if it is the wrong one.
     half of this ruling is a ruling no more: in a project that relaxes `missing-producer` the
     condition recorded on such an object is a reader's as well, but there it is also the one DDD
     defines the object under. The rule was left stated for a component read alone, and the
-    maintainer confirmed it on 2026-12-25, as *Decisions* tells.
+    maintainer confirmed it on 2026-12-25, as *Decisions* tells. Building the rule narrowed it once
+    more: a project that holds no producer defines the object too, so the candidate has to be a
+    component file as well (ruling 6 of [the plan that built it](2026-12-25-compare-pairs-variables.md)).
 13. **Finding 3, three cases the decision did not reach.** Whatever is found across the two forms
     is said once, at the variable, whichever form the baseline has: the general rule says a rename
     and a reused name at each leaf of a variable that has leaves, and no leaf of a structure

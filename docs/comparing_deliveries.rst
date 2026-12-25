@@ -467,8 +467,8 @@ the object in a build where it did not. In every other candidate the condition s
 the object is there, and one the baseline did not state is ``narrowed-condition``, as on any object
 a component reads. The component may produce the object itself now, and a project defines every
 object it holds. Where ``-W missing-producer=ignore`` lets nobody in the project produce it, DDD
-defines it itself, under the condition of its first declaration, which need not be the one of the
-component that was handed over. An archived dictionary is taken for a project's.
+defines it all the same, under the condition of its first declaration, which need not be the one of
+the component that was handed over. An archived dictionary is taken for a project's.
 
 ``changed-storage`` covers the four properties of an object that change how it behaves rather than
 what it means, and the event and cycle of a raster: the initial value, ``volatile``, the memory
@@ -921,15 +921,16 @@ it" is a claim about components the run never saw. An output the component stopp
 limits of a measurement it widens are ``widened-limits`` and those it narrows
 ``narrowed-read-limits``. An input the component stopped reading is ``removed-input``, an
 information, because a component that reads less harms nobody, and so is one it put under a
-condition it did not state, as told above. An object it declares ``local`` keeps its grade,
+condition where it had none, as told above. An object it declares ``local`` keeps its grade,
 ``removed-unused-object``, because no other component can read it, and every other grade of an
 object nobody reads. ``ddd check --standalone --baseline``, ``ddd compare`` and the Compare tab of
-``ddd gui`` take it from the file, and read it under the floor ``ddd check --standalone`` reads a
-component under whether or not the run said so, so that an input of the component nobody was shown
-the producer of is not an error of the baseline. A dictionary archived by ``ddd dump --standalone``
-carries no mark of how it was read, and the mark is a change of the format, so it is deferred: a
-comparison against such a dump is graded as one of a whole project is, which costs the supplier's
-gate its scope until the baseline is the component file itself.
+``ddd gui`` tell from the file itself that a baseline is one component, and read it under the floor
+``ddd check --standalone`` reads a component under whether or not the run said so, so that an input
+of the component nobody was shown the producer of is not an error of the baseline. A dictionary
+archived by ``ddd dump --standalone`` carries no mark of how it was read, and the mark is a change
+of the format, so it is deferred: a comparison against such a dump is graded as one of a whole
+project is, which costs the supplier's gate its scope until the baseline is the component file
+itself.
 
 Its errors are another matter. A baseline whose own components disagree has no dictionary that
 can be trusted, so every error it produces is carried over under the ``in the baseline:``

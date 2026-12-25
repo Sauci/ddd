@@ -1529,8 +1529,8 @@ A build of DDD from its sources, and a release of it:
   which stay warnings.  A check has one severity, so a project that relaxed
   `-W renamed-object=ignore` or `-W changed-condition=ignore` to accept such a delivery finds that
   no longer reaches a read object, and has to name `-W renamed-read-object=...` or
-  `-W narrowed-condition=...` for that delivery.  The `--renames` file lists a rename under either
-  id.
+  `-W narrowed-condition=...` for that delivery.  The `--renames` file lists a rename whichever of
+  the two reports it.
 
 * **The limits of a measurement a component reads are graded by what its readers meet.**  A reader
   may hold a lookup or a clamp sized for the range the producer stated, so widening that range was
@@ -1566,8 +1566,8 @@ A build of DDD from its sources, and a release of it:
   the candidate is one component file too, its next version, and does not produce the object: the
   condition is then the component's own, the builds it reads the object in and not those the object
   is there in, so one replaced by another, or dropped, is `changed-condition`, and none is
-  `narrowed-condition`.  In a project the object is defined under the condition recorded, by DDD
-  itself where nobody there produces it, so one added stays `narrowed-condition`.  `ddd compare`,
+  `narrowed-condition`.  A project defines every object it holds, one that nobody there produces
+  included, under the condition recorded, so one added stays `narrowed-condition`.  `ddd compare`,
   `ddd check --baseline` without `--standalone` and the Compare tab now read such a baseline under
   the floor `ddd check --standalone` reads a component under, as `check --baseline --standalone`
   did, so an input nobody produces is no longer carried as an error of the baseline: a project

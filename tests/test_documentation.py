@@ -13218,7 +13218,7 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         flat = flattened(COMPARING_DELIVERIES)
         assert (
             "``ddd check --standalone --baseline``, ``ddd compare`` and the Compare tab of "
-            "``ddd gui`` take it from the file"
+            "``ddd gui`` tell from the file itself that a baseline is one component"
         ) in flat
         assert "An input the component stopped reading is ``removed-input``" in flat
 
@@ -13291,10 +13291,10 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
             "one the baseline did not state is ``narrowed-condition``, as on any object a "
             "component reads.",
             "Where ``-W missing-producer=ignore`` lets nobody in the project produce it, DDD "
-            "defines it itself, under the condition of its first declaration, which need not be "
-            "the one of the component that was handed over.",
+            "defines it all the same, under the condition of its first declaration, which need not "
+            "be the one of the component that was handed over.",
             "because a component that reads less harms nobody, and so is one it put under a "
-            "condition it did not state, as told above.",
+            "condition where it had none, as told above.",
         ):
             assert sentence in page, sentence
 
@@ -13306,7 +13306,11 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
             ("docs/comparing_deliveries.rst", COMPARING_DELIVERIES, "``"),
         ):
             flat = flattened(text)
-            assert f"the Compare tab of {tick}ddd gui{tick} take it from the file" in flat, name
+            assert (
+                f"the Compare tab of {tick}ddd gui{tick} tell from the file itself that a baseline "
+                f"is one component, and read it under the floor {tick}ddd check --standalone{tick} "
+                "reads a component under"
+            ) in flat, name
             assert "whether or not the run said so" in flat, name
         assert "because a component given as the baseline is read one way by every caller" in (
             flattened(SPEC)

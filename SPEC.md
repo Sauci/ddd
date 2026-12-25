@@ -2222,10 +2222,11 @@ nobody in it produces the object, under that of its first declaration
 ([section 3.3.1](#331-one-object-several-declarations)), which another component than the one handed
 over may have stated. An archived dictionary does not say how it was read, and is taken for a
 project's.
-`ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
-file, and read it under the floor `ddd check --standalone` reads a component under - the checks
-that need every component, held back ([section 4](#4-consistency-checks)) - whether or not
-the run said so, because a component given as the baseline is read one way by every caller.
+`ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` tell from the
+file itself that a baseline is one component, and read it under the floor `ddd check --standalone`
+reads a component under - the checks that need every component, held back
+([section 4](#4-consistency-checks)) - whether or not the run said so, because a component given as
+the baseline is read one way by every caller.
 `ddd compare` has no `--standalone` of its own: a component file given as the baseline is read under
 that floor, as above, and one given as the candidate is read as a project's file is, an input nobody
 in it produces being its own error, though the condition of that input is graded as above.

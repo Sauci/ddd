@@ -74,6 +74,15 @@ Should it be graded as the reader's own, as decision 5 grades it for a component
 answer: "Stay an error". The rule of decision 5 is for a component read alone, which is what the
 text said already, so nothing changes in it or in the tool.
 
+The reason was measured after the answer, and it is the one the maintainer gave: a project defines
+its objects. Where `missing-producer` is relaxed DDD writes the definition of an object nobody
+produces itself, under the condition of its first declaration (5.1), so that condition does say in
+which builds the object is there. Both versions of such a project were generated, compiled and
+linked: where the condition is false, the new one leaves an undefined symbol to a second reader
+that states no condition, and to a writer the descriptions do not hold, which is whom such a
+project relaxed the check for. The inputs of a component read alone are defined by whoever
+integrates it, and that is where decision 5 stops.
+
 ## The thirteen findings
 
 | # | Where | What the review found | What the specification says now |
@@ -265,8 +274,9 @@ it costs if it is the wrong one.
     the object itself now - the condition recorded is the producer's and keeps its ordinary grade,
     which is what the tool does. Cost: if the decision was meant for every candidate, one that
     brings the producer under a condition is an error where an information was meant. The other
-    half of this ruling is a ruling no more: a project that relaxes `missing-producer` records a
-    reader's own condition as well, the rule was left stated for a component read alone, and the
+    half of this ruling is a ruling no more: in a project that relaxes `missing-producer` the
+    condition recorded on such an object is a reader's as well, but there it is also the one DDD
+    defines the object under. The rule was left stated for a component read alone, and the
     maintainer confirmed it on 2026-12-25, as *Decisions* tells.
 13. **Finding 3, three cases the decision did not reach.** Whatever is found across the two forms
     is said once, at the variable, whichever form the baseline has: the general rule says a rename
@@ -325,9 +335,10 @@ would ship a specification the tool does not meet in these three places.
   A reader's `defined(C1)` against a producer under no condition is told as `changed-condition`,
   "now present in every build", though the baseline said nothing of where the object is present.
 - The seventh decision: a project that tolerates a missing producer keeps `narrowed-condition`
-  for a condition its own reader put on its input. The grade is decided; the message is not, and it
-  says there that the object "is now absent" and that the reader's "builds do not link", which is
-  not what that edit does.
+  for a condition the first reader listed put on its input. The message is exact in that the object
+  is absent where the condition is false. The reader it names is the one that put the condition
+  there; what no longer links is a second reader, or a writer the descriptions do not hold, and
+  whether the message should say so is a point of wording.
 - Ruling 15: a `format` or a `display_identifier` stated on the declaration of a structured object
   is recorded in the dictionary and read by nothing.
 - Finding 12: the two commands that refuse an image say so in one sentence and name the image in
@@ -409,3 +420,9 @@ agrees with, or that are less exact than it:
 - 2026-12-25: pushed at the maintainer's word, as pull request #110. The maintainer answers the
   question the review of the corrections had left open: a project that tolerates a missing
   producer keeps its error.
+- 2026-12-25: the maintainer gives the reason, a project defines its objects and a module cannot
+  check what is defined outside it, and asks whether the two are held apart so. They are. The
+  generated C of the project that tolerates a missing producer shows DDD defining the object under
+  the reader's condition, and a link failing where it is false. The recommendation to lift that
+  error was wrong, and so was a note for the code review that called its message wrong; both are
+  withdrawn here.

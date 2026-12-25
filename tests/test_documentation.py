@@ -11960,8 +11960,8 @@ class TestWhatThePagesSayOfPairingTheVariablesFirst:
         from conftest import component, declare, struct_type, types, value_member
 
         assert (
-            "Delete ``Outlet``, whose ``level`` ``Panel`` reads, and in the same delivery call "
-            "``Inlet`` by its name and give it a ``level`` of its own"
+            "Delete ``Outlet``, whose ``level`` ``Panel`` reads, and in the same delivery rename "
+            "``Inlet`` to ``Outlet`` under its ``id`` and give it a ``level`` of its own"
         ) in self.PAGE
         assert (
             "So the ``level`` that went is ``removed-object``, the name is ``reused-name`` at "

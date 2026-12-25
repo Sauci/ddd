@@ -224,10 +224,11 @@ rename or the reuse, and the variable says it, in the findings and in ``renames.
 The variables are paired before their members, by ``id``, or by name where no ``id`` says otherwise,
 and a member is looked for in the variable its own is paired with and nowhere else. A path alone is
 not enough, since it begins with the variable's name. Delete ``Outlet``, whose ``level`` ``Panel``
-reads, and in the same delivery call ``Inlet`` by its name and give it a ``level`` of its own, and
-``Outlet.level`` is in both deliveries and is two places in memory: a ``Panel`` built against the
-first links with the second and reads whatever lies there. So the ``level`` that went is
-``removed-object``, the name is ``reused-name`` at that path, and the delivery is no replacement.
+reads, and in the same delivery rename ``Inlet`` to ``Outlet`` under its ``id`` and give it a
+``level`` of its own, and ``Outlet.level`` is in both deliveries and is two places in memory: a
+``Panel`` built against the first links with the second and reads whatever lies there. So the
+``level`` that went is ``removed-object``, the name is ``reused-name`` at that path, and the
+delivery is no replacement.
 
 A plain object and a structured one are paired alike, being two forms of one thing, a variable. A
 ``uint8`` of flags that becomes a structure of bits under the same ``id``, or under the same name

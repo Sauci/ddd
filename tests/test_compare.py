@@ -3393,6 +3393,46 @@ class TestAMemberIsLookedForInItsOwnVariable:
             "info[added-object]: 'Outlet.raw' is new in P (measurement, produced by Pump)",
         ]
 
+    def test_two_variables_that_swap_names_say_where_each_member_went_and_what_is_there(
+        self, tree: Path
+    ) -> None:
+        """Both have a member at the path, so each note names the member and not the variable."""
+
+        def holding(name: str, **ids: str) -> DataDictionary:
+            return delivered(
+                tree,
+                name,
+                struct_type("Level_t", value_member("level", "uint8")),
+                Pump=[declare("output", v, typename="Level_t", id=one) for v, one in ids.items()],
+            )
+
+        old = holding("old", Inlet=ONE, Outlet=OTHER)
+        assert said(old, holding("new", Inlet=OTHER, Outlet=ONE)) == [
+            f"warning[renamed-object]: 'Inlet.level' is now called 'Outlet.level'{MIGRATE}",
+            f"warning[renamed-object]: 'Outlet.level' is now called 'Inlet.level'{MIGRATE}",
+            f"error[reused-name]: 'Inlet.level' now names a different object{BINDS}",
+            "    note: 'Inlet.level' is now called 'Outlet.level'",
+            "    note: the object now under it is the baseline's 'Outlet.level'",
+            f"error[reused-name]: 'Outlet.level' now names a different object{BINDS}",
+            "    note: 'Outlet.level' is now called 'Inlet.level'",
+            "    note: the object now under it is the baseline's 'Inlet.level'",
+        ]
+
+    def test_the_variables_that_come_and_go_are_told_in_the_order_of_their_names(
+        self, tree: Path
+    ) -> None:
+        """Twelve at once, listed backwards, so that no order they are found in is this one."""
+        names = [f"V{letter}" for letter in "abcdefghijkl"]
+        none = delivered(tree, "none", Pump=[])
+        twelve = delivered(tree, "twelve", Pump=[declare("output", v) for v in reversed(names)])
+        assert said(none, twelve) == [
+            f"info[added-object]: '{name}' is new in P (measurement, produced by Pump)"
+            for name in names
+        ]
+        assert said(twelve, none) == [
+            f"warning[removed-unused-object]: '{name}' is gone{UNREAD}" for name in names
+        ]
+
     def unlisted(self, tree: Path, name: str, variable: str, **identity: str) -> DataDictionary:
         """A dictionary edited by hand: the members are there, and the variable they are of is
         not. DDD writes no such file, and compares one all the same."""
@@ -3426,9 +3466,10 @@ class TestAMemberIsLookedForInItsOwnVariable:
         ]
 
     def test_a_naming_sweep_over_structured_variables_compares_in_seconds(self) -> None:
-        """Four thousand structured variables of two members, every one renamed under its id: the
-        work is a pass over the members and not over the pairs of them, and the bound is
-        generous for the reason it is below."""
+        """Twelve thousand structured variables of two members, every one renamed under its id:
+        the work is a pass over the members, a quarter of a second here. Looking through all of them
+        for each variable takes a quarter of a minute at this size, and the bound is between the
+        two for the reason it is below."""
 
         def side(prefix: str) -> DataDictionary:
             instances = tuple(
@@ -3438,7 +3479,7 @@ class TestAMemberIsLookedForInItsOwnVariable:
                     type="Inlet_t",
                     kind=ObjectKind.MEASUREMENT,
                 )
-                for number in range(4000)
+                for number in range(12000)
             )
             leaves = tuple(
                 ResolvedLeaf(
@@ -3461,7 +3502,7 @@ class TestAMemberIsLookedForInItsOwnVariable:
         compare(baseline, candidate, bag)
         elapsed = time.perf_counter() - start
         assert elapsed < 5.0, f"the sweep took {elapsed:.1f} s"
-        assert checks(bag) == ["renamed-object"] * 8000
+        assert checks(bag) == ["renamed-object"] * 24000
 
 
 class TestAReferenceFollowsThePairing:
@@ -3913,6 +3954,22 @@ class TestAVariableThatChangesFormIsOneVariable:
             "(form: structure 'Flags_t' != plain uint8), read by Panel"
         )
         assert len(four) == 1 + 4 * len(self.LEAVES)
+
+    def test_a_shape_a_constant_spells_now_is_told_with_the_form(self, tree: Path) -> None:
+        """Both sides record how the dimension is spelled, so the same size under another spelling
+        is a change of the shape, as it is of an object that keeps its form."""
+        old = delivered(tree, "old", Pump=[declare("output", "Flags", dimensions=[4])])
+        new = delivered(
+            tree,
+            "new",
+            self.FLAGS,
+            vocabulary={"constants": [{"name": "N", "value": 4}]},
+            Pump=[declare("output", "Flags", dimensions=["N"], **self.STRUCTURED)],
+        )
+        assert said(old, new)[0] == (
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8, shape: [N=4] != [4])"
+        )
 
     def test_a_shape_no_baseline_spelled_is_compared_by_its_size(self, tree: Path) -> None:
         """A dictionary at format 3 recorded no spelling of a dimension, so a constant that

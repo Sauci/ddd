@@ -1529,8 +1529,8 @@ A build of DDD from its sources, and a release of it:
   which stay warnings.  A check has one severity, so a project that relaxed
   `-W renamed-object=ignore` or `-W changed-condition=ignore` to accept such a delivery finds that
   no longer reaches a read object, and has to name `-W renamed-read-object=...` or
-  `-W narrowed-condition=...` for that delivery.  The `--renames` file lists the same pairs as
-  before.
+  `-W narrowed-condition=...` for that delivery.  The `--renames` file lists a rename under either
+  id.
 
 * **The limits of a measurement a component reads are graded by what its readers meet.**  A reader
   may hold a lookup or a clamp sized for the range the producer stated, so widening that range was
@@ -1633,13 +1633,13 @@ A build of DDD from its sources, and a release of it:
   no `id` says otherwise, and a member is looked for in the variable its own is paired with and
   nowhere else, so the member that went is `removed-object`, or `removed-unused-object`, and its
   path `reused-name`.  A reference is compared by the same pairing: a curve over an axis whose name
-  passed to another one is `changed-interface` whether or not the two axes state an `id`, where the
-  curve said nothing unless both did, and so is a curve moved between two axes that carry one `id`.
-  And two variables with leaves but none in common, every member renamed together with the variable
-  or the name passed to a structure of other members, have the rename or the reused name said at the
-  variable, and the rename listed in `--renames` under the variable's own `id`, where nothing said
-  either.  A comparison that was clean over one of these reports it, and the findings are relaxed by
-  the ids they carry.  No file format changes.
+  passed to another one is `changed-interface` as soon as the `id` of either one shows it, where the
+  curve said nothing unless both stated one, and so is a curve moved between two axes that carry one
+  `id`.  And two variables with leaves but none in common, every member renamed together with the
+  variable or the name passed to a structure of other members, have the rename or the reused name
+  said at the variable, and the rename listed in `--renames` under the variable's own `id`, where
+  nothing said either.  A comparison that was clean over one of these reports it, and the findings
+  are relaxed by the ids they carry.  No file format changes.
 
 * **A variable that turns from a plain object into a structured one, or back, is one
   `changed-interface`.**  The two forms were compared apart, so a `uint8` of flags turned into a

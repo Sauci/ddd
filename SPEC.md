@@ -3170,7 +3170,10 @@ placed is compared with its object on the size and the encoding of an element, i
 the qualifiers its kind carries, and each member placed on its size, its encoding and its shape,
 and a bitfield on its width as well; a difference is `elf-mismatch`, a warning, naming the
 variable, what the description states and what the image holds
-([section 4](#4-consistency-checks)). A unit's declaration of a variable it does not define, a
+([section 4](#4-consistency-checks)). What is placed is what the A2L states an address for, so an
+object the A2L does not carry, one that states `export: false` and that no exported object brings
+in, or a signed bitfield of a parameter, is not held to the image, whatever the build compiled it
+as. A unit's declaration of a variable it does not define, a
 consumer's `extern`, is held to the qualifiers of its kind the same way where the image's debug
 information records it, which gcc's does for a variable a unit reads and clang's does not. The A2L
 is written from the description whatever the image holds, but for where a bitfield's bits lie,
@@ -3248,7 +3251,9 @@ least:
   well, there being a manifest yet or not.
 - `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
   the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
-  physical reading of a stated initial value beside the raw one, or, in JSON, as an object carrying
+  physical reading of a stated initial value beside the raw one - of a value its table does not
+  cover ([section 4](#4-consistency-checks)) the `default` the table states, and the raw value
+  alone where it states none - or, in JSON, as an object carrying
   `project`, `components` and `variables` beside the findings. A `components` entry is the component
   record of the dictionary and a `variables` entry the record of one data object or of one leaf of a
   structured one ([section 5.3](#53-data-dictionary)), so a row carries `path`, `instance` and
@@ -3290,7 +3295,8 @@ least:
   unexpanded, need it to be: its matches are sorted, `**` is read as an `includes` entry reads it,
   and a pattern matching no file is reported as such, the run exiting 1.
 - `ddd schema`: printing the JSON schema of the file formats and of the dictionary, one kind to
-  stdout or every kind written into a directory with `ddd schema all -o`, each file named
+  stdout or, with `-o FILE`, into a file, or every kind written into a directory, there already
+  or not, with `ddd schema all -o`, each file named
   `ddd_<kind>.schema.json`; `--plugin` closing the extension blocks over the named plugins' models.
 - `ddd sources`: listing the description files a project is built out of, one absolute POSIX path
   per line, sorted by code point of that spelling as the matches of an `includes` entry are, which
@@ -3365,7 +3371,8 @@ A path option given the empty string, `-o ""` for one, names no path and is refu
 parser, a usage error and exit 2, before anything runs: `Path("")` is the working directory, which
 the empty spelling of an unset variable would otherwise have made the place the files are written.
 An output path that names a directory that is there, `dump -o sub`, `-o ..` or `-o .`, is refused in
-the tool's own words, `-o names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`,
+the tool's own words, `-o names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema` of one
+kind,
 `ddd compare --renames`, `ddd generate --dictionary` and `ddd tool from-elf -o`. `ddd gui`
 refuses, before it binds anything, a `-b` naming no directory, a `-b` naming a file and a
 project path naming no file, each with the path as it was typed, spelled with forward slashes,
@@ -3399,7 +3406,13 @@ the findings document goes there too, so stdout carries the payload alone in bot
 key, as `generate`'s does. Where a run stops short - at a project it could not resolve, or, for
 `generate`, at the errors that keep it from writing - `list` carries `project` null and `components`
 and `variables` empty, and `generate` carries `generated` empty, so that a script finds those keys
-on such a run too. What a command prints to stdout is flushed before its findings reach stderr, so
+on such a run too. One rule holds for the two streams. In text, stdout carries what a command
+produces - the table of `list`, the dictionary, a schema, the source list, the artefacts a project
+can be asked for, the checks `ddd checks` lists - and stderr everything the tool says about a run:
+the findings and their summary, the `ok:` line, the verdict line, and the line for each file
+`generate`, `ddd schema all -o` or `ddd id --assign` wrote. With `--format json` the one document
+of a run is on stdout, `dump` and `tool from-elf` excepted as said.
+What a command prints to stdout is flushed before its findings reach stderr, so
 that a run redirecting both into one file shows its listing, its dictionary or its source list ahead
 of the findings about it rather than behind them.
 Both streams carry UTF-8 on every system, and standard output ends each line with a line feed alone,
@@ -3527,7 +3540,8 @@ description is assembled in the build directory from the closure the image actua
 ([section 3.6](#36-build-record)); it needs a CMake new enough to carry properties across
 links - CMake 3.30, the floor the module refuses a configure below with a message naming it;
 the module as a whole needs 3.20, which is what the hand written `PROJECT` mode asks for.
-The assembled project is named by `NAME`, defaulting to the image's name sanitised
+The assembled project is named by `NAME`, defaulting to the image's name without its extension,
+`firmware` for `firmware.elf`, sanitised
 into an identifier - every character outside `[A-Za-z0-9_]` replaced by `_`, a leading digit
 prefixed with `N` - and that name becomes the A2L project, module and file name
 ([section 5.2](#52-a2l)) and names the dictionary written beside it; its includes keep the link graph's traversal order - the order
@@ -3642,7 +3656,9 @@ does not. `ADDRESSES_FROM_IMAGE` beside `ADDRESS_MAP` or beside `NO_A2L` is a co
 naming both.
 
 The remaining keywords mirror the command line: `TEMPLATE_DIRECTORY` (required,
-`--template-dir`), `OUTPUT_DIRECTORY` (`-o`, defaulting into the build tree), `BYTE_ORDER`,
+`--template-dir`), `OUTPUT_DIRECTORY` (`-o`, defaulting into the build tree), `BYTE_ORDER`
+(`--byte-order`, accepted beside `NO_A2L` and then passed to no run, where the command line refuses
+the option beside `--without a2l`),
 `A2L_MODULE_FRAGMENT` (`--a2l-module-fragment`, refused beside `NO_A2L`),
 `NO_A2L` - which subtracts the A2L from the run rather than narrowing it to
 the c artefact, so the plugins' artefacts are produced either way - `STRICT` and repeatable
@@ -3714,7 +3730,8 @@ The server offers, from a description file: the findings of
 file; go to definition and find references across files, which is the question a schema
 cannot answer at all, because the producer of an `input` is in a file the author might not
 know the name of; a summary of a data object on hover, the physical reading of its
-initial value included; renaming an object, a declared type or a declared constant
+initial value included, as the listing of `ddd list` states it
+([section 7](#7-tool-interface)); renaming an object, a declared type or a declared constant
 everywhere the projects it reaches write it - the declaration and every reference,
 `typename`, dimension or axis `size` spelling it, and, of every `condition` spelling a
 constant as a word, that word - refused up front for a name the C language
@@ -3960,8 +3977,8 @@ Given `--no-plugins`, it imports no plugin a description names at any read it ma
 project, a description read to find out whether it includes an opened file, the opened file
 itself - and publishes each entry naming one as `plugin-skipped`
 ([section 3.11](#311-plugins)).
-It starts the server once a description file is open or the workspace holds one, so that a
-json file of another name starts nothing.
+The extension starts the server once a description file is open or the workspace holds one, so
+that a json file of another name starts nothing.
 
 The workspace folders are those the client names at `initialize`, and those it adds and
 removes while the session runs, which the server says it follows: a folder added is searched

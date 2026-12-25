@@ -14034,8 +14034,8 @@ class TestTheExtensionStartsTheServerForADescription:
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
             SPEC,
-            "It starts the server once a description file is open or the workspace holds one, so "
-            "that a json file of another name starts nothing.",
+            "The extension starts the server once a description file is open or the workspace "
+            "holds one, so that a json file of another name starts nothing.",
         ),
         "docs/editor_integration.rst": (
             EDITOR_INTEGRATION,

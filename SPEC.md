@@ -511,7 +511,8 @@ because no datatype could hold it, rather than read as the floating point number
 or carried as its digits.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
-a part of an identifier ([section 4](#4-consistency-checks)), which is tighter than the bound of C. The cap holds wherever a name is
+a part of an identifier ([section 4](#4-consistency-checks)), which is
+tighter than the bound of C. The cap holds wherever a name is
 written: objects, components, projects, enums, enumerators, types, members, constants
 ([section 3.9](#39-constant-vocabulary)) and `display_identifier`. The A2L counts an array
 index within the part of the identifier it ends, so the name of an array of structures that
@@ -673,8 +674,10 @@ stable rather than an accident of the file system.
 ##### 3.3.1.1 Interface
 
 The interface keys are `kind`, the datatype, stated as `datatype` or as `typename`, `unit`,
-`conversion`, `limits`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`,
-`y_axis` and the `input` of an axis) and `volatile`. Every declaration **must** state the same thing, and a
+`conversion`, `limits`, the shape (`dimensions`
+or `size`), the referenced objects (`axis`, `x_axis`,
+`y_axis` and the `input` of an axis) and `volatile`.
+Every declaration **must** state the same thing, and a
 disagreement is `definition-mismatch`. `volatile` is interface rather than storage because it
 reaches every consumer's header as a type qualifier and tells their code whether the value can
 change under it; two components disagreeing about it would compile different assumptions about the
@@ -816,7 +819,8 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   not** be zero, `offset` defaults to 0.0, and both **must** be finite.
 - `enum` requires an integer datatype. `name` is required: it is the C identifier of the
   generated `typedef enum`, the identity under which `enum-conflict` compares enumerator
-  lists, and what the A2L names the `COMPU_VTAB` after, `VTAB_<name>` ([section 5.2](#52-a2l)). `enumerators` is required and non-empty;
+  lists, and what the A2L names the `COMPU_VTAB` after, `VTAB_<name>`
+  ([section 5.2](#52-a2l)). `enumerators` is required and non-empty;
   it **may** also be given as a list of `{"name", "value", "description"}` objects. The
   textual order of the enumerators counts in both forms: two declarations listing the same
   pairs in a different order disagree (`enum-conflict`). An enumerator name **must not**
@@ -830,9 +834,11 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   enumerators (`limits-out-of-range`): derived, they are the smallest and the largest of them,
   and stated ones need name no enumerator.
 - `table` lists raw values beside the physical ones they stand for, where no `factor` and
-  `offset` describe them: a conversion table, which this item calls the table. `points` is required: pairs of a raw value and its physical value,
+  `offset` describe them: a conversion table, which this item calls the table. `points` is required:
+  pairs of a raw value and its physical value,
   one at least and 65,535 at most, which is as many as the A2L counts, the raw values rising
-  strictly from one point to the next. `interpolate` is required as well, since the points do not say which is
+  strictly from one point to the next. `interpolate`
+  is required as well, since the points do not say which is
   meant. `true` reads a raw value between two points on the line through them, worked out
   exactly on the numbers as written and rounded once, and takes at least two points; `false`
   reads the points alone, and takes an integer datatype, as an enum does. `default` is
@@ -840,7 +846,8 @@ only in a run given `--image` ([section 5.2](#52-a2l)).
   cover, which is one outside the points or, where `interpolate` is `false`, one that is no
   point. Each of these numbers is finite and written as a number: neither text nor `true`
   stands for one. A table that breaks one of these rules is `schema`. Every raw value listed
-  **must** be one the storage holds (`init-invalid`), and the table of a calibration object the A2L carries
+  **must** be one the storage holds (`init-invalid`),
+  and the table of a calibration object the A2L carries
   **must** lead back from each physical value to one raw value (`table-not-invertible`). The
   limits of an object that states none are the least and the greatest physical value of the
   points; the `default` stays out of them, since a tool shows it and never writes it. The
@@ -1099,7 +1106,8 @@ loads, and is `empty-vocabulary`.
   `datatype` or a declared `typename`, optionally as an array (`dimensions`). A `bits`
   member holds a base integer `datatype` (a declared type carries no bitfield) and a width
   (`bits`, required there) of at least one bit and at most what that datatype holds; a
-  `bits` member takes no `dimensions`, and a `value` member no `bits`. A `value` member under a `string` conversion,
+  `bits` member takes no `dimensions`, and a `value` member
+  no `bits`. A `value` member under a `string` conversion,
   stated or fixed by the scalar type it names, states exactly one dimension, and a `bits`
   member carries no string (`schema`).
 - An **external** type names a C type that DDD does not declare: `name` (required) is the
@@ -1339,7 +1347,8 @@ limit of the protocol, which length-prefixes an event channel name and carries f
 longer one is refused rather than shortened (`schema`), because two names shortened to the
 same eight would collide in a calibration tool instead of here. No file DDD writes carries an
 event name: the XCP block that would name one is *planned* ([section 5.2](#52-a2l)). The limit
-applies anyway, so that a rasters file written today still loads once that block is written. `event` is
+applies anyway, so that a rasters file written
+today still loads once that block is written. `event` is
 the event channel number the target's XCP configuration assigned, in `0 .. 0xFFFF` and
 distinct across the project: two rasters claiming one number is `duplicate-event`. `cycle` is
 the period, written as digits with one of the units `ns`, `us`, `ms`, `s` straight after them -
@@ -1780,9 +1789,11 @@ Errors:
   terminator, or is written on an object that is not a string. The raw values a conversion table
   lists
   ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial value
-  is, a bitfield's width included: such a table is refused for one out of its range, one written as a
+  is, a bitfield's width included: such a
+  table is refused for one out of its range, one written as a
   fraction on an integer, or one a floating point datatype rounds to zero.
-- `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion table
+- `table-not-invertible`: a calibration
+  object the A2L carries reads its values by a conversion table
   ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and
   without it, two points state the same one. A calibration tool turns a value entered into it back
@@ -1794,7 +1805,8 @@ Errors:
   declaration states, or at its `typename` with a note leading to the scalar type that fixes it,
   since the same type may serve a measurement well; where the run holds no producer of the object,
   the declaration is the one the object is built from
-  ([section 3.3.1](#331-one-object-several-declarations)). For a structured `parameter` it is filed once
+  ([section 3.3.1](#331-one-object-several-declarations)).
+  For a structured `parameter` it is filed once
   per member under such a table, naming the records: one finding per variable and member
   declaration, located at the variable's definition, with a note at the member's table, five
   records by name and the rest counted, as `a2l-unrepresentable` names them. A bitfield under such
@@ -1939,7 +1951,8 @@ Warnings:
   conversion; for an enum that is the span of its enumerators, and for a conversion table the span
   of the
   physical values its points state. The raw end of an integer
-  datatype under the identity, and an end of an enum's span or a conversion table's, an enumerator's value or a
+  datatype under the identity, and an end of an enum's
+  span or a conversion table's, an enumerator's value or a
   point's, computed
   nothing and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
   its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its span. Any other end
@@ -2041,7 +2054,8 @@ Warnings:
   ([section 6](#6-address-information)). With one, a
   symbol the map omits is written at address zero, and a calibration tool reads and writes
   there as readily as anywhere else. It is one finding per run, naming up to five of the
-  uncovered objects, the first by code point of their paths, and counting the rest, with a note naming, the same way, the entries of
+  uncovered objects, the first by code point of their paths, and counting
+  the rest, with a note naming, the same way, the entries of
   the map that name nothing the A2L carries, because those are usually the old spellings of
   the same objects. A map is never asked about a bitfield, which only an image places, so the one
   finding per run stays that. Given an image instead ([section 6](#6-address-information)), it
@@ -2677,7 +2691,8 @@ the view of its component. The names those views give a template - the attribute
 of a variable and of a component's header - are documented in the templates page of the
 documentation, under *What a template receives*, and that page is the contract a project's
 templates are written against, as the plugins page is a plugin's
-([section 3.11](#311-plugins)); the example templates are a worked set. The rendering is strict: a name a template misspells, or a
+([section 3.11](#311-plugins)); the example templates are a worked set.
+The rendering is strict: a name a template misspells, or a
 template that does not parse, is a usage error naming the template, the line and, for a
 template rendered per component, the component ([section 7](#7-tool-interface)), not
 silently empty output; so is any other exception a template's own body raises - a division
@@ -3261,7 +3276,8 @@ least:
 - `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
   the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
   physical reading of a stated initial value beside the raw one - of a value its conversion table
-  does not cover ([section 4](#4-consistency-checks)) the `default` that table states, and the raw value
+  does not cover ([section 4](#4-consistency-checks))
+  the `default` that table states, and the raw value
   alone where it states none - or, in JSON, as an object carrying
   `project`, `components` and `variables` beside the findings. A `components` entry is the component
   record of the dictionary and a `variables` entry the record of one data object or of one leaf of a
@@ -4201,7 +4217,8 @@ each start and states in the address it prints; the browser it opens itself is s
 code good for one use. Whoever holds the token acts as the reader does: makes the changes this
 section bounds, and has `ddd gui` run the plugins the descriptions already name. A request without
 it reads nothing of the project and changes nothing, and that holds for one a page of another
-origin sends through the reader's browser, the token being no cookie a browser attaches unasked. Asked to
+origin sends through the reader's browser, the
+token being no cookie a browser attaches unasked. Asked to
 listen on every interface, `ddd gui` has the token as its one barrier, and says so on its
 terminal. The page of the documentation on the security of `ddd gui` states the rest - what it
 defends against, what it trusts, which browsers it protects and what it leaves open, a process

@@ -127,13 +127,13 @@ def renames(paired: Sequence[tuple[_Joined, _Joined]]) -> list[dict[str, str]]
 
 ### Task 3: The condition of an input is its reader's
 
-**Files:** modify `src/ddd/compare.py`, `src/ddd/diagnostics.py`, the two pages, `CHANGELOG.md`. Test: `tests/test_compare.py`.
+**Files:** modify `src/ddd/compare.py`, `src/ddd/diagnostics.py`, the two pages, `docs/command_line_interface.rst`, `CHANGELOG.md`. Test: `tests/test_compare.py`, `tests/test_documentation.py`.
 
-- [ ] **Step 1: Write the failing tests** in `TestWhatAComponentReadAloneKeepsToItself`, `Panel` read alone on both sides with its one input `Speed`, plain, structured and changing form:
-  - a condition added: `removed-input`, `'Speed': condition none became 'defined(TURBO)', so Panel no longer reads it in a build where that condition is false, which harms nobody`, and "can replace";
-  - replaced: `changed-condition`, `…, so the builds Panel reads it in have changed`; dropped: `changed-condition`, `…, so Panel now reads it in every build`;
-  - a candidate that holds a producer, the project or `Panel` producing it now: `narrowed-condition` where added, as today;
-  - a project that relaxes `missing-producer`: `narrowed-condition`, as the maintainer decided on 2026-12-25;
+- [ ] **Step 1: Write the failing tests** in `TestTheConditionOfAnInputReadAloneIsItsReaders`, a component read alone on both sides with its one input `Speed`, plain, structured and changing form:
+  - a condition added: `removed-input`, `'Speed': condition none became 'defined(TURBO)', so Sup no longer reads it in a build where that condition is false, which harms nobody`, and "can replace";
+  - replaced: `changed-condition`, `…, so the builds Sup reads it in have changed`; dropped: `changed-condition`, `…, so Sup now reads it in every build`;
+  - a candidate that holds a producer, the project or the component producing it now: `narrowed-condition` where added, as today;
+  - a project as the baseline, one that relaxes `missing-producer`: `narrowed-condition`, as the maintainer decided on 2026-12-25;
   - `ddd check --standalone --baseline` over the same pair: the same finding.
 - [ ] **Step 2: Run them**; the first three fail on `narrowed-condition` or on the words.
 - [ ] **Step 3: Implement** in `_compare_declaration`, where neither side holds a producer and the baseline is a component read alone.
@@ -153,3 +153,20 @@ Each is a choice this work made where neither the specification nor the maintain
 1. **Where no path is shared, the variable speaks.** Section 4.1 had a variable with leaves say a rename and a reused name at each of its leaves' paths, and left the case of two structures with no path in common to nobody. It is said once at the variable, as for a variable with no leaf. Cost: a script that expects every row of the migration map for a structured variable to hold a member's path meets one that does not, in the case that had no row at all.
 2. **The change of form is spelled as a property**, `form: structure 'Flags_t' != plain uint8`, in the finding's own way of naming what differs. Cost: a word no description file holds.
 3. **A constant is told as the outputs write it**, `2.0` and not `2`, in `added-constant` too. Cost: none seen; a whole number reads as it did.
+4. **A referent one side does not hold is compared as it is written.** The pairing can only speak of an object both sides have. A reference to a name neither delivery declares, which only a dictionary written by hand or by a forced dump holds, is the same reference where it is spelled the same. Cost: none seen; it is what the comparison did before.
+5. **The entries of the changelog that describe these checks are amended, not added to**, where the check or the rule has not been released: a reader of the next release meets each of them once, as it is. What 0.11.0 already did and this changes has an entry of its own. Cost: the history of an unreleased sentence is in the commits alone.
+6. **An input a project holds no producer of is graded by the words of 4.1 where that project is the candidate** of a component read alone, `removed-input` for a condition added, though DDD would define the object under that condition there. The specification asks only whether the candidate holds a producer. Cost: see *Left open*.
+
+## Left open
+
+- **A component compared with the project it comes from.** What a reader may not state of its input is told as changed there, the `init`, the section and the producer that the project gives it, and where the project's tables keep their point counts. Whether it should be is the maintainer's to decide, and nothing here touches it. Ruling 6 belongs with it: a component file as the baseline, and as the candidate a project that tolerates a missing producer and puts a condition on the component's input. Tried: the finding is `removed-input`, the verdict "can replace", and the generated C defines the object under the condition.
+- **Smaller points of the comparison** that the same review found, and that share no cause with these: how an `init` respelled, or resized with its text, is told; whether `export` is weighed as stated or as the file carries it; whether an input that went is said against a project as well; an enumerator of a type no object names; the member shapes of a dictionary of format 2 or 3. They wait for the maintainer's word.
+
+## Progress log
+
+| Task | Commit | State |
+| --- | --- | --- |
+| baseline | ee2e8a6e | The tree of the last merge; its gate is in [the plan before this one](2026-12-25-spec-review-fixes.md): 15104 passed, 100 % |
+| 1 | d2a85b30 | Done. The pairing, the variables that share no path and the change of form were three tasks in the first draft; they stand on one class and were built as one. 4232 passed in the twelve files that ask the comparison |
+| 2 | e3ef88b1 | Done; 3374 passed in the four files that hold it |
+| 3 | 7d31acf7 | Done; 4179 passed in the seven files that ask the comparison or print its checks |

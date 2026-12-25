@@ -299,8 +299,9 @@ it costs if it is the wrong one.
 
 ## Left open
 
-**Owed by the tool before the release.** The specification binds these three, and the tool does
-otherwise today:
+**Owed by the tool before the release.** The specification binds these three, and the tool did
+otherwise when this was written. They were built the same day, in
+[the pairing of the variables of two deliveries](2026-12-25-compare-pairs-variables.md):
 
 - Finding 3: a variable that passes between a plain object and a structured one. The tool reports
   the plain object as gone and each leaf as new, calls the candidate a replacement where nobody read

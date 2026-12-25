@@ -2966,6 +2966,26 @@ def test_a_format_5_style_baseline_against_a_stamped_candidate_has_no_false_chan
     assert checks(report) == [], messages(report)
 
 
+def test_a_candidate_without_the_ids_of_its_baseline_has_no_false_change(tree):
+    """The other way round: a branch cut before the ids were assigned, compared with the trunk that
+    has them. One side states an id and the other none, so nothing says that the two are different
+    objects, and they pair by name."""
+    before, after = (
+        one_component(
+            tree,
+            name,
+            declare("local", "A", kind="axis", size=8, **axis),
+            declare("local", "Curve", kind="curve", axis="A", **curve),
+        )
+        for name, axis, curve in (
+            ("before", {"id": "k7m2q9xr4t8w"}, {"id": "p3rt5vwx9z2q"}),
+            ("after", {}, {}),
+        )
+    )
+    report = verdict(before, after)
+    assert checks(report) == [], messages(report)
+
+
 def test_only_the_axis_gaining_an_id_this_delivery_has_no_false_change(tree):
     """Partial adoption within format 6: the curve already carries a stable id from an earlier
     delivery and pairs on it, while the axis it refers to is only gaining one now. The fallback
@@ -3421,16 +3441,28 @@ class TestAMemberIsLookedForInItsOwnVariable:
     def test_the_variables_that_come_and_go_are_told_in_the_order_of_their_names(
         self, tree: Path
     ) -> None:
-        """Twelve at once, listed backwards, so that no order they are found in is this one."""
+        """Twelve at once, listed backwards and every other one a structure, which a dictionary
+        keeps apart, so that no order they are found in is this one."""
         names = [f"V{letter}" for letter in "abcdefghijkl"]
-        none = delivered(tree, "none", Pump=[])
-        twelve = delivered(tree, "twelve", Pump=[declare("output", v) for v in reversed(names)])
+        structured = names[1::2]
+        one = struct_type("One_t", value_member("x"))
+        none = delivered(tree, "none", one, Pump=[])
+        twelve = delivered(
+            tree,
+            "twelve",
+            one,
+            Pump=[
+                declare("output", name, **({"typename": "One_t"} if name in structured else {}))
+                for name in reversed(names)
+            ],
+        )
+        told = [f"{name}.x" if name in structured else name for name in names]
         assert said(none, twelve) == [
             f"info[added-object]: '{name}' is new in P (measurement, produced by Pump)"
-            for name in names
+            for name in told
         ]
         assert said(twelve, none) == [
-            f"warning[removed-unused-object]: '{name}' is gone{UNREAD}" for name in names
+            f"warning[removed-unused-object]: '{name}' is gone{UNREAD}" for name in told
         ]
 
     def unlisted(self, tree: Path, name: str, variable: str, **identity: str) -> DataDictionary:
@@ -3954,6 +3986,24 @@ class TestAVariableThatChangesFormIsOneVariable:
             "(form: structure 'Flags_t' != plain uint8), read by Panel"
         )
         assert len(four) == 1 + 4 * len(self.LEAVES)
+
+    def test_the_changes_are_told_in_the_order_of_the_names_and_not_of_the_forms(
+        self, tree: Path
+    ) -> None:
+        """A dictionary lists its plain objects and its structured variables apart."""
+        forms = {"A": self.PLAIN, "B": self.STRUCTURED, "C": self.PLAIN, "D": self.STRUCTURED}
+        others = {"A": self.STRUCTURED, "B": self.PLAIN, "C": self.STRUCTURED, "D": self.PLAIN}
+        old, new = (
+            delivered(
+                tree,
+                name,
+                self.FLAGS,
+                Pump=[declare("output", variable, **form) for variable, form in held.items()],
+            )
+            for name, held in (("old", forms), ("new", others))
+        )
+        changed = [line for line in said(old, new) if line.startswith("error[changed-interface]")]
+        assert [line.split("'")[1] for line in changed] == ["A", "B", "C", "D"]
 
     def test_a_shape_a_constant_spells_now_is_told_with_the_form(self, tree: Path) -> None:
         """Both sides record how the dimension is spelled, so the same size under another spelling

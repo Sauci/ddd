@@ -1299,9 +1299,10 @@ class _Analysis:
         are the values the header gives the enumeration where another declaration's are those.
         """
         if isinstance(conversion, EnumConversion):
-            self._register_enum(conversion, location, storage)
+            first = self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
-            self._check_first_enum_fits(conversion, storage, location)
+            if first is not None:
+                self._check_first_enum_fits(conversion, first, storage, location)
         elif isinstance(conversion, TableConversion):
             self._check_table_fits(conversion, datatype, storage, location)
 
@@ -3429,7 +3430,12 @@ class _Analysis:
 
     def _register_enum(
         self, conversion: EnumConversion, location: Location, storage: _Storage | None = None
-    ) -> None:
+    ) -> tuple[EnumConversion, Location] | None:
+        """Keep the first copy of an enum, and hold every later one to it.
+
+        Returns the enum's one list, with the place that states it, where ``conversion`` states
+        another (:meth:`_EnumRegistry.first`).
+        """
         known = self._enums.by_name.get(conversion.name)
         if known is None:
             self._enums.by_name[conversion.name] = (conversion, location)
@@ -3438,13 +3444,14 @@ class _Analysis:
             )
             self._check_enum_names(conversion, location)
             self._check_enum_values(conversion, location, storage)
-            return
+            return None
         # Whatever this copy says about the enum, the names it introduces reach the same
         # header: a conflicting second copy carrying an enumerator the first has not got used
         # to take that c identifier without anybody screening it.
         self._check_enum_names(conversion, location)
         previous, previous_location = known
-        if conversion_identity(previous) != conversion_identity(conversion):
+        first = self._enums.first(conversion)
+        if first is not None:
             self._bag.add(
                 "enum-conflict",
                 f"enum '{conversion.name}' is defined with different enumerators",
@@ -3464,6 +3471,7 @@ class _Analysis:
             # The place stays the first one: "first defined as" is what the note says, and a
             # reader sent to a file that agrees with the one in front of them learns nothing.
             self._enums.by_name[conversion.name] = (conversion, previous_location)
+        return first
 
     def _check_enum_names(self, conversion: EnumConversion, location: Location) -> None:
         """The enumerators of one copy of an enum become c identifiers in the types header.
@@ -3548,7 +3556,11 @@ class _Analysis:
             )
 
     def _check_first_enum_fits(
-        self, conversion: EnumConversion, storage: _Storage, location: Location
+        self,
+        conversion: EnumConversion,
+        first: tuple[EnumConversion, Location],
+        storage: _Storage,
+        location: Location,
     ) -> None:
         """Report what the enum's one list holds that the storage of a copy that differs cannot.
 
@@ -3558,9 +3570,6 @@ class _Analysis:
         words of its own, for the note leads to the first list: in those of the other, an editor's
         mirror of it there would be that list's own finding (``ddd.file_plans``).
         """
-        first = self._enums.first(conversion)
-        if first is None:
-            return
         carried, stated_at = first
         own = {(e.name, e.value) for e in conversion.enumerators}
         outside = [

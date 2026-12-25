@@ -858,7 +858,8 @@ class TestAClashARemovalBrings:
             (
                 "cc.ddd.json",
                 "init-invalid",
-                "enumerator(s) ON=300 of enum 'Mode_t', as first defined, do not fit into uint8",
+                "enumerator(s) ON=300 of enum 'Mode_t', as first defined, do not fit into uint8, "
+                "the storage of 'MC'",
             )
         ]
 

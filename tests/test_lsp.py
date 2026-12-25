@@ -736,6 +736,38 @@ class TestDiagnostics:
         assert "relatedInformation" not in conflict
         assert "relatedInformation" in primary
 
+    def test_a_finding_repeated_at_an_enums_first_list_names_the_object_it_is_about(
+        self, tmp_path: Path
+    ) -> None:
+        """``Pmode`` holds 300 and states no limits. What is drawn under its enum is ``Amode``'s,
+        whose storage and whose limits do not suit the list the reader has in front of them."""
+
+        def under(on: int) -> dict[str, Any]:
+            return {"kind": "enum", "name": "Mode_e", "enumerators": {"M_OFF": 0, "M_ON": on}}
+
+        narrow = {"conversion": under(1), "limits": {"min": 0, "max": 400}}
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "pump.ddd.json": component(
+                    "Pump", declare("local", "Pmode", "uint16", conversion=under(300))
+                ),
+                "panel.ddd.json": component("Panel", declare("local", "Amode", "uint8", **narrow)),
+            },
+        )
+        relaxed = ["enum-conflict=ignore", "missing-id=ignore"]
+        build_record(tmp_path, tmp_path / "p.ddd.json", severity=relaxed)
+        reports = service.collect(discover(tmp_path))
+        said = {path.name: [entry["message"] for entry in found] for path, found in reports.items()}
+        assert said["pump.ddd.json"] == [
+            "enumerator(s) M_ON=300 of enum 'Mode_e', as first defined, do not fit into uint8, the "
+            "storage of 'Amode'",
+            "limits [0, 400] of 'Amode' exceed the range [0, 300] of the enumerators of 'Mode_e', "
+            "as first defined",
+        ]
+        assert said["panel.ddd.json"] == said["pump.ddd.json"]
+
     def test_a_finding_is_not_mirrored_onto_itself(self) -> None:
         """A note pointing where the finding already is would double it in place."""
         location = Location(Path("a.ddd.json"), "component.interface[0]")

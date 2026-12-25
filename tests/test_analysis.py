@@ -3650,22 +3650,28 @@ class TestWhatAnObjectAsksOfItsEnum:
         member = bits_member("m", "uint8", 3) if owner == "bitfield" else value_member("m", "uint8")
         return {"b.ddd.json": types(struct_type("B_t", {**member, "conversion": own, **more}))}
 
-    OWNERS: ClassVar[dict[str, tuple[str, str]]] = {
-        "declaration": ("component.interface[0].definition", "uint8"),
-        "type": ("types[0]", "uint8"),
-        "member": ("types[0].members[0]", "uint8"),
-        "bitfield": ("types[0].members[0]", "the 3-bit field of uint8"),
+    OWNERS: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "declaration": ("component.interface[0].definition", "uint8", "'Y'"),
+        "type": ("types[0]", "uint8", "type 'B_t'"),
+        "member": ("types[0].members[0]", "uint8", "member 'm' of structure 'B_t'"),
+        "bitfield": (
+            "types[0].members[0]",
+            "the 3-bit field of uint8",
+            "member 'm' of structure 'B_t'",
+        ),
     }
+    """Where each states its conversion, its storage, and how a finding names it: an editor repeats
+    the finding at the first list, whose reader has another object in front of them."""
 
     @pytest.mark.parametrize("owner", OWNERS)
     def test_a_value_of_the_first_list_has_to_fit_the_storage(self, tree: Path, owner: str) -> None:
         """300 is nothing ``owner`` wrote, and the header gives it to its object all the same."""
         files = self.first_as(M_OFF=0, M_ON=300)
         files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=1))
-        pointer, storage = self.OWNERS[owner]
+        pointer, storage, named = self.OWNERS[owner]
         assert self.told(tree, files) == [
             f"b.ddd.json#{pointer}.conversion: error[init-invalid]: enumerator(s) M_ON=300 of enum "
-            f"'Mode_e', as first defined, do not fit into {storage}",
+            f"'Mode_e', as first defined, do not fit into {storage}, the storage of {named}",
             f"    note: {self.FIRST}: first defined here",
         ]
 
@@ -3676,7 +3682,7 @@ class TestWhatAnObjectAsksOfItsEnum:
         assert self.told(tree, files) == [
             "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]: "
             "enumerator(s) M_UNDER=-1, M_OVER=256 of enum 'Mode_e', as first defined, do not fit "
-            "into uint8",
+            "into uint8, the storage of 'Y'",
             f"    note: {self.FIRST}: first defined here",
         ]
 
@@ -3689,7 +3695,7 @@ class TestWhatAnObjectAsksOfItsEnum:
         assert self.told(tree, files) == [
             f"{at}: enumerator(s) M_ON=300, M_TOP=400 of enum 'Mode_e' do not fit into uint8",
             f"{at}: enumerator(s) M_MAX=400 of enum 'Mode_e', as first defined, do not fit into "
-            "uint8",
+            "uint8, the storage of 'Y'",
             f"    note: {self.FIRST}: first defined here",
         ]
 
@@ -3699,12 +3705,11 @@ class TestWhatAnObjectAsksOfItsEnum:
     ) -> None:
         files = self.first_as(M_OFF=0, M_ON=2)
         files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=3), limits={"min": 0, "max": 3})
-        pointer, storage = self.OWNERS[owner]
+        pointer, _, named = self.OWNERS[owner]
         assert self.told(tree, files) == [
-            f"b.ddd.json#{pointer}.limits: warning[limits-out-of-range]: limits [0, 3] exceed the "
-            f"range [0, 2] that {storage} can represent with this conversion",
-            f"    note: {self.FIRST}: the range is the span of the enumerators of 'Mode_e', first "
-            "defined here",
+            f"b.ddd.json#{pointer}.limits: warning[limits-out-of-range]: limits [0, 3] of {named} "
+            "exceed the range [0, 2] of the enumerators of 'Mode_e', as first defined",
+            f"    note: {self.FIRST}: first defined here",
         ]
 
     @pytest.mark.parametrize("owner", OWNERS)

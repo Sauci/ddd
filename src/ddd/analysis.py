@@ -1288,10 +1288,11 @@ class _Analysis:
         conversion: Conversion,
         datatype: Datatype,
         storage: _Storage,
+        named: str,
         location: Location,
     ) -> None:
         """What a conversion lists, answered where it is written beside a base ``datatype``: a
-        declaration, a structure member or a scalar type.
+        declaration, a structure member or a scalar type, which a finding calls ``named``.
 
         An enumeration is one the types header has to declare, so its name and its enumerators
         are screened against the names everything else takes, and the values an enumeration or a
@@ -1302,7 +1303,7 @@ class _Analysis:
             first = self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
             if first is not None:
-                self._check_first_enum_fits(conversion, first, storage, location)
+                self._check_first_enum_fits(conversion, first, storage, named, location)
         elif isinstance(conversion, TableConversion):
             self._check_table_fits(conversion, datatype, storage, location)
 
@@ -1323,6 +1324,7 @@ class _Analysis:
                 member.conversion,
                 member.datatype,
                 _Storage.of_member(member),
+                f"member '{member.name}' of structure '{entry.name}'",
                 entry.location(f"members[{index}].conversion"),
             )
 
@@ -1340,13 +1342,11 @@ class _Analysis:
             if member.limits is None or member.datatype is None:
                 continue
             assert member.conversion is not None
-            storage = _Storage.of_member(member)
             self._check_limits_fit(
                 member.limits,
                 member.conversion,
-                storage.raw_min,
-                storage.raw_max,
-                storage.phrase,
+                _Storage.of_member(member),
+                f"member '{member.name}' of structure '{entry.name}'",
                 entry.location(f"members[{index}].limits"),
             )
 
@@ -1366,17 +1366,12 @@ class _Analysis:
             return
         datatype = declared.datatype
         conversion = declared.conversion
-        self._check_conversion(
-            conversion, datatype, _Storage.of(datatype), entry.location("conversion")
-        )
+        storage = _Storage.of(datatype)
+        named = f"type '{entry.name}'"
+        self._check_conversion(conversion, datatype, storage, named, entry.location("conversion"))
         if declared.limits is not None:
             self._check_limits_fit(
-                declared.limits,
-                conversion,
-                datatype.raw_min,
-                datatype.raw_max,
-                datatype.value,
-                entry.location("limits"),
+                declared.limits, conversion, storage, named, entry.location("limits")
             )
 
     def _check_string_members(self, entry: LoadedType) -> None:
@@ -3131,6 +3126,7 @@ class _Analysis:
             definition.conversion,
             definition.storage,
             _Storage.of(definition.storage),
+            f"'{definition.name}'",
             ref.location("definition.conversion"),
         )
 
@@ -3341,13 +3337,11 @@ class _Analysis:
         if definition.limits is None:
             return
         assert definition.conversion is not None
-        storage = definition.storage
         self._check_limits_fit(
             definition.limits,
             definition.conversion,
-            storage.raw_min,
-            storage.raw_max,
-            storage.value,
+            _Storage.of(definition.storage),
+            f"'{definition.name}'",
             location,
         )
 
@@ -3355,9 +3349,8 @@ class _Analysis:
         self,
         limits: Limits,
         conversion: Conversion,
-        raw_min: float,
-        raw_max: float,
-        phrase: str,
+        storage: _Storage,
+        named: str,
         location: Location,
     ) -> None:
         """Report limits the storage cannot hold, in one spelling wherever they are written.
@@ -3380,19 +3373,17 @@ class _Analysis:
 
         An enumeration's span is that of its one list, which a note leads to where another
         declaration states it: what the calibration tool offers beside the limits is that list.
+        An editor repeats that finding at the list, so its words say whose limits they are.
         """
+        whose, held_by = "", f"that {storage.phrase} can represent with this conversion"
         notes: list[tuple[str, Location | None]] = []
         first = self._enums.first(conversion)
         if first is not None:
             conversion, stated_at = first
-            notes.append(
-                (
-                    f"the range is the span of the enumerators of '{conversion.name}', first "
-                    f"defined here",
-                    stated_at,
-                )
-            )
-        low, high = _range_held(conversion, raw_min, raw_max)
+            whose = f" of {named}"
+            held_by = f"of the enumerators of '{conversion.name}', as first defined"
+            notes.append(("first defined here", stated_at))
+        low, high = _range_held(conversion, storage.raw_min, storage.raw_max)
         stated = isinstance(conversion, TableConversion)
         below = (
             limits.min < low
@@ -3407,9 +3398,8 @@ class _Analysis:
         if below or above:
             self._bag.add(
                 "limits-out-of-range",
-                f"limits [{format_number(limits.min)}, {format_number(limits.max)}] exceed the "
-                f"range [{format_number(low)}, {format_number(high)}] that "
-                f"{phrase} can represent with this conversion",
+                f"limits [{format_number(limits.min)}, {format_number(limits.max)}]{whose} exceed "
+                f"the range [{format_number(low)}, {format_number(high)}] {held_by}",
                 location,
                 notes=notes,
             )
@@ -3445,9 +3435,9 @@ class _Analysis:
             self._check_enum_names(conversion, location)
             self._check_enum_values(conversion, location, storage)
             return None
-        # Whatever this copy says about the enum, the names it introduces reach the same
-        # header: a conflicting second copy carrying an enumerator the first has not got used
-        # to take that c identifier without anybody screening it.
+        # The header declares the names of the first copy alone. Those a conflicting copy adds are
+        # screened all the same, since the project may keep that copy instead: an enumerator the
+        # first has not got used to take its c identifier without anybody looking.
         self._check_enum_names(conversion, location)
         previous, previous_location = known
         first = self._enums.first(conversion)
@@ -3560,6 +3550,7 @@ class _Analysis:
         conversion: EnumConversion,
         first: tuple[EnumConversion, Location],
         storage: _Storage,
+        named: str,
         location: Location,
     ) -> None:
         """Report what the enum's one list holds that the storage of a copy that differs cannot.
@@ -3567,8 +3558,9 @@ class _Analysis:
         The header declares the first list and not the one written here, so its values are the
         ones the object is handed. An enumerator both lists give the same value is left to
         :meth:`_check_enum_fits`, which says it of the list in front of the reader. The finding has
-        words of its own, for the note leads to the first list: in those of the other, an editor's
-        mirror of it there would be that list's own finding (``ddd.file_plans``).
+        words of its own, for the note leads to the first list, where an editor repeats it: they
+        say whose storage it is, and in those of the other check the repeat would be that list's own
+        finding (``ddd.file_plans``).
         """
         carried, stated_at = first
         own = {(e.name, e.value) for e in conversion.enumerators}
@@ -3582,7 +3574,7 @@ class _Analysis:
             self._bag.add(
                 "init-invalid",
                 f"enumerator(s) {spelled} of enum '{carried.name}', as first defined, do not fit "
-                f"into {storage.phrase}",
+                f"into {storage.phrase}, the storage of {named}",
                 location,
                 notes=[("first defined here", stated_at)],
             )

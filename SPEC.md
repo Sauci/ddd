@@ -1789,11 +1789,11 @@ Errors:
   terminator, or is written on an object that is not a string. A storage is held to the
   enumerators the `conversion` beside it states and to those of the enum's one list
   ([section 3.4](#34-conversions)): an enumerator that list alone has, by its name and its value
-  together, is reported at the `conversion` that states another list, with a note at the enum's
-  first declaration. The raw values a conversion table lists ([section 3.4](#34-conversions)) are
-  held to the storage they are read from as an initial value is, a bitfield's width included: such
-  a table is refused for one out of its range, one written as a fraction on an integer, or one a
-  floating point datatype rounds to zero.
+  together, is reported at the `conversion` that states another list, naming the object, the member
+  or the type whose storage it is, with a note at the enum's first declaration. The raw values a
+  conversion table lists ([section 3.4](#34-conversions)) are held to the storage they are read from
+  as an initial value is, a bitfield's width included: such a table is refused for one out of its
+  range, one written as a fraction on an integer, or one a floating point datatype rounds to zero.
 - `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion
   table ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and
@@ -1952,7 +1952,8 @@ Warnings:
   conversion; for an enum that is the span of its enumerators, and for a conversion table the span
   of the physical values its points state. An enum's enumerators are its one list's
   ([section 3.4](#34-conversions)), which a note leads to, at the enum's first declaration, where
-  the `conversion` beside the limits states another. The raw end of an integer
+  the `conversion` beside the limits states another; the finding then names the object, the member
+  or the type whose limits they are. The raw end of an integer
   datatype under the identity, and an end of an enum's span or a conversion table's, an enumerator's
   value or a point's, computed nothing and are compared exactly, so a `uint32` whose `max` is
   4294967296 is one count past its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its

@@ -11700,8 +11700,8 @@ class TestWhatThePagesSayOfTheDictionarysFormats:
             "unchanged"
         ) in self.DICTIONARY
         assert (
-            "`conversion` with its `kind` spelled out and each number of a table as the "
-            "declaration wrote it"
+            "`conversion` with its `kind` spelled out and each number of a conversion table as "
+            "the declaration wrote it"
         ) in self.SPEC_TEXT
 
 
@@ -16798,8 +16798,8 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
     def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
-        assert "for a table the span of the physical values its points state" in entry
-        assert "under the identity, and an end of an enum's span or a table's, an" in entry
+        assert "for a conversion table the span of the physical values its points state" in entry
+        assert "and an end of an enum's span or a conversion table's, an" in entry
         assert "enumerator's value or a point's, computed nothing and are compared exactly" in entry
         assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
         assert "is one count past its storage" in entry
@@ -17391,7 +17391,10 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_both_homes_hold_a_tables_raw_values_to_the_storage(self) -> None:
         entry = self.spec_entry("init-invalid")
-        assert "The raw values a table lists ([section 3.4](#34-conversions)) are held to" in entry
+        assert (
+            "The raw values a conversion table lists ([section 3.4](#34-conversions)) are held to"
+        ) in entry
+        assert "such a table is refused for one out of its range" in entry
         assert "a bitfield's width included" in entry
         assert "one out of its range, one written as a fraction on an integer, or one a" in entry
         row = self.reference_row("init-invalid")
@@ -17400,7 +17403,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_both_homes_say_an_init_the_table_does_not_cover_is_told_as_that(self) -> None:
         entry = self.spec_entry("init-outside-limits")
-        assert "An initial value its table does not cover ([section 3.4](#34-conversions))" in entry
+        assert (
+            "An initial value its conversion table does not cover ([section 3.4](#34-conversions))"
+        ) in entry
         assert "outside the points, or, without `interpolate`, no point" in entry
         assert "and not weighed against the limits" in entry
         assert "a `default` the table states is what a calibration tool shows in its" in entry
@@ -17433,9 +17438,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_each_home_of_changed_interface_says_how_a_table_compares(self) -> None:
         assert (
-            "A table compares by its `interpolate`, its `default` and every one of its points, a "
-            "number by its value and not by its spelling; a message states how many points a "
-            "table has, not each, and so names the first one that differs"
+            "A conversion table compares by its `interpolate`, its `default` and every one of its "
+            "points, a number by its value and not by its spelling; a message states how many "
+            "points such a table has, not each, and so names the first one that differs"
         ) in self.said(SPEC.split("\n- `changed-interface`:")[1].split("\n- `")[0])
         assert (
             "and a table by every number it states, naming the first point that differs"
@@ -17464,18 +17469,19 @@ class TestEveryHomeOfTheTableRulesSaysThem:
     def test_spec_5_2_says_which_records_a_table_becomes(self) -> None:
         section = self.said(SPEC.split("\n### 5.2 A2L\n")[1].split("\n### ")[0])
         for claim in (
-            "and one `COMPU_TAB` per method of a table; a string gets no method",
+            "and one `COMPU_TAB` per method of a conversion table; a string gets no method",
             "the `COMPU_VTAB`s, the `COMPU_TAB`s, the `COMPU_METHOD`s, the `MEASUREMENT`s",
             "`COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names",
             "one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the suffix of its",
-            "two linear conversions in one unit, or two tables, or one identity with a unit",
-            "A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
+            "two linear conversions in one unit, or two conversion tables, or one identity with "
+            "a unit",
+            "A conversion table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
             "states the same type and how many points it holds, then a point to a line, the raw "
             "value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table states a "
             "`default` (ASAM MCD-2 MC 1.7.1, 4.7.43; ASAP2 1.51 has no such keyword)",
-            "A table's is `%8.0` where `interpolate` is `false` and every physical value the "
-            "table states is whole, its `default` among them, and `%8.3` otherwise, whatever the "
-            "datatype",
+            "A conversion table's is `%8.0` where `interpolate` is `false` and every physical "
+            "value the table states is whole, its `default` among them, and `%8.3` otherwise, "
+            "whatever the datatype",
         ):
             assert claim in section, claim
 
@@ -17591,9 +17597,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_spec_says_when_two_tables_are_one(self) -> None:
         assert (
-            "Two tables are one where they state the same `interpolate`, the same `default` and "
-            "the same points, each a number and not a spelling, `60` and `60.0` alike; a point "
-            "more on the line through its neighbours makes another table"
+            "Two conversion tables are one where they state the same `interpolate`, the same "
+            "`default` and the same points, each a number and not a spelling, `60` and `60.0` "
+            "alike; a point more on the line through its neighbours makes another."
         ) in self.said(SPEC)
 
     def test_spec_says_where_else_a_table_is_held_to_a_rule(self) -> None:
@@ -17602,19 +17608,22 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "for a `table` from the least and greatest physical value of its points; a `string`",
             "An `enum` and a `table` list what they read, so theirs are the least and the greatest "
             "of the list: of the enumerators, or of the physical values of the points, the "
-            "`default` of a table left out",
-            "A value a table does not cover ([section 3.4](#34-conversions)) has no reading to "
-            "weigh, and is `init-outside-limits` for that",
-            "Its `limits`, its enumerators and the raw values of its table are checked where the "
-            "type is declared",
-            "the names and values of an enum or the raw values of a table at its `conversion`",
-            "its `init`, and what its `kind` asks of the type's table (`table-not-invertible`)",
-            "an enum conversion, or a table that does not interpolate, on a non-integer datatype",
+            "`default` of a conversion table left out",
+            "A value its conversion table does not cover ([section 3.4](#34-conversions)) has no "
+            "reading to weigh, and is `init-outside-limits` for that",
+            "Its `limits`, its enumerators and the raw values of its conversion table are checked "
+            "where the type is declared",
+            "the names and values of an enum or the raw values of a conversion table at its "
+            "`conversion`",
+            "its `init`, and what its `kind` asks of the type's conversion table "
+            "(`table-not-invertible`)",
+            "an enum conversion, or a conversion table that does not interpolate, on a "
+            "non-integer datatype",
             "`boolean` does not count as an integer datatype: an enum conversion refuses it, and "
-            "so do a table that does not interpolate ([section 3.4](#34-conversions)) and a "
-            "`bits` member ([section 3.7](#37-type-description))",
-            "The points of a table are offered as well, and no example template writes them: how "
-            "the software reads a table is its own",
+            "so do a conversion table that does not interpolate ([section 3.4](#34-conversions)) "
+            "and a `bits` member ([section 3.7](#37-type-description))",
+            "The points of a conversion table are offered as well, and no example template writes "
+            "them: how the software reads such a table is its own",
         ):
             assert claim in said, claim
 
@@ -19870,7 +19879,7 @@ class TestSpecKeepsToItsTerms:
         assert "reaches `ddd list` as a listing one row short" in said
         assert (
             "gets no `COMPU_VTAB`: the conversion of a bitfield member a run leaves out, say. "
-            "An enum bitfield the file carries gets its table as any record's enum does."
+            "An enum bitfield the file carries gets its `COMPU_VTAB` as any record's enum does."
         ) in said
         assert "two arrays that differ in any element" in said
 

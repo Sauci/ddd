@@ -888,7 +888,7 @@ class TestTheCheckReference:
         spec = flattened(SPEC)
         assert "the macro and the size are two facts and neither stands for the other" in spec
         assert "an external member by its type's name, its header and its `dimensions`" in spec
-        assert "not compared until the dictionary carries them" in spec
+        assert "is not compared; carrying them is *planned*" in spec
         assert "a raster that came or went is not said" in spec
 
     def test_the_registry_describes_address_missing_as_the_pages_do(self) -> None:
@@ -4870,7 +4870,7 @@ class TestWhatThePagesSayOfSymbolLink:
         spec = flattened(SPEC)
         assert (
             "`SYMBOL_LINK` names the linker symbol and the offset from it, as ASAP2 defines the "
-            "record: with `--image`, `Inlet.cells[1].v` carries the variable's own symbol, "
+            "record: with `--image`, `Inlet.latest` carries the variable's own symbol, "
             "`Inlet`, and the member's offset from that symbol's address in bytes, both taken "
             "from where the image placed the member."
         ) in spec
@@ -5174,20 +5174,27 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     ) -> None:
         text, q = self.page(name)
         for sentence in (
-            f"a link with {q}--gc-sections{q} drops a definition no code references",
+            f"a link with {q}--gc-sections{q} drops a definition no code references once nothing "
+            "else its section holds is referenced either, the linker collecting sections and not "
+            "objects",
+            f"compiled with {q}-fdata-sections{q} each definition is a section of its own, and an "
+            "object nobody but the calibration tool reads goes; without it the definitions share "
+            "the sections of their unit, and such an object stays for as long as code references "
+            "another object of its section",
             f"the a2l then carries its object at address 0 or, given the image with "
             f"{q}--image{q}, reports it {q}address-missing{q}",
             f"the example template {q}ddd_globals.c.jinja2{q} puts {q}DDD_RETAIN{q} before every "
             "definition, and it is empty unless the project defines it",
             f"on elf a project that links with {q}--gc-sections{q} defines it as "
             f"{q}__attribute__((used, retain)){q}, which with gcc 15.2.0, binutils 2.46 and "
-            f"{q}-fdata-sections{q} kept every object of the demo where the empty macro kept "
-            f"none, and {q}used{q} alone kept none",
+            f"{q}-fdata-sections{q} kept every object of the demo where the empty macro lost "
+            f"those four, and {q}used{q} alone lost them too",
             f"on pe gcc ignores {q}retain{q}, so the macro does not keep a definition there, and "
             "a reference to the object from code that is linked, or a linker script that keeps "
             "the section, does",
-            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46 gave the same result with "
-            f"{q}-fdata-sections{q} and without it",
+            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46, as "
+            f"{q}examples/cmake{q} builds it, dropped the four of its 22 definitions that no code "
+            f"references with {q}-fdata-sections{q}, and none without it",
         ):
             assert sentence.lower() in text
         assert "on this host" not in text
@@ -11693,8 +11700,8 @@ class TestWhatThePagesSayOfTheDictionarysFormats:
             "unchanged"
         ) in self.DICTIONARY
         assert (
-            "`conversion` with its `kind` spelled out and each number of a table as the "
-            "declaration wrote it"
+            "`conversion` with its `kind` spelled out and each number of a conversion table as "
+            "the declaration wrote it"
         ) in self.SPEC_TEXT
 
 
@@ -12262,9 +12269,9 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
         assert (
             "Every integer a description states - an initial value, a limit, an enumerator's "
             "value, a constant, a dimension, a conversion's `factor` or `offset`, a number of its "
-            "table, a whole number in an `extensions` block - fits 64 bits; a larger one is "
-            "`schema` where it is written, because no datatype could hold it, rather than read as "
-            "the floating point number nearest it or carried as its digits."
+            "conversion table, a whole number in an `extensions` block - fits 64 bits; a larger "
+            "one is `schema` where it is written, because no datatype could hold it, rather than "
+            "read as the floating point number nearest it or carried as its digits."
         ) in self.SPEC_TEXT
 
     def test_the_pages_say_what_a_block_holds(self) -> None:
@@ -13235,7 +13242,11 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
         assert "Limits **shall** be graded by the direction the data flows" in flat
         assert "so widening them **shall** be `widened-limits`, a warning" in flat
         assert "narrowing them **shall** be `narrowed-read-limits`, an information" in flat
-        assert "A range that moved both ways is a widening." in flat
+        assert (
+            "A range that moved both ways is a widening for such a measurement, whose reader may "
+            "meet a value on the side that grew, and a narrowing for calibration data, of which a "
+            "value the baseline allowed no longer fits."
+        ) in flat
         assert "A measurement nobody reads has no reader to promise anything to" in flat
         assert "so widening its limits **shall** be silent" in flat
         assert "Widening a limit **shall** be silent" not in flat
@@ -14023,8 +14034,8 @@ class TestTheExtensionStartsTheServerForADescription:
     SAID: ClassVar[dict[str, tuple[str, str]]] = {
         "SPEC.md": (
             SPEC,
-            "It starts the server once a description file is open or the workspace holds one, so "
-            "that a json file of another name starts nothing.",
+            "The extension starts the server once a description file is open or the workspace "
+            "holds one, so that a json file of another name starts nothing.",
         ),
         "docs/editor_integration.rst": (
             EDITOR_INTEGRATION,
@@ -16787,8 +16798,8 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
     def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
-        assert "for a table the span of the physical values its points state" in entry
-        assert "under the identity, and an end of an enum's span or a table's, an" in entry
+        assert "for a conversion table the span of the physical values its points state" in entry
+        assert "and an end of an enum's span or a conversion table's, an" in entry
         assert "enumerator's value or a point's, computed nothing and are compared exactly" in entry
         assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
         assert "is one count past its storage" in entry
@@ -17380,7 +17391,10 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_both_homes_hold_a_tables_raw_values_to_the_storage(self) -> None:
         entry = self.spec_entry("init-invalid")
-        assert "The raw values a table lists ([section 3.4](#34-conversions)) are held to" in entry
+        assert (
+            "The raw values a conversion table lists ([section 3.4](#34-conversions)) are held to"
+        ) in entry
+        assert "such a table is refused for one out of its range" in entry
         assert "a bitfield's width included" in entry
         assert "one out of its range, one written as a fraction on an integer, or one a" in entry
         row = self.reference_row("init-invalid")
@@ -17389,7 +17403,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_both_homes_say_an_init_the_table_does_not_cover_is_told_as_that(self) -> None:
         entry = self.spec_entry("init-outside-limits")
-        assert "An initial value its table does not cover ([section 3.4](#34-conversions))" in entry
+        assert (
+            "An initial value its conversion table does not cover ([section 3.4](#34-conversions))"
+        ) in entry
         assert "outside the points, or, without `interpolate`, no point" in entry
         assert "and not weighed against the limits" in entry
         assert "a `default` the table states is what a calibration tool shows in its" in entry
@@ -17422,9 +17438,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_each_home_of_changed_interface_says_how_a_table_compares(self) -> None:
         assert (
-            "A table compares by its `interpolate`, its `default` and every one of its points, a "
-            "number by its value and not by its spelling; a message states how many points a "
-            "table has, not each, and so names the first one that differs"
+            "A conversion table compares by its `interpolate`, its `default` and every one of its "
+            "points, a number by its value and not by its spelling; a message states how many "
+            "points such a table has, not each, and so names the first one that differs"
         ) in self.said(SPEC.split("\n- `changed-interface`:")[1].split("\n- `")[0])
         assert (
             "and a table by every number it states, naming the first point that differs"
@@ -17453,18 +17469,19 @@ class TestEveryHomeOfTheTableRulesSaysThem:
     def test_spec_5_2_says_which_records_a_table_becomes(self) -> None:
         section = self.said(SPEC.split("\n### 5.2 A2L\n")[1].split("\n### ")[0])
         for claim in (
-            "and one `COMPU_TAB` per method of a table; a string gets no method",
+            "and one `COMPU_TAB` per method of a conversion table; a string gets no method",
             "the `COMPU_VTAB`s, the `COMPU_TAB`s, the `COMPU_METHOD`s, the `MEASUREMENT`s",
             "`COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names",
             "one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the suffix of its",
-            "two linear conversions in one unit, or two tables, or one identity with a unit",
-            "A table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
+            "two linear conversions in one unit, or two conversion tables, or one identity with "
+            "a unit",
+            "A conversion table is a `TAB_INTP`, or a `TAB_NOINTP` where `interpolate` is `false`",
             "states the same type and how many points it holds, then a point to a line, the raw "
             "value first, and at the end a `DEFAULT_VALUE_NUMERIC` where the table states a "
             "`default` (ASAM MCD-2 MC 1.7.1, 4.7.43; ASAP2 1.51 has no such keyword)",
-            "A table's is `%8.0` where `interpolate` is `false` and every physical value the "
-            "table states is whole, its `default` among them, and `%8.3` otherwise, whatever the "
-            "datatype",
+            "A conversion table's is `%8.0` where `interpolate` is `false` and every physical "
+            "value the table states is whole, its `default` among them, and `%8.3` otherwise, "
+            "whatever the datatype",
         ):
             assert claim in section, claim
 
@@ -17558,8 +17575,8 @@ class TestEveryHomeOfTheTableRulesSaysThem:
         bullet = self.said(SPEC.split("\n- `table` lists raw values")[1].split("\n- `")[0])
         for claim in (
             "`points` is required: pairs of a raw value and its physical value, "
-            f"{MAX_TABLE_POINTS:,} at most, which is as many as the A2L counts, the raw values "
-            "rising strictly from one point to the next",
+            f"one at least and {MAX_TABLE_POINTS:,} at most, which is as many as the A2L counts, "
+            "the raw values rising strictly from one point to the next",
             "`true` reads a raw value between two points on the line through them, worked out "
             "exactly on the numbers as written and rounded once, and takes at least two points",
             "`false` reads the points alone, and takes an integer datatype, as an enum does",
@@ -17569,8 +17586,8 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "Each of these numbers is finite and written as a number: neither text nor `true` "
             "stands for one. A table that breaks one of these rules is `schema`",
             "Every raw value listed **must** be one the storage holds (`init-invalid`), and the "
-            "table of a calibration object **must** lead back from each physical value to one raw "
-            "value (`table-not-invertible`)",
+            "table of a calibration object the A2L carries **must** lead back from each physical "
+            "value to one raw value (`table-not-invertible`)",
             "The limits of an object that states none are the least and the greatest physical "
             "value of the points; the `default` stays out of them, since a tool shows it and never "
             "writes it",
@@ -17580,9 +17597,9 @@ class TestEveryHomeOfTheTableRulesSaysThem:
 
     def test_spec_says_when_two_tables_are_one(self) -> None:
         assert (
-            "Two tables are one where they state the same `interpolate`, the same `default` and "
-            "the same points, each a number and not a spelling, `60` and `60.0` alike; a point "
-            "more on the line through its neighbours makes another table"
+            "Two conversion tables are one where they state the same `interpolate`, the same "
+            "`default` and the same points, each a number and not a spelling, `60` and `60.0` "
+            "alike; a point more on the line through its neighbours makes another."
         ) in self.said(SPEC)
 
     def test_spec_says_where_else_a_table_is_held_to_a_rule(self) -> None:
@@ -17591,19 +17608,22 @@ class TestEveryHomeOfTheTableRulesSaysThem:
             "for a `table` from the least and greatest physical value of its points; a `string`",
             "An `enum` and a `table` list what they read, so theirs are the least and the greatest "
             "of the list: of the enumerators, or of the physical values of the points, the "
-            "`default` of a table left out",
-            "A value a table does not cover ([section 3.4](#34-conversions)) has no reading to "
-            "weigh, and is `init-outside-limits` for that",
-            "Its `limits`, its enumerators and the raw values of its table are checked where the "
-            "type is declared",
-            "the names and values of an enum or the raw values of a table at its `conversion`",
-            "its `init`, and what its `kind` asks of the type's table (`table-not-invertible`)",
-            "an enum conversion, or a table that does not interpolate, on a non-integer datatype",
+            "`default` of a conversion table left out",
+            "A value its conversion table does not cover ([section 3.4](#34-conversions)) has no "
+            "reading to weigh, and is `init-outside-limits` for that",
+            "Its `limits`, its enumerators and the raw values of its conversion table are checked "
+            "where the type is declared",
+            "the names and values of an enum or the raw values of a conversion table at its "
+            "`conversion`",
+            "its `init`, and what its `kind` asks of the type's conversion table "
+            "(`table-not-invertible`)",
+            "an enum conversion, or a conversion table that does not interpolate, on a "
+            "non-integer datatype",
             "`boolean` does not count as an integer datatype: an enum conversion refuses it, and "
-            "so do a table that does not interpolate ([section 3.4](#34-conversions)) and a "
-            "`bits` member ([section 3.7](#37-type-description))",
-            "The points of a table are offered as well, and no example template writes them: how "
-            "the software reads a table is its own",
+            "so do a conversion table that does not interpolate ([section 3.4](#34-conversions)) "
+            "and a `bits` member ([section 3.7](#37-type-description))",
+            "The points of a conversion table are offered as well, and no example template writes "
+            "them: how the software reads such a table is its own",
         ):
             assert claim in said, claim
 
@@ -18824,10 +18844,10 @@ class TestTheSchemaIsNotTheLoadersVerdict:
             "a declaration stating both `datatype` and `typename`, a `factor` of zero",
             "it publishes the keys of an `extensions` block as `propertyNames`, as the loader "
             "holds them",
-            "the loader reads a few values the schema refuses, and that is deferred: `volatile` "
-            'and `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a `factor`, '
-            "an `offset` or a limit's `min` or `max` as `true` or a string, and `bits` as "
-            '`true` or `"1"`.',
+            "the loader reads a few values the schema refuses, and refusing them is *planned*: "
+            '`volatile` and `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a '
+            "`factor`, an `offset` or a limit's `min` or `max` as `true` or a string, and `bits` "
+            'as `true` or `"1"`.',
         ):
             assert claim in spec, claim
 
@@ -19845,9 +19865,10 @@ class TestSpecKeepsToItsTerms:
         )
         assert (
             "the C object a data object is generated as, as the image, a build and a calibration "
-            "tool know it, an instance being one; and also, where `ddd list` and its `ok:` line "
-            "speak of variables, each row of that listing: a plain data object or a leaf of an "
-            "instance, an instance being listed by its leaves ([section 7](#7-tool-interface))"
+            "tool know it, an instance being one; and also, where `ddd list` and the `ok:` line of "
+            "`ddd check` speak of variables, each row of that listing: a plain data object or a "
+            "leaf of an instance, an instance being listed by its leaves "
+            "([section 7](#7-tool-interface))"
         ) in flattened(row)
         assert "where a sentence is about what a declaration states" not in row
 
@@ -19858,7 +19879,7 @@ class TestSpecKeepsToItsTerms:
         assert "reaches `ddd list` as a listing one row short" in said
         assert (
             "gets no `COMPU_VTAB`: the conversion of a bitfield member a run leaves out, say. "
-            "An enum bitfield the file carries gets its table as any record's enum does."
+            "An enum bitfield the file carries gets its `COMPU_VTAB` as any record's enum does."
         ) in said
         assert "two arrays that differ in any element" in said
 
@@ -21832,7 +21853,7 @@ class TestADoubleStarNamesDirectoriesAlone:
     def test_spec_says_a_trailing_double_star_names_no_file(self) -> None:
         text = flattened(SPEC)
         assert (
-            "`**`, which **shall** be a whole path component, matches directories recursively, "
+            "`**`, which **must** be a whole path component, matches directories recursively, "
             "on every Python: an entry ending in `**` names no file and is `include-empty`, and "
             "one holding `**` among other characters, `components/**.ddd.json`, is a pattern the "
             "tool cannot expand, which counts as matching nothing. `**/*.ddd.json` reaches every "

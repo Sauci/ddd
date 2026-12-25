@@ -53,7 +53,7 @@ mockups.
 | 2026-10-08 | [The GUI's journeys for every reader action](specs/2026-10-08-gui-journeys-every-action-design.md) | [plan](plans/2026-10-08-gui-journeys-every-action.md) | [#82](https://github.com/Sauci/ddd/pull/82), merged 2026-10-13 |
 | 2026-10-21 | [The GUI's journeys for the remaining reader actions](specs/2026-10-21-gui-journeys-remaining-design.md) | [plan](plans/2026-10-21-gui-journeys-remaining.md), and its [pre-flight](plans/2026-10-21-gui-journeys-remaining-preflight.md) | [#83](https://github.com/Sauci/ddd/pull/83), merged 2026-10-23 |
 | 2026-12-23 | [Bitfield members in the a2l](specs/2026-12-23-a2l-bitfields-design.md) | [plan](plans/2026-12-23-a2l-bitfields.md) | [#107](https://github.com/Sauci/ddd/pull/107), merged 2026-12-24 |
-| 2026-12-24 | [Table conversions](specs/2026-12-24-table-conversion-design.md) | [plan](plans/2026-12-24-table-conversion.md) |  |
+| 2026-12-24 | [Table conversions](specs/2026-12-24-table-conversion-design.md) | [plan](plans/2026-12-24-table-conversion.md) | [#109](https://github.com/Sauci/ddd/pull/109), merged 2026-12-24 |
 
 ## Plans with no design
 
@@ -73,3 +73,4 @@ Each answers a review, named here by its date.
 | 2026-09-09 | 2026-09-08 | [Listing commands and the enum double report - Implementation Plan](plans/2026-09-09-listing-commands.md) | [#27](https://github.com/Sauci/ddd/pull/27), merged 2026-09-10 |
 | 2026-09-16 | 2026-09-15 | [Fixing the complete review of 2026-09-15](plans/2026-09-16-review-fixes.md) | [#34](https://github.com/Sauci/ddd/pull/34) to [#42](https://github.com/Sauci/ddd/pull/42), merged 2026-09-17 |
 | 2026-11-10 | 2026-11-03 | [Fixing the complete review of 2026-11-03](plans/2026-11-10-review-fixes.md) | [#84](https://github.com/Sauci/ddd/pull/84) to [#106](https://github.com/Sauci/ddd/pull/106), merged from 2026-11-15 on |
+| 2026-12-25 | 2026-12-24 | [Correcting the specification after its review of 2026-12-24](plans/2026-12-25-spec-review-fixes.md) |  |

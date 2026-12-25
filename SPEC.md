@@ -4130,7 +4130,12 @@ tool's own; every other is the reader's, which `--image` of `ddd generate` makes
 
 `ddd gui` edits a project's description files in a browser. This section states what a project
 may rely on from it. The rest - its screens, the API its page asks and its options - is a preview,
-as `ddd gui` calls itself, and can change from one release to the next.
+as `ddd gui` calls itself, and can change from one release to the next. What other sections say of
+`ddd gui` by name binds as this section does - the build record it reads
+([section 3.6](#36-build-record)), the plugins it runs and its `plugin-changed`
+([section 3.11](#311-plugins), [section 4](#4-consistency-checks)), the verdict of its Compare
+tab ([section 4.1](#41-comparing-two-deliveries)), and what [section 7](#7-tool-interface) says of
+the paths it refuses and of how it ends.
 
 It writes a description file only when the reader applies a change, or undoes one, and changes it
 textually, in its own layout, as `ddd id --assign` writes one ([section 7](#7-tool-interface)). A
@@ -4163,3 +4168,15 @@ fixed port. Any other address it is asked for is refused before anything binds, 
 taken for the address it resolves to. It is asked where to listen through `--host` and `--port`:
 `--host 127.0.0.1`, the default, for the loopback, and `--host 0.0.0.0` for every interface. How
 the two are spelled stays part of the preview.
+
+Whom it answers is part of what a project relies on, since it writes source files and runs a
+project's plugins. A request to its API is answered only with the token `ddd gui` mints afresh at
+each start and states in the address it prints; the browser it opens itself is signed in through a
+code good for one use. Whoever holds the token acts as the reader does: makes the changes this
+section bounds, and has `ddd gui` run the plugins the descriptions already name. A request without
+it reads nothing of the project and changes nothing, and that holds for one a page of another
+origin sends through the reader's browser, the token being no cookie a browser attaches unasked. Asked to
+listen on every interface, `ddd gui` has the token as its one barrier, and says so on its
+terminal. The page of the documentation on the security of `ddd gui` states the rest - what it
+defends against, what it trusts, which browsers it protects and what it leaves open, a process
+running as the same user among that - and is where those are kept.

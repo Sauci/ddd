@@ -1700,8 +1700,20 @@ def _compare_structured(
     return changed
 
 
+def _constant_value(constant: ConstantDeclaration) -> str:
+    """The value as the outputs carry it: ``2`` for a whole number, ``2.0`` for a fractional one.
+
+    The number alone is not the value. A macro that expands to ``2.0`` where it expanded to ``2``
+    is no operand of an ``#if``, no index and no divisor of an integer division, and ``-0.0`` has
+    a sign that ``0.0`` has not, while python calls the two numbers of either pair equal. How the
+    description spelled the number is lost by the time it is one: ``2.00`` is ``2.0`` here, as it
+    is in the header.
+    """
+    return str(constant.value)
+
+
 _CONSTANT_FIELDS: tuple[ComparedField[ConstantDeclaration], ...] = (
-    ComparedField("value", lambda c: c.value, lambda c: format_number(c.value)),
+    ComparedField("value", _constant_value, _constant_value),
 )
 """What a constant is compared on: its value, which is the whole of what it states to a reader.
 
@@ -1767,7 +1779,7 @@ def _compare_constants(
     for name in sorted(now.keys() - was.keys()):
         bag.add(
             "added-constant",
-            f"constant '{name}' is new in {candidate.name} ({format_number(now[name].value)})",
+            f"constant '{name}' is new in {candidate.name} ({_constant_value(now[name])})",
             location,
         )
 

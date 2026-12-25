@@ -19,6 +19,7 @@ from conftest import (
     declare,
     messages,
     project,
+    render_files,
     struct_type,
     types,
     value_member,
@@ -5870,6 +5871,16 @@ class TestConstantsAndRastersAreComparedAsEntries:
         )
         return resolve(tree, f"{name}.ddd.json")
 
+    def written(self, tree: Path, name: str, number: str) -> DataDictionary:
+        """A delivery whose ``GAIN`` is this text in the file: what a json writer makes of a
+        number is one spelling of it, and the author picks the spelling."""
+        self.delivery(tree, name, gain=12345)
+        vocabulary = tree / f"{name}-c.ddd.json"
+        text = vocabulary.read_text(encoding="utf-8")
+        assert text.count("12345") == 1
+        write_tree(tree, {vocabulary.name: text.replace("12345", number)})
+        return resolve(tree, f"{name}.ddd.json")
+
     def strict(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> tuple[tuple[int, str], tuple[int, str]]:
@@ -5942,6 +5953,78 @@ class TestConstantsAndRastersAreComparedAsEntries:
         assert checks(bag) == ["added-constant"], messages(bag)
         assert "constant 'GAIN' is new in P (2)" in messages(bag)
         self.can_replace(tree, capsys)
+
+    @pytest.mark.parametrize(
+        ("was", "now", "said"),
+        [
+            ("2", "2.0", "2.0 != 2"),
+            ("2.0", "2", "2 != 2.0"),
+            ("1000", "1e3", "1000.0 != 1000"),
+            ("0", "0.0", "0.0 != 0"),
+            ("0.0", "-0.0", "-0.0 != 0.0"),
+            ("-0.0", "0.0", "0.0 != -0.0"),
+        ],
+    )
+    def test_a_constant_that_reaches_the_outputs_as_another_literal_is_a_changed_interface(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], was: str, now: str, said: str
+    ) -> None:
+        """The number stands and the macro does not: a reader's ``#if GAIN == 2`` or ``x[GAIN]``
+        no longer compiles under ``2.0``, and its ``a / GAIN`` is another division. The sign of a
+        zero reaches the macro too, as it reaches the bytes of an initial value."""
+        old, new = self.written(tree, "old", was), self.written(tree, "new", now)
+        bag = verdict(old, new)
+        assert checks(bag) == ["changed-interface"], messages(bag)
+        assert f"constant 'GAIN' is not the same any more (value: {said})" in messages(bag)
+        self.cannot_replace(tree, capsys)
+
+    @pytest.mark.parametrize(
+        ("was", "now"),
+        [("2.0", "2.00"), ("1000.0", "1e3"), ("0", "-0"), ("2.5", "25e-1")],
+    )
+    def test_a_constant_respelled_that_reaches_the_outputs_as_it_did_is_no_change(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], was: str, now: str
+    ) -> None:
+        old, new = self.written(tree, "old", was), self.written(tree, "new", now)
+        assert checks(verdict(old, new)) == []
+        self.can_replace(tree, capsys)
+
+    def test_a_constant_is_changed_exactly_where_an_output_carries_it_otherwise(
+        self, tree: Path
+    ) -> None:
+        """Judged by the files a reader and a measuring tool are given, and not by the rule."""
+        numbers = ["2", "2.0", "2.00", "20e-1", "0", "-0", "0.0", "-0.0", "-0e5", "1000", "1e3"]
+        numbers += [
+            "10000000000000000",
+            "1e16",
+            "0.1",
+            "0.10000000000000001",
+            "1e-7",
+            "-2147483649",
+        ]
+        sides = {number: self.written(tree, f"s{at}", number) for at, number in enumerate(numbers)}
+        carried = {
+            number: [
+                line
+                for file in render_files(side, tree / "gen")
+                for line in file.content.splitlines()
+                if "GAIN" in line
+            ]
+            for number, side in sides.items()
+        }
+        assert carried["2"] == ["#define GAIN 2", '      SYSTEM_CONSTANT "GAIN" "2"']
+        for was, old in sides.items():
+            for now, new in sides.items():
+                expected = ["changed-interface"] if carried[was] != carried[now] else []
+                assert checks(verdict(old, new)) == expected, (was, now)
+
+    def test_a_constant_that_arrived_is_told_as_the_outputs_carry_it(self, tree: Path) -> None:
+        old = self.delivery(tree, "old", gain=None)
+        assert "constant 'GAIN' is new in P (2.0)" in messages(
+            verdict(old, self.written(tree, "new", "2.00"))
+        )
+        assert "constant 'GAIN' is new in P (-0.0)" in messages(
+            verdict(old, self.written(tree, "new", "-0.0"))
+        )
 
     def test_a_constant_that_dimensions_an_object_is_said_at_both(self, tree: Path) -> None:
         """The macro and the size are two facts, and the object's shape is still said at the

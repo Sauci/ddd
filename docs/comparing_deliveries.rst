@@ -407,17 +407,22 @@ because a change in one of them changes what a reader or a measuring tool is giv
 object still compares identical to the byte. Every constant reaches the generated header as a
 macro and the a2l as a ``SYSTEM_CONSTANT``, whether or not an object is dimensioned by it, so a
 constant whose value changed is ``changed-interface``, said at the constant, be it the size of an
-object or a gain that none uses. An object the constant dimensions says its own shape at the
+object or a gain that none uses. The value is the number and also which of the two it is, a whole
+number or a fractional one, because that is what the macro expands to: ``2`` respelled ``2.0`` is a
+changed value, since a reader's ``#if N == 2`` or ``x[N]`` no longer compiles and its ``a / N`` is
+another division, and so is ``0.0`` respelled ``-0.0``, whose sign the macro carries, while ``2.0``
+respelled ``2.00``, ``1000.0`` respelled ``1e3`` and a whole ``0`` respelled ``-0`` reach the
+outputs as they did and are no change. An object the constant dimensions says its own shape at the
 object as well, because the macro and the size are two facts and neither stands for the other. A
 constant that is gone is ``removed-constant``, an error, because a reader that uses the macro no
-longer builds, and a constant that arrived is ``added-constant``, an information, as an object
-that arrived is. A constant that was renamed is two findings, ``removed-constant`` for the old name
-and ``added-constant`` for the new one, because a constant has no ``id`` to pair a rename by. A
-baseline archived before dictionary format 4 recorded no constants, so against one none is compared.
-A raster whose event number or cycle changed is ``changed-storage``, said at the raster: every
-``IF_DATA`` that names it carries the event, and it is the event a measuring tool receives the value
-in. The cycle compares as the period it resolves to, so ``10ms`` respelled ``10000us`` is no change.
-A raster that came or went says nothing, because an object that names it says its own change of
+longer builds, and a constant that arrived is ``added-constant``, an information, as an object that
+arrived is. A constant that was renamed is two findings, ``removed-constant`` for the old name and
+``added-constant`` for the new one, because a constant has no ``id`` to pair a rename by. A baseline
+archived before dictionary format 4 recorded no constants, so against one none is compared. A raster
+whose event number or cycle changed is ``changed-storage``, said at the raster: every ``IF_DATA``
+that names it carries the event, and it is the event a measuring tool receives the value in. The
+cycle compares as the period it resolves to, so ``10ms`` respelled ``10000us`` is no change. A
+raster that came or went says nothing, because an object that names it says its own change of
 raster. The header of an external type is part of the layout above: the generated header includes
 it, so a member of the same type from another header is another definition to a reader compiled
 against the first, and it is the variable's one ``changed-interface``. The sections a project

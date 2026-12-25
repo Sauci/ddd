@@ -12021,6 +12021,64 @@ class TestWhatThePagesSayOfPairingTheVariablesFirst:
         assert "'Flags.ready' is new in Dev" in said
 
 
+class TestWhatThePagesSayOfAConstantRespelled:
+    """A constant is its number and also which of the two it is, whole or fractional, since a macro
+    expands to that. The specification and the page name the respellings that reach the outputs as
+    another literal and those that reach them as they did, and the command is asked about each."""
+
+    @pytest.mark.parametrize(
+        ("was", "now", "changed"),
+        [
+            ("2", "2.0", True),
+            ("0.0", "-0.0", True),
+            ("2.0", "2.00", False),
+            ("1000.0", "1e3", False),
+            ("0", "-0", False),
+        ],
+    )
+    def test_each_respelling_they_name_is_what_they_say_it_is(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        was: str,
+        now: str,
+        changed: bool,
+    ) -> None:
+        from conftest import component, declare, project
+
+        assert f"`{was}` respelled `{now}`" in flattened(SPEC)
+        assert f"``{was}`` respelled ``{now}``" in flattened(COMPARING_DELIVERIES)
+        for name, number in (("old", was), ("new", now)):
+            files = {
+                "constants.ddd.json": f'{{"constants": [{{"name": "N", "value": {number}}}]}}',
+                "a.ddd.json": component("A", declare("local", "X")),
+            }
+            write_tree(tmp_path / name, {"p.ddd.json": project("Dev", *files), **files})
+        capsys.readouterr()
+        roots = [str(tmp_path / name / "p.ddd.json") for name in ("old", "new")]
+        code = main(["compare", *roots])
+        said = f"constant 'N' is not the same any more (value: {now} != {was})"
+        assert (code, said in capsys.readouterr().err) == ((1, True) if changed else (0, False))
+
+    def test_they_say_which_of_the_two_is_which(self) -> None:
+        for sentence in (
+            "The value is the number and also which of the two it is, a whole number or a "
+            "fractional one",
+            "reach the outputs as they did and are no change.",
+        ):
+            assert sentence in flattened(COMPARING_DELIVERIES), sentence
+        assert (
+            "The value is the number and also which of the two it is, a whole number or a "
+            "fractional one ([section 3.9](#39-constant-vocabulary)), since that is what the macro "
+            "expands to: `2` respelled `2.0` **shall** be `changed-interface` as a changed number "
+            "is"
+        ) in flattened(SPEC)
+        assert (
+            "so ``2`` respelled ``2.0`` is another constant to :doc:`a comparison of two "
+            "deliveries </comparing_deliveries>`, and ``2.0`` respelled ``2.00`` is the same one."
+        ) in flattened(PAGES["docs/file_formats/constants.rst"])
+
+
 class TestWhatThePagesSayOfAnInitAndWhatItStores:
     """A scalar is the array it fills only when every element holds it, ``-0.0`` is not ``0.0``,
     and a literal no double has the bits for is refused where it is written."""

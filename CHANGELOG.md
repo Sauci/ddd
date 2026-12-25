@@ -1506,14 +1506,16 @@ A build of DDD from its sources, and a release of it:
   told as the number.**  `removed-constant` is a new error, since a reader that uses the macro no
   longer builds whether or not an object is dimensioned by it, and a constant renamed is it for the
   old name and the new info `added-constant` for the new one.  A changed value is
-  `changed-interface` at the constant, and an object it dimensions says its own shape as well, now
-  with the size each constant gives, `[N=8] != [N=4]`, where it said `[N] != [N]` of two sizes of
-  one name.  A raster whose event or cycle changed is `changed-storage` at the raster, a warning and
-  so an error under `--strict`, where it was no finding; a raster that came or went still says
-  nothing.  Constants are compared only when both dictionaries are format 4 or newer, since an older
-  one recorded none, and sections are still not compared.  Migrating costs a project that changes a
-  constant between two deliveries a relaxation of `changed-interface` or `removed-constant`, or a
-  new baseline.
+  `changed-interface` at the constant, the value being the number and also whether it is a whole one
+  or a fractional one, which is what the macro expands to: `2` respelled `2.0`, or `0.0` respelled
+  `-0.0`, is a changed value, and `2.0` respelled `2.00` is none.  An object it dimensions says its
+  own shape as well, now with the size each constant gives, `[N=8] != [N=4]`, where it said
+  `[N] != [N]` of two sizes of one name.  A raster whose event or cycle changed is `changed-storage`
+  at the raster, a warning and so an error under `--strict`, where it was no finding; a raster that
+  came or went still says nothing.  Constants are compared only when both dictionaries are format 4
+  or newer, since an older one recorded none, and sections are still not compared.  Migrating costs
+  a project that changes a constant between two deliveries a relaxation of `changed-interface` or
+  `removed-constant`, or a new baseline.
 
 * **A rename, or a narrowing by condition, of an object a component reads is an error under an id of
   its own.**  Both were warnings, `renamed-object` and `changed-condition`, and a delivery that

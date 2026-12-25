@@ -835,6 +835,38 @@ class TestAClashARemovalBrings:
             ("cb.ddd.json", "enum-duplicate-value", "enum 'Mode_t': OFF, IDLE all have the value 0")
         ]
 
+    def test_a_copy_of_an_enum_put_first_is_refused_for_the_value_it_hands_a_reader(
+        self, tmp_path: Path
+    ) -> None:
+        """The build relaxes `enum-conflict`. `CA` holds the first copy of `Mode_t`, whose `ON` is
+        1 for every object of the enum, and a `Flag_t` its own `uint8` does not hold. Removing `CA`
+        makes `CB`'s copy the one met first: `ON` is 300, which `CC`'s `uint8` cannot hold, while
+        the error over `Flag_t` leaves with `CA`."""
+        files = {
+            "p.ddd.json": project("P", "ca.ddd.json", "cb.ddd.json", "cc.ddd.json"),
+            "ca.ddd.json": component(
+                "CA",
+                declare("local", "MA", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 1))),
+                declare("local", "FA", conversion=enum_of("Flag_t", ("NO", 0), ("YES", 300))),
+            ),
+            "cb.ddd.json": component(
+                "CB",
+                declare(
+                    "local", "MB", "uint16", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 300))
+                ),
+            ),
+            "cc.ddd.json": component(
+                "CC", declare("local", "MC", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 1)))
+            ),
+        }
+        assert judged(tmp_path, files, "ca.ddd.json", relaxed=("enum-conflict",)) == [
+            (
+                "cc.ddd.json",
+                "init-invalid",
+                "enumerator(s) ON=300 of enum 'Mode_t', as first defined, do not fit into uint8",
+            )
+        ]
+
     def test_the_read_taking_an_axis_for_a_measurement_gone_is_refused_for_the_curve_let_in(
         self, tmp_path: Path
     ) -> None:

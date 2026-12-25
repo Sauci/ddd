@@ -896,6 +896,11 @@ names, the components in load order ([section 3.3.1](#331-one-object-several-dec
 within a type or a component as it is written. Between two components the order of the includes does
 decide there.
 
+An object is held to that list whatever its own declaration states, and whether or not
+`enum-conflict` is relaxed: its storage **must** hold every value of the list (`init-invalid`), its
+stated limits lie within the span of the list (`limits-out-of-range`), and so does its initial value
+where nobody states limits (`init-outside-limits`).
+
 ### 3.5 Memory placement
 
 Each data object of an embedded project lives in a memory with a character of its own, such
@@ -1779,10 +1784,13 @@ Errors:
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
   rounds to zero in a floating point datatype, or the points an axis's initial value states
   do not rise strictly, or a string init is not printable ASCII, leaves no room for its
-  terminator, or is written on an object that is not a string. The raw values a conversion table
-  lists ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial
-  value is, a bitfield's width included: such a table is refused for one out of its range, one
-  written as a fraction on an integer, or one a floating point datatype rounds to zero.
+  terminator, or is written on an object that is not a string. A storage is held to the
+  enumerators the `conversion` beside it states and to those of the enum's one list
+  ([section 3.4](#34-conversions)): a value that list alone states is reported at the `conversion`
+  that states another, with a note at the enum's first declaration. The raw values a conversion
+  table lists ([section 3.4](#34-conversions)) are held to the storage they are read from as an
+  initial value is, a bitfield's width included: such a table is refused for one out of its range,
+  one written as a fraction on an integer, or one a floating point datatype rounds to zero.
 - `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion
   table ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and
@@ -1939,7 +1947,9 @@ Warnings:
   naming it is no `input` declaration.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
   conversion; for an enum that is the span of its enumerators, and for a conversion table the span
-  of the physical values its points state. The raw end of an integer
+  of the physical values its points state. An enum's enumerators are its one list's
+  ([section 3.4](#34-conversions)), which a note leads to, at the enum's first declaration, where
+  the `conversion` beside the limits states another. The raw end of an integer
   datatype under the identity, and an end of an enum's span or a conversion table's, an enumerator's
   value or a point's, computed nothing and are compared exactly, so a `uint32` whose `max` is
   4294967296 is one count past its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its
@@ -1962,7 +1972,9 @@ Warnings:
   of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
   `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
   alone, and limits nobody states hold every value the storage does, but an enum
-  conversion's: a note names the enum whose span an init is weighed against. An initial value its
+  conversion's: a note names the enum whose span an init is weighed against, at the object's
+  `conversion`, or its type's, or, where that is not the enum's one list
+  ([section 3.4](#34-conversions)), at the enum's first declaration. An initial value its
   conversion table does not cover ([section 3.4](#34-conversions)) - outside the points, or, without
   `interpolate`, no point - is reported as that, with a note leading to that table, and not weighed
   against the limits: it has no reading of its own, and a `default` the table states is what a

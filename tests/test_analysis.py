@@ -3603,6 +3603,156 @@ class TestOneEnumOneList:
         assert [text for text, _ in finding.notes] == ["the input is declared here"]
 
 
+class TestWhatAnObjectAsksOfItsEnum:
+    """The storage, the stated limits and the init of an object are held to the enum's one list.
+
+    Where a declaration states another copy of ``Mode_e``, the header, the a2l and the dictionary
+    still hand its object the first one. ``enum-conflict`` is relaxed here, and is tested with the
+    copies themselves; a finding about the first list says where that list is.
+    """
+
+    mode = staticmethod(TestOneEnumOneList.mode)
+
+    def told(self, tree: Path, files: dict[str, Any]) -> list[str]:
+        """Every finding and note, a line each, with the files named without their folder."""
+        _, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *files), **files},
+            severities=["enum-conflict=ignore"],
+        )
+        where = tree.resolve().as_posix()
+        return [line.replace(f"{where}/", "") for line in messages(bag).splitlines()]
+
+    def first_as(self, **enumerators: int) -> dict[str, Any]:
+        """The file every project here takes the enum's list from: a type sorting first, in a
+        storage wide enough for any of them."""
+        conversion = self.mode(**enumerators)
+        return {"first.ddd.json": types(scalar_type("A_t", "uint16", conversion=conversion))}
+
+    FIRST = "first.ddd.json#types[0].conversion"
+
+    def stated_by(self, owner: str, own: dict[str, Any], **more: Any) -> dict[str, Any]:
+        """A file whose ``owner`` states ``own``, in a ``uint8`` or in three bits of one."""
+        if owner == "declaration":
+            return {"b.ddd.json": component("B", declare("local", "Y", conversion=own, **more))}
+        if owner == "type":
+            return {"b.ddd.json": types(scalar_type("B_t", "uint8", conversion=own, **more))}
+        member = bits_member("m", "uint8", 3) if owner == "bitfield" else value_member("m", "uint8")
+        return {"b.ddd.json": types(struct_type("B_t", {**member, "conversion": own, **more}))}
+
+    OWNERS: ClassVar[dict[str, tuple[str, str]]] = {
+        "declaration": ("component.interface[0].definition", "uint8"),
+        "type": ("types[0]", "uint8"),
+        "member": ("types[0].members[0]", "uint8"),
+        "bitfield": ("types[0].members[0]", "the 3-bit field of uint8"),
+    }
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_a_value_of_the_first_list_has_to_fit_the_storage(self, tree: Path, owner: str) -> None:
+        """300 is nothing ``owner`` wrote, and the header gives it to its object all the same."""
+        files = self.first_as(M_OFF=0, M_ON=300)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=1))
+        pointer, storage = self.OWNERS[owner]
+        assert self.told(tree, files) == [
+            f"b.ddd.json#{pointer}.conversion: error[init-invalid]: enumerator(s) M_ON=300 of enum "
+            f"'Mode_e', as first defined, do not fit into {storage}",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    def test_a_value_wrong_in_both_lists_is_one_finding(self, tree: Path) -> None:
+        """``M_ON`` is 300 in both, which is told of the list written there; ``M_MAX`` is in the
+        first one alone."""
+        files = self.first_as(M_OFF=0, M_ON=300, M_MAX=400)
+        files |= self.stated_by("declaration", self.mode(M_OFF=1, M_ON=300))
+        at = "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]"
+        assert self.told(tree, files) == [
+            f"{at}: enumerator(s) M_ON=300 of enum 'Mode_e' do not fit into uint8",
+            f"{at}: enumerator(s) M_MAX=400 of enum 'Mode_e', as first defined, do not fit into "
+            "uint8",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_stated_limits_lie_within_the_span_of_the_first_list(
+        self, tree: Path, owner: str
+    ) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=3), limits={"min": 0, "max": 3})
+        pointer, storage = self.OWNERS[owner]
+        assert self.told(tree, files) == [
+            f"b.ddd.json#{pointer}.limits: warning[limits-out-of-range]: limits [0, 3] exceed the "
+            f"range [0, 2] that {storage} can represent with this conversion",
+            f"    note: {self.FIRST}: the range is the span of the enumerators of 'Mode_e', first "
+            "defined here",
+        ]
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_limits_past_the_list_written_there_alone_are_no_finding(
+        self, tree: Path, owner: str
+    ) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=1), limits={"min": 0, "max": 2})
+        assert self.told(tree, files) == []
+
+    def test_an_init_lies_within_the_span_of_the_first_list(self, tree: Path) -> None:
+        """3 is the ``M_ON`` of the copy written there, and names nothing in the one carried."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", self.mode(M_OFF=0, M_ON=3), init=3)
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            f"    note: {self.FIRST}: the limits are the span of the enumerators of 'Mode_e', "
+            "first defined here",
+        ]
+
+    def test_an_init_past_the_list_written_there_alone_is_no_finding(self, tree: Path) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", self.mode(M_OFF=0, M_ON=1), init=2)
+        assert self.told(tree, files) == []
+
+    def test_an_init_of_a_type_whose_copy_differs_is_held_to_the_first_list(
+        self, tree: Path
+    ) -> None:
+        """The note passes by ``B_t``, whose conversion is not the list that is carried."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("type", self.mode(M_OFF=0, M_ON=3))
+        files["c.ddd.json"] = component("C", declare("local", "Y", typename="B_t", init=3))
+        assert self.told(tree, files) == [
+            "c.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            f"    note: {self.FIRST}: the limits are the span of the enumerators of 'Mode_e', "
+            "first defined here",
+        ]
+
+    def test_an_init_outside_stated_limits_is_read_by_the_first_list(self, tree: Path) -> None:
+        """2 is ``M_ON`` in the header, whatever the copy written there calls it."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(
+            "declaration", self.mode(M_OFF=0, M_IDLE=2), init=2, limits={"min": 0, "max": 1}
+        )
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 2 (= M_ON) is outside the limits [0, 1] of 'Y', the range a calibration tool "
+            "offers"
+        ]
+
+    def test_a_copy_that_agrees_is_told_of_the_list_written_there(self, tree: Path) -> None:
+        """The two lists are one, so the reader is kept in the file in front of them."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        own = self.mode(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", own, init=3)
+        wide = declare("local", "Z", conversion=own, limits={"min": 0, "max": 3})
+        files["c.ddd.json"] = component("C", wide)
+        assert self.told(tree, files) == [
+            "c.ddd.json#component.interface[0].definition.limits: warning[limits-out-of-range]: "
+            "limits [0, 3] exceed the range [0, 2] that uint8 can represent with this conversion",
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            "    note: b.ddd.json#component.interface[0].definition.conversion: the limits are the "
+            "span of the enumerators of 'Mode_e'",
+        ]
+
+
 class TestATypesNameBesideAVariablesOrAConstants:
     """A variable or a constant named like a declared type is ``name-collision``, and the finding
     names the kind of the type and the reason that holds of it: c's for a structure, whose name the

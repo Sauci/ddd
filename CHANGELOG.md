@@ -194,6 +194,10 @@ A description, a template and what the tool writes from them:
     outside its object's limits, or an enumeration's init no enumerator holds, is newly a warning
     that stops a `--strict` build: correct the init or the limits, or relax the check with `-W
     init-outside-limits=ignore`.
+  - "An object is held to the enumerators its enum is generated with": a project that relaxes
+    `enum-conflict` can meet `init-invalid`, an error, `limits-out-of-range` or
+    `init-outside-limits` at an object whose own copy of the enum is not the first: make the copies
+    agree, or widen the object, or relax the check it meets.
   - "`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
     does not rise": `true` on a number is written `1`, `1.0` on a boolean is written `1`, and an
     axis's points are listed lowest first, each above the one before, or left out.
@@ -2990,6 +2994,16 @@ A build of DDD from its sources, and a release of it:
   a reading that overflows to infinity, which a pair with limits stated beside it can hold, is one.
   The warning stops a `--strict` build: correct the init or the limits, or relax the check with `-W
   init-outside-limits=ignore`.  `ddd checks` lists one more identifier.
+
+* **An object is held to the enumerators its enum is generated with.**  Where two declarations state
+  one enum differently, the header, the a2l and the dictionary carry the first of the two copies,
+  and what the object of the other one stated was held to its own.  So a `uint8` object could be
+  handed an `M_ON` of 300 with nothing said of it, which is now `init-invalid`, at the copy that
+  differs, with a note at the first; and `limits-out-of-range` and `init-outside-limits` weigh the
+  object's limits and its initial value against the span of the first copy, with a note there.  A
+  project whose copies agree is told what it was told, and migrates nothing.  One whose copies
+  differ has an `enum-conflict` already, or relaxes it, and can now meet one of the three beside it:
+  make the copies agree, or widen the object, or relax the check it meets.
 
 * **`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
   does not rise.**  `"init": true` or `false` on any datatype but `boolean`, which reached the c as

@@ -574,9 +574,9 @@ component long before an integrator ever sees it. With <code class="docutils lit
 component with its predecessor, and what it can know is what one file shows: an output a
 component drops, renames, puts under a new condition or turns <code class="docutils literal notranslate"><span class="pre">volatile</span></code> fails that gate,
 whoever reads it, and the limits of a measurement it widens are warned of, while an input it
-stops reading does not fail it. That holds when the baseline is the component file itself; an
-archived dump of a component carries no mark of how it was read, and <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a>
-says what that costs.
+stops reading, in every build or in those a new condition leaves out, does not fail it. That
+holds when the baseline is the component file itself; an archived dump of a component carries
+no mark of how it was read, and <a class="reference internal" href="comparing_deliveries.html"><span class="doc">Comparing deliveries</span></a> says what that costs.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> takes no <code class="docutils literal notranslate"><span class="pre">--standalone</span></code>: generating from a component is generating the c
 and the a2l of a project of one, and the inputs nobody produces there are errors that stop
 the run. A supplier who wants the files anyway asks for them with <code class="docutils literal notranslate"><span class="pre">--force</span></code>, which the errors of

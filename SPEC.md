@@ -505,8 +505,8 @@ a conversion table that does not interpolate ([section 3.4](#34-conversions)) an
 ([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
-constant, a dimension, a conversion's `factor` or `offset`, a number of its table, a whole
-number in an `extensions` block - fits 64 bits; a larger one is `schema` where it is written,
+constant, a dimension, a conversion's `factor` or `offset`, a number of its conversion table, a
+whole number in an `extensions` block - fits 64 bits; a larger one is `schema` where it is written,
 because no datatype could hold it, rather than read as the floating point number nearest it
 or carried as its digits.
 
@@ -797,10 +797,10 @@ the question "where is this object's unit written down" has exactly one answer.
 
 A declaration naming a **scalar type** is an ordinary object whose datatype, unit,
 conversion and limits come from the type. A declaration naming a **structure** is a
-structured object: it generates one C object, and it reaches the A2L as one record per
-`value` member, and per `bits` member an image places, that the format can
-describe - not a member of an external type, whose layout DDD does not know, and a `bits` member
-only in a run given `--image` ([section 5.2](#52-a2l)).
+structured object: it generates one C object, and it reaches the A2L as one record per leaf
+([section 2](#2-concepts)) that the format can describe - each member that holds a value, however
+deep in the structure, but a `bits` member only in a run given `--image`
+([section 5.2](#52-a2l)), and never a member of an external type, whose layout DDD does not know.
 
 ### 3.4 Conversions
 
@@ -1179,10 +1179,10 @@ subtree, and a `format` does not reach a string. Each identifier a member states
 a name is (`a2l-keyword`, and `a2l-unrepresentable` for a part past `MAX_PARTIAL_IDENT` and for
 a composed identifier past `MAX_IDENT`), at the member that states it. Two members displayed
 alike give records alike, and DDD does not warn of it, as it does not of two leaves so
-displayed. One stated on the declaration of a structured object is neither
-refused nor used: the dictionary's instance record carries it as the declaration wrote it
-([section 5.3](#53-data-dictionary)), and the A2L, whose records are the members, writes it
-nowhere.
+displayed. One stated on the declaration of a structured object, and a `format` stated there,
+are neither refused nor used: the dictionary's instance record carries each as the declaration
+wrote it ([section 5.3](#53-data-dictionary)), and the A2L, whose records are the members, writes
+neither anywhere.
 
 Bit positions and member offsets are not stated, and this specification will not add them.
 C leaves both to the compiler, so DDD reads them back out of the build rather than
@@ -1779,9 +1779,8 @@ Errors:
   lists ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial
   value is, a bitfield's width included: such a table is refused for one out of its range, one
   written as a fraction on an integer, or one a floating point datatype rounds to zero.
-- `table-not-invertible`: a calibration
-  object the A2L carries reads its values by a conversion table
-  ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
+- `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion
+  table ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and
   without it, two points state the same one. A calibration tool turns a value entered into it back
   into a raw one, and nothing in the file says which of the several it writes. The rule is DDD's
@@ -1792,13 +1791,13 @@ Errors:
   declaration states, or at its `typename` with a note leading to the scalar type that fixes it,
   since the same type may serve a measurement well; where the run holds no producer of the object,
   the declaration is the one the object is built from
-  ([section 3.3.1](#331-one-object-several-declarations)).
-  For a structured `parameter` it is filed once
-  per member under such a table, naming the records: one finding per variable and member
-  declaration, located at the variable's definition, with a note at the member's table, five
-  records by name and the rest counted, as `a2l-unrepresentable` names them. A bitfield under such
-  a table is held as a `value` member is, with an image or without one, but for a signed bitfield
-  of a parameter, which the A2L leaves out (`a2l-unrepresentable`).
+  ([section 3.3.1](#331-one-object-several-declarations)). For a structured `parameter` it is filed
+  once per member under such a table, naming the records: one finding per variable and member
+  declaration, located at the variable's definition, with a note
+  at the member's table, five records by name and the rest counted, as `a2l-unrepresentable` names
+  them. A bitfield under such a table is held as a `value` member is, with an image or without one,
+  the check weighing what the descriptions state and not what one run writes, but for a signed
+  bitfield of a parameter, which the A2L leaves out in every run (`a2l-unrepresentable`).
 - `point-counts-unrepresentable`: a table stores its point counts in a datatype that cannot
   hold them - a `boolean` table, or an integer one whose range stops short of a count. Only
   a counted table is checked; a float holds any count a shape can have.
@@ -2534,7 +2533,9 @@ number - `[2]` before `[10]` - as are the removals, the additions and the rename
 member is what the member itself states: its datatype, its meaning, its shape, its width in bits and
 the A2L entry it asks for. The `export` of the instance's own `a2l` block is the exception among
 what the variable states: it is folded into each leaf's ([section 5.3](#53-data-dictionary)), so a
-change of it is told at every leaf it changes, as that leaf's `changed-a2l`.
+change of it is told at every leaf it changes, as that leaf's `changed-a2l`. The block's `format`
+and `display_identifier` reach no record ([section 3.7](#37-type-description)) and are not
+compared.
 
 A structure holding only members of external types, at any depth, holds nothing DDD can see
 into, and its variable has no leaf. What a leaf says of a variable - that it is gone, that it
@@ -2585,7 +2586,7 @@ would only bury it. This is deliberately coarser than reporting only a change of
 is a consequence of the interface change, which nothing can decide; an independent change of
 the limits of the same object is therefore also held back until the interface change is
 resolved. The interface meant is what `changed-interface` compares of the object itself - its
-kind, datatype, unit, scaling, shape, referenced objects and locality, where a table keeps its
+kind, datatype, unit, scaling, shape, referenced objects, locality, where a table keeps its
 point counts and the width of a bitfield - and, for a leaf, also what its variable answers for as
 interface: the variable's kind, its locality, its `type`, its array shape and its layout.
 `volatile` turned on is not part of it, although it is reported as `changed-interface`: it
@@ -2594,17 +2595,18 @@ beside it are reported.
 
 A dictionary of an older format is read with the defaults of that format: a baseline at
 format 3 or older states no `dimensions`, so shapes compare by value alone, those of a
-structure's members included; one at format 5 or older records no `id`, so its objects pair by
-name and no rename is read against it; one at format 6 or older records no `plugins`, so
-`missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
-so its curves, maps and axes read as `none`, the layout it described, and each of them the
-candidate resolves to `leading` is `changed-interface`. What the other formats added needs no
-default, an older dictionary holding none of it and reading back unchanged: one at format 7 or
-older holds no `string` conversion, no `init` written as text and no constant that is not a whole
-number of at least 1, one at format 9 or older no leaf whose `display_identifier` is a path, and
-one at format 10 or older no `table` conversion. Adopting a scalar type is not a
-change of interface, because the dictionary records the datatype a type resolves to
-([section 5.3](#53-data-dictionary)).
+structure's members included; one at format 4 or older records no raster, so each of its objects
+reads as placed in none, and one the candidate places in a raster is `changed-storage`; one at
+format 5 or older records no `id`, so its objects pair by name and no rename is read against it; one
+at format 6 or older records no `plugins`, so `missing-plugin` cannot fire for it; and one at format
+8 or older records no `point_counts`, so its curves, maps and axes read as `none`, the layout it
+described, and each of them the candidate resolves to `leading` is `changed-interface`. What the
+later formats added beside that needs no default, an older dictionary holding none of it and reading
+back unchanged: one at format 7 or older holds no `string` conversion, no `init` written as text and
+no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
+`display_identifier` is a path, and one at format 10 or older no `table` conversion. Adopting a
+scalar type is not a change of interface, because the dictionary records the datatype a type
+resolves to ([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
 
@@ -2729,7 +2731,7 @@ under an enum conversion is declared with its base datatype, the `typedef enum` 
 the enumerators alone. The declared structures ([section 3.7](#37-type-description)) are offered
 too, each after every structure it nests, with its members in declared order and a `bits` member
 with its width, and the example templates emit each as a `typedef struct` in the types header,
-a bitfield as `uint8_t ready : 1`. A `string` object is declared as the byte array it is, and a text
+a bitfield as `uint8_t ready : 2`. A `string` object is declared as the byte array it is, and a text
 `init` is offered as a C string literal with `"`, `\` and `?` escaped, the rest of the
 array being zero by the rules of C. A curve, map or axis that stores its point counts ahead
 of its values is offered flat, as [section 3.3](#33-data-object-definition) declares it,
@@ -2977,10 +2979,9 @@ out goes with it, and since the build holds the curve or the map, `reference-lef
 it at `warning` ([section 4](#4-consistency-checks)).
 
 A structured object ([section 3.3.2](#332-naming-a-declared-type)) reaches the A2L as one object per
-`value` member, and per `bits` member a run given `--image` places, named by its C access
-path: an `Inlet` of the `Inlet_t` of
-[section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and `Inlet.ready`
-as well in a run given `--image`, and a member that is
+leaf, a `bits` member only in a run given `--image`, named by its C access
+path: an `Inlet` of the `Inlet_t` of [section 3.7](#37-type-description) contributes `Inlet.latest`
+and `Inlet.raw`, and `Inlet.ready` as well in a run given `--image`, and a member that is
 itself a structure contributes its members beneath its own name. The path is at once the A2L name
 and the key of the address map ([section 6](#6-address-information)). `SYMBOL_LINK` names the linker
 symbol and the offset from it, as ASAP2 defines the record: with `--image`, `Inlet.latest`
@@ -3067,8 +3068,7 @@ A component records `name`, `description`, `source` and its `declarations`, each
 and a `condition`; only declarations whose object resolved are listed. An object records what its
 producing declaration states, resolved: `name`, `id`, `extensions`, `kind`, `datatype`,
 `description`, `unit`, `conversion` with its `kind` spelled out and each number of a conversion
-table as the
-declaration wrote it, `limits` (`min`, `max`, the stated
+table as the declaration wrote it, `limits` (`min`, `max`, the stated
 ones or the ones the datatype and conversion imply), `shape` (the numbers) and `dimensions` (the
 spelling, constant names kept), `init` as the declaration wrote it - a list nested one level per
 dimension, a scalar left a scalar even on an array, which is the broadcast the declaration states
@@ -3094,23 +3094,23 @@ from it ([section 4.1](#41-comparing-two-deliveries)); a leaf records `path`, `i
 `dimensions`, `bits`, `volatile`, `section`, `raster`, `condition`, `owner`, `consumers`, `local`
 and `a2l`, whose `export` is the instance's and the members' folded into one - true only where all
 are, so keeping a structure out of the A2L keeps every member of it out - while its `format` is the
-innermost one stated on the way down, none reaching a string, and its `display_identifier` the
-member's own, or the path that the members above it compose ([section 3.7](#37-type-description)),
-as `V[1].J.b`: identifiers joined by dots, each with its indices. It is the one display identifier
-of the document that may hold more than one identifier, and it is held to no length. `types` lists
-the structures in dependency order with their members, which a delivery comparison reads the layout
-of an instance from, a dimension spelled by a constant being read at the value `constants` gives it
-([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well; `enums` the
-enum conversions, one per name, the best documented variant; `constants` and `rasters` the declared
-entries, which a delivery comparison compares by name, a raster carrying its period in nanoseconds
-as `cycle_ns` beside the `cycle` as written. A structure of `types` records `name`, `description`
-and `members`, and a member `name`, `description`, `dimensions` as spelled, `bits`, which is the
-width of a bitfield and `null` on any other member, and one of three, the two others being `null`:
-`datatype`, the base datatype it holds, its own or that of the scalar type it names, `type`, the
-structure it is, or `external`, the external type it is, beside which `header` names the header
-that defines it. The sections a project declares are not carried, so a
-change of a section's access or alignment is not compared; carrying them is *planned*. Nothing
-in the document depends on the machine that wrote it.
+innermost one a member states on the way down, none reaching a string, and its
+`display_identifier` the member's own, or the path that the members above it compose
+([section 3.7](#37-type-description)), as `V[1].J.b`: identifiers joined by dots, each with its
+indices. It is the one display identifier of the document that may hold more than one identifier,
+and it is held to no length. `types` lists the structures in dependency order with their members,
+which a delivery comparison reads the layout of an instance from, a dimension spelled by a constant
+being read at the value `constants` gives it ([section 4.1](#41-comparing-two-deliveries)), an
+external member by its header as well; `enums` the enum conversions, one per name, the best
+documented variant; `constants` and `rasters` the declared entries, which a delivery comparison
+compares by name, a raster carrying its period in nanoseconds as `cycle_ns` beside the `cycle` as
+written. A structure of `types` records `name`, `description` and `members`, and a member `name`,
+`description`, `dimensions` as spelled, `bits`, which is the width of a bitfield and `null` on any
+other member, and one of three, the two others being `null`: `datatype`, the base datatype it holds,
+its own or that of the scalar type it names, `type`, the structure it is, or `external`, the
+external type it is, beside which `header` names the header that defines it. The sections a project
+declares are not carried, so a change of a section's access or alignment is not compared; carrying
+them is *planned*. Nothing in the document depends on the machine that wrote it.
 
 ## 6 Address information
 
@@ -3420,9 +3420,10 @@ key, as `generate`'s does. Where a run stops short - at a project it could not r
 and `variables` empty, and `generate` carries `generated` empty, so that a script finds those keys
 on such a run too. One rule holds for the two streams. In text, stdout carries what a command
 produces - the table of `list`, the dictionary, a schema, the source list, the artefacts a project
-can be asked for, the checks `ddd checks` lists - and stderr everything the tool says about a run:
-the findings and their summary, the `ok:` line, the verdict line, and the line for each file
-`generate`, `ddd schema all -o` or `ddd id --assign` wrote. With `--format json` the one document
+can be asked for, the checks `ddd checks` lists, the directory `ddd cmake-dir` or
+`ddd templates-dir` names, the address `ddd gui` serves - and stderr everything the tool says
+about a run: the findings and their summary, the `ok:` line, the verdict line, and the line a
+command prints for what it wrote. With `--format json` the one document
 of a run is on stdout, `dump` and `tool from-elf` excepted as said.
 What a command prints to stdout is flushed before its findings reach stderr, so
 that a run redirecting both into one file shows its listing, its dictionary or its source list ahead
@@ -4157,11 +4158,13 @@ tool's own; every other is the reader's, which `--image` of `ddd generate` makes
 `ddd gui` edits a project's description files in a browser. This section states what a project
 may rely on from it. The rest - its screens, the API its page asks and its options - is a preview,
 as `ddd gui` calls itself, and can change from one release to the next. What other sections say of
-`ddd gui` by name binds as this section does - the build record it reads
-([section 3.6](#36-build-record)), the plugins it runs and its `plugin-changed`
-([section 3.11](#311-plugins), [section 4](#4-consistency-checks)), the verdict of its Compare
-tab ([section 4.1](#41-comparing-two-deliveries)), and what [section 7](#7-tool-interface) says of
-the paths it refuses and of how it ends.
+`ddd gui` by name binds as this section does - how it tells a description by its name
+([section 3](#3-file-formats)), the build record it reads ([section 3.6](#36-build-record)), the
+plugins it runs and its `plugin-changed` ([section 3.11](#311-plugins),
+[section 4](#4-consistency-checks)), the verdict of its Compare tab
+([section 4.1](#41-comparing-two-deliveries)), and what [section 7](#7-tool-interface) says of the
+option it does not take, of the stream its address is printed on, of the paths it refuses and of
+how it ends.
 
 It writes a description file only when the reader applies a change, or undoes one, and changes it
 textually, in its own layout, as `ddd id --assign` writes one ([section 7](#7-tool-interface)). A

@@ -12269,9 +12269,9 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
         assert (
             "Every integer a description states - an initial value, a limit, an enumerator's "
             "value, a constant, a dimension, a conversion's `factor` or `offset`, a number of its "
-            "table, a whole number in an `extensions` block - fits 64 bits; a larger one is "
-            "`schema` where it is written, because no datatype could hold it, rather than read as "
-            "the floating point number nearest it or carried as its digits."
+            "conversion table, a whole number in an `extensions` block - fits 64 bits; a larger "
+            "one is `schema` where it is written, because no datatype could hold it, rather than "
+            "read as the floating point number nearest it or carried as its digits."
         ) in self.SPEC_TEXT
 
     def test_the_pages_say_what_a_block_holds(self) -> None:

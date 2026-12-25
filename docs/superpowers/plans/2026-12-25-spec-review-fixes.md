@@ -9,9 +9,9 @@ first, the code and the documentation are reviewed against it next, and only the
 triggered.
 
 **Where it stands:** every finding is answered in `SPEC.md`, on the branch
-`docs/spec-review-corrections`. Three of the answers bind the tool to what it does not do yet, so
-the specification is ahead of the tool in three places until the code follows. They are the first
-entries of *Left open*.
+`docs/spec-review-corrections`, and so is what an independent review of the corrected text found.
+Three of the answers bind the tool to what it does not do yet, so the specification is ahead of the
+tool in three places until the code follows. They are the first entries of *Left open*.
 
 **The review:** one read of `SPEC.md` at `986c687c`, 4,001 lines, with the text held against the
 tool - the registry of checks, the eight schemas, every option of every command, the CMake keywords,
@@ -20,6 +20,13 @@ purpose. Three independent readers took a part each, one at a time, and each of 
 was verified against the text and the tool before it counted. The report is not kept in the
 repository; the tables below carry each finding in a line, under the number it has there: 1 to 13,
 and S1 to S49.
+
+**The review of the corrections:** one reader, given the branch and none of its author's
+reasoning, held the corrected text against the tool once more - about seventy small projects and a
+dozen images, every link of the document, every requirement word and every use of the new term. It
+found no sentence that the tool contradicts beside the three rules the tool owes, and fourteen
+points in the text itself, which *What the review of the corrections found* lists with their
+answers.
 
 **Tech stack:** Markdown and pytest. Eleven test files read `SPEC.md` and hold sentences of it to
 their words, `tests/test_documentation.py` most of them.
@@ -65,13 +72,13 @@ maintainer settled them on 2026-12-25, taking the answer proposed for each.
 | --- | --- | --- | --- |
 | 1 | 4.1 | "A range that moved both ways is a widening" followed the rule for a measurement somebody reads and was limited to it by nothing. Read for calibration data, whose widening is silent, it let a range that lost one end pass in silence | the sentence has its scope: such a range is a narrowing for calibration data and for a measurement nobody reads, which is what the tool does. The comparison page follows |
 | 2 | 4.1 | limits that changed are not reported beside a changed interface, and which interface was not said: `volatile` turned on is `changed-interface` and holds no limits back, and a leaf's limits are held back by a change of its variable | the properties are listed, both things are said, and so is why volatility is not one of them |
-| 3 | 4.1 | no sentence decided what a variable is that passes between a plain object and a structured one | one object: the two forms share one space of names and of ids, the change is `changed-interface` at the variable, and a name the two forms state under two ids is `reused-name`. Binding, and owed by the tool |
-| 4 | 3.9, 4.1 | 3.9 makes the spelling of a constant carry a type, and 4.1 compared a constant "on its value" | the value is the number and whether it is whole or fractional: `2` to `2.0` is `changed-interface`, `2.0` to `2.00` is none. Binding, and owed by the tool |
-| 5 | 4.1 | with no producer in the run, the condition recorded on an input is the reader's, and was graded as if it said in which builds the object exists | added is `removed-input`, replaced or dropped is `changed-condition`, and neither is `narrowed-condition`. Binding, and owed by the tool |
+| 3 | 4.1 | no sentence decided what a variable is that passes between a plain object and a structured one | one object: the two forms share one space of names and of ids, the change is `changed-interface` at the variable, and a name the two forms state under two ids is `reused-name`. Whatever is found across the two forms is said once, at the variable, a rename is in the migration map under the variable's `id`, and what both forms state at the variable is compared. Binding, and owed by the tool |
+| 4 | 3.9, 4.1 | 3.9 makes the spelling of a constant carry a type, and 4.1 compared a constant "on its value" | the value is the number and whether it is whole or fractional: `2` to `2.0` is `changed-interface` and so is `0.0` to `-0.0`, while `2.0` to `2.00` is none. Binding, and owed by the tool |
+| 5 | 4.1 | with no producer in the run, the condition recorded on an input is the reader's, and was graded as if it said in which builds the object exists | where the candidate holds no producer of the object either, added is `removed-input`, replaced or dropped is `changed-condition`, and neither is `narrowed-condition`; where it holds one, the condition is the producer's and keeps its ordinary grade. Binding, and owed by the tool |
 | 6 | 2, 3.3, 4 | two sentences had a calibration tool write a measurement, and `table-not-invertible` lets a measurement pass because it "is only read" | a calibration tool reads a measurement; 5.2 states that no `MEASUREMENT` carries `READ_WRITE` |
 | 7 | 3.4, 3.7, 4 | the width of a bitfield was named as the bound for two of the four rules that weigh a value against the datatype | 3.7 gives the range of a field of w bits, signed and unsigned, and says it stands for the datatype's range wherever a rule weighs a value against it |
 | 8 | 2 and some thirty sentences | section 2 defines a table as a curve, a map or an axis, and the `table` conversion used the bare word for something else, twice beside the first meaning | section 2 holds the term **conversion table**, and every sentence that means the conversion says so |
-| 9 | 7.4 | the section said where `ddd gui` listens and not whom it answers, and called itself the place of what a project may rely on while five other sections bind `ddd gui` by name | one paragraph on the token, on what its holder can do and on what a request without it cannot; one sentence saying that what the other sections state binds as well |
+| 9 | 7.4 | the section said where `ddd gui` listens and not whom it answers, and called itself the place of what a project may rely on while six other sections bind `ddd gui` by name | one paragraph on the token, on what its holder can do and on what a request without it cannot; one sentence saying that what the other sections state binds as well, and naming each |
 | 10 | 7.3 | seven of the eighteen findings of `ddd tool from-elf` stood in the list of severities alone, an error that turns the exit code among them | each is named at the sentence that describes its condition, and the two conditions of `elf-init-unsupported` are stated |
 | 11 | 5.1 | the section named the three variables a template receives and none of what they hold, and pointed nowhere | the templates page of the documentation is the contract, and the declared structures join the data 5.1 lists as offered |
 | 12 | 6, 7.3 | section 6 made every image `from-elf` refuses a usage error of `--image`, and 7.3 said in a parenthesis that `--image` reads one of them | section 6 excepts the debug-only companion, with the reason, and 7.3 says which refusals are `from-elf`'s own |
@@ -85,8 +92,8 @@ sentences that disagreed, a silence the tool had filled, or a word to correct.
 **Sections 2 and 3.**
 
 - S1: the `ok:` line is `ddd check`'s, and `ddd list` prints none.
-- S2: a leaf is a `value` member or a `bits` one. Where records are counted the text says "`value`
-  member", and `member` names a form and no shape.
+- S2: a leaf is a `value` member or a `bits` one. Records are counted per leaf, and `member` names a
+  form and no shape.
 - S3: a key written `null` where its contract allows it counts as not written, whichever key it is.
 - S4: the device names Windows keeps are listed in `name-collision`, and case is ignored for them.
 - S5, S6, S13: three requirement words follow section 1.1.
@@ -122,7 +129,8 @@ sentences that disagreed, a silence the tool had filled, or a word to correct.
 - S27: `changed-owner` covers an object that gains a producer where it had none.
 - S28: a change of an instance's `export` is told at every leaf it changes.
 - S29: `removed-input` loses a clause that read as a severity nobody can change.
-- S30: the note on a lost `id` stays silent past eight additions alike.
+- S30: the note on a lost `id` stays silent past eight additions that match in interface and
+  storage, whatever each refers to.
 
 **Section 5.**
 
@@ -138,7 +146,7 @@ sentences that disagreed, a silence the tool had filled, or a word to correct.
 - S37: the shift of a `BIT_OPERATION` replaces the one a mask implies, stated as DDD's reading.
 - S38: a module fragment is written with LF line ends and without its byte order mark.
 - S39: the sentence that calls the dictionary the contract says what it does not carry.
-- S40: what the dictionary formats 5, 7, 9 and 10 lack.
+- S40: what a dictionary of format 4, 5, 7, 9 or 10 lacks, and what a comparison reads in its place.
 - S41: the keys of a structure and of its members in `types`.
 
 **Sections 6 and 7.**
@@ -154,6 +162,53 @@ sentences that disagreed, a silence the tool had filled, or a word to correct.
 **Throughout.**
 
 - S49: four things not done yet carry the *planned* mark of section 1.1.
+
+## What the review of the corrections found
+
+Nothing the tool contradicts, beyond the three rules it owes. Fourteen points in the text, each
+checked against the tool before it was answered, and all of them answered: none is deferred.
+
+**In the three rules the tool owes.**
+
+- Finding 5 did not say which side holds no producer. Read to the letter, it made `removed-input`
+  of a candidate that holds the producer under a condition, which the tool reports as
+  `narrowed-condition` and rightly. The rule names the two sides now (ruling 12). A condition
+  replaced lets the component read the object in a build where it did not: it may, and need not.
+  The note on a lost `id` is for an input that is gone, not for one put under a condition.
+- Finding 3 left three cases unsaid: a rename together with the change of form, a name reused across
+  the two forms where the baseline is the structure, and what else is compared between the two.
+  Each has its sentence (ruling 13).
+- Finding 4: a constant respelled `0.0` to `-0.0` reaches the macro and the `SYSTEM_CONSTANT` with
+  its sign, and is a change as it is for an initial value (ruling 14).
+
+**In the other corrections.**
+
+- S30: the note is silent past eight additions that match in interface and storage, whatever they
+  refer to. The sentence had them alike in every property, which the tool does not ask.
+- S45: every command says on stderr what it wrote, where the rule of the two streams named three,
+  and stdout also carries the directory `ddd cmake-dir` and `ddd templates-dir` name and the address
+  `ddd gui` prints.
+- S40: a dictionary at format 4 or older records no raster, so an object the candidate places in
+  one is `changed-storage`. The list of what older formats lack did not hold it.
+- Finding 9: section 3 names `ddd gui` too, and the sections that bind it are six, not five. The
+  sentence in 7.4 names each, and all that section 7 says of it.
+- Finding 11: the bitfield of the generated code's example had one bit where its description in 3.7
+  gives it two.
+- S19: `table-not-invertible` says why it holds a bitfield with an image or without one.
+- S2: records were counted per `value` member, which is wrong for a nested structure. They are
+  counted per leaf.
+- Finding 2: the list of what the interface is read as two lists, for want of a comma.
+- Finding 8: one bare "table" of a conversion was left, in the sentence on integers of 64 bits.
+- About thirty lines of one or two words, left inside paragraphs by the corrections, are rewrapped
+  in a commit that changes no word.
+- This record said that no image with type units could be tried. gcc 15.2.0 writes them under
+  `-fdebug-types-section`, and `ddd tool from-elf` and `ddd generate a2l --image` both refuse such
+  an image, with the same sentence and exit code 2: run on a DWARF 4 image and on a DWARF 5 one.
+
+**Found while answering.** A `format` stated on the declaration of a structured object is recorded
+on the instance and reaches no leaf and no record of the A2L, as its `display_identifier` does. 3.7
+said so of the identifier alone, and 5.3 could be read as handing the format down to the leaves.
+The text says it of both now, and that a comparison weighs neither (ruling 15).
 
 ## Rulings taken
 
@@ -197,6 +252,31 @@ it costs if it is the wrong one.
     and "such a table" stand for it, and 3.4 says once that its item does so. The pages of the
     documentation, which section 2 does not bind, keep the bare word. Cost: a reader who lands in
     the middle of 3.4 reads "the table" without the term.
+12. **Finding 5, its reach.** The rule holds where neither delivery holds a producer of the object.
+    Where the candidate holds one - a project given as the candidate, or the component producing
+    the object itself now - the condition recorded is the producer's and keeps its ordinary grade,
+    which is what the tool does. The rule is stated for a component read alone, as the decision
+    was: a project that relaxes `missing-producer` records a reader's own condition as well, and
+    stays outside it. Cost: such a project gets `narrowed-condition`, an error, for a condition its
+    reader put on its own input. *Left open* holds the question.
+13. **Finding 3, three cases the decision did not reach.** Whatever is found across the two forms
+    is said once, at the variable, whichever form the baseline has: the general rule says a rename
+    and a reused name at each leaf of a variable that has leaves, and no leaf of a structure
+    answers to anything in a plain object. A rename is in the migration map once, under the
+    variable's `id`. What both forms state at the variable is compared as for any variable; limits,
+    an initial value and an A2L entry, which a plain object states and a structure leaves to its
+    members, are not compared. Cost: a dataset keyed by the paths of the leaves finds one entry in
+    the map where it has several keys, and a change of limits made together with a change of form
+    is told by the change of form alone.
+14. **Finding 4, the sign of zero.** `0.0` respelled `-0.0` is a change: the macro and the
+    `SYSTEM_CONSTANT` carry the sign, and the specification already keeps the two apart for an
+    initial value. A whole `0` respelled `-0` reaches the outputs as `0` and is none. Cost: a
+    finding for a respelling that only a division or a sign test in a reader's code can tell.
+15. **The `format` of a structured declaration.** It is carried on the instance, used by nothing
+    and compared by nothing, as the display identifier stated there is: the text follows the tool
+    and the test that holds it. The other way is to hand it down to the leaves that state none, as
+    `export` is folded. Cost: a project that states a format on the declaration and expects it on
+    the records gets none, and no finding says so.
 
 ## Left open
 
@@ -205,13 +285,24 @@ otherwise today:
 
 - Finding 3: a variable that passes between a plain object and a structured one. The tool reports
   the plain object as gone and each leaf as new, calls the candidate a replacement where nobody read
-  the object, and files no `reused-name` across the two forms.
-- Finding 4: a constant respelled between whole and fractional. The tool compares the number alone
-  and calls such a candidate a replacement.
-- Finding 5: the condition of an input of a component read alone. The tool files a condition added
-  to such an input, and one replaced, as `narrowed-condition`, an error.
+  the object, and files no `reused-name` across the two forms. The three cases of ruling 13 come
+  with it: the rename, the reused name, and what is compared between the two forms.
+- Finding 4: a constant respelled between whole and fractional, or between `0.0` and `-0.0`. The
+  tool compares the number alone and calls such a candidate a replacement.
+- Finding 5: the condition of an input of a component read alone, where the candidate holds no
+  producer of the object either. The tool files a condition added to such an input, and one
+  replaced, as `narrowed-condition`, an error.
 
 Each changes what a comparison reports, so each gets its entry in the changelog when it is built.
+Until then no test holds the tool to these sentences, and a release cut from this branch as it is
+would ship a specification the tool does not meet in these three places.
+
+**A question for the maintainer.** A project that relaxes `missing-producer` holds an object that
+a component reads and nobody produces, and its dictionary records the reader's own condition on
+it, as a component read alone does (3.3.1). A condition added there is `narrowed-condition` today,
+an error, and the rule of finding 5 does not reach it, being stated for a component read alone
+(ruling 12). Whether it should, and under which check, since `removed-input` is reported for a
+component file only, is not decided.
 
 **For the code review.** Behaviour the text now records and that deserves a second look:
 
@@ -221,9 +312,20 @@ Each changes what a comparison reports, so each gets its entry in the changelog 
 - S21: two orders for the paths a finding names.
 - S26: `missing-producer` is filed by a comparison too, and `ddd checks` does not mark it.
 - S28: one edit of an instance's `export` is one `changed-a2l` per leaf.
+- S30: whether a delivery offers too many additions for the note on a lost `id` is decided on
+  interface and storage, before what they refer to is weighed. One addition among nine that alone
+  refers to the same axis gets no note.
 - S31: a dictionary survives `NO_DICTIONARY`.
 - S42: `elf-mismatch` only for what the A2L carries.
 - S47: `BYTE_ORDER` beside `NO_A2L`.
+- Finding 5: a component read alone as the baseline and a project that holds the producer as the
+  candidate are compared on two different things, the reader's own condition and the producer's.
+  A reader's `defined(C1)` against a producer under no condition is told as `changed-condition`,
+  "now present in every build", though the baseline said nothing of where the object is present.
+- Ruling 15: a `format` or a `display_identifier` stated on the declaration of a structured object
+  is recorded in the dictionary and read by nothing.
+- Finding 12: the two commands that refuse an image say so in one sentence and name the image in
+  two ways, `ddd tool from-elf` as it was typed and `ddd generate a2l --image` by its full path.
 
 **For the review of the documentation.** Sentences outside the specification that it no longer
 agrees with, or that are less exact than it:
@@ -246,8 +348,9 @@ agrees with, or that are less exact than it:
 
 - The text of the standard was not consulted, here as in the review. Every sentence that leans on it
   is taken as written, ruling 6 above all.
-- The refusal of an image built with type units is stated from the reader's source: the compiler
-  here emitted no type unit, so no such image was tried.
+- The three rules the tool owes cannot be run: their sentences were reviewed by reading, and what
+  the tool does today was run beside them. The sentences written after the review of the
+  corrections, rulings 12 to 15 among them, were not reviewed a second time.
 - The hover's reading of a value its conversion table does not cover is stated from the source,
   which shares one function with `ddd list`; the listing was run and the hover was not.
 - What `ddd gui` prints when it listens on every interface was read in its source and not run;
@@ -280,3 +383,20 @@ agrees with, or that are less exact than it:
   images the reader refuses and the debug-only companion, for finding 12; `ddd gui` on the
   loopback, for finding 9. The review had `NAME` and `BYTE_ORDER` as read in the module and not
   run, and counted finding 13 from a link by hand: all three are now confirmed by a build.
+- 2026-12-25: the gate on the corrected branch, before its review: `15104 passed`, coverage 100 %
+  of lines and of branches, `ruff check .`, `ruff format --check .` and `mypy` clean, and the
+  documentation built by Sphinx's `dummy` builder under `-W` without a warning. That builder
+  renders no diagram.
+- 2026-12-25: the review of the corrections, by one independent reader, and its answers in three
+  commits: a rewrap that changes no word, the three rules the tool owes, and the other corrections
+  with the one test string they change. `7515 passed` after each.
+- 2026-12-25: tried while answering: an input's condition added, replaced and dropped with a
+  component read alone on both sides, and its two cases with a project as the candidate; a constant
+  respelled four ways, with the macro and the `SYSTEM_CONSTANT` each gives; a baseline of format 4
+  against a candidate that states a raster; the stream on which each command says what it wrote; a
+  `format` on a structured declaration, in the dictionary, in the A2L and in a comparison; two
+  images with type units, through both commands that read an image.
+- 2026-12-25: the gate again, on the branch with those answers, at `c9891d1a`: `15104 passed`,
+  coverage 100 % of lines and of branches, `ruff check .`, `ruff format --check .` and `mypy`
+  clean, and the `dummy` build of the documentation without a warning. Only this record changed
+  after that run, and no test reads it.

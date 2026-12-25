@@ -368,10 +368,12 @@ wrong in the same way, and the message names which ones differ. A conversion com
 kind and its parameters, and an enum by its name together with its enumerators in order:
 revaluing ``ON`` from 1 to 2 changes every reading of every recording keyed on it, while
 documenting an enumerator changes nothing, so descriptions are no more compared here than
-anywhere else. A :doc:`table <file_formats/conversions>` compares by its ``interpolate``, its
-``default`` and every one of its points, ``60`` and ``60.0`` being one number. A message states how
-many points a table has and lists none of them, so it names the first one that differs, the
-candidate's before the baseline's: ``first differs at points[2]: [2048, 61] != [2048, 60]``.
+anywhere else. The enumerators compared are those each delivery's types header declares,
+whatever an object's own file lists beside it. A :doc:`table <file_formats/conversions>`
+compares by its ``interpolate``, its ``default`` and every one of its points, ``60`` and
+``60.0`` being one number. A message states how many points a table has and lists none of them,
+so it names the first one that differs, the candidate's before the baseline's: ``first differs
+at points[2]: [2048, 61] != [2048, 60]``.
 A dimension compares as its spelling and its value: a name from the
 :doc:`constant vocabulary <file_formats/constants>` and the number it stands for are
 different spellings of one size, and the spelling is what the generated code carries, so

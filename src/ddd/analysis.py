@@ -491,6 +491,14 @@ class _EnumRegistry:
     """
 
     by_name: dict[str, tuple[EnumConversion, Location]] = dataclasses.field(default_factory=dict)
+    """The copy of each enum every output carries, and where its enumerators were first stated.
+
+    An enum has one list of enumerators, the one it is first met with: a declared type's before a
+    component's, the types by their names, the components in load order. A later copy stating the
+    same list takes the place of the one kept where it documents more of it, and one stating
+    another is ``enum-conflict``, which a project may relax: the header still declares the enum
+    once, so everything an output says of it is taken from here (:meth:`_Analysis._carrying`).
+    """
     enumerators: dict[str, tuple[str, Location]] = dataclasses.field(default_factory=dict)
     """Enumerator name -> (name of the enum that introduced it, where it was declared)."""
 
@@ -3368,6 +3376,20 @@ class _Analysis:
                 location,
             )
 
+    def _carrying[Stated: (DataObject, Member, ScalarType)](self, stated: Stated) -> Stated:
+        """``stated`` as every output describes it: under an enum, with the enum's one list.
+
+        That is the copy :attr:`_EnumRegistry.by_name` keeps, the one the types header declares,
+        and not the one written beside the object. An object left with its own gave the a2l a
+        table and limits the header contradicts, and hid from a comparison that the header had
+        changed. Asked once every declaration is read, which is what settles the texts the kept
+        copy documents its enumerators with.
+        """
+        conversion = stated.conversion
+        if not isinstance(conversion, EnumConversion):
+            return stated
+        return stated.model_copy(update={"conversion": self._enums.by_name[conversion.name][0]})
+
     def _register_enum(
         self, conversion: EnumConversion, location: Location, storage: _Storage | None = None
     ) -> None:
@@ -4552,11 +4574,13 @@ class _Analysis:
 
     def _meaning_of(self, member: Member) -> tuple[Datatype, str, Conversion, Limits]:
         if member.typename is None:
+            member = self._carrying(member)
             assert member.datatype is not None
             assert member.conversion is not None
             return (member.datatype, member.unit, member.conversion, member.physical_limits())
         entry = self._types[member.typename].declared
         assert isinstance(entry, ScalarType)
+        entry = self._carrying(entry)
         limits = entry.limits
         if limits is None:
             low, high = conversion_range(entry.conversion, entry.datatype)
@@ -4576,6 +4600,7 @@ class _Analysis:
         shape, dimensions = shapes
         reference = producer or refs[0]
         limits_reference = self._limits_reference(refs, producer)
+        definition = self._carrying(definition)
 
         for ref in refs:
             self._check_init_shape(ref, shape)

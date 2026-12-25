@@ -239,6 +239,34 @@ class TestBreakingChanges:
         assert checks(bag) == ["changed-interface"]
         assert f"conversion: {spelled}" in messages(bag)
 
+    def test_the_order_of_the_includes_can_change_an_enum_under_every_reader(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``Pump`` and ``Panel`` state ``Mode_t`` differently and the project relaxes the check, so
+        the types header carries the copy of the one included first. Included the other way round,
+        ``M_ON`` goes from 2 to 1 under every reader, with no declaration touched."""
+        write_tree(
+            tree,
+            {
+                "old.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "new.ddd.json": project("P", "panel.ddd.json", "pump.ddd.json"),
+                "pump.ddd.json": component(
+                    "Pump", declare("local", "Zmode", conversion=self.enum(("M_ON", 2, "")))
+                ),
+                "panel.ddd.json": component(
+                    "Panel", declare("local", "Amode", conversion=self.enum(("M_ON", 1, "")))
+                ),
+            },
+        )
+        code, report = ruling(tree, capsys, "-W", "enum-conflict=ignore")
+        assert (code, "cannot replace" in report) == (EXIT_FINDINGS, True), report
+        old, new = (resolve(tree, f"{name}.ddd.json") for name in ("old", "new"))
+        assert said(old, new) == [
+            f"error[changed-interface]: '{name}' is not the same object any more (conversion: "
+            f"enum(Mode_t: M_ON=1) != enum(Mode_t: M_ON=2))"
+            for name in ("Amode", "Zmode")
+        ]
+
     @staticmethod
     def enum(*enumerators: tuple[str, int, str]) -> dict[str, Any]:
         return {

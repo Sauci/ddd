@@ -271,6 +271,10 @@ A delivery comparison:
     leaf, one holding only members of external types, that is removed, renamed or reused is now
     `removed-object`, `removed-unused-object`, `renamed-read-object`, `renamed-object` or
     `reused-name`, where no finding was made.
+  - "An enum has one list of enumerators in every output of a run": a project that relaxes
+    `enum-conflict` dumps its baseline again with this version, or meets `changed-interface` for an
+    object whose own copy of the enum was not the first; and one that reorders its includes meets it
+    for every object of an enum whose first copy changed.
   - "A member is looked for in its own variable": a delivery that gave a deleted variable's name to
     a renamed one, and passed, stops on `reused-name`, and on `removed-object` where a component
     read the member that went; and a curve over an axis whose name passed to another one is
@@ -1457,6 +1461,22 @@ A build of DDD from its sources, and a release of it:
   that naming alone, over objects that each had a factor of their own in one unit, so each needed a
   method and a name of its own, 2,000 objects took 0.20 s before and 0.01 s after, and 16,000 took
   13.00 s before and 0.07 s after; the names it gives are the same.
+
+* **An enum has one list of enumerators in every output of a run.**  Where a project relaxes
+  `enum-conflict` and two declarations state one enum differently, the types header carried the
+  first of the two copies and each object its own.  The a2l made its one `COMPU_VTAB` from the
+  object it wrote first, so a calibration tool could show `M_ON` for a value the header gives no
+  name; the limits nobody states spanned the object's own copy; and a delivery that only reordered
+  its includes, which gives an enumerator another value under every reader, compared clean.  Every
+  object and member now states the enumerators of the first copy, in the dictionary, the a2l, the
+  hover and `ddd list` as in the header, and such a delivery is `changed-interface`.  Which copy is
+  the first has not changed, and the specification now says it as it is: a declared type's comes
+  before any component's, whatever the order of the includes.  Where the copies differ in their
+  descriptions alone, an object of the dumped dictionary states the best documented ones, as the
+  header does.  A project whose copies agree migrates nothing, and its header and a2l are the same
+  byte for byte.  A baseline 0.11.0 archived holds each object's own copy, so a project that relaxes
+  the check can meet `changed-interface` for an object whose copy was not the first, until the
+  baseline is dumped again with this version.
 
 * **Every component has an include guard of its own, and a description that ends in a trigraph does
   not break the build.**  Two components `Valve` and `Valve_`, or `Valve` and `_valve`, were given

@@ -303,6 +303,12 @@ that the difference does not have to be hunted for:
    b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
    1 error, 2 infos
 
+A project that relaxes the check still has one ``State_t``, the first one met: a declared type's
+before a component's, the types in the order of their names and the components in the order they
+are included. Here that is ``a.ddd.json``'s, so ``STATE_ON`` is 1 in the types header, in the a2l's
+table and in the dictionary, and ``ModeB`` is offered 0 to 1. The code of the component that wrote
+2 is compiled against that header and gets the 1, which is why the check is an error.
+
 Two components declaring the **same** set of values are fine, and only one entry reaches the
 templates for them. Where they differ only in how well they are documented, the better
 documented spelling is the one that reaches the generated code - so a consumer that spelled

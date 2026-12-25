@@ -3445,6 +3445,164 @@ class TestEnums:
             )
 
 
+class TestOneEnumOneList:
+    """An enum has one list of enumerators, the first: a declared type's copy before a
+    component's, the types by their names, the components in load order.
+
+    ``enum-conflict`` reports every copy that differs from it. Where a run relaxes the check, the
+    types header still holds one ``typedef enum``, so what an object of the dictionary states of its
+    enum is that list too, whatever its own declaration says.
+    """
+
+    @staticmethod
+    def mode(**enumerators: int) -> dict[str, Any]:
+        return {"kind": "enum", "name": "Mode_e", "enumerators": enumerators}
+
+    @staticmethod
+    def spelled(conversion: Any) -> str:
+        assert conversion.name == "Mode_e"
+        return conversion.spell_enumerators()
+
+    def test_every_object_and_member_states_the_list_of_the_enum(self, tree: Path) -> None:
+        """``Mode_t``'s list is the first of three. An object and a member stating another, and one
+        of each naming the type, state it with the limits it spans."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "types.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type("Mode_t", "uint8", conversion=self.mode(M_OFF=0, M_ON=2)),
+                    struct_type(
+                        "Zone_t",
+                        value_member("own", "uint8", conversion=self.mode(M_OFF=0, M_ON=1)),
+                        value_member("typed", typename="Mode_t"),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Own", conversion=self.mode(M_OFF=0, M_ON=3)),
+                    declare("local", "Typed", typename="Mode_t"),
+                    declare("local", "Zone", typename="Zone_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["enum-conflict", "enum-conflict"], messages(bag)
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert self.spelled(enum) == "M_OFF=0, M_ON=2"
+        stated = dictionary.comparable
+        assert sorted(stated) == ["Own", "Typed", "Zone.own", "Zone.typed"]
+        for name, entry in stated.items():
+            assert entry.conversion == enum, name
+            assert (entry.limits.min, entry.limits.max) == (0, 2), name
+
+    def test_limits_an_object_states_stay_its_own(self, tree: Path) -> None:
+        dictionary, _ = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", conversion=self.mode(M_OFF=0, M_ON=2))],
+                b=[
+                    declare(
+                        "local",
+                        "Y",
+                        conversion=self.mode(M_OFF=0, M_ON=1),
+                        limits={"min": 0, "max": 1},
+                    )
+                ],
+            ),
+        )
+        assert dictionary is not None
+        entry = dictionary.by_name["Y"]
+        assert self.spelled(entry.conversion) == "M_OFF=0, M_ON=2"
+        assert (entry.limits.min, entry.limits.max) == (0, 1)
+
+    TYPES_BY_NAME: ClassVar[dict[str, Any]] = {
+        "z.ddd.json": types(scalar_type("Zulu_t", "uint8", conversion=mode(M_ON=1))),
+        "a.ddd.json": types(scalar_type("Alpha_t", "uint8", conversion=mode(M_ON=2))),
+    }
+    A_TYPE_AFTER_A_COMPONENT: ClassVar[dict[str, Any]] = {
+        "c.ddd.json": component("C", declare("local", "X", conversion=mode(M_ON=1))),
+        "t.ddd.json": types(scalar_type("Mode_t", "uint8", conversion=mode(M_ON=2))),
+    }
+    COMPONENTS_AS_INCLUDED: ClassVar[dict[str, Any]] = {
+        "z.ddd.json": component("Z", declare("local", "X", conversion=mode(M_ON=2))),
+        "a.ddd.json": component("A", declare("local", "Y", conversion=mode(M_ON=1))),
+    }
+
+    @pytest.mark.parametrize(
+        ("files", "first", "differs"),
+        [
+            pytest.param(TYPES_BY_NAME, "a.ddd.json", "z.ddd.json", id="the types by name"),
+            pytest.param(
+                A_TYPE_AFTER_A_COMPONENT, "t.ddd.json", "c.ddd.json", id="a type before a component"
+            ),
+            pytest.param(
+                COMPONENTS_AS_INCLUDED, "z.ddd.json", "a.ddd.json", id="the components as included"
+            ),
+        ],
+    )
+    def test_which_copy_is_the_first(
+        self, tree: Path, files: dict[str, Any], first: str, differs: str
+    ) -> None:
+        """The files are included in the order they are written in, which only the components
+        follow."""
+        dictionary, bag = run_analysis(tree, {"project.ddd.json": project("P", *files), **files})
+        (finding,) = bag
+        assert finding.check == "enum-conflict"
+        assert finding.location is not None
+        assert finding.location.path.name == differs
+        (here, _), (there, place) = finding.notes
+        assert (here, there) == ("here: M_ON=1", "first defined as: M_ON=2")
+        assert place is not None
+        assert place.path.name == first
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert self.spelled(enum) == "M_ON=2"
+
+    def test_copies_that_agree_state_the_best_documented_one(self, tree: Path) -> None:
+        """Two copies of one list differ in their texts alone: nothing is reported, and both
+        objects state the texts the types header carries."""
+        documented = self.mode()
+        documented["enumerators"] = [{"name": "M_OFF", "value": 0, "description": "at rest"}]
+        dictionary, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", conversion=self.mode(M_OFF=0))],
+                b=[declare("local", "Y", conversion=documented)],
+            ),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert [entry.description for entry in enum.enumerators] == ["at rest"]
+        assert [dictionary.by_name[name].conversion for name in ("X", "Y")] == [enum, enum]
+
+    def test_an_axis_and_its_input_under_one_enum_have_one_conversion(self, tree: Path) -> None:
+        """Their units differ, which is told; their two copies of ``Mode_e`` are one enum's, so the
+        finding does not add that ``enum(Mode_e)`` is not ``enum(Mode_e)``."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "N", unit="rpm", conversion=self.mode(M_OFF=0, M_ON=2))],
+                b=[
+                    declare(
+                        "local",
+                        "N_ax",
+                        kind="axis",
+                        size=2,
+                        input="N",
+                        unit="1/s",
+                        conversion=self.mode(M_OFF=0, M_ON=1),
+                    )
+                ],
+            ),
+            severities=["enum-conflict=ignore", "local-conflict=ignore"],
+        )
+        (finding,) = bag
+        assert finding.check == "input-mismatch"
+        assert [text for text, _ in finding.notes] == ["the input is declared here"]
+
+
 class TestATypesNameBesideAVariablesOrAConstants:
     """A variable or a constant named like a declared type is ``name-collision``, and the finding
     names the kind of the type and the reason that holds of it: c's for a structure, whose name the

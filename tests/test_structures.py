@@ -2916,8 +2916,8 @@ class TestScalarTypeChecks:
 
     def test_an_inline_enum_disagreeing_with_a_types_enum_is_a_conflict(self, tree: Path) -> None:
         """A type's enum reaches a registry for an inline one to disagree with, and the disagreement
-        is real - the header carries the type's spelling while this declaration's own a2l
-        ``COMPU_VTAB`` would carry the other.
+        is real - the header and the a2l carry the type's spelling, while the author of this
+        declaration wrote another.
         """
         dictionary, bag = run_analysis(
             tree,

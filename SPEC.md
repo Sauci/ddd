@@ -883,14 +883,18 @@ tables are one where they state the same `interpolate`, the same `default` and t
 each a number and not a spelling, `60` and `60.0` alike; a point more on the line through its
 neighbours makes another.
 
-Where several declarations state one enum with the same enumerators, the generated header
-and the dictionary carry the declaration that documents the most of them, the count of stated
-enumerator descriptions deciding and their texts breaking ties - the descriptions are compared
+An enum has one list of enumerators, however many declarations state it, and every output carries
+that one: the generated header, the dictionary, for each object under the enum as for the enum
+itself, and the A2L, in its `COMPU_VTAB` and in the limits nobody states. Where the declarations
+state the same enumerators, it is taken from the one that documents the most of them, the count of
+stated enumerator descriptions deciding and their texts breaking ties - the descriptions are compared
 enumerator by enumerator, by code point, and the declaration whose first differing text sorts later
 is carried - so that the result does not depend on the order in which the project includes its
-components. Where the declarations state different enumerators and `enum-conflict` is relaxed, the
-one first in load order is carried ([section 3.3.1](#331-one-object-several-declarations)), so there
-the order of the includes does decide.
+components. Where they state different enumerators and `enum-conflict` is relaxed, it is the list of
+the enum's first declaration: a declared type's before a component's, the types in the order of their
+names, the components in load order ([section 3.3.1](#331-one-object-several-declarations)), and
+within a type or a component as it is written. Between two components the order of the includes does
+decide there.
 
 ### 3.5 Memory placement
 
@@ -1768,8 +1772,8 @@ Errors:
   value pairs are compared, in the textual order of the file, for the list form and the
   mapping form alike, so a reordering conflicts and the free text descriptions do not. It is
   reported at each `conversion` whose enumerators differ from those of the enum's first
-  declaration in load order, with a note spelling out the list stated there and a note, at that
-  first declaration, spelling out the list it differs from.
+  declaration, in the order of [section 3.4](#34-conversions), with a note spelling out the list
+  stated there and a note, at that first declaration, spelling out the list it differs from.
 - `init-invalid`: an initial value or an enumerator does not fit the datatype or the shape,
   or a `boolean`'s initial value is written other than `true`, `false`, `1` or `0` - `1.0`
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
@@ -3116,10 +3120,12 @@ indices. It is the one display identifier of the document that may hold more tha
 and it is held to no length. `types` lists the structures in dependency order with their members,
 which a delivery comparison reads the layout of an instance from, a dimension spelled by a constant
 being read at the value `constants` gives it ([section 4.1](#41-comparing-two-deliveries)), an
-external member by its header as well; `enums` the enum conversions, one per name, the best
-documented variant; `constants` and `rasters` the declared entries, which a delivery comparison
-compares by name, a raster carrying its period in nanoseconds as `cycle_ns` beside the `cycle` as
-written. A structure of `types` records `name`, `description` and `members`, and a member `name`,
+external member by its header as well; `enums` the enum conversions, one per name, each with the
+one list an enum has ([section 3.4](#34-conversions)), which the `conversion` of every object and
+leaf under it states too, whatever its own declaration says; `constants` and `rasters` the declared
+entries, which a delivery comparison compares by name, a raster carrying its period in nanoseconds
+as `cycle_ns` beside the `cycle` as written.
+A structure of `types` records `name`, `description` and `members`, and a member `name`,
 `description`, `dimensions` as spelled, `bits`, which is the width of a bitfield and `null` on any
 other member, and one of three, the two others being `null`: `datatype`, the base datatype it holds,
 its own or that of the scalar type it names, `type`, the structure it is, or `external`, the

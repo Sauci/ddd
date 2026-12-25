@@ -418,9 +418,11 @@ elided here for space):
 ``additionalProperties`` is ``false`` here, as it is on every object DDD describes - the one
 open door is ``extensions``, whose blocks belong to the plugins that own them - so a consumer
 validating against the schema finds a key it was not expecting instead of skipping it.
-``enums`` carries the distinct enumerations the objects use, so a consumer that wants to
+``enums`` carries the distinct enumerations the project declares, so a consumer that wants to
 emit a type per enumeration - which is what the c backend offers its templates as
-``model.enums`` - does not have to walk every object and de-duplicate them itself.
+``model.enums`` - does not have to walk every object and de-duplicate them itself. An object or a
+leaf under one of them states the same enumerators, with the same descriptions, whichever of the
+project's files its own declaration is in.
 ``constants`` records the :doc:`declared constants <file_formats/constants>` whole - name,
 value and description - so a dimension an object spells by name stays resolvable from the
 document alone. ``rasters`` records the

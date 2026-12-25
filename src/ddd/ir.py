@@ -176,7 +176,11 @@ class ResolvedObject(_Frozen):
     """Physical unit, as the declaring components agreed on it."""
 
     conversion: Conversion
-    """Always present: the conversion the declaration states, as a base ``datatype`` needs one."""
+    """Always present: the conversion the declaration states, as a base ``datatype`` needs one.
+
+    An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the
+    declaration states; in a dictionary from format 10 or older they are the declaration's own.
+    """
 
     limits: Limits
     """Always present: the explicit limits, or the range the datatype and conversion imply."""
@@ -550,7 +554,12 @@ class ResolvedLeaf(_Frozen):
     """Physical unit, from the member or from the type it names."""
 
     conversion: Conversion
-    """Always present: the conversion the member states, or the one of the scalar type it names."""
+    """Always present: the conversion the member states, or the one of the scalar type it names.
+
+    An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the
+    member or its type states; in a dictionary from format 10 or older they are the member's or the
+    type's own.
+    """
 
     limits: Limits
     """Always present: stated, or derived from the storage - a bitfield's from its width."""
@@ -671,7 +680,9 @@ Format 10 widened a leaf's ``display_identifier`` from one plain identifier to a
 dictionary carries at most a plain identifier there, and reads back unchanged.
 
 Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads
-back unchanged.
+back unchanged. An object under an enum states the enumerators of the enum's entry in ``enums``
+since then: in a format 10 dictionary it states those of its own declaration, which are others only
+where the project relaxed ``enum-conflict``, and it is compared by them.
 """
 
 
@@ -714,6 +725,9 @@ class DataDictionary(_Frozen):
 
     enums: tuple[EnumConversion, ...] = ()
     """Every enumeration the project declares, one per name, sorted by name.
+
+    Each has one list of enumerators, however many declarations state it: the one the types header
+    declares, and every object and leaf under it states.
 
     Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
     of a structure nobody instantiates and a declaration the analysis dropped declare one too,

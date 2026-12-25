@@ -2638,9 +2638,12 @@ described, and each of them the candidate resolves to `leading` is `changed-inte
 later formats added beside that needs no default, an older dictionary holding none of it and reading
 back unchanged: one at format 7 or older holds no `string` conversion, no `init` written as text and
 no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
-`display_identifier` is a path, and one at format 10 or older no `table` conversion. Adopting a
-scalar type is not a change of interface, because the dictionary records the datatype a type
-resolves to ([section 5.3](#53-data-dictionary)).
+`display_identifier` is a path, and one at format 10 or older no `table` conversion. One at format
+10 or older records an object under an enum with the enumerators of the object's own declaration,
+which are another list than the enum's one ([section 3.4](#34-conversions)) only where its project
+relaxed `enum-conflict`, and the object is compared by them. Adopting a scalar type is not a change
+of interface, because the dictionary records the datatype a type resolves to
+([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
 

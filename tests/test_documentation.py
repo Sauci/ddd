@@ -19491,11 +19491,15 @@ class TestTheSmallSentencesThatHadDrifted:
         assert not any("or the identity when none was given" in text for text in said)
         assert (
             "Always present: the conversion the declaration states, as a base ``datatype`` needs "
-            "one."
+            "one. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
+            "whichever list the declaration states; in a dictionary from format 10 or older they "
+            "are the declaration's own."
         ) in said
         assert (
             "Always present: the conversion the member states, or the one of the scalar type it "
-            "names."
+            "names. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
+            "whichever list the member or its type states; in a dictionary from format 10 or older "
+            "they are the member's or the type's own."
         ) in said
         assert not any(text.endswith("``null`` when it names a declared type.") for text in said)
         assert any(
@@ -22230,7 +22234,9 @@ class TestTheDictionarysContractAndTheAnalysisSayWhatTheCodeDoes:
     def test_the_dictionarys_enums_are_every_enumeration_the_project_declares(self) -> None:
         enums = self.said(DataDictionary.model_fields["enums"].description)
         assert enums == (
-            "Every enumeration the project declares, one per name, sorted by name. Whether or not "
+            "Every enumeration the project declares, one per name, sorted by name. Each has one "
+            "list of enumerators, however many declarations state it: the one the types header "
+            "declares, and every object and leaf under it states. Whether or not "
             "an object of this dictionary carries it: a scalar type nothing names, a member of a "
             "structure nobody instantiates and a declaration the analysis dropped declare one "
             "too, and the types header declares them all."

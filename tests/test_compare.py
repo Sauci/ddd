@@ -267,6 +267,39 @@ class TestBreakingChanges:
             for name in ("Amode", "Zmode")
         ]
 
+    def test_an_archive_recording_an_objects_own_enumerators_is_compared_by_them(
+        self, tree: Path
+    ) -> None:
+        """Up to format 10 an object states the enumerators of its own declaration. A project that
+        relaxes ``enum-conflict`` meets that once, at the object whose declaration is not the
+        enum's first, and a baseline dumped again has none of it."""
+        write_tree(
+            tree,
+            {
+                "new.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
+                "pump.ddd.json": component(
+                    "Pump", declare("local", "Zmode", conversion=self.enum(("M_ON", 2, "")))
+                ),
+                "panel.ddd.json": component(
+                    "Panel", declare("local", "Amode", conversion=self.enum(("M_ON", 1, "")))
+                ),
+            },
+        )
+        new = resolve(tree, "new.ddd.json")
+        archive = json.loads(dumped_at(new, 10).model_dump_json())
+        panel = next(entry for entry in archive["objects"] if entry["name"] == "Amode")
+        assert panel["conversion"]["enumerators"] == [
+            {"name": "M_ON", "value": 2, "description": ""}
+        ]
+        panel["conversion"]["enumerators"][0]["value"] = 1
+        panel["limits"] = {"min": 1, "max": 1}
+        old = DataDictionary.model_validate(archive)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Amode' is not the same object any more (conversion: "
+            "enum(Mode_t: M_ON=2) != enum(Mode_t: M_ON=1))"
+        ]
+        assert said(dumped_at(new, 10), new) == []
+
     @staticmethod
     def enum(*enumerators: tuple[str, int, str]) -> dict[str, Any]:
         return {

@@ -3753,6 +3753,63 @@ class TestWhatAnObjectAsksOfItsEnum:
         ]
 
 
+class TestEveryListOfAnEnumAnswersForItsValues:
+    """A copy that differs from the first is a list somebody wrote, and has to be corrected or to
+    become the first: two enumerators of one value and a value past a c ``int`` are told of it as
+    of the first. A copy that agrees with the first is that list again, and is not told twice.
+    """
+
+    WRONG: ClassVar[dict[str, int]] = {"M_OFF": 0, "M_IDLE": 0, "M_BIG": 2**31}
+
+    @staticmethod
+    def told(tree: Path, *copies: tuple[str, dict[str, int]]) -> list[tuple[str, str, str]]:
+        """The file, the check and the message of every finding, over a component for each copy,
+        declaring one object of that datatype."""
+        files = {
+            f"{index}.ddd.json": component(
+                f"C{index}",
+                declare("local", f"X{index}", datatype, conversion=TestOneEnumOneList.mode(**own)),
+            )
+            for index, (datatype, own) in enumerate(copies)
+        }
+        _, bag = run_analysis(tree, {"project.ddd.json": project("P", *files), **files})
+        return [(d.location.path.name, d.check, d.message) for d in bag if d.location is not None]
+
+    CONFLICT = ("enum-conflict", "enum 'Mode_e' is defined with different enumerators")
+    TWICE = ("enum-duplicate-value", "enum 'Mode_e': M_OFF, M_IDLE all have the value 0")
+    PAST_INT = (
+        "init-invalid",
+        "enumerator(s) M_BIG=2147483648 of enum 'Mode_e' do not fit into a c 'int', which every "
+        "enumerator has to",
+    )
+    PAST_STORAGE = (
+        "init-invalid",
+        "enumerator(s) M_BIG=2147483648 of enum 'Mode_e' do not fit into uint8",
+    )
+
+    def test_a_copy_that_differs_is_told_of_what_is_wrong_in_it(self, tree: Path) -> None:
+        """In each file that states it, as the conflict is, and each has to be corrected."""
+        wide = ("uint32", self.WRONG)
+        assert self.told(tree, ("uint8", {"M_OFF": 0}), wide, wide) == [
+            (name, *finding)
+            for name in ("1.ddd.json", "2.ddd.json")
+            for finding in (self.CONFLICT, self.TWICE, self.PAST_INT)
+        ]
+
+    def test_a_value_its_own_storage_cannot_hold_is_told_of_the_storage_alone(
+        self, tree: Path
+    ) -> None:
+        assert self.told(tree, ("uint8", {"M_OFF": 0}), ("uint8", self.WRONG)) == [
+            ("1.ddd.json", *finding) for finding in (self.CONFLICT, self.TWICE, self.PAST_STORAGE)
+        ]
+
+    def test_a_copy_that_agrees_with_the_first_is_not_told_again(self, tree: Path) -> None:
+        wide = ("uint32", self.WRONG)
+        assert self.told(tree, wide, wide) == [
+            ("0.ddd.json", *finding) for finding in (self.TWICE, self.PAST_INT)
+        ]
+
+
 class TestATypesNameBesideAVariablesOrAConstants:
     """A variable or a constant named like a declared type is ``name-collision``, and the finding
     names the kind of the type and the reason that holds of it: c's for a structure, whose name the

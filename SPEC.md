@@ -899,7 +899,9 @@ decide there.
 An object is held to that list whatever its own declaration states, and whether or not
 `enum-conflict` is relaxed: its storage **must** hold every value of the list (`init-invalid`), its
 stated limits lie within the span of the list (`limits-out-of-range`), and so does its initial value
-where nobody states limits (`init-outside-limits`).
+where nobody states limits (`init-outside-limits`). A declaration that states another list answers
+for the values written there as well, as the first one does for its own (`init-invalid`,
+`enum-duplicate-value`).
 
 ### 3.5 Memory placement
 
@@ -1979,7 +1981,8 @@ Warnings:
   `interpolate`, no point - is reported as that, with a note leading to that table, and not weighed
   against the limits: it has no reading of its own, and a `default` the table states is what a
   calibration tool shows in its place.
-- `enum-duplicate-value`: two enumerators share a value.
+- `enum-duplicate-value`: two enumerators of one list share a value: reported at the enum's first
+  declaration, and at each `conversion` that states another list ([section 3.4](#34-conversions)).
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
   the A2L version DDD writes, or the A2L carries a string, an identifier or a part of one past what

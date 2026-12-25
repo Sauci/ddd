@@ -3454,6 +3454,9 @@ class _Analysis:
                     (f"first defined as: {previous.spell_enumerators()}", previous_location),
                 ],
             )
+            # Another list, whose own faults the first one's answers do not cover: whichever of
+            # the two the project keeps, this is where they are put right.
+            self._check_enum_values(conversion, location, storage)
         elif _documentation_rank(conversion) > _documentation_rank(previous):
             # Same enumerators, but this declaration documents more of them. Picking the
             # better documented variant rather than the first one keeps the generated types

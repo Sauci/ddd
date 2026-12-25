@@ -276,9 +276,10 @@ A delivery comparison:
     `removed-object`, `removed-unused-object`, `renamed-read-object`, `renamed-object` or
     `reused-name`, where no finding was made.
   - "An enum has one list of enumerators in every output of a run": a project that relaxes
-    `enum-conflict` dumps its baseline again with this version, or meets `changed-interface` for an
-    object whose own copy of the enum was not the first; and one that reorders its includes meets it
-    for every object of an enum whose first copy changed.
+    `enum-conflict` and reorders its includes meets `changed-interface` for every object of an enum
+    whose first copy changed; and against a baseline 0.11.0 archived, an object whose own copy was
+    not the first can meet `narrowed-limits`, `narrowed-read-limits` or `widened-limits` for limits
+    nobody states, until the baseline is dumped again with this version.
   - "A member is looked for in its own variable": a delivery that gave a deleted variable's name to
     a renamed one, and passed, stops on `reused-name`, and on `removed-object` where a component
     read the member that went; and a curve over an axis whose name passed to another one is
@@ -1478,9 +1479,10 @@ A build of DDD from its sources, and a release of it:
   before any component's, whatever the order of the includes.  Where the copies differ in their
   descriptions alone, an object of the dumped dictionary states the best documented ones, as the
   header does.  A project whose copies agree migrates nothing, and its header and a2l are the same
-  byte for byte.  A baseline 0.11.0 archived holds each object's own copy, so a project that relaxes
-  the check can meet `changed-interface` for an object whose copy was not the first, until the
-  baseline is dumped again with this version.
+  byte for byte.  A baseline 0.11.0 archived records the header's copy of an enum, and each object
+  with its own: it is now read by the header's, so a value the header changed is told against it,
+  and a delivery that changed nothing is not refused.  Only limits nobody states can still differ
+  there, for an object whose copy was not the first.
 
 * **Every component has an include guard of its own, and a description that ends in a trigraph does
   not break the build.**  Two components `Valve` and `Valve_`, or `Valve` and `_valve`, were given

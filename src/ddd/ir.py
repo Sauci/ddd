@@ -179,7 +179,7 @@ class ResolvedObject(_Frozen):
     """Always present: the conversion the declaration states, as a base ``datatype`` needs one.
 
     An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the
-    declaration states; in a dictionary from format 10 or older they are the declaration's own.
+    declaration states; a dictionary of format 10 or older records the declaration's own here.
     """
 
     limits: Limits
@@ -557,8 +557,8 @@ class ResolvedLeaf(_Frozen):
     """Always present: the conversion the member states, or the one of the scalar type it names.
 
     An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the
-    member or its type states; in a dictionary from format 10 or older they are the member's or the
-    type's own.
+    member or its type states; a dictionary of format 10 or older records the member's or the type's
+    own here.
     """
 
     limits: Limits
@@ -681,8 +681,9 @@ dictionary carries at most a plain identifier there, and reads back unchanged.
 
 Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads
 back unchanged. An object under an enum states the enumerators of the enum's entry in ``enums``
-since then: in a format 10 dictionary it states those of its own declaration, which are others only
-where the project relaxed ``enum-conflict``, and it is compared by them.
+since then: in a format 10 dictionary it states those of its own declaration, which are others where
+two declarations of the enum disagreed. :func:`ddd.deliveries.load_dictionary` reads such an object
+by the entry, which is what the types header of that delivery declared.
 """
 
 

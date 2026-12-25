@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
     from ddd.compare import Pairing
-    from ddd.ir import DataDictionary
+    from ddd.ir import DataDictionary, ResolvedLeaf, ResolvedObject
     from ddd.loading import Workspace
     from ddd.plugins import Plugin, PluginError
 
@@ -226,7 +226,7 @@ def load_dictionary(
         return None
 
     try:
-        return DataDictionary.model_validate(data)
+        dictionary = DataDictionary.model_validate(data)
     except ValidationError as error:
         # The document goes with the error, as it does for a description: without it every
         # segment below the first is judged by its spelling alone, so a punctuated key under
@@ -234,6 +234,38 @@ def load_dictionary(
         # one finding about the whole block.
         report_validation_error(path, error, bag, document=data)
         return None
+    return _under_the_enums_of_its_header(dictionary)
+
+
+def _under_the_enums_of_its_header(dictionary: DataDictionary) -> DataDictionary:
+    """``dictionary`` with each object and leaf under an enum stating the enum's entry in ``enums``.
+
+    The entry is what the types header of that delivery declared, whichever version wrote it, and
+    the header is what a reader was built with. From format 11 on the two are one. Before that an
+    object was recorded with the enumerators of its own declaration, which are others where two
+    declarations of one enum disagreed: compared by those, a value the header changed was no
+    finding where the object's declaration had stated the new one all along, and a delivery that
+    changed nothing was refused.
+
+    An enum that ``enums`` does not hold, which only another program can have left out, stays as
+    the object states it, and so do the limits, which are what that delivery's a2l offered.
+    """
+    from ddd.models import EnumConversion
+
+    listed = {enum.name: enum for enum in dictionary.enums}
+
+    def carried[Entry: (ResolvedObject, ResolvedLeaf)](entry: Entry) -> Entry:
+        conversion = entry.conversion
+        if not isinstance(conversion, EnumConversion) or conversion.name not in listed:
+            return entry
+        return entry.model_copy(update={"conversion": listed[conversion.name]})
+
+    return dictionary.model_copy(
+        update={
+            "objects": tuple(carried(entry) for entry in dictionary.objects),
+            "leaves": tuple(carried(entry) for entry in dictionary.leaves),
+        }
+    )
 
 
 def _dictionary_format_is_supported(data: dict[str, Any], path: Path, bag: DiagnosticBag) -> bool:

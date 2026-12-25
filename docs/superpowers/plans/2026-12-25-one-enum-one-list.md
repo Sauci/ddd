@@ -50,7 +50,7 @@ Projects a user is likely to have that the specification does not name. Each is 
 2. **Copies that agree in their values and differ in their texts** (Task 1). An object states the best documented one, as the header does, and nothing is reported.
 3. **A bitfield narrower than the first list needs** (Task 2). The field is what is weighed, not the datatype it sits in.
 4. **One value wrong in both lists** (Task 2). It is one finding, about the list written there.
-5. **A baseline archived by an earlier version** (Task 1). It holds each object's own list and is read as it is; the changelog says what a comparison against it can show.
+5. **A baseline archived by an earlier version** (Task 1). It holds each object's own list beside the header's, and is read by the header's; the changelog says what a comparison against it can still show.
 
 ## File Structure
 
@@ -112,13 +112,19 @@ Each is a choice this work made where neither the specification nor the maintain
 1. **The list is put right where an object is resolved**, not where the A2L is written. The other way, the A2L reading `enums` for its table, leaves the limits, the dictionary's objects and the comparison on the object's own copy (rows 4 to 6). Cost: the dictionary of a project whose copies differ in their texts alone states the best documented texts at each object, where it stated the declaration's own.
 2. **What is weighed against an enum's enumerators is weighed against that list whether or not `enum-conflict` is relaxed.** A rule that turned on a severity would say of one project two things. Cost: a project whose copies disagree, which is an error, can be told a consequence beside it: an initial value outside the first list's span, or a value of that list its storage cannot hold.
 3. **A copy that differs from the first is told of its own faults each time it is stated**, as `enum-conflict` is, and one that agrees with the first is not told again. Cost: fifty components with one wrong copy are told of it fifty times, where each has to be corrected.
+4. **A dictionary of an earlier version is read by its `enums`**, which is what its types header declared in every release. Compared by what stands at the object, a value the header changed passes unsaid where the object's declaration had stated the new one all along. Cost: none known; an archive that `ddd` did not write and that lists no `enums` is read as it is.
 
 ## Left open
 
-- **An archive of an earlier version is read as it is.** It holds each object's own list. A comparison against it reports the list of an object whose copy was not the first as changed, once.
+- **An archive of an earlier version keeps the limits it recorded.** Where nobody states limits, those of an object whose copy was not the first are the span of its own list, which is what that delivery's A2L offered, so a comparison reports them once as changed, a warning at most.
 
 ## Progress log
 
 | Task | Commit | State |
 | --- | --- | --- |
 | baseline | 36bebc3f | The merge of [the plan before this one](2026-12-25-compare-pairs-variables.md), whose gate is in it: 15221 passed, 100 % |
+| 1 | 8c78b400 | Done. Six of its nine tests failed for want of the one list, and the three that say which copy is the first passed before the change, which leaves the order as it was |
+| 2 | 290dce2f | Done. Seventeen of its eighteen tests failed first; the other holds a copy that agrees to being told of the list beside it |
+| 3 | 64a569f2 | Done. A test of the editor's removals held that nobody checks a second copy, and now holds the opposite: the removal is refused for the finding a reader already has |
+| 4, what an older dictionary holds | 938d4733 | The schema described an object's enumerators as its declaration's own, and 4.1 did not say that a dictionary of format 10 or older holds them so. Both do, and a test compares such an archive |
+| 4, the ablation | 4b736f6a | 24 mutations. The first run found five that no test died of: a copy that agrees in all but its texts, an enumerator told of by its value alone, either end of a storage, and a type a member names keeping its own copy. Each has a test, and one sentence of the specification was looser than the code. The one mutation left alive is the same program |

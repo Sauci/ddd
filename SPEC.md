@@ -2641,10 +2641,12 @@ back unchanged: one at format 7 or older holds no `string` conversion, no `init`
 no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
 `display_identifier` is a path, and one at format 10 or older no `table` conversion. One at format
 10 or older records an object under an enum with the enumerators of the object's own declaration,
-which are another list than the enum's one ([section 3.4](#34-conversions)) only where its project
-relaxed `enum-conflict`, and the object is compared by them. Adopting a scalar type is not a change
-of interface, because the dictionary records the datatype a type resolves to
-([section 5.3](#53-data-dictionary)).
+which are another list than the enum's one ([section 3.4](#34-conversions)) where declarations
+disagreed. Its `enums` hold the list the types header of that delivery declared, and a reader was
+built with that header, so each object of such a dictionary **shall** be compared by the entry its
+enum has there. The limits it records are what that delivery's A2L offered, and stay as they are.
+Adopting a scalar type is not a change of interface, because the dictionary records the datatype a
+type resolves to ([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
 

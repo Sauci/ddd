@@ -20,6 +20,7 @@ from conftest import (
     messages,
     project,
     render_files,
+    scalar_type,
     struct_type,
     types,
     value_member,
@@ -267,39 +268,6 @@ class TestBreakingChanges:
             for name in ("Amode", "Zmode")
         ]
 
-    def test_an_archive_recording_an_objects_own_enumerators_is_compared_by_them(
-        self, tree: Path
-    ) -> None:
-        """Up to format 10 an object states the enumerators of its own declaration. A project that
-        relaxes ``enum-conflict`` meets that once, at the object whose declaration is not the
-        enum's first, and a baseline dumped again has none of it."""
-        write_tree(
-            tree,
-            {
-                "new.ddd.json": project("P", "pump.ddd.json", "panel.ddd.json"),
-                "pump.ddd.json": component(
-                    "Pump", declare("local", "Zmode", conversion=self.enum(("M_ON", 2, "")))
-                ),
-                "panel.ddd.json": component(
-                    "Panel", declare("local", "Amode", conversion=self.enum(("M_ON", 1, "")))
-                ),
-            },
-        )
-        new = resolve(tree, "new.ddd.json")
-        archive = json.loads(dumped_at(new, 10).model_dump_json())
-        panel = next(entry for entry in archive["objects"] if entry["name"] == "Amode")
-        assert panel["conversion"]["enumerators"] == [
-            {"name": "M_ON", "value": 2, "description": ""}
-        ]
-        panel["conversion"]["enumerators"][0]["value"] = 1
-        panel["limits"] = {"min": 1, "max": 1}
-        old = DataDictionary.model_validate(archive)
-        assert said(old, new) == [
-            "error[changed-interface]: 'Amode' is not the same object any more (conversion: "
-            "enum(Mode_t: M_ON=2) != enum(Mode_t: M_ON=1))"
-        ]
-        assert said(dumped_at(new, 10), new) == []
-
     @staticmethod
     def enum(*enumerators: tuple[str, int, str]) -> dict[str, Any]:
         return {
@@ -434,6 +402,118 @@ class TestBreakingChanges:
         assert (
             checks(verdict(one_component(tree, "old", string), one_component(tree, "new", string)))
             == []
+        )
+
+
+class TestAnArchiveRecordingAnObjectsOwnEnumerators:
+    """Up to format 10 an object under an enum was recorded with the enumerators its own declaration
+    states, where the types header of that delivery, and the dictionary's ``enums``, had those of
+    the enum's first declaration.
+
+    A reader was built with the header, so such an archive is read by its ``enums``. Read by what
+    stands at the object, a value the header changed was no finding where the object's declaration
+    had stated the new one all along, and a delivery that changed nothing was refused.
+    """
+
+    def delivery(self, base: Path, name: str, *, first: int, own: int) -> None:
+        """``Mode_t``, which nobody names, states ``M_ON`` as ``first``, and is the enum's first
+        declaration. ``Vb``, which ``R`` reads, and the member of ``Zone`` state it as ``own``."""
+        conversion = self.mode(own)
+        write_tree(
+            base,
+            {
+                f"{name}.ddd.json": project("P", *(f"{name}-{part}.ddd.json" for part in "tbr")),
+                f"{name}-t.ddd.json": types(
+                    scalar_type("Mode_t", "uint8", conversion=self.mode(first)),
+                    struct_type("Zone_t", value_member("mode", "uint8", conversion=conversion)),
+                ),
+                f"{name}-b.ddd.json": component(
+                    "B",
+                    declare("output", "Vb", conversion=conversion),
+                    declare("local", "Zone", typename="Zone_t"),
+                ),
+                f"{name}-r.ddd.json": component("R", declare("input", "Vb", conversion=conversion)),
+            },
+        )
+
+    @staticmethod
+    def mode(on: int) -> dict[str, Any]:
+        return {"kind": "enum", "name": "Mode_e", "enumerators": {"M_OFF": 0, "M_ON": on}}
+
+    def archive(self, base: Path, *, first: int, own: int) -> dict[str, Any]:
+        """That delivery as 0.11.0 dumped it, in format 9."""
+        self.delivery(base, "old", first=first, own=own)
+        root, dump = str(base / "old.ddd.json"), base / "old.json"
+        assert main(["dump", root, "-o", str(dump), "-W", "enum-conflict=ignore"]) == EXIT_OK
+        recorded: dict[str, Any] = json.loads(dump.read_text(encoding="utf-8"))
+        recorded["format"] = 9
+        (enum,) = recorded["enums"]
+        assert [entry["value"] for entry in enum["enumerators"]] == [0, first]
+        for entry in (*recorded["objects"], *recorded["leaves"]):
+            entry["conversion"]["enumerators"][1]["value"] = own
+            entry["limits"] = {"min": 0, "max": own}
+        return recorded
+
+    def compared(
+        self, base: Path, archive: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> tuple[int, list[str]]:
+        """The exit code and every line of ``ddd compare`` between the archive and ``new``."""
+        (base / "old.json").write_text(json.dumps(archive), encoding="utf-8")
+        capsys.readouterr()
+        sides = [str(base / "old.json"), str(base / "new.ddd.json")]
+        relaxed = ["-W", "enum-conflict=ignore", "-W", "missing-id=ignore"]
+        code = main(["compare", *sides, *relaxed])
+        return code, capsys.readouterr().err.replace(f"{base}/", "").splitlines()
+
+    def test_a_value_the_header_changed_is_told(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The copies are made to agree on what ``B`` had stated all along, which moves ``M_ON``
+        from 1 to 2 under ``R``."""
+        archive = self.archive(tree, first=1, own=2)
+        self.delivery(tree, "new", first=2, own=2)
+        now, was = "enum(Mode_e: M_OFF=0, M_ON=2)", "enum(Mode_e: M_OFF=0, M_ON=1)"
+        told = "new.ddd.json: error[changed-interface]"
+        assert self.compared(tree, archive, capsys) == (
+            EXIT_FINDINGS,
+            [
+                f"{told}: 'Vb' is not the same object any more (conversion: {now} != {was}), read "
+                "by R",
+                f"{told}: 'Zone.mode' is not the same object any more (conversion: {now} != {was})",
+                "2 errors",
+                "new.ddd.json cannot replace old.json",
+            ],
+        )
+
+    def test_a_delivery_that_changed_nothing_is_told_of_the_limits_alone(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The a2l of the archived delivery offered the span of the object's own enumerators, and
+        offers that of the enum's now, which is a change."""
+        archive = self.archive(tree, first=1, own=2)
+        self.delivery(tree, "new", first=1, own=2)
+        assert self.compared(tree, archive, capsys) == (
+            EXIT_OK,
+            [
+                "new.ddd.json: warning[narrowed-limits]: 'Zone.mode': limits tightened from [0, 2] "
+                "to [0, 1]",
+                "new.ddd.json: info[narrowed-read-limits]: 'Vb': limits tightened from [0, 2] to "
+                "[0, 1], read by R",
+                "1 warning, 1 info",
+                "new.ddd.json can replace old.json",
+            ],
+        )
+
+    def test_an_enum_the_archive_does_not_list_is_the_objects_own(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Every version of DDD lists it. A dictionary another program wrote may not."""
+        archive = self.archive(tree, first=1, own=2)
+        archive["enums"] = []
+        self.delivery(tree, "new", first=2, own=2)
+        assert self.compared(tree, archive, capsys) == (
+            EXIT_OK,
+            ["new.ddd.json can replace old.json"],
         )
 
 

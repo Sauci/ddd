@@ -19492,14 +19492,14 @@ class TestTheSmallSentencesThatHadDrifted:
         assert (
             "Always present: the conversion the declaration states, as a base ``datatype`` needs "
             "one. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
-            "whichever list the declaration states; in a dictionary from format 10 or older they "
-            "are the declaration's own."
+            "whichever list the declaration states; a dictionary of format 10 or older records the "
+            "declaration's own here."
         ) in said
         assert (
             "Always present: the conversion the member states, or the one of the scalar type it "
             "names. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
-            "whichever list the member or its type states; in a dictionary from format 10 or older "
-            "they are the member's or the type's own."
+            "whichever list the member or its type states; a dictionary of format 10 or older "
+            "records the member's or the type's own here."
         ) in said
         assert not any(text.endswith("``null`` when it names a declared type.") for text in said)
         assert any(

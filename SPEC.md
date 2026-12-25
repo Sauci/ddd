@@ -885,16 +885,17 @@ neighbours makes another.
 
 An enum has one list of enumerators, however many declarations state it, and every output carries
 that one: the generated header, the dictionary, for each object under the enum as for the enum
-itself, and the A2L, in its `COMPU_VTAB` and in the limits nobody states. Where the declarations
-state the same enumerators, it is taken from the one that documents the most of them, the count of
-stated enumerator descriptions deciding and their texts breaking ties - the descriptions are compared
-enumerator by enumerator, by code point, and the declaration whose first differing text sorts later
-is carried - so that the result does not depend on the order in which the project includes its
-components. Where they state different enumerators and `enum-conflict` is relaxed, it is the list of
-the enum's first declaration: a declared type's before a component's, the types in the order of their
-names, the components in load order ([section 3.3.1](#331-one-object-several-declarations)), and
-within a type or a component as it is written. Between two components the order of the includes does
-decide there.
+itself, and the A2L, in its `COMPU_VTAB` and in the limits nobody states. Where declarations state
+different enumerators, which is `enum-conflict`, it is the list of the enum's first declaration,
+whether or not the check is relaxed: a declared type's before a component's, the types in the order
+of their names, by code point, the components in load order
+([section 3.3.1](#331-one-object-several-declarations)), and within a type or a component as it is
+written. Between two components the order of the includes does decide there. Among the declarations
+that state that list, its descriptions are those of the one that documents the most enumerators, the
+count of stated enumerator descriptions deciding and their texts breaking ties - the descriptions
+are compared enumerator by enumerator, by code point, and the declaration whose first differing text
+sorts later is carried - so that they do not depend on the order in which the project includes its
+components.
 
 An object is held to that list whatever its own declaration states, and whether or not
 `enum-conflict` is relaxed: its storage **must** hold every value of the list (`init-invalid`), its

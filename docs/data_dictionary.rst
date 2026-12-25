@@ -153,7 +153,9 @@ them working out who owns an object, or how a disagreement between two component
 Where components disagreed, the **producing component's declaration is the one that
 survives**: the analysis reports the disagreement against the deviating consumer and puts
 the producer's definition into the dictionary, so a backend never sees two versions of one
-object.
+object. What an enumeration lists is the exception, being the enumeration's and not one object's:
+every object under it states the enumerators of its entry in ``enums``, whatever the producer's own
+file lists.
 
 The **condition is the producing declaration's.** A variable that only exists when a
 preprocessor symbol is defined carries that expression here, which is what the c backend

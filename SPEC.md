@@ -3110,7 +3110,10 @@ example `Inlet.latest` or `Inlet[2].raw`, exactly as the A2L names it
 
 `--image FILE` reads a linked ELF image, `ET_EXEC` or `ET_DYN`, and its DWARF debug information,
 versions 2 to 5: the images the reader of `ddd tool from-elf` reads ([section 7.3](#73-toolbox)),
-any other being a usage error in that reader's words. The addresses of an `ET_DYN` image, which a
+any other being a usage error in that reader's words. One image that tool refuses is read here: a
+debug-only companion (`objcopy --only-keep-debug`), which holds the debug information and none of
+the program's contents, gives every address the A2L states, an address needing no contents; what
+`from-elf` cannot read from it is an initial value. The addresses of an `ET_DYN` image, which a
 position independent link writes, are offsets from where it loads: the A2L states them as they are,
 and `image-load-relative` says so at `info`. Each symbol the A2L states an address for is placed on
 its own. An object is the image's variable of that name with external linkage: the units describing
@@ -4110,7 +4113,9 @@ can be read; an image whose code alone has none is read), an image whose DWARF h
 (`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`) or is compressed
 with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both refused
 before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
-`2`.
+`2`. The refusals of the debug-only companion, of a malformed `SYMBOL` and of the `-o` are this
+tool's own; every other is the reader's, which `--image` of `ddd generate` makes in the same words
+([section 6](#6-address-information)).
 
 ### 7.4 Browser interface
 

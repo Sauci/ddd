@@ -32,6 +32,7 @@ from ddd.deliveries import (
 from ddd.diagnostics import DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.gui.api import Api
 from ddd.gui.session import Session
+from ddd.lsp.diagnostics import run_project
 from ddd.plugins import CompareContext, Plugin, PluginError
 from test_gui_api import Reply, get, posix
 from test_plugins import (
@@ -261,6 +262,55 @@ class TestAComponentBaselineReadAlone:
         removed = [f for f in reply.body["findings"] if f["check"] == "removed-object"]
         assert len(removed) == 1
         assert "no component read it" not in removed[0]["message"]
+
+    def test_the_three_refuse_a_project_that_leaves_a_reader_without_its_object(
+        self, tmp_path: Path
+    ) -> None:
+        """``B`` reads ``Speed`` in every build, and is the same file in the project it is taken
+        into. Nobody there produces ``Speed`` and the project lives with it, so DDD defines it,
+        under the condition of its first declaration, which is ``A``'s: ``B`` does not link in a
+        build where that one is false."""
+        baseline = self._tree(tmp_path)
+        write_tree(
+            tmp_path,
+            {"a.ddd.json": component("A", declare("input", "Speed", "uint8", "TURBO", unit="rpm"))},
+        )
+        root = tmp_path / "p.ddd.json"
+        relaxed = "missing-producer=ignore"
+        build_record(tmp_path, root, severity=[relaxed])
+        session = Session(tmp_path)
+        session.open(root)
+        reply = get(
+            Api(session, root, wait_seconds=0.05), "/api/compare", baseline=baseline.as_posix()
+        )
+        assert [
+            main(["compare", str(baseline), str(root), "-W", relaxed]),
+            main(["check", str(root), "--baseline", str(baseline), "-W", relaxed]),
+            reply.body["verdict"],
+        ] == [EXIT_FINDINGS, EXIT_FINDINGS, False]
+        assert reply.body["own_errors"] == 0
+        (refused,) = [f for f in reply.body["findings"] if f["severity"] == "error"]
+        assert refused["check"] == "narrowed-condition"
+        assert refused["message"].endswith("read by B, whose builds do not link there")
+
+    @pytest.mark.parametrize(("name", "alone"), [("c.ddd.json", True), ("p.ddd.json", False)])
+    def test_whoever_reads_a_description_knows_a_component_file_from_a_project(
+        self, tmp_path: Path, name: str, alone: bool
+    ) -> None:
+        """The run of the checks the page's candidate comes of resolves the side of a comparison
+        that reading the file as a delivery does."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "c.ddd.json"),
+                "c.ddd.json": component("C", declare("output", "Speed")),
+            },
+        )
+        read = read_dictionary(tmp_path / name, DiagnosticBag())
+        run = run_project(tmp_path / name).resolved
+        assert read is not None
+        assert run is not None
+        assert (read.alone, run.alone) == (alone, alone)
 
 
 class TestCompareDeliveries:

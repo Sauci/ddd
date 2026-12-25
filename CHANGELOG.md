@@ -1563,9 +1563,11 @@ A build of DDD from its sources, and a release of it:
   object it declares `local` keeps the grades of an object nobody reads, and an input it stopped
   reading is the new info `removed-input`, where it was a `removed-object` error stopping a
   component that reads less.  An input it put under a condition is `removed-input` as well, where
-  the candidate holds no producer of the object either: the condition is then the component's own,
-  the builds it reads the object in and not those the object is there in, so one replaced by
-  another, or dropped, is `changed-condition`, and none is `narrowed-condition`.  `ddd compare`,
+  the candidate is one component file too, its next version, and does not produce the object: the
+  condition is then the component's own, the builds it reads the object in and not those the object
+  is there in, so one replaced by another, or dropped, is `changed-condition`, and none is
+  `narrowed-condition`.  In a project the object is defined under the condition recorded, by DDD
+  itself where nobody there produces it, so one added stays `narrowed-condition`.  `ddd compare`,
   `ddd check --baseline` without `--standalone` and the Compare tab now read such a baseline under
   the floor `ddd check --standalone` reads a component under, as `check --baseline --standalone`
   did, so an input nobody produces is no longer carried as an error of the baseline: a project

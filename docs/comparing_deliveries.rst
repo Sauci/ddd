@@ -283,8 +283,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
      - the preprocessor condition of an object a component reads, or of any output of a component
        read alone, was added or replaced, so a reader compiled against the baseline does not link in
        a build where the new condition is false; a ``-W changed-condition`` relaxation does not
-       reach it. The condition of an input of a component read alone is the reader's own while the
-       candidate holds no producer of the object either, and is then never this check
+       reach it. The condition of an input of a component read alone is the reader's own where the
+       candidate is one component file too and does not produce the object, and is then never this
+       check
    * - error
      - ``reused-name``
      - a name of the baseline now names a different object
@@ -321,8 +322,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
      - ``changed-condition``
      - the preprocessor condition of an object changed; one added or replaced on an object a
        component reads, or on an output of a component read alone, is ``narrowed-condition``
-       instead. On an input of a component read alone, where the candidate holds no producer of the
-       object either, one replaced is this check and one added is ``removed-input``
+       instead. On an input of a component read alone, where the candidate is one component file too
+       and does not produce the object, one replaced is this check and one added is
+       ``removed-input``
    * - warning
      - ``changed-a2l``
      - the a2l entry of an object changed
@@ -348,9 +350,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
        for
    * - info
      - ``removed-input``
-     - an input of a component read alone is gone, or, the candidate holding no producer of the
-       object either, is put under a condition where it had none: the component stops reading it, in
-       every build or in some, which harms nobody
+     - an input of a component read alone is gone, or, where the candidate is one component file
+       too and does not produce the object, is put under a condition where it had none: the
+       component stops reading it, in every build or in some, which harms nobody
 
 A comparison reports one consistency check besides, ``missing-producer``, an error: a component of
 the candidate still reads an object that none of its components writes any more. Its row is in
@@ -455,15 +457,17 @@ the readers. A condition going away puts the object in every build and stays
 ``-W changed-condition=ignore`` relaxes the warning only, and does not reach this error.
 
 The condition of an input of a component read alone, a baseline that is one component file, is
-graded apart. Such a baseline holds no producer of what the component reads, so the condition
-recorded on the object is the one the component reads it under, and not the one the object is there
-under. Added, it is ``removed-input``, an information, the component reading the object in fewer
-builds; replaced or dropped, it is ``changed-condition``, since the component may then read the
-object in a build where it did not. Where the candidate does hold a producer of the object - the
-project the component was taken into, or the component producing it itself now - the condition is
-the producer's, and one the baseline did not state is ``narrowed-condition``, as on any object a
-component reads. Between two projects it is as well, even where ``-W missing-producer=ignore`` lets
-nobody produce the object, because DDD then defines it, under the condition recorded.
+graded apart where the candidate is one component file too, the component's next version, and does
+not produce the object. Neither file then holds a producer of what the component reads, so the
+condition recorded on the object is the one the component reads it under, and not the one the object
+is there under. Added, it is ``removed-input``, an information, the component reading the object in
+fewer builds; replaced or dropped, it is ``changed-condition``, since the component may then read
+the object in a build where it did not. In every other candidate the condition says in which builds
+the object is there, and one the baseline did not state is ``narrowed-condition``, as on any object
+a component reads. The component may produce the object itself now, and a project defines every
+object it holds. Where ``-W missing-producer=ignore`` lets nobody in the project produce it, DDD
+defines it itself, under the condition of its first declaration, which need not be the one of the
+component that was handed over. An archived dictionary is taken for a project's.
 
 ``changed-storage`` covers the four properties of an object that change how it behaves rather than
 what it means, and the event and cycle of a raster: the initial value, ``volatile``, the memory

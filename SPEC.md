@@ -2208,26 +2208,33 @@ object nobody reads. The condition of an input is graded apart. The baseline hol
 of the object an input names, so the condition its dictionary records on it is the reader's own
 ([section 3.3.1](#331-one-object-several-declarations)): it says in which builds the component
 reads the object, and not in which builds the object is there, which is its producer's to say and
-which that run was not shown. Where the candidate holds no producer of the object either, a
-condition added to the input **shall** therefore be `removed-input`, the component reading the
-object in fewer builds, and one replaced by another, or dropped, **shall** be `changed-condition`,
-since the component may then read the object in a build where it did not. Neither is
-`narrowed-condition`, whose reason, a reader that looks for an object that is not there, is the
-producer's condition to give. Where the candidate does hold a producer of the object - a project
-given as the candidate, or the component itself producing it now - the condition it records is
-that producer's and says in which builds the object is there, so it is graded as the condition of
-any object the component reads is, one the baseline did not state being `narrowed-condition`.
+which that run was not shown. Where the candidate is one component file too, the component's next
+version, and does not produce the object, a condition added to the input **shall** therefore be
+`removed-input`, the component reading the object in fewer builds, and one replaced by another, or
+dropped, **shall** be `changed-condition`, since the component may then read the object in a build
+where it did not. Neither is `narrowed-condition`, whose reason is a reader that looks for an object
+that is not there: these conditions say where the component looks, and not where the object is.
+Every other candidate says where the object is, and the condition it records is graded as that of
+any object the component reads, one the baseline did not state being `narrowed-condition`. A
+component that produces the object itself now states the condition on its output. A project defines
+every object it holds, under its producer's condition or, where `missing-producer` is relaxed and
+nobody in it produces the object, under that of its first declaration
+([section 3.3.1](#331-one-object-several-declarations)), which another component than the one handed
+over may have stated. An archived dictionary does not say how it was read, and is taken for a
+project's.
 `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
 file, and read it under the floor `ddd check --standalone` reads a component under - the checks
 that need every component, held back ([section 4](#4-consistency-checks)) - whether or not
 the run said so, because a component given as the baseline is read one way by every caller.
 `ddd compare` has no `--standalone` of its own: a component file given as the baseline is read under
 that floor, as above, and one given as the candidate is read as a project's file is, an input nobody
-in it produces being its own error. Two versions of a component with inputs are therefore compared
+in it produces being its own error, though the condition of that input is graded as above.
+Two versions of a component with inputs are therefore compared
 with `ddd check --baseline --standalone`, the command that takes the option. An archived dictionary
 carries no mark of how it was read, `ddd dump --standalone` included: the mark is a change of the
-format and is *planned*, so a comparison against such a dump is graded as one of a whole project is,
-whose readers the dump records as they were. A candidate given as a description is analysed too, and
+format and is *planned*, so a comparison with such a dump on either side takes it for a whole
+project's, whose readers it records as they were and whose conditions say where its objects are.
+A candidate given as a description is analysed too, and
 all of its findings are reported at their own severities, and its renames are written, whatever
 errors the baseline carries: a broken baseline withholds nothing of the candidate's, and one that
 could not be read at all, which leaves nothing to compare, still lets the candidate's findings be
@@ -2353,8 +2360,8 @@ compile:
   says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
   only the warning below and does not reach this error; the same narrowing of an object nobody
   reads, and a condition going away, stay `changed-condition`. The condition of an input of a
-  component read alone is the reader's own and not the object's while the candidate holds no
-  producer of the object either, and is then never this check (above).
+  component read alone is the reader's own and not the object's where the candidate is one component
+  file too and does not produce the object, and is then never this check (above).
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2460,8 +2467,9 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
   check whoever reads the object, because the object is then in every build; one added or
   replaced is this check only for an object nobody reads, and `narrowed-condition` where a
   component reads it or it is an output of a component read alone. On an input of a component
-  read alone, where the candidate holds no producer of the object either, the condition is the
-  reader's own (above): replaced or dropped it is this check, and added it is `removed-input`.
+  read alone, where the candidate is one component file too and does not produce the object, the
+  condition is the reader's own (above): replaced or dropped it is this check, and added it is
+  `removed-input`.
 - `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as resolved,
   [section 3.3.1](#331-one-object-several-declarations)), `format` or `display_identifier`. The
   instance's name at the head of a composed `display_identifier` is not a change of it, a rename of
@@ -2494,10 +2502,10 @@ Information:
 - `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output
   measurement of a component read alone, got tighter, which is an information, because a reader
   still gets values inside the range it was written for.
-- `removed-input`: an input of a baseline that is a component read alone is gone, or, the
-  candidate holding no producer of the object either, is put under a condition where it had none:
-  the component stops reading it, in every build or in some, which harms nobody. Reported only for
-  a component file.
+- `removed-input`: an input of a baseline that is a component read alone is gone, or, where the
+  candidate is one component file too and does not produce the object, is put under a condition
+  where it had none: the component stops reading it, in every build or in some, which harms nobody.
+  Reported only for a component file.
 
 A `removed-object` or `removed-unused-object` finding, or a `removed-input` one of an input that is
 gone, carries a note when exactly one addition in the candidate is identical to it in interface,

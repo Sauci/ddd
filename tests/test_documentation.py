@@ -13223,14 +13223,15 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         assert "An input the component stopped reading is ``removed-input``" in flat
 
     INPUTS_CONDITION: ClassVar[dict[str, str]] = {
-        "removed-input": "is gone, or, the candidate holding no producer of the object either, is "
-        "put under a condition where it had none: the component stops reading it, in every build "
-        "or in some, which harms nobody",
+        "removed-input": "is gone, or, where the candidate is one component file too and does not "
+        "produce the object, is put under a condition where it had none: the component stops "
+        "reading it, in every build or in some, which harms nobody",
         "narrowed-condition": "The condition of an input of a component read alone is the "
-        "reader's own while the candidate holds no producer of the object either, and is then "
-        "never this check",
-        "changed-condition": "On an input of a component read alone, where the candidate holds no "
-        "producer of the object either, one replaced is this check and one added is",
+        "reader's own where the candidate is one component file too and does not produce the "
+        "object, and is then never this check",
+        "changed-condition": "On an input of a component read alone, where the candidate is one "
+        "component file too and does not produce the object, one replaced is this check and one "
+        "added is",
     }
     """What each home of the three checks says of the condition of an input of a component read
     alone, by the check it says it at."""
@@ -13250,35 +13251,48 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
     def test_the_specification_and_the_comparison_page_say_whose_condition_it_is(self) -> None:
         spec = flattened(SPEC)
         for sentence in (
-            "Where the candidate holds no producer of the object either, a condition added to the "
-            "input **shall** therefore be `removed-input`, the component reading the object in "
-            "fewer builds, and one replaced by another, or dropped, **shall** be "
-            "`changed-condition`, since the component may then read the object in a build where "
-            "it did not.",
-            "Where the candidate does hold a producer of the object - a project given as the "
-            "candidate, or the component itself producing it now - the condition it records is "
-            "that producer's",
+            "Where the candidate is one component file too, the component's next version, and does "
+            "not produce the object, a condition added to the input **shall** therefore be "
+            "`removed-input`, the component reading the object in fewer builds, and one replaced "
+            "by another, or dropped, **shall** be `changed-condition`, since the component may "
+            "then read the object in a build where it did not.",
+            "these conditions say where the component looks, and not where the object is. Every "
+            "other candidate says where the object is, and the condition it records is graded as "
+            "that of any object the component reads, one the baseline did not state being "
+            "`narrowed-condition`.",
+            "A project defines every object it holds, under its producer's condition or, where "
+            "`missing-producer` is relaxed and nobody in it produces the object, under that of its "
+            "first declaration",
+            "which another component than the one handed over may have stated. An archived "
+            "dictionary does not say how it was read, and is taken for a project's.",
+            "an input nobody in it produces being its own error, though the condition of that "
+            "input is graded as above.",
+            "so a comparison with such a dump on either side takes it for a whole project's, whose "
+            "readers it records as they were and whose conditions say where its objects are.",
             "The condition of an input of a component read alone is the reader's own and not the "
-            "object's while the candidate holds no producer of the object either, and is then "
-            "never this check (above).",
-            "replaced or dropped it is this check, and added it is `removed-input`.",
+            "object's where the candidate is one component file too and does not produce the "
+            "object, and is then never this check (above).",
+            "On an input of a component read alone, where the candidate is one component file too "
+            "and does not produce the object, the condition is the reader's own (above): replaced "
+            "or dropped it is this check, and added it is `removed-input`.",
         ):
             assert sentence in spec, sentence
         page = flattened(COMPARING_DELIVERIES)
         for sentence in (
             "The condition of an input of a component read alone, a baseline that is one component "
-            "file, is graded apart. Such a baseline holds no producer of what the component "
-            "reads, so the condition recorded on the object is the one the component reads it "
-            "under, and not the one the object is there under.",
+            "file, is graded apart where the candidate is one component file too, the component's "
+            "next version, and does not produce the object. Neither file then holds a producer of "
+            "what the component reads, so the condition recorded on the object is the one the "
+            "component reads it under, and not the one the object is there under.",
             "Added, it is ``removed-input``, an information, the component reading the object in "
             "fewer builds; replaced or dropped, it is ``changed-condition``, since the component "
             "may then read the object in a build where it did not.",
-            "Where the candidate does hold a producer of the object - the project the component "
-            "was taken into, or the component producing it itself now - the condition is the "
-            "producer's, and one the baseline did not state is ``narrowed-condition``, as on any "
-            "object a component reads.",
-            "Between two projects it is as well, even where ``-W missing-producer=ignore`` lets "
-            "nobody produce the object, because DDD then defines it, under the condition recorded.",
+            "In every other candidate the condition says in which builds the object is there, and "
+            "one the baseline did not state is ``narrowed-condition``, as on any object a "
+            "component reads.",
+            "Where ``-W missing-producer=ignore`` lets nobody in the project produce it, DDD "
+            "defines it itself, under the condition of its first declaration, which need not be "
+            "the one of the component that was handed over.",
             "because a component that reads less harms nobody, and so is one it put under a "
             "condition it did not state, as told above.",
         ):

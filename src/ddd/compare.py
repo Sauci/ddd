@@ -783,6 +783,7 @@ def compare(
     *,
     location: Location | None = None,
     baseline_alone: bool = False,
+    candidate_alone: bool = False,
     candidate_analysed: bool = False,
 ) -> Pairing:
     """Report how far ``candidate`` can stand in for ``baseline``, and hand back the pairing.
@@ -801,9 +802,12 @@ def compare(
     own and nobody else's, because the run was not shown the rest: an output is taken as read
     by every grade that waits on a reader, with no claim about who read it - gone it is
     ``removed-object``, renamed ``renamed-read-object`` - and an input the component stopped
-    reading, in every build or in some, is ``removed-input``, an information
-    (:func:`_readers_not_known`, :func:`_condition_change`). A candidate read alone needs no such
-    flag - the readers a whole baseline records are known, and are the ones named.
+    reading is ``removed-input``, an information (:func:`_readers_not_known`).
+
+    ``candidate_alone`` is the caller saying the same of the candidate. One grade waits on it: the
+    condition of an input, which between two component files is the reader's own, and in a
+    project is the object's (:func:`_condition_change`). No other does, since the readers a whole
+    baseline records are known, and are the ones named.
 
     ``candidate_analysed`` is the caller saying the candidate was analysed in this very run, so
     that the analysis has said ``missing-producer`` of an object that lost its producer while
@@ -832,6 +836,7 @@ def compare(
         bag,
         location,
         baseline_alone=baseline_alone,
+        candidate_alone=candidate_alone,
         candidate_analysed=candidate_analysed,
     )
     _compare_constants(baseline, candidate, bag, location)
@@ -849,6 +854,7 @@ def compare(
             location,
             variables,
             baseline_alone=baseline_alone,
+            candidate_alone=candidate_alone,
             candidate_analysed=candidate_analysed,
             variable_changed=isinstance(old, ResolvedLeaf) and old.instance in changed,
         )
@@ -1430,6 +1436,7 @@ def _compare_object(
     variables: _Variables,
     *,
     baseline_alone: bool,
+    candidate_alone: bool,
     candidate_analysed: bool,
     variable_changed: bool,
 ) -> None:
@@ -1530,6 +1537,7 @@ def _compare_object(
             bag,
             location,
             baseline_alone=baseline_alone,
+            candidate_alone=candidate_alone,
             candidate_analysed=candidate_analysed,
         )
 
@@ -1550,6 +1558,7 @@ def _compare_declaration(
     location: Location | None,
     *,
     baseline_alone: bool,
+    candidate_alone: bool,
     candidate_analysed: bool,
 ) -> None:
     """Who produces the thing, and under which condition: two findings of their own.
@@ -1602,7 +1611,9 @@ def _compare_declaration(
             )
 
     if old.condition != new.condition:
-        check, consequence = _condition_change(old, new, baseline_alone=baseline_alone)
+        check, consequence = _condition_change(
+            old, new, baseline_alone=baseline_alone, candidate_alone=candidate_alone
+        )
         bag.add(
             check,
             f"'{old.name}': condition {describe_condition(old.condition)} became "
@@ -1619,6 +1630,7 @@ def _compare_structured(
     location: Location | None,
     *,
     baseline_alone: bool,
+    candidate_alone: bool,
     candidate_analysed: bool,
 ) -> set[str]:
     """Compare the variables that are structured on a side, as the variables they are.
@@ -1695,6 +1707,7 @@ def _compare_structured(
             bag,
             location,
             baseline_alone=baseline_alone,
+            candidate_alone=candidate_alone,
             candidate_analysed=candidate_analysed,
         )
     return changed
@@ -1812,7 +1825,9 @@ def _compare_rasters(
             )
 
 
-def _condition_change(old: _Joined, new: _Joined, *, baseline_alone: bool) -> tuple[str, str]:
+def _condition_change(
+    old: _Joined, new: _Joined, *, baseline_alone: bool, candidate_alone: bool
+) -> tuple[str, str]:
     """The check the change of a condition is, and what the change costs, which depends on its
     direction and on whose condition it is.
 
@@ -1826,13 +1841,14 @@ def _condition_change(old: _Joined, new: _Joined, *, baseline_alone: bool) -> tu
     A component read alone holds no producer of what it reads, so the condition recorded on an
     input of it is the one the component reads the object under, and says nothing of where the
     object is. Added, the component reads less, as one that dropped the input does; replaced or
-    dropped, it may read the object in a build where it did not. That holds while the candidate
-    has no producer of the object either: one it has puts its own condition there. And it holds
-    for a component alone. A project as the baseline defines every object it holds, one that
-    nobody in it produces too, under the condition recorded, so there a reader does look for an
-    object that is not there.
+    dropped, it may read the object in a build where it did not. That takes a component read
+    alone on both sides, neither producing the object: a producer puts its own condition there,
+    and a project defines every object it holds, one that nobody in it produces too, under the
+    condition of its first declaration, which another component may have stated. Either way the
+    condition recorded says where the object is, and a reader does look for one that is not
+    there.
     """
-    if baseline_alone and old.owner is None and new.owner is None:
+    if baseline_alone and candidate_alone and old.owner is None and new.owner is None:
         reader = ", ".join(old.consumers)
         if old.condition is None:
             return "removed-input", (

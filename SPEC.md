@@ -3988,7 +3988,8 @@ DWARF debug information, versions 2 to 5, and prints the declarations of the C v
 or matched (a separate debug file is out of scope: one whose program sections hold no
 contents is refused, and `--image` of `ddd generate` places the addresses it gives all the
 same), as json on standard output: a list of interface entries, or with `--component NAME`
-a component file whose `types` holds the structures the variables name. A `SYMBOL` is
+a component file whose `types` holds the structures the variables name; the list has no place
+for them, and `elf-types-omitted` says so where a variable it prints names one. A `SYMBOL` is
 `[UNIT:]PATTERN`: a C identifier matched exactly, or a glob matched case sensitively, narrowed
 to the compilation unit whose name is `UNIT` or ends in `/UNIT`, `/` and `\` separating alike.
 A candidate is a variable at the top of a unit with a static address; the `static` locals of a
@@ -4035,7 +4036,8 @@ What the image states, the declaration states:
   plain type, which is then read as one.
 - `conversion`: an `enum` conversion carrying the enumerators in declaration order, named by
   the typedef closest to the enum, else by its tag, else by a name made from what first reaches
-  it; for anything else none. That raw equals physical is an engineering claim the author states
+  it, which `elf-name-synthesized` says; for anything else none. That raw equals physical is an
+  engineering claim the author states
   ([section 3.4](#34-conversions)), and an image says nothing of it, so an entry or a
   structure member the tool prints without one is a `schema` error until its author states it.
   `--identity-conversions` writes the identity on every entry and member that is not an enum, on
@@ -4045,18 +4047,25 @@ What the image states, the declaration states:
   with its top bit set, is negative. Any other fixed-width constant is the unsigned value it
   holds, whatever the sign of the enum and whether its form is narrower or wider than the
   enum: 200 and 40000 in a signed 32 bit enum, and 200 in a 1 byte unsigned one, stay positive.
-- a structure: its `typename`, and one `struct` entry of `types`, members in declaration
-  order, a bitfield a `bits` member. `const` or `volatile` on a member cannot be stated, and a
-  `_Bool` bitfield is described as a `uint8` one.
+- a structure: its `typename`, named as an enum is, under the same `elf-name-synthesized` where
+  it has neither typedef nor tag, and one `struct` entry of `types`, members in declaration
+  order, a bitfield a `bits` member. `const` or `volatile` on a member cannot be stated, DDD
+  qualifying whole objects, which `elf-qualifier-dropped` says, and a `_Bool` bitfield is
+  described as a `uint8` one of the same width, which `elf-boolean-bitfield` says.
 - `init`: from the image's bytes in its byte order - an array whose elements are all equal as
   that one value, a `float32` as the shortest decimal that reads back to it, except FLT_MAX
   and its negative, which are written as the double each is, because their shortest spelling
   lies past the `float32` range DDD holds it to - and none for a variable in a section without contents, whose bytes the image does not hold. A structured
-  object states none ([section 3.7](#37-type-description)).
+  object states none ([section 3.7](#37-type-description)), and one whose bytes in the image are
+  not all zero is `elf-init-dropped`. A variable that runs past the end of its section, or that
+  starts as a value DDD has no spelling for, a `boolean` byte that is neither 0 nor 1, a NaN or
+  an infinity, is `elf-init-unsupported` and is not described.
 - `section`: where the variable's section is not one of the toolchain's defaults, `.data`,
   `.bss`, `.rodata`, `.sdata`, `.sbss`, `.sdata2`, `.sbss2`, `.srodata`, `.data1` and
   `.rodata1`. It is the image's output section, which the project **must** declare
-  ([section 3.5](#35-memory-placement)). It is the section the variable's symbol names
+  ([section 3.5](#35-memory-placement)) and which a linker script may have named otherwise than
+  the source did: `elf-section` says so once for each section stated. It is the section the
+  variable's symbol names
   (`st_shndx`) where that holds its address; where two sections hold the address, as a linker
   script that overlays them makes it, and the symbol names neither, the variable is refused,
   `elf-section-ambiguous`, since its section and its initial value cannot be stated.

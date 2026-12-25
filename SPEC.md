@@ -2205,15 +2205,19 @@ input the component stopped reading is `removed-input`, an information, because 
 reads less harms nobody, and any other change of an input is graded as one of an object its
 component reads, but for its condition, below. An object it declares `local` keeps its grade,
 `removed-unused-object`, because no other component can read it, as it keeps every grade of an
-object nobody reads. The condition of an input is graded apart. With no producer in the run, the
-condition the dictionary records on an input of a component read alone is the reader's own
+object nobody reads. The condition of an input is graded apart. The baseline holds no producer
+of the object an input names, so the condition its dictionary records on it is the reader's own
 ([section 3.3.1](#331-one-object-several-declarations)): it says in which builds the component
 reads the object, and not in which builds the object is there, which is its producer's to say and
-which the run was not shown. A condition added to such an input **shall** therefore be
-`removed-input`, the component reading the object in fewer builds, and one replaced by another, or
-dropped, **shall** be `changed-condition`, the component then reading the object in a build where
-it did not. Neither is `narrowed-condition`, whose reason, a reader that looks for an object that
-is not there, is the producer's condition to give.
+which that run was not shown. Where the candidate holds no producer of the object either, a
+condition added to the input **shall** therefore be `removed-input`, the component reading the
+object in fewer builds, and one replaced by another, or dropped, **shall** be `changed-condition`,
+since the component may then read the object in a build where it did not. Neither is
+`narrowed-condition`, whose reason, a reader that looks for an object that is not there, is the
+producer's condition to give. Where the candidate does hold a producer of the object - a project
+given as the candidate, or the component itself producing it now - the condition it records is
+that producer's and says in which builds the object is there, so it is graded as the condition of
+any object the component reads is, one the baseline did not state being `narrowed-condition`.
 `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
 file, and read it under the floor `ddd check --standalone` reads a component under - the checks
 that need every component, held back ([section 4](#4-consistency-checks)) - whether or not
@@ -2255,9 +2259,10 @@ counted as a number, `[]` when nothing was renamed; an instance with no leaf is 
 its own `id`, and a member of an instance that has leaves is listed once per member, its `id` being
 the instance's `id` followed by the member's path below the instance as the access path spells it -
 `.latest` for a member of a single structure, `[2].raw` for a member of the third element of an
-array of them, with no `.` before the index. The file is written as `ddd dump -o` writes a
-dictionary: its directory is made, it is staged beside its target and renamed onto it, and it is
-left alone when it would not change. It is written whether or not the comparison found errors,
+array of them, with no `.` before the index. A variable renamed as it passed from one form to the
+other (below) is listed once as well, under its own `id`. The file is written as `ddd dump -o`
+writes a dictionary: its directory is made, it is staged beside its target and renamed onto it, and
+it is left alone when it would not change. It is written whether or not the comparison found errors,
 because a delivery that cannot be accepted still needs its renames listed - and not at all when a
 side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
 `ddd check --baseline` runs the candidate's own plugins and writes no rename list.
@@ -2277,15 +2282,14 @@ compile:
   description, of an object or of an enumerator, is documentation and is never compared. A
   conversion table compares by its `interpolate`, its `default` and every one of its points, a
   number by its value and not by its spelling; a message states how many points such a table has,
-  not each, and so names the first one that differs. An enum
-  inside a project compares by its name alone ([section 4](#4-consistency-checks)), because
-  `enum-conflict` owns the enumerators there and reporting them twice said nothing; a comparison of
-  two deliveries has no such finding to leave them to, so it compares them itself. A referenced
-  object is compared as the object the reference names and not as its spelling: where the two
-  referents pair as one object, by `id`, or by name where no `id` says otherwise, nothing changed,
-  so an axis renamed under its `id`, the curve following, is the axis's rename alone; and a
-  spelling kept while the name passed to another object is a change, which the message says in so
-  many words, `now names a different object`. Locality is
+  not each, and so names the first one that differs. An enum inside a project compares by its name
+  alone ([section 4](#4-consistency-checks)), because `enum-conflict` owns the enumerators there and
+  reporting them twice said nothing; a comparison of two deliveries has no such finding to leave
+  them to, so it compares them itself. A referenced object is compared as the object the reference
+  names and not as its spelling: where the two referents pair as one object, by `id`, or by name
+  where no `id` says otherwise, nothing changed, so an axis renamed under its `id`, the curve
+  following, is the axis's rename alone; and a spelling kept while the name passed to another object
+  is a change, which the message says in so many words, `now names a different object`. Locality is
   whether the object is local to its component ([section 2.1](#21-scope)); a local object becoming
   shared, or the reverse, changes who **may** use it. A bitfield's width and the layout of an
   instance are what a released structure fixed for its consumers
@@ -2321,8 +2325,9 @@ compile:
   ([section 3.9](#39-constant-vocabulary)), since that is what the macro expands to: `2` respelled
   `2.0` **shall** be `changed-interface` as a changed number is, a reader's `#if N == 2` or
   `x[N]` no longer compiling and its `a / N` turning from an integer division into a floating
-  one, while `2.0` respelled `2.00`, or `1000.0` respelled `1e3`, reaches the outputs as it did and
-  is no change. An
+  one, and so **shall** `0.0` respelled `-0.0`, the macro carrying the sign as the stored bytes
+  of an initial value do, while `2.0` respelled `2.00`, `1000.0` respelled `1e3` or a whole `0`
+  respelled `-0` reaches the outputs as it did and is no change. An
   object it dimensions says its own shape at the object as well, because the macro and the size are
   two facts and neither stands for the other, and that shape is told with the size each constant
   gives, `[N=8] != [N=4]`, since the spelling alone reads the same on both sides of a size that
@@ -2349,7 +2354,8 @@ compile:
   says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
   only the warning below and does not reach this error; the same narrowing of an object nobody
   reads, and a condition going away, stay `changed-condition`. The condition of an input of a
-  component read alone is the reader's own and not the object's, and is never this check (above).
+  component read alone is the reader's own and not the object's while the candidate holds no
+  producer of the object either, and is then never this check (above).
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2455,8 +2461,8 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
   check whoever reads the object, because the object is then in every build; one added or
   replaced is this check only for an object nobody reads, and `narrowed-condition` where a
   component reads it or it is an output of a component read alone. On an input of a component
-  read alone the condition is the reader's own (above): replaced or dropped it is this check, and
-  added it is `removed-input`.
+  read alone, where the candidate holds no producer of the object either, the condition is the
+  reader's own (above): replaced or dropped it is this check, and added it is `removed-input`.
 - `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as resolved,
   [section 3.3.1](#331-one-object-several-declarations)), `format` or `display_identifier`. The
   instance's name at the head of a composed `display_identifier` is not a change of it, a rename of
@@ -2489,20 +2495,22 @@ Information:
 - `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output
   measurement of a component read alone, got tighter, which is an information, because a reader
   still gets values inside the range it was written for.
-- `removed-input`: an input of a baseline that is a component read alone is gone, or is put under
-  a condition where it had none: the component stops reading it, in every build or in some, which
-  harms nobody. Reported only for a component file.
+- `removed-input`: an input of a baseline that is a component read alone is gone, or, the
+  candidate holding no producer of the object either, is put under a condition where it had none:
+  the component stops reading it, in every build or in some, which harms nobody. Reported only for
+  a component file.
 
-A `removed-object`, `removed-input` or `removed-unused-object` finding carries a note when exactly
-one addition in the candidate is identical to it in interface, storage and references, and under a
-different name:
+A `removed-object` or `removed-unused-object` finding, or a `removed-input` one of an input that is
+gone, carries a note when exactly one addition in the candidate is identical to it in interface,
+storage and references, and under a different name:
 `'X' was added with an identical interface; if that was a rename, the id did not travel with it`. It
 asserts nothing and pairs nothing - the two may simply be different objects - and stays silent the
-moment more than one addition matches equally well. It stays silent too where a delivery offers more
-than eight additions alike in every one of those properties: a crowd no single candidate was
-going to come out of, and the note is advisory where the answer to it is not. A removed instance
-with no leaf carries no such note, since it has no interface to match an addition on. This is the
-only part of the feature that helps a project which never adopts `id` at all.
+moment more than one addition matches equally well. It stays silent too where a delivery offers
+more than eight additions that match it in interface and storage, whatever each of them refers
+to: such a crowd is not searched, the note being advisory where the answer to it is not. A
+removed instance with no leaf carries no such note, since it has no interface to match an
+addition on. This is the only part of the feature that helps a project which never adopts `id`
+at all.
 
 A member of a structured object ([section 3.7](#37-type-description)) has no declaration of its own
 to carry an `id`: it is paired by the `id` of its instance together with its path below the
@@ -2551,7 +2559,15 @@ was and what it is: every reader's header declares another type, as it does wher
 becomes a `uint16`. It is not one name gone and the same name new. The leaves the structure
 brings are the additions they are, and the leaves a structure takes away with it the removals. A
 name that the two forms state under two different ids **shall** be `reused-name`, as it is between
-two objects of one form.
+two objects of one form. Across the two forms a finding **shall** be said once, at the variable,
+whichever form the baseline has, since no leaf of the one answers to anything in the other: the
+change of form, a name reused, and a rename of the variable, which is graded as any variable's is
+and is in the migration map under the variable's `id`. Beside the change of form the two are
+compared on what both forms state at the variable - its volatility, its section, its raster, its
+producer and its condition - each reported as it is for any variable, its `kind`, its array shape
+and its locality being part of the one `changed-interface`. What a plain object states and a
+structure leaves to its members - limits, an initial value and an entry in the A2L - has nothing
+to be compared with and is not reported, the change of form being the finding to act on.
 
 Limits **shall** be graded by the direction the data flows. Calibration data flows into the
 software, so widening its limits **shall** be silent, because every value the baseline

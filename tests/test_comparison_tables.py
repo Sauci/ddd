@@ -120,8 +120,8 @@ _NOT_COMPARED_RESOLVED: dict[str, str] = {
     "deliberately silent, and neither is expressible as an equality",
     "references": "compared by a hand-written branch, _compare_references, for the same reason "
     "limits is: the answer is not a property of the entry alone. A referent is named, and "
-    "resolving that name to the referent's identity needs both sides of the comparison - was "
-    "and now - which no table entry, built from one entry at a time, can reach",
+    "whether two names stand for one object is what the pairing of the two deliveries says, "
+    "which no table entry, built from one entry at a time, can reach",
     "extensions": "a plugin's block is compared by that plugin's compare hook and by nothing "
     "built in: putting it in a table would turn the commit that stamps a project into a "
     "changed-interface on every object, and DDD does not know what a change inside one means",
@@ -138,12 +138,12 @@ _BELONGS_TO_THE_VARIABLE = (
     "instance instead"
 )
 _NOT_COMPARED_LEAF: dict[str, str] = {
-    "path": "the path is what a leaf is called - ResolvedLeaf.name returns it - so it is the "
-    "key the comparison pairs on, exactly like the name of a plain object, and never a thing "
+    "path": "the path is what a leaf is called - ResolvedLeaf.name returns it - and its part "
+    "below the variable is the key the leaf is paired on inside that variable, never a thing "
     "compared once the pairing is made",
-    "instance": "the first segment of the path, which is therefore compared as part of it; a "
-    "leaf whose variable was renamed is the same leaf under a new path, which renamed-object "
-    "reports for the variable once instead of once per member",
+    "instance": "the variable the leaf is a member of, which is paired first and is where the "
+    "leaf is looked for; a leaf whose variable was renamed is the same leaf under a new path, "
+    "which is a finding of its own",
     "instance_id": _NOT_COMPARED_RESOLVED["id"],
     "kind": _BELONGS_TO_THE_VARIABLE,
     "local": _BELONGS_TO_THE_VARIABLE,
@@ -160,6 +160,14 @@ _NOT_COMPARED_INSTANCE: dict[str, str] = {
     "variable's export into each member's, and the variable's own format and display "
     "identifier reach no record at all - the a2l backend reads a structured object only "
     "through its leaves",
+}
+
+# A variable that passes between a plain object and a structured one is compared on what the two
+# forms both state. Everything else is one form's alone, which the one entry ``form`` stands for.
+_NOT_COMPARED_ACROSS_THE_FORMS: dict[str, str] = {
+    "a2l": "a plain object asks for one entry in the a2l and a structured one leaves its own to "
+    "its members, so there is nothing to hold it against; the change of form is the finding to "
+    "act on",
 }
 
 
@@ -312,6 +320,24 @@ class TestEveryModelFieldIsAccountedFor:
                 f"_NOT_COMPARED_INSTANCE here."
             )
 
+    def test_every_field_the_two_forms_of_a_variable_share(self) -> None:
+        """A plain object and a structured one are one variable in two forms, compared across the
+        forms on what both state - so a field that one of the two models gains and the other has
+        is asked for here as it is for a pair of one form."""
+        compared = table_names(compare._FORM_INTERFACE_FIELDS, compare._INSTANCE_STORAGE_FIELDS)
+        for name in ResolvedObject.model_fields.keys() & ResolvedInstance.model_fields.keys():
+            accounted = (
+                name in compared
+                or DERIVED_AS.get(name) in compared
+                or name in _NOT_COMPARED_RESOLVED
+                or name in _NOT_COMPARED_ACROSS_THE_FORMS
+            )
+            assert accounted, (
+                f"'{name}' is on a plain object and on a structured variable and is compared by "
+                f"nothing where one becomes the other. Add it to a table of the two forms in "
+                f"ddd/compare.py, or to _NOT_COMPARED_ACROSS_THE_FORMS here."
+            )
+
     def test_every_field_of_a_constant(self) -> None:
         """A constant is compared as an entry, by its name, on its value; its description is a
         note for a human that reaches no output a reader is compiled against."""
@@ -375,6 +401,8 @@ class TestEveryModelFieldIsAccountedFor:
             ("object", ("_INTERFACE_FIELDS", "_STORAGE_FIELDS")),
             ("leaf", ("_LEAF_INTERFACE_FIELDS", "_LEAF_STORAGE_FIELDS")),
             ("instance", ("_INSTANCE_INTERFACE_FIELDS", "_INSTANCE_STORAGE_FIELDS")),
+            ("object", ("_FORM_INTERFACE_FIELDS", "_INSTANCE_STORAGE_FIELDS")),
+            ("instance", ("_FORM_INTERFACE_FIELDS", "_INSTANCE_STORAGE_FIELDS")),
         ],
     )
     def test_the_resolved_shape_entry_reads_the_dimension_spellings(
@@ -426,6 +454,12 @@ class TestEveryModelFieldIsAccountedFor:
             assert name in ResolvedInstance.model_fields, (
                 f"_NOT_COMPARED_INSTANCE names '{name}', which ResolvedInstance does not declare"
             )
+        for name in _NOT_COMPARED_ACROSS_THE_FORMS:
+            for model in (ResolvedObject, ResolvedInstance):
+                assert name in model.model_fields, (
+                    f"_NOT_COMPARED_ACROSS_THE_FORMS names '{name}', which {model.__name__} does "
+                    f"not declare"
+                )
 
 
 class TestComparisonTables:
@@ -546,6 +580,7 @@ class TestComparisonTables:
         [
             ("_INTERFACE_FIELDS", "_DEFERRED_INTERFACE_FIELDS"),
             ("_INSTANCE_INTERFACE_FIELDS", "_DEFERRED_INSTANCE_INTERFACE_FIELDS"),
+            ("_FORM_INTERFACE_FIELDS", "_DEFERRED_FORM_INTERFACE_FIELDS"),
         ],
     )
     def test_the_deferred_table_differs_only_in_the_shape_entry(
@@ -577,6 +612,18 @@ class TestComparisonTables:
         assert whole - leaf == set(compare._OF_THE_VARIABLE)
         instance = table_names(compare._INSTANCE_INTERFACE_FIELDS, compare._INSTANCE_STORAGE_FIELDS)
         assert instance >= compare._OF_THE_VARIABLE
+
+    def test_the_form_of_a_variable_tells_every_pair_of_the_two_forms_apart(self) -> None:
+        """The one entry of the across-the-forms table that no other table has, and the one that
+        always differs: it says what the variable was and what it is, the datatype of a plain
+        object and the structure of a structured one."""
+        form = next(field for field in compare._FORM_INTERFACE_FIELDS if field.name == "form")
+        assert form.value(resolved_object()) != form.value(resolved_instance())
+        assert form.describe(resolved_object()) == "plain uint8"
+        assert form.describe(resolved_instance()) == "structure 'S_t'"
+        assert "form" not in table_names(
+            compare._INTERFACE_FIELDS, compare._INSTANCE_INTERFACE_FIELDS
+        )
 
     def test_the_type_of_a_structured_variable_is_on_no_other_table(self) -> None:
         """What a variable is a variable *of* reaches no leaf, so nothing else can compare it.

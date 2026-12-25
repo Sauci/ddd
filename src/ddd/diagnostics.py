@@ -349,18 +349,20 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "component read alone, whose readers the run was not shown",
                comparison=True),
         _check("removed-input", Severity.INFO,
-               "an input of a component read alone is gone: the component stops reading it, "
-               "which harms nobody",
+               "an input of a component read alone is gone, or, where the candidate is one "
+               "component file too and does not produce the object, is put under a condition where "
+               "it had none: the component stops reading it, in every build or in some, which "
+               "harms nobody",
                comparison=True),
         _check("changed-interface", Severity.ERROR,
                "kind, datatype, unit, scaling, shape, axes, locality or where a table keeps "
-               "its point counts changed, or the value of a constant, or the layout a released "
-               "structure fixed: a bitfield's width, the type a structured variable names, or "
-               "the members of that structure in order, each with what it holds and its "
-               "dimensions, nested and external ones included, an external one by its header "
-               "too, save a member added at the end of it when the variable is no array, or "
-               "volatile turned on for an object a component reads or an output of a component "
-               "read alone",
+               "its point counts changed, or a plain object became a structured one or the "
+               "reverse, or the value of a constant, or the layout a released structure fixed: a "
+               "bitfield's width, the type a structured variable names, or the members of that "
+               "structure in order, each with what it holds and its dimensions, nested and "
+               "external ones included, an external one by its header too, save a member added at "
+               "the end of it when the variable is no array, or volatile turned on for an object "
+               "a component reads or an output of a component read alone",
                comparison=True),
         _check("removed-constant", Severity.ERROR,
                "a constant of the baseline is gone, so a reader that uses its macro no longer "
@@ -399,12 +401,17 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("narrowed-condition", Severity.ERROR,
                "the preprocessor condition of an object somebody reads, or of any output of a "
                "component read alone, was added or replaced, so a reader compiled against the "
-               "baseline does not link in a build where the new condition is false",
+               "baseline does not link in a build where the new condition is false; the condition "
+               "of an input of a component read alone is the reader's own where the candidate is "
+               "one component file too and does not produce the object, and is then never this "
+               "check",
                comparison=True),
         _check("changed-condition", Severity.WARNING,
                "the preprocessor condition of an object changed; one added or replaced on an "
                "object somebody reads, or on an output of a component read alone, is "
-               "narrowed-condition instead",
+               "narrowed-condition instead; on an input of a component read alone, where the "
+               "candidate is one component file too and does not produce the object, one replaced "
+               "is this check and one added is removed-input",
                comparison=True),
         _check("changed-a2l", Severity.WARNING, "the a2l entry of an object changed",
                comparison=True),

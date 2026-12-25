@@ -2821,16 +2821,7 @@ def _analyze_read(
         # A plugin hook that raises is a usage error naming the plugin (SPEC.md section 3.11); the
         # findings collected before the hook ran are the project's, and are printed first.
         dictionary = analyze(workspace, bag)
-    resolved = Resolved(
-        dictionary,
-        workspace.plugins,
-        workspace.locate,
-        True,
-        workspace.sources(),
-        workspace.settings,
-        skipped=workspace.skipped,
-    )
-    return resolved, bag, True
+    return Resolved.described(workspace, dictionary), bag, True
 
 
 def _refuse_a_directory(path: Path, option: str) -> None:

@@ -453,9 +453,9 @@ component long before an integrator ever sees it. With ``--baseline`` the gate c
 component with its predecessor, and what it can know is what one file shows: an output a
 component drops, renames, puts under a new condition or turns ``volatile`` fails that gate,
 whoever reads it, and the limits of a measurement it widens are warned of, while an input it
-stops reading does not fail it. That holds when the baseline is the component file itself; an
-archived dump of a component carries no mark of how it was read, and :doc:`comparing_deliveries`
-says what that costs.
+stops reading, in every build or in those a new condition leaves out, does not fail it. That
+holds when the baseline is the component file itself; an archived dump of a component carries
+no mark of how it was read, and :doc:`comparing_deliveries` says what that costs.
 ``ddd generate`` takes no ``--standalone``: generating from a component is generating the c
 and the a2l of a project of one, and the inputs nobody produces there are errors that stop
 the run. A supplier who wants the files anyway asks for them with ``--force``, which the errors of

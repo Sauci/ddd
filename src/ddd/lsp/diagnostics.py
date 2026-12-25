@@ -233,19 +233,10 @@ def _run(
         covered = frozenset(workspace.sources())
         built = index_of(workspace)
         if not bag.has_errors:
-            # Exactly what `deliveries.read_dictionary` builds for a side of a comparison given
-            # as a description, from the same workspace: a run of the checks over a project and
-            # a read of it as a delivery resolve the same five things, and they say so here by
-            # holding one shape rather than two that have to be kept in step by hand.
-            resolved = Resolved(
-                analyze(workspace, bag),
-                workspace.plugins,
-                workspace.locate,
-                True,
-                workspace.sources(),
-                workspace.settings,
-                skipped=workspace.skipped,
-            )
+            # What `deliveries.read_dictionary` makes of a side of a comparison given as a
+            # description, made by the same function: a run of the checks over a project and a
+            # read of it as a delivery resolve the same things.
+            resolved = Resolved.described(workspace, analyze(workspace, bag))
     except PluginError as error:
         # A hook or a model raising is a defect of the plugin, not of the project: ``ddd
         # check`` reports it as a usage error, but the server promises findings and never an

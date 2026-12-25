@@ -19,7 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Self
 
 from ddd.diagnostics import (
     CHECKS,
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
     from ddd.compare import Pairing
     from ddd.ir import DataDictionary
+    from ddd.loading import Workspace
     from ddd.plugins import Plugin, PluginError
 
 BASELINE_PREFIX: Final = "in the baseline: "
@@ -138,9 +139,11 @@ class Resolved:
 
     What a dictionary cannot say of itself, and what ``compare`` has to be told: the readers it
     records for an object are the component's own and nobody else's, because the run was not
-    shown the rest. A project description is whole. An archived dump is graded as whole too,
-    though a ``dump --standalone`` of a component is partial: it carries no mark saying so, the
-    mark is a change of the format, and a dump is compared as it always was."""
+    shown the rest, and the condition it records on an input is the one the component reads the
+    object under, where a project's says in which builds the object is there. A project
+    description is whole. An archived dump is graded as whole too, though a ``dump --standalone``
+    of a component is partial: it carries no mark saying so, the mark is a change of the format,
+    and a dump is compared as it always was."""
 
     skipped: tuple[str, ...] = field(kw_only=True)
     """The plugins a description given for this side names that its read did not run, as
@@ -149,6 +152,26 @@ class Resolved:
     What a comparison has to know of its candidate: a plugin's name is known once it ran, so a
     plugin the baseline records may be one the candidate names and its read skipped, and is then
     not said to be missing from it (:func:`~ddd.plugins.run_compare_hooks`)."""
+
+    @classmethod
+    def described(cls, workspace: Workspace, dictionary: DataDictionary) -> Self:
+        """The side of a comparison a description is: ``dictionary``, what the analysis of
+        ``workspace`` made, and what a comparison takes from the workspace itself.
+
+        The one place the two are put together. A delivery read to be compared, the project of a
+        command and the run the page's candidate comes of are each resolved out of a workspace,
+        and one of them that said nothing of a component file being read alone would have it
+        graded as a project."""
+        return cls(
+            dictionary,
+            workspace.plugins,
+            workspace.locate,
+            True,
+            workspace.sources(),
+            workspace.settings,
+            alone=not workspace.projects,
+            skipped=workspace.skipped,
+        )
 
 
 def load_dictionary(
@@ -281,16 +304,7 @@ def read_dictionary(
         if workspace is None or bag.count(Severity.ERROR) > held:
             account.refusal = Refusal.DESCRIPTION
             return None
-        return Resolved(
-            analyze(workspace, bag),
-            workspace.plugins,
-            workspace.locate,
-            True,
-            workspace.sources(),
-            workspace.settings,
-            alone=not workspace.projects,
-            skipped=workspace.skipped,
-        )
+        return Resolved.described(workspace, analyze(workspace, bag))
     if document is not None and not holds_a_dictionary(document):
         # Neither: ``format`` has a default, so a file stating only a name validates as an empty
         # dictionary - every object of the other side an addition, or a removal - and is a
@@ -518,6 +532,7 @@ def compare_deliveries(
         bag,
         location=location,
         baseline_alone=baseline.alone,
+        candidate_alone=candidate.alone,
         candidate_analysed=candidate.from_description,
     )
     refused = False

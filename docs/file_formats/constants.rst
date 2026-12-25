@@ -30,12 +30,14 @@ fractional, so ``2.0`` and ``1e3`` both are. The outputs carry the number in its
 spelling that reads back as the same number - a whole number without a point, any other with
 a point or an exponent - so ``{"name": "CELL_GAIN", "value": 2.50}`` reaches a c header as
 the double literal ``2.5``, and ``1e3`` as ``1000.0``. The type survives the trip even where
-the spelling does not: a value written with a point is emitted with one. The value is a literal only: an expression would put a parser and an
-evaluation order into a description format, and a constant cannot name another constant -
-what cannot be written cannot cycle. ``description`` is where the meaning of a number is
-written down once, instead of being implied by every object that happens to use it. The file is listed in the ``includes`` of a
-project like any other description, and ``ddd schema constants`` prints its published
-contract. A file that declares no constant loads, reported as ``empty-vocabulary``.
+the spelling does not: a value written with a point is emitted with one, so ``2`` respelled ``2.0``
+is another constant to :doc:`a comparison of two deliveries </comparing_deliveries>`, and ``2.0``
+respelled ``2.00`` is the same one. The value is a literal only: an expression would put a parser
+and an evaluation order into a description format, and a constant cannot name another constant -
+what cannot be written cannot cycle. ``description`` is where the meaning of a number is written
+down once, instead of being implied by every object that happens to use it. The file is listed in
+the ``includes`` of a project like any other description, and ``ddd schema constants`` prints its
+published contract. A file that declares no constant loads, reported as ``empty-vocabulary``.
 
 A declared constant has a second possible home, with entries of exactly this form: the
 ``constants`` list a :doc:`component <component>` may carry for the constants it publishes.

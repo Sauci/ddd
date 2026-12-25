@@ -1038,33 +1038,35 @@ registry can be read in one place.
        every grade that waits on a reader takes such an output as read.
    * - ``changed-interface``
      - error
-     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point
-       counts changed, or the value of a constant, or the layout a released structure fixed: a
-       bitfield's width, the type a structured variable names, or the members of that structure
-       in order, each with what it holds and its dimensions, nested and external ones included,
-       an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a
-       component read alone. Turned on, ``volatile`` is the interface of an object a reader was
-       compiled against: a reader built without the qualifier reaches it through an lvalue that is
-       not volatile, which C leaves undefined, and the finding is not repeated as
-       ``changed-storage``. Scaling compares an enum by its name and its ordered enumerators, whose
-       descriptions are documentation and are not compared, and a table by every number it states,
-       naming the first point that differs.
+     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point counts
+       changed, or a plain object became a structured one or the reverse, or the value of a
+       constant, or the layout a released structure fixed: a bitfield's width, the type a structured
+       variable names, or the members of that structure in order, each with what it holds and its
+       dimensions, nested and external ones included, an external one by its header too, save a
+       member added at the end of it when the variable is no array, or volatile turned on for an
+       object a component reads or an output of a component read alone. Turned on, ``volatile`` is
+       the interface of an object a reader was compiled against: a reader built without the
+       qualifier reaches it through an lvalue that is not volatile, which C leaves undefined, and
+       the finding is not repeated as ``changed-storage``. Scaling compares an enum by its name and
+       its ordered enumerators, whose descriptions are documentation and are not compared, and a
+       table by every number it states, naming the first point that differs.
    * - ``renamed-read-object``
      - error
      - an object of the baseline that a component read, or an output of a component read alone, is
        offered under a different name. A reader may be a binary compiled against the baseline's
        headers, and it looks for a spelling that is gone. A structured variable's rename is said
-       under each leaf's path, and each leaf answers for its variable's readers.
-       ``-W renamed-object`` relaxes the warning an unread object's rename is, and does not reach
-       this error.
+       under the path of each leaf the two deliveries share, and each leaf answers for its
+       variable's readers; it is said at the variable where they share none. ``-W renamed-object``
+       relaxes the warning an unread object's rename is, and does not reach this error.
    * - ``narrowed-condition``
      - error
      - the preprocessor condition of an object a component reads, or of any output of a component
        read alone, was added or replaced, so a reader compiled against the baseline does not link in
        a build where the new condition is false. DDD cannot weigh one condition against another and
        takes a replacement as the builds the object is present in changing. A
-       ``-W changed-condition`` relaxation does not reach it.
+       ``-W changed-condition`` relaxation does not reach it. The condition of an input of a
+       component read alone is the reader's own where the candidate is one component file too and
+       does not produce the object, and is then never this check.
    * - ``reused-name``
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
@@ -1126,7 +1128,9 @@ registry can be read in one place.
      - warning
      - the preprocessor condition of an object changed; one added or replaced on an object a
        component reads, or on an output of a component read alone, is ``narrowed-condition``
-       instead.
+       instead. On an input of a component read alone, where the candidate is one component file too
+       and does not produce the object, one replaced is this check and one added is
+       ``removed-input``.
    * - ``changed-a2l``
      - warning
      - the a2l entry of an object changed.
@@ -1155,9 +1159,11 @@ registry can be read in one place.
        for.
    * - ``removed-input``
      - info
-     - an input of a component read alone is gone: the component stops reading it, which harms
-       nobody. Only for a baseline that is a component file, whose dictionary records no
-       reader but the component itself.
+     - an input of a component read alone is gone, or, where the candidate is one component file
+       too and does not produce the object, is put under a condition where it had none: the
+       component stops reading it, in every build or in some, which harms nobody. Only for a
+       baseline that is a component file, whose dictionary records no reader but the component
+       itself.
 
 The producing component wins
 ----------------------------

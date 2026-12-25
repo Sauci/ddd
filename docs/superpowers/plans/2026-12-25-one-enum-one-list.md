@@ -72,9 +72,9 @@ class _Analysis:
 
 # Task 2
 class _EnumRegistry:
-    def first(self, conversion: EnumConversion) -> tuple[EnumConversion, Location] | None
+    def first(self, conversion: Conversion) -> tuple[EnumConversion, Location] | None
         # the list the enum `conversion` names is carried with and where it is stated, or None
-        # where `conversion` states that list itself, or is the first to state one
+        # where `conversion` states that list itself, or is no enum
 ```
 
 ---

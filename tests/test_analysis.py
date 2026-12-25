@@ -3464,34 +3464,44 @@ class TestOneEnumOneList:
         return conversion.spell_enumerators()
 
     def test_every_object_and_member_states_the_list_of_the_enum(self, tree: Path) -> None:
-        """``Mode_t``'s list is the first of three. An object and a member stating another, and one
-        of each naming the type, state it with the limits it spans."""
+        """``Mode_t``'s list is the first of four. An object and a member stating another, and those
+        naming a type that states it or another, state it with the limits it spans."""
         dictionary, bag = run_analysis(
             tree,
             {
                 "project.ddd.json": project("P", "a.ddd.json", "types.ddd.json"),
                 "types.ddd.json": types(
                     scalar_type("Mode_t", "uint8", conversion=self.mode(M_OFF=0, M_ON=2)),
+                    scalar_type("Other_t", "uint8", conversion=self.mode(M_OFF=0, M_ON=4)),
                     struct_type(
                         "Zone_t",
                         value_member("own", "uint8", conversion=self.mode(M_OFF=0, M_ON=1)),
                         value_member("typed", typename="Mode_t"),
+                        value_member("typed_otherwise", typename="Other_t"),
                     ),
                 ),
                 "a.ddd.json": component(
                     "A",
                     declare("local", "Own", conversion=self.mode(M_OFF=0, M_ON=3)),
                     declare("local", "Typed", typename="Mode_t"),
+                    declare("local", "TypedOtherwise", typename="Other_t"),
                     declare("local", "Zone", typename="Zone_t"),
                 ),
             },
         )
-        assert checks(bag) == ["enum-conflict", "enum-conflict"], messages(bag)
+        assert checks(bag) == ["enum-conflict"] * 3, messages(bag)
         assert dictionary is not None
         (enum,) = dictionary.enums
         assert self.spelled(enum) == "M_OFF=0, M_ON=2"
         stated = dictionary.comparable
-        assert sorted(stated) == ["Own", "Typed", "Zone.own", "Zone.typed"]
+        assert sorted(stated) == [
+            "Own",
+            "Typed",
+            "TypedOtherwise",
+            "Zone.own",
+            "Zone.typed",
+            "Zone.typed_otherwise",
+        ]
         for name, entry in stated.items():
             assert entry.conversion == enum, name
             assert (entry.limits.min, entry.limits.max) == (0, 2), name
@@ -3623,11 +3633,11 @@ class TestWhatAnObjectAsksOfItsEnum:
         where = tree.resolve().as_posix()
         return [line.replace(f"{where}/", "") for line in messages(bag).splitlines()]
 
-    def first_as(self, **enumerators: int) -> dict[str, Any]:
+    def first_as(self, storage: str = "uint16", /, **enumerators: int) -> dict[str, Any]:
         """The file every project here takes the enum's list from: a type sorting first, in a
-        storage wide enough for any of them."""
+        storage that holds all of them."""
         conversion = self.mode(**enumerators)
-        return {"first.ddd.json": types(scalar_type("A_t", "uint16", conversion=conversion))}
+        return {"first.ddd.json": types(scalar_type("A_t", storage, conversion=conversion))}
 
     FIRST = "first.ddd.json#types[0].conversion"
 
@@ -3659,14 +3669,25 @@ class TestWhatAnObjectAsksOfItsEnum:
             f"    note: {self.FIRST}: first defined here",
         ]
 
-    def test_a_value_wrong_in_both_lists_is_one_finding(self, tree: Path) -> None:
-        """``M_ON`` is 300 in both, which is told of the list written there; ``M_MAX`` is in the
-        first one alone."""
+    def test_the_storage_is_asked_at_both_of_its_ends(self, tree: Path) -> None:
+        """A ``uint8`` holds 0 and 255, and neither the value below the one nor that above."""
+        files = self.first_as("sint16", M_UNDER=-1, M_LOWEST=0, M_HIGHEST=255, M_OVER=256)
+        files |= self.stated_by("declaration", self.mode(M_ON=1))
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]: "
+            "enumerator(s) M_UNDER=-1, M_OVER=256 of enum 'Mode_e', as first defined, do not fit "
+            "into uint8",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    def test_an_enumerator_wrong_in_both_lists_is_one_finding(self, tree: Path) -> None:
+        """``M_ON`` is 300 in both, which is told of the list written there. ``M_MAX`` is in the
+        first one alone, though the other has a name of its own for 400."""
         files = self.first_as(M_OFF=0, M_ON=300, M_MAX=400)
-        files |= self.stated_by("declaration", self.mode(M_OFF=1, M_ON=300))
+        files |= self.stated_by("declaration", self.mode(M_OFF=1, M_ON=300, M_TOP=400))
         at = "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]"
         assert self.told(tree, files) == [
-            f"{at}: enumerator(s) M_ON=300 of enum 'Mode_e' do not fit into uint8",
+            f"{at}: enumerator(s) M_ON=300, M_TOP=400 of enum 'Mode_e' do not fit into uint8",
             f"{at}: enumerator(s) M_MAX=400 of enum 'Mode_e', as first defined, do not fit into "
             "uint8",
             f"    note: {self.FIRST}: first defined here",
@@ -3737,8 +3758,14 @@ class TestWhatAnObjectAsksOfItsEnum:
         ]
 
     def test_a_copy_that_agrees_is_told_of_the_list_written_there(self, tree: Path) -> None:
-        """The two lists are one, so the reader is kept in the file in front of them."""
-        files = self.first_as(M_OFF=0, M_ON=2)
+        """The two lists are one, whatever the first says of an enumerator beside its value, so the
+        reader is kept in the file in front of them."""
+        documented = self.mode()
+        documented["enumerators"] = [
+            {"name": "M_OFF", "value": 0, "description": "at rest"},
+            {"name": "M_ON", "value": 2},
+        ]
+        files = {"first.ddd.json": types(scalar_type("A_t", "uint16", conversion=documented))}
         own = self.mode(M_OFF=0, M_ON=2)
         files |= self.stated_by("declaration", own, init=3)
         wide = declare("local", "Z", conversion=own, limits={"min": 0, "max": 3})

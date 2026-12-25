@@ -1788,11 +1788,12 @@ Errors:
   do not rise strictly, or a string init is not printable ASCII, leaves no room for its
   terminator, or is written on an object that is not a string. A storage is held to the
   enumerators the `conversion` beside it states and to those of the enum's one list
-  ([section 3.4](#34-conversions)): a value that list alone states is reported at the `conversion`
-  that states another, with a note at the enum's first declaration. The raw values a conversion
-  table lists ([section 3.4](#34-conversions)) are held to the storage they are read from as an
-  initial value is, a bitfield's width included: such a table is refused for one out of its range,
-  one written as a fraction on an integer, or one a floating point datatype rounds to zero.
+  ([section 3.4](#34-conversions)): an enumerator that list alone has, by its name and its value
+  together, is reported at the `conversion` that states another list, with a note at the enum's
+  first declaration. The raw values a conversion table lists ([section 3.4](#34-conversions)) are
+  held to the storage they are read from as an initial value is, a bitfield's width included: such
+  a table is refused for one out of its range, one written as a fraction on an integer, or one a
+  floating point datatype rounds to zero.
 - `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion
   table ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and

@@ -3499,9 +3499,10 @@ class TestAMemberIsLookedForInItsOwnVariable:
 
     def test_a_naming_sweep_over_structured_variables_compares_in_seconds(self) -> None:
         """Twelve thousand structured variables of two members, every one renamed under its id:
-        the work is a pass over the members, a quarter of a second here. Looking through all of them
-        for each variable takes a quarter of a minute at this size, and the bound is between the
-        two for the reason it is below."""
+        the work is a pass over the members, a quarter of a second here and a second where coverage
+        follows every line. Looking through all of them for each variable takes a quarter of a
+        minute, and the bound is between the two. It is on the processor's time, which a machine
+        busy with something else adds little to."""
 
         def side(prefix: str) -> DataDictionary:
             instances = tuple(
@@ -3530,10 +3531,10 @@ class TestAMemberIsLookedForInItsOwnVariable:
 
         baseline, candidate = side(""), side("x_")
         bag = DiagnosticBag()
-        start = time.perf_counter()
+        start = time.process_time()
         compare(baseline, candidate, bag)
-        elapsed = time.perf_counter() - start
-        assert elapsed < 5.0, f"the sweep took {elapsed:.1f} s"
+        elapsed = time.process_time() - start
+        assert elapsed < 10.0, f"the sweep took {elapsed:.1f} s"
         assert checks(bag) == ["renamed-object"] * 24000
 
 

@@ -66,6 +66,14 @@ maintainer settled them on 2026-12-25, taking the answer proposed for each.
 | 6 | Does a calibration tool write a measurement? | No. It reads one | the text |
 | 11 | Are the names a template reads part of the specification? | The templates page of the documentation is the contract, as the plugins page is a plugin's | the text |
 
+A seventh question came out of the review of the corrections, and the maintainer answered it the
+same day. A project accepts that nothing in it produces an object one of its components reads, by
+relaxing `missing-producer`, and the next version of that component puts its input under a
+condition. A comparison of the two versions of the project reports `narrowed-condition`, an error.
+Should it be graded as the reader's own, as decision 5 grades it for a component read alone? The
+answer: "Stay an error". The rule of decision 5 is for a component read alone, which is what the
+text said already, so nothing changes in it or in the tool.
+
 ## The thirteen findings
 
 | # | Where | What the review found | What the specification says now |
@@ -255,10 +263,11 @@ it costs if it is the wrong one.
 12. **Finding 5, its reach.** The rule holds where neither delivery holds a producer of the object.
     Where the candidate holds one - a project given as the candidate, or the component producing
     the object itself now - the condition recorded is the producer's and keeps its ordinary grade,
-    which is what the tool does. The rule is stated for a component read alone, as the decision
-    was: a project that relaxes `missing-producer` records a reader's own condition as well, and
-    stays outside it. Cost: such a project gets `narrowed-condition`, an error, for a condition its
-    reader put on its own input. *Left open* holds the question.
+    which is what the tool does. Cost: if the decision was meant for every candidate, one that
+    brings the producer under a condition is an error where an information was meant. The other
+    half of this ruling is a ruling no more: a project that relaxes `missing-producer` records a
+    reader's own condition as well, the rule was left stated for a component read alone, and the
+    maintainer confirmed it on 2026-12-25, as *Decisions* tells.
 13. **Finding 3, three cases the decision did not reach.** Whatever is found across the two forms
     is said once, at the variable, whichever form the baseline has: the general rule says a rename
     and a reused name at each leaf of a variable that has leaves, and no leaf of a structure
@@ -297,13 +306,6 @@ Each changes what a comparison reports, so each gets its entry in the changelog 
 Until then no test holds the tool to these sentences, and a release cut from this branch as it is
 would ship a specification the tool does not meet in these three places.
 
-**A question for the maintainer.** A project that relaxes `missing-producer` holds an object that
-a component reads and nobody produces, and its dictionary records the reader's own condition on
-it, as a component read alone does (3.3.1). A condition added there is `narrowed-condition` today,
-an error, and the rule of finding 5 does not reach it, being stated for a component read alone
-(ruling 12). Whether it should, and under which check, since `removed-input` is reported for a
-component file only, is not decided.
-
 **For the code review.** Behaviour the text now records and that deserves a second look:
 
 - S18: `-W duplicate-declaration=ignore` lets a contradicting second declaration vanish.
@@ -322,6 +324,10 @@ component file only, is not decided.
   candidate are compared on two different things, the reader's own condition and the producer's.
   A reader's `defined(C1)` against a producer under no condition is told as `changed-condition`,
   "now present in every build", though the baseline said nothing of where the object is present.
+- The seventh decision: a project that tolerates a missing producer keeps `narrowed-condition`
+  for a condition its own reader put on its input. The grade is decided; the message is not, and it
+  says there that the object "is now absent" and that the reader's "builds do not link", which is
+  not what that edit does.
 - Ruling 15: a `format` or a `display_identifier` stated on the declaration of a structured object
   is recorded in the dictionary and read by nothing.
 - Finding 12: the two commands that refuse an image say so in one sentence and name the image in
@@ -400,3 +406,6 @@ agrees with, or that are less exact than it:
   coverage 100 % of lines and of branches, `ruff check .`, `ruff format --check .` and `mypy`
   clean, and the `dummy` build of the documentation without a warning. Only this record changed
   after that run, and no test reads it.
+- 2026-12-25: pushed at the maintainer's word, as pull request #110. The maintainer answers the
+  question the review of the corrections had left open: a project that tolerates a missing
+  producer keeps its error.

@@ -463,7 +463,8 @@ class TestAnArchiveRecordingAnObjectsOwnEnumerators:
         sides = [str(base / "old.json"), str(base / "new.ddd.json")]
         relaxed = ["-W", "enum-conflict=ignore", "-W", "missing-id=ignore"]
         code = main(["compare", *sides, *relaxed])
-        return code, capsys.readouterr().err.replace(f"{base}/", "").splitlines()
+        report = capsys.readouterr().err.replace(f"{base.resolve().as_posix()}/", "")
+        return code, report.splitlines()
 
     def test_a_value_the_header_changed_is_told(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

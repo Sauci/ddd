@@ -271,6 +271,13 @@ A delivery comparison:
     leaf, one holding only members of external types, that is removed, renamed or reused is now
     `removed-object`, `removed-unused-object`, `renamed-read-object`, `renamed-object` or
     `reused-name`, where no finding was made.
+  - "A member is looked for in its own variable": a delivery that gave a deleted variable's name to
+    a renamed one, and passed, stops on `reused-name`, and on `removed-object` where a component
+    read the member that went; and a curve over an axis whose name passed to another one is
+    `changed-interface`, which a relaxed `reused-name` no longer lets through.
+  - "A variable that turns from a plain object into a structured one, or back, is one
+    `changed-interface`": a delivery that makes such a change relaxes `changed-interface`, where one
+    of `removed-object` accepted it, or none was needed.
   - "A structure member's `export: false`, `format` and `display_identifier` reach the records below
     it": `ddd compare` against a baseline 0.11.0 archived reports `changed-a2l` for every such leaf,
     and `ddd check --baseline --strict` of a project unchanged since exits 1 after the upgrade,
@@ -1515,12 +1522,13 @@ A build of DDD from its sources, and a release of it:
   from a build where the new condition is false.  The rename of a read object is now
   `renamed-read-object` and a condition added to a read object, or one replaced by another, is
   `narrowed-condition`, both errors that name the readers; a structured variable's rename is said
-  under each leaf's path, and one that has no leaf at the variable.  The same changes on an object
-  nobody reads, and a condition going away, keep `renamed-object` and `changed-condition`, which
-  stay warnings.  A check has one severity, so a project that relaxed `-W renamed-object=ignore` or
-  `-W changed-condition=ignore` to accept such a delivery finds that no longer reaches a read
-  object, and has to name `-W renamed-read-object=...` or `-W narrowed-condition=...` for that
-  delivery.  The `--renames` file lists the same pairs as before.
+  under the path of each leaf it kept, and at the variable where it kept none.  The same changes on
+  an object nobody reads, and a condition going away, keep `renamed-object` and `changed-condition`,
+  which stay warnings.  A check has one severity, so a project that relaxed
+  `-W renamed-object=ignore` or `-W changed-condition=ignore` to accept such a delivery finds that
+  no longer reaches a read object, and has to name `-W renamed-read-object=...` or
+  `-W narrowed-condition=...` for that delivery.  The `--renames` file lists the same pairs as
+  before.
 
 * **The limits of a measurement a component reads are graded by what its readers meet.**  A reader
   may hold a lookup or a clamp sized for the range the producer stated, so widening that range was
@@ -1607,6 +1615,38 @@ A build of DDD from its sources, and a release of it:
   its arrival is `added-object`.  A variable that has leaves is not said a second time.  A script
   that counted the findings of a changed `kind` or matched them by their paths finds fewer, and the
   new errors are relaxed by the ids they carry.
+
+* **A member is looked for in its own variable, so a name that passed to another variable hides
+  nothing.**  A member was paired by its whole path, which begins with the variable's name.  A
+  delivery that deleted `Outlet`, whose `level` a component reads, and renamed `Inlet` to `Outlet`
+  under its `id` with a `level` of its own "could replace" the baseline: both deliveries held an
+  `Outlet.level`, nothing was said of it, and a reader built against the old headers linked and read
+  the storage of the other variable.  The variables are now paired first, by `id`, or by name where
+  no `id` says otherwise, and a member is looked for in the variable its own is paired with and
+  nowhere else, so the member that went is `removed-object`, or `removed-unused-object`, and its
+  path `reused-name`.  A reference is compared by the same pairing: a curve over an axis whose name
+  passed to another one is `changed-interface` whether or not the two axes state an `id`, where the
+  curve said nothing unless both did, and so is a curve moved between two axes that carry one `id`.
+  And two variables with leaves but none in common, every member renamed together with the variable
+  or the name passed to a structure of other members, have the rename or the reused name said at the
+  variable, and the rename listed in `--renames` under the variable's own `id`, where nothing said
+  either.  A comparison that was clean over one of these reports it, and the findings are relaxed by
+  the ids they carry.  No file format changes.
+
+* **A variable that turns from a plain object into a structured one, or back, is one
+  `changed-interface`.**  The two forms were compared apart, so a `uint8` of flags turned into a
+  structure of bits was one object gone and some members new, and where no component read it the
+  delivery "could replace" a baseline whose headers declare another type.  The two forms are now
+  paired as any two objects are, by `id`, or by name where no `id` says otherwise, and the change is
+  told once, at the variable, with what it is and what it was,
+  `form: structure 'Flags_t' != plain uint8`.  The leaves a structure brings stay `added-object`,
+  and those it takes away with it are removals.  Another `id` under the name is `reused-name`, where
+  it was the removal and the additions alone, and a rename beside the change is one finding and one
+  entry of `--renames`, under the variable's `id`, where it was neither.  The kind, the shape and
+  the locality are told in the same finding, the volatility, the section, the raster, the producer
+  and the condition as they are for any variable, and limits, an initial value and an a2l entry,
+  which a structure leaves to its members, not at all.  Migrating costs a delivery that does so a
+  relaxation of `changed-interface`, where one of `removed-object` accepted it, or none was needed.
 
 * **A broken baseline withholds nothing, a description baseline takes the project's relaxations, and
   a file with no delivery in it is refused.**  A baseline that carried an error of its own made the

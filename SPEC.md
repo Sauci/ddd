@@ -164,7 +164,7 @@ A build that does not require them stops after the first run.
 | **declaration** | one entry of a component interface: a scope, an optional condition and a definition |
 | **definition** | the part of a declaration that says what the object is: kind, datatype, shape, conversion and the remaining keys of [section 3.3](#33-data-object-definition) |
 | **data object** | the subject of a declaration: a measurement, parameter, value block, curve, map or axis |
-| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object, which [section 3.3.2](#332-naming-a-declared-type) calls a structured object, whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename, its reuse of a name and its addition are reported there only where it has no leaf, the leaves saying them otherwise ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
+| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object, which [section 3.3.2](#332-naming-a-declared-type) calls a structured object, whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename, its reuse of a name and its addition are reported there only where no leaf says them ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
 | **leaf** | one member of an instance that holds a value, a `value` member or a `bits` one, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
 | **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it, an instance being one; and also, where `ddd list` and the `ok:` line of `ddd check` speak of variables, each row of that listing: a plain data object or a leaf of an instance, an instance being listed by its leaves ([section 7](#7-tool-interface)) |
 | **table** | a curve, map or axis: a data object whose value is a set of points, so that a sentence setting a table beside an axis means a curve or a map. Where this specification means something else by the word, a conversion table, a table of keywords, a symbol table or the table `ddd list` prints, it says which |
@@ -2254,16 +2254,16 @@ directory each. `ddd compare --renames <file>` writes beside it the old-to-new n
 comparison established, so that a calibration dataset, a recording or a test script keyed by the old
 spelling can be migrated without parsing the findings: a JSON list of objects
 `{"id", "from", "to"}`, one entry per paired object whose name changed, sorted by `to` with an index
-counted as a number, `[]` when nothing was renamed; an instance with no leaf is listed once, under
-its own `id`, and a member of an instance that has leaves is listed once per member, its `id` being
-the instance's `id` followed by the member's path below the instance as the access path spells it -
-`.latest` for a member of a single structure, `[2].raw` for a member of the third element of an
-array of them, with no `.` before the index. A variable renamed as it passed from one form to the
-other (below) is listed once as well, under its own `id`. The file is written as `ddd dump -o`
-writes a dictionary: its directory is made, it is staged beside its target and renamed onto it, and
-it is left alone when it would not change. It is written whether or not the comparison found errors,
-because a delivery that cannot be accepted still needs its renames listed - and not at all when a
-side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
+counted as a number, `[]` when nothing was renamed; an instance is listed once per leaf that both
+sides have, the `id` of each entry being the instance's `id` followed by the member's path below the
+instance as the access path spells it - `.latest` for a member of a single structure, `[2].raw` for
+a member of the third element of an array of them, with no `.` before the index - and once, under
+its own `id`, where the two sides have no leaf in common. A variable renamed as it passed from one
+form to the other (below) is listed once as well, under its own `id`. The file is written as
+`ddd dump -o` writes a dictionary: its directory is made, it is staged beside its target and renamed
+onto it, and it is left alone when it would not change. It is written whether or not the comparison
+found errors, because a delivery that cannot be accepted still needs its renames listed - and not at
+all when a side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
 `ddd check --baseline` runs the candidate's own plugins and writes no rename list.
 
 A change **shall** be graded by what it costs the consumers.
@@ -2340,11 +2340,11 @@ compile:
   the baseline's headers, and it looks for a spelling that is gone. It is found as `renamed-object`
   is, by the `id` ([section 3.3](#33-data-object-definition)), and reported with the readers named,
   or said not to be known where it is an output of a component read alone; an instance's rename is
-  said under each leaf's path, each leaf answering for the readers of its variable; a variable with
-  no leaf is said at the variable. A check has one severity, so a project's `-W renamed-object`
-  relaxes only the warning below and does not reach this error; that is why the rename's pair of ids
-  runs the other way from the removals', and `renamed-object` keeps the plain id for the unread
-  rename.
+  said under the path of each leaf that both sides have, each leaf answering for the readers of its
+  variable, and at the variable where the two sides have no leaf in common. A check has one
+  severity, so a project's `-W renamed-object` relaxes only the warning below and does not reach
+  this error; that is why the rename's pair of ids runs the other way from the removals', and
+  `renamed-object` keeps the plain id for the unread rename.
 - `narrowed-condition`: a condition added to an object a component reads or an output of a component
   read alone, or one replaced by another, so the builds the object is present in changed. A reader
   may be a binary compiled against the baseline's headers, and in a build where the new condition is
@@ -2372,9 +2372,9 @@ compile:
   When the baseline's object survives elsewhere in the candidate under a new name, the finding
   carries a note saying so, and when the object now under the name arrived there by a rename,
   a note names what the baseline called it; a swap carries both. A project that reuses names
-  deliberately relaxes the check with `-W reused-name=warning`. An instance with no
-  leaf is one of the names, and says it at the variable; a variable with leaves says it at
-  each of its leaves' paths.
+  deliberately relaxes the check with `-W reused-name=warning`. It is said once, at the name; two
+  instances that have a leaf in common are told instead at each path at which both have one, that
+  being what a dataset is keyed by.
 - `missing-producer`: an object or an instance had a producer in the baseline, and the candidate,
   given as a dumped dictionary, has a component that still reads it and none that produces it. A
   dictionary dumped from a project that failed is written all the same, and with no producer the
@@ -2512,13 +2512,16 @@ addition on. This is the only part of the feature that helps a project which nev
 at all.
 
 A member of a structured object ([section 3.7](#37-type-description)) has no declaration of its own
-to carry an `id`: it is paired by the `id` of its instance together with its path below the
-instance. Renaming the instance therefore keeps every member paired, each reported as a
-`renamed-object`, or a `renamed-read-object` where a component reads it, under its path, which is
-what a migration tool needs, while renaming a member of the *type* changes the path and is reported
-as a removal and an addition, exactly as an object without an `id` is, and as the changed layout of
-each variable whose layout holds the type. The gap is known; closing it would mean an identity on a
-type's member.
+to carry an `id`. The variables are therefore paired first, by `id`, or by name where no `id` says
+otherwise, and a member **shall** be looked for in the variable its own is paired with, at the same
+path below it, and nowhere else. Its whole path is no identity, since it begins with the variable's
+name: where the name of a deleted variable passes to a renamed one in the same delivery, one path
+can reach a member of each, and the deleted variable's is gone all the same, and reported as gone.
+Renaming the instance keeps every member paired, each reported as a `renamed-object`, or a
+`renamed-read-object` where a component reads it, under its path, which is what a migration tool
+needs, while renaming a member of the *type* changes the path and is reported as a removal and an
+addition, exactly as an object without an `id` is, and as the changed layout of each variable whose
+layout holds the type. The gap is known; closing it would mean an identity on a type's member.
 
 A structured object **shall** be compared as the variable it is and not only through its members.
 The variable answers for what no member carries - its `type` and its layout - and for what every
@@ -2547,9 +2550,12 @@ its removal is `removed-object`, or `removed-unused-object` where no component r
 where the baseline is a component read alone it is graded by its scope as an object's is; its
 rename is `renamed-read-object`, or `renamed-object` where no component read it, and is in the
 migration map; another `id` under its name is `reused-name`; and a variable that arrived is
-`added-object`. The side a finding is about says whether the variable has a leaf: the
-baseline's for a removal, a rename and a reused name, the candidate's for an addition. A
-variable that has leaves is not said a second time at the variable.
+`added-object`. Which leaves can say it depends on the finding: for a removal those of the
+baseline's variable, for an addition those of the candidate's, and for a rename or a reused name,
+which are said of two variables, those the two have in common. A variable whose leaves say it is not
+said a second time at the variable. Two variables that have leaves and none in common - every member
+renamed together with the variable, or the name passed to a structure of other members - **shall**
+have the rename or the reuse said at the variable, as one with no leaf has.
 
 A plain data object and a structured one are two forms of one thing, a variable with a name and
 an `id`, and the two forms share one space of names and one of ids. A variable that passes from

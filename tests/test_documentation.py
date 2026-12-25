@@ -661,12 +661,12 @@ class TestTheCheckReference:
 
     CHANGED_INTERFACE = (
         "kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point "
-        "counts changed, or the value of a constant, or the layout a released structure fixed: a "
-        "bitfield's width, the type a structured variable names, or the members of that "
-        "structure in order, each with what it holds and its dimensions, nested and external "
-        "ones included, an external one by its header too, save a member added at the end of it "
-        "when the variable is no array, or volatile turned on for an object a component reads or "
-        "an output of a component read alone"
+        "counts changed, or a plain object became a structured one or the reverse, or the value "
+        "of a constant, or the layout a released structure fixed: a bitfield's width, the type a "
+        "structured variable names, or the members of that structure in order, each with what it "
+        "holds and its dimensions, nested and external ones included, an external one by its "
+        "header too, save a member added at the end of it when the variable is no array, or "
+        "volatile turned on for an object a component reads or an output of a component read alone"
     )
 
     def test_the_registry_and_the_two_tables_say_one_wording_of_changed_interface(
@@ -782,29 +782,35 @@ class TestTheCheckReference:
     ) -> None:
         """A structure holding members of external types alone has no leaf, so what a leaf says
         of its variable - gone, renamed, reused, new - is said at the variable, graded as an
-        object is, and its ``kind`` once at the variable; a variable that has leaves is not said
-        a second time, and a removal at the variable carries no lost-identity note. The SPEC and
-        the comparison page say so."""
+        object is, and its ``kind`` once at the variable; a variable whose leaves say it is not
+        said a second time, two that have no leaf in common say a rename and a reuse themselves,
+        and a removal at the variable carries no lost-identity note. The SPEC and the comparison
+        page say so."""
         spec = flattened(SPEC)
         for sentence in (
             "is the only record of a variable of a structure holding members of external types "
             "alone, which has no leaf",
             "An instance with no leaf is one, said at the variable; one that has "
             "leaves is said by its leaves, and not a second time.",
-            "a variable with no leaf is said at the variable.",
-            "An instance with no leaf is one of the names, and says it at the variable",
+            "an instance's rename is said under the path of each leaf that both sides have, each "
+            "leaf answering for the readers of its variable, and at the variable where the two "
+            "sides have no leaf in common.",
+            "It is said once, at the name; two instances that have a leaf in common are told "
+            "instead at each path at which both have one, that being what a dataset is keyed by.",
             "`removed-unused-object`: an object is gone that no component read, an instance "
             "with no leaf included.",
             "`added-object`: the candidate declares an object the baseline did not, an "
             "instance with no leaf included.",
-            "an instance with no leaf is listed once, under its own `id`, and a "
-            "member of an instance that has leaves is listed once per member",
+            "an instance is listed once per leaf that both sides have, the `id` of each entry "
+            "being the instance's `id` followed by the member's path below the instance as the "
+            "access path spells it",
+            "and once, under its own `id`, where the two sides have no leaf in common.",
             "its `kind`, its array shape and its locality as interface",
             "A structure holding only members of external types, at any depth, holds nothing "
             "DDD can see into, and its variable has no leaf.",
             "Such a variable **shall** therefore be reported as an object is, at the variable, "
             "and graded as one",
-            "A variable that has leaves is not said a second time at the variable.",
+            "A variable whose leaves say it is not said a second time at the variable.",
             "A removed instance with no leaf carries no such note, since it has no "
             "interface to match an addition on.",
             "What a leaf says of a variable - that it is gone, that it went under another name, "
@@ -820,12 +826,14 @@ class TestTheCheckReference:
             "it, and is in the migration map",
             "another `id` under its name is `reused-name`",
             "and a variable that arrived is `added-object`",
-            "The side a finding is about says whether the variable has a leaf: the baseline's "
-            "for a removal, a rename and a reused name, the candidate's for an addition.",
-            "a variable with leaves says it at each of its leaves' paths.",
+            "Which leaves can say it depends on the finding: for a removal those of the "
+            "baseline's variable, for an addition those of the candidate's, and for a rename or a "
+            "reused name, which are said of two variables, those the two have in common.",
+            "Two variables that have leaves and none in common - every member renamed together "
+            "with the variable, or the name passed to a structure of other members - **shall** "
+            "have the rename or the reuse said at the variable, as one with no leaf has.",
             "its removal, its rename, its reuse of a name and its addition are reported there "
-            "only where it has no leaf, the leaves saying them otherwise "
-            "([section 4.1](#41-comparing-two-deliveries))",
+            "only where no leaf says them ([section 4.1](#41-comparing-two-deliveries))",
             "a delivery comparison reads the removal, the rename and the reuse of such a "
             "variable from it ([section 4.1](#41-comparing-two-deliveries))",
         ):
@@ -836,7 +844,11 @@ class TestTheCheckReference:
             "at any depth, has no leaf",
             "the variable is reported as an object is, at the variable",
             "``renames.json`` lists it under its own id",
-            "A variable that has leaves is not said a second time at the variable.",
+            "A variable whose leaves say it is not said a second time at the variable. Where two "
+            "variables that have leaves have none in common - every member renamed together with "
+            "the variable, or a name passed to a structure of other members - no leaf can say the "
+            "rename or the reuse, and the variable says it, in the findings and in "
+            "``renames.json``.",
             "a structured variable with no leaf is an object here",
             "no component read it, a structured variable with no leaf included",
             "is one ``changed-interface`` at the variable and not one per member, a structure "
@@ -11841,12 +11853,12 @@ class TestWhatARenameOfAnInstanceReportsOfItsDisplayIdentifiers:
         self,
     ) -> None:
         assert (
-            "A structured variable renamed with its ``id`` kept is each leaf's ``renamed-object``, "
-            "or ``renamed-read-object`` where a component reads the variable, and nothing more "
-            "for the display identifiers a member composes, ``V.J.b`` becoming ``W.J.b``, "
-            "since the instance's name at their head is the rename told again; an "
-            "identifier that changed in any other way, or one a leaf's own member states, is "
-            "still ``changed-a2l``"
+            "A structured variable renamed with its ``id`` kept is the ``renamed-object`` of each "
+            "leaf that both deliveries have, or its ``renamed-read-object`` where a component "
+            "reads the variable, and nothing more for the display identifiers a member composes, "
+            "``V.J.b`` becoming ``W.J.b``, since the instance's name at their head is the rename "
+            "told again; an identifier that changed in any other way, or one a leaf's own member "
+            "states, is still ``changed-a2l``"
         ) in self.PAGE
 
     def test_the_spec_says_it_of_changed_a2l(self) -> None:
@@ -11855,6 +11867,158 @@ class TestWhatARenameOfAnInstanceReportsOfItsDisplayIdentifiers:
             "of it, a rename of the variable being the leaf's `renamed-object` or "
             "`renamed-read-object`; one a leaf's own member states has no such head"
         ) in self.SPEC_TEXT
+
+
+class TestWhatThePagesSayOfPairingTheVariablesFirst:
+    """The variables of two deliveries are paired before their members, and a plain object and a
+    structured one alike. What a comparison makes of each case is ``test_compare.py``'s; here are
+    the sentences that say it, and the page's two examples, run."""
+
+    SPEC_TEXT = flattened(SPEC)
+    PAGE = flattened(PAGES["docs/comparing_deliveries.rst"])
+
+    def test_the_spec_says_where_a_member_is_looked_for(self) -> None:
+        for sentence in (
+            "The variables are therefore paired first, by `id`, or by name where no `id` says "
+            "otherwise, and a member **shall** be looked for in the variable its own is paired "
+            "with, at the same path below it, and nowhere else.",
+            "where the name of a deleted variable passes to a renamed one in the same delivery, "
+            "one path can reach a member of each, and the deleted variable's is gone all the "
+            "same, and reported as gone.",
+            "where the two referents pair as one object, by `id`, or by name where no `id` says "
+            "otherwise, nothing changed",
+        ):
+            assert sentence in self.SPEC_TEXT, sentence
+
+    def test_the_spec_says_what_a_change_of_form_is(self) -> None:
+        for sentence in (
+            "A variable that passes between a plain object and a structured one is this check "
+            "too, said once, at the variable (below).",
+            "A plain data object and a structured one are two forms of one thing, a variable with "
+            "a name and an `id`, and the two forms share one space of names and one of ids.",
+            "**shall** therefore be paired as any object is, by its `id`, or by its name where no "
+            "`id` says otherwise, and reported as `changed-interface`, once, at the variable, "
+            "naming what it was and what it is",
+            "The leaves the structure brings are the additions they are, and the leaves a "
+            "structure takes away with it the removals.",
+            "A name that the two forms state under two different ids **shall** be `reused-name`, "
+            "as it is between two objects of one form.",
+            "Across the two forms a finding **shall** be said once, at the variable, whichever "
+            "form the baseline has",
+            "A variable renamed as it passed from one form to the other (below) is listed once as "
+            "well, under its own `id`.",
+            "its volatility, its section, its raster, its producer and its condition - each "
+            "reported as it is for any variable, its `kind`, its array shape and its locality "
+            "being part of the one `changed-interface`.",
+            "What a plain object states and a structure leaves to its members - limits, an "
+            "initial value and an entry in the A2L - has nothing to be compared with and is not "
+            "reported",
+        ):
+            assert sentence in self.SPEC_TEXT, sentence
+
+    def test_the_page_says_both(self) -> None:
+        for sentence in (
+            "The variables are paired before their members, by ``id``, or by name where no ``id`` "
+            "says otherwise, and a member is looked for in the variable its own is paired with "
+            "and nowhere else.",
+            "A plain object and a structured one are paired alike, being two forms of one thing, "
+            "a variable.",
+            "The leaves a structure brings are the additions they are, and those it takes away "
+            "with it the removals.",
+            "A rename on top of it is said once, at the variable, and is one entry of "
+            "``renames.json``, under the variable's own id; and two different ids under one name "
+            "are ``reused-name``, whichever form each of the two has.",
+            "The kind, the array shape and the locality are part of the one "
+            "``changed-interface``, and the volatility, the section, the raster, the producer and "
+            "the condition are compared as they are for any variable. Limits, an initial value "
+            "and an entry in the a2l, which a structure leaves to its members, are not compared "
+            "across the change.",
+        ):
+            assert sentence in self.PAGE, sentence
+
+    @staticmethod
+    def told(
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        old: dict[str, dict[str, Any]],
+        new: dict[str, dict[str, Any]],
+    ) -> str:
+        """What ``ddd compare`` prints of two deliveries, each given as the files its project
+        includes; the second cannot replace the first."""
+        from conftest import project
+
+        for name, files in (("old", old), ("new", new)):
+            write_tree(tmp_path / name, {"p.ddd.json": project("Dev", *files), **files})
+        capsys.readouterr()
+        roots = [str(tmp_path / name / "p.ddd.json") for name in ("old", "new")]
+        assert main(["compare", *roots]) == 1
+        return capsys.readouterr().err
+
+    def test_the_pages_deleted_variable_is_told(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from conftest import component, declare, struct_type, types, value_member
+
+        assert (
+            "Delete ``Outlet``, whose ``level`` ``Panel`` reads, and in the same delivery call "
+            "``Inlet`` by its name and give it a ``level`` of its own"
+        ) in self.PAGE
+        assert (
+            "So the ``level`` that went is ``removed-object``, the name is ``reused-name`` at "
+            "that path, and the delivery is no replacement."
+        ) in self.PAGE
+        inlet = {"typename": "Inlet_t", "id": "aaaaaaaaaaaa"}
+        said = self.told(
+            tmp_path,
+            capsys,
+            old={
+                "types.ddd.json": types(
+                    struct_type("Inlet_t", value_member("raw")),
+                    struct_type("Outlet_t", value_member("level")),
+                ),
+                "pump.ddd.json": component(
+                    "Pump",
+                    declare("output", "Inlet", **inlet),
+                    declare("output", "Outlet", typename="Outlet_t"),
+                ),
+                "panel.ddd.json": component(
+                    "Panel", declare("input", "Outlet", typename="Outlet_t")
+                ),
+            },
+            new={
+                "types.ddd.json": types(
+                    struct_type("Inlet_t", value_member("raw"), value_member("level"))
+                ),
+                "pump.ddd.json": component("Pump", declare("output", "Outlet", **inlet)),
+                "panel.ddd.json": component(
+                    "Panel", declare("input", "Outlet", typename="Inlet_t")
+                ),
+            },
+        )
+        assert "error[removed-object]: 'Outlet.level' is gone, but was read by Panel" in said
+        assert "error[reused-name]: 'Outlet.level' now names a different object" in said
+
+    def test_the_pages_flags_are_told_as_the_page_quotes_them(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from conftest import bits_member, component, declare, struct_type, types
+
+        quoted = "form: structure 'Flags_t' != plain uint8"
+        assert (
+            "is one ``changed-interface``, said at the variable with what it is and what it was, "
+            f"``{quoted}``, because every reader's header declares another type."
+        ) in self.PAGE
+        said = self.told(
+            tmp_path,
+            capsys,
+            old={"pump.ddd.json": component("Pump", declare("output", "Flags", "uint8"))},
+            new={
+                "types.ddd.json": types(struct_type("Flags_t", bits_member("ready", "uint8"))),
+                "pump.ddd.json": component("Pump", declare("output", "Flags", typename="Flags_t")),
+            },
+        )
+        assert f"'Flags' is not the same object any more ({quoted})" in said
+        assert "'Flags.ready' is new in Dev" in said
 
 
 class TestWhatThePagesSayOfAnInitAndWhatItStores:
@@ -19616,8 +19780,7 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
             "so the rules this specification states about a data object bind an instance too, "
             "except where its leaves stand in for it. Its `kind` is reported at the instance, but "
             "its removal, its rename, its reuse of a name and its addition are reported there "
-            "only where it has no leaf, the leaves saying them otherwise "
-            "([section 4.1](#41-comparing-two-deliveries)); "
+            "only where no leaf says them ([section 4.1](#41-comparing-two-deliveries)); "
             "and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf "
             "having none ([section 7](#7-tool-interface))"
         ) in flattened(row)

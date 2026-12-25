@@ -203,11 +203,11 @@ freed by a rename has been claimed by a different object in the same delivery, i
 ``reused-name`` instead - the failure that binds an old dataset to new storage without anything
 about the delivery looking broken.
 
-A structured variable renamed with its ``id`` kept is each leaf's ``renamed-object``, or
-``renamed-read-object`` where a component reads the variable, and nothing more for the display
-identifiers a member composes, ``V.J.b`` becoming ``W.J.b``, since the instance's name at their head
-is the rename told again; an identifier that changed in any other way, or one a leaf's own member
-states, is still ``changed-a2l``.
+A structured variable renamed with its ``id`` kept is the ``renamed-object`` of each leaf that both
+deliveries have, or its ``renamed-read-object`` where a component reads the variable, and nothing
+more for the display identifiers a member composes, ``V.J.b`` becoming ``W.J.b``, since the
+instance's name at their head is the rename told again; an identifier that changed in any other way,
+or one a leaf's own member states, is still ``changed-a2l``.
 
 A structured variable of a structure that holds members of external types alone, at any depth,
 has no leaf, because DDD cannot see into storage its own types do not describe, and so nothing says
@@ -216,8 +216,30 @@ Dropped, it is ``removed-object`` where a component read it and ``removed-unused
 did, and a baseline that is a component file read alone grades it by its scope, as it does an
 object; renamed with its ``id`` kept, it is ``renamed-read-object`` or ``renamed-object``, and
 ``renames.json`` lists it under its own id; another ``id`` under its name is ``reused-name``; and
-one that arrived is ``added-object``. A variable that has leaves is not said a second time at the
-variable.
+one that arrived is ``added-object``. A variable whose leaves say it is not said a second time at
+the variable. Where two variables that have leaves have none in common - every member renamed
+together with the variable, or a name passed to a structure of other members - no leaf can say the
+rename or the reuse, and the variable says it, in the findings and in ``renames.json``.
+
+The variables are paired before their members, by ``id``, or by name where no ``id`` says otherwise,
+and a member is looked for in the variable its own is paired with and nowhere else. A path alone is
+not enough, since it begins with the variable's name. Delete ``Outlet``, whose ``level`` ``Panel``
+reads, and in the same delivery call ``Inlet`` by its name and give it a ``level`` of its own, and
+``Outlet.level`` is in both deliveries and is two places in memory: a ``Panel`` built against the
+first links with the second and reads whatever lies there. So the ``level`` that went is
+``removed-object``, the name is ``reused-name`` at that path, and the delivery is no replacement.
+
+A plain object and a structured one are paired alike, being two forms of one thing, a variable. A
+``uint8`` of flags that becomes a structure of bits under the same ``id``, or under the same name
+where no ``id`` says otherwise, is one ``changed-interface``, said at the variable with what it is
+and what it was, ``form: structure 'Flags_t' != plain uint8``, because every reader's header
+declares another type. The leaves a structure brings are the additions they are, and those it takes
+away with it the removals. A rename on top of it is said once, at the variable, and is one entry of
+``renames.json``, under the variable's own id; and two different ids under one name are
+``reused-name``, whichever form each of the two has. The kind, the array shape and the locality are
+part of the one ``changed-interface``, and the volatility, the section, the raster, the producer and
+the condition are compared as they are for any variable. Limits, an initial value and an entry in
+the a2l, which a structure leaves to its members, are not compared across the change.
 
 The comparison checks
 ---------------------
@@ -243,13 +265,13 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
        object here
    * - error
      - ``changed-interface``
-     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point
-       counts changed, or the value of a constant, or the layout a released structure fixed: a
-       bitfield's width, the type a structured variable names, or the members of that structure
-       in order, each with what it holds and its dimensions, nested and external ones included,
-       an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a
-       component read alone
+     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point counts
+       changed, or a plain object became a structured one or the reverse, or the value of a
+       constant, or the layout a released structure fixed: a bitfield's width, the type a structured
+       variable names, or the members of that structure in order, each with what it holds and its
+       dimensions, nested and external ones included, an external one by its header too, save a
+       member added at the end of it when the variable is no array, or volatile turned on for an
+       object a component reads or an output of a component read alone
    * - error
      - ``renamed-read-object``
      - an object of the baseline that a component read, or an output of a component read alone, is
@@ -410,10 +432,10 @@ finding is ``changed-interface``, said once, at the variable for a structured on
 again as ``changed-storage``. Renaming such an object is ``renamed-read-object``: the reader
 looks for a spelling that is gone. Both cannot replace the baseline. The same edits on an
 object nobody reads stay ``changed-storage`` and ``renamed-object``, warnings, and turning
-``volatile`` off is ``changed-storage`` everywhere. A structured variable's rename is still
-said under each leaf's path, since a dataset is keyed by it, and each leaf answers for the
-readers of its variable. ``-W renamed-object=ignore`` relaxes the warning only: an id carries
-one severity, so the error stands under its own.
+``volatile`` off is ``changed-storage`` everywhere. A structured variable's rename is still said
+under the path of each leaf the two deliveries share, since a dataset is keyed by it, and each leaf
+answers for the readers of its variable. ``-W renamed-object=ignore`` relaxes the warning only: an
+id carries one severity, so the error stands under its own.
 
 Wrapping an object a component reads in a condition costs its readers the same. Where the
 condition is false the object is neither declared nor defined, so the builds of a reader compiled

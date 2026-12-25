@@ -354,13 +354,13 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                comparison=True),
         _check("changed-interface", Severity.ERROR,
                "kind, datatype, unit, scaling, shape, axes, locality or where a table keeps "
-               "its point counts changed, or the value of a constant, or the layout a released "
-               "structure fixed: a bitfield's width, the type a structured variable names, or "
-               "the members of that structure in order, each with what it holds and its "
-               "dimensions, nested and external ones included, an external one by its header "
-               "too, save a member added at the end of it when the variable is no array, or "
-               "volatile turned on for an object a component reads or an output of a component "
-               "read alone",
+               "its point counts changed, or a plain object became a structured one or the "
+               "reverse, or the value of a constant, or the layout a released structure fixed: a "
+               "bitfield's width, the type a structured variable names, or the members of that "
+               "structure in order, each with what it holds and its dimensions, nested and "
+               "external ones included, an external one by its header too, save a member added at "
+               "the end of it when the variable is no array, or volatile turned on for an object "
+               "a component reads or an output of a component read alone",
                comparison=True),
         _check("removed-constant", Severity.ERROR,
                "a constant of the baseline is gone, so a reader that uses its macro no longer "

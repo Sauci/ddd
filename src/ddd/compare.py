@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -380,16 +381,68 @@ def _uniform(value: object) -> object:
     return leaves.pop() if len(leaves) == 1 else value
 
 
+type _Variable = ResolvedObject | ResolvedInstance
+"""What a declaration names and a linker places, in one of its two forms: a plain object, or a
+structured one."""
+
+type _Joined = Comparable | ResolvedInstance
+"""What a finding is about: a variable, or a member of a structured one."""
+
+
 def _point_counts(entry: Comparable) -> str:
     """The convention of a plain object; a structure member is never a table, so ``none``."""
     return entry.point_counts.value if isinstance(entry, ResolvedObject) else PointCounts.NONE.value
+
+
+# What a variable states whatever its form, and what a leaf carries because its variable states
+# it: one entry each, in every table below that holds it.
+_KIND: ComparedField[_Joined] = ComparedField(
+    "kind", lambda o: o.kind.value, lambda o: o.kind.value
+)
+# A dimension compares as its (spelling, value) pair: a name and its value are different
+# spellings of one size, and the spelling is what the generated code carries, so a
+# dimension that changes either half is a changed interface. Against a baseline dumped
+# before format 4, which recorded no spellings, the comparison defers to the values
+# alone - see :data:`_SHAPE_BY_VALUE`.
+_SHAPE: ComparedField[_Joined] = ComparedField(
+    "shape", lambda o: o.written_shape, lambda o: _describe_shape(o.written_shape)
+)
+_SHAPE_BY_VALUE: ComparedField[_Joined] = ComparedField(
+    "shape", lambda o: tuple(o.shape), lambda o: _describe_shape(o.written_shape)
+)
+"""The shape comparison a baseline without spellings falls back to: values only.
+
+A dictionary dumped before format 4 recorded no ``dimensions``, so its spellings are not
+"the numbers" - they are unknown. Against such a baseline only the values can disagree:
+adopting a constant for a dimension that keeps its size is silent, while a changed size is
+still a changed interface. Two format 4 dictionaries keep comparing spelling and value.
+"""
+_LOCAL: ComparedField[_Joined] = ComparedField(
+    "local", lambda o: o.local, lambda o: str(o.local).lower()
+)
+_VOLATILE: ComparedField[_Joined] = ComparedField(
+    "volatile", lambda o: o.volatile, lambda o: str(o.volatile).lower()
+)
+_SECTION: ComparedField[_Joined] = ComparedField(
+    "section", lambda o: o.section, lambda o: o.section if o.section is not None else "none"
+)
+_RASTER: ComparedField[_Joined] = ComparedField(
+    "raster", lambda o: o.raster, lambda o: o.raster if o.raster is not None else "none"
+)
+
+
+def _by_value[T: _Joined](
+    fields: tuple[ComparedField[T], ...],
+) -> tuple[ComparedField[T], ...]:
+    """A table as it compares against a baseline that recorded no spellings of its shapes."""
+    return tuple(_SHAPE_BY_VALUE if field.name == "shape" else field for field in fields)
 
 
 # Change any of these and the consumers of the object are wrong, whether or not they still
 # compile: a widened datatype breaks the abi, a rescaled conversion falsifies every value,
 # and an object turning local takes itself out of reach.
 _INTERFACE_FIELDS: tuple[ComparedField[Comparable], ...] = (
-    ComparedField("kind", lambda o: o.kind.value, lambda o: o.kind.value),
+    _KIND,
     ComparedField("datatype", lambda o: o.datatype.value, lambda o: o.datatype.value),
     # The width of a bitfield is part of the layout, which is why it is interface and not
     # storage: narrowing one changes the value every reader gets out of the word, widening one
@@ -408,43 +461,19 @@ _INTERFACE_FIELDS: tuple[ComparedField[Comparable], ...] = (
         lambda o: _describe_conversion(o.conversion),
         detail=lambda old, new: where_the_tables_part(old.conversion, new.conversion),
     ),
-    # A dimension compares as its (spelling, value) pair: a name and its value are different
-    # spellings of one size, and the spelling is what the generated code carries, so a
-    # dimension that changes either half is a changed interface. Against a baseline dumped
-    # before format 4, which recorded no spellings, the comparison defers to the values
-    # alone - see :data:`_VALUE_SHAPE_FIELD`.
-    ComparedField(
-        "shape",
-        lambda o: o.written_shape,
-        lambda o: _describe_shape(o.written_shape),
-    ),
+    _SHAPE,
     # Where a table keeps its point counts is layout, for the reason a bitfield's width is:
     # the size every reader declares changes, and the data moves behind the counts, so every
     # reader and every interpolation over it reads the wrong element whether or not it compiles.
     ComparedField("point_counts", _point_counts, _point_counts),
     # ``references`` is compared by hand below rather than from this table, for the reason
     # ``limits`` is: the answer is not a property of the entry alone. A referent is named, and
-    # two deliveries name it differently the moment it is renamed - so the comparison resolves
-    # each name to the referent's identity first, which no lambda over one entry can do.
-    ComparedField("local", lambda o: o.local, lambda o: str(o.local).lower()),
+    # two deliveries name it differently the moment it is renamed - so the comparison asks the
+    # pairing which object each name is, which no lambda over one entry can do.
+    _LOCAL,
 )
 
-_VALUE_SHAPE_FIELD: ComparedField[Comparable] = ComparedField(
-    "shape",
-    lambda o: tuple(o.shape),
-    lambda o: _describe_shape(o.written_shape),
-)
-"""The shape comparison a baseline without spellings falls back to: values only.
-
-A dictionary dumped before format 4 recorded no ``dimensions``, so its spellings are not
-"the numbers" - they are unknown. Against such a baseline only the values can disagree:
-adopting a constant for a dimension that keeps its size is silent, while a changed size is
-still a changed interface. Two format 4 dictionaries keep comparing spelling and value.
-"""
-
-_DEFERRED_INTERFACE_FIELDS: tuple[ComparedField[Comparable], ...] = tuple(
-    _VALUE_SHAPE_FIELD if field.name == "shape" else field for field in _INTERFACE_FIELDS
-)
+_DEFERRED_INTERFACE_FIELDS = _by_value(_INTERFACE_FIELDS)
 
 
 # Changing these alters behaviour or the generated files, but no consumer becomes wrong.
@@ -455,13 +484,9 @@ _STORAGE_FIELDS: tuple[ComparedField[Comparable], ...] = (
     ComparedField(
         "init", _stored_init, lambda o: _describe_init(o.init), detail=_where_the_inits_part
     ),
-    ComparedField("volatile", lambda o: o.volatile, lambda o: str(o.volatile).lower()),
-    ComparedField(
-        "section", lambda o: o.section, lambda o: o.section if o.section is not None else "none"
-    ),
-    ComparedField(
-        "raster", lambda o: o.raster, lambda o: o.raster if o.raster is not None else "none"
-    ),
+    _VOLATILE,
+    _SECTION,
+    _RASTER,
 )
 
 _OF_THE_VARIABLE = frozenset({"kind", "local", "volatile", "section", "raster"})
@@ -471,7 +496,7 @@ _OF_THE_VARIABLE = frozenset({"kind", "local", "volatile", "section", "raster"})
 a project that flips one of them flips it on every member at once: comparing them per leaf
 turned one edit into one finding per member - three for a three member structure, and one for
 every element of an array of them - each saying the same thing about the same declaration.
-:func:`_compare_instances` compares them once, where they are written. What is left on a leaf
+:func:`_compare_structured` compares them once, where they are written. What is left on a leaf
 is what the *member* states: its storage, its meaning, its shape, its width in bits and the
 a2l entry it asks for.
 
@@ -501,7 +526,7 @@ def _interface_fields(old: Comparable, new: Comparable) -> tuple[ComparedField[C
     """The interface table for this pair: spelling aware only when both sides spell.
 
     A leaf is compared with the same table minus what belongs to its variable, which
-    :func:`_compare_instances` answers for once instead of once per member.
+    :func:`_compare_structured` answers for once instead of once per member.
     """
     spelled = _spells_dimensions(old) and _spells_dimensions(new)
     if isinstance(old, ResolvedLeaf):
@@ -520,31 +545,17 @@ def _storage_fields(old: Comparable) -> tuple[ComparedField[Comparable], ...]:
 # ``definition-mismatch`` - while the members underneath it can be identical to the byte, so
 # no leaf of it has anything to report.
 _INSTANCE_INTERFACE_FIELDS: tuple[ComparedField[ResolvedInstance], ...] = (
-    ComparedField("kind", lambda o: o.kind.value, lambda o: o.kind.value),
+    _KIND,
     ComparedField("type", lambda o: o.type, lambda o: f"'{o.type}'"),
-    ComparedField("shape", lambda o: o.written_shape, lambda o: _describe_shape(o.written_shape)),
-    ComparedField("local", lambda o: o.local, lambda o: str(o.local).lower()),
+    _SHAPE,
+    _LOCAL,
 )
 
-_VALUE_SHAPE_INSTANCE_FIELD: ComparedField[ResolvedInstance] = ComparedField(
-    "shape", lambda o: tuple(o.shape), lambda o: _describe_shape(o.written_shape)
-)
-"""What :data:`_VALUE_SHAPE_FIELD` is, for the array dimensions of a structured variable."""
+_DEFERRED_INSTANCE_INTERFACE_FIELDS = _by_value(_INSTANCE_INTERFACE_FIELDS)
 
-_DEFERRED_INSTANCE_INTERFACE_FIELDS: tuple[ComparedField[ResolvedInstance], ...] = tuple(
-    _VALUE_SHAPE_INSTANCE_FIELD if field.name == "shape" else field
-    for field in _INSTANCE_INTERFACE_FIELDS
-)
-
-_INSTANCE_STORAGE_FIELDS: tuple[ComparedField[ResolvedInstance], ...] = (
-    ComparedField("volatile", lambda o: o.volatile, lambda o: str(o.volatile).lower()),
-    ComparedField(
-        "section", lambda o: o.section, lambda o: o.section if o.section is not None else "none"
-    ),
-    ComparedField(
-        "raster", lambda o: o.raster, lambda o: o.raster if o.raster is not None else "none"
-    ),
-)
+_INSTANCE_STORAGE_FIELDS: tuple[ComparedField[_Variable], ...] = (_VOLATILE, _SECTION, _RASTER)
+"""The storage a structured variable states, each of which a plain object states as well: a pair
+of one form and the other is compared with the same table."""
 
 
 def _instance_interface_fields(
@@ -556,35 +567,58 @@ def _instance_interface_fields(
     return _DEFERRED_INSTANCE_INTERFACE_FIELDS
 
 
-type _Joined = Comparable | ResolvedInstance
-"""What the pairing works on: a plain object, a member of a structured one, or the variable.
+def _form(entry: _Variable) -> str:
+    """``plain uint8``, or ``structure 'Flags_t'``: what a reader's header declares it as."""
+    if isinstance(entry, ResolvedInstance):
+        return f"structure '{entry.type}'"
+    return f"plain {entry.datatype.value}"
 
-The three are joined by exactly one rule - an id where there is one, a name otherwise - so
-the pairing is written once and asked three times rather than copied.
-"""
+
+# What a variable is where one side has it plain and the other structured. ``form`` differs for
+# every such pair and is the finding: every reader's header declares another type, as it does where
+# a ``uint8`` becomes a ``uint16``. It stands for all that only one of the two forms states -
+# datatype, unit, conversion, references and point counts of the one, the type and the layout of
+# the other - and beside it stands what both state.
+_FORM_INTERFACE_FIELDS: tuple[ComparedField[_Variable], ...] = (
+    ComparedField("form", _form, _form),
+    _KIND,
+    _SHAPE,
+    _LOCAL,
+)
+
+_DEFERRED_FORM_INTERFACE_FIELDS = _by_value(_FORM_INTERFACE_FIELDS)
+
+
+def _form_interface_fields(old: _Variable, new: _Variable) -> tuple[ComparedField[_Variable], ...]:
+    """The table of the two forms for this pair, deferring as the object one does."""
+    if _spells_dimensions(old) and _spells_dimensions(new):
+        return _FORM_INTERFACE_FIELDS
+    return _DEFERRED_FORM_INTERFACE_FIELDS
+
 
 type Pairing = list[tuple[_Joined, _Joined]]
-"""What :func:`compare` hands back: each object, leaf and leafless structured variable the two
-sides agree is one, as the baseline had it and as the candidate has it."""
+"""What :func:`compare` hands back: each object and each member the two sides agree is one, and each
+variable no member speaks for, as the baseline had it and as the candidate has it."""
 
 
-def _identity(entry: _Joined) -> tuple[str, str] | None:
-    """What two deliveries join this object on, or nothing when it carries no id.
+def _below(leaf: ResolvedLeaf) -> str:
+    """The part of a leaf's path below its variable, ``.latest`` or ``[2].raw``."""
+    return leaf.path[len(leaf.instance) :]
 
-    A plain object is its id. A leaf is its instance's id together with the part of its path
-    below the instance, because a member has no declaration of its own to carry one: renaming
-    the instance keeps the pair, and renaming a member of the *type* changes the second half
-    and is therefore not tracked.
+
+def _identity(entry: _Joined) -> str | None:
+    """What names this entry across deliveries, or nothing when it carries no id.
+
+    A variable is its id. A leaf is its variable's id followed by its path below the variable,
+    ``k7m2q9xr4t8w.latest``, because a member has no declaration of its own to carry one.
     """
     if isinstance(entry, ResolvedLeaf):
-        if entry.instance_id is None:
-            return None
-        return (entry.instance_id, entry.path[len(entry.instance) :])
-    return None if entry.id is None else (entry.id, "")
+        return None if entry.instance_id is None else entry.instance_id + _below(entry)
+    return entry.id
 
 
-def _joinable[T: _Joined](side: Mapping[str, T]) -> dict[tuple[str, str], T]:
-    """One side's entries, keyed by identity - excluding any identity claimed more than once.
+def _joinable(side: Mapping[str, str | None]) -> dict[str, str]:
+    """The name each id of one side stands for - excluding any id claimed more than once.
 
     ``duplicate-id`` refuses two objects sharing an identity, but a *baseline* is read back
     rather than re-checked, so an archived dictionary written with that check relaxed, or
@@ -597,75 +631,130 @@ def _joinable[T: _Joined](side: Mapping[str, T]) -> dict[tuple[str, str], T]:
     before ids existed. Degrading to the older behaviour is the safe direction; silently
     dropping one of them is not.
     """
-    seen: dict[tuple[str, str], T] = {}
-    collided: set[tuple[str, str]] = set()
-    for entry in side.values():
-        key = _identity(entry)
-        if key is None:
-            continue
-        if key in seen:
-            collided.add(key)
-        seen[key] = entry
-    return {key: entry for key, entry in seen.items() if key not in collided}
+    claims = Counter(side.values())
+    return {
+        identity: name
+        for name, identity in side.items()
+        if identity is not None and claims[identity] == 1
+    }
 
 
-def _states_different_identities(old: _Joined, new: _Joined) -> bool:
-    """Whether two entries' identities both exist and disagree.
-
-    One rule with two readers, which is why it is a function rather than a condition written
-    out twice. :func:`_pair` refuses to pair such a couple, and :func:`compare` reports the
-    shared spelling as ``reused-name``: the refusal and the finding are two halves of one
-    statement - that these are different objects wearing one name - and they have to agree
-    forever. An entry that states no identity is not evidence either way, so a couple where
-    either side is silent is not this case.
-    """
-    before, after = _identity(old), _identity(new)
-    return before is not None and after is not None and before != after
-
-
-def _pair[T: _Joined](
-    was: Mapping[str, T], now: Mapping[str, T]
-) -> tuple[list[tuple[T, T]], list[T], list[T]]:
-    """Pair on identity first, then on name, and say what is left on each side.
+def _pair(was: Mapping[str, str | None], now: Mapping[str, str | None]) -> dict[str, str]:
+    """What the candidate calls each variable of the baseline that it still has, each side given
+    as the names of its variables and the id each of them states.
 
     Two passes rather than one so that both regimes coexist while a project migrates. The
-    first pairs on identity: an object that carries one pairs on it whatever it is called,
+    first pairs on identity: a variable that carries one pairs on it whatever it is called,
     which is what makes a rename a rename rather than a removal and an addition.
 
     The second pairs by name whatever the first left over, exactly as this worked before ids
     existed - and it is the pass that carries the half-migrated project, where one side of a
-    delivery states an id and the other does not yet. It refuses one case: two entries whose
-    identities *both* exist and differ are not paired, because the ids say outright that they
-    are different objects, and running the whole interface comparison between two unrelated
+    delivery states an id and the other does not yet. It refuses one case: two variables whose
+    ids *both* exist and differ are not paired, because the ids say outright that they are
+    different objects, and running the whole interface comparison between two unrelated
     things would bury the ``reused-name`` that is the real finding.
     """
-    was_by_id = _joinable(was)
-    now_by_id = _joinable(now)
-
-    paired: list[tuple[T, T]] = []
-    old_done: set[str] = set()
-    new_done: set[str] = set()
-    for key in sorted(was_by_id.keys() & now_by_id.keys()):
-        old, new = was_by_id[key], now_by_id[key]
-        paired.append((old, new))
-        old_done.add(old.name)
-        new_done.add(new.name)
-
-    for name in sorted(was):
-        if name in old_done or name in new_done or name not in now:
+    was_by_id, now_by_id = _joinable(was), _joinable(now)
+    called = {was_by_id[one]: now_by_id[one] for one in was_by_id.keys() & now_by_id.keys()}
+    taken = set(called.values())
+    for name, before in was.items():
+        if name in called or name in taken or name not in now:
             continue
-        if _states_different_identities(was[name], now[name]):
+        after = now[name]
+        if before is not None and after is not None and before != after:
             continue  # two different objects that happen to share a spelling
-        paired.append((was[name], now[name]))
-        old_done.add(name)
-        new_done.add(name)
+        called[name] = name
+    return called
 
-    paired.sort(key=lambda pair: index_order(pair[0].name))
-    # Filtered before they are sorted: most of two deliveries is paired, and what is left over is
-    # what the sort is for.
-    removed = [was[name] for name in sorted(was.keys() - old_done, key=index_order)]
-    added = [now[name] for name in sorted(now.keys() - new_done, key=index_order)]
-    return paired, removed, added
+
+class _Side:
+    """The variables of one delivery by name: the entry of each, the id it states, its members."""
+
+    def __init__(self, dictionary: DataDictionary) -> None:
+        variables: tuple[_Variable, ...] = (*dictionary.objects, *dictionary.instances)
+        self.entries: dict[str, _Variable] = {entry.name: entry for entry in variables}
+        self._members: dict[str, dict[str, ResolvedLeaf]] = {}
+        for leaf in dictionary.leaves:
+            self._members.setdefault(leaf.instance, {})[_below(leaf)] = leaf
+        # A dictionary edited by hand may hold the members of a variable it does not list, and each
+        # of them states what the pairing asks of one: its name and its id.
+        self.ids: dict[str, str | None] = {
+            **{leaf.instance: leaf.instance_id for leaf in dictionary.leaves},
+            **{entry.name: entry.id for entry in self.entries.values()},
+        }
+
+    def members(self, name: str) -> Mapping[str, ResolvedLeaf]:
+        """The members of a variable, by the path of each below it; none for a plain object."""
+        return self._members.get(name, {})
+
+    def speaking_for(self, name: str) -> list[_Joined]:
+        """What says of a variable that it is gone or new: its members, and itself where it has
+        none."""
+        return [*self.members(name).values()] or [self.entries[name]]
+
+
+class _Variables:
+    """Which variable of the one delivery is which of the other, and which member of it.
+
+    The variables are paired first (:func:`_pair`), a plain object and a structured one alike: they
+    are two forms of one thing, which share one space of names and one of ids. A member is looked
+    for only inside the variable its own is paired with, at the same path below it. Its whole path
+    is no identity, since it begins with the variable's name: where that name passed to another
+    variable in the same delivery, two members read alike and lie in two objects. Paired by their
+    spelling, a variable renamed onto the name of a deleted one took over the members the two had
+    in common, and a reader of the deleted one was told nothing while it read the storage of the
+    other.
+
+    Every question of what is there on both sides is answered here, once: ``matched``, each variable
+    the two have; ``pairs``, what a rename and the migration map are said of, which is each member
+    two variables share, or the variables themselves where they share none; ``removed`` and
+    ``added``, what one side has alone; the names another object has now
+    (:func:`_report_reused_names`); and whether two references name one object (:meth:`same`). Each
+    list is in the order ``ddd list`` gives, the pairs by the names of the baseline.
+    """
+
+    def __init__(self, baseline: DataDictionary, candidate: DataDictionary) -> None:
+        was, now = _Side(baseline), _Side(candidate)
+        self.was, self.now = was, now
+        self.called = _pair(was.ids, now.ids)
+        self.matched: list[tuple[_Variable, _Variable]] = []
+        self.pairs: Pairing = []
+        self.removed: list[_Joined] = []
+        self.added: list[_Joined] = []
+        for name in was.ids:
+            called = self.called.get(name)
+            if called is None:
+                self.removed += was.speaking_for(name)
+                continue
+            before, after = was.members(name), now.members(called)
+            shared = [(leaf, after[path]) for path, leaf in before.items() if path in after]
+            self.pairs += shared
+            if name in was.entries and called in now.entries:
+                pair = (was.entries[name], now.entries[called])
+                self.matched.append(pair)
+                if not shared:
+                    self.pairs.append(pair)
+            self.removed += [leaf for path, leaf in before.items() if path not in after]
+            self.added += [leaf for path, leaf in after.items() if path not in before]
+        for name in now.ids.keys() - self.called.values():
+            self.added += now.speaking_for(name)
+        self.matched.sort(key=lambda pair: index_order(pair[0].name))
+        self.pairs.sort(key=lambda pair: index_order(pair[0].name))
+        self.removed.sort(key=lambda entry: index_order(entry.name))
+        self.added.sort(key=lambda entry: index_order(entry.name))
+
+    def same(self, before: str, after: str) -> bool:
+        """Whether a reference naming ``before`` in the baseline and one naming ``after`` in the
+        candidate name one object.
+
+        What the pairing says of the two names, and not what the two ids say: where one of the
+        objects states none, the ids are silent, and a name that passed to another object read as
+        the same reference. An object one side does not hold is in no pair, and the two are then
+        compared as they are written.
+        """
+        if before not in self.was.ids or after not in self.now.ids:
+            return before == after
+        return self.called.get(before) == after
 
 
 def renames(paired: Sequence[tuple[_Joined, _Joined]]) -> list[dict[str, str]]:
@@ -680,7 +769,7 @@ def renames(paired: Sequence[tuple[_Joined, _Joined]]) -> list[dict[str, str]]:
     # A member of a structured variable is its instance's id followed by its member path,
     # ``k7m2q9xr4t8w.value``: one id per row, so a tool keying on it keeps every member.
     moved = [
-        {"id": "".join(key), "from": old.name, "to": new.name}
+        {"id": key, "from": old.name, "to": new.name}
         for old, new in paired
         if old.name != new.name and (key := _identity(old)) is not None
     ]
@@ -700,9 +789,9 @@ def compare(
 
     The pairing is returned because it is a genuine product of comparing and the migration map
     is a second view of it: ``renames`` reading it back costs nothing, where re-deriving it
-    would build both side maps and run :func:`_pair` a second time over identical input. It
-    holds the objects and the leaves, and the structured variables that have no leaf, which
-    nothing else of the migration map would hold.
+    would pair the variables a second time over identical input. It holds the objects and the
+    leaves, and each variable that no leaf on both sides speaks for, which nothing else of the
+    migration map would hold (:class:`_Variables`).
 
     The comparison is directional: everything the baseline offered has to still be there and
     still mean the same thing, while anything the candidate adds is its own business.
@@ -735,9 +824,11 @@ def compare(
             location,
         )
 
-    bare, changed = _compare_instances(
+    variables = _Variables(baseline, candidate)
+    changed = _compare_structured(
         baseline,
         candidate,
+        variables,
         bag,
         location,
         baseline_alone=baseline_alone,
@@ -746,35 +837,32 @@ def compare(
     _compare_constants(baseline, candidate, bag, location)
     _compare_rasters(baseline, candidate, bag, location)
 
-    was = baseline.comparable
-    now = candidate.comparable
-    paired, removed, added = _pair(was, now)
-
-    for old, new in paired:
+    for old, new in variables.pairs:
         if old.name != new.name:
             _report_rename(old, new, bag, location, baseline_alone=baseline_alone)
+        if isinstance(old, ResolvedInstance) or isinstance(new, ResolvedInstance):
+            continue  # a variable no member speaks for, compared as the variable it is above
         _compare_object(
             old,
             new,
             bag,
             location,
-            was,
-            now,
+            variables,
             baseline_alone=baseline_alone,
             candidate_analysed=candidate_analysed,
             variable_changed=isinstance(old, ResolvedLeaf) and old.instance in changed,
         )
 
-    _report_reused_names(was, now, paired, was.keys() & now.keys(), bag, location)
+    _report_reused_names(variables, bag, location)
 
-    candidates = _by_discriminators(added)
-    for old in removed:
-        _report_removal(old, bag, location, candidates, was, now, baseline_alone=baseline_alone)
+    candidates = _by_discriminators(variables.added)
+    for old in variables.removed:
+        _report_removal(old, bag, location, candidates, variables, baseline_alone=baseline_alone)
 
-    for new in added:
+    for new in variables.added:
         _report_addition(new, candidate, bag, location)
 
-    return [*paired, *bare]
+    return variables.pairs
 
 
 _READERS_NOT_KNOWN = "the baseline is one component read alone, so who read it is not known"
@@ -817,7 +905,7 @@ def _report_rename(
     *,
     baseline_alone: bool,
 ) -> None:
-    """One object, or one structured variable with no leaf, under another name."""
+    """One object, one member, or one variable no member speaks for, under another name."""
     bag.add(
         "renamed-read-object" if _is_read(old, baseline_alone=baseline_alone) else "renamed-object",
         f"'{old.name}' is now called '{new.name}'{_read_by(old, baseline_alone=baseline_alone)}; "
@@ -826,41 +914,47 @@ def _report_rename(
     )
 
 
-def _report_reused_names[T: _Joined](
-    was: Mapping[str, T],
-    now: Mapping[str, T],
-    paired: Sequence[tuple[T, T]],
-    names: Collection[str],
-    bag: DiagnosticBag,
-    location: Location | None,
+def _report_reused_names(
+    variables: _Variables, bag: DiagnosticBag, location: Location | None
 ) -> None:
-    """Say ``reused-name`` of each of these names, that both deliveries use, where it is so, in
-    the order ``ddd list`` gives - the names it is so of are sorted, and not all of them."""
-    renamed = {old.name: new.name for old, new in paired if old.name != new.name}
-    claimed = {new: old for old, new in renamed.items()}
+    """Say ``reused-name`` of each name both deliveries use for two variables, in the order
+    ``ddd list`` gives.
+
+    A name is reused where the two variables under it are not each other's, and three things keep
+    them apart: two ids that differ, which :func:`_pair` refuses; the baseline's having been
+    paired, by its id, under another name; and the candidate's having been paired, by its id, with
+    one the baseline called something else. In the last two the variable that states no id is the
+    one nobody has to read, the pairing having settled it.
+
+    Said at the path of each member the two variables both have, since that is the spelling a
+    dataset is keyed by, and at the variable where they have none in common: a structure that took
+    another's name with other members, and the two forms, of which one has no member at all.
+    """
+    was, now, called = variables.was, variables.now, variables.called
+    taken = {after: before for before, after in called.items()}
     reused = [
-        name
-        for name in names
-        if name in renamed or name in claimed or _states_different_identities(was[name], now[name])
+        (name, path)
+        for name in was.ids.keys() & now.ids.keys()
+        if called.get(name) != name
+        for path in (was.members(name).keys() & now.members(name).keys()) or {""}
     ]
-    for name in sorted(reused, key=index_order):
-        # Proof does not need both sides to have adopted an id, and a rename proves it from
-        # either end. Pairing (above) may have matched the baseline's object under this name
-        # to a *different* name in the candidate, which proves whatever still answers to the
-        # name there is not it; or it may have matched a *different* baseline object onto this
-        # name, which proves the same thing from the other side - the entry the candidate
-        # publishes here is one the baseline called something else. Either way the entry that
-        # is silent about its identity is the one whose id nobody has to read.
-        moved = renamed.get(name)
-        taken = claimed.get(name)
+    for name, path in sorted(reused, key=lambda one: index_order(one[0] + one[1])):
         # The failure that compiles, links, runs and reads the wrong storage: a dataset or a
-        # recording keyed by this spelling binds to the new object as readily as to the old.
-        notes = [(f"'{name}' is now called '{moved}'", None)] if moved else []
-        if taken is not None:
-            notes.append((f"the object now under it is the baseline's '{taken}'", None))
+        # recording keyed by this spelling binds to the new object as readily as to the old. The
+        # notes follow the member where the other variable has one at this path, and name the
+        # two variables where it has none.
+        notes: list[tuple[str, Location | None]] = []
+        if name in called:
+            there = path if path in now.members(called[name]) else ""
+            notes.append((f"'{name}{there}' is now called '{called[name]}{there}'", None))
+        if name in taken:
+            there = path if path in was.members(taken[name]) else ""
+            notes.append(
+                (f"the object now under it is the baseline's '{taken[name]}{there}'", None)
+            )
         bag.add(
             "reused-name",
-            f"'{name}' now names a different object; a calibration dataset or a recording "
+            f"'{name}{path}' now names a different object; a calibration dataset or a recording "
             f"keyed by that spelling will bind to it",
             location,
             notes=notes,
@@ -870,7 +964,8 @@ def _report_reused_names[T: _Joined](
 def _report_addition(
     new: _Joined, candidate: DataDictionary, bag: DiagnosticBag, location: Location | None
 ) -> None:
-    """One object, or one structured variable with no leaf, that the candidate introduces."""
+    """One object, one member, or one structured variable with no leaf, that the candidate
+    introduces."""
     bag.add(
         "added-object",
         f"'{new.name}' is new in {candidate.name} "
@@ -1143,7 +1238,7 @@ def _bucket_key(entry: Comparable, *, of_a_leaf: bool) -> tuple[object, ...]:
     )
 
 
-def _by_discriminators(added: Sequence[Comparable]) -> dict[tuple[object, ...], list[Comparable]]:
+def _by_discriminators(added: Sequence[_Joined]) -> dict[tuple[object, ...], list[Comparable]]:
     """The additions grouped by everything hashable a candidate must agree on.
 
     :func:`_lost_identity_note` asks of every removal which additions are identical to it, and
@@ -1157,20 +1252,20 @@ def _by_discriminators(added: Sequence[Comparable]) -> dict[tuple[object, ...], 
     Keying on the whole of what is comparable without resolving a referent leaves a bucket
     holding genuine candidates, and :data:`_MOST_CANDIDATES` bounds what is left. Each addition
     is filed twice, once under each reading of the tables, because whether the member fields
-    count is the removal's question and not the addition's.
+    count is the removal's question and not the addition's. A structured variable with no leaf
+    has no interface to be identical on, and is offered to nobody.
     """
     buckets: dict[tuple[object, ...], list[Comparable]] = {}
     for new in added:
+        if isinstance(new, ResolvedInstance):
+            continue
         for of_a_leaf in (False, True):
             buckets.setdefault(_bucket_key(new, of_a_leaf=of_a_leaf), []).append(new)
     return buckets
 
 
 def _lost_identity_note(
-    old: Comparable,
-    candidates: Sequence[Comparable],
-    was: Mapping[str, Comparable],
-    now: Mapping[str, Comparable],
+    old: Comparable, candidates: Sequence[Comparable], variables: _Variables
 ) -> list[tuple[str, Location | None]]:
     """A note naming an addition identical to this removal, if there is exactly one.
 
@@ -1183,15 +1278,14 @@ def _lost_identity_note(
     Referents are compared too, through :func:`_compare_references` rather than the fields
     table: ``references`` left that table (see its comment above) because a referent is not a
     property of the entry alone, and the same reasoning applies here - a curve over axis A and
-    one over axis B would otherwise read as identical. Going through the identity-resolving
-    helper rather than the written names keeps this correct whether or not either side has
-    adopted ids yet, exactly like the comparison it borrows it from.
+    one over axis B would otherwise read as identical. Asking the pairing rather than the
+    written names keeps this correct whether or not either side has adopted ids yet, exactly
+    like the comparison it borrows it from.
 
-    A same-named candidate is excluded too. The only way an unpaired removal and an unpaired
-    addition still share a name is the one pair :func:`_pair` refuses, two known ids that differ,
-    and there the name never changed at all, so there is no rename to hypothesise: ``reused-name``
-    already says exactly what happened, and this note would only contradict it right beside
-    the highest-severity finding the whole feature produces.
+    A same-named candidate is excluded too. A removal and an addition share a name only where the
+    name passed to another variable, and there it never changed at all, so there is no rename to
+    hypothesise: ``reused-name`` already says exactly what happened, and this note would only
+    contradict it right beside the highest-severity finding the whole feature produces.
 
     A crowded bucket is given up on rather than worked through: see :data:`_MOST_CANDIDATES`.
     """
@@ -1203,7 +1297,7 @@ def _lost_identity_note(
         if new.name != old.name
         and not differing(_interface_fields(old, new), old, new)
         and not differing(_storage_fields(old), old, new)
-        and _compare_references(old, new, was, now) is None
+        and _compare_references(old, new, variables) is None
     ]
     if len(same) != 1:
         return []
@@ -1221,10 +1315,9 @@ def _report_removal(
     bag: DiagnosticBag,
     location: Location | None,
     candidates: Mapping[tuple[object, ...], Sequence[Comparable]],
-    was: Mapping[str, Comparable],
-    now: Mapping[str, Comparable],
+    variables: _Variables,
     *,
-    baseline_alone: bool = False,
+    baseline_alone: bool,
 ) -> None:
     # What a structured variable might have been renamed to is told by its interface, which a
     # leaf and an object have and a variable does not: it has no lost identity to point at.
@@ -1232,7 +1325,7 @@ def _report_removal(
         notes: list[tuple[str, Location | None]] = []
     else:
         bucket = candidates.get(_bucket_key(old, of_a_leaf=isinstance(old, ResolvedLeaf)), ())
-        notes = _lost_identity_note(old, bucket, was, now)
+        notes = _lost_identity_note(old, bucket, variables)
     if _readers_not_known(old, baseline_alone=baseline_alone):
         bag.add(
             "removed-object", f"'{old.name}' is gone; {_READERS_NOT_KNOWN}", location, notes=notes
@@ -1264,57 +1357,23 @@ def _report_removal(
         )
 
 
-def _referent_identity(name: str, side: Mapping[str, Comparable]) -> tuple[str, str] | None:
-    """The identity of the object a reference names on one side, or nothing when it has none."""
-    entry = side.get(name)
-    return _identity(entry) if entry is not None else None
-
-
-def _same_referent(
-    before: str, was: Mapping[str, Comparable], after: str, now: Mapping[str, Comparable]
-) -> bool:
-    """Whether two written referent names name the same object across the two deliveries.
-
-    Resolved by identity when *both* referents carry one; falls back to comparing the written
-    names the moment either side's referent has none. Resolving each side
-    on its own and comparing the two answers - what an earlier version of this function did -
-    does not implement that fallback: an id and a bare name never compare equal, so the moment
-    only one side of a project had adopted ids, every reference to the object that had would
-    read as changed whether or not it actually was, reporting a stray `changed-interface` on
-    every curve, map and axis that named it.
-    """
-    before_key = _referent_identity(before, was)
-    after_key = _referent_identity(after, now)
-    if before_key is None or after_key is None:
-        return before == after
-    return before_key == after_key
-
-
-def _compare_references(
-    old: Comparable,
-    new: Comparable,
-    was: Mapping[str, Comparable],
-    now: Mapping[str, Comparable],
-) -> str | None:
+def _compare_references(old: Comparable, new: Comparable, variables: _Variables) -> str | None:
     """How the referents differ, or nothing when they are the same objects.
 
-    Compared as identities so that renaming one axis reports the axis and not every curve and
-    map over it: a reference that follows a rename is the same reference.
+    Compared as the objects the names stand for (:meth:`_Variables.same`), so that renaming one
+    axis reports the axis and not every curve and map over it: a reference that follows a rename
+    is the same reference. And one that stays behind while its name passes to another object is
+    another reference, however it is spelled.
     """
     if old.references.keys() != new.references.keys():
-        return _describe_reference_change(old, new, was, now)
+        return _describe_reference_change(old, new, variables)
     for field, before in old.references.items():
-        if not _same_referent(before, was, new.references[field], now):
-            return _describe_reference_change(old, new, was, now)
+        if not variables.same(before, new.references[field]):
+            return _describe_reference_change(old, new, variables)
     return None
 
 
-def _describe_reference_change(
-    old: Comparable,
-    new: Comparable,
-    was: Mapping[str, Comparable],
-    now: Mapping[str, Comparable],
-) -> str:
+def _describe_reference_change(old: Comparable, new: Comparable, variables: _Variables) -> str:
     """Phrase how the referents differ.
 
     A field whose written name is unchanged but whose referent is not - a name freed by a
@@ -1332,7 +1391,7 @@ def _describe_reference_change(
     olds: list[str] = []
     for field in sorted(old.references):
         before, after = old.references[field], new.references[field]
-        if before == after and not _same_referent(before, was, after, now):
+        if before == after and not variables.same(before, after):
             news.append(f"{field}={after} (now names a different object)")
         else:
             news.append(f"{field}={after}")
@@ -1368,15 +1427,14 @@ def _compare_object(
     new: Comparable,
     bag: DiagnosticBag,
     location: Location | None,
-    was: Mapping[str, Comparable],
-    now: Mapping[str, Comparable],
+    variables: _Variables,
     *,
     baseline_alone: bool,
     candidate_analysed: bool,
     variable_changed: bool,
 ) -> None:
     interface = differing(_interface_fields(old, new), old, new)
-    references = _compare_references(old, new, was, now)
+    references = _compare_references(old, new, variables)
     volatile, storage = _volatile_read(
         old, new, differing(_storage_fields(old), old, new), baseline_alone=baseline_alone
     )
@@ -1553,25 +1611,24 @@ def _compare_declaration(
         )
 
 
-def _compare_instances(
+def _compare_structured(
     baseline: DataDictionary,
     candidate: DataDictionary,
+    variables: _Variables,
     bag: DiagnosticBag,
     location: Location | None,
     *,
-    baseline_alone: bool = False,
-    candidate_analysed: bool = False,
-) -> tuple[list[tuple[ResolvedInstance, ResolvedInstance]], set[str]]:
-    """Compare the structured variables themselves, which their members cannot answer for.
+    baseline_alone: bool,
+    candidate_analysed: bool,
+) -> set[str]:
+    """Compare the variables that are structured on a side, as the variables they are.
 
-    ``DataDictionary.comparable`` offers the plain objects and the leaves and never the
-    instances, so a structured variable used to be compared only through its members - and
-    three things fell between the two.
+    A structured variable compared only through its members lets three things fall between them.
 
     What no member carries at all: the ``type``. Renaming ``Sensor_t`` to ``Sensor2_t`` with
     the members untouched changes what every consumer's header declares - ``extern Sensor2_t
     Inlet`` - which the in-project table already calls ``definition-mismatch``, while every
-    leaf compares clean to the byte and the comparison said nothing whatsoever.
+    leaf compares clean to the byte.
 
     What no member can say: where the members are. That is the variable's layout, and
     :class:`_Layouts` reads it out of the dictionary's ``types``; a layout that moved is said
@@ -1587,33 +1644,29 @@ def _compare_instances(
     element of an array of them, each naming a member for an edit that is on the variable.
     They are compared here once and left out of the leaf tables.
 
-    Pairing is the pairing every other entry gets - an id where there is one, a name
-    otherwise - and what the pairing leaves over is reported only for an instance with no leaf.
-    An instance that went is every one of its leaves removed, an instance that arrived is every
-    one of them added, and an instance renamed is every one of them renamed, each already said
-    under the path that a dataset or a recording is actually keyed by - and said once, not a
-    second time at the variable. A structure holding only members of external types, at any depth,
-    has no leaf, and nothing says anything of its variable: it is removed, renamed, reused and
-    added as an object is, and graded as one, with a component read alone graded as it is for an
-    object. What comes back is the pairs of such variables that were renamed or not, for the
-    migration map; the leaves hold the others' ids. Beside them comes the set of the variables,
-    by their baseline names, whose interface the comparison said changed - kind, locality, type,
-    shape or layout - which a member's limits are held back beside, as a plain object's are
-    beside its own interface.
+    A variable that is a plain object on the other side has no member there to be compared
+    through, and is compared here too, on what the two forms both state
+    (:data:`_FORM_INTERFACE_FIELDS`). What one of them states and the other leaves to its
+    members - limits, an initial value, an entry in the a2l - has nothing to be held against.
 
-    An instance is said to have no leaf by the side the finding is about: the baseline's for a
-    removal, a rename and a reused name, whose readers are the baseline's, and the candidate's
-    for an addition.
+    What a variable is called, and whether it went or arrived, is no question of this function:
+    :class:`_Variables` says who speaks for it. What comes back is the variables, by their
+    baseline names, whose interface the comparison said changed - kind, locality, type, shape
+    or layout - which a member's limits are held back beside, as a plain object's are beside its
+    own interface.
     """
-    was = {entry.name: entry for entry in baseline.instances}
-    now = {entry.name: entry for entry in candidate.instances}
     layouts = _Layouts(baseline, candidate)
-    paired, removed, added = _pair(was, now)
-    leafed = {leaf.instance for leaf in baseline.leaves}
     changed: set[str] = set()
-    for old, new in paired:
-        interface = differing(_instance_interface_fields(old, new), old, new)
-        moved = layouts.moved(old, new)
+    for old, new in variables.matched:
+        interface: list[ComparedField[Any]]
+        moved: str | None = None
+        if isinstance(old, ResolvedInstance) and isinstance(new, ResolvedInstance):
+            interface = differing(_instance_interface_fields(old, new), old, new)
+            moved = layouts.moved(old, new)
+        elif isinstance(old, ResolvedInstance) or isinstance(new, ResolvedInstance):
+            interface = differing(_form_interface_fields(old, new), old, new)
+        else:
+            continue
         if interface or moved is not None:
             changed.add(old.name)
         volatile, storage = _volatile_read(
@@ -1644,27 +1697,7 @@ def _compare_instances(
             baseline_alone=baseline_alone,
             candidate_analysed=candidate_analysed,
         )
-
-    bare = [(old, new) for old, new in paired if old.name not in leafed]
-    for old, new in bare:
-        if old.name != new.name:
-            _report_rename(old, new, bag, location, baseline_alone=baseline_alone)
-    _report_reused_names(
-        was,
-        now,
-        paired,
-        (was.keys() & now.keys()) - leafed,
-        bag,
-        location,
-    )
-    for gone in removed:
-        if gone.name not in leafed:
-            _report_removal(gone, bag, location, {}, {}, {}, baseline_alone=baseline_alone)
-    arrived = {leaf.instance for leaf in candidate.leaves}
-    for new in added:
-        if new.name not in arrived:
-            _report_addition(new, candidate, bag, location)
-    return bare, changed
+    return changed
 
 
 _CONSTANT_FIELDS: tuple[ComparedField[ConstantDeclaration], ...] = (

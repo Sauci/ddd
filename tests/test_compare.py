@@ -7,12 +7,13 @@ import math
 import sys
 import time
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Final
 
 import pytest
 
 from conftest import (
     DEMO,
+    bits_member,
     checks,
     component,
     declare,
@@ -27,7 +28,14 @@ from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, _build_parser, main
 from ddd.compare import compare, renames
 from ddd.diagnostics import DiagnosticBag, Severity, SeverityPolicy
-from ddd.ir import DataDictionary, ResolvedMember, ResolvedObject, ResolvedStruct
+from ddd.ir import (
+    DataDictionary,
+    ResolvedInstance,
+    ResolvedLeaf,
+    ResolvedMember,
+    ResolvedObject,
+    ResolvedStruct,
+)
 from ddd.loading import load_workspace
 from ddd.models import Datatype, IdentityConversion, Limits, ObjectKind
 
@@ -48,6 +56,28 @@ def one_component(base: Path, name: str, *declarations: dict[str, Any]) -> DataD
             f"{name}-a.ddd.json": component("A", *declarations),
         },
     )
+    return resolve(base, f"{name}.ddd.json")
+
+
+def delivered(
+    base: Path,
+    name: str,
+    *structures: dict[str, Any],
+    vocabulary: dict[str, Any] | None = None,
+    **interfaces: list[dict[str, Any]],
+) -> DataDictionary:
+    """One delivery of project ``P``: these structures, a file for each key of ``vocabulary``
+    holding what is declared under it, and a component for each further keyword, holding the
+    declarations given for it."""
+    files: dict[str, Any] = {
+        f"{name}-{owner}.ddd.json": component(owner, *declarations)
+        for owner, declarations in interfaces.items()
+    }
+    if structures:
+        files[f"{name}-types.ddd.json"] = types(*structures)
+    for kind, entries in (vocabulary or {}).items():
+        files[f"{name}-{kind}.ddd.json"] = {kind: entries}
+    write_tree(base, {f"{name}.ddd.json": project("P", *files), **files})
     return resolve(base, f"{name}.ddd.json")
 
 
@@ -73,6 +103,18 @@ def verdict(baseline: DataDictionary, candidate: DataDictionary, *severities: st
     bag = DiagnosticBag(SeverityPolicy.from_strings(severities))
     compare(baseline, candidate, bag)
     return bag
+
+
+def said(
+    baseline: DataDictionary, candidate: DataDictionary, *severities: str, alone: bool = False
+) -> list[str]:
+    """Everything a comparison says, a line at a time and in the order it says it: each finding
+    with its severity and its whole message, and its notes below it. ``alone`` is the baseline
+    being a component file read on its own. The place each finding names is left out, being the
+    same one for all."""
+    bag = DiagnosticBag(SeverityPolicy.from_strings(severities))
+    compare(baseline, candidate, bag, baseline_alone=alone)
+    return [line.removeprefix("<project>: ") for line in messages(bag).splitlines()]
 
 
 def ruling(base: Path, capsys: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, str]:
@@ -114,6 +156,16 @@ def dumped_at(dictionary: DataDictionary, recorded: int) -> DataDictionary:
         for member in structure["members"]:
             member["dimensions"] = [values.get(size, size) for size in member["dimensions"]]
     return DataDictionary.model_validate(older)
+
+
+MIGRATE: Final = "; every dataset, recording and script keyed by the old spelling needs migrating"
+BINDS: Final = "; a calibration dataset or a recording keyed by that spelling will bind to it"
+UNREAD: Final = "; no component read it, but a calibration dataset or an external tool still might"
+"""How three findings end, said once here so that a test holds a report to every word of it."""
+
+ONE: Final = "aaaaaaaaaaaa"
+OTHER: Final = "bbbbbbbbbbbb"
+"""Two identities, told apart at a glance."""
 
 
 class TestBreakingChanges:
@@ -3251,6 +3303,822 @@ def test_a_storage_only_difference_is_not_offered_as_a_lost_identity(tree):
     findings = [diagnostic for diagnostic in bag if diagnostic.check == "removed-unused-object"]
     assert len(findings) == 1, messages(bag)
     assert findings[0].notes == (), messages(bag)
+
+
+class TestAMemberIsLookedForInItsOwnVariable:
+    """A member is the same member only inside the same variable.
+
+    A member has no declaration of its own to carry an id, so its path is all it has to go by, and
+    a path begins with the variable's name. Where the name passed to another variable in the same
+    delivery the two paths read alike and lie in two objects, and a reader compiled against the
+    baseline links to the storage of the other one, which nothing about the build shows.
+    """
+
+    LISTED: ClassVar[tuple[dict[str, Any], ...]] = (
+        struct_type("Inlet_t", value_member("raw"), value_member("level", "uint8")),
+    )
+    INLET: ClassVar[dict[str, Any]] = declare("output", "Inlet", typename="Inlet_t", id=ONE)
+
+    def test_a_variable_renamed_onto_a_deleted_ones_name_does_not_inherit_its_members(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``Panel`` reads ``Outlet.level``, at the head of ``Outlet``. The next delivery deletes
+        ``Outlet`` and calls ``Inlet`` by its name, with a ``level`` of its own behind ``raw``: the
+        old binary links, and reads ``raw``."""
+        old = delivered(
+            tree,
+            "old",
+            struct_type("Inlet_t", value_member("raw")),
+            struct_type("Outlet_t", value_member("level")),
+            Pump=[
+                declare("output", "Inlet", typename="Inlet_t", id=ONE),
+                declare("output", "Outlet", typename="Outlet_t"),
+            ],
+            Panel=[declare("input", "Outlet", typename="Outlet_t")],
+        )
+        new = delivered(
+            tree,
+            "new",
+            struct_type("Inlet_t", value_member("raw"), value_member("level")),
+            Pump=[declare("output", "Outlet", typename="Inlet_t", id=ONE)],
+            Panel=[declare("input", "Outlet", typename="Inlet_t")],
+        )
+        assert said(old, new) == [
+            f"warning[renamed-object]: 'Inlet.raw' is now called 'Outlet.raw'{MIGRATE}",
+            f"error[reused-name]: 'Outlet.level' now names a different object{BINDS}",
+            "    note: the object now under it is the baseline's 'Inlet'",
+            "error[removed-object]: 'Outlet.level' is gone, but was read by Panel",
+            "info[added-object]: 'Outlet.level' is new in P (measurement, produced by Pump)",
+        ]
+        code, report = ruling(tree, capsys)
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    def test_a_member_a_rename_left_behind_is_gone_whoever_has_its_path_now(
+        self, tree: Path
+    ) -> None:
+        """The same from the other end: ``Outlet`` goes on as ``Exhaust`` without its ``level``,
+        and a new ``Outlet`` that has one is not where it went."""
+        both = struct_type("Outlet_t", value_member("raw"), value_member("level", "uint8"))
+        old = delivered(
+            tree,
+            "old",
+            both,
+            Pump=[declare("output", "Outlet", typename="Outlet_t", id=ONE)],
+            Panel=[declare("input", "Outlet", typename="Outlet_t")],
+        )
+        new = delivered(
+            tree,
+            "new",
+            both,
+            struct_type("Exhaust_t", value_member("raw")),
+            Pump=[
+                declare("output", "Exhaust", typename="Exhaust_t", id=ONE),
+                declare("output", "Outlet", typename="Outlet_t"),
+            ],
+            Panel=[declare("input", "Outlet", typename="Outlet_t")],
+        )
+        assert said(old, new) == [
+            "error[changed-interface]: 'Outlet' is not the same object any more (type: 'Exhaust_t' "
+            "!= 'Outlet_t', members of Exhaust_t: raw != raw, level), read by Panel",
+            "error[renamed-read-object]: 'Outlet.raw' is now called 'Exhaust.raw', read by "
+            f"Panel{MIGRATE}",
+            f"error[reused-name]: 'Outlet.level' now names a different object{BINDS}",
+            "    note: 'Outlet' is now called 'Exhaust'",
+            f"error[reused-name]: 'Outlet.raw' now names a different object{BINDS}",
+            "    note: 'Outlet.raw' is now called 'Exhaust.raw'",
+            "error[removed-object]: 'Outlet.level' is gone, but was read by Panel",
+            "info[added-object]: 'Outlet.level' is new in P (measurement, produced by Pump)",
+            "info[added-object]: 'Outlet.raw' is new in P (measurement, produced by Pump)",
+        ]
+
+    def unlisted(self, tree: Path, name: str, variable: str, **identity: str) -> DataDictionary:
+        """A dictionary edited by hand: the members are there, and the variable they are of is
+        not. DDD writes no such file, and compares one all the same."""
+        dictionary = delivered(
+            tree,
+            name,
+            *self.LISTED,
+            Pump=[declare("output", variable, typename="Inlet_t", **identity)],
+        )
+        assert [leaf.instance for leaf in dictionary.leaves] == [variable, variable]
+        return dictionary.model_copy(update={"instances": ()})
+
+    def test_members_of_a_variable_no_entry_lists_are_compared_by_what_they_state(
+        self, tree: Path
+    ) -> None:
+        """Each member names its variable and states its id, which is what the pairing asks of
+        one: the same variable, renamed under its id, gone, and replaced by another."""
+        old = self.unlisted(tree, "old", "Inlet", id=ONE)
+        assert said(old, old) == []
+        assert said(old, delivered(tree, "kept", *self.LISTED, Pump=[self.INLET])) == []
+        assert said(delivered(tree, "kept", *self.LISTED, Pump=[self.INLET]), old) == []
+        assert said(old, self.unlisted(tree, "new", "Sensor", id=ONE)) == [
+            f"warning[renamed-object]: 'Inlet.level' is now called 'Sensor.level'{MIGRATE}",
+            f"warning[renamed-object]: 'Inlet.raw' is now called 'Sensor.raw'{MIGRATE}",
+        ]
+        assert said(old, self.unlisted(tree, "new", "Inlet", id=OTHER), "reused-name=ignore") == [
+            f"warning[removed-unused-object]: 'Inlet.level' is gone{UNREAD}",
+            f"warning[removed-unused-object]: 'Inlet.raw' is gone{UNREAD}",
+            "info[added-object]: 'Inlet.level' is new in P (measurement, produced by Pump)",
+            "info[added-object]: 'Inlet.raw' is new in P (measurement, produced by Pump)",
+        ]
+
+    def test_a_naming_sweep_over_structured_variables_compares_in_seconds(self) -> None:
+        """Four thousand structured variables of two members, every one renamed under its id: the
+        work is a pass over the members and not over the pairs of them, and the bound is
+        generous for the reason it is below."""
+
+        def side(prefix: str) -> DataDictionary:
+            instances = tuple(
+                ResolvedInstance(
+                    name=f"{prefix}V{number}",
+                    id=f"{number:012d}",
+                    type="Inlet_t",
+                    kind=ObjectKind.MEASUREMENT,
+                )
+                for number in range(4000)
+            )
+            leaves = tuple(
+                ResolvedLeaf(
+                    path=f"{entry.name}.{member}",
+                    instance=entry.name,
+                    instance_id=entry.id,
+                    kind=ObjectKind.MEASUREMENT,
+                    datatype=Datatype.UINT8,
+                    conversion=IdentityConversion(),
+                    limits=Limits(min=0, max=255),
+                )
+                for entry in instances
+                for member in ("level", "raw")
+            )
+            return DataDictionary(name="P", instances=instances, leaves=leaves)
+
+        baseline, candidate = side(""), side("x_")
+        bag = DiagnosticBag()
+        start = time.perf_counter()
+        compare(baseline, candidate, bag)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 5.0, f"the sweep took {elapsed:.1f} s"
+        assert checks(bag) == ["renamed-object"] * 8000
+
+
+class TestAReferenceFollowsThePairing:
+    """Whether two references name one object is what the pairing says of the two names.
+
+    Asked of the two ids alone, a name that passed to another object read as the same reference
+    wherever either of the two objects states no id, which is where most projects stand: the
+    curve is interpolated over another axis, and nothing at the curve says so.
+    """
+
+    @staticmethod
+    def axis(name: str, first: int, **identity: str) -> dict[str, Any]:
+        points = [first, first + 1, first + 2]
+        return declare("output", name, kind="axis", size=3, init=points, **identity)
+
+    @staticmethod
+    def torque(scope: str, axis: str) -> dict[str, Any]:
+        return declare(scope, "Torque", kind="curve", axis=axis)
+
+    def delivery(self, tree: Path, name: str, *axes: dict[str, Any]) -> DataDictionary:
+        """``Torque`` runs over ``Speed_ax``, whatever that names, and ``Panel`` reads it."""
+        return delivered(
+            tree,
+            name,
+            Pump=[*axes, self.torque("output", "Speed_ax")],
+            Panel=[self.torque("input", "Speed_ax")],
+        )
+
+    @pytest.mark.parametrize("newcomer", [{}, {"id": OTHER}], ids=["silent", "identified"])
+    @pytest.mark.parametrize("policy", [(), ("reused-name=warning",)], ids=["default", "relaxed"])
+    def test_a_name_freed_by_a_rename_is_another_axis_whatever_the_newcomer_states(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        newcomer: dict[str, str],
+        policy: tuple[str, ...],
+    ) -> None:
+        old = self.delivery(tree, "old", self.axis("Speed_ax", 1, id=ONE))
+        new = self.delivery(
+            tree, "new", self.axis("Old_ax", 1, id=ONE), self.axis("Speed_ax", 7, **newcomer)
+        )
+        reused = "warning" if policy else "error"
+        assert said(old, new, *policy) == [
+            f"warning[renamed-object]: 'Speed_ax' is now called 'Old_ax'{MIGRATE}",
+            "error[changed-interface]: 'Torque' is not the same object any more (references: "
+            "axis=Speed_ax (now names a different object) != axis=Speed_ax), read by Panel",
+            f"{reused}[reused-name]: 'Speed_ax' now names a different object{BINDS}",
+            "    note: 'Speed_ax' is now called 'Old_ax'",
+            "info[added-object]: 'Speed_ax' is new in P (axis, produced by Pump)",
+        ]
+        code, report = ruling(tree, capsys, *(f"-W{relaxed}" for relaxed in policy))
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    def test_a_name_taken_by_a_rename_is_another_axis_whatever_the_one_gone_stated(
+        self, tree: Path
+    ) -> None:
+        """The other end: the axis that went stated no id, and the one that took its name does."""
+        old = self.delivery(
+            tree, "old", self.axis("Speed_ax", 1), self.axis("Load_ax", 7, id=OTHER)
+        )
+        new = self.delivery(tree, "new", self.axis("Speed_ax", 7, id=OTHER))
+        assert said(old, new, "reused-name=warning") == [
+            f"warning[renamed-object]: 'Load_ax' is now called 'Speed_ax'{MIGRATE}",
+            "error[changed-interface]: 'Torque' is not the same object any more (references: "
+            "axis=Speed_ax (now names a different object) != axis=Speed_ax), read by Panel",
+            f"warning[reused-name]: 'Speed_ax' now names a different object{BINDS}",
+            "    note: the object now under it is the baseline's 'Load_ax'",
+            f"warning[removed-unused-object]: 'Speed_ax' is gone{UNREAD}",
+        ]
+
+    def test_a_curve_moved_between_two_axes_of_one_id_is_a_changed_interface(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An id two objects claim is no identity, so the two pair by their names - and a curve
+        moved from the one to the other is over another axis, though the two ids read alike."""
+        axes = [self.axis("Ax", 1, id=ONE), self.axis("Bx", 5, id=ONE)]
+        old = delivered(tree, "old", Pump=[*axes, self.torque("output", "Ax")])
+        new = delivered(tree, "new", Pump=[*axes, self.torque("output", "Bx")])
+        assert said(old, new) == [
+            "error[changed-interface]: 'Torque' is not the same object any more "
+            "(references: axis=Bx != axis=Ax)"
+        ]
+        code, report = ruling(tree, capsys, "-W", "duplicate-id=ignore")
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    def test_a_reference_to_an_object_one_side_does_not_hold_compares_by_its_spelling(
+        self, tree: Path
+    ) -> None:
+        """A dictionary edited by hand, and the axis is all it lost: the curve says nothing of
+        it, the axis being its own finding on the side that knows it."""
+        whole = self.delivery(tree, "old", self.axis("Speed_ax", 1))
+        without = whole.model_copy(
+            update={"objects": tuple(o for o in whole.objects if o.name != "Speed_ax")}
+        )
+        assert said(whole, without) == [
+            f"warning[removed-unused-object]: 'Speed_ax' is gone{UNREAD}"
+        ]
+        assert said(without, whole) == [
+            "info[added-object]: 'Speed_ax' is new in P (axis, produced by Pump)"
+        ]
+
+
+class TestAVariableThatSharesNoMemberPathIsSaidAtTheVariable:
+    """What the members say of a variable is said by nobody where no member is on both sides.
+
+    A rename and a reused name are said at the path of each member the two variables share, since
+    that is the spelling a dataset is keyed by. Two structures with no path in common left both
+    unsaid: a name handed to another object replaced the one before it, and a variable renamed
+    together with its members was missing from the migration map.
+    """
+
+    INLET: ClassVar[dict[str, Any]] = struct_type(
+        "Inlet_t", value_member("latest"), value_member("raw", "sint32")
+    )
+    FAN: ClassVar[dict[str, Any]] = struct_type("Fan_t", value_member("duty", "uint8"))
+    BUS: ClassVar[tuple[dict[str, Any], ...]] = (
+        {"type": "external", "name": "Ha_t", "header": "ha.h"},
+        struct_type("Bus_t", value_member("h", typename="Ha_t")),
+    )
+
+    def state(
+        self, tree: Path, name: str, typename: str, *, variable: str = "State", **identity: str
+    ) -> DataDictionary:
+        """One variable of one of the three structures, which ``Panel`` reads."""
+        return delivered(
+            tree,
+            name,
+            self.INLET,
+            self.FAN,
+            *self.BUS,
+            Pump=[declare("output", variable, typename=typename, **identity)],
+            Panel=[declare("input", variable, typename=typename)],
+        )
+
+    def test_a_name_taken_by_a_structure_of_other_members_is_a_reused_name(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        old = delivered(
+            tree,
+            "old",
+            self.INLET,
+            Pump=[declare("output", "State", typename="Inlet_t", id=ONE)],
+        )
+        new = delivered(
+            tree,
+            "new",
+            self.FAN,
+            Pump=[declare("output", "State", typename="Fan_t", id=OTHER)],
+        )
+        assert said(old, new) == [
+            f"error[reused-name]: 'State' now names a different object{BINDS}",
+            f"warning[removed-unused-object]: 'State.latest' is gone{UNREAD}",
+            f"warning[removed-unused-object]: 'State.raw' is gone{UNREAD}",
+            "info[added-object]: 'State.duty' is new in P (measurement, produced by Pump)",
+        ]
+        code, report = ruling(tree, capsys)
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    @pytest.mark.parametrize(
+        ("before", "after", "gone", "new"),
+        [
+            ("Bus_t", "Fan_t", "State", "State.duty"),
+            ("Fan_t", "Bus_t", "State.duty", "State"),
+        ],
+    )
+    def test_a_name_passing_to_or_from_a_variable_without_a_leaf_is_said_once(
+        self, tree: Path, before: str, after: str, gone: str, new: str
+    ) -> None:
+        assert said(
+            self.state(tree, "old", before, id=ONE), self.state(tree, "new", after, id=OTHER)
+        ) == [
+            f"error[reused-name]: 'State' now names a different object{BINDS}",
+            f"error[removed-object]: '{gone}' is gone, but was read by Panel",
+            f"info[added-object]: '{new}' is new in P (measurement, produced by Pump)",
+        ]
+
+    def test_a_name_is_said_at_the_paths_the_two_share_and_not_at_the_variable(
+        self, tree: Path
+    ) -> None:
+        """The control: one path in common of three, and that path says it."""
+        old = self.state(tree, "old", "Inlet_t", id=ONE)
+        new = delivered(
+            tree,
+            "new",
+            struct_type("Fan_t", value_member("duty", "uint8"), value_member("raw", "uint8")),
+            Pump=[declare("output", "State", typename="Fan_t", id=OTHER)],
+        )
+        assert [line for line in said(old, new) if "[reused-name]" in line] == [
+            f"error[reused-name]: 'State.raw' now names a different object{BINDS}"
+        ]
+
+    @pytest.mark.parametrize("read", [False, True], ids=["unread", "read"])
+    def test_a_variable_renamed_with_every_member_of_it_is_a_rename_at_the_variable(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], read: bool
+    ) -> None:
+        def delivery(name: str, variable: str, member: dict[str, Any]) -> DataDictionary:
+            panel = [declare("input", variable, typename="Inlet_t")] if read else []
+            return delivered(
+                tree,
+                name,
+                struct_type("Inlet_t", member),
+                Pump=[declare("output", variable, typename="Inlet_t", id=ONE)],
+                Panel=panel,
+            )
+
+        old = delivery("old", "State", value_member("latest"))
+        new = delivery("new", "Status", value_member("newest", "uint8"))
+        by = ", read by Panel" if read else ""
+        renamed = "error[renamed-read-object]" if read else "warning[renamed-object]"
+        gone = (
+            "error[removed-object]: 'State.latest' is gone, but was read by Panel"
+            if read
+            else f"warning[removed-unused-object]: 'State.latest' is gone{UNREAD}"
+        )
+        assert said(old, new) == [
+            "error[changed-interface]: 'State' is not the same object any more (members of "
+            f"Inlet_t: newest != latest){by}",
+            f"{renamed}: 'State' is now called 'Status'{by}{MIGRATE}",
+            gone,
+            "info[added-object]: 'Status.newest' is new in P (measurement, produced by Pump)",
+        ]
+        out = tree / "renames.json"
+        ruling(tree, capsys, "--renames", str(out))
+        assert json.loads(out.read_text(encoding="utf-8")) == [
+            {"id": ONE, "from": "State", "to": "Status"}
+        ]
+
+
+class TestAVariableThatChangesFormIsOneVariable:
+    """A plain object and a structured one are two forms of one thing, a variable.
+
+    A ``uint8`` of flags that becomes a structure of bits is what every reader's header declares
+    under the same name with another type, as a ``uint8`` that becomes a ``uint16`` is. Compared
+    in two maps, one for each form, it read as an object gone and some members new, and where
+    nobody had declared an input of it that was a replacement.
+    """
+
+    FLAGS: ClassVar[dict[str, Any]] = struct_type(
+        "Flags_t", bits_member("ready", "uint8"), bits_member("fault", "uint8", bits=2)
+    )
+    PLAIN: ClassVar[dict[str, Any]] = {"datatype": "uint8"}
+    STRUCTURED: ClassVar[dict[str, Any]] = {"typename": "Flags_t"}
+    LEAVES: ClassVar[tuple[str, str]] = ("fault", "ready")
+    PLACES: ClassVar[dict[str, Any]] = {
+        "rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}],
+        "sections": [
+            {"section": name, "access": "read-write", "alignment": 4} for name in (".fast", ".slow")
+        ],
+    }
+
+    def delivery(
+        self,
+        tree: Path,
+        name: str,
+        form: dict[str, Any],
+        *,
+        variable: str = "Flags",
+        read: bool = True,
+        condition: str | None = None,
+        producer: str = "Pump",
+        **definition: Any,
+    ) -> DataDictionary:
+        """``Pump`` writes the one variable and ``Panel`` reads it. What only a producer may state
+        reaches the reader's declaration nowhere."""
+        theirs = {"id", "section", "raster", "init", "limits", "a2l"}
+        shared = {key: value for key, value in definition.items() if key not in theirs}
+        output = declare("output", variable, condition=condition, **form, **definition)
+        return delivered(
+            tree,
+            name,
+            self.FLAGS,
+            vocabulary=self.PLACES,
+            **{producer: [output]},
+            Panel=[declare("input", variable, condition=condition, **form, **shared)]
+            if read
+            else [],
+        )
+
+    def brought(self, variable: str = "Flags") -> list[str]:
+        """The leaves the structure brings."""
+        return [
+            f"info[added-object]: '{variable}.{leaf}' is new in P (measurement, produced by Pump)"
+            for leaf in self.LEAVES
+        ]
+
+    def taken(self, variable: str = "Flags") -> list[str]:
+        """The leaves it takes away with it, each read by ``Panel``."""
+        return [
+            f"error[removed-object]: '{variable}.{leaf}' is gone, but was read by Panel"
+            for leaf in self.LEAVES
+        ]
+
+    @pytest.mark.parametrize("identity", [{}, {"id": ONE}], ids=["by name", "by id"])
+    def test_a_plain_object_that_becomes_a_structure_is_a_changed_interface(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], identity: dict[str, str]
+    ) -> None:
+        old = self.delivery(tree, "old", self.PLAIN, **identity)
+        new = self.delivery(tree, "new", self.STRUCTURED, **identity)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel",
+            *self.brought(),
+        ]
+        code, report = ruling(tree, capsys)
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    @pytest.mark.parametrize("identity", [{}, {"id": ONE}], ids=["by name", "by id"])
+    def test_a_structure_that_becomes_a_plain_object_is_one_too(
+        self, tree: Path, identity: dict[str, str]
+    ) -> None:
+        old = self.delivery(tree, "old", self.STRUCTURED, **identity)
+        new = self.delivery(tree, "new", self.PLAIN, **identity)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: plain uint8 != structure 'Flags_t'), read by Panel",
+            *self.taken(),
+        ]
+
+    def test_an_object_nobody_reads_is_refused_as_well(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What was a replacement: a declaration nobody states an input of, which every header
+        that declares it still carries."""
+        old = self.delivery(tree, "old", self.PLAIN, read=False, id=ONE)
+        new = self.delivery(tree, "new", self.STRUCTURED, read=False, id=ONE)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8)",
+            *self.brought(),
+        ]
+        code, report = ruling(tree, capsys)
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    def test_another_id_under_the_name_is_a_reused_name_whichever_form_it_has(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Two forms under two ids are two variables, and the name is what a dataset binds to: said
+        once at the variable, since no member of the one answers to anything in the other."""
+        old = self.delivery(tree, "old", self.PLAIN, id=ONE)
+        new = self.delivery(tree, "new", self.STRUCTURED, id=OTHER)
+        assert said(old, new) == [
+            f"error[reused-name]: 'Flags' now names a different object{BINDS}",
+            "error[removed-object]: 'Flags' is gone, but was read by Panel",
+            *self.brought(),
+        ]
+        assert said(new, old) == [
+            f"error[reused-name]: 'Flags' now names a different object{BINDS}",
+            *self.taken(),
+            "info[added-object]: 'Flags' is new in P (measurement, produced by Pump)",
+        ]
+        code, report = ruling(tree, capsys, "-W", "removed-object=ignore")
+        assert code == EXIT_FINDINGS
+        assert "cannot replace" in report
+
+    @pytest.mark.parametrize("read", [False, True], ids=["unread", "read"])
+    def test_a_rename_with_the_change_of_form_is_one_rename_at_the_variable(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], read: bool
+    ) -> None:
+        old = self.delivery(tree, "old", self.PLAIN, read=read, id=ONE)
+        new = self.delivery(tree, "new", self.STRUCTURED, variable="Status", read=read, id=ONE)
+        by = ", read by Panel" if read else ""
+        check = "error[renamed-read-object]" if read else "warning[renamed-object]"
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            f"(form: structure 'Flags_t' != plain uint8){by}",
+            f"{check}: 'Flags' is now called 'Status'{by}{MIGRATE}",
+            *self.brought("Status"),
+        ]
+        back = said(new, old)
+        assert f"{check}: 'Status' is now called 'Flags'{by}{MIGRATE}" in back
+        assert len([line for line in back if "is now called" in line]) == 1
+        out = tree / "renames.json"
+        ruling(tree, capsys, "--renames", str(out))
+        assert json.loads(out.read_text(encoding="utf-8")) == [
+            {"id": ONE, "from": "Flags", "to": "Status"}
+        ]
+
+    @pytest.mark.parametrize(
+        ("before", "after", "within", "beside"),
+        [
+            # Turned on for an object somebody reads, it is how that reader may reach it.
+            ({}, {"volatile": True}, ", volatile: true != false", None),
+            ({"volatile": True}, {}, "", "volatile: false != true"),
+            ({}, {"section": ".fast"}, "", "section: .fast != none"),
+            ({"raster": "10ms"}, {}, "", "raster: none != 10ms"),
+            (
+                {"section": ".fast", "raster": "10ms"},
+                {"section": ".slow", "volatile": True},
+                ", volatile: true != false",
+                "section: .slow != .fast, raster: none != 10ms",
+            ),
+            ({}, {"kind": "parameter"}, ", kind: parameter != measurement", None),
+        ],
+    )
+    @pytest.mark.parametrize("reverse", [False, True], ids=["to a structure", "to an object"])
+    def test_what_both_forms_state_at_the_variable_is_compared_as_ever(
+        self,
+        tree: Path,
+        before: dict[str, Any],
+        after: dict[str, Any],
+        within: str,
+        beside: str | None,
+        reverse: bool,
+    ) -> None:
+        one, other = (self.STRUCTURED, self.PLAIN) if reverse else (self.PLAIN, self.STRUCTURED)
+        old = self.delivery(tree, "old", one, **before)
+        new = self.delivery(tree, "new", other, **after)
+        form = (
+            "form: plain uint8 != structure 'Flags_t'"
+            if reverse
+            else "form: structure 'Flags_t' != plain uint8"
+        )
+        lines = said(old, new)
+        assert lines[0] == (
+            f"error[changed-interface]: 'Flags' is not the same object any more ({form}{within}), "
+            "read by Panel"
+        )
+        stored = [f"warning[changed-storage]: 'Flags': {beside}"] if beside else []
+        assert lines[1 : 1 + len(stored)] == stored
+        assert len(lines) == 1 + len(stored) + len(self.LEAVES)
+
+    def test_volatile_turned_on_for_a_variable_nobody_reads_is_storage(self, tree: Path) -> None:
+        old = self.delivery(tree, "old", self.PLAIN, read=False)
+        new = self.delivery(tree, "new", self.STRUCTURED, read=False, volatile=True)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8)",
+            "warning[changed-storage]: 'Flags': volatile: true != false",
+            *self.brought(),
+        ]
+
+    def test_a_shape_that_goes_or_stays_with_the_form(self, tree: Path) -> None:
+        """An array of flags folded into one structure loses its shape, which the one finding
+        says; an array of four that becomes four structures keeps it."""
+        old = self.delivery(tree, "old", self.PLAIN, dimensions=[4])
+        assert said(old, self.delivery(tree, "new", self.STRUCTURED)) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8, shape: scalar != [4]), read by Panel",
+            *self.brought(),
+        ]
+        four = said(old, self.delivery(tree, "new", self.STRUCTURED, dimensions=[4]))
+        assert four[0] == (
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel"
+        )
+        assert len(four) == 1 + 4 * len(self.LEAVES)
+
+    def test_a_shape_no_baseline_spelled_is_compared_by_its_size(self, tree: Path) -> None:
+        """A dictionary at format 3 recorded no spelling of a dimension, so a constant that
+        names the same size is no change of the shape, and another size is one."""
+        four = declare("output", "Flags", dimensions=[4], **self.PLAIN)
+        old = without_spellings(delivered(tree, "old", Pump=[four]))
+        for size, shape in ((4, ""), (2, ", shape: [N=2] != [4]")):
+            new = delivered(
+                tree,
+                "new",
+                self.FLAGS,
+                vocabulary={"constants": [{"name": "N", "value": size}]},
+                Pump=[declare("output", "Flags", dimensions=["N"], **self.STRUCTURED)],
+            )
+            assert said(old, new)[0] == (
+                "error[changed-interface]: 'Flags' is not the same object any more "
+                f"(form: structure 'Flags_t' != plain uint8{shape})"
+            )
+
+    def test_a_local_object_that_changes_form_and_is_shared_says_both_in_one(
+        self, tree: Path
+    ) -> None:
+        local = delivered(tree, "old", self.FLAGS, Pump=[declare("local", "Flags", **self.PLAIN)])
+        assert said(local, self.delivery(tree, "new", self.STRUCTURED, read=False)) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8, local: false != true)",
+            *self.brought(),
+        ]
+
+    def test_the_producer_and_the_condition_are_findings_of_their_own(self, tree: Path) -> None:
+        old = self.delivery(tree, "old", self.PLAIN)
+        moved = self.delivery(
+            tree, "new", self.STRUCTURED, producer="Fan", condition="defined(TURBO)"
+        )
+        assert said(old, moved) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel",
+            "warning[changed-owner]: 'Flags' is now produced by Fan instead of Pump",
+            "error[narrowed-condition]: 'Flags': condition none became 'defined(TURBO)', so it is "
+            "now absent from every build where that condition is false; read by Panel, whose "
+            "builds do not link there",
+            *[line.replace("Pump", "Fan") for line in self.brought()],
+        ]
+        assert said(moved, old)[1:3] == [
+            "warning[changed-owner]: 'Flags' is now produced by Pump instead of Fan",
+            "warning[changed-condition]: 'Flags': condition 'defined(TURBO)' became none, so it "
+            "is now present in every build",
+        ]
+
+    def test_what_a_structure_leaves_to_its_members_is_not_compared(self, tree: Path) -> None:
+        """Limits, an initial value and an entry in the a2l are what a plain object states and a
+        structure does not, so there is nothing to hold them against."""
+        old = self.delivery(
+            tree,
+            "old",
+            self.PLAIN,
+            init=3,
+            limits={"min": 0, "max": 3},
+            a2l={"export": False, "format": "%8.2"},
+        )
+        new = self.delivery(tree, "new", self.STRUCTURED)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel",
+            *self.brought(),
+        ]
+        assert said(new, old) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: plain uint8 != structure 'Flags_t'), read by Panel",
+            *self.taken(),
+        ]
+
+    def test_a_baseline_from_before_ids_pairs_the_two_forms_by_name(self, tree: Path) -> None:
+        old = dumped_at(self.delivery(tree, "old", self.PLAIN), 5)
+        new = self.delivery(tree, "new", self.STRUCTURED, id=ONE)
+        assert said(old, new) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel",
+            *self.brought(),
+        ]
+
+    def test_a_structure_without_a_leaf_changes_form_as_any_other(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Nothing it holds is in the dictionary, so nothing is brought and nothing taken."""
+        bus = (
+            {"type": "external", "name": "Ha_t", "header": "ha.h"},
+            struct_type("Bus_t", value_member("h", typename="Ha_t")),
+        )
+        old = delivered(tree, "old", *bus, Pump=[declare("output", "Bus", id=ONE)])
+        new = delivered(
+            tree, "new", *bus, Pump=[declare("output", "Can", typename="Bus_t", id=ONE)]
+        )
+        assert said(old, new) == [
+            "error[changed-interface]: 'Bus' is not the same object any more "
+            "(form: structure 'Bus_t' != plain uint8)",
+            f"warning[renamed-object]: 'Bus' is now called 'Can'{MIGRATE}",
+        ]
+        assert said(new, old) == [
+            "error[changed-interface]: 'Can' is not the same object any more "
+            "(form: plain uint8 != structure 'Bus_t')",
+            f"warning[renamed-object]: 'Can' is now called 'Bus'{MIGRATE}",
+        ]
+
+    def test_a_component_read_alone_says_whom_it_knows(self, tree: Path) -> None:
+        """An input that changed form names its one reader; an output says that its readers are
+        not known, and the leaves a structure took away with it are graded each by its side."""
+        old_panel = delivered(tree, "old", Panel=[declare("input", "Flags", **self.PLAIN)])
+        new_panel = delivered(
+            tree, "new", self.FLAGS, Panel=[declare("input", "Flags", **self.STRUCTURED)]
+        )
+        assert said(old_panel, new_panel, alone=True) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8), read by Panel",
+            *[line.replace("by Pump", "by nobody") for line in self.brought()],
+        ]
+        assert said(new_panel, old_panel, alone=True) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            "(form: plain uint8 != structure 'Flags_t'), read by Panel",
+            *[
+                f"info[removed-input]: 'Flags.{leaf}' is no longer read by Panel; the component "
+                "stops reading it, which harms nobody"
+                for leaf in self.LEAVES
+            ],
+        ]
+        old_pump = delivered(
+            tree, "old", self.FLAGS, Pump=[declare("output", "Flags", **self.STRUCTURED)]
+        )
+        new_pump = delivered(tree, "new", Pump=[declare("output", "Flags", **self.PLAIN)])
+        unknown = "; the baseline is one component read alone, so who read it is not known"
+        assert said(old_pump, new_pump, alone=True) == [
+            "error[changed-interface]: 'Flags' is not the same object any more "
+            f"(form: plain uint8 != structure 'Flags_t'){unknown}",
+            *[f"error[removed-object]: 'Flags.{leaf}' is gone{unknown}" for leaf in self.LEAVES],
+        ]
+
+    def swapped(self, tree: Path, name: str, **forms: tuple[dict[str, Any], str]) -> DataDictionary:
+        """``Pump`` writes each of these variables, in its form and under its id."""
+        return delivered(
+            tree,
+            name,
+            self.FLAGS,
+            Pump=[
+                declare("output", variable, id=identity, **form)
+                for variable, (form, identity) in forms.items()
+            ],
+        )
+
+    def test_an_id_that_a_variable_of_each_form_claims_is_no_identity(self, tree: Path) -> None:
+        """The two forms share one space of ids, so two entries that claim one id pair by their
+        names, as two plain objects do. Were the later one to win it, ``B`` would have gone on as
+        ``A``, under another name and in another form, and the ``A`` nobody touched would be gone.
+        """
+        old = self.swapped(tree, "old", A=(self.PLAIN, ONE), B=(self.STRUCTURED, ONE))
+        new = self.swapped(tree, "new", A=(self.PLAIN, ONE))
+        assert said(old, new) == [
+            f"warning[removed-unused-object]: 'B.fault' is gone{UNREAD}",
+            f"warning[removed-unused-object]: 'B.ready' is gone{UNREAD}",
+        ]
+        assert said(new, old) == [
+            "info[added-object]: 'B.fault' is new in P (measurement, produced by Pump)",
+            "info[added-object]: 'B.ready' is new in P (measurement, produced by Pump)",
+        ]
+
+    def test_two_variables_that_swap_names_are_each_followed(self, tree: Path) -> None:
+        """Each goes on in its own form under the other's name. ``B`` is said at its members, which
+        are where it went, and each name at the variable, which is all the two forms have."""
+        old = self.swapped(tree, "old", A=(self.PLAIN, ONE), B=(self.STRUCTURED, OTHER))
+        new = self.swapped(tree, "new", A=(self.STRUCTURED, OTHER), B=(self.PLAIN, ONE))
+        assert said(old, new) == [
+            f"warning[renamed-object]: 'A' is now called 'B'{MIGRATE}",
+            f"warning[renamed-object]: 'B.fault' is now called 'A.fault'{MIGRATE}",
+            f"warning[renamed-object]: 'B.ready' is now called 'A.ready'{MIGRATE}",
+            f"error[reused-name]: 'A' now names a different object{BINDS}",
+            "    note: 'A' is now called 'B'",
+            "    note: the object now under it is the baseline's 'B'",
+            f"error[reused-name]: 'B' now names a different object{BINDS}",
+            "    note: 'B' is now called 'A'",
+            "    note: the object now under it is the baseline's 'A'",
+        ]
+
+    def test_two_variables_that_swap_names_and_forms_are_each_followed(self, tree: Path) -> None:
+        """``B`` is a structure in both deliveries, and not the same one: its members read alike
+        and are each other's in nothing."""
+        old = self.swapped(tree, "old", A=(self.PLAIN, ONE), B=(self.STRUCTURED, OTHER))
+        new = self.swapped(tree, "new", A=(self.PLAIN, OTHER), B=(self.STRUCTURED, ONE))
+        assert said(old, new) == [
+            "error[changed-interface]: 'A' is not the same object any more "
+            "(form: structure 'Flags_t' != plain uint8)",
+            "error[changed-interface]: 'B' is not the same object any more "
+            "(form: plain uint8 != structure 'Flags_t')",
+            f"warning[renamed-object]: 'A' is now called 'B'{MIGRATE}",
+            f"warning[renamed-object]: 'B' is now called 'A'{MIGRATE}",
+            f"error[reused-name]: 'A' now names a different object{BINDS}",
+            "    note: 'A' is now called 'B'",
+            "    note: the object now under it is the baseline's 'B'",
+            f"error[reused-name]: 'B.fault' now names a different object{BINDS}",
+            "    note: 'B' is now called 'A'",
+            "    note: the object now under it is the baseline's 'A'",
+            f"error[reused-name]: 'B.ready' now names a different object{BINDS}",
+            "    note: 'B' is now called 'A'",
+            "    note: the object now under it is the baseline's 'A'",
+            f"warning[removed-unused-object]: 'B.fault' is gone{UNREAD}",
+            f"warning[removed-unused-object]: 'B.ready' is gone{UNREAD}",
+            "info[added-object]: 'B.fault' is new in P (measurement, produced by Pump)",
+            "info[added-object]: 'B.ready' is new in P (measurement, produced by Pump)",
+        ]
 
 
 class TestTheLostIdentityNoteIsBounded:

@@ -1038,26 +1038,26 @@ registry can be read in one place.
        every grade that waits on a reader takes such an output as read.
    * - ``changed-interface``
      - error
-     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point
-       counts changed, or the value of a constant, or the layout a released structure fixed: a
-       bitfield's width, the type a structured variable names, or the members of that structure
-       in order, each with what it holds and its dimensions, nested and external ones included,
-       an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a
-       component read alone. Turned on, ``volatile`` is the interface of an object a reader was
-       compiled against: a reader built without the qualifier reaches it through an lvalue that is
-       not volatile, which C leaves undefined, and the finding is not repeated as
-       ``changed-storage``. Scaling compares an enum by its name and its ordered enumerators, whose
-       descriptions are documentation and are not compared, and a table by every number it states,
-       naming the first point that differs.
+     - kind, datatype, unit, scaling, shape, axes, locality or where a table keeps its point counts
+       changed, or a plain object became a structured one or the reverse, or the value of a
+       constant, or the layout a released structure fixed: a bitfield's width, the type a structured
+       variable names, or the members of that structure in order, each with what it holds and its
+       dimensions, nested and external ones included, an external one by its header too, save a
+       member added at the end of it when the variable is no array, or volatile turned on for an
+       object a component reads or an output of a component read alone. Turned on, ``volatile`` is
+       the interface of an object a reader was compiled against: a reader built without the
+       qualifier reaches it through an lvalue that is not volatile, which C leaves undefined, and
+       the finding is not repeated as ``changed-storage``. Scaling compares an enum by its name and
+       its ordered enumerators, whose descriptions are documentation and are not compared, and a
+       table by every number it states, naming the first point that differs.
    * - ``renamed-read-object``
      - error
      - an object of the baseline that a component read, or an output of a component read alone, is
        offered under a different name. A reader may be a binary compiled against the baseline's
        headers, and it looks for a spelling that is gone. A structured variable's rename is said
-       under each leaf's path, and each leaf answers for its variable's readers.
-       ``-W renamed-object`` relaxes the warning an unread object's rename is, and does not reach
-       this error.
+       under the path of each leaf the two deliveries share, and each leaf answers for its
+       variable's readers; it is said at the variable where they share none. ``-W renamed-object``
+       relaxes the warning an unread object's rename is, and does not reach this error.
    * - ``narrowed-condition``
      - error
      - the preprocessor condition of an object a component reads, or of any output of a component

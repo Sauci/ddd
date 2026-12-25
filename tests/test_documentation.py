@@ -888,7 +888,7 @@ class TestTheCheckReference:
         spec = flattened(SPEC)
         assert "the macro and the size are two facts and neither stands for the other" in spec
         assert "an external member by its type's name, its header and its `dimensions`" in spec
-        assert "not compared until the dictionary carries them" in spec
+        assert "is not compared; carrying them is *planned*" in spec
         assert "a raster that came or went is not said" in spec
 
     def test_the_registry_describes_address_missing_as_the_pages_do(self) -> None:
@@ -4870,7 +4870,7 @@ class TestWhatThePagesSayOfSymbolLink:
         spec = flattened(SPEC)
         assert (
             "`SYMBOL_LINK` names the linker symbol and the offset from it, as ASAP2 defines the "
-            "record: with `--image`, `Inlet.cells[1].v` carries the variable's own symbol, "
+            "record: with `--image`, `Inlet.latest` carries the variable's own symbol, "
             "`Inlet`, and the member's offset from that symbol's address in bytes, both taken "
             "from where the image placed the member."
         ) in spec

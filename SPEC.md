@@ -180,7 +180,7 @@ A build that does not require them stops after the first run.
 | **conversion** | the rule that maps the raw (implementation) value to the physical value |
 | **check** | one consistency rule, with a stable identifier and a default severity ([section 4](#4-consistency-checks)) |
 | **finding** | one reported violation of a check, located where it is written; one reported as an error fails the run of `ddd check`, `ddd compare`, `ddd generate`, `ddd list`, `ddd dump` and `ddd tool from-elf`, and not that of `ddd sources` or `ddd artefacts`, which report findings as well ([section 7](#7-tool-interface)) |
-| **data dictionary** | the resolved result: every object with its owner, users, shape and limits worked out. It is the contract between the checking front end and the output backends, and DDD publishes it |
+| **data dictionary** | the resolved result: every object with its owner, users, shape and limits worked out. It is the contract between the checking front end and the output backends, and DDD publishes it; [section 5.3](#53-data-dictionary) says what it leaves out, the access and the alignment of a section |
 | **delivery** | the archived data dictionary of one shipped state of a project; [section 4.1](#41-comparing-two-deliveries) compares two of them |
 
 ### 2.1 Scope
@@ -2575,10 +2575,15 @@ beside it are reported.
 
 A dictionary of an older format is read with the defaults of that format: a baseline at
 format 3 or older states no `dimensions`, so shapes compare by value alone, those of a
-structure's members included; one at format 6 or older records no `plugins`, so
+structure's members included; one at format 5 or older records no `id`, so its objects pair by
+name and no rename is read against it; one at format 6 or older records no `plugins`, so
 `missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
 so its curves, maps and axes read as `none`, the layout it described, and each of them the
-candidate resolves to `leading` is `changed-interface`. Adopting a scalar type is not a
+candidate resolves to `leading` is `changed-interface`. What the other formats added needs no
+default, an older dictionary holding none of it and reading back unchanged: one at format 7 or
+older holds no `string` conversion, no `init` written as text and no constant that is not a whole
+number of at least 1, one at format 9 or older no leaf whose `display_identifier` is a path, and
+one at format 10 or older no `table` conversion. Adopting a scalar type is not a
 change of interface, because the dictionary records the datatype a type resolves to
 ([section 5.3](#53-data-dictionary)).
 
@@ -2603,7 +2608,11 @@ name, a file the run writes - a disk that does not tell case apart names one fil
 artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
-`--without` or stops naming a plugin. The manifest is written in the same all-or-nothing
+`--without` or stops naming a plugin. A dictionary a run writes into that directory, at any
+depth, with `--dictionary` ([section 7](#7-tool-interface)) is recorded as an artefact of its own:
+a later run that names no `--dictionary` leaves it on the disk and in the manifest, and one that
+names another path removes it, while a dictionary written outside the directory is not recorded,
+and no run removes it. The manifest is written in the same all-or-nothing
 step as the artefacts and renamed after them and after the removals, so a run that fails
 before its manifest is in place records nothing, removes no file before every artefact is in
 place, and of what it wrote keeps only what a failure cannot take back
@@ -2836,11 +2845,13 @@ ASAM MCD-2 MC output containing:
   `DEFAULT_EVENT_LIST` of a `DAQ_EVENT VARIABLE` block, so that a tool preselects the event
   and an engineer can still pick another; a measurement resolving to no raster carries no
   `IF_DATA`.
-- one `GROUP` per component that contributes at least one exported object, referencing
-  every declaration of the component that reaches the file, in any scope, in declaration
-  order within its `REF_MEASUREMENT` and `REF_CHARACTERISTIC` blocks, the leaves of the
-  structured objects it declares after the plain ones in each; a component contributing
-  none gets no empty `GROUP`.
+- one `GROUP` per component one of whose declarations reaches the file, in any scope: one that
+  only reads an object the file carries has its `GROUP`, and so has one whose only record is an
+  axis it keeps out with `export: false` and another component's curve pulls in. The `GROUP`
+  references every such declaration within its `REF_MEASUREMENT` and `REF_CHARACTERISTIC` blocks,
+  the plain objects in declaration order and after them, in each, the leaves of the structured
+  objects it declares by access path, an index counting as a number ([section 5.1](#51-c-code));
+  a component none of whose declarations reaches the file gets no empty `GROUP`.
 - the address field of every object taken from the address information (`ECU_ADDRESS` is
   the keyword the format uses for it), `SYMBOL_LINK` always, naming the linker symbol and the
   offset from it where the image placed the record ([section 6](#6-address-information)); an object the address
@@ -2855,7 +2866,12 @@ ASAM MCD-2 MC output containing:
   `COMPU_VTAB`s, `COMPU_TAB`s and `COMPU_METHOD`s by their generated names; the `GROUP`s as said.
 
 The A2L is written as `<project name>.a2l` into the output directory (`-o`), beside the C
-sources; a component generated on its own names the file after the component. The file is
+sources; a component generated on its own names the file after the component. Such a component
+stands for the project wherever one is named: its name and its description are those of the
+`PROJECT` and of the `MODULE`, its name the `PROJECT_NO` and its description the `HEADER`'s, as
+they are the `name` and the `description` of the dictionary ([section 5.3](#53-data-dictionary))
+and its name the `project` of `ddd list --format json` ([section 7](#7-tool-interface)). The file
+is
 UTF-8 and opens with a UTF-8 byte order mark, then the generator comment and
 `ASAP2_VERSION 1 61` - followed, in a file written with no address source, by a comment
 saying so ([section 6](#6-address-information)) - and holds one `PROJECT` holding one
@@ -2885,7 +2901,14 @@ datatype and storage category, or, for one whose objects resolve `point_counts` 
 `CM_<enum>`, `CM_LIN_<unit>`, `CM_TAB_<unit>` and `CM_IDENT_<unit>`, the unit slugged into
 identifier characters with `_2`, `_3` appended on a collision, one `COMPU_VTAB` named `VTAB_<enum>`
 per enum a record refers to, and one `COMPU_TAB` per `CM_TAB_<unit>`, named `CTAB_<unit>` with the
-suffix of its method. The suffix is added when the generated name collides - two linear conversions
+suffix of its method. The slug of a unit spells `%` as `PCT`, `°` as `DEG`, `µ` as `MICRO`, `Ω` as
+`OHM`, `/` as `_PER_` and `²` and `³` as their digits, drops `^`, turns every other character that
+is no ASCII letter, digit or underscore into an underscore, makes one of a run of underscores,
+drops those at either end and is in upper case: `m/s^2` is `M_PER_S2`, and a unit that leaves
+nothing, the empty one among them, is `NONE`. A generated name is cut to 128 characters, the bound
+of a name ([section 3.3](#33-data-object-definition)), and before a suffix to what leaves the
+suffix room: `CM_` before an enum of 128 characters loses the enum's last three.
+The suffix is added when the generated name collides - two linear conversions
 in one unit, or two tables,
 or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
 by an integer and by a float object, or one enum met under two units - and the unsuffixed name goes
@@ -2894,7 +2917,8 @@ then the other calibration objects, curves and maps among them, the plain object
 the dictionary's name order and the structure members after them. An axis a curve reaches is met
 as an axis, not as the curve's, so a measurement that comes earlier in the file keeps the plain
 name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear conversion is a
-`RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope is the inverse of
+`RAT_FUNC` whose `COEFFS` state raw as a function of physical, `0 1 -offset 0 0 factor`, which
+reads raw = (physical - `offset`) / `factor`, so the stated slope is the inverse of
 `factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
 `COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
 the same: a file written by an earlier version keeps the type of its methods, and the choice is not
@@ -2938,12 +2962,13 @@ out goes with it, and since the build holds the curve or the map, `reference-lef
 it at `warning` ([section 4](#4-consistency-checks)).
 
 A structured object ([section 3.3.2](#332-naming-a-declared-type)) reaches the A2L as one object per
-value-holding member, and per `bits` member a run given `--image` places, named by its C access
+`value` member, and per `bits` member a run given `--image` places, named by its C access
 path: an `Inlet` of the `Inlet_t` of
-[section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and a member that is
+[section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and `Inlet.ready`
+as well in a run given `--image`, and a member that is
 itself a structure contributes its members beneath its own name. The path is at once the A2L name
 and the key of the address map ([section 6](#6-address-information)). `SYMBOL_LINK` names the linker
-symbol and the offset from it, as ASAP2 defines the record: with `--image`, `Inlet.cells[1].v`
+symbol and the offset from it, as ASAP2 defines the record: with `--image`, `Inlet.latest`
 carries the variable's own symbol, `Inlet`, and the member's offset from that symbol's address in
 bytes, both taken from where the image placed the member. Before the link, and with an address map,
 which gives a symbol's address and nothing of a member's offset, the record of a member names its
@@ -2973,7 +2998,10 @@ upper case hexadecimal with two digits for each byte of the word, `0x1E` for a `
 mask's lowest set bit, so the field reads as its own number, whose limits are those of its width
 and not of its datatype. A signed field of a measurement adds a `BIT_OPERATION` stating
 `RIGHT_SHIFT` by that position, 0 included, and `SIGN_EXTEND`, which copies the field's top bit
-into every bit on its left. A `CHARACTERISTIC` has no `BIT_OPERATION`, so a signed field of a
+into every bit on its left. Where a record states a `BIT_OPERATION`, DDD reads the format as
+having the operation's own `RIGHT_SHIFT` replace the shift the mask implies and not add to it,
+which is why it states the shift even where it is 0. A `CHARACTERISTIC` has no `BIT_OPERATION`,
+so a signed field of a
 parameter cannot say that it is to be sign extended: it is left out of every run, and
 `a2l-unrepresentable` says so at `ddd check` ([section 4](#4-consistency-checks)). The format
 allows a `BIT_MASK` on a `MEASUREMENT` and on a `CHARACTERISTIC`, and a `BIT_OPERATION` on a
@@ -2988,8 +3016,10 @@ What the A2L cannot state itself - the `A2ML` that describes an `IF_DATA` (the f
 for it), a module level `IF_DATA`, the `EPK` and its `ADDR_EPK`, a `MEMORY_SEGMENT` - is the
 project's to state, in a text file `--a2l-module-fragment FILE` names (`A2L_MODULE_FRAGMENT` in
 the cmake module). The A2L holds it **once**, as the first thing inside the `MODULE`, before
-the `MOD_COMMON` and so before every `IF_DATA` of the file; it is the file's text unchanged,
-with a final newline added where it has none, read as UTF-8 with or without a byte order mark.
+the `MOD_COMMON` and so before every `IF_DATA` of the file; it is the file's text, read as UTF-8
+with or without a byte order mark, which the A2L does not repeat, and unchanged but for its line
+ends, written as LF as every line of the file is ([section 5.1](#51-c-code)), and for a final
+newline added where it has none.
 A fragment that cannot be read or is not UTF-8 text is a usage error naming it. ASAP2 allows
 one `MOD_PAR` in a `MODULE` and `EPK`, `ADDR_EPK` and `MEMORY_SEGMENT` live inside it, and DDD
 writes a `MOD_PAR` of its own wherever the project declares a named constant
@@ -3005,7 +3035,9 @@ Selectable output versions (1.5.1, 1.6, 1.7), `FUNCTION` and nested groups, a mo
 ### 5.3 Data dictionary
 
 `ddd dump` publishes the resolved project as one JSON document, the contract between the checking
-front end and every backend, DDD's own and a project's. Its `format` is `11`: a whole number of at
+front end and every backend, DDD's own and a project's, but for the sections a project declares:
+it carries the name of the section an object is placed in, and neither the access nor the
+alignment of that section (below). Its `format` is `11`: a whole number of at
 least 1, written as a number and not as text, of which a reader **shall** refuse a higher one and
 reads a lower one with the defaults of that format ([section 4.1](#41-comparing-two-deliveries)). A
 dictionary is read under the JSON rules a description file is read under
@@ -3057,8 +3089,13 @@ of an instance from, a dimension spelled by a constant being read at the value `
 ([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well; `enums` the
 enum conversions, one per name, the best documented variant; `constants` and `rasters` the declared
 entries, which a delivery comparison compares by name, a raster carrying its period in nanoseconds
-as `cycle_ns` beside the `cycle` as written. The sections a project declares are not carried, so a
-change of a section's access or alignment is not compared until the dictionary carries them. Nothing
+as `cycle_ns` beside the `cycle` as written. A structure of `types` records `name`, `description`
+and `members`, and a member `name`, `description`, `dimensions` as spelled, `bits`, which is the
+width of a bitfield and `null` on any other member, and one of three, the two others being `null`:
+`datatype`, the base datatype it holds, its own or that of the scalar type it names, `type`, the
+structure it is, or `external`, the external type it is, beside which `header` names the header
+that defines it. The sections a project declares are not carried, so a
+change of a section's access or alignment is not compared; carrying them is *planned*. Nothing
 in the document depends on the machine that wrote it.
 
 ## 6 Address information
@@ -3204,6 +3241,8 @@ least:
   it counts as something to write, and a path an artefact of the run is written to is refused, as is
   one the run read - a description or a plugin, the image, the address map, the A2L module fragment
   or any template under the template directory, at any depth - a dry run refusing it as a run does.
+  The path the run keeps its manifest under ([section 5](#5-generated-artefacts)) is refused as
+  well, there being a manifest yet or not.
 - `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
   the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
   physical reading of a stated initial value beside the raw one, or, in JSON, as an object carrying
@@ -3629,7 +3668,9 @@ which beside `PROJECT` is the one written inside that file rather than `NAME` - 
 `--dictionary` to
 its one `ddd generate`, so that the dictionary is part of the same write as the artefacts and
 a run failing its checks writes none of them; its path is published as the image's
-`DDD_DICTIONARY` property, and `NO_DICTIONARY` leaves the file and the property out. The tool
+`DDD_DICTIONARY` property, and `NO_DICTIONARY` leaves the file and the property out, a dictionary
+an earlier generation wrote into the same build tree staying where it is, since a run that names
+no `--dictionary` leaves one ([section 5](#5-generated-artefacts)). The tool
 itself is found by `find_program`
 into the cache variable `DDD_EXECUTABLE` and that file is a dependency of the generation, so
 an executable replaced by an upgraded DDD regenerates, and a wrapper script running

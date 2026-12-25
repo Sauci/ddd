@@ -750,7 +750,7 @@ class TestTheCheckReference:
         error. The registry and each page say so."""
         assert CHECKS["narrowed-condition"].default_severity is Severity.ERROR
         assert CHECKS["changed-condition"].default_severity is Severity.WARNING
-        assert CHECKS["changed-condition"].description.endswith("narrowed-condition instead")
+        assert "is narrowed-condition instead" in CHECKS["changed-condition"].description
         for name, text in {
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
@@ -13222,6 +13222,68 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         ) in flat
         assert "An input the component stopped reading is ``removed-input``" in flat
 
+    INPUTS_CONDITION: ClassVar[dict[str, str]] = {
+        "removed-input": "is gone, or, the candidate holding no producer of the object either, is "
+        "put under a condition where it had none: the component stops reading it, in every build "
+        "or in some, which harms nobody",
+        "narrowed-condition": "The condition of an input of a component read alone is the "
+        "reader's own while the candidate holds no producer of the object either, and is then "
+        "never this check",
+        "changed-condition": "On an input of a component read alone, where the candidate holds no "
+        "producer of the object either, one replaced is this check and one added is",
+    }
+    """What each home of the three checks says of the condition of an input of a component read
+    alone, by the check it says it at."""
+
+    def test_the_registry_and_each_table_grade_the_condition_of_an_input_as_its_readers(
+        self,
+    ) -> None:
+        for check, said in self.INPUTS_CONDITION.items():
+            assert said.casefold() in CHECKS[check].description.casefold(), check
+            for name, text in {
+                "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
+                "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
+            }.items():
+                row = text.split("- ``" + check + "``\n", 1)[1].split("\n   * - ", 1)[0]
+                assert said.casefold() in flattened(row).casefold(), (name, check)
+
+    def test_the_specification_and_the_comparison_page_say_whose_condition_it_is(self) -> None:
+        spec = flattened(SPEC)
+        for sentence in (
+            "Where the candidate holds no producer of the object either, a condition added to the "
+            "input **shall** therefore be `removed-input`, the component reading the object in "
+            "fewer builds, and one replaced by another, or dropped, **shall** be "
+            "`changed-condition`, since the component may then read the object in a build where "
+            "it did not.",
+            "Where the candidate does hold a producer of the object - a project given as the "
+            "candidate, or the component itself producing it now - the condition it records is "
+            "that producer's",
+            "The condition of an input of a component read alone is the reader's own and not the "
+            "object's while the candidate holds no producer of the object either, and is then "
+            "never this check (above).",
+            "replaced or dropped it is this check, and added it is `removed-input`.",
+        ):
+            assert sentence in spec, sentence
+        page = flattened(COMPARING_DELIVERIES)
+        for sentence in (
+            "The condition of an input of a component read alone, a baseline that is one component "
+            "file, is graded apart. Such a baseline holds no producer of what the component "
+            "reads, so the condition recorded on the object is the one the component reads it "
+            "under, and not the one the object is there under.",
+            "Added, it is ``removed-input``, an information, the component reading the object in "
+            "fewer builds; replaced or dropped, it is ``changed-condition``, since the component "
+            "may then read the object in a build where it did not.",
+            "Where the candidate does hold a producer of the object - the project the component "
+            "was taken into, or the component producing it itself now - the condition is the "
+            "producer's, and one the baseline did not state is ``narrowed-condition``, as on any "
+            "object a component reads.",
+            "Between two projects it is as well, even where ``-W missing-producer=ignore`` lets "
+            "nobody produce the object, because DDD then defines it, under the condition recorded.",
+            "because a component that reads less harms nobody, and so is one it put under a "
+            "condition it did not state, as told above.",
+        ):
+            assert sentence in page, sentence
+
     def test_the_specification_and_the_comparison_page_say_the_floor_is_the_same_for_all_three(
         self,
     ) -> None:
@@ -13430,7 +13492,10 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         ) in flat
         assert "and the limits of a measurement it widens are warned of" in flat
         assert "and one whose limits it widens is warned of" not in flat
-        assert "an input it stops reading does not" in flat
+        assert (
+            "while an input it stops reading, in every build or in those a new condition leaves "
+            "out, does not fail it"
+        ) in flat
 
 
 class TestLimitsAreGradedByTheDirectionDataFlows:

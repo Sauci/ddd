@@ -283,7 +283,8 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
      - the preprocessor condition of an object a component reads, or of any output of a component
        read alone, was added or replaced, so a reader compiled against the baseline does not link in
        a build where the new condition is false; a ``-W changed-condition`` relaxation does not
-       reach it
+       reach it. The condition of an input of a component read alone is the reader's own while the
+       candidate holds no producer of the object either, and is then never this check
    * - error
      - ``reused-name``
      - a name of the baseline now names a different object
@@ -320,7 +321,8 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
      - ``changed-condition``
      - the preprocessor condition of an object changed; one added or replaced on an object a
        component reads, or on an output of a component read alone, is ``narrowed-condition``
-       instead
+       instead. On an input of a component read alone, where the candidate holds no producer of the
+       object either, one replaced is this check and one added is ``removed-input``
    * - warning
      - ``changed-a2l``
      - the a2l entry of an object changed
@@ -346,8 +348,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
        for
    * - info
      - ``removed-input``
-     - an input of a component read alone is gone: the component stops reading it, which harms
-       nobody
+     - an input of a component read alone is gone, or, the candidate holding no producer of the
+       object either, is put under a condition where it had none: the component stops reading it, in
+       every build or in some, which harms nobody
 
 A comparison reports one consistency check besides, ``missing-producer``, an error: a component of
 the candidate still reads an object that none of its components writes any more. Its row is in
@@ -450,6 +453,17 @@ as the builds the object is present in changing - is ``narrowed-condition``, an 
 the readers. A condition going away puts the object in every build and stays
 ``changed-condition``, a warning, as does any change of a condition on an object nobody reads.
 ``-W changed-condition=ignore`` relaxes the warning only, and does not reach this error.
+
+The condition of an input of a component read alone, a baseline that is one component file, is
+graded apart. Such a baseline holds no producer of what the component reads, so the condition
+recorded on the object is the one the component reads it under, and not the one the object is there
+under. Added, it is ``removed-input``, an information, the component reading the object in fewer
+builds; replaced or dropped, it is ``changed-condition``, since the component may then read the
+object in a build where it did not. Where the candidate does hold a producer of the object - the
+project the component was taken into, or the component producing it itself now - the condition is
+the producer's, and one the baseline did not state is ``narrowed-condition``, as on any object a
+component reads. Between two projects it is as well, even where ``-W missing-producer=ignore`` lets
+nobody produce the object, because DDD then defines it, under the condition recorded.
 
 ``changed-storage`` covers the four properties of an object that change how it behaves rather than
 what it means, and the event and cycle of a raster: the initial value, ``volatile``, the memory
@@ -901,17 +915,16 @@ it" is a claim about components the run never saw. An output the component stopp
 ``narrowed-condition``, and turned ``volatile`` ``changed-interface``, each an error; and the
 limits of a measurement it widens are ``widened-limits`` and those it narrows
 ``narrowed-read-limits``. An input the component stopped reading is ``removed-input``, an
-information, because a component that reads less harms nobody. An object it declares ``local``
-keeps its grade, ``removed-unused-object``, because no other component can read it, and every
-other grade of an object nobody reads.
-``ddd check --standalone --baseline``, ``ddd compare`` and the Compare tab of ``ddd gui`` take it
-from the file, and read it under the floor ``ddd check --standalone`` reads a component under
-whether or not the run said so, so that an input of the component nobody was shown the producer
-of is not an error of the baseline. A dictionary
-archived by ``ddd dump --standalone`` carries no mark of how it was read, and the mark is a
-change of the format, so it is deferred: a comparison against such a dump is graded as one of
-a whole project is, which costs the supplier's gate its scope until the baseline is the
-component file itself.
+information, because a component that reads less harms nobody, and so is one it put under a
+condition it did not state, as told above. An object it declares ``local`` keeps its grade,
+``removed-unused-object``, because no other component can read it, and every other grade of an
+object nobody reads. ``ddd check --standalone --baseline``, ``ddd compare`` and the Compare tab of
+``ddd gui`` take it from the file, and read it under the floor ``ddd check --standalone`` reads a
+component under whether or not the run said so, so that an input of the component nobody was shown
+the producer of is not an error of the baseline. A dictionary archived by ``ddd dump --standalone``
+carries no mark of how it was read, and the mark is a change of the format, so it is deferred: a
+comparison against such a dump is graded as one of a whole project is, which costs the supplier's
+gate its scope until the baseline is the component file itself.
 
 Its errors are another matter. A baseline whose own components disagree has no dictionary that
 can be trusted, so every error it produces is carried over under the ``in the baseline:``

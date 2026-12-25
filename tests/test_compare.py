@@ -5644,9 +5644,10 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
             pytest.param(
                 {"condition": "defined(FAST)"},
                 (
-                    "narrowed-condition",
-                    "error",
-                    f"'Speed': {WRAPPED} {ABSENT}; read by Sup, whose builds do not link there",
+                    "removed-input",
+                    "info",
+                    f"'Speed': {WRAPPED} Sup no longer reads it in a build where that condition is "
+                    "false, which harms nobody",
                 ),
                 id="given a condition",
             ),
@@ -5819,6 +5820,234 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
         assert [(found.check, found.message) for found in bag] == [
             ("widened-limits", f"'Rec.x': limits widened from [0, 100] to [0, 200]; {NOT_KNOWN}")
         ], messages(bag)
+
+
+class TestTheConditionOfAnInputReadAloneIsItsReaders:
+    """A component read alone holds no producer of what it reads, so the condition recorded on an
+    input of it is the component's own: the builds it reads the object in, and not those the object
+    is there in, which is its producer's to say. A condition added is therefore the component
+    reading less, an information as an input dropped is, and one replaced or dropped a warning,
+    since the component may then read the object where it did not.
+
+    Where the candidate does hold a producer the condition is that producer's, and where the
+    baseline is a project DDD defines what nobody in it produces, under the condition recorded:
+    there a reader looks for an object that is not there, and both keep ``narrowed-condition``.
+    """
+
+    REC: ClassVar[dict[str, Any]] = struct_type("Rec_t", value_member("x"), value_member("y"))
+    TURBO: ClassVar[str] = "defined(TURBO)"
+
+    SHAPES: ClassVar[dict[str, tuple[dict[str, Any], dict[str, Any]]]] = {
+        "plain": ({}, {}),
+        "structured": ({"typename": "Rec_t"}, {"typename": "Rec_t"}),
+        "a plain one turned structured": ({}, {"typename": "Rec_t"}),
+        "a structured one turned plain": ({"typename": "Rec_t"}, {}),
+    }
+
+    CHANGES: ClassVar[list[Any]] = [
+        pytest.param(
+            None,
+            TURBO,
+            "removed-input",
+            "info",
+            "'Speed': condition none became 'defined(TURBO)', so Panel no longer reads it in a "
+            "build where that condition is false, which harms nobody",
+            id="added",
+        ),
+        pytest.param(
+            TURBO,
+            "defined(SPORT)",
+            "changed-condition",
+            "warning",
+            "'Speed': condition 'defined(TURBO)' became 'defined(SPORT)', so the builds Panel "
+            "reads it in have changed",
+            id="replaced",
+        ),
+        pytest.param(
+            TURBO,
+            None,
+            "changed-condition",
+            "warning",
+            "'Speed': condition 'defined(TURBO)' became none, so Panel now reads it in every build",
+            id="dropped",
+        ),
+    ]
+
+    @classmethod
+    def panel(
+        cls, condition: str | None, scope: str = "input", **definition: Any
+    ) -> dict[str, Any]:
+        """``Panel`` with the one object ``Speed``, and the structure it may be of."""
+        speed = declare(scope, "Speed", condition=condition, **definition)
+        return component("Panel", speed, types=[cls.REC])
+
+    @staticmethod
+    def asked(
+        capsys: pytest.CaptureFixture[str], *arguments: object
+    ) -> tuple[int, list[tuple[str, str, str]]]:
+        """The exit code of a command and what it says of the comparison, but for the leaves a
+        change of form brings and takes, and the notice of what no component of a file reads."""
+        capsys.readouterr()
+        relaxed = [
+            one for check in ("missing-id", "unused-output") for one in ("-W", f"{check}=ignore")
+        ]
+        code = main([*map(str, arguments), "--format", "json", *relaxed])
+        report = json.loads(capsys.readouterr().out)
+        return code, [
+            (entry["check"], entry["severity"], entry["message"]) for entry in report["diagnostics"]
+        ]
+
+    def versions(self, tree: Path, was: dict[str, Any], now: dict[str, Any]) -> tuple[Path, Path]:
+        write_tree(tree, {"v1/panel.ddd.json": was, "v2/panel.ddd.json": now})
+        return tree / "v1" / "panel.ddd.json", tree / "v2" / "panel.ddd.json"
+
+    @pytest.mark.parametrize("shape", sorted(SHAPES))
+    @pytest.mark.parametrize(("was", "now", "check", "severity", "message"), CHANGES)
+    def test_the_gate_of_the_component_grades_it_as_the_readers_own(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        shape: str,
+        was: str | None,
+        now: str | None,
+        check: str,
+        severity: str,
+        message: str,
+    ) -> None:
+        """``ddd check --standalone --baseline``, one version of the file against the next: said
+        once, at the variable, whichever form it has, and beside the change of form where it
+        changes that as well."""
+        before, after = self.SHAPES[shape]
+        old, new = self.versions(tree, self.panel(was, **before), self.panel(now, **after))
+        code, found = self.asked(capsys, "check", new, "--standalone", "--baseline", old)
+        assert [entry for entry in found if ": condition " in entry[2]] == [
+            (check, severity, message)
+        ], found
+        if before == after:
+            assert (code, len(found)) == (EXIT_OK, 1), found
+        else:
+            assert (code, found[0][0]) == (EXIT_FINDINGS, "changed-interface"), found
+
+    @pytest.mark.parametrize(("was", "now", "check", "severity", "message"), CHANGES)
+    def test_compare_grades_the_two_files_alike(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        was: str | None,
+        now: str | None,
+        check: str,
+        severity: str,
+        message: str,
+    ) -> None:
+        """``ddd compare`` reads the candidate as a project's file, so the producer nobody showed
+        it is a finding of the candidate, and the condition is the reader's all the same."""
+        old, new = self.versions(tree, self.panel(was), self.panel(now))
+        code, found = self.asked(capsys, "compare", old, new)
+        assert code == EXIT_FINDINGS
+        assert {entry[0] for entry in found} == {"missing-producer", check}, found
+        assert (check, severity, message) in found
+        code, found = self.asked(capsys, "compare", old, new, "-W", "missing-producer=ignore")
+        assert (code, found) == (EXIT_OK, [(check, severity, message)])
+
+    def test_a_strict_gate_lets_the_component_read_less_and_stops_it_reading_elsewhere(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        old, new = self.versions(tree, self.panel(None), self.panel(self.TURBO))
+        gate = ["--standalone", "--strict", "--baseline"]
+        code, found = self.asked(capsys, "check", new, *gate, old)
+        assert (code, [entry[:2] for entry in found]) == (EXIT_OK, [("removed-input", "info")])
+        code, found = self.asked(capsys, "check", old, *gate, new)
+        assert (code, [entry[:2] for entry in found]) == (
+            EXIT_FINDINGS,
+            [("changed-condition", "error")],
+        )
+
+    @pytest.mark.parametrize(
+        ("was", "now", "check", "severity", "message"),
+        [
+            pytest.param(
+                None,
+                TURBO,
+                "narrowed-condition",
+                "error",
+                f"'Speed': condition none became 'defined(TURBO)', so {ABSENT}; read by Panel, "
+                "whose builds do not link there",
+                id="added",
+            ),
+            pytest.param(
+                TURBO,
+                "defined(SPORT)",
+                "narrowed-condition",
+                "error",
+                "'Speed': condition 'defined(TURBO)' became 'defined(SPORT)', so the builds it is "
+                "present in have changed; read by Panel, whose builds do not link there",
+                id="replaced",
+            ),
+            pytest.param(
+                TURBO,
+                None,
+                "changed-condition",
+                "warning",
+                "'Speed': condition 'defined(TURBO)' became none, so it is now present in every "
+                "build",
+                id="dropped",
+            ),
+        ],
+    )
+    def test_a_producer_in_the_candidate_puts_its_own_condition_there(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        was: str | None,
+        now: str | None,
+        check: str,
+        severity: str,
+        message: str,
+    ) -> None:
+        """The project the component is taken into, which has the producer, and the component
+        itself producing the object now: the condition says in which builds the object is
+        there."""
+        old, new = self.versions(tree, self.panel(was), self.panel(now, scope="output"))
+        write_tree(
+            tree,
+            {
+                "p/p.ddd.json": project("Panel", "motor.ddd.json", "panel.ddd.json"),
+                "p/motor.ddd.json": component("Motor", declare("output", "Speed", condition=now)),
+                "p/panel.ddd.json": self.panel(now),
+            },
+        )
+        code, found = self.asked(capsys, "compare", old, tree / "p" / "p.ddd.json")
+        assert (check, severity, message) in found
+        assert {entry[0] for entry in found} == {check, "changed-owner"}, found
+        assert code == (EXIT_FINDINGS if severity == "error" else EXIT_OK)
+        code, found = self.asked(capsys, "check", new, "--standalone", "--baseline", old)
+        assert (check, severity, message) in found
+        assert {entry[0] for entry in found} == {check, "changed-owner"}, found
+
+    def test_a_project_that_lives_with_a_missing_producer_keeps_its_error(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """DDD defines an object nobody in the project produces, under the condition recorded on
+        it, so a reader built against the baseline does not link where that one is false. An
+        archived dump of the component read alone is one of these: it carries no mark of how it
+        was read."""
+        old, new = self.versions(tree, self.panel(None), self.panel(self.TURBO))
+        for root in (old, new):
+            write_tree(root.parent, {"p.ddd.json": project("Panel", root.name)})
+        said = (
+            "narrowed-condition",
+            "error",
+            f"'Speed': condition none became 'defined(TURBO)', so {ABSENT}; read by Panel, whose "
+            "builds do not link there",
+        )
+        projects = [new.with_name("p.ddd.json"), "--baseline", old.with_name("p.ddd.json")]
+        relaxed = ["-W", "missing-producer=ignore"]
+        code, found = self.asked(capsys, "check", *projects, *relaxed)
+        assert (code, found) == (EXIT_FINDINGS, [said])
+        dump = tree / "v1.json"
+        assert main(["dump", str(old), "--standalone", "-o", str(dump)]) == EXIT_OK
+        code, found = self.asked(capsys, "check", new, "--standalone", "--baseline", dump)
+        assert (code, found) == (EXIT_FINDINGS, [said])
 
 
 class TestConstantsAndRastersAreComparedAsEntries:

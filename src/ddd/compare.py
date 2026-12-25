@@ -801,9 +801,9 @@ def compare(
     own and nobody else's, because the run was not shown the rest: an output is taken as read
     by every grade that waits on a reader, with no claim about who read it - gone it is
     ``removed-object``, renamed ``renamed-read-object`` - and an input the component stopped
-    reading is ``removed-input``, an information (:func:`_readers_not_known`). A candidate read
-    alone needs no such flag - the readers a whole baseline records are known, and are the ones
-    named.
+    reading, in every build or in some, is ``removed-input``, an information
+    (:func:`_readers_not_known`, :func:`_condition_change`). A candidate read alone needs no such
+    flag - the readers a whole baseline records are known, and are the ones named.
 
     ``candidate_analysed`` is the caller saying the candidate was analysed in this very run, so
     that the analysis has said ``missing-producer`` of an object that lost its producer while
@@ -1562,7 +1562,8 @@ def _compare_declaration(
     A condition that narrows what somebody reads is ``narrowed-condition``, an error, and any
     other change of one is ``changed-condition``, a warning: an id carries one severity, so
     the grade that depends on the readers is carried by the id. An output of a component read
-    alone is one somebody reads (:func:`_readers_not_known`).
+    alone is one somebody reads (:func:`_readers_not_known`), and the condition of an input of one
+    is the reader's own (:func:`_condition_change`).
 
     A producer that went while somebody still reads the object is not a change of owner: it is
     ``missing-producer``, the id ``ddd check`` gives the same fault, with its one severity and
@@ -1601,10 +1602,9 @@ def _compare_declaration(
             )
 
     if old.condition != new.condition:
-        narrowed = new.condition is not None and _is_read(old, baseline_alone=baseline_alone)
-        consequence = _condition_consequence(old, new, baseline_alone=baseline_alone)
+        check, consequence = _condition_change(old, new, baseline_alone=baseline_alone)
         bag.add(
-            "narrowed-condition" if narrowed else "changed-condition",
+            check,
             f"'{old.name}': condition {describe_condition(old.condition)} became "
             f"{describe_condition(new.condition)}, so {consequence}",
             location,
@@ -1812,8 +1812,9 @@ def _compare_rasters(
             )
 
 
-def _condition_consequence(old: _Joined, new: _Joined, *, baseline_alone: bool) -> str:
-    """What the change of a condition costs, which depends on its direction.
+def _condition_change(old: _Joined, new: _Joined, *, baseline_alone: bool) -> tuple[str, str]:
+    """The check the change of a condition is, and what the change costs, which depends on its
+    direction and on whose condition it is.
 
     Wrapping an object that was always there is the damaging direction and has to say so:
     every build where the new condition is false loses the object and a calibration dataset
@@ -1821,18 +1822,38 @@ def _condition_consequence(old: _Joined, new: _Joined, *, baseline_alone: bool) 
     as reassurance exactly when it was least warranted. Where somebody reads the object, the
     readers are named, because their builds are the ones that no longer link, and an output of
     a component read alone says they are not known.
+
+    A component read alone holds no producer of what it reads, so the condition recorded on an
+    input of it is the one the component reads the object under, and says nothing of where the
+    object is. Added, the component reads less, as one that dropped the input does; replaced or
+    dropped, it may read the object in a build where it did not. That holds while the candidate
+    has no producer of the object either: one it has puts its own condition there. And it holds
+    for a component alone. A project as the baseline defines every object it holds, one that
+    nobody in it produces too, under the condition recorded, so there a reader does look for an
+    object that is not there.
     """
+    if baseline_alone and old.owner is None and new.owner is None:
+        reader = ", ".join(old.consumers)
+        if old.condition is None:
+            return "removed-input", (
+                f"{reader} no longer reads it in a build where that condition is false, which "
+                f"harms nobody"
+            )
+        if new.condition is None:
+            return "changed-condition", f"{reader} now reads it in every build"
+        return "changed-condition", f"the builds {reader} reads it in have changed"
+    if new.condition is None:
+        return "changed-condition", "it is now present in every build"
     if _readers_not_known(old, baseline_alone=baseline_alone):
-        readers = f"; {_READERS_NOT_KNOWN}"
+        check, readers = "narrowed-condition", f"; {_READERS_NOT_KNOWN}"
     elif old.consumers:
+        check = "narrowed-condition"
         readers = f"; read by {', '.join(old.consumers)}, whose builds do not link there"
     else:
-        readers = ""
-    if new.condition is None:
-        return "it is now present in every build"
+        check, readers = "changed-condition", ""
     if old.condition is None:
-        return f"it is now absent from every build where that condition is false{readers}"
-    return f"the builds it is present in have changed{readers}"
+        return check, f"it is now absent from every build where that condition is false{readers}"
+    return check, f"the builds it is present in have changed{readers}"
 
 
 _A2L_PROPERTIES = ("export", "format", "display_identifier")

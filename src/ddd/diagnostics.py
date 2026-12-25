@@ -349,8 +349,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "component read alone, whose readers the run was not shown",
                comparison=True),
         _check("removed-input", Severity.INFO,
-               "an input of a component read alone is gone: the component stops reading it, "
-               "which harms nobody",
+               "an input of a component read alone is gone, or, the candidate holding no producer "
+               "of the object either, is put under a condition where it had none: the component "
+               "stops reading it, in every build or in some, which harms nobody",
                comparison=True),
         _check("changed-interface", Severity.ERROR,
                "kind, datatype, unit, scaling, shape, axes, locality or where a table keeps "
@@ -399,12 +400,16 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("narrowed-condition", Severity.ERROR,
                "the preprocessor condition of an object somebody reads, or of any output of a "
                "component read alone, was added or replaced, so a reader compiled against the "
-               "baseline does not link in a build where the new condition is false",
+               "baseline does not link in a build where the new condition is false; the condition "
+               "of an input of a component read alone is the reader's own while the candidate "
+               "holds no producer of the object either, and is then never this check",
                comparison=True),
         _check("changed-condition", Severity.WARNING,
                "the preprocessor condition of an object changed; one added or replaced on an "
                "object somebody reads, or on an output of a component read alone, is "
-               "narrowed-condition instead",
+               "narrowed-condition instead; on an input of a component read alone, where the "
+               "candidate holds no producer of the object either, one replaced is this check and "
+               "one added is removed-input",
                comparison=True),
         _check("changed-a2l", Severity.WARNING, "the a2l entry of an object changed",
                comparison=True),

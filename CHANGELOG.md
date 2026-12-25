@@ -1562,18 +1562,22 @@ A build of DDD from its sources, and a release of it:
   narrowed the info `narrowed-read-limits`, where they were the warning `narrowed-limits`.  An
   object it declares `local` keeps the grades of an object nobody reads, and an input it stopped
   reading is the new info `removed-input`, where it was a `removed-object` error stopping a
-  component that reads less.  `ddd compare`, `ddd check --baseline` without `--standalone` and the
-  Compare tab now read such a baseline under the floor `ddd check --standalone` reads a component
-  under, as `check --baseline --standalone` did, so an input nobody produces is no longer carried as
-  an error of the baseline: a project checked against a component file with an input exited 1 on
-  it, and exits 0.  A component file given as the candidate is read as a project's file, so a
-  supplier comparing two versions of a component with inputs uses `ddd check --baseline
-  --standalone`, the command that takes the option.  An archived `ddd dump --standalone` carries no
-  mark of how it was read, and is graded as the dictionary of a whole project, as before.  A project
-  that relaxed `-W removed-object=...` to let an input go can drop it, one that relied on
-  `removed-unused-object` for a dropped output names `removed-object` now, and a supplier whose gate
-  passed the rename, the condition, the `volatile` or the wider range of an output, and stops or
-  warns on it now, relaxes the new id for that delivery.
+  component that reads less.  An input it put under a condition is `removed-input` as well, where
+  the candidate holds no producer of the object either: the condition is then the component's own,
+  the builds it reads the object in and not those the object is there in, so one replaced by
+  another, or dropped, is `changed-condition`, and none is `narrowed-condition`.  `ddd compare`,
+  `ddd check --baseline` without `--standalone` and the Compare tab now read such a baseline under
+  the floor `ddd check --standalone` reads a component under, as `check --baseline --standalone`
+  did, so an input nobody produces is no longer carried as an error of the baseline: a project
+  checked against a component file with an input exited 1 on it, and exits 0.  A component file
+  given as the candidate is read as a project's file, so a supplier comparing two versions of a
+  component with inputs uses `ddd check --baseline --standalone`, the command that takes the option.
+  An archived `ddd dump --standalone` carries no mark of how it was read, and is graded as the
+  dictionary of a whole project, as before.  A project that relaxed `-W removed-object=...` to let
+  an input go can drop it, one that relied on `removed-unused-object` for a dropped output names
+  `removed-object` now, and a supplier whose gate passed the rename, the condition, the `volatile`
+  or the wider range of an output, and stops or warns on it now, relaxes the new id for that
+  delivery.
 
 * **A producer lost is `missing-producer`, said once, where the baseline had one.**  A dictionary
   dumped from a project that failed is written all the same, and an object it holds with readers and

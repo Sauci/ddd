@@ -1064,7 +1064,9 @@ registry can be read in one place.
        read alone, was added or replaced, so a reader compiled against the baseline does not link in
        a build where the new condition is false. DDD cannot weigh one condition against another and
        takes a replacement as the builds the object is present in changing. A
-       ``-W changed-condition`` relaxation does not reach it.
+       ``-W changed-condition`` relaxation does not reach it. The condition of an input of a
+       component read alone is the reader's own while the candidate holds no producer of the object
+       either, and is then never this check.
    * - ``reused-name``
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
@@ -1126,7 +1128,8 @@ registry can be read in one place.
      - warning
      - the preprocessor condition of an object changed; one added or replaced on an object a
        component reads, or on an output of a component read alone, is ``narrowed-condition``
-       instead.
+       instead. On an input of a component read alone, where the candidate holds no producer of the
+       object either, one replaced is this check and one added is ``removed-input``.
    * - ``changed-a2l``
      - warning
      - the a2l entry of an object changed.
@@ -1155,9 +1158,10 @@ registry can be read in one place.
        for.
    * - ``removed-input``
      - info
-     - an input of a component read alone is gone: the component stops reading it, which harms
-       nobody. Only for a baseline that is a component file, whose dictionary records no
-       reader but the component itself.
+     - an input of a component read alone is gone, or, the candidate holding no producer of the
+       object either, is put under a condition where it had none: the component stops reading it, in
+       every build or in some, which harms nobody. Only for a baseline that is a component file,
+       whose dictionary records no reader but the component itself.
 
 The producing component wins
 ----------------------------

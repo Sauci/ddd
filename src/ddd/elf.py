@@ -586,7 +586,8 @@ def read_variables(
     ``address_size`` the width of its addresses in bytes. A linker keeps the entry of a variable
     it discarded and resolves its address to a tombstone: GNU ld and lld 19 write 0, and lld
     all ones when told to (``-z dead-reloc-in-nonalloc``). A variable at 0, or at all ones at
-    the image's width, is one the linker discarded, unless a symbol of its name sits there.
+    the image's width, is one the linker discarded, unless a symbol of its name sits there; and
+    so is each variable of a block at one of them, which clang states as an offset in the block.
 
     Each variable's type and declaration are deferred (:class:`Deferred`), so this builds no
     type and reads no line table of its own; ``shown`` names the image in the refusal a
@@ -1086,9 +1087,14 @@ def _variable(
     address: int | None = None
     missing = ""
     if "DW_AT_location" in attributes:
-        address, missing = _address(attributes["DW_AT_location"].value, unit)
-        if address in symbols.discarded_at and (name, address) not in symbols.objects:
-            address, missing = None, DISCARDED
+        base, inside, missing = _address(attributes["DW_AT_location"].value, unit)
+        if base is not None:
+            address = base + inside
+            # What the linker resolved is the address the location names, which is a block's
+            # where clang put the variable into one: a variable further in a block it discarded
+            # lies past the tombstone, and nothing else tells it from one it kept.
+            if base in symbols.discarded_at and (name, address) not in symbols.objects:
+                address, missing = None, DISCARDED
     elif "DW_AT_const_value" in attributes:
         missing = FOLDED
     elif "DW_AT_declaration" in attributes:
@@ -1116,18 +1122,29 @@ def _variable(
     )
 
 
-def _address(value: Any, unit: Unit) -> tuple[int | None, str]:
+def _address(value: Any, unit: Unit) -> tuple[int | None, int, str]:
+    """The address a location names, the variable's offset from it, and why it names none.
+
+    The offset is clang's, which puts variables one function uses together into one block at
+    ``-O3`` and ``-Oz`` where the target gains by it, and states each as the block's address and
+    its place in the block. Anything more is no fixed address: a ``DW_OP_piece``, say, is where a
+    part of the variable is, the compiler having dropped or moved the rest."""
     if not isinstance(value, list):
-        return None, NOT_AN_ADDRESS
+        return None, 0, NOT_AN_ADDRESS
     operations = unit.operations(value)
     names = [name for name, _ in operations]
     if names and names[-1] in _TLS_OPERATIONS:
-        return None, THREAD_LOCAL
-    if names == ["DW_OP_addr"]:
-        return int(operations[0][1][0]), ""
-    if names == ["DW_OP_addrx"]:
-        return unit.indexed_address(int(operations[0][1][0])), ""
-    return None, NOT_AN_ADDRESS
+        return None, 0, THREAD_LOCAL
+    inside = 0
+    if names[1:] == ["DW_OP_plus_uconst"]:
+        inside = int(operations.pop()[1][0])
+    if len(operations) == 1:
+        ((name, arguments),) = operations
+        if name == "DW_OP_addr":
+            return int(arguments[0]), inside, ""
+        if name == "DW_OP_addrx":
+            return unit.indexed_address(int(arguments[0])), inside, ""
+    return None, 0, NOT_AN_ADDRESS
 
 
 def _declared(entry: Entry, named: Entry, unit: Unit) -> Declared | None:

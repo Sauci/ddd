@@ -674,12 +674,69 @@ class TestVariables:
             Attr(0x40, "DW_FORM_sec_offset"),
             Attr([("DW_OP_fbreg", [-8])], "DW_FORM_exprloc"),
             Attr([], "DW_FORM_exprloc"),
+            Attr([("DW_OP_addr", [0x100]), ("DW_OP_piece", [1])], "DW_FORM_exprloc"),
+            Attr(
+                [("DW_OP_addr", [0x100]), ("DW_OP_plus_uconst", [4]), ("DW_OP_piece", [1])],
+                "DW_FORM_exprloc",
+            ),
+            Attr(
+                [("DW_OP_addr", [0x100]), ("DW_OP_deref", []), ("DW_OP_plus_uconst", [4])],
+                "DW_FORM_exprloc",
+            ),
+            Attr([("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc"),
         ],
-        ids=["location list", "frame relative", "empty"],
+        ids=[
+            "location list",
+            "frame relative",
+            "empty",
+            "a piece of the variable",
+            "a piece in a block",
+            "behind a pointer",
+            "an offset from nothing",
+        ],
     )
     def test_a_location_that_is_not_one_address_is_no_address(self, location: Attr) -> None:
         (found,) = read(variable(DW_AT_location=location))
         assert (found.address, found.missing) == (None, NOT_AN_ADDRESS)
+
+    @pytest.mark.parametrize(
+        "block", [("DW_OP_addr", [0x100]), ("DW_OP_addrx", [7])], ids=["stated", "indexed"]
+    )
+    def test_a_variable_in_a_block_is_at_the_block_s_address_and_its_offset(
+        self, block: tuple[str, list[int]]
+    ) -> None:
+        """How clang states a variable it put into a block with others (-Oz and -O3 on arm)."""
+        location = Attr([block, ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read(variable(DW_AT_location=location), addresses={7: 0x100})
+        assert (found.address, found.missing) == (0x104, "")
+
+    @pytest.mark.parametrize("address", [0, 0xFFFF_FFFF])
+    @pytest.mark.parametrize(
+        "objects",
+        [set(), {("Gone", 0)}, {("Gone", 0xFFFF_FFFF)}, {("Vectors", 4)}],
+        ids=["no symbol", "its name at 0", "its name at all ones", "another name there"],
+    )
+    def test_a_variable_of_a_block_the_linker_discarded_was_discarded_with_it(
+        self, address: int, objects: set[tuple[str, int]]
+    ) -> None:
+        """The linker resolves the block's address, so it is that one which says so: the second
+        variable of a discarded block lies at 4, where nothing else tells it from a kept one."""
+        location = Attr([("DW_OP_addr", [address]), ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read_variables(
+            [FakeUnit(die("DW_TAG_compile_unit", variable(b"Gone", DW_AT_location=location)))],
+            big_endian=False,
+            objects=frozenset(objects),
+        )
+        assert (found.address, found.missing) == (None, DISCARDED)
+
+    def test_a_variable_of_a_block_really_at_0_is_where_its_symbol_says(self) -> None:
+        location = Attr([("DW_OP_addr", [0]), ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read_variables(
+            [FakeUnit(die("DW_TAG_compile_unit", variable(b"Second", DW_AT_location=location)))],
+            big_endian=False,
+            objects=frozenset({("Second", 4)}),
+        )
+        assert (found.address, found.missing) == (4, "")
 
     @pytest.mark.parametrize(
         ("address", "size"), [(0, 4), (0, 8), (0xFFFF_FFFF, 4), (0xFFFF_FFFF_FFFF_FFFF, 8)]
@@ -2428,6 +2485,46 @@ class TestTypesClangLeavesInAnotherUnit:
         assert mode.declared_at == declared_in("clang_lto.h", "LTO_FAULT = 200")
         assert by_name(image, "Lto_Mode").declared_at == declared_in(
             "clang_lto_b.c", "Lto_Mode_t Lto_Mode"
+        )
+
+
+class TestVariablesClangPutsIntoOneBlock:
+    """clang-merged.elf: a block the linker kept, and one it discarded."""
+
+    KEPT = (
+        "Merged_Speed",
+        "Merged_Torque",
+        "Merged_Current",
+        "Merged_Cell",
+        "Merged_Curve",
+        "Merged_Trace",
+    )
+
+    def test_each_is_where_its_symbol_is(self) -> None:
+        image = open_image(FIXTURES / "clang-merged.elf")
+        found = {name: by_name(image, name).address for name in self.KEPT}
+        assert set(found.items()) <= image.objects
+        assert len(set(found.values())) == len(self.KEPT)
+
+    def test_each_is_described_with_the_value_its_source_gives_it(self) -> None:
+        described, said = from_elf("clang-merged", *self.KEPT)
+        assert {name: found.get("init") for name, found in described.items()} == {
+            "Merged_Speed": 0x01020304,
+            "Merged_Torque": 0x05060708,
+            "Merged_Current": 0x090A0B0C,
+            "Merged_Cell": None,
+            "Merged_Curve": [1, 2, 3, *(0 for _ in range(10))],
+            "Merged_Trace": [4, 5, 6, *(0 for _ in range(10))],
+        }
+        assert described["Merged_Cell"]["typename"] == "Merged_Cell_t"
+        assert {check for check, _ in said} == {"elf-types-omitted", "elf-init-dropped"}
+
+    @pytest.mark.parametrize("name", ["Merged_Lost", "Merged_Gone"], ids=["first", "second"])
+    def test_a_variable_of_the_discarded_block_says_so(self, name: str) -> None:
+        described, said = from_elf("clang-merged", name)
+        assert (described, said) == (
+            {},
+            [("elf-no-storage", f"'{name}' has no address in the image: {DISCARDED}")],
         )
 
 

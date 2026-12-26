@@ -639,6 +639,30 @@ class TestWhereTheImageKeepsAVariable:
         }
 
 
+class TestTheImagesClangWrites:
+    """What clang writes beyond ``-O2``: a block of variables, and link-time optimisation."""
+
+    def test_a_member_of_a_structure_in_a_block_is_placed_past_the_structure_s_symbol(self) -> None:
+        image = open_image(FIXTURES / "clang-merged.elf")
+        at = {name: address for name, address in image.objects if name.startswith("Merged_")}
+        found = placed(image, "Merged_Speed", "Merged_Torque", "Merged_Cell.raw", "Merged_Cell.age")
+        assert found == Placed(
+            {
+                "Merged_Speed": at["Merged_Speed"],
+                "Merged_Torque": at["Merged_Torque"],
+                "Merged_Cell.raw": at["Merged_Cell"],
+                "Merged_Cell.age": at["Merged_Cell"] + 2,
+            },
+            {},
+        )
+        assert found.links["Merged_Cell.age"] == ("Merged_Cell", 2)
+
+    def test_a_variable_of_a_block_the_linker_discarded_is_not_placed(self) -> None:
+        assert reason(open_image(FIXTURES / "clang-merged.elf"), "Merged_Lost") == (
+            f"'Merged_Lost' has no address in the image: {DISCARDED}"
+        )
+
+
 class TestThePath:
     """A member by its access path: the variable's address and the offsets its type gives."""
 

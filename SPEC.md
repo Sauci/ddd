@@ -4084,12 +4084,15 @@ its declaration inside the scope, so that it is no candidate by its short name
 (`elf-no-storage`). A unit prefix chooses the unit and nothing more: the sizes are judged over
 every unit of the image that holds the name at that address. A variable without an address -
 only declared, folded or removed by the compiler, thread-local, at no fixed address, or
-discarded by the linker, which leaves its DWARF address at 0, at all ones, or, under gold, at
-an offset into the section it dropped, so that an external variable with no object symbol of its name at its address is one the
-linker discarded whatever the address, and so is a `static` with no local object symbol of its
-name there where the image holds any, a link made with `-Wl,-x` dropping them all and leaving
-the `static` to be read by its address alone - or at an address no section of the image
-holds - is `elf-no-storage`. A global the symbol table holds and no unit with debug
+discarded by the linker - or at an address no section of the image holds is `elf-no-storage`. A
+fixed address is one the debug information states, or one and an offset to add, which is how
+clang states a variable it put into one block with others, as it does for Arm at `-O3` and
+`-Oz`. A linker leaves the DWARF address of a variable it discarded, or of its block, at 0, at
+all ones, or, under gold, at an offset into the section it dropped, so that an external variable
+with no object symbol of its name at its address is one the linker discarded whatever the
+address, and so is a `static` with no local object symbol of its name there where the image holds
+any: a link made with `-Wl,-x` drops them all, and leaves a `static` to be read by its address
+alone. A global the symbol table holds and no unit with debug
 information defines, one written in assembly or built without `-g`, is said to be defined where
 the debug information does not describe it. A name the symbol table holds and no unit's debug
 information describes at all is `elf-symbol-missing`, its unit said to be built without `-g`,

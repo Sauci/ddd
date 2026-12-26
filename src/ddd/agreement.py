@@ -20,32 +20,12 @@ from dataclasses import dataclass
 from math import prod
 
 from ddd.addresses import Held, Placed
-from ddd.elf import (
-    DW_ATE_BOOLEAN,
-    DW_ATE_FLOAT,
-    DW_ATE_SIGNED,
-    DW_ATE_SIGNED_CHAR,
-    DW_ATE_UNSIGNED,
-    DW_ATE_UNSIGNED_CHAR,
-    Array,
-    Base,
-    CType,
-    Enum,
-    Image,
-    Qualified,
-    Struct,
-    Typedef,
-    Unsupported,
-    Variable,
-    size_of,
-)
+from ddd.elf import UNTYPED, Base, CType, Enum, Struct, Unsupported, Variable
+from ddd.image_types import Apart, counted, kind_of, peeled
 from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObject
 from ddd.models import Datatype, PointCounts, format_shape
 
-_SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
-_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
-
-_UNTYPED = "void"
+_NO_TYPE = Unsupported(UNTYPED)
 """What the reader says of a variable whose debug information gives no type (``-g1``): nothing
 to compare, and the description is not at fault."""
 
@@ -58,40 +38,8 @@ class Mismatch:
     notes: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class _Seen:
-    """A type of the image, taken apart: what is left of it with the qualifiers, the typedefs
-    and the dimensions of its arrays peeled off."""
-
-    core: CType
-    dimensions: tuple[int, ...]
-    const: bool
-    volatile: bool
-    spelled: str
-    """The type as the source named it: the outermost typedef, else the base type."""
-
-
-def _seen(ctype: CType) -> _Seen:
-    const = volatile = False
-    dimensions: list[int] = []
-    spelled: str | None = None
-    while True:
-        if isinstance(ctype, Qualified):
-            const |= ctype.const
-            volatile |= ctype.volatile
-            ctype = ctype.inner
-        elif isinstance(ctype, Typedef):
-            spelled = spelled or ctype.name
-            ctype = ctype.inner
-        elif isinstance(ctype, Array):
-            dimensions.extend(ctype.dimensions)
-            ctype = ctype.element
-        else:
-            break
-    return _Seen(ctype, tuple(dimensions), const, volatile, spelled or _named(ctype))
-
-
 def _named(core: CType) -> str:
+    """A type no typedef names, as the source spells it."""
     if isinstance(core, Base):
         return core.name
     if isinstance(core, Enum):
@@ -100,24 +48,6 @@ def _named(core: CType) -> str:
         return f"struct {core.tag}" if core.tag else "a structure"
     assert isinstance(core, Unsupported)
     return core.what
-
-
-def _kind(core: CType) -> str | None:
-    """How the image encodes ``core``, in the words the description's datatypes are held to;
-    None for what is no number."""
-    if isinstance(core, Base):
-        if core.encoding == DW_ATE_BOOLEAN:
-            return "a boolean"
-        if core.encoding == DW_ATE_FLOAT:
-            return "a floating point number"
-        if core.encoding in _SIGNED:
-            return "a signed integer"
-        if core.encoding in _UNSIGNED:
-            return "an unsigned integer"
-        return f"a base type of DWARF encoding {core.encoding:#x}"
-    if isinstance(core, Enum):
-        return "a signed integer" if core.signed else "an unsigned integer"
-    return None
 
 
 def _declared_kind(datatype: Datatype) -> str:
@@ -151,23 +81,24 @@ def _differences(
     structure, whose members are compared where they are placed, its ``shape``, and its
     ``qualifiers`` (const and volatile) where the comparison is of the whole variable. A
     bitfield also has its ``widths``, the description's and the image's, in bits."""
-    seen = _seen(held)
-    core = seen.core
+    holds = peeled(held)
+    core = holds.core
     found: list[str] = []
-    if isinstance(core, Unsupported) and core.what == _UNTYPED:
+    if core == _NO_TYPE:
         return found
     if datatype is not None:
-        if _kind(core) is None:
-            found.append(_says("type", datatype.value, f"{seen.spelled}, which is not a number"))
+        spelled = holds.typedef or _named(core)
+        if kind_of(core) is None:
+            found.append(_says("type", datatype.value, f"{spelled}, which is not a number"))
         else:
-            found.extend(_numeric(core, datatype, seen.spelled, bitfield=widths is not None))
+            found.extend(_numeric(core, datatype, spelled, bitfield=widths is not None))
     if widths is not None and widths[0] != widths[1]:
-        found.append(_says("width", _bits(widths[0]), _bits(widths[1])))
-    if seen.dimensions != shape:
-        found.append(_says("shape", _shape(shape), _shape(seen.dimensions)))
-    if qualifiers is not None and qualifiers != (seen.const, seen.volatile):
+        found.append(_says("width", *(counted(width, "bit") for width in widths)))
+    if holds.dimensions != shape:
+        found.append(_says("shape", _shape(shape), _shape(holds.dimensions)))
+    if qualifiers is not None and qualifiers != (holds.const, holds.volatile):
         found.append(
-            _says("qualifiers", _qualifiers(*qualifiers), _qualifiers(seen.const, seen.volatile))
+            _says("qualifiers", _qualifiers(*qualifiers), _qualifiers(holds.const, holds.volatile))
         )
     return found
 
@@ -179,11 +110,11 @@ def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -
         found.append(
             _says(
                 "size",
-                f"{_bytes(datatype.size)} ({datatype.value})",
-                f"{_bytes(core.size)} ({spelled})",
+                f"{counted(datatype.size, 'byte')} ({datatype.value})",
+                f"{counted(core.size, 'byte')} ({spelled})",
             )
         )
-    kind = _kind(core)
+    kind = kind_of(core)
     wanted = _declared_kind(datatype)
     # A boolean of one byte is as often an unsigned one - AUTOSAR's boolean is - and C's own is
     # a base type of its own: the description's boolean is either.
@@ -196,14 +127,6 @@ def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -
         enumeration = " enumeration" if isinstance(core, Enum) else ""
         found.append(_says("encoding", wanted, f"{kind}{enumeration}"))
     return found
-
-
-def _bytes(count: int) -> str:
-    return f"{count} byte" if count == 1 else f"{count} bytes"
-
-
-def _bits(count: int) -> str:
-    return f"{count} bit" if count == 1 else f"{count} bits"
 
 
 _QUALIFIERS = "as its qualifiers"
@@ -222,12 +145,12 @@ def _flat(entry: ResolvedObject) -> tuple[int, ...]:
     return tuple(entry.shape)
 
 
-def disagreements(dictionary: DataDictionary, placed: Placed, image: Image) -> list[Mismatch]:
+def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
     """Every placed variable the image holds otherwise than the description states, and every
     variable the image describes in two ways, in the order of the variables' names.
 
     A variable the units of the image disagree on is reported as that and compared with
-    nothing: its size is two numbers, and the description cannot be held to the first unit's
+    nothing: its type is two types, and the description cannot be held to the first unit's
     just because it came first. Its members, which the same units describe, wait with it.
     """
     objects = dictionary.by_name
@@ -239,9 +162,9 @@ def disagreements(dictionary: DataDictionary, placed: Placed, image: Image) -> l
     found: list[Mismatch] = []
     for name in sorted(by_variable):
         symbols = sorted(by_variable[name])
-        variable = symbols[0][1].variable
-        if symbols[0][1].apart:
-            found.append(_apart(symbols[0][1], image))
+        variable, apart = symbols[0][1].variable, symbols[0][1].apart
+        if apart is not None:
+            found.append(_apart(variable, apart))
             continue
         problems: list[tuple[str, list[str]]] = []
         if name in objects:
@@ -292,12 +215,10 @@ def _declarations(
     stated = (entry.is_calibration, entry.volatile)
     found: list[Mismatch] = []
     for declaration in held.declarations:
-        seen = _seen(declaration.type)
-        if isinstance(seen.core, Unsupported) and seen.core.what == _UNTYPED:
+        there = peeled(declaration.type)
+        if there.core == _NO_TYPE or (there.const, there.volatile) == stated:
             continue
-        if (seen.const, seen.volatile) == stated:
-            continue
-        holds = _qualifiers(seen.const, seen.volatile)
+        holds = _qualifiers(there.const, there.volatile)
         found.append(
             Mismatch(
                 f"'{name}' is declared in '{declaration.unit}' otherwise than its description "
@@ -391,20 +312,14 @@ def _declared(variable: Variable) -> tuple[str, ...]:
     return (f"the image's debug information declares it at {declared.path}:{declared.line}",)
 
 
-def _apart(held: Held, image: Image) -> Mismatch:
-    variable = held.variable
-    by_size: dict[int, list[str]] = {}
-    for there in held.apart:
-        size = size_of(there.type)
-        if size is not None:
-            by_size.setdefault(size, []).append(f"'{there.unit}'")
-    assert variable.address is not None
-    symbol = image.object_sizes.get((variable.name, variable.address))
-    if symbol:
-        by_size.setdefault(symbol, []).append("the symbol table")
-    described = " and as ".join(f"{_bytes(size)} by {_listed(by)}" for size, by in by_size.items())
+def _apart(variable: Variable, apart: Apart) -> Mismatch:
+    assert variable.address is not None  # the image places it
+    accounts = apart.accounts
+    if apart.symbol is not None:
+        accounts.setdefault(f"as {counted(apart.symbol, 'byte')}", []).append("the symbol table")
+    described = " and ".join(f"{words} by {_listed(by)}" for words, by in accounts.items())
     return Mismatch(
-        f"'{variable.name}' at {variable.address:#x} is described by the image as {described}: "
+        f"'{variable.name}' at {variable.address:#x} is described by the image {described}: "
         "one name at one address is one variable, so the description is held to none of them",
         _declared(variable),
     )

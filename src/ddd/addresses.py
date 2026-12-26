@@ -8,9 +8,9 @@ question: the map a build writes after the link, ``{"Symbol": "0x20000100"}``, w
 access path. Whether an address fits the field it is written into is the a2l's own question,
 which ``ddd.backends.a2l.options.weigh_addresses`` answers for both.
 
-``ddd.elf`` is imported where an image is read and nowhere else: ``generate`` imports this
-module on every run, and a broken installation that lacks pyelftools, which the reader needs,
-still reads a map.
+``ddd.elf``, and ``ddd.image_types`` with it, are imported where an image is read and nowhere
+else: ``generate`` imports this module on every run, and a broken installation that lacks
+pyelftools, which the reader needs, still reads a map.
 """
 
 from __future__ import annotations
@@ -19,12 +19,13 @@ import json
 import re
 import sys
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from ddd.elf import CType, Image, Member, Variable
+    from ddd.image_types import Apart
 
 ADDRESS_PATTERN: Final = re.compile(r"^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$")
 """The two spellings an address may be written in: ``0x20000100`` or ``536871168``.
@@ -201,17 +202,17 @@ class Held:
     """The type the symbol's path ends at: the variable's own for an object, a member's or an
     element's for a path."""
 
+    link: str
+    """The variable's symbol, as the image's symbol table names it: the variable's name, but
+    where clang renamed it (:attr:`Image.renamed`)."""
+
     declarations: tuple[Variable, ...] = ()
     """The declarations of the variable other units make without defining it: a consumer's
     ``extern``, as its header spells it (:attr:`Image.declarations`)."""
 
-    apart: tuple[Variable, ...] = ()
-    """Every unit's description of the variable, where the units do not agree on its size: the
-    variable is then one the image describes in two ways, and none of them stands for it."""
-
-    link: str = ""
-    """The variable's symbol, as the image's symbol table names it: the variable's name, but
-    where clang renamed it (:attr:`Image.renamed`)."""
+    apart: Apart | None = None
+    """What the units say of the variable where they do not agree on its type: the variable is
+    then one the image describes in two ways, and none of them stands for it."""
 
     offset: int = 0
     """Where the symbol lies from the variable's own address, in bytes: ``0`` for the variable
@@ -291,9 +292,20 @@ def addresses_from_image(
     absent: set[str] = set()
     held: dict[str, Held] = {}
     masks: dict[str, int] = {}
+    # A variable is looked up once, however many of its members are asked for: what its units say
+    # of it is compared member by member there.
+    roots: dict[str, _Root | str | _Absent] = {}
     asked = [(symbol, None) for symbol in symbols] + list((bitfields or {}).items())
     for symbol, size in asked:
-        placed = _placed(symbol, size, image, named, declared)
+        found = _ROOT.match(symbol)
+        # The symbols of an a2l are those addressed_symbols lists: an object's identifier, or a
+        # member's path, which ddd.analysis writes starting with the variable's identifier.
+        assert found is not None
+        name = found.group()
+        if name not in roots:
+            roots[name] = _root(name, image, named.get(name, ()), declared.get(name, ()))
+        root = roots[name]
+        placed = _placed(symbol, size, image, root) if isinstance(root, _Root) else root
         if isinstance(placed, tuple):
             addresses[symbol], held[symbol], mask = placed
             if mask is not None:
@@ -306,28 +318,25 @@ def addresses_from_image(
     return Placed(addresses, reasons, frozenset(absent), held, masks=masks)
 
 
+@dataclass(frozen=True, slots=True)
+class _Root:
+    """The variable a symbol is, or belongs to, where the image places it."""
+
+    address: int
+    held: Held
+    """What the image holds of the variable itself, which each of its members starts from."""
+
+
 def _placed(
-    symbol: str,
-    size: int | None,
-    image: Image,
-    named: Mapping[str, list[Variable]],
-    declared: Mapping[str, list[Variable]],
-) -> tuple[int, Held, int | None] | str | _Absent:
+    symbol: str, size: int | None, image: Image, root: _Root
+) -> tuple[int, Held, int | None] | str:
     """The address of ``symbol`` and what the image holds there, with its mask where it is a
     bitfield of ``size`` bytes, or why it gives none."""
     from ddd.elf import size_of
 
-    root = _ROOT.match(symbol)
-    # The symbols of an a2l are those addressed_symbols lists: an object's identifier, or a
-    # member's path, which ddd.analysis writes starting with the variable's identifier.
-    assert root is not None
-    found = _variable(root.group(), image, named.get(root.group(), []))
-    if isinstance(found, str | _Absent):
-        return found
-    address, variable, apart = found
-    declarations = tuple(declared.get(root.group(), ()))
-    link = image.symbol_of(root.group(), address)
-    reached = _walk(symbol, root.end(), address, variable.type, bitfield=size is not None)
+    address, variable = root.address, root.held.variable
+    at = len(variable.name)
+    reached = _walk(symbol, at, address, variable.type, bitfield=size is not None)
     if isinstance(reached, str):
         return reached
     if isinstance(reached, _Field):
@@ -344,25 +353,28 @@ def _placed(
         width = member.bit_size
         start = _word(bit, width, size, bound)
         if start is None:
-            return f"no word of {_bytes(size)} inside '{root.group()}' holds the bits of '{symbol}'"
+            return (
+                f"no word of {_bytes(size)} inside '{variable.name}' holds the bits of '{symbol}'"
+            )
         shift = bit - 8 * start
         if image.byte_order == "big":
             shift = 8 * size - width - shift
-        held = Held(variable, member.type, declarations, apart, link, start, width)
+        held = replace(root.held, ctype=member.type, offset=start, bits=width)
         return address + start, held, ((1 << width) - 1) << shift
     # The walk started at the variable's address and only ever added to it, so what it
     # added is the symbol's offset from the variable: the one the walk found, not a second
     # look in the image.
-    held = Held(variable, reached[1], declarations, apart, link, reached[0] - address)
+    held = replace(root.held, ctype=reached[1], offset=reached[0] - address)
     return reached[0], held, None
 
 
-def _variable(
-    name: str, image: Image, named: Sequence[Variable]
-) -> tuple[int, Variable, tuple[Variable, ...]] | str | _Absent:
-    """The address and the variable of the global ``name``, and every description of it where
-    the units that describe it disagree on its size, or why the image holds none."""
-    from ddd.elf import DECLARED_ONLY, described_apart, without_address
+def _root(
+    name: str, image: Image, named: Sequence[Variable], declared: Sequence[Variable]
+) -> _Root | str | _Absent:
+    """The global ``name``, out of the variables ``named`` so and the declarations of it, or why
+    the image holds none."""
+    from ddd.elf import DECLARED_ONLY, without_address
+    from ddd.image_types import described_apart, fullest
 
     external = [variable for variable in named if variable.external]
     if not external:
@@ -375,10 +387,7 @@ def _variable(
         if name in image.symbols:
             return missing + _ending(image)
         return _Absent(missing)
-    located: dict[int, Variable] = {}
-    for variable in external:
-        if variable.address is not None:
-            located.setdefault(variable.address, variable)
+    located = [variable for variable in external if variable.address is not None]
     if not located:
         # A unit compiled with -g and reading the global declares it, where the one defining
         # it, compiled without, describes nothing: the reader keeps the declaration alone.
@@ -388,10 +397,11 @@ def _variable(
         # Declared and not defined, with no symbol of the name either: the unit that defines
         # it is not in the image.
         return _Absent(reason) if external[0].missing == DECLARED_ONLY else reason
-    if len(located) > 1:
-        listed = ", ".join(f"0x{address:X}" for address in sorted(located))
-        return f"'{name}' names globals at {len(located)} addresses of the image, {listed}"
-    ((address, variable),) = located.items()
+    addresses = {variable.address for variable in located if variable.address is not None}
+    if len(addresses) > 1:
+        listed = ", ".join(f"0x{address:X}" for address in sorted(addresses))
+        return f"'{name}' names globals at {len(addresses)} addresses of the image, {listed}"
+    (address,) = addresses
     if not image.has_object(name, address):
         return (
             f"the symbol table holds no object named '{name}' at {address:#x}, where its debug "
@@ -399,8 +409,12 @@ def _variable(
         )
     if image.section_of(address) is None:
         return image.unheld(name, address)
-    apart = described_apart(external, image).get(address, [])
-    return address, variable, tuple(apart)
+    # A definition without an address, beside the one that has it, is what link-time optimisation
+    # leaves of one it dropped for the other: a description of the same variable.
+    variable = fullest(located)
+    apart = described_apart(external, image, enumerators=False)
+    link = image.symbol_of(name, address)
+    return _Root(address, Held(variable, variable.type, link, tuple(declared), apart))
 
 
 def _ending(image: Image) -> str:
@@ -446,7 +460,7 @@ def _walk(
     field, and the walk ends there at the structure holding it (a :class:`_Field`); a last step
     that reaches a member of any other kind gives the reverse reason.
     """
-    from ddd.elf import Array, Struct, Unsupported, core_of, size_of
+    from ddd.elf import UNTYPED, Array, Struct, Unsupported, core_of, size_of
 
     while at < len(symbol):
         step = _STEP.match(symbol, at)
@@ -456,7 +470,7 @@ def _walk(
         reached = symbol[:at]
         at = step.end()
         core = core_of(ctype)
-        if core == Unsupported("void"):
+        if core == Unsupported(UNTYPED):
             return _UNTYPED.format(reached)
         member, index = step.groups()
         if member is not None:

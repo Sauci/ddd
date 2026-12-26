@@ -113,6 +113,17 @@ _UNSUPPORTED: Final = {
 _BASE_CLASS: Final = "a structure with a base class"
 _STATIC_MEMBER: Final = "a structure with a static member"
 
+UNTYPED: Final = "void"
+"""What the reader says of a type no entry states: C's ``void``, which is what a variable of a unit
+built with ``-g1`` is said to be."""
+UNSIZED: Final = "an array without a fixed size of at least one element"
+UNDEFINED_STRUCT: Final = "a structure declared but never defined"
+UNDEFINED_ENUM: Final = "an enum declared but never defined"
+UNSTATED: Final = frozenset({UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM})
+"""What an :class:`Unsupported` says of a type a unit leaves out, whole or in part: another unit
+that describes the same variable may state it. The other kinds are types stated in full, which
+this module does not describe."""
+
 
 class ElfReadError(ValueError):
     """An image this module cannot read at all; the message names the file and says why."""
@@ -1221,7 +1232,7 @@ class _Types:
     def inner(self, entry: Entry, unit: Unit) -> CType:
         """The type ``entry``'s ``DW_AT_type`` names; C's ``void`` where it names none."""
         if "DW_AT_type" not in entry.attributes:
-            return Unsupported("void")
+            return Unsupported(UNTYPED)
         target = entry.get_DIE_from_attribute("DW_AT_type")
         return self.of(target, unit.holding(target))
 
@@ -1257,10 +1268,10 @@ class _Types:
                 continue
             extent = _extent(child)
             if extent is None or extent < 1:
-                return Unsupported("an array without a fixed size of at least one element")
+                return Unsupported(UNSIZED)
             dimensions.append(extent)
         if not dimensions:
-            return Unsupported("an array without a fixed size of at least one element")
+            return Unsupported(UNSIZED)
         return Array(
             self.inner(entry, unit),
             tuple(dimensions),
@@ -1269,7 +1280,7 @@ class _Types:
 
     def _enum(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
-            return Unsupported("an enum declared but never defined")
+            return Unsupported(UNDEFINED_ENUM)
         children = [child for child in unit.children(entry) if child.tag == "DW_TAG_enumerator"]
         signed = self._signed(entry, children, unit)
         size = int(_value(entry, "DW_AT_byte_size"))
@@ -1299,7 +1310,7 @@ class _Types:
 
     def _struct(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
-            return Unsupported("a structure declared but never defined")
+            return Unsupported(UNDEFINED_STRUCT)
         children = list(unit.children(entry))
         # C++ shapes the reader would describe wrongly: a base class's members are the
         # structure's own storage, a static member is none of it.

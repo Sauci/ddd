@@ -1,0 +1,310 @@
+"""The types a linked image states, in words, and whether its units agree on a variable's.
+
+One name at one address is one variable, however many units describe it: ``-fcommon`` merges the
+tentative definitions of several units, and a strong definition takes the place of a weak one.
+Each unit's debug information describes it as that unit's source declares it, and nothing makes
+the sources agree - the linker looks at no type - so whoever describes the variable, or holds it
+to a description, asks here first (:func:`described_apart`).
+
+Two descriptions are of one type where DDD would state the same declaration from either, names
+aside. A typedef, a tag, the spelling of a base type, how an array of arrays is nested and the
+qualifiers of a member are seen through; the encoding and the size of an element, the shape,
+``const`` and ``volatile`` on the variable, and the name, the place, the width and the type of
+every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every type,
+contradicts nobody.
+
+Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
+image is read, as that one is.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from ddd.elf import (
+    DW_ATE_BOOLEAN,
+    DW_ATE_FLOAT,
+    DW_ATE_SIGNED,
+    DW_ATE_SIGNED_CHAR,
+    DW_ATE_UNSIGNED,
+    DW_ATE_UNSIGNED_CHAR,
+    UNSTATED,
+    Array,
+    Base,
+    CType,
+    Enum,
+    Image,
+    Member,
+    Qualified,
+    Struct,
+    Typedef,
+    Unsupported,
+    Variable,
+    size_of,
+)
+from ddd.models import format_shape
+
+_SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
+_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
+
+
+@dataclass(frozen=True, slots=True)
+class Peeled:
+    """A type of the image, taken apart: what is left of it with the qualifiers, the typedefs
+    and the dimensions of its arrays peeled off."""
+
+    core: CType
+    dimensions: tuple[int, ...]
+    const: bool
+    volatile: bool
+    typedef: str | None
+    """The outermost typedef: the name the source gives the type, where it gives it one."""
+
+    @property
+    def stated(self) -> bool:
+        """Whether the unit says what the type is, and does not leave it out."""
+        return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
+
+
+def peeled(ctype: CType) -> Peeled:
+    const = volatile = False
+    dimensions: list[int] = []
+    typedef: str | None = None
+    while True:
+        if isinstance(ctype, Qualified):
+            const |= ctype.const
+            volatile |= ctype.volatile
+            ctype = ctype.inner
+        elif isinstance(ctype, Typedef):
+            typedef = typedef or ctype.name
+            ctype = ctype.inner
+        elif isinstance(ctype, Array):
+            dimensions.extend(ctype.dimensions)
+            ctype = ctype.element
+        else:
+            return Peeled(ctype, tuple(dimensions), const, volatile, typedef)
+
+
+def kind_of(core: CType) -> str | None:
+    """How the image encodes ``core``, in the words the datatypes of a description are held to;
+    None for what is no number."""
+    if isinstance(core, Base):
+        if core.encoding == DW_ATE_BOOLEAN:
+            return "a boolean"
+        if core.encoding == DW_ATE_FLOAT:
+            return "a floating point number"
+        if core.encoding in _SIGNED:
+            return "a signed integer"
+        if core.encoding in _UNSIGNED:
+            return "an unsigned integer"
+        return f"a base type of DWARF encoding {core.encoding:#x}"
+    if isinstance(core, Enum):
+        return "a signed integer" if core.signed else "an unsigned integer"
+    return None
+
+
+def counted(count: int, what: str) -> str:
+    """``1 byte``, ``2 bytes``."""
+    return f"{count} {what}" if count == 1 else f"{count} {what}s"
+
+
+@dataclass(frozen=True, slots=True)
+class Apart:
+    """What the units of an image say of one variable they do not agree on."""
+
+    said: tuple[tuple[Variable, str], ...]
+    """Each unit's description, in the order the units are linked, with what it says where it
+    differs, in words that follow "is described". A description that says nothing there is left
+    out, as one without a type is."""
+
+    symbol: int | None = None
+    """The size the symbol table states for the variable, where sizes are what is told."""
+
+    @property
+    def accounts(self) -> dict[str, list[str]]:
+        """The units, each in quotes, by what they say."""
+        units: dict[str, list[str]] = {}
+        for variable, words in self.said:
+            units.setdefault(words, []).append(f"'{variable.unit}'")
+        return units
+
+
+def fullest(variables: Sequence[Variable]) -> Variable:
+    """The one of ``variables``, descriptions of one variable, that stands for it: the first whose
+    unit leaves nothing of the type out, else the first."""
+    return next((variable for variable in variables if _whole(variable.type)), variables[0])
+
+
+def _whole(ctype: CType) -> bool:
+    """Whether a unit states the type and the type of every member, at any depth."""
+    waiting = [ctype]
+    seen: set[int] = set()
+    while waiting:
+        found = peeled(waiting.pop())
+        if not found.stated:
+            return False
+        if isinstance(found.core, Struct) and id(found.core) not in seen:
+            seen.add(id(found.core))
+            waiting.extend(member.type for member in found.core.members)
+    return True
+
+
+def described_apart(
+    variables: Sequence[Variable], image: Image, *, enumerators: bool
+) -> Apart | None:
+    """What the units say of one variable where they do not agree; None where they do.
+
+    ``variables`` are the descriptions of the one variable, in the order the units are linked: of
+    every unit of the image that describes it, and not only the ones a caller chose. One without
+    an address is of a definition link-time optimisation dropped for another's; one at least has
+    an address. ``enumerators`` says whether an enum's count, as they do for whoever takes them
+    from the image: an enum beside an integer of its size is two types then, and one otherwise.
+
+    Sizes come first, and with them the one the symbol table states (a symbol of size 0 states
+    none): two sizes are told as such, whatever else differs.
+    """
+    address = next(variable.address for variable in variables if variable.address is not None)
+    sized = [
+        (variable, size) for variable in variables if (size := size_of(variable.type)) is not None
+    ]
+    sizes = {size for _, size in sized}
+    symbol = image.object_sizes.get((variables[0].name, address))
+    if symbol:
+        sizes.add(symbol)
+    if len(sizes) > 1:
+        return Apart(
+            tuple((variable, f"as {counted(size, 'byte')}") for variable, size in sized),
+            symbol or None,
+        )
+    if len(variables) == 1:
+        return None
+    first = fullest(variables)
+    comparison = _Comparison(enumerators=enumerators)
+    compared = [(variable, comparison.of(first, variable)) for variable in variables]
+    differences = [difference for _, difference in compared if difference is not None]
+    if not differences:
+        return None
+    ours, _ = differences[0]
+    return Apart(
+        tuple(
+            (variable, ours if difference is None else difference[1])
+            for variable, difference in compared
+            if difference is not None or variable is first or _whole(variable.type)
+        )
+    )
+
+
+def alike(first: Variable, second: Variable) -> bool:
+    """Whether two descriptions are of one type, an enum's enumerators included."""
+    return _Comparison(enumerators=True).of(first, second) is None
+
+
+class _Comparison:
+    """Descriptions of one variable, two at a time, walked side by side to the first place where
+    they differ. A pair of structures is walked once, however many members lead to it."""
+
+    def __init__(self, *, enumerators: bool) -> None:
+        self._enumerators = enumerators
+        self._alike: set[tuple[int, int]] = set()
+
+    def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
+        """What each says there; None where they agree."""
+        one, other = peeled(first.type), peeled(second.type)
+        if not one.stated or not other.stated:
+            return None
+        ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
+        if ours != theirs:
+            return f"as {ours}", f"as {theirs}"
+        return self._inside(one, other, first.name)
+
+    def _inside(self, one: Peeled, other: Peeled, path: str) -> tuple[str, str] | None:
+        """The first difference within two parts of the variable that are said in the same words,
+        at ``path`` as C reaches them."""
+        path += "[0]" * len(one.dimensions)
+        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and self._enumerators:
+            return _enumerators(one.core, other.core, path)
+        if isinstance(one.core, Struct) and isinstance(other.core, Struct):
+            pair = id(one.core), id(other.core)
+            if pair not in self._alike:
+                # Each has as many members: their count is in the words the two are said in.
+                for ours, theirs in zip(one.core.members, other.core.members, strict=True):
+                    found = self._member(ours, theirs, path)
+                    if found is not None:
+                        return found
+                self._alike.add(pair)
+        return None
+
+    def _member(self, one: Member, other: Member, path: str) -> tuple[str, str] | None:
+        ours, theirs = peeled(one.type), peeled(other.type)
+        stated = ours.stated and theirs.stated
+        placed = one.bit_offset is not None and other.bit_offset is not None
+        if (
+            one.name != other.name
+            or one.bit_size != other.bit_size
+            or (placed and one.bit_offset != other.bit_offset)
+            or (stated and self._words(ours) != self._words(theirs))
+        ):
+            return self._member_words(one, ours, path), self._member_words(other, theirs, path)
+        if not stated:
+            return None
+        # C reaches the members of an unnamed structure as those of the one holding it.
+        return self._inside(ours, theirs, path if one.name is None else f"{path}.{one.name}")
+
+    def _member_words(self, member: Member, found: Peeled, path: str) -> str:
+        """A member of the structure at ``path``: its name, its type and its place."""
+        if member.name is None:
+            words = f"with an unnamed member of '{path}' as "
+        else:
+            words = f"with '{path}.{member.name}' as "
+        if member.bit_size is not None:
+            words += f"{counted(member.bit_size, 'bit')} of "
+        words += self._words(found)
+        if member.bit_offset is None:
+            return words
+        at = (
+            f"byte {member.bit_offset // 8}"
+            if member.bit_size is None
+            else f"bit {member.bit_offset}"
+        )
+        return f"{words} at {at} of its structure"
+
+    def _words(self, found: Peeled, *, qualified: bool = False) -> str:
+        """A type in words, down to the members of a structure, which are walked one by one."""
+        words = self._core(found.core)
+        if qualified:
+            stated = (("const", found.const), ("volatile", found.volatile))
+            qualifiers = "".join(f"{word} " for word, present in stated if present)
+            if qualifiers:
+                words = f"a {qualifiers}{words.partition(' ')[2]}"
+        if found.dimensions:
+            return f"an array {format_shape(found.dimensions)} whose element is {words}"
+        return words
+
+    def _core(self, core: CType) -> str:
+        if isinstance(core, Struct):
+            size = counted(core.size, "byte")
+            return f"a structure of {size} and {counted(len(core.members), 'member')}"
+        if isinstance(core, Enum) and self._enumerators:
+            size = counted(core.size, "byte")
+            count = counted(len(core.enumerators), "enumerator")
+            return f"{kind_of(core)} enumeration of {size} and {count}"
+        if isinstance(core, Base | Enum):
+            return f"{kind_of(core)} of {counted(core.size, 'byte')}"
+        assert isinstance(core, Unsupported)
+        return core.what
+
+
+def _enumerators(one: Enum, other: Enum, path: str) -> tuple[str, str] | None:
+    """The first enumerator that two enums of as many do not share, in whichever order each lists
+    them."""
+    ours, theirs = (
+        sorted((value, name) for name, value in enum.enumerators) for enum in (one, other)
+    )
+    for pair in zip(ours, theirs, strict=True):
+        if pair[0] != pair[1]:
+            first, second = (
+                f"with the enumerator '{name}' of '{path}' as {value}" for value, name in pair
+            )
+            return first, second
+    return None

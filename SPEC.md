@@ -3190,10 +3190,12 @@ position and width, so where a build puts the field is the build's to say; the d
 gives the limits, and where the two differ `elf-mismatch` says so. A path is placed only as the
 description states it: a step that reaches a bitfield where the description states a value member,
 or a member where it states a bitfield, is not placed. The type a path ends at is held to the
-declaration afterwards, as `elf-mismatch` ([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
-object symbol of its name at the address its debug information gives it, and where a section of the
-image holds that address: a linker that discards a unit under `--gc-sections` leaves one of two
-things: gold keeps the debug information of the unit and leaves each variable at its offset in the
+declaration afterwards, as `elf-mismatch` ([section 4](#4-consistency-checks)). An object is
+placed where the image's symbol table holds an object symbol of its name - or one clang renamed,
+which `SYMBOL_LINK` then names as the table does ([section 7.3](#73-toolbox)) - at the address its
+debug information gives it, and where a section of the image holds that address: a linker that
+discards a unit under `--gc-sections` leaves one of two things: gold keeps the debug information of
+the unit and leaves each variable at its offset in the
 section it dropped; GNU ld drops it, and the reader holds no variable of that name. Where the symbol
 table holds no symbol of the name at that address and no section need lie there, the object is not
 placed. A toolchain that prefixes the names of C symbols, with an underscore say, therefore has none
@@ -4090,9 +4092,14 @@ clang states a variable it put into one block with others, as it does for Arm at
 `-Oz`. A linker leaves the DWARF address of a variable it discarded, or of its block, at 0, at
 all ones, or, under gold, at an offset into the section it dropped, so that an external variable
 with no object symbol of its name at its address is one the linker discarded whatever the
-address, and so is a `static` with no local object symbol of its name there where the image holds
-any: a link made with `-Wl,-x` drops them all, and leaves a `static` to be read by its address
-alone. A global the symbol table holds and no unit with debug
+address, and so is a `static` with none there where the image holds the symbols of its `static`
+variables: a link made with `-Wl,-x` drops them all, and leaves a `static` to be read by its
+address alone. The image holds them where its symbol table has a local object symbol and a file
+symbol (`STT_FILE`), which goes with them: a local symbol by itself may be the linker's own, or
+a hidden variable's. A symbol named as a variable, a dot and more is that variable's, no name of
+C holding a dot: clang names one so where its link-time optimisation moved a `static`, as
+`Count.5` or `Count.llvm.7`, and, for a `static` without that optimisation too, where it reduced
+a structure to its one member, as `Box.0`. A global the symbol table holds and no unit with debug
 information defines, one written in assembly or built without `-g`, is said to be defined where
 the debug information does not describe it. A name the symbol table holds and no unit's debug
 information describes at all is `elf-symbol-missing`, its unit said to be built without `-g`,

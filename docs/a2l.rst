@@ -639,7 +639,9 @@ between them. The first is ``SYMBOL_LINK``, which names the linker symbol the re
 with the offset from it, and is emitted for **every** object, always, whether or not an address
 is known. A variable that is not a member names itself at offset 0; a structure member names the
 variable and its own offset, a bitfield its word's, when ``--image`` placed it, and its path at
-offset 0 before the link or with a map, which is a path no linker map can answer. It is what an
+offset 0 before the link or with a map, which is a path no linker map can answer. Where clang's
+link-time optimisation renamed the symbol of a variable, ``Box`` to ``Box.0``, a record ``--image``
+placed names the symbol the image has. ``SYMBOL_LINK`` is what an
 a2l address patcher - a tool that reads the map file or the debug information of the linked image
 and rewrites the ``ECU_ADDRESS`` fields - matches on, so a build that patches its a2l after
 linking needs no configuration on the DDD side for a variable that is not a member.

@@ -174,8 +174,8 @@ def _storage(
     """Add the storage keys a producer states; False, reported, where they cannot be read."""
     assert variable.address is not None  # selection keeps a variable with an address only
     location = place(image, variable.declared_at)
-    # A static is read by its address alone only where the image holds no local symbol at all:
-    # -Wl,-x drops them.
+    # A static is read by its address alone where the image does not hold the symbols of its
+    # statics: -Wl,-x drops them.
     if not image.keeps(variable.name, variable.address, external=variable.external):
         report(
             bag,

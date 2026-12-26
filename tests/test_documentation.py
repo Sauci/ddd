@@ -5330,6 +5330,48 @@ class TestWhatTheReaderAndTheToolboxSay:
             page
         )
 
+    def test_the_spec_and_the_page_say_what_of_clang_s_images_is_read(self) -> None:
+        """A block of variables, a symbol clang renamed and its link-time optimisation, which the
+        images clang-merged.elf, clang-lto.elf and clang-thin.elf hold (``tests/test_elf.py``)."""
+        spec = flattened(SPEC)
+        page = flattened(PAGES["docs/toolbox.rst"]).replace("``", "`")
+        assert (
+            "A fixed address is one the debug information states, or one and an offset to add, "
+            "which is how clang states a variable it put into one block with others, as it does "
+            "for Arm at `-O3` and `-Oz`"
+        ) in spec
+        assert (
+            "A symbol named as a variable, a dot and more is that variable's, no name of C "
+            "holding a dot: clang names one so where its link-time optimisation moved a `static`, "
+            "as `Count.5` or `Count.llvm.7`, and, for a `static` without that optimisation too, "
+            "where it reduced a structure to its one member, as `Box.0`"
+        ) in spec
+        assert "comes from gcc's link-time optimisation (`-flto`; clang's is read)" in spec
+        assert (
+            "is placed where the image's symbol table holds an object symbol of its name - or one "
+            "clang renamed, which `SYMBOL_LINK` then names as the table does"
+        ) in spec
+        assert "one built with gcc's link-time optimisation (`-flto`; clang's is read)" in page
+        assert "a symbol clang renamed, as `Count.5` for `Count`, counting as one of its name" in (
+            page
+        )
+
+    def test_the_spec_and_the_page_say_when_the_symbols_of_the_statics_are_there(self) -> None:
+        spec = flattened(SPEC)
+        page = flattened(PAGES["docs/toolbox.rst"]).replace("``", "`")
+        assert (
+            "so is a `static` with none there where the image holds the symbols of its `static` "
+            "variables: a link made with `-Wl,-x` drops them all, and leaves a `static` to be read "
+            "by its address alone. The image holds them where its symbol table has a local object "
+            "symbol and a file symbol (`STT_FILE`), which goes with them: a local symbol by itself "
+            "may be the linker's own, or a hidden variable's"
+        ) in spec
+        assert (
+            "and so does a `static` where the image holds the symbols of its `static` variables "
+            "and none of its name there: a link made with `-Wl,-x` drops them, and a `static` is "
+            "then read by its address alone"
+        ) in page
+
 
 class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
     """An object that states a condition is left out only where the build holds nothing of it,
@@ -5655,7 +5697,12 @@ class TestTheBuildIntegrationPage:
             "A project that links with ``-flto`` and keeps it takes its addresses from a map "
             "instead (``ADDRESS_MAP``, below)"
         ) in page
-        assert "built with ``-g`` and without ``-flto``" in page
+        assert "built with ``-g``, and by gcc without ``-flto``" in page
+        assert (
+            "An image clang linked with ``-flto`` is read. Linked with ``-Wl,-x`` as well, it has "
+            "lost the symbols of most of its globals, which that optimisation makes local, and "
+            "those are not placed"
+        ) in page
 
     def test_the_example_is_shown_as_shipped_without_its_comments(self) -> None:
         """The page calls its block the shipped file minus comments, so that is what it is."""

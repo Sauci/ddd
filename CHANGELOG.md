@@ -1088,13 +1088,26 @@ A build of DDD from its sources, and a release of it:
   discarded, so `--image` wrote that offset into the a2l as an address and `from-elf` could read
   code as the variable's initial value.  An external variable is now placed only where the image's
   symbol table holds an object of its name at the address its debug information gives, and a section
-  of the image holds that address; a static is checked against the image's local symbols where it
-  keeps any, and read by its address alone where the link dropped them all.  What fails is
+  of the image holds that address; a static is checked against the symbols of the image's statics
+  where it holds them, and read by its address alone where the link dropped them.  What fails is
   `address-missing` for `--image`, which now also refuses an address no section holds, and
   `elf-no-storage` for `from-elf`, in new words; an image with debug information and no symbol table
   places nothing.  GNU ld 2.44, gold 2.44 and lld 19 are the linkers the specification names as
   tested.  Migrating costs a build that has such a variable: its a2l record is at address 0 with a
   warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it.
+
+* **The images clang writes beyond `-O2` are read.**  `ddd generate a2l --image` and `ddd tool
+  from-elf` missed three things clang does there.  At `-O3` and `-Oz` for Arm it puts variables one
+  function uses into a block, and states each as the block's address and an offset: every one past
+  the first was said to be at no fixed address, so the a2l had it at address 0, with a warning.
+  Under `-flto` it writes a type two units use into one of them, and the image was refused as
+  damaged, or read, by which variable was asked for first.  And it renames what it moves, a `static`
+  to `Count.5` or `Count.llvm.7` and a structure of one member to `Box.0`, which was said to be
+  discarded by the linker.  Each now has its address, its type and its initial value, and the
+  `SYMBOL_LINK` of a renamed one names the symbol the image has.  A `static` of an image linked with
+  `-Wl,-x`, by gcc as well, is no longer said to be discarded because the linker wrote a local
+  symbol of its own.  What gcc's link-time optimisation writes is refused as before.  Nothing to
+  migrate.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

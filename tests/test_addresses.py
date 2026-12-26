@@ -662,6 +662,23 @@ class TestTheImagesClangWrites:
             f"'Merged_Lost' has no address in the image: {DISCARDED}"
         )
 
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_global_is_placed_where_its_symbol_is_its_type_in_whichever_unit(
+        self, image: str
+    ) -> None:
+        opened = open_image(FIXTURES / f"{image}.elf")
+        at = {name.partition(".")[0]: address for name, address in opened.objects}
+        found = placed(opened, "Lto_Box.value", "Lto_Second.mode", "Lto_Second.raw", "Lto_Mode")
+        assert found == Placed(
+            {
+                "Lto_Box.value": at["Lto_Box"],
+                "Lto_Second.mode": at["Lto_Second"] + 4,
+                "Lto_Second.raw": at["Lto_Second"],
+                "Lto_Mode": at["Lto_Mode"],
+            },
+            {},
+        )
+
 
 class TestThePath:
     """A member by its access path: the variable's address and the offsets its type gives."""

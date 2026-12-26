@@ -325,11 +325,13 @@ class Image:
 
     objects: frozenset[tuple[str, int]] = frozenset()
     """The name and address of every object symbol of the symbol table, which is where a linker
-    says a variable is: the one it discarded has debug information and no symbol."""
+    says a variable is: the one it discarded has debug information and no symbol. A ``renamed``
+    one is here under the name its variable has in C as well."""
 
     local_objects: frozenset[tuple[str, int]] = frozenset()
-    """The name and address of the object symbols of local binding: empty where the link dropped
-    them (``-Wl,-x``), and then the symbol table says nothing of a ``static``."""
+    """The same of the symbols a ``static`` can have: the object symbols of local binding, and
+    the ``renamed`` ones, which GNU ld leaves global. Empty where the link dropped the symbols of
+    the statics (``-Wl,-x``), and then the symbol table says nothing of one."""
 
     machine: int | None = None
     """The header's ``e_machine``, which names the machine, and with ``flags`` the ABI the
@@ -341,7 +343,8 @@ class Image:
 
     object_sizes: dict[tuple[str, int], int] = field(default_factory=dict)
     """The ``st_size`` of every object symbol, by its name and address: how large the linker
-    says the variable is, which is what a description of it is held against."""
+    says the variable is, which is what a description of it is held against. A ``renamed`` one is
+    here under its own name alone, its size being that of what clang made of the variable."""
 
     object_sections: dict[tuple[str, int], int | str] = field(default_factory=dict)
     """The section every object symbol names (``st_shndx``), by its name and address, as the
@@ -363,6 +366,11 @@ class Image:
     each unit, and the unit itself is in a ``.dwo`` file beside it, which this module does not
     read."""
 
+    renamed: dict[tuple[str, int], str] = field(default_factory=dict)
+    """The object symbols clang named otherwise than C names their variables, by the name in C
+    and the address: ``Count.5`` for ``Count``. None whose variable has a symbol of its own name
+    there as well."""
+
     @property
     def without_contents(self) -> bool:
         """Whether the image has allocated sections of the program, code and data alike, and
@@ -376,10 +384,15 @@ class Image:
         """Whether the symbol table holds an object symbol ``name`` at ``address``."""
         return (name, address) in self.objects
 
+    def symbol_of(self, name: str, address: int) -> str:
+        """The name of the symbol of the variable ``name`` at ``address``, which is the
+        variable's own but where clang renamed it."""
+        return self.renamed.get((name, address), name)
+
     def keeps(self, name: str, address: int, *, external: bool) -> bool:
         """Whether the symbol table leaves a variable where its debug information puts it: an
-        external needs an object symbol of its name there, and a ``static`` needs one of local
-        binding wherever the image holds any, since a link made with ``-Wl,-x`` holds none."""
+        external needs an object symbol of its name there, and a ``static`` needs one of its own
+        in an image that holds any, since a link made with ``-Wl,-x`` holds none."""
         if external:
             return self.has_object(name, address)
         return not self.local_objects or (name, address) in self.local_objects
@@ -401,7 +414,7 @@ class Image:
     def sections_of(self, name: str, address: int) -> tuple[Section, ...]:
         """The sections that may be the variable ``name`` at ``address``'s: the one its symbol
         names where that section holds the address, else every section that does."""
-        index = self.object_sections.get((name, address))
+        index = self.object_sections.get((self.symbol_of(name, address), address))
         held = self.sections_at(address)
         if index is not None:
             named = [section for section in held if section.index == index]
@@ -758,14 +771,13 @@ def _image(path: Path, contents: bytes) -> Image:
             f"link-time optimisation, which this tool does not read; build it without -flto"
         )
         raise ElfReadError(msg)
-    objects = _symbols(elf, "STT_OBJECT")
-    sizes, homes = _object_facts(elf)
+    symbols = _symbol_table(elf)
     declarations: list[Variable] = []
     variables = read_variables(
         units,
         big_endian=not elf.little_endian,
-        thread_local=frozenset(name for name, _ in _symbols(elf, "STT_TLS")),
-        objects=objects,
+        thread_local=symbols.thread_local,
+        objects=symbols.objects,
         address_size=elf.elfclass // 8,
         shown=shown,
         declarations=declarations,
@@ -780,14 +792,15 @@ def _image(path: Path, contents: bytes) -> Image:
         byte_order=byte_order,
         variables=variables,
         sections=sections,
-        symbols=frozenset(name for name, _ in objects),
+        symbols=symbols.names,
         contents=contents,
-        objects=objects,
-        local_objects=_symbols(elf, "STT_OBJECT", local=True),
+        objects=symbols.objects,
+        local_objects=symbols.local_objects,
+        renamed=symbols.renamed,
         machine=_machine(elf.header["e_machine"]),
         flags=int(elf.header["e_flags"]),
-        object_sizes=sizes,
-        object_sections=homes,
+        object_sizes=symbols.sizes,
+        object_sections=symbols.sections,
         declarations=tuple(declarations),
     )
 
@@ -815,38 +828,68 @@ def _sections(elf: ELFFile) -> tuple[Section, ...]:
     return tuple(sections)
 
 
-def _symbols(elf: ELFFile, kind: str, *, local: bool = False) -> frozenset[tuple[str, int]]:
-    """The name and address of every symbol of type ``kind`` (``STT_OBJECT``, ``STT_TLS``), in
-    any table, global and local alike; of local binding alone where ``local`` says so."""
-    found: set[tuple[str, int]] = set()
-    for section in elf.iter_sections():
-        if isinstance(section, SymbolTableSection):
-            found.update(
-                (symbol.name, symbol["st_value"])
-                for symbol in section.iter_symbols()
-                if symbol["st_info"]["type"] == kind
-                and (not local or symbol["st_info"]["bind"] == "STB_LOCAL")
-            )
-    return frozenset(found)
+@dataclass(frozen=True, slots=True)
+class _SymbolTable:
+    """What the symbol tables of an image say of its variables, as :class:`Image` holds it."""
+
+    names: frozenset[str]
+    objects: frozenset[tuple[str, int]]
+    local_objects: frozenset[tuple[str, int]]
+    renamed: dict[tuple[str, int], str]
+    sizes: dict[tuple[str, int], int]
+    sections: dict[tuple[str, int], int | str]
+    thread_local: frozenset[str]
 
 
-def _object_facts(
-    elf: ELFFile,
-) -> tuple[dict[tuple[str, int], int], dict[tuple[str, int], int | str]]:
-    """The size, and the section (``st_shndx``), of every object symbol of any table, by its
-    name and address."""
+def _symbol_table(elf: ELFFile) -> _SymbolTable:
+    """The object and thread-local symbols of every table of ``elf``.
+
+    A linker told to drop the local symbols of its inputs (``-Wl,-x``) still writes some: its own,
+    as ``_GLOBAL_OFFSET_TABLE_``, and the units' hidden ones, which gold and lld make local. What
+    says that the symbols of the statics are there is a file symbol (``STT_FILE``), which every
+    unit of C has and which goes with them. It does not say so alone: where no local object is
+    left, a tool may have dropped them and spared the file symbols.
+
+    clang names the symbol of a variable it moved or reduced as the variable, a dot and more:
+    under link-time optimisation a ``static`` whose name another unit has as well (``Count.5``) or
+    that another unit reads (``Count.llvm.123``), and at ``-O2`` already a ``static`` structure of
+    one member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
+    dot, so what stands before the first one is the variable's.
+    """
     sizes: dict[tuple[str, int], int] = {}
-    homes: dict[tuple[str, int], int | str] = {}
-    for section in elf.iter_sections():
-        if not isinstance(section, SymbolTableSection):
+    sections: dict[tuple[str, int], int | str] = {}
+    dotted: dict[tuple[str, int], str] = {}
+    local: set[tuple[str, int]] = set()
+    thread_local: set[str] = set()
+    of_files = False
+    for table in elf.iter_sections():
+        if not isinstance(table, SymbolTableSection):
             continue
-        for symbol in section.iter_symbols():
-            if symbol["st_info"]["type"] != "STT_OBJECT":
-                continue
-            key = (symbol.name, symbol["st_value"])
-            sizes[key] = symbol["st_size"]
-            homes[key] = symbol["st_shndx"]
-    return sizes, homes
+        for symbol in table.iter_symbols():
+            kind = symbol["st_info"]["type"]
+            if kind == "STT_FILE":
+                of_files = True
+            elif kind == "STT_TLS":
+                thread_local.add(symbol.name)
+            elif kind == "STT_OBJECT":
+                key = (symbol.name, symbol["st_value"])
+                sizes[key] = symbol["st_size"]
+                sections[key] = symbol["st_shndx"]
+                if symbol["st_info"]["bind"] == "STB_LOCAL":
+                    local.add(key)
+                name, dot, _ = symbol.name.partition(".")
+                if dot:
+                    dotted[name, symbol["st_value"]] = symbol.name
+    renamed = {key: name for key, name in dotted.items() if key not in sizes}
+    return _SymbolTable(
+        names=frozenset(name for name, _ in sizes),
+        objects=frozenset([*sizes, *renamed]),
+        local_objects=frozenset([*local, *renamed] if of_files and local else ()),
+        renamed=renamed,
+        sizes=sizes,
+        sections=sections,
+        thread_local=frozenset(thread_local),
+    )
 
 
 class _PyelftoolsUnit:

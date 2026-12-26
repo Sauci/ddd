@@ -209,11 +209,14 @@ class Held:
     """Every unit's description of the variable, where the units do not agree on its size: the
     variable is then one the image describes in two ways, and none of them stands for it."""
 
+    link: str = ""
+    """The variable's symbol, as the image's symbol table names it: the variable's name, but
+    where clang renamed it (:attr:`Image.renamed`)."""
+
     offset: int = 0
     """Where the symbol lies from the variable's own address, in bytes: ``0`` for the variable
     itself, a member's or an element's offset for a path. What an a2l's ``SYMBOL_LINK`` states
-    after the variable's name; taken from the walk that placed the symbol, never worked out
-    again."""
+    after :attr:`link`; taken from the walk that placed the symbol, never worked out again."""
 
     bits: int | None = None
     """The width the image gives the bitfield the symbol is, which the description is held to;
@@ -251,7 +254,7 @@ class Placed:
         variable's name as the image's symbol table holds it, and the bytes from that symbol's
         address to the symbol's own. What a map cannot state of a member, and an a2l's
         ``SYMBOL_LINK`` carries."""
-        return {symbol: (held.variable.name, held.offset) for symbol, held in self.held.items()}
+        return {symbol: (held.link, held.offset) for symbol, held in self.held.items()}
 
 
 def addresses_from_image(
@@ -323,6 +326,7 @@ def _placed(
         return found
     address, variable, apart = found
     declarations = tuple(declared.get(root.group(), ()))
+    link = image.symbol_of(root.group(), address)
     reached = _walk(symbol, root.end(), address, variable.type, bitfield=size is not None)
     if isinstance(reached, str):
         return reached
@@ -344,12 +348,12 @@ def _placed(
         shift = bit - 8 * start
         if image.byte_order == "big":
             shift = 8 * size - width - shift
-        held = Held(variable, member.type, declarations, apart=apart, offset=start, bits=width)
+        held = Held(variable, member.type, declarations, apart, link, start, width)
         return address + start, held, ((1 << width) - 1) << shift
     # The walk started at the variable's address and only ever added to it, so what it
     # added is the symbol's offset from the variable: the one the walk found, not a second
     # look in the image.
-    held = Held(variable, reached[1], declarations, apart=apart, offset=reached[0] - address)
+    held = Held(variable, reached[1], declarations, apart, link, reached[0] - address)
     return reached[0], held, None
 
 

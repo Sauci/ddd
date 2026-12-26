@@ -2528,6 +2528,130 @@ class TestVariablesClangPutsIntoOneBlock:
         )
 
 
+def with_symbols(tmp_path: Path, image: str, change: Callable[[Any, bytearray], None]) -> str:
+    """A copy of ``image`` whose symbol table ``change`` edited: it is given each symbol, and the
+    bytes of its entry to write to. Its path, as :func:`from_elf` takes one."""
+    source = FIXTURES / f"{image}.elf"
+    data = bytearray(source.read_bytes())
+    with source.open("rb") as stream:
+        table = ELFFile(stream).get_section_by_name(".symtab")
+        assert table is not None
+        size = table["sh_entsize"]
+        for index, symbol in enumerate(table.iter_symbols()):
+            at = table["sh_offset"] + index * size
+            entry = bytearray(data[at : at + size])
+            change(symbol, entry)
+            data[at : at + size] = entry
+    path = tmp_path / f"{image}.elf"
+    path.write_bytes(bytes(data))
+    return str(path.with_suffix(""))
+
+
+class TestVariablesAnOptimisationRenames:
+    """clang-lto.elf and clang-thin.elf: the symbol of a static that moved, or whose name another
+    unit has too, is its name, a dot and more, and so is the one of a structure that was reduced
+    to its one member. No name of C holds a dot, so what stands before it is the variable's."""
+
+    IMAGES = ("clang-lto", "clang-thin", "clang-thin-no-locals")
+
+    @pytest.mark.parametrize("image", IMAGES)
+    @pytest.mark.parametrize(
+        ("asked", "init"),
+        [
+            ("clang_lto_a.c:Lto_Count", 0x11121314),
+            ("clang_lto_b.c:Lto_Count", 0x21222324),
+            ("Lto_Only", 0x3132),
+            ("Lto_Apart", 0x4142),
+        ],
+    )
+    def test_a_static_is_described_with_the_value_its_source_gives_it(
+        self, image: str, asked: str, init: int
+    ) -> None:
+        described, said = from_elf(image, asked)
+        assert ([found["init"] for found in described.values()], said) == ([init], [])
+
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_global_reduced_to_its_one_member_is_described(self, image: str) -> None:
+        assert ("Lto_Box", by_name(open_image(FIXTURES / f"{image}.elf"), "Lto_Box").address) in (
+            open_image(FIXTURES / f"{image}.elf").objects
+        )
+        described, _ = from_elf(image, "Lto_Box")
+        assert described["Lto_Box"]["typename"] == "Lto_Box_t"
+
+    def test_what_is_left_of_a_global_without_one_of_its_members_has_no_address(self) -> None:
+        described, said = from_elf("clang-lto", "Lto_Shared")
+        assert (described, said) == (
+            {},
+            [("elf-no-storage", f"'Lto_Shared' has no address in the image: {NOT_AN_ADDRESS}")],
+        )
+
+    def test_a_static_whose_symbol_is_another_s_was_discarded(self, tmp_path: Path) -> None:
+        """The name before the dot is what is held to the variable's, whole."""
+
+        def moved(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Lto_Count.3":
+                entry[0:4] = struct.pack("<I", symbol["st_name"] + 1)  # its name from the "t" on
+
+        described, said = from_elf(
+            with_symbols(tmp_path, "clang-lto", moved), "clang_lto_b.c:Lto_Count"
+        )
+        assert described == {}
+        assert [check for check, _ in said] == ["elf-no-storage"]
+        assert "the symbol table holds no object named 'Lto_Count' at" in said[0][1]
+
+    def test_the_names_of_the_symbols_stay_what_the_symbol_table_holds(self) -> None:
+        """They answer whether a name nothing describes is in the image, and none is renamed."""
+        image = open_image(FIXTURES / "clang-lto.elf")
+        assert {"Lto_Box.0", "Lto_Count", "Lto_Count.3"} <= image.symbols
+        assert "Lto_Box" not in image.symbols
+
+
+class TestImagesWithoutTheSymbolsOfTheirStatics:
+    """``-Wl,-x`` drops the local symbols of the units, and with them what tells a static the
+    linker kept from one it discarded. A symbol of local binding does not say that they are there:
+    a linker writes its own, and makes the hidden ones of the units local. A file symbol does,
+    which every unit of C has one of, and which goes with the others."""
+
+    def test_a_static_is_described_beside_the_linker_s_own_local_symbol(self) -> None:
+        with (FIXTURES / "no-local-symbols.elf").open("rb") as stream:
+            table = ELFFile(stream).get_section_by_name(".symtab")
+            assert table is not None
+            assert [
+                (symbol.name, symbol["st_info"]["type"])
+                for symbol in table.iter_symbols()
+                if symbol.name and symbol["st_info"]["bind"] == "STB_LOCAL"
+            ] == [("_GLOBAL_OFFSET_TABLE_", "STT_OBJECT")]
+        described, said = from_elf("no-local-symbols", "Gold_Static")
+        assert (list(described), said) == (["Gold_Static"], [])
+
+    def test_a_static_is_described_beside_hidden_symbols_made_local(self) -> None:
+        described, said = from_elf("clang-thin-no-locals", "Lto_Apart")
+        assert (list(described), said) == (["Lto_Apart"], [])
+
+    def test_the_file_symbols_alone_say_nothing_of_the_statics(self, tmp_path: Path) -> None:
+        """A tool can drop the local objects and spare the file symbols. The renamed statics,
+        whose symbols GNU ld leaves global, do not speak for the others then."""
+
+        def dropped(symbol: Any, entry: bytearray) -> None:
+            kind = symbol["st_info"]
+            if kind["type"] == "STT_OBJECT" and kind["bind"] == "STB_LOCAL":
+                entry[4] = 0  # st_info: no type any more
+
+        image = with_symbols(tmp_path, "clang-thin", dropped)
+        described, said = from_elf(image, "Lto_Apart")
+        assert (list(described), said) == (["Lto_Apart"], [])
+
+    def test_a_static_the_linker_discarded_is_told_where_the_symbols_are_kept(
+        self, tmp_path: Path
+    ) -> None:
+        def renamed(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Gold_Static":
+                entry[0:4] = struct.pack("<I", symbol["st_name"] + 1)
+
+        image = with_symbols(tmp_path, "gold-gc-sections", renamed)
+        assert [check for check, _ in from_elf(image, "Gold_Static")[1]] == ["elf-no-storage"]
+
+
 class TestSectionsOverlaidInTheImage:
     """sections-overlaid.elf: a linker script overlays .page1 and .page2 at 0x20000."""
 
@@ -2553,6 +2677,47 @@ class TestSectionsOverlaidInTheImage:
             "Page1_Var": (".page1", 0x11111111),
             "Page2_Var": (".page2", 0x22222222),
         }
+
+    @pytest.mark.parametrize(
+        ("asked", "symbols", "strings", "init"),
+        [
+            ("Page2", {b"Page2_Var": b"Page2.Var"}, {b"Page2_Var": b"Page2\0Var"}, 0x22222222),
+            (
+                "Page",
+                {b"Page1_Var": b"Page\0_Var", b"Page2_Var": b"Page._Var"},
+                {b"Page1_Var": b"Page\0_Var"},
+                0x11111111,
+            ),
+        ],
+        ids=["a renamed symbol", "beside one of its own name"],
+    )
+    def test_a_renamed_symbol_names_the_section_of_its_variable(
+        self,
+        tmp_path: Path,
+        asked: str,
+        symbols: dict[bytes, bytes],
+        strings: dict[bytes, bytes],
+        init: int,
+    ) -> None:
+        """A copy whose symbols and variables are named otherwise, at the length they have: the
+        symbol of a name of its own decides, and one that goes on after a dot where there is
+        none."""
+        data = bytearray((FIXTURES / "sections-overlaid.elf").read_bytes())
+        with (FIXTURES / "sections-overlaid.elf").open("rb") as stream:
+            elf = ELFFile(stream)
+            for name, changes in ((".strtab", symbols), (".debug_str", strings)):
+                section = elf.get_section_by_name(name)
+                assert section is not None
+                begin, size = section["sh_offset"], section["sh_size"]
+                held = bytes(data[begin : begin + size])
+                for old, new in changes.items():
+                    assert held.count(old) == 1
+                    held = held.replace(old, new)
+                data[begin : begin + size] = held
+        path = tmp_path / "renamed.elf"
+        path.write_bytes(bytes(data))
+        described, _ = from_elf(str(path.with_suffix("")), asked)
+        assert described[asked]["init"] == init
 
     def test_the_manifest_states_the_sections_the_toolchain_gave_them(self) -> None:
         records = MANIFEST["negatives"]["sections-overlaid"]["variables"]

@@ -311,12 +311,14 @@ under DDD's identifiers.
      - error
      - the variable has no address: only declared, folded into a constant or removed by the
        compiler, thread-local, at a location that is not a fixed address, discarded by the
-       linker - which leaves its address at 0, at all ones or, with gold, at an offset into
-       the section it dropped, so that an external variable with no object symbol of its name
-       at its address counts as discarded, and so does a ``static`` with no local object symbol of its name
-       there where the image holds any, a link made with ``-Wl,-x`` dropping them all and
-       leaving the ``static`` to be read by its address alone - or at an address no section
-       of the image holds. A global the symbol table holds and no unit with debug information
+       linker, or at an address no section of the image holds. A linker leaves the address of
+       a variable it discarded at 0, at all ones or, with gold, at an offset into the section
+       it dropped, so that an external variable with no object symbol of its name at its
+       address counts as discarded, a symbol clang renamed, as ``Count.5`` for ``Count``,
+       counting as one of its name; and so does a ``static`` where the image holds the symbols
+       of its ``static`` variables and none of its name there: a link made with ``-Wl,-x``
+       drops them, and a ``static`` is then read by its address alone. A global the symbol
+       table holds and no unit with debug information
        defines, one written in assembly or built without ``-g``, is said to be defined where
        the debug information does not describe it. A name each of several units leaves without
        an address, as a header's ``static const`` each folded, is reported once, naming the

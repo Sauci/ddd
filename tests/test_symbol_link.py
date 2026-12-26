@@ -22,8 +22,8 @@ from conftest import component, declare, project, run_analysis
 from ddd.addresses import addresses_from_image
 from ddd.backends import A2lBackend, A2lOptions, render
 from ddd.cli import EXIT_OK, main
-from ddd.elf import Array, Member, Struct, Typedef, Variable
-from test_addresses import U16, image, stored
+from ddd.elf import Array, Member, Struct, Typedef, Variable, open_image
+from test_addresses import FIXTURES, U16, image, stored
 from test_cli import ADDRESS_FIXTURES, ADDRESS_PROJECT, ADDRESS_ROWS
 
 RECORD = re.compile(r"/begin (?:MEASUREMENT|CHARACTERISTIC|AXIS_PTS) (\S+) ")
@@ -123,6 +123,17 @@ class TestWhatPlacementFound:
     def test_a_symbol_the_image_does_not_place_has_no_link(self) -> None:
         hand = image(Variable("Gone", "u.c", U16, None, None, "removed", True))
         assert addresses_from_image(hand, ["Gone.x"]).links == {}
+
+    def test_a_symbol_clang_renamed_is_named_as_the_image_holds_it(self) -> None:
+        """clang's link-time optimisation makes ``Lto_Box`` a variable of its one member, whose
+        symbol is ``Lto_Box.0``: a map of that image holds no ``Lto_Box``."""
+        found = addresses_from_image(
+            open_image(FIXTURES / "clang-lto.elf"), ["Lto_Box.value", "Lto_First.mode"]
+        )
+        assert found.links == {
+            "Lto_Box.value": ("Lto_Box.0", 0),
+            "Lto_First.mode": ("Lto_First", 4),
+        }
 
 
 class TestWithNoImageTheMemberKeepsItsPath:

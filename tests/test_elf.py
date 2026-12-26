@@ -2746,7 +2746,7 @@ class TestImagesWithoutTheSymbolsOfTheirStatics:
         def dropped(symbol: Any, entry: bytearray) -> None:
             kind = symbol["st_info"]
             if kind["type"] == "STT_OBJECT" and kind["bind"] == "STB_LOCAL":
-                entry[4] = 0  # st_info: no type any more
+                entry[:] = bytes(len(entry))  # as the one entry that names no symbol
 
         image = with_symbols(tmp_path, "clang-thin", dropped)
         described, said = from_elf(image, "Lto_Apart")

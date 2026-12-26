@@ -651,6 +651,14 @@ class TestAnotherVariableOfTheName:
         img = image(*others, stored("Gain", address=0x100), global_at={"Gain": 0x100})
         assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
 
+    def test_a_static_whose_symbol_was_made_global_is_told_as_a_static(self) -> None:
+        """``objcopy --globalize-symbol``: a unit does describe what the symbol is of."""
+        img = image(stored("Gain", address=0x100, external=False), global_at={"Gain": 0x100})
+        assert reason(img, "Gain") == (
+            "the image holds 'Gain' only as a static, and every object a dictionary describes is "
+            "a global"
+        )
+
     def test_two_that_units_describe_are_told_as_two(self) -> None:
         img = image(
             stored("Gain", unit="lib.c", address=0x200),

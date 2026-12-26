@@ -89,6 +89,10 @@ def volatile(inner: CType) -> CType:
     return Qualified(inner, volatile=True)
 
 
+def atomic(inner: CType) -> CType:
+    return Unsupported("an _Atomic type", inner)
+
+
 def described(*declarations: dict[str, Any], tmp_path: Path, **files: Any) -> DataDictionary:
     """The dictionary of one component declaring ``declarations``."""
     dictionary, bag = run_analysis(
@@ -1305,6 +1309,7 @@ class TestAConsumersDeclaration:
             ({"kind": "parameter"}, U16, "none"),
             ({"kind": "parameter"}, volatile(U16), "volatile"),
             ({"kind": "parameter", "volatile": True}, const(U16), "const"),
+            ({}, atomic(volatile(U16)), "volatile"),
         ],
         ids=[
             "volatile lost",
@@ -1315,6 +1320,7 @@ class TestAConsumersDeclaration:
             "const lost",
             "const lost beside volatile added",
             "const volatile losing volatile",
+            "volatile added inside _Atomic",
         ],
     )
     def test_every_difference_is_said(
@@ -1336,17 +1342,25 @@ class TestAConsumersDeclaration:
             ({"volatile": True}, volatile(U16)),
             ({"kind": "parameter"}, const(U16)),
             ({"volatile": True}, Unsupported("void")),
+            ({"volatile": True}, volatile(atomic(U16))),
+            ({"volatile": True}, atomic(volatile(U16))),
+            ({"kind": "parameter", "volatile": True}, volatile(atomic(const(U16)))),
         ],
         ids=[
             "same",
             "volatile kept",
             "const kept",
             "untyped",
+            "volatile kept around _Atomic",
+            "volatile kept inside _Atomic",
+            "one kept on either side of _Atomic",
         ],
     )
     def test_what_agrees_is_not_said(
         self, tmp_path: Path, stated: dict[str, Any], seen: CType
     ) -> None:
+        """gcc states a qualifier on either side of ``_Atomic``, by what else the unit uses: beside
+        a ``volatile uint16_t`` it takes that one, and makes it atomic."""
         assert self.declared(tmp_path, stated, seen) == []
 
     WRONG = (

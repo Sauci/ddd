@@ -231,7 +231,7 @@ def _declarations(
     stated = (entry.is_calibration, entry.volatile)
     found: list[Mismatch] = []
     for declaration in held.declarations:
-        there = peeled(declaration.type)
+        there = peeled(declaration.type, compared=True)
         if there.core == _NO_TYPE or (there.const, there.volatile) == stated:
             continue
         holds = _qualifiers(there.const, there.volatile)

@@ -1189,11 +1189,18 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
 
     AGE_RAW = Struct("Cell_s", 4, (Member("age", U16, 0), Member("raw", U16, 16)))
     RAW_AGE = Struct("Cell_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
+    LONGER = Struct(
+        "Cell_s", 8, (*AGE_RAW.members, Member("end", U16, 32), Member("f", U32, 48, 3))
+    )
 
-    def found(self, *types: CType, symbols: tuple[str, ...], **bitfields: int) -> Placed:
-        """``Cell`` at 0x100, of the first of ``types`` in ``a.c``, the second in ``b.c``..."""
+    def found(
+        self, *types: CType, symbols: tuple[str, ...], holds: int = 0, **bitfields: int
+    ) -> Placed:
+        """``Cell`` at 0x100, of the first of ``types`` in ``a.c``, the second in ``b.c``..., its
+        symbol of ``holds`` bytes, or of none stated."""
         units = zip(("a.c", "b.c", "c.c"), types, strict=False)
         img = image(*(stored("Cell", ctype, unit=unit, address=0x100) for unit, ctype in units))
+        img = replace(img, object_sizes={("Cell", 0x100): holds})
         return addresses_from_image(
             img, symbols, {f"Cell.{name}": size for name, size in bitfields.items()}
         )
@@ -1276,6 +1283,56 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
         field = Struct("Cell_s", 8, (Member("f", U32, 34, 3),))
         found = self.found(U32, field, symbols=(), f=4)
         assert (found.addresses, found.masks) == ({"Cell.f": 0x104}, {"Cell.f": 0b11100})
+
+    @pytest.mark.parametrize(
+        "types",
+        [(AGE_RAW, LONGER), (LONGER, AGE_RAW), (LONGER,)],
+        ids=["the shorter first", "the longer first", "the longer alone"],
+    )
+    def test_a_member_past_the_end_of_the_symbol_is_at_no_address(
+        self, types: tuple[CType, ...]
+    ) -> None:
+        """A weak definition may be longer than the one the linker kept, whose unit may state no
+        type at all: what lies past the end is the next variable."""
+        found = self.found(*types, symbols=("Cell", "Cell.raw", "Cell.end"), holds=4, f=2)
+        past = "reaches past the end of 'Cell', which the symbol table holds as 4 bytes"
+        assert found == Placed(
+            {"Cell": 0x100, "Cell.raw": 0x102},
+            {"Cell.end": f"'Cell.end' {past}", "Cell.f": f"'Cell.f' {past}"},
+        )
+
+    def test_a_member_that_starts_inside_the_symbol_ends_inside_it_too(self) -> None:
+        first, second = Member("low", U16, 0), Member("wide", U32, 16)
+        packed = Struct("Cell_s", 6, (first, second))
+        assert self.found(packed, symbols=("Cell.wide",), holds=6).addresses == {"Cell.wide": 0x102}
+        assert self.found(packed, symbols=("Cell.wide",), holds=5).reasons == {
+            "Cell.wide": "'Cell.wide' reaches past the end of 'Cell', which the symbol table holds "
+            "as 5 bytes"
+        }
+
+    def test_an_element_past_the_end_of_the_symbol_is_at_no_address(self) -> None:
+        asked = ("Cell[1].raw", "Cell[2].age")
+        found = self.found(
+            Array(self.AGE_RAW, (2,)), Array(self.AGE_RAW, (3,)), symbols=asked, holds=8
+        )
+        assert found == Placed(
+            {"Cell[1].raw": 0x106},
+            {
+                "Cell[2].age": "'Cell[2].age' reaches past the end of 'Cell', which the symbol "
+                "table holds as 8 bytes"
+            },
+        )
+
+    def test_a_symbol_without_a_size_ends_nowhere(self) -> None:
+        """As one written in assembly states none."""
+        assert self.found(self.LONGER, symbols=("Cell.end",)).addresses == {"Cell.end": 0x104}
+
+    def test_the_word_of_a_bitfield_ends_where_the_symbol_does(self) -> None:
+        """The most aligned word that holds the field reaches past the symbol of 6 bytes."""
+        field = Struct("Cell_s", 8, (Member("f", U32, 36, 3),))
+        for holds, address, mask in ((8, 0x104, 0b111 << 4), (6, 0x102, 0b111 << 20)):
+            found = self.found(field, symbols=(), holds=holds, f=4)
+            assert (found.addresses, found.masks) == ({"Cell.f": address}, {"Cell.f": mask})
 
 
 class TestWithoutPyelftools:

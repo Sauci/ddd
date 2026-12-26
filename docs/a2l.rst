@@ -664,13 +664,14 @@ holds. A type is compared by what it resolves to, so a ``UWORD`` defined as ``ui
 with a ``uint16`` and a ``uint32_t`` does not. Where two units of the image describe the variable
 with two types, which a linker lets through, the warning says that instead, and the variable is
 held to neither; a member is placed where every unit that has it puts it at one place, and one
-they put at two has no address. A consumer's ``extern`` that leaves out a qualifier of its kind
-is a warning too, where the compiler records the declaration in the debug information, which
-gcc does for a variable a unit reads and clang does not. An image whose debug information is
-split into ``.dwo`` files (``-gsplit-dwarf``) places nothing, the files being the ones the
-reader does not read, and one built with ``-g1``, which keeps the variables and no types,
-places the objects and not a member. An object that states a condition is the exception, and is
-left out of the a2l (`Conditional objects`_). Nothing has to be extracted,
+they put at two, or past the end of the variable the linker kept, has no address. A consumer's
+``extern`` that leaves out a qualifier of its kind is a warning too, where the compiler records
+the declaration in the debug information, which gcc does for a variable a unit reads and clang
+does not. An image whose debug information is split into ``.dwo`` files (``-gsplit-dwarf``)
+places nothing, the files being the ones the reader does not read, and one built with ``-g1``,
+which keeps the variables and no types, places the objects and not a member. An object that
+states a condition is the exception, and is left out of the a2l (`Conditional objects`_).
+Nothing has to be extracted,
 and no member offset worked out by hand.
 
 The third is ``--address-map``, for an image without debug information: DDD does the

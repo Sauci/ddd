@@ -3189,10 +3189,12 @@ member's offset within its structure, and `[i]`, one per dimension, `i` times th
 index steps over, so that an array of several dimensions is indexed row-major, as C lays it out.
 Where the units describe the variable with two types, the path is followed in each: the member is
 placed where every unit that has it puts it at one place, whichever is linked first, and is not
-placed where two put it at two. A `bits` member is placed in the same walk, at its word
-([section 5.2](#52-a2l)): the bits the image gives it, counted from the start of its variable, and
-the window of the member's datatype that holds them, the most aligned one of those that end inside
-the variable. The mask is that of the image's position and width, so where a build puts the field is
+placed where two put it at two. Nor is a member that reaches past the end of the variable, by the
+size its symbol states: what lies there is another variable. A `bits` member is placed in the same
+walk, at its word ([section 5.2](#52-a2l)): the bits the image gives it, counted from the start of
+its variable, and the window of the member's datatype that holds them, the most aligned one of those
+that end inside the variable. The mask is that of the image's position and width, so where a build
+puts the field is
 the build's to say; the description's width gives the limits, and where the two differ
 `elf-mismatch` says so. A path is placed only as the description states it: a step that reaches a
 bitfield where the description states a value member, or a member where it states a bitfield, is not
@@ -3224,15 +3226,16 @@ clang one of two constants of one content, or no section of the image holds that
 of a C++ namespace or class, which DDD does not read; the image's debug information only declares it
 while the symbol table holds it, the unit defining it built without `-g`, or the debug information
 split into `.dwo` files (`-gsplit-dwarf`), which the reader does not read; the name names globals at
-several addresses; the units describe the variable with two types and put the member at two places;
-its type has no member of that name, the C code and the declaration disagreeing; a step indexes what
-is not an array, or names a member of what is not a structure; the variable has no type, which `-g1`
-leaves; an index is out of range; where a step lies cannot be worked out from the image's debug
-information; a path reaches a bitfield of the image where the description states a value member, or
-a value member of the image where it states a bitfield; or no window of the bitfield's datatype
-inside the variable holds its bits, as a packed structure can leave it. An address outside
-`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, the word of a bitfield included, is a
-usage error naming the symbol and the image, and nothing is written.
+several addresses; the units describe the variable with two types and put the member at two places,
+or it reaches past the end of the variable, by the size its symbol states; its type has no member of
+that name, the C code and the declaration disagreeing; a step indexes what is not an array, or names
+a member of what is not a structure; the variable has no type, which `-g1` leaves; an index is out
+of range; where a step lies cannot be worked out from the image's debug information; a path reaches
+a bitfield of the image where the description states a value member, or a value member of the image
+where it states a bitfield; or no window of the bitfield's datatype inside the variable holds its
+bits, as a packed structure can leave it. An address outside `0 .. 0xFFFFFFFF` for a symbol the A2L
+states an address for, the word of a bitfield included, is a usage error naming the symbol and the
+image, and nothing is written.
 
 The image is also the place where the description is held to the C that was compiled, which the
 generator cannot promise of what a project's own templates or a hand edit write. Each variable

@@ -1124,7 +1124,8 @@ A build of DDD from its sources, and a release of it:
   `ddd generate a2l --image` names it, `elf-mismatch`, and holds the description to neither; each
   unit is quoted where the two first differ.  A member that the two put at two places has no
   address, where it had the first unit's, and one that a unit lacks has the address the other gives
-  it, whichever is linked first.  The size and the encoding of an element, the shape, `const` and
+  it, whichever is linked first.  One past the end of the variable the linker kept has none, where it
+  could have the next variable's.  The size and the encoding of an element, the shape, `const` and
   `volatile`, and the members of a structure count; the names of types do not, and the enumerators
   of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`, which gives a
   variable no type, no longer stands for one that does, and the type a unit gives a variable it only
@@ -1135,7 +1136,7 @@ A build of DDD from its sources, and a release of it:
   Migrating costs a fix of the declarations that disagree: `from-elf` leaves the variable out and
   exits 1, where it described it, and a `STRICT` build stops and writes no a2l, unless
   `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through, and `address-missing=ignore` as
-  well where a member is at two places.
+  well where a member has no address.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

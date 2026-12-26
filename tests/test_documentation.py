@@ -5286,21 +5286,23 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
     def test_the_specification_and_the_pages_say_where_a_member_of_two_types_is(self) -> None:
         """``TestUnitsThatLayTheVariableOutInTwoWays`` in ``tests/test_addresses.py``."""
         spec, _ = self.pages()
-        assert (
+        for sentence in (
             "Where the units describe the variable with two types, the path is followed in each: "
             "the member is placed where every unit that has it puts it at one place, whichever is "
-            "linked first, and is not placed where two put it at two."
-        ) in spec
+            "linked first, and is not placed where two put it at two. Nor is a member that reaches "
+            "past the end of the variable, by the size its symbol states: what lies there is "
+            "another variable.",
+            "the units describe the variable with two types and put the member at two places, or "
+            "it reaches past the end of the variable, by the size its symbol states;",
+        ):
+            assert sentence in spec, sentence
         assert (
-            "the units describe the variable with two types and put the member at two places"
-            in spec
-        )
-        assert (
-            "A member that two of them put at two places is not placed, and is ``address-missing``."
+            "A member that two of them put at two places, or that reaches past the end of the "
+            "variable the linker kept, is not placed, and is ``address-missing``."
         ) in flattened(PAGES["docs/consistency_checks.rst"])
         assert (
             "a member is placed where every unit that has it puts it at one place, and one they "
-            "put at two has no address"
+            "put at two, or past the end of the variable the linker kept, has no address"
         ) in flattened(PAGES[A2L_PAGE])
 
     def test_the_specification_and_the_page_say_that_an_extern_is_no_description(self) -> None:

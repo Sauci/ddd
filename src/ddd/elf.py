@@ -412,6 +412,11 @@ class Image:
         variable's own but where clang renamed it."""
         return self.renamed.get((name, address), name)
 
+    def symbol_size(self, name: str, address: int) -> int | None:
+        """How large the symbol table says the variable ``name`` at ``address`` is; None where it
+        does not say."""
+        return self.object_sizes.get((self.symbol_of(name, address), address)) or None
+
     def keeps(self, name: str, address: int, *, external: bool) -> bool:
         """Whether the symbol table leaves a variable where its debug information puts it: an
         external needs an object symbol of its name there, and a ``static`` needs one of its own

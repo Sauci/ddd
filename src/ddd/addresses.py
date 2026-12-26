@@ -336,6 +336,10 @@ class _Root:
     """The variable a symbol is, or belongs to, where the image places it."""
 
     address: int
+    size: int | None
+    """How large the symbol table says the variable is: what lies past that is another one's.
+    None where it does not say."""
+
     held: Held
     """What the image holds of the variable itself, which each of its members starts from."""
 
@@ -358,6 +362,12 @@ def _placed(
     spot = _spot(symbol, root.kinds)
     if isinstance(spot, str):
         return spot
+    variable = spot.by.name
+    if root.size is not None and symbol != variable and spot.end > 8 * root.size:
+        return (
+            f"'{symbol}' reaches past the end of '{variable}', which the symbol table holds as "
+            f"{counted(root.size, 'byte')}"
+        )
     if size is None:
         if spot.width is not None:
             return _BITFIELD.format(symbol)
@@ -373,11 +383,12 @@ def _placed(
     # Every step reached a member through a structure, or an element whose size the index step
     # checked, so the variable's own size is known.
     assert bound is not None
+    if root.size is not None:
+        bound = min(bound, root.size)
     start = _word(spot.bit, spot.width, size, bound)
     if start is None:
         return (
-            f"no word of {counted(size, 'byte')} inside '{spot.by.name}' holds the bits of "
-            f"'{symbol}'"
+            f"no word of {counted(size, 'byte')} inside '{variable}' holds the bits of '{symbol}'"
         )
     shift = spot.bit - 8 * start
     if image.byte_order == "big":
@@ -442,7 +453,7 @@ def _root(
             if all(comparison.of(kind, each) is not None for kind in kinds):
                 kinds.append(each)
     held = Held(variable, variable.type, image.symbol_of(name, address), tuple(declared))
-    return _Root(address, held, tuple(kinds), apart)
+    return _Root(address, image.symbol_size(name, address), held, tuple(kinds), apart)
 
 
 def _ending(image: Image) -> str:
@@ -463,6 +474,13 @@ class _Spot:
     ctype: CType
     width: int | None
     """The width of the bitfield the path ends at; ``None`` for anything else."""
+
+    @property
+    def end(self) -> int:
+        """Where it ends, counted as ``bit`` is; where it starts, for a type of no stated size."""
+        from ddd.elf import size_of
+
+        return self.bit + (self.width or 8 * (size_of(self.ctype) or 0))
 
 
 def _word(bit: int, width: int, size: int, bound: int) -> int | None:

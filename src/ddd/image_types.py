@@ -206,13 +206,12 @@ def described_apart(
         (variable, size) for variable in variables if (size := size_of(variable.type)) is not None
     ]
     sizes = {size for _, size in sized}
-    symbol = image.object_sizes.get((image.symbol_of(name, address), address))
-    if symbol:
+    symbol = image.symbol_size(name, address)
+    if symbol is not None:
         sizes.add(symbol)
     if len(sizes) > 1:
         return Apart(
-            tuple((variable, f"as {counted(size, 'byte')}") for variable, size in sized),
-            symbol or None,
+            tuple((variable, f"as {counted(size, 'byte')}") for variable, size in sized), symbol
         )
     if len(variables) == 1:
         return None

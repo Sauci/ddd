@@ -485,7 +485,7 @@ def declared_apart(
 
     A type is what the bytes of the variable are read as, so ``const`` and ``volatile`` are left
     out of it here, and the ``comparison`` a caller gives takes two that read them alike for one:
-    C gives an enum to a unit as an integer, and DDD's own C a boolean as an unsigned one.
+    an enum is an integer in C, and AUTOSAR's boolean an unsigned one of one byte.
     """
     found: dict[tuple[str, str, tuple[str, int] | None], list[Variable]] = {}
     for declaration in declarations:

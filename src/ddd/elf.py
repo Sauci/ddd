@@ -354,13 +354,15 @@ class Image:
 
     object_sizes: dict[tuple[str, int], int] = field(default_factory=dict)
     """The ``st_size`` of every object symbol, by its name and address: how large the linker
-    says the variable is, which is what a description of it is held against. A ``renamed`` one is
-    here under its own name alone, its size being that of what clang made of the variable."""
+    says the variable is, which is what a description of it is held against; 0, as one that states
+    none, where two symbols of the name at the address state two. A ``renamed`` one is here under
+    its own name alone, its size being that of what clang made of the variable."""
 
     object_sections: dict[tuple[str, int], int | str] = field(default_factory=dict)
     """The section every object symbol names (``st_shndx``), by its name and address, as the
     index of the section or as the name of a special one (``SHN_ABS``): which of several sections
-    holding an address the variable is in."""
+    holding an address the variable is in. None is here where two symbols of the name at the
+    address name two, as two statics on two pages of an overlay do."""
 
     load_relative: bool = False
     """Whether the image is position independent (``ET_DYN``, as ``-static-pie`` or ``-pie``
@@ -564,27 +566,6 @@ def size_of(ctype: CType) -> int | None:
             count *= extent
         return element * count
     return None
-
-
-def described_apart(candidates: Sequence[Variable], image: Image) -> dict[int, list[Variable]]:
-    """The variables of one name, ``candidates``, at each address where what is known of their
-    size is not one number: units whose descriptions differ in it, or a description and the
-    symbol table's own size for the name there (a symbol of size 0 states none).
-
-    One name at one address is one variable, however many units describe it, so what is asked
-    is every unit of the image that describes the name, and not only the ones a caller chose:
-    a unit prefix on a command line chooses the unit and nothing more.
-    """
-    apart: dict[int, list[Variable]] = {}
-    for address in {variable.address for variable in candidates if variable.address is not None}:
-        variables = [variable for variable in candidates if variable.address == address]
-        sizes = {size for variable in variables if (size := size_of(variable.type)) is not None}
-        symbol = image.object_sizes.get((variables[0].name, address))
-        if symbol:
-            sizes.add(symbol)
-        if len(sizes) > 1:
-            apart[address] = variables
-    return apart
 
 
 def read_variables(
@@ -867,12 +848,14 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     one member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
     dot, so what stands before the first one is the variable's.
     """
-    sizes: dict[tuple[str, int], int] = {}
-    sections: dict[tuple[str, int], int | str] = {}
+    sizes: dict[tuple[str, int], set[int]] = {}
+    sections: dict[tuple[str, int], set[int | str]] = {}
     dotted: dict[tuple[str, int], str] = {}
     local: set[tuple[str, int]] = set()
     thread_local: set[str] = set()
     of_files = False
+    # Two statics of one name can share an address: one on each page a linker script overlays,
+    # say. What their symbols say of a size or of a section is then neither's.
     for table in elf.iter_sections():
         if not isinstance(table, SymbolTableSection):
             continue
@@ -884,8 +867,8 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
                 thread_local.add(symbol.name)
             elif kind == "STT_OBJECT":
                 key = (symbol.name, symbol["st_value"])
-                sizes[key] = symbol["st_size"]
-                sections[key] = symbol["st_shndx"]
+                sizes.setdefault(key, set()).add(symbol["st_size"])
+                sections.setdefault(key, set()).add(symbol["st_shndx"])
                 if symbol["st_info"]["bind"] == "STB_LOCAL":
                     local.add(key)
                 name, dot, _ = symbol.name.partition(".")
@@ -897,10 +880,17 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
         objects=frozenset([*sizes, *renamed]),
         local_objects=frozenset([*local, *renamed] if of_files and local else ()),
         renamed=renamed,
-        sizes=sizes,
-        sections=sections,
+        sizes={key: _only(found - {0}) or 0 for key, found in sizes.items()},
+        sections={
+            key: index for key, found in sections.items() if (index := _only(found)) is not None
+        },
         thread_local=frozenset(thread_local),
     )
+
+
+def _only[T](found: set[T]) -> T | None:
+    """The one thing the symbols of one name at one address say, or None where they say two."""
+    return next(iter(found)) if len(found) == 1 else None
 
 
 class _PyelftoolsUnit:

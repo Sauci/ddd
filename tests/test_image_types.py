@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from ddd.elf import (
+    DISCARDED,
     DW_ATE_BOOLEAN,
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
@@ -38,7 +39,7 @@ from ddd.elf import (
     Unsupported,
     Variable,
 )
-from ddd.image_types import alike, described_apart, fullest
+from ddd.image_types import alike, described_apart, fullest, globals_of
 
 U8 = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
 S8 = Base("signed char", DW_ATE_SIGNED_CHAR, 1)
@@ -109,6 +110,30 @@ SAME: dict[str, tuple[CType, CType]] = {
     ),
     "one structure twice": (nested(PAIR), nested(PAIR)),
 }
+
+
+class TestWhichDescriptionsAreOfOneGlobal:
+    """``globals_of``: the units' descriptions of the globals of one name, by the variable."""
+
+    def grouped(self, *variables: Variable) -> list[str]:
+        """The units of each variable, in a word."""
+        return ["".join(v.unit[0] for v in group) for group in globals_of(variables)]
+
+    def test_the_units_that_state_one_address_describe_one(self) -> None:
+        assert self.grouped(at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c", 0x200)) == ["ab", "c"]
+
+    def test_a_definition_dropped_for_another_is_of_the_one_the_image_holds(self) -> None:
+        dropped = at(U32, "a.c", None)
+        assert self.grouped(dropped, at(U32, "b.c"), at(U32, "c.c")) == ["abc"]
+
+    def test_beside_two_or_none_that_the_image_holds_it_is_one_of_its_own(self) -> None:
+        dropped = at(U32, "a.c", None)
+        assert self.grouped(dropped, at(U32, "b.c"), at(U32, "c.c", 0x200)) == ["b", "c", "a"]
+        assert self.grouped(dropped, at(U32, "b.c", None)) == ["a", "b"]
+
+    def test_one_that_the_linker_discarded_is_one_of_its_own(self) -> None:
+        discarded = replace(at(U32, "a.c", None), missing=DISCARDED)
+        assert self.grouped(discarded, at(U32, "b.c")) == ["b", "a"]
 
 
 class TestWhatIsSeenThrough:

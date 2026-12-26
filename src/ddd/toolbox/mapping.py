@@ -22,6 +22,7 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    UNTYPED,
     Array,
     Base,
     CType,
@@ -59,7 +60,7 @@ _DATATYPES: Final = {
     ("float", 4): "float32",
     ("float", 8): "float64",
 }
-_NO_TYPE: Final = Unsupported("void")
+_NO_TYPE: Final = Unsupported(UNTYPED)
 """What the reader makes of a variable its debug information gives no type, as ``-g1`` leaves
 every variable: C's ``void``, which no variable is."""
 

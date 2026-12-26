@@ -8,16 +8,8 @@ from fnmatch import fnmatchcase
 from typing import Final
 
 from ddd.diagnostics import DiagnosticBag, where
-from ddd.elf import (
-    DECLARED_ONLY,
-    SPLIT,
-    WITHOUT_G,
-    Image,
-    Variable,
-    described_apart,
-    size_of,
-    without_address,
-)
+from ddd.elf import DECLARED_ONLY, SPLIT, WITHOUT_G, Image, Variable, without_address
+from ddd.image_types import Apart, alike, counted, described_apart, fullest, globals_of
 from ddd.toolbox.findings import place, report
 
 _GLOB: Final = frozenset("*?[")
@@ -59,52 +51,51 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
 
     An argument naming nothing, a name several units define and a variable without storage
     are findings rather than usage errors, so that one run reports every one of them, and
-    each name is reported once however many arguments reach it. A name at one address is one
-    variable, however many units describe it: ``-fcommon`` makes a tentative definition in
-    several units one variable, which the DWARF of each unit describes.
+    each name is reported once however many arguments reach it. Which descriptions of a name
+    are of one variable is :func:`_variables`'s to say.
     """
-    # Every unit's variable of each name, gathered once: a disagreement is judged over all of
+    # Every unit's description of each name, gathered once: a variable is judged over all of
     # them, and a scan of the image for each name a glob matched cost the square of the names.
     named: dict[str, list[Variable]] = {}
     for variable in image.variables:
         named.setdefault(variable.name, []).append(variable)
+    described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
-    taken: set[tuple[str, int]] = set()
+    taken: set[_Described] = set()
     judged: set[str] = set()
-    disagreed: set[tuple[str, int]] = set()
+    disagreed: set[_Described] = set()
     for argument in arguments:
-        matched: dict[str, list[Variable]] = {}
-        for variable in image.variables:
-            if _in_unit(variable, argument.unit) and _matches(variable, argument):
-                matched.setdefault(variable.name, []).append(variable)
+        matched = [
+            name
+            for name in sorted(named)
+            if _matches(name, argument)
+            and any(_in_unit(variable, argument.unit) for variable in named[name])
+        ]
         if not matched:
             report(bag, "elf-symbol-missing", _missing(argument, image), where(image.path))
             continue
-        for name in sorted(matched):
-            ordered = sorted(matched[name], key=lambda variable: variable.unit)
-            apart = described_apart(named[name], image)
-            # Only the addresses this argument reaches: another is its own variable's.
-            apart = {
-                address: there
-                for address, there in apart.items()
-                if address in {variable.address for variable in ordered}
-            }
-            for address, there in apart.items():
-                if (name, address) not in disagreed:
-                    disagreed.add((name, address))
-                    _report_disagreement(name, address, there, image, bag)
-            group = _distinct(ordered)
-            (variable, *others) = group
+        for name in matched:
+            if name not in described:
+                described[name] = _variables(named[name], image)
+            reached = _reached(described[name], argument.unit)
+            for one, variable in reached:
+                # A description without an address reaches none of what the other units describe.
+                if one.apart is None or variable.address is None or one in disagreed:
+                    continue
+                disagreed.add(one)
+                _report_disagreement(name, variable.address, one.apart, image, bag)
+            ((one, variable), *others) = reached
             if not others and variable.address is not None:
-                # A disagreeing address is reported above and chosen by no argument; it is left
-                # out of what is chosen only, so that it still counts toward an ambiguity.
-                if variable.address not in apart and (name, variable.address) not in taken:
-                    taken.add((name, variable.address))
+                # A variable the units disagree on is reported above and chosen by no argument; it
+                # is left out of what is chosen only, so that it still counts toward an ambiguity.
+                if one.apart is None and one not in taken:
+                    taken.add(one)
                     chosen.append((variable, argument.text))
                 continue
             if name in judged:
                 continue
             judged.add(name)
+            group = [variable for _, variable in reached]
             if others and any(member.address is not None for member in group):
                 _report_ambiguous(name, group, image, bag)
                 continue
@@ -115,6 +106,70 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
                 place(image, variable.declared_at),
             )
     return _once_each(chosen, image, bag)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Described:
+    """One variable of the image, as its units describe it. Compared by identity: two variables
+    of one name are two, however alike their descriptions."""
+
+    by: list[Variable]
+    """Every description of it, in the order the units are linked."""
+
+    apart: Apart | None
+    """What the units say of it where they do not agree, so that no one of them is right."""
+
+
+def _variables(descriptions: Sequence[Variable], image: Image) -> list[_Described]:
+    """The variables that ``descriptions``, all the ones of one name, are of.
+
+    A global is one variable, however many units describe it: ``-fcommon`` makes one of the
+    tentative definitions of several. A ``static`` is its unit's own, but a linker may put two at
+    one address, as constants of one content. Where they are described alike it does not matter
+    which is asked for, and they are taken for one; where they are not, each unit is right about
+    its own.
+    """
+    found = globals_of([each for each in descriptions if each.external])
+    at: dict[int, list[list[Variable]]] = {}
+    for group in found:
+        address = _address(group)
+        # A global its units do not agree on is no match for a static, which has no part in that.
+        if address is not None and _disagreement(group, image) is None:
+            at[address] = [group]
+    for static in descriptions:
+        if static.external:
+            continue
+        there = [] if static.address is None else at.setdefault(static.address, [])
+        twin = next((group for group in there if alike(fullest(group), static)), None)
+        if twin is None:
+            twin = []
+            there.append(twin)
+            found.append(twin)
+        twin.append(static)
+    return [_Described(group, _disagreement(group, image)) for group in found]
+
+
+def _address(group: Sequence[Variable]) -> int | None:
+    return next((each.address for each in group if each.address is not None), None)
+
+
+def _disagreement(group: Sequence[Variable], image: Image) -> Apart | None:
+    return None if _address(group) is None else described_apart(group, image, enumerators=True)
+
+
+def _reached(
+    variables: Sequence[_Described], unit: str | None
+) -> list[tuple[_Described, Variable]]:
+    """The variables described in ``unit``, or in any where it is None, each with the description
+    that stands for it: of the units asked for, one that gives it an address, the first by name
+    that leaves nothing of its type out."""
+    reached: list[tuple[_Described, Variable]] = []
+    for one in variables:
+        within = [each for each in one.by if _in_unit(each, unit)]
+        if within:
+            located = [each for each in within if each.address is not None] or within
+            reached.append((one, fullest(sorted(located, key=lambda each: each.unit))))
+    return sorted(reached, key=lambda pair: pair[1].unit)
 
 
 def _without_storage(name: str, group: Sequence[Variable], image: Image) -> str:
@@ -173,42 +228,23 @@ def _listed(parts: Sequence[str]) -> str:
 
 
 def _report_disagreement(
-    name: str, address: int, there: Sequence[Variable], image: Image, bag: DiagnosticBag
+    name: str, address: int, apart: Apart, image: Image, bag: DiagnosticBag
 ) -> None:
-    sized = [(variable, size) for variable in there if (size := size_of(variable.type)) is not None]
-    by_size: dict[int, list[str]] = {}
-    for variable, size in sized:
-        by_size.setdefault(size, []).append(f"'{variable.unit}'")
-    described = _listed([f"as {size} bytes by {_listed(units)}" for size, units in by_size.items()])
-    message = f"'{name}' at {address:#x} is described {described}"
-    symbol = image.object_sizes.get((name, address))
-    if symbol:
-        message += f", and the symbol table holds it as {symbol} bytes"
+    accounts = [f"{words} by {_listed(units)}" for words, units in apart.accounts.items()]
+    message = f"'{name}' at {address:#x} is described {_listed(accounts)}"
+    if apart.symbol is not None:
+        message += f", and the symbol table holds it as {counted(apart.symbol, 'byte')}"
     message += ": one name at one address is one variable, so no one description of it is right"
     report(
         bag,
         "elf-type-conflict",
         message,
-        place(image, sized[0][0].declared_at),
+        place(image, apart.said[0][0].declared_at),
         [
-            (f"described as {size} bytes here", place(image, variable.declared_at))
-            for variable, size in sized
+            (f"described {words} here", place(image, variable.declared_at))
+            for variable, words in apart.said
         ],
     )
-
-
-def _distinct(group: Sequence[Variable]) -> list[Variable]:
-    """One variable per address: the first unit's, where several units describe one. A
-    variable without storage is one of its own."""
-    seen: set[int] = set()
-    distinct: list[Variable] = []
-    for variable in group:
-        if variable.address is not None:
-            if variable.address in seen:
-                continue
-            seen.add(variable.address)
-        distinct.append(variable)
-    return distinct
 
 
 def _in_unit(variable: Variable, unit: str | None) -> bool:
@@ -222,10 +258,10 @@ def _in_unit(variable: Variable, unit: str | None) -> bool:
     return spelled == asked or spelled.endswith(f"/{asked}")
 
 
-def _matches(variable: Variable, argument: Wanted) -> bool:
+def _matches(name: str, argument: Wanted) -> bool:
     if argument.glob:
-        return fnmatchcase(variable.name, argument.pattern)
-    return variable.name == argument.pattern
+        return fnmatchcase(name, argument.pattern)
+    return name == argument.pattern
 
 
 def _missing(argument: Wanted, image: Image) -> str:

@@ -19,6 +19,7 @@ import pytest
 from ddd.diagnostics import CHECKS, STANDALONE_POLICY, DiagnosticBag, Location, Severity, where
 from ddd.elf import (
     DECLARED_ONLY,
+    DISCARDED,
     DW_ATE_BOOLEAN,
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
@@ -29,6 +30,7 @@ from ddd.elf import (
     FOLDED,
     OTHER_SCOPE,
     REMOVED,
+    THREAD_LOCAL,
     Array,
     Base,
     CType,
@@ -334,7 +336,7 @@ class TestSelect:
         bag = DiagnosticBag()
         img = image(
             stored("Gain", unit="unit_a.c", address=0x104),
-            stored("Gain", unit="unit_b.c", address=None, missing="it is thread-local"),
+            stored("Gain", unit="unit_b.c", address=None, missing=THREAD_LOCAL, external=False),
         )
         assert chosen(img, "Gain", bag=bag) == []
         assert [d.check for d in bag.sorted] == ["elf-symbol-ambiguous"]
@@ -374,7 +376,7 @@ class TestSelect:
     def test_the_prefix_an_ambiguity_offers_is_of_a_unit_that_has_storage(self) -> None:
         bag = DiagnosticBag()
         img = image(
-            stored("Gain", unit="unit_a.c", address=None, missing=FOLDED),
+            stored("Gain", unit="unit_a.c", address=None, missing=FOLDED, external=False),
             stored("Gain", unit="unit_b.c", address=0x104),
         )
         assert chosen(img, "Gain", bag=bag) == []
@@ -1988,6 +1990,113 @@ class TestTheLargestFloat:
         assert not bag.has_errors
 
 
+class TestTheDescriptionsOfOneVariable:
+    """Which descriptions of a name are of one variable, and which of them stands for it."""
+
+    def picked(self, img: Image, *arguments: str) -> tuple[list[tuple[str, CType]], list[str]]:
+        """The unit and the type of each variable chosen, and the check of each finding."""
+        bag = DiagnosticBag()
+        chosen = select(img, [wanted(argument) for argument in arguments], bag)
+        return [(v.unit, v.type) for v in chosen], [d.check for d in bag.sorted]
+
+    def test_a_definition_an_optimisation_dropped_is_of_the_variable_it_kept(self) -> None:
+        """Link-time optimisation keeps one definition of two, and the other's unit states the
+        variable without a location: one variable, and no prefix has to choose."""
+        img = image(
+            stored("Gain", U32, unit="a.c", address=None, missing=REMOVED),
+            stored("Gain", U32, unit="b.c", address=0x104),
+        )
+        assert self.picked(img, "Gain") == ([("b.c", U32)], [])
+        assert self.picked(img, "b.c:Gain") == ([("b.c", U32)], [])
+
+    def test_the_unit_it_was_dropped_from_has_none_of_it(self) -> None:
+        img = image(
+            stored("Gain", U32, unit="a.c", address=None, missing=REMOVED),
+            stored("Gain", F32, unit="b.c", address=0x104),
+        )
+        assert self.picked(img, "a.c:Gain") == ([], ["elf-no-storage"])
+
+    def test_beside_two_globals_of_the_name_it_is_of_neither(self) -> None:
+        """A tool can make the symbols of a module local before it is linked, and the image then
+        has two globals of one name: which of them it was dropped for is not to be told."""
+        img = image(
+            stored("Gain", U8, unit="a.c", address=0x104),
+            stored("Gain", U8, unit="b.c", address=0x108),
+            stored("Gain", U32, unit="c.c", address=None, missing=REMOVED),
+        )
+        assert self.picked(img, "Gain") == ([], ["elf-symbol-ambiguous"])
+        assert self.picked(img, "a.c:Gain") == ([("a.c", U8)], [])
+
+    def test_a_global_the_linker_discarded_was_dropped_for_none(self) -> None:
+        """The symbols of its module were made local too, and nothing in the image read it."""
+        img = image(
+            stored("Gain", U32, unit="a.c", address=None, missing=DISCARDED),
+            stored("Gain", U8, unit="b.c", address=0x104),
+        )
+        assert self.picked(img, "Gain") == ([], ["elf-symbol-ambiguous"])
+        assert self.picked(img, "b.c:Gain") == ([("b.c", U8)], [])
+
+    def test_the_first_unit_that_states_the_type_stands_for_the_variable(self) -> None:
+        img = image(
+            stored("Gain", Unsupported("void"), unit="a.c"),
+            stored("Gain", U16, unit="b.c"),
+            stored("Gain", Typedef("Gain_t", U16), unit="c.c"),
+        )
+        assert self.picked(img, "Gain") == ([("b.c", U16)], [])
+        assert self.picked(img, "a.c:Gain") == ([("a.c", Unsupported("void"))], [])
+
+    def test_two_statics_the_linker_put_at_one_address_are_one_where_nothing_tells_them_apart(
+        self,
+    ) -> None:
+        """Two constants of one content, which a linker may keep once: whichever is described,
+        the declaration is the same."""
+        img = image(
+            stored("Map", U16, unit="b.c", external=False),
+            stored("Map", Typedef("Map_t", U16), unit="a.c", external=False),
+        )
+        assert self.picked(img, "Map", "b.c:Map") == ([("a.c", Typedef("Map_t", U16))], [])
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            (U32, S32),
+            (U16, U32),
+            (Enum("E", 4, False, (("ON", 1),)), Enum("E", 4, False, (("ON", 2),))),
+            (Unsupported("void"), U32),
+        ],
+        ids=["encoding", "size", "enumerators", "untyped"],
+    )
+    @pytest.mark.parametrize("external", [True, False], ids=["a global", "a static"])
+    def test_a_static_described_otherwise_is_another_variable_and_its_unit_chooses_it(
+        self, first: CType, second: CType, external: bool
+    ) -> None:
+        img = image(
+            stored("Map", first, unit="a.c", external=external),
+            stored("Map", second, unit="b.c", external=False),
+        )
+        assert self.picked(img, "Map") == ([], ["elf-symbol-ambiguous"])
+        assert self.picked(img, "a.c:Map") == ([("a.c", first)], [])
+        assert self.picked(img, "b.c:Map") == ([("b.c", second)], [])
+        assert self.picked(img, "a.c:Map", "b.c:Map") == ([], ["elf-symbol-ambiguous"])
+
+    def test_statics_no_unit_states_a_type_of_are_one_too(self) -> None:
+        img = image(
+            stored("Map", Unsupported("void"), unit="a.c", external=False),
+            stored("Map", Unsupported("void"), unit="b.c", external=False),
+        )
+        assert self.picked(img, "Map") == ([("a.c", Unsupported("void"))], [])
+
+    def test_a_static_is_not_party_to_what_the_units_say_of_a_global(self) -> None:
+        """The global is described in two ways, one of them the static's own."""
+        img = image(
+            stored("Map", U32, unit="a.c"),
+            stored("Map", F32, unit="b.c"),
+            stored("Map", U32, unit="c.c", external=False),
+        )
+        assert self.picked(img, "c.c:Map") == ([("c.c", U32)], [])
+        assert self.picked(img, "a.c:Map") == ([], ["elf-type-conflict"])
+
+
 class TestUnitsThatDisagree:
     """One name at one address, stated two ways, is reported and not described."""
 
@@ -2028,8 +2137,58 @@ class TestUnitsThatDisagree:
             "is right"
         ]
 
-    def test_units_of_one_size_are_one_variable(self) -> None:
-        description, bag = run(self.two_units(U32, S32), "Cal")
+    def test_two_types_of_one_size_are_one_too(self) -> None:
+        """The linker looks at no type, so nothing but the image's debug information says that
+        one unit writes a float where the other reads an integer."""
+        description, bag = run(self.two_units(U32, F32), "Cal", "Fine")
+        assert names(description) == ["Fine"]
+        (conflict,) = [d for d in bag.sorted if d.check == "elf-type-conflict"]
+        assert (conflict.message, conflict.location) == (
+            "'Cal' at 0x100 is described as an unsigned integer of 4 bytes by 'unit_a.c' and as a "
+            "floating point number of 4 bytes by 'unit_b.c': one name at one address is one "
+            "variable, so no one description of it is right",
+            Location(Path("unit_a.c"), line=3),
+        )
+        assert conflict.notes == (
+            (
+                "described as an unsigned integer of 4 bytes here",
+                Location(Path("unit_a.c"), line=3),
+            ),
+            (
+                "described as a floating point number of 4 bytes here",
+                Location(Path("unit_b.c"), line=4),
+            ),
+        )
+
+    def test_two_structures_are_quoted_where_they_differ(self) -> None:
+        other = replace(PAIR, members=(PAIR.members[0], Member("c", U8, 8)))
+        _, bag = run(self.two_units(PAIR, other), "Cal")
+        (conflict,) = [d for d in bag.sorted if d.check == "elf-type-conflict"]
+        assert conflict.message == (
+            "'Cal' at 0x100 is described with 'Cal.b' as an unsigned integer of 1 byte at byte 1 "
+            "of its structure by 'unit_a.c' and with 'Cal.c' as an unsigned integer of 1 byte at "
+            "byte 1 of its structure by 'unit_b.c': one name at one address is one variable, so no "
+            "one description of it is right"
+        )
+        assert [text for text, _ in conflict.notes] == [
+            "described with 'Cal.b' as an unsigned integer of 1 byte at byte 1 of its structure "
+            "here",
+            "described with 'Cal.c' as an unsigned integer of 1 byte at byte 1 of its structure "
+            "here",
+        ]
+
+    @pytest.mark.parametrize(
+        "second",
+        [Enum("State_e", 4, False, (("OFF", 0), ("ON", 2))), U32],
+        ids=["another value", "no enumerator"],
+    )
+    def test_the_enumerators_are_what_the_tool_would_print(self, second: CType) -> None:
+        description, bag = run(self.two_units(STATE, second), "Cal")
+        assert description.interface == ()
+        assert "elf-type-conflict" in [d.check for d in bag.sorted]
+
+    def test_one_type_under_two_names_is_described_from_the_first_unit(self) -> None:
+        description, bag = run(self.two_units(Typedef("Gain_t", U32), U32), "Cal")
         assert names(description) == ["Cal"]
         assert not [d for d in bag.sorted if d.check == "elf-type-conflict"]
 
@@ -2056,13 +2215,26 @@ class TestUnitsThatDisagree:
         description, _ = run(img, "Cal")
         assert names(description) == ["Cal"]
 
-    def test_a_type_with_no_size_is_not_compared(self) -> None:
+    def test_a_unit_that_states_no_type_is_not_compared(self) -> None:
+        img = image(
+            stored("Cal", Unsupported("void"), unit="unit_a.c"),
+            stored("Cal", U32, unit="unit_b.c"),
+        )
+        description, bag = run(img, "Cal")
+        assert description.interface[0]["definition"]["datatype"] == "uint32"
+        assert not [d for d in bag.sorted if d.check == "elf-type-conflict"]
+
+    def test_a_type_ddd_cannot_state_is_a_type_all_the_same(self) -> None:
         img = image(
             stored("Cal", Unsupported("a pointer"), unit="unit_a.c"),
             stored("Cal", U32, unit="unit_b.c"),
         )
         _, bag = run(img, "Cal")
-        assert not [d for d in bag.sorted if d.check == "elf-type-conflict"]
+        assert [d.message for d in bag.sorted if d.check == "elf-type-conflict"] == [
+            "'Cal' at 0x100 is described as a pointer by 'unit_a.c' and as an unsigned integer of "
+            "4 bytes by 'unit_b.c': one name at one address is one variable, so no one description "
+            "of it is right"
+        ]
 
     def test_two_units_stating_one_size_beside_a_third_stating_another_are_named_together(
         self,
@@ -2104,13 +2276,13 @@ class TestUnitsThatDisagree:
             "elf-type-conflict"
         ]
 
-    def test_a_unit_prefix_reports_the_addresses_it_reaches_and_no_other(self) -> None:
-        """Two statics of one name at another address, which disagree with each other, are not
-        the disagreement of the variable a prefix asked for."""
+    def test_a_unit_prefix_reports_the_variables_it_reaches_and_no_other(self) -> None:
+        """A global of the same name at another address, whose units disagree with each other, is
+        not the variable a prefix asked for."""
         img = image(
-            stored("Cal", U16, unit="a.c"),
-            stored("Cal", U16, unit="b.c", address=0x180, external=False),
-            stored("Cal", U32, unit="c.c", address=0x180, external=False),
+            stored("Cal", U16, unit="a.c", external=False),
+            stored("Cal", U16, unit="b.c", address=0x180),
+            stored("Cal", U32, unit="c.c", address=0x180),
         )
         description, bag = run(img, "a.c:Cal")
         assert names(description) == ["Cal"]

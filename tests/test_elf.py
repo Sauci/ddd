@@ -2375,9 +2375,8 @@ class TestUnitsThatDisagreeInTheImage:
         (address,) = {
             variable.address
             for variable in open_image(FIXTURES / f"{image}.elf").variables
-            if variable.name == name
+            if variable.name == name and variable.address is not None
         }
-        assert address is not None
         return address
 
     @pytest.mark.parametrize(
@@ -2404,9 +2403,102 @@ class TestUnitsThatDisagreeInTheImage:
             )
         ]
 
-    def test_units_stating_one_size_are_one_variable(self) -> None:
-        described, said = self.run("units-disagree", "Disagree_Agreed")
-        assert (described, said) == (["Disagree_Agreed"], [])
+    @pytest.mark.parametrize(
+        ("image", "name", "first", "second"),
+        [
+            (
+                "units-disagree",
+                "Disagree_Kind",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Order",
+                "with 'Disagree_Order.raw' as an unsigned integer of 2 bytes at byte 0 of its "
+                "structure",
+                "with 'Disagree_Order.age' as an unsigned integer of 2 bytes at byte 0 of its "
+                "structure",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Mode",
+                "with the enumerator 'DISAGREE_ON' of 'Disagree_Mode' as 1",
+                "with the enumerator 'DISAGREE_ON' of 'Disagree_Mode' as 2",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Number",
+                "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
+                "as an unsigned integer of 4 bytes",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Access",
+                "as a volatile unsigned integer of 4 bytes",
+                "as an unsigned integer of 4 bytes",
+            ),
+            (
+                "clang-lto",
+                "Lto_Disputed",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+            (
+                "clang-thin",
+                "Lto_Disputed",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+        ],
+    )
+    def test_two_units_stating_two_types_of_one_size_are_named(
+        self, image: str, name: str, first: str, second: str
+    ) -> None:
+        described, said = self.run(image, name)
+        units = ("disagree_a.c", "disagree_b.c")
+        if image != "units-disagree":
+            units = ("clang_lto_a.c", "clang_lto_b.c")
+        assert described == []
+        assert said == [
+            (
+                "elf-type-conflict",
+                f"'{name}' at {self.address(image, name):#x} is described {first} by '{units[0]}' "
+                f"and {second} by '{units[1]}'{self.TAIL}",
+            )
+        ]
+
+    @pytest.mark.parametrize("name", ["Disagree_Agreed", "Disagree_Spelt"])
+    def test_units_stating_one_type_are_one_variable(self, name: str) -> None:
+        """In one spelling, and in two: a typedef of a row in one unit."""
+        described, said = self.run("units-disagree", name)
+        assert (described, said) == ([name], [])
+
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_definition_link_time_optimisation_dropped_asks_for_no_prefix(
+        self, image: str
+    ) -> None:
+        """``Lto_Replaced`` is weak in the first unit, whose description has no address left."""
+        assert self.run(image, "Lto_Replaced") == (["Lto_Replaced"], [])
+        described, said = self.run(image, "clang_lto_a.c:Lto_Replaced")
+        assert (described, said) == (
+            [],
+            [("elf-no-storage", f"'Lto_Replaced' has no address in the image: {REMOVED}")],
+        )
+
+    def test_statics_of_two_types_at_one_address_are_chosen_by_their_unit(self) -> None:
+        """``Merged_Map`` is two constants of one content, which lld put at one address."""
+        assert self.address("clang-merged", "Merged_Map")
+        described, said = self.run("clang-merged", "Merged_Map")
+        assert (described, [check for check, _ in said]) == ([], ["elf-symbol-ambiguous"])
+        found = {
+            unit: from_elf("clang-merged", f"{unit}:Merged_Map")
+            for unit in ("clang_merged_a.c", "clang_merged_b.c")
+        }
+        assert [(d["Merged_Map"]["datatype"], said) for d, said in found.values()] == [
+            ("uint8", []),
+            ("sint8", []),
+        ]
 
     def test_a_unit_prefix_does_not_hide_the_other_unit_s_description(self) -> None:
         described, said = self.run("units-disagree", "disagree_b.c:Disagree_Cal")
@@ -2670,6 +2762,26 @@ class TestSectionsOverlaidInTheImage:
     def test_two_sections_hold_the_one_address(self) -> None:
         image = open_image(FIXTURES / "sections-overlaid.elf")
         assert [s.name for s in image.sections if s.address == 0x20000] == [".page1", ".page2"]
+
+    @pytest.mark.parametrize("size", [4, 8], ids=["one size", "two sizes"])
+    def test_two_symbols_of_one_name_at_the_address_say_neither_size_nor_section(
+        self, tmp_path: Path, size: int
+    ) -> None:
+        """Two statics of one name, one on each page: what the last symbol says is not the first
+        variable's, whose section and whose initial value would be the other's."""
+
+        def named(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Page1_Var":
+                names["Page1_Var"] = symbol["st_name"]
+            if symbol.name == "Page2_Var":
+                entry[0:4] = struct.pack("<I", names["Page1_Var"])
+                entry[16:24] = struct.pack("<Q", size)
+
+        names: dict[str, int] = {}
+        image = with_symbols(tmp_path, "sections-overlaid", named)
+        assert len(names) == 1
+        described, said = from_elf(image, "Page1_Var")
+        assert (described, [check for check, _ in said]) == ({}, ["elf-section-ambiguous"])
 
     def test_each_variable_is_in_the_section_its_symbol_names_with_its_values(self) -> None:
         found = self.described("Page1_Var", "Page2_Var")

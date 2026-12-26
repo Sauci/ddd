@@ -1112,6 +1112,14 @@ class TestWhatTheImageHoldsOfEachSymbol:
             )
         )
 
+    def test_a_global_the_linker_discarded_is_no_description_of_the_one_it_kept(self) -> None:
+        """A tool can make the symbols of a module local before it is linked, and the linker then
+        keeps one global of the name and drops another: that one was a variable of its own."""
+        discarded = stored("Gain", U32, unit="a.c", address=None, missing=DISCARDED)
+        kept = stored("Gain", F32, unit="b.c", address=0x100)
+        held = placed(image(discarded, kept), "Gain").held["Gain"]
+        assert (held.variable, held.apart) == (kept, None)
+
     def test_a_variable_is_compared_once_however_many_members_are_asked_for(self) -> None:
         long = Struct("Cell_s", 8, (*CELL.members, Member("extra", U32, 32)))
         found = placed(

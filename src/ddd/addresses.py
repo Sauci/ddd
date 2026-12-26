@@ -374,7 +374,7 @@ def _root(
     """The global ``name``, out of the variables ``named`` so and the declarations of it, or why
     the image holds none."""
     from ddd.elf import DECLARED_ONLY, without_address
-    from ddd.image_types import described_apart, fullest
+    from ddd.image_types import described_apart, fullest, globals_of
 
     external = [variable for variable in named if variable.external]
     if not external:
@@ -387,7 +387,12 @@ def _root(
         if name in image.symbols:
             return missing + _ending(image)
         return _Absent(missing)
-    located = [variable for variable in external if variable.address is not None]
+    located = {
+        variable.address: described
+        for described in globals_of(external)
+        for variable in described
+        if variable.address is not None
+    }
     if not located:
         # A unit compiled with -g and reading the global declares it, where the one defining
         # it, compiled without, describes nothing: the reader keeps the declaration alone.
@@ -397,11 +402,10 @@ def _root(
         # Declared and not defined, with no symbol of the name either: the unit that defines
         # it is not in the image.
         return _Absent(reason) if external[0].missing == DECLARED_ONLY else reason
-    addresses = {variable.address for variable in located if variable.address is not None}
-    if len(addresses) > 1:
-        listed = ", ".join(f"0x{address:X}" for address in sorted(addresses))
-        return f"'{name}' names globals at {len(addresses)} addresses of the image, {listed}"
-    (address,) = addresses
+    if len(located) > 1:
+        listed = ", ".join(f"0x{address:X}" for address in sorted(located))
+        return f"'{name}' names globals at {len(located)} addresses of the image, {listed}"
+    ((address, described),) = located.items()
     if not image.has_object(name, address):
         return (
             f"the symbol table holds no object named '{name}' at {address:#x}, where its debug "
@@ -409,10 +413,8 @@ def _root(
         )
     if image.section_of(address) is None:
         return image.unheld(name, address)
-    # A definition without an address, beside the one that has it, is what link-time optimisation
-    # leaves of one it dropped for the other: a description of the same variable.
-    variable = fullest(located)
-    apart = described_apart(external, image, enumerators=False)
+    variable = fullest([variable for variable in described if variable.address is not None])
+    apart = described_apart(described, image, enumerators=False)
     link = image.symbol_of(name, address)
     return _Root(address, Held(variable, variable.type, link, tuple(declared), apart))
 

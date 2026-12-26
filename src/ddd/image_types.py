@@ -29,6 +29,7 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    REMOVED,
     UNSTATED,
     Array,
     Base,
@@ -130,6 +131,30 @@ class Apart:
         return units
 
 
+def globals_of(external: Sequence[Variable]) -> list[list[Variable]]:
+    """``external``, the globals of one name as the units describe them, by the variable each is
+    of; the ones at an address first.
+
+    The units that state one address describe one variable. A definition that link-time
+    optimisation dropped for another's leaves its unit a description without a location, which is
+    of the variable the image does hold, where it holds one. Two at two addresses are two, as a
+    tool leaves them that makes the symbols of a module local before it is linked: what was
+    dropped for one of them does not say for which, and what the linker discarded was dropped
+    for none, so either is a variable of its own.
+    """
+    addresses = {variable.address for variable in external if variable.address is not None}
+    (kept,) = addresses if len(addresses) == 1 else (None,)
+    at: dict[int, list[Variable]] = {}
+    alone: list[list[Variable]] = []
+    for variable in external:
+        address = kept if variable.missing == REMOVED else variable.address
+        if address is None:
+            alone.append([variable])
+        else:
+            at.setdefault(address, []).append(variable)
+    return [*at.values(), *alone]
+
+
 def fullest(variables: Sequence[Variable]) -> Variable:
     """The one of ``variables``, descriptions of one variable, that stands for it: the first whose
     unit leaves nothing of the type out, else the first."""
@@ -155,11 +180,11 @@ def described_apart(
 ) -> Apart | None:
     """What the units say of one variable where they do not agree; None where they do.
 
-    ``variables`` are the descriptions of the one variable, in the order the units are linked: of
-    every unit of the image that describes it, and not only the ones a caller chose. One without
-    an address is of a definition link-time optimisation dropped for another's; one at least has
-    an address. ``enumerators`` says whether an enum's count, as they do for whoever takes them
-    from the image: an enum beside an integer of its size is two types then, and one otherwise.
+    ``variables`` are the descriptions of the one variable (:func:`globals_of`), in the order the
+    units are linked: of every unit of the image that describes it, and not only the ones a
+    caller chose. One at least has an address. ``enumerators`` says whether an enum's count, as
+    they do for whoever takes them from the image: an enum beside an integer of its size is two
+    types then, and one otherwise.
 
     Sizes come first, and with them the one the symbol table states (a symbol of size 0 states
     none): two sizes are told as such, whatever else differs.
@@ -196,8 +221,12 @@ def described_apart(
 
 
 def alike(first: Variable, second: Variable) -> bool:
-    """Whether two descriptions are of one type, an enum's enumerators included."""
-    return _Comparison(enumerators=True).of(first, second) is None
+    """Whether one declaration would be made of either description: whether they are of one type,
+    the enumerators of an enum included, and leave as much of it out."""
+    return (
+        _whole(first.type) == _whole(second.type)
+        and _Comparison(enumerators=True).of(first, second) is None
+    )
 
 
 class _Comparison:

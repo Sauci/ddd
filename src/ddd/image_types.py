@@ -157,8 +157,11 @@ def globals_of(external: Sequence[Variable]) -> list[list[Variable]]:
 
 def fullest(variables: Sequence[Variable]) -> Variable:
     """The one of ``variables``, descriptions of one variable, that stands for it: the first whose
-    unit leaves nothing of the type out, else the first."""
-    return next((variable for variable in variables if _whole(variable.type)), variables[0])
+    unit leaves nothing of the type out, else the first whose unit gives it a type, else the
+    first."""
+    whole = (variable for variable in variables if _whole(variable.type))
+    typed = (variable for variable in variables if peeled(variable.type).stated)
+    return next(whole, None) or next(typed, variables[0])
 
 
 def _whole(ctype: CType) -> bool:
@@ -205,17 +208,17 @@ def described_apart(
         return None
     first = fullest(variables)
     compared = [(variable, comparison.of(first, variable)) for variable in variables]
-    differences = [difference for _, difference in compared if difference is not None]
-    if not differences:
+    differing = [(variable, words) for variable, words in compared if words is not None]
+    if not differing:
         return None
-    ours, _ = differences[0]
-    return Apart(
-        tuple(
-            (variable, ours if difference is None else difference[1])
-            for variable, difference in compared
-            if difference is not None or variable is first or _whole(variable.type)
-        )
-    )
+    other, (ours, _) = differing[0]
+    said: list[tuple[Variable, str]] = []
+    for variable, words in compared:
+        if words is not None:
+            said.append((variable, words[1]))
+        elif (there := comparison.of(variable, other)) is not None and there[0] == ours:
+            said.append((variable, ours))
+    return Apart(tuple(said))
 
 
 def alike(first: Variable, second: Variable, comparison: Comparison) -> bool:

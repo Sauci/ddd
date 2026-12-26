@@ -5257,7 +5257,10 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "structure its size and the name, the place, the width and the type of each member.",
             "What a unit leaves out, as `-g1` leaves out every type, is held against none, and the "
             "variable is described by the first unit, by name, that states its address and leaves "
-            "nothing of its type out.",
+            "nothing of its type out, or, where each leaves something out, as the length of a "
+            "structure's last array, by the first that gives it a type.",
+            "which is read from the first of them that leaves nothing of its type out, or, where "
+            "each leaves something out, from the first that gives it a type",
             "the types are judged over every unit of the image that describes the variable",
             "Where the units of the image describe one name at one address with two types, by the "
             "comparison [section 7.3](#73-toolbox) states but for the enumerators of an enum, "

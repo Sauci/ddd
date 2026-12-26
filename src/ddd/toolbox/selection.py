@@ -178,8 +178,8 @@ def _reached(
     variables: Sequence[_Described], unit: str | None
 ) -> list[tuple[_Described, Variable]]:
     """The variables described in ``unit``, or in any where it is None, each with the description
-    that stands for it: of the units asked for, one that gives it an address, the first by name
-    that leaves nothing of its type out."""
+    that stands for it: the fullest one of the units asked for, by their names, and of those that
+    give it an address where one does."""
     reached: list[tuple[_Described, Variable]] = []
     for one in variables:
         within = [each for each in one.by if _in_unit(each, unit)]

@@ -43,6 +43,7 @@ from ddd.elf import (
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
+    UNSIZED,
     Array,
     Base,
     CType,
@@ -739,13 +740,24 @@ class TestUnitsOfHandBuiltImages:
             "variable, so the description is held to none of them"
         ]
 
-    def test_a_variable_is_compared_by_the_unit_that_states_its_type(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        ("ctype", "difference"),
+        [
+            (U32, ("size", "2 bytes (uint16)", "4 bytes (unsigned int)")),
+            (
+                Struct("Queue_s", 2, (Member("item", Unsupported(UNSIZED), 16),)),
+                ("type", "uint16", "struct Queue_s, which is not a number"),
+            ),
+        ],
+        ids=["whole", "but for the length of its last array"],
+    )
+    def test_a_variable_is_compared_by_the_unit_that_states_its_type(
+        self, tmp_path: Path, ctype: CType, difference: tuple[str, str, str]
+    ) -> None:
         """The first unit was built with ``-g1``: it names the variable, and gives it no type."""
         dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
-        held = image(stored("V", Unsupported("void"), unit="a.c"), stored("V", U32, unit="b.c"))
-        assert judged(dictionary, held, "V")[0] == [
-            says("V", differs("size", "2 bytes (uint16)", "4 bytes (unsigned int)"))
-        ]
+        held = image(stored("V", Unsupported("void"), unit="a.c"), stored("V", ctype, unit="b.c"))
+        assert judged(dictionary, held, "V")[0] == [says("V", differs(*difference))]
 
 
 UNITS = FIXTURES / "units-disagree.elf"

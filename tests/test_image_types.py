@@ -369,6 +369,23 @@ class TestWhatAUnitLeavesOut:
             ("c.c", other),
         ]
 
+    def test_none_that_states_everything_is_needed_to_tell_two_apart(self) -> None:
+        """The length of a structure's last array is left out by every unit that declares it so,
+        and a unit built with ``-g1`` before them says nothing at all."""
+        first, second = (
+            Struct(
+                "Queue_s", 4, (Member("count", ctype, 0), Member("item", Unsupported(UNSIZED), 32))
+            )
+            for ctype in (U32, F32)
+        )
+        words = f"with 'V.count' as {NUMBER} at byte 0 of its structure"
+        other = "with 'V.count' as a floating point number of 4 bytes at byte 0 of its structure"
+        assert said(Unsupported(UNTYPED), first, second, first) == [
+            ("b.c", words),
+            ("c.c", other),
+            ("d.c", words),
+        ]
+
     def test_one_that_differs_elsewhere_is(self) -> None:
         """A member's type is left out, and its name is not."""
         left_out = nested(Unsupported(UNDEFINED_STRUCT), name="other")
@@ -397,7 +414,9 @@ class TestWhatAUnitLeavesOut:
         partly = at(nested(Unsupported(UNDEFINED_STRUCT)), "b.c")
         whole = at(nested(PAIR), "c.c")
         assert fullest([untyped, partly, whole, at(nested(PAIR), "d.c")]) is whole
-        assert fullest([untyped, partly]) is untyped
+        assert fullest([untyped, partly, at(U16, "d.c", None)]).unit == "d.c"
+        assert fullest([untyped, partly]) is partly
+        assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
 
 

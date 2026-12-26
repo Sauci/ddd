@@ -3181,8 +3181,9 @@ position independent link writes, are offsets from where it loads: the A2L state
 and `image-load-relative` says so at `info`. Each symbol the A2L states an address for is placed on
 its own. An object is the image's variable of that name with external linkage: the units describing
 one variable at one address, as `-fcommon` makes them, describe one variable, which is read from the
-first of them that leaves nothing of its type out, and a `static` of the same name never stands for
-it, every object a dictionary describes being a global. A member is found
+first of them that leaves nothing of its type out, or, where each leaves something out, from the
+first that gives it a type, and a `static` of the same name never stands for it, every object a
+dictionary describes being a global. A member is found
 along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
 member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
 index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. A
@@ -4086,10 +4087,11 @@ shape, the variable's `const` and `volatile`, the enumerators of an enum, and of
 size and the name, the place, the width and the type of each member. A typedef, a tag and a
 member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
 unit leaves out, as `-g1` leaves out every type, is held against none, and the variable is
-described by the first unit, by name, that states its address and leaves nothing of its type out. A
-`static` is its unit's own, but for one that a linker put at the address of another variable of its
-name, as it may two constants of one content: where the two are described with one type they are one
-variable, and otherwise two, for a unit prefix to choose from. The
+described by the first unit, by name, that states its address and leaves nothing of its type out,
+or, where each leaves something out, as the length of a structure's last array, by the first that
+gives it a type. A `static` is its unit's own, but for one that a linker put at the address of
+another variable of its name, as it may two constants of one content: where the two are described
+with one type they are one variable, and otherwise two, for a unit prefix to choose from. The
 reader is for the C that gcc and clang write, and C++ is refused rather than described
 wrongly, each in a sentence of its own: a structure with a base class (`elf-type-unsupported`),
 a structure with a static member, where DWARF writes the static as a member of the structure, as

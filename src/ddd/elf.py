@@ -1044,9 +1044,11 @@ class _PyelftoolsUnit:
         self.directory = _text(self.top.attributes.get("DW_AT_comp_dir")) or ""
         # The line table is read only when a declaration a caller asks about needs a path, and
         # once per unit: pyelftools' own eager read of every unit's at open time is what let a
-        # crafted line header allocate before anyone looked.
+        # crafted line header allocate before anyone looked. A path is put together once: every
+        # member of a structure states the file it is written in.
         self._files: FileTable | None = None
         self._files_read = False
+        self._paths: dict[int, str | None] = {}
 
     def holding(self, entry: Any) -> Unit:
         return self._by_offset[entry.cu.cu_offset]
@@ -1073,7 +1075,9 @@ class _PyelftoolsUnit:
         if not self._files_read:
             self._files = self._read_file_table()
             self._files_read = True
-        return file_path(self._files, index)
+        if index not in self._paths:
+            self._paths[index] = file_path(self._files, index)
+        return self._paths[index]
 
     def _read_file_table(self) -> FileTable | None:
         stmt_list = self.top.attributes.get("DW_AT_stmt_list")

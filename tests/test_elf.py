@@ -1488,6 +1488,28 @@ class TestLaziness:
         assert by_name(image, "Cal_Gain").declared_at is not None
         assert len(reads) == 1
 
+    def test_the_path_of_a_file_is_put_together_once_for_a_unit(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Every member of a structure states the header it is written in, in every unit that
+        reads the header."""
+        asked: list[int] = []
+        original = ddd_elf.file_path
+
+        def counting(table: FileTable | None, index: int) -> str | None:
+            asked.append(index)
+            return original(table, index)
+
+        monkeypatch.setattr(ddd_elf, "file_path", counting)
+        image = open_image(FIXTURES / "x86_64.elf")
+        natural = by_name(image, "Laid_Natural").type
+        assert isinstance(natural, Struct)
+        first, *others = (member.declared_at for member in natural.members)
+        assert first is not None
+        assert {one.path for one in others if one is not None} == {first.path}
+        assert len(others) == 5
+        assert len(asked) == 1
+
     def test_a_variable_stated_at_another_address_is_read_no_sooner(self) -> None:
         read: list[str] = []
 
@@ -1522,6 +1544,7 @@ class TestLaziness:
         unit._shown = "img.elf"
         unit._files = None
         unit._files_read = False
+        unit._paths = {}
         assert unit.file(3) is None
 
 

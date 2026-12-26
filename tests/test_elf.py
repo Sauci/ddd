@@ -1600,7 +1600,7 @@ class TestLaziness:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Every member of a structure states the header it is written in, in every unit that
-        reads the header."""
+        reads the header. The units of this image count their files from 0, as clang does."""
         read: list[str] = []
         table, path = ddd_elf.file_table, ddd_elf.file_path
 
@@ -1615,7 +1615,7 @@ class TestLaziness:
 
         monkeypatch.setattr(ddd_elf, "file_table", reading)
         monkeypatch.setattr(ddd_elf, "file_path", putting)
-        shared = by_name(open_image(FIXTURES / "x86_64.elf"), "Shared_A")
+        shared = by_name(open_image(FIXTURES / "riscv32.elf"), "Shared_A")
         assert isinstance(shared.type, Typedef)
         assert isinstance(shared.type.inner, Struct)
         one, other = (member.declared_at for member in shared.type.inner.members)

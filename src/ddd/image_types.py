@@ -4,14 +4,16 @@ One name at one address is one variable, however many units describe it: ``-fcom
 tentative definitions of several units, and a strong definition takes the place of a weak one.
 Each unit's debug information describes it as that unit's source declares it, and nothing makes
 the sources agree - the linker looks at no type - so whoever describes the variable, or holds it
-to a description, asks here first (:func:`described_apart`).
+to a description, asks here first (:func:`described_apart`). Nor does anything make a unit that
+only declares the variable, with an ``extern``, agree with the one that defines it
+(:func:`declared_apart`).
 
 Two descriptions are of one type where DDD would state the same declaration from either, names
 aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array of arrays is nested
 and the qualifiers of a member are seen through; the encoding and the size of an element, the
 shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
 of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
-type, contradicts nobody.
+type and a header the length of a table, contradicts nobody.
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -20,8 +22,10 @@ image is read, as that one is.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Final
 
+from ddd.diagnostics import LISTED_LIMIT
 from ddd.elf import (
     DROPPED,
     DW_ATE_BOOLEAN,
@@ -34,6 +38,7 @@ from ddd.elf import (
     Array,
     Base,
     CType,
+    Declared,
     Enum,
     Image,
     Member,
@@ -44,7 +49,6 @@ from ddd.elf import (
     Variable,
     size_of,
 )
-from ddd.models import format_shape
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 _UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
@@ -57,6 +61,8 @@ class Peeled:
 
     core: CType
     dimensions: tuple[int, ...]
+    """The extent of each dimension, 0 for a length the source leaves out."""
+
     const: bool
     volatile: bool
     typedef: str | None
@@ -68,9 +74,10 @@ class Peeled:
         return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
 
 
-def peeled(ctype: CType, *, atomic: bool = False) -> Peeled:
-    """``ctype``, taken apart. ``atomic`` peels ``_Atomic`` off as well, on either side of which gcc
-    may state a qualifier."""
+def peeled(ctype: CType, *, compared: bool = False) -> Peeled:
+    """``ctype``, taken apart. ``compared`` peels off as well what one unit may leave out of a type
+    that another states: ``_Atomic``, on either side of which gcc may state a qualifier, and the
+    dimensions of an array whose length the source does not give."""
     const = volatile = False
     dimensions: list[int] = []
     typedef: str | None = None
@@ -85,8 +92,11 @@ def peeled(ctype: CType, *, atomic: bool = False) -> Peeled:
         elif isinstance(ctype, Array):
             dimensions.extend(ctype.dimensions)
             ctype = ctype.element
-        elif atomic and isinstance(ctype, Unsupported) and ctype.of is not None:
+        elif compared and isinstance(ctype, Unsupported) and ctype.of is not None:
             ctype = ctype.of
+        elif compared and isinstance(ctype, Unsupported) and ctype.element is not None:
+            dimensions.append(0)
+            ctype = ctype.element
         else:
             return Peeled(ctype, tuple(dimensions), const, volatile, typedef)
 
@@ -268,13 +278,17 @@ class Comparison:
         members are alike, from the first on: where the next walk of the pair starts. The two are
         held here so that no other type is ever given the id of one."""
 
-    def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
-        """What each says there; None where they agree."""
-        one, other = peeled(first.type, atomic=True), peeled(second.type, atomic=True)
+    def of(
+        self, first: Variable, second: Variable, *, qualified: bool = True
+    ) -> tuple[str, str] | None:
+        """What each says there; None where they agree. ``qualified`` says whether the ``const``
+        and the ``volatile`` of the variable count."""
+        one, other = peeled(first.type, compared=True), peeled(second.type, compared=True)
         if not (one.stated and other.stated):
             return None
-        ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
-        if ours != theirs:
+        apart = self._apart(one, other, qualified=qualified)
+        if apart is not None:
+            ours, theirs = apart
             return f"as {ours}", f"as {theirs}"
         # The walks under way, the innermost last, and no call within a call for them: an image
         # may nest its structures deeper than calls go.
@@ -307,13 +321,13 @@ class Comparison:
 
     def _member(self, one: Member, other: Member, trail: _Trail) -> tuple[str, str] | _Walk:
         """The place of a member where the two differ on it, else the walk within it."""
-        ours, theirs = peeled(one.type, atomic=True), peeled(other.type, atomic=True)
+        ours, theirs = peeled(one.type, compared=True), peeled(other.type, compared=True)
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
             one.name != other.name
             or one.bit_size != other.bit_size
             or (placed and one.bit_offset != other.bit_offset)
-            or (ours.stated and theirs.stated and self._words(ours) != self._words(theirs))
+            or (ours.stated and theirs.stated and self._apart(ours, theirs) is not None)
         ):
             return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
         # C reaches the members of an unnamed structure as those of the one holding it.
@@ -337,6 +351,19 @@ class Comparison:
         )
         return f"{words} at {at} of its structure"
 
+    def _apart(
+        self, one: Peeled, other: Peeled, *, qualified: bool = False
+    ) -> tuple[str, str] | None:
+        """Two types in words, where those tell them apart by more than a length that one of the
+        two leaves out."""
+        words = self._words(one, qualified=qualified), self._words(other, qualified=qualified)
+        if words[0] == words[1]:
+            return None
+        ours, theirs = _with_length_of(other, one), _with_length_of(one, other)
+        if self._words(ours, qualified=qualified) == self._words(theirs, qualified=qualified):
+            return None
+        return words
+
     def _words(self, found: Peeled, *, qualified: bool = False) -> str:
         """A type in words, down to the members of a structure, which are walked one by one."""
         words = self._core(found.core)
@@ -346,7 +373,8 @@ class Comparison:
             if qualifiers:
                 words = f"a {qualifiers}{words.partition(' ')[2]}"
         if found.dimensions:
-            return f"an array {format_shape(found.dimensions)} whose element is {words}"
+            shape = "".join(f"[{extent or ''}]" for extent in found.dimensions)
+            return f"an array {shape} whose element is {words}"
         return words
 
     def _core(self, core: CType) -> str:
@@ -361,6 +389,15 @@ class Comparison:
             return f"{kind_of(core)} of {counted(core.size, 'byte')}"
         assert isinstance(core, Unsupported)
         return core.what
+
+
+def _with_length_of(other: Peeled, found: Peeled) -> Peeled:
+    """``found`` with the length of ``other``, where it leaves its own out and the two are of as
+    many dimensions."""
+    if len(found.dimensions) != len(other.dimensions):
+        return found
+    pairs = zip(found.dimensions, other.dimensions, strict=True)
+    return replace(found, dimensions=tuple(ours or theirs for ours, theirs in pairs))
 
 
 def _spelled(trail: _Trail) -> str:
@@ -386,3 +423,57 @@ def _enumerators(one: Enum, other: Enum, trail: _Trail) -> _Walk:
                 for value, name in pair
             )
             yield first, second
+
+
+UNCOMPARED: Final = (
+    "the linker does not compare the two, so code compiled with that declaration uses the variable "
+    "as what it is not"
+)
+"""What follows from a declaration of another type, as every command that names one says it."""
+
+
+@dataclass(frozen=True, slots=True)
+class DeclaredApart:
+    """A declaration that gives a variable another type than its definition has: one line of the
+    source, and the units that are compiled with it."""
+
+    definition: Variable
+    by: tuple[Variable, ...]
+    """The declaration as each of its units states it, in the order they are linked."""
+
+    declared: str
+    defined: str
+    """What each of the two is where they first differ, in words that follow "is declared" and
+    "defined"."""
+
+    @property
+    def message(self) -> str:
+        units = [f"'{variable.unit}'" for variable in self.by[:LISTED_LIMIT]]
+        if len(self.by) > LISTED_LIMIT:
+            units.append(counted(len(self.by) - LISTED_LIMIT, "other"))
+        return (
+            f"'{self.definition.name}' is declared {self.declared} by {listed(units)}, and "
+            f"defined {self.defined} by '{self.definition.unit}'"
+        )
+
+
+def declared_apart(
+    definition: Variable, declarations: Sequence[Variable], comparison: Comparison
+) -> list[DeclaredApart]:
+    """The declarations other units make of a variable (:attr:`Image.declarations`) that give it
+    another type than ``definition``, the description that stands for it, does: one for each line
+    of the source, in the order the units are linked.
+
+    A type is what the bytes of the variable are read as, so ``const`` and ``volatile`` are left
+    out of it here, and so are the enumerators of an enum by the ``comparison`` a caller gives:
+    C takes an integer of its size for one.
+    """
+    found: dict[tuple[str, str, Declared | None], list[Variable]] = {}
+    for declaration in declarations:
+        words = comparison.of(definition, declaration, qualified=False)
+        if words is not None:
+            found.setdefault((*words, declaration.declared_at), []).append(declaration)
+    return [
+        DeclaredApart(definition, tuple(by), declared, defined)
+        for (defined, declared, _), by in found.items()
+    ]

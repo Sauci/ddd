@@ -103,9 +103,16 @@ class FakeUnit:
     name: str = "unit.c"
     files: dict[int, str] = field(default_factory=lambda: {1: "unit.c"})
     addresses: dict[int, int] = field(default_factory=dict)
+    elsewhere: dict[int, FakeUnit] = field(default_factory=dict)
+    """The entries that lie in another unit, by offset, each with the unit that holds it. This
+    one cannot walk them, as a pyelftools unit finds no entry outside its own range."""
 
     def children(self, entry: Die) -> Iterator[Die]:
+        assert entry.offset not in self.elsewhere, "the entry lies in another unit"
         return entry.iter_children()
+
+    def holding(self, entry: Die) -> FakeUnit:
+        return self.elsewhere.get(entry.offset, self)
 
     def operations(self, expression: Any) -> list[tuple[str, list[Any]]]:
         return list(expression)
@@ -569,6 +576,78 @@ class TestTypes:
         )
         first, second = read(variable(b"a", of=shared), variable(b"b", of=shared))
         assert first.type is second.type
+
+
+class TestTypesOfAnotherUnit:
+    """A type two units use, which clang's link-time optimisation writes in one of them: the other
+    refers to it there, and its children and its file are for the unit that holds it to read."""
+
+    HEADER = "types.h"
+
+    def read(self, entry: Die, *others: Die) -> Variable:
+        """The variable ``v`` of ``entry``, a type that lies in another unit with ``others``."""
+        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        second = FakeUnit(
+            die("DW_TAG_compile_unit", variable(of=entry, DW_AT_decl_file=1, DW_AT_decl_line=2)),
+            "second.c",
+            files={1: "second.c", 7: "another.h"},
+            elsewhere={found.offset: first for found in (entry, *others)},
+        )
+        (found,) = read_variables([first, second], big_endian=False)
+        return found
+
+    def test_an_array_takes_its_extents_from_the_unit_that_holds_it(self) -> None:
+        entry = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        assert self.read(entry).type == Array(U8_TYPE, (2,))
+
+    def test_an_enum_takes_its_enumerators_and_its_file_from_the_unit_that_holds_it(self) -> None:
+        entry = die(
+            "DW_TAG_enumeration_type",
+            enumerator(b"ON", 1),
+            DW_AT_name=b"Mode_e",
+            DW_AT_encoding=DW_ATE_UNSIGNED,
+            DW_AT_byte_size=1,
+            DW_AT_decl_file=7,
+            DW_AT_decl_line=3,
+        )
+        found = self.read(entry)
+        assert found.type == Enum(
+            "Mode_e", 1, False, (("ON", 1),), declared_at=Declared(self.HEADER, 3)
+        )
+        assert found.declared_at == Declared("second.c", 2)
+
+    def test_what_a_structure_holds_is_read_through_the_unit_that_holds_it(self) -> None:
+        pair = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        entry = die(
+            "DW_TAG_structure_type",
+            member(b"raw", pair, DW_AT_decl_file=7, DW_AT_decl_line=5),
+            DW_AT_byte_size=2,
+            DW_AT_decl_file=7,
+            DW_AT_decl_line=4,
+        )
+        raw = Member("raw", Array(U8_TYPE, (2,)), 0, declared_at=Declared(self.HEADER, 5))
+        assert self.read(entry, pair).type == Struct(
+            None, 2, (raw,), declared_at=Declared(self.HEADER, 4)
+        )
+
+    def test_a_typedef_s_own_type_may_lie_in_another_unit_again(self) -> None:
+        pair = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        assert self.read(die("DW_TAG_typedef", of=pair, DW_AT_name=b"Pair_t"), pair).type == (
+            Typedef("Pair_t", Array(U8_TYPE, (2,)))
+        )
+
+    def test_a_declaration_of_another_unit_names_a_file_of_that_unit(self) -> None:
+        """The declaration a definition completes, where the definition states the line alone."""
+        declaration = variable(located=False, DW_AT_declaration=DECLARATION, DW_AT_decl_file=7)
+        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        definition = die("DW_TAG_variable", specification=declaration, DW_AT_decl_line=9)
+        second = FakeUnit(
+            die("DW_TAG_compile_unit", definition),
+            files={7: "another.h"},
+            elsewhere={declaration.offset: first},
+        )
+        (found,) = read_variables([first, second], big_endian=False)
+        assert found.declared_at == Declared(self.HEADER, 9)
 
 
 class TestVariables:
@@ -2296,6 +2375,60 @@ class TestUnitsThatDisagreeInTheImage:
                 f"symbol table holds it as 4 bytes{self.TAIL}",
             )
         ]
+
+
+def from_elf(image: str, *names: str) -> tuple[dict[str, dict[str, Any]], list[tuple[str, str]]]:
+    """What ``ddd tool from-elf`` describes of ``image``, by name, and what it reports of it, but
+    for the note every description ends with."""
+    bag = DiagnosticBag()
+    opened = open_image(FIXTURES / f"{image}.elf")
+    description = describe(opened, list(names), scope="output", component=None, bag=bag)
+    described = {
+        entry["definition"]["name"]: entry["definition"] for entry in description.interface
+    }
+    return described, [(d.check, d.message) for d in bag.sorted if d.check != "elf-not-inferred"]
+
+
+def declared_in(source: str, text: str) -> Declared:
+    """Where ``source`` holds ``text``, as the debug information of its image names the place."""
+    lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()
+    (line,) = [number for number, held in enumerate(lines, start=1) if text in held]
+    return Declared(source, line)
+
+
+class TestTypesClangLeavesInAnotherUnit:
+    """clang-lto.elf: clang_lto_b.c refers to the enum and the array type of clang_lto_a.c."""
+
+    NAMES = ("Lto_First", "Lto_Second", "Lto_Mode", "Lto_Pair")
+
+    def test_they_are_read_whichever_variable_is_asked_for_first(self) -> None:
+        described, _ = from_elf("clang-lto", *self.NAMES)
+        assert list(described) == list(self.NAMES)
+        assert from_elf("clang-lto", *reversed(self.NAMES))[0] == described
+        assert described["Lto_Mode"] == {
+            "name": "Lto_Mode",
+            "kind": "measurement",
+            "datatype": "uint32",
+            "conversion": {
+                "kind": "enum",
+                "name": "Lto_Mode_t",
+                "enumerators": {"LTO_OFF": 0, "LTO_ON": 1, "LTO_FAULT": 200},
+            },
+            "init": 200,
+            "volatile": True,
+        }
+        assert described["Lto_Pair"]["dimensions"] == [2]
+        assert described["Lto_Pair"]["init"] == [0x0506, 0x0708]
+
+    def test_each_is_declared_where_the_unit_holding_it_says(self) -> None:
+        """clang_lto.h is file 3 of the first unit, and the second one has no file 3."""
+        image = open_image(FIXTURES / "clang-lto.elf")
+        mode = core(by_name(image, "Lto_Mode").type)
+        assert isinstance(mode, Enum)
+        assert mode.declared_at == declared_in("clang_lto.h", "LTO_FAULT = 200")
+        assert by_name(image, "Lto_Mode").declared_at == declared_in(
+            "clang_lto_b.c", "Lto_Mode_t Lto_Mode"
+        )
 
 
 class TestSectionsOverlaidInTheImage:

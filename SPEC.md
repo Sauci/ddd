@@ -4193,9 +4193,9 @@ written then unless `--force`, which writes what was described. An image that ca
 is not ELF, carries no DWARF or is not linked, a debug-only companion (`objcopy --only-keep-debug`:
 the DWARF, with no allocated section of code or data holding contents, so that no initial value
 can be read; an image whose code alone has none is read), an image whose DWARF holds type units
-(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`) or is compressed
-with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both refused
-before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
+(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`; clang's is read) or
+is compressed with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both
+refused before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
 `2`. The refusals of the debug-only companion, of a malformed `SYMBOL` and of the `-o` are this
 tool's own; every other is the reader's, which `--image` of `ddd generate` makes in the same words
 ([section 6](#6-address-information)).

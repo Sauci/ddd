@@ -275,9 +275,9 @@ arguments reach by their two unit prefixes, as ``cal.c:Gain`` and ``io.c:Gain`` 
 A finding about a variable is shown at its declaration in the C source, as the image recorded
 the path. An image that cannot be used at all - not ELF, without DWARF, a relocatable object
 rather than a linked image, one whose types sit in DWARF type units (``-fdebug-types-section``),
-one built with gcc's link-time optimisation (``-flto``), one whose debug information is
-compressed with zstd rather than zlib (``-gz=zlib``), a debug-only companion, whose sections
-hold none of the program, or a damaged file - is a usage error,
+one built with gcc's link-time optimisation (``-flto``; clang's is read), one whose debug
+information is compressed with zstd rather than zlib (``-gz=zlib``), a debug-only companion,
+whose sections hold none of the program, or a damaged file - is a usage error,
 exit ``2``, and the message names the flag to build it with or without where one would do. So
 are a malformed argument and an ``-o`` naming the image, refused before the image is read.
 

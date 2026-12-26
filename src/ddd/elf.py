@@ -452,9 +452,16 @@ class Unit(Protocol):
     @property
     def top(self) -> Entry: ...
 
+    def holding(self, entry: Entry) -> Unit:
+        """The unit ``entry`` lies in: this one, or another where a reference leads out of it, as
+        clang's link-time optimisation writes a type two units use. An entry's children, and the
+        file it names, are for the unit that holds it to read."""
+        ...
+
     def children(self, entry: Entry) -> Iterator[Entry]:
-        """The children of ``entry``, walked with a forward-only cursor that refuses a sibling
-        pointer leading to an entry that does not lie past the one it leaves."""
+        """The children of ``entry``, which lies in this unit, walked with a forward-only cursor
+        that refuses a sibling pointer leading to an entry that does not lie past the one it
+        leaves."""
         ...
 
     def operations(self, expression: Sequence[int]) -> list[tuple[str, list[Any]]]:
@@ -740,7 +747,8 @@ def _image(path: Path, contents: bytes) -> Image:
             f"-fdebug-types-section"
         )
         raise ElfReadError(msg)
-    units = [_PyelftoolsUnit(cu, dwarf, shown) for cu in compile_units]
+    by_offset: dict[int, _PyelftoolsUnit] = {}
+    units = [_PyelftoolsUnit(cu, dwarf, shown, by_offset) for cu in compile_units]
     # gcc -flto names a variable in the unit of its source, without a location, and locates it
     # in a unit of GNU GIMPLE's, without a name: read as it is, every variable was removed.
     if any(unit.producer.startswith(_LTO_PRODUCER) for unit in units):
@@ -841,12 +849,17 @@ def _object_facts(
 
 
 class _PyelftoolsUnit:
-    """A pyelftools compilation unit, as :class:`Unit` asks for one."""
+    """A pyelftools compilation unit, as :class:`Unit` asks for one. ``by_offset`` is one mapping
+    for all the units of an image, in which each enters itself where it starts."""
 
-    def __init__(self, cu: Any, dwarf: Any, shown: str) -> None:
+    def __init__(
+        self, cu: Any, dwarf: Any, shown: str, by_offset: dict[int, _PyelftoolsUnit]
+    ) -> None:
         self._cu = cu
         self._dwarf = dwarf
         self._shown = shown
+        self._by_offset = by_offset
+        by_offset[cu.cu_offset] = self
         self._parser = DWARFExprParser(cu.structs)
         self.top: Entry = cu.get_top_DIE()
         self.name = _text(self.top.attributes.get("DW_AT_name")) or ""
@@ -857,6 +870,9 @@ class _PyelftoolsUnit:
         # crafted line header allocate before anyone looked.
         self._files: FileTable | None = None
         self._files_read = False
+
+    def holding(self, entry: Any) -> Unit:
+        return self._by_offset[entry.cu.cu_offset]
 
     def children(self, entry: Entry) -> Iterator[Entry]:
         parent = self._node_at(entry.offset)
@@ -1118,10 +1134,11 @@ def _declared(entry: Entry, named: Entry, unit: Unit) -> Declared | None:
     """Where a variable is declared: the definition's own line and file where it states them,
     else those of the declaration it completes."""
     line = _either(entry, named, "DW_AT_decl_line")
-    index = _either(entry, named, "DW_AT_decl_file")
+    stating = entry if "DW_AT_decl_file" in entry.attributes else named
+    index = _value(stating, "DW_AT_decl_file")
     if not isinstance(line, int) or not isinstance(index, int):
         return None
-    path = unit.file(index)
+    path = unit.holding(stating).file(index)
     if path is None:
         return None
     return Declared(path, line)
@@ -1145,7 +1162,8 @@ class _Types:
         """The type ``entry``'s ``DW_AT_type`` names; C's ``void`` where it names none."""
         if "DW_AT_type" not in entry.attributes:
             return Unsupported("void")
-        return self.of(entry.get_DIE_from_attribute("DW_AT_type"), unit)
+        target = entry.get_DIE_from_attribute("DW_AT_type")
+        return self.of(target, unit.holding(target))
 
     def _build(self, entry: Entry, unit: Unit) -> CType:
         tag = entry.tag

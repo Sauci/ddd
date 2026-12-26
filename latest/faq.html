@@ -307,6 +307,10 @@ that reaches the generated c code and the a2l, and the diagnostics point at the 
 consumer rather than at it. The alternative - first declaration wins, or file order wins -
 would make the generated code depend on the order in which a project happens to list its
 includes.</p>
+<p>What an enum lists is not settled this way. Any number of objects share an enum, and one type of its
+name is generated, so its enumerators are the enum’s and not an object’s: the first declaration of
+the enum states them for every object, whatever the object’s own file lists. Two declarations that
+differ are an <code class="docutils literal notranslate"><span class="pre">enum-conflict</span></code>, an error, because only one of them can be generated.</p>
 <p>What that means in practice depends on <em>what</em> the two sides disagree about. A disagreement
 about the interface - kind, datatype, unit, conversion, shape, limits, the <code class="docutils literal notranslate"><span class="pre">volatile</span></code>
 qualifier or the axes an object refers to - is a <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> error and generation

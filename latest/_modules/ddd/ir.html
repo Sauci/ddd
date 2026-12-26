@@ -287,7 +287,11 @@
 <span class="w">    </span><span class="sd">"""Physical unit, as the declaring components agreed on it."""</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span>
-<span class="w">    </span><span class="sd">"""Always present: the conversion the declaration states, as a base ``datatype`` needs one."""</span>
+<span class="w">    </span><span class="sd">"""Always present: the conversion the declaration states, as a base ``datatype`` needs one.</span>
+
+<span class="sd">    An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the</span>
+<span class="sd">    declaration states; a dictionary of format 10 or older records the declaration's own here.</span>
+<span class="sd">    """</span>
 
     <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span>
 <span class="w">    </span><span class="sd">"""Always present: the explicit limits, or the range the datatype and conversion imply."""</span>
@@ -673,7 +677,12 @@
 <span class="w">    </span><span class="sd">"""Physical unit, from the member or from the type it names."""</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span>
-<span class="w">    </span><span class="sd">"""Always present: the conversion the member states, or the one of the scalar type it names."""</span>
+<span class="w">    </span><span class="sd">"""Always present: the conversion the member states, or the one of the scalar type it names.</span>
+
+<span class="sd">    An enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the</span>
+<span class="sd">    member or its type states; a dictionary of format 10 or older records the member's or the type's</span>
+<span class="sd">    own here.</span>
+<span class="sd">    """</span>
 
     <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span>
 <span class="w">    </span><span class="sd">"""Always present: stated, or derived from the storage - a bitfield's from its width."""</span>
@@ -794,8 +803,11 @@
 <span class="sd">``V[1].J.b``, which a member naming a structure composes for the leaves below it. A format 9</span>
 <span class="sd">dictionary carries at most a plain identifier there, and reads back unchanged.</span>
 
-<span class="sd">Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads</span>
-<span class="sd">back unchanged.</span>
+<span class="sd">Format 11 added the ``table`` conversion kind, of which a format 10 dictionary carries none. An</span>
+<span class="sd">object under an enum states the enumerators of the enum's entry in ``enums`` since then: in a format</span>
+<span class="sd">10 dictionary it states those of its own declaration, which are others where two declarations of the</span>
+<span class="sd">enum disagreed. :func:`ddd.deliveries.load_dictionary` reads such an object by the entry, which is</span>
+<span class="sd">what the types header of that delivery declared.</span>
 <span class="sd">"""</span>
 
 
@@ -840,6 +852,9 @@
 
     <span class="n">enums</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">EnumConversion</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 <span class="w">    </span><span class="sd">"""Every enumeration the project declares, one per name, sorted by name.</span>
+
+<span class="sd">    Each has one list of enumerators, however many declarations state it: the one the types header</span>
+<span class="sd">    declares, and every object and leaf under it states.</span>
 
 <span class="sd">    Whether or not an object of this dictionary carries it: a scalar type nothing names, a member</span>
 <span class="sd">    of a structure nobody instantiates and a declaration the analysis dropped declare one too,</span>

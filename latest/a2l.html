@@ -445,10 +445,12 @@ the same string:</p>
 </div>
 <p>The table is written once per enum name rather than once per object, which is the direct
 consequence of <code class="docutils literal notranslate"><span class="pre">enum-conflict</span></code> being an error: because the project cannot contain two
-different definitions of <code class="docutils literal notranslate"><span class="pre">StateA_t</span></code>, one table can serve every object that uses it. The
-upper limit of <code class="docutils literal notranslate"><span class="pre">StateA</span></code> is 15 rather than 255, because the limits of an enum-converted
-object default to the range its enumerators actually span, and offering the calibration
-engineer values that mean nothing is worse than offering too few.</p>
+different definitions of <code class="docutils literal notranslate"><span class="pre">StateA_t</span></code>, one table can serve every object that uses it. A project
+that relaxes the check still gets one table, with the enumerators the types header declares
+(<a class="reference internal" href="file_formats/conversions.html"><span class="doc">Conversions</span></a> says whose they are). The upper limit of <code class="docutils literal notranslate"><span class="pre">StateA</span></code> is 15
+rather than 255, because the limits of an enum-converted object default to the range the
+enumerators of that table span, and offering the calibration engineer values that mean nothing
+is worse than offering too few.</p>
 </section>
 <section id="tables-of-points">
 <h2>Tables of points<a class="headerlink" href="#tables-of-points" title="Link to this heading"></a></h2>

@@ -397,6 +397,12 @@ b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeB' has
 1 error, 2 infos
 </pre></div>
 </div>
+<p>A project that relaxes the check still has one <code class="docutils literal notranslate"><span class="pre">State_t</span></code>, the first one met: a declared type’s
+before a component’s, the types in the order of their names by code point and the components in the
+order they are included. Here that is <code class="docutils literal notranslate"><span class="pre">a.ddd.json</span></code>’s, so <code class="docutils literal notranslate"><span class="pre">STATE_ON</span></code> is 1 in the types header, in
+the a2l’s table and in the dictionary, and <code class="docutils literal notranslate"><span class="pre">ModeB</span></code> is offered 0 to 1. Were it to start at 2, the
+<code class="docutils literal notranslate"><span class="pre">STATE_ON</span></code> of its own file, that would be <code class="docutils literal notranslate"><span class="pre">init-outside-limits</span></code>. The code of the component that
+wrote 2 is compiled against that header and gets the 1, which is why the check is an error.</p>
 <p>Two components declaring the <strong>same</strong> set of values are fine, and only one entry reaches the
 templates for them. Where they differ only in how well they are documented, the better
 documented spelling is the one that reaches the generated code - so a consumer that spelled

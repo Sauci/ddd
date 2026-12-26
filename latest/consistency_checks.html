@@ -814,7 +814,12 @@ enumerator is that one finding rather than two.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enum-conflict</span></code></p></td>
 <td><p>error</p></td>
 <td><p>the same enum type name is defined with different enumerators. One c enum is generated
-per name, so only one set of enumerators could survive.</p></td>
+per name, so only one set of enumerators can survive, and it is the first one met: a
+declared type’s before a component’s, the types in the order of their names by code point,
+the components in the order they are included. The header, the a2l, the dictionary and a
+comparison of two deliveries all go by it, and so do the checks of an object under the enum:
+its datatype has to hold those enumerators, and its limits and its <code class="docutils literal notranslate"><span class="pre">init</span></code> lie within their
+span, whatever its own file says of them.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unknown-reference</span></code></p></td>
 <td><p>error</p></td>

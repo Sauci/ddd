@@ -257,7 +257,9 @@ them working out who owns an object, or how a disagreement between two component
 Where components disagreed, the <strong>producing component’s declaration is the one that
 survives</strong>: the analysis reports the disagreement against the deviating consumer and puts
 the producer’s definition into the dictionary, so a backend never sees two versions of one
-object.</p>
+object. What an enumeration lists is not settled so, being the enumeration’s and not one object’s:
+every object under it states the enumerators of its entry in <code class="docutils literal notranslate"><span class="pre">enums</span></code>, whatever the producer’s own
+file lists.</p>
 <p>The <strong>condition is the producing declaration’s.</strong> A variable that only exists when a
 preprocessor symbol is defined carries that expression here, which is what the c backend
 wraps in <code class="docutils literal notranslate"><span class="pre">#if</span></code> and what the a2l backend notes in a comment, a2l having no notion of
@@ -333,7 +335,12 @@ tool. Format 10 lets a leaf’s <code class="docutils literal notranslate"><span
 which a member naming a structure composes for every leaf below it; a format 9 dictionary
 holds at most one identifier there, and reads back unchanged. Format 11 carries a
 <a class="reference internal" href="file_formats/conversions.html"><span class="doc">table conversion</span></a>, each number of it as the description wrote it;
-a format 10 dictionary holds none, and reads back unchanged.</p>
+a format 10 dictionary holds none. From format 11 on, an object or a leaf under an enumeration
+states the enumerators of that enumeration’s entry in <code class="docutils literal notranslate"><span class="pre">enums</span></code>. Before that it stated those of its
+own declaration, which are others where two declarations of the enumeration disagreed. The entry is
+what the types header of that delivery declared, whatever the format, so a comparison takes each
+object of an older dictionary by it. The a2l of such a delivery could carry another list in its
+<code class="docutils literal notranslate"><span class="pre">COMPU_VTAB</span></code>, the one of the object written first, which the dictionary does not record.</p>
 <p>It is also what tells a dictionary from any other json file: every dump states it, and a file that
 states neither it, nor <code class="docutils literal notranslate"><span class="pre">project</span></code>, nor <code class="docutils literal notranslate"><span class="pre">component</span></code> - a file holding only a <code class="docutils literal notranslate"><span class="pre">name</span></code>, say - is no
 delivery and is refused as such, where its missing <code class="docutils literal notranslate"><span class="pre">format</span></code> would otherwise have read as the
@@ -504,9 +511,11 @@ elided here for space):</p>
 <p><code class="docutils literal notranslate"><span class="pre">additionalProperties</span></code> is <code class="docutils literal notranslate"><span class="pre">false</span></code> here, as it is on every object DDD describes - the one
 open door is <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, whose blocks belong to the plugins that own them - so a consumer
 validating against the schema finds a key it was not expecting instead of skipping it.
-<code class="docutils literal notranslate"><span class="pre">enums</span></code> carries the distinct enumerations the objects use, so a consumer that wants to
+<code class="docutils literal notranslate"><span class="pre">enums</span></code> carries the distinct enumerations the project declares, so a consumer that wants to
 emit a type per enumeration - which is what the c backend offers its templates as
-<code class="docutils literal notranslate"><span class="pre">model.enums</span></code> - does not have to walk every object and de-duplicate them itself.
+<code class="docutils literal notranslate"><span class="pre">model.enums</span></code> - does not have to walk every object and de-duplicate them itself. An object or a
+leaf under one of them states the same enumerators, with the same descriptions, whichever of the
+project’s files its own declaration is in.
 <code class="docutils literal notranslate"><span class="pre">constants</span></code> records the <a class="reference internal" href="file_formats/constants.html"><span class="doc">declared constants</span></a> whole - name,
 value and description - so a dimension an object spells by name stays resolvable from the
 document alone. <code class="docutils literal notranslate"><span class="pre">rasters</span></code> records the
@@ -742,10 +751,14 @@ no version to compare them with.</p>
 <dt class="sig sig-object py" id="ddd.ir.DataDictionary.enums">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">enums</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="data_contracts.html#ddd.models.EnumConversion" title="ddd.models.EnumConversion"><span class="pre">EnumConversion</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#ddd.ir.DataDictionary.enums" title="Link to this definition"></a></dt>
 <dd><p>Every enumeration the project declares, one per name, sorted by name.</p>
+<p>Each has one list of enumerators, however many declarations state it: the one the types header
+declares, and every object and leaf under it states.</p>
 <p>Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
 of a structure nobody instantiates and a declaration the analysis dropped declare one too,
 and the types header declares them all.</p>
 <p>Every enumeration the project declares, one per name, sorted by name.</p>
+<p>Each has one list of enumerators, however many declarations state it: the one the types header
+declares, and every object and leaf under it states.</p>
 <p>Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
 of a structure nobody instantiates and a declaration the analysis dropped declare one too,
 and the types header declares them all.</p>
@@ -996,6 +1009,11 @@ none, and empty for an object nothing stamped.</p>
 <dt class="sig sig-object py" id="ddd.ir.ResolvedObject.conversion">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">conversion</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Conversion</span></span><span class="property"> <span class="pre">[Required]</span></span><a class="headerlink" href="#ddd.ir.ResolvedObject.conversion" title="Link to this definition"></a></dt>
 <dd><p>Always present: the conversion the declaration states, as a base <code class="docutils literal notranslate"><span class="pre">datatype</span></code> needs one.</p>
+<p>An enum’s enumerators are those of its entry in the dictionary’s <code class="docutils literal notranslate"><span class="pre">enums</span></code>, whichever list the
+declaration states; a dictionary of format 10 or older records the declaration’s own here.</p>
+<p>Always present: the conversion the declaration states, as a base <code class="docutils literal notranslate"><span class="pre">datatype</span></code> needs one.</p>
+<p>An enum’s enumerators are those of its entry in the dictionary’s <code class="docutils literal notranslate"><span class="pre">enums</span></code>, whichever list the
+declaration states; a dictionary of format 10 or older records the declaration’s own here.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -1876,6 +1894,13 @@ path is half of the identity. Empty in a dictionary from format 5 or older.</p>
 <dt class="sig sig-object py" id="ddd.ir.ResolvedLeaf.conversion">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">conversion</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Conversion</span></span><span class="property"> <span class="pre">[Required]</span></span><a class="headerlink" href="#ddd.ir.ResolvedLeaf.conversion" title="Link to this definition"></a></dt>
 <dd><p>Always present: the conversion the member states, or the one of the scalar type it names.</p>
+<p>An enum’s enumerators are those of its entry in the dictionary’s <code class="docutils literal notranslate"><span class="pre">enums</span></code>, whichever list the
+member or its type states; a dictionary of format 10 or older records the member’s or the type’s
+own here.</p>
+<p>Always present: the conversion the member states, or the one of the scalar type it names.</p>
+<p>An enum’s enumerators are those of its entry in the dictionary’s <code class="docutils literal notranslate"><span class="pre">enums</span></code>, whichever list the
+member or its type states; a dictionary of format 10 or older records the member’s or the type’s
+own here.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">

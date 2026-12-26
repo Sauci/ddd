@@ -954,19 +954,26 @@ class TestVariables:
 
     def test_a_variable_of_a_namespace_declares_none_of_its_short_name(self) -> None:
         """``float Scope::Shared;``, which completes a declaration inside the namespace, beside the
-        ``Shared`` of a unit in C."""
+        ``Shared`` of a unit in C: it is no declaration of that one, and the unit of C++ does not
+        define that one with it, so an ``extern`` of that one in the unit is handed out."""
         inside = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
         scoped = die(
             "DW_TAG_variable", specification=inside, DW_AT_location=Attr(AT, "DW_FORM_exprloc")
         )
+        outside = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
         defined = variable(b"Shared", DW_AT_external=EXTERNAL)
-        units = [
-            FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
-            FakeUnit(die("DW_TAG_compile_unit", scoped), "scope.cc"),
-        ]
-        found: list[Variable] = []
-        read_variables(units, big_endian=False, declarations=found)
-        assert found == []
+
+        def of_other_units(*entries: Die) -> list[str]:
+            units = [
+                FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
+                FakeUnit(die("DW_TAG_compile_unit", *entries), "scope.cc"),
+            ]
+            found: list[Variable] = []
+            read_variables(units, big_endian=False, declarations=found)
+            return [entry.missing for entry in found]
+
+        assert of_other_units(scoped) == []
+        assert of_other_units(scoped, outside) == [DECLARED_ONLY]
 
     @pytest.mark.parametrize("attribute", ["DW_AT_linkage_name", "DW_AT_MIPS_linkage_name"])
     @pytest.mark.parametrize(("symbol", "listed"), [(b"Raw_Shared", []), (b"Shared", ["Shared"])])

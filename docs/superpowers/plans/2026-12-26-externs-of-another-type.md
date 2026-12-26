@@ -26,6 +26,7 @@ Real images showed what else stands in the way of the same answer. It is part of
 | 3 | Of two units named `config.c`, each compiled in its own directory, one defines `Gain` and the other declares it. The reader tells units apart by their names, takes the two for one, and lists no declaration |
 | 4 | `extern float Table[];`, the usual way a header declares a table, is read as an array of nothing in particular, though the image says what its elements are |
 | 5 | `extern float Gain __asm__("Raw_Gain");` is a declaration of the symbol `Raw_Gain`, and is listed as one of `Gain` |
+| 6 | A unit that also uses a `const volatile short` has gcc 14 state `extern const volatile _Atomic(short) Gain;` as an atomic `const volatile short`. The check of an `extern`'s qualifiers stops at the `_Atomic`: beside an A2L it says of this one, which is right, that it holds none, and of one that adds a `volatile` nothing |
 
 ## Global Constraints
 
@@ -76,8 +77,8 @@ class Unsupported:
 # ddd.image_types, Task 2
 @dataclass(frozen=True, slots=True)
 class DeclaredApart:
-    by: tuple[Variable, ...]        # one declaration of each unit that makes it, in link order
     definition: Variable
+    by: tuple[Variable, ...]        # one declaration of each unit that makes it, in link order
     declared: str                   # "as a floating point number of 4 bytes"
     defined: str                    # "as an unsigned integer of 4 bytes"
     message: str                    # a property: the sentence both commands print
@@ -131,7 +132,7 @@ Each is a choice this work made where neither the specification nor the maintain
 2. **The toolbox has a warning of its own for it, `elf-extern-conflict`.** `elf-type-conflict` is an error and leaves the variable out, since no one description of it is right. Here one is, the definition's, and it is described. Beside an A2L it is `elf-mismatch`, which names already a consumer's `extern` that leaves out `volatile`. Cost: a project that ignores `elf-mismatch` for one of the two hides the other.
 3. **`const` and `volatile` are no part of this finding.** Beside an A2L a declaration is held to the qualifiers of the description as before, in a finding of its own. The toolbox says nothing of them, as before: code that gives a unit a read-only view with `extern const` means it. Cost: the toolbox does not say that an `extern` leaves out `volatile`.
 4. **The enumerators of an enum are not compared, in either command.** An integer of its size is right C for an enum, and a unit that lists other enumerators still reads the number that is there. The toolbox prints the definition's. Cost: a unit built against an older list of an enum is not named.
-5. **One finding for each line of the source that is wrong**, naming the units it was compiled into: that is what a reader has to mend. A header in two hundred units is one finding, and one wrong line pasted into three files is three. Cost: a line that a unit's debug information does not state is told with the others that state none.
+5. **One finding for each line of the source that is wrong**, naming the units it was compiled into: that is what a reader has to mend. A header in two hundred units is one finding, and one wrong line pasted into three files is three. A line is told by its file and not by the path a unit gives it, which starts at the directory the unit was compiled in: `../inc/old.h` of one and `../../inc/old.h` of another may be one file, and `decl.h` of two directories is two. Cost: a line that a unit's debug information does not state is told with the others that state none.
 6. **An array without a length is compared by its elements**, and by the dimensions that are stated. C calls `float Table[]` and `float Table[8]` one type, so its missing length is no difference. The definitions of a variable are compared the same way, where a unit leaves the length out. Cost: `extern uint8_t Block[];` over a structure is named, which some code writes to read the structure as bytes; C leaves it undefined.
 7. **A declaration that states another linkage name is left out.** `__asm__("Raw_Gain")` makes it one of the symbol `Raw_Gain`, whatever its name in C. Cost: it is held to no variable at all, `Raw_Gain` included.
 8. **Nothing is said where it is not certain which variable the `extern` means:** where the image has globals of the name at two addresses, which a tool makes by hiding the symbols of a module, a prefix chooses one of them and the `extern` belongs to either. Cost: a wrong `extern` in such an image is not named.
@@ -139,6 +140,7 @@ Each is a choice this work made where neither the specification nor the maintain
 ## Left open
 
 - **clang does not record an `extern`**, so its images say nothing of one, right or wrong. gcc records those a unit uses.
+- **Two pointers count as one type, whatever they point to, and so do two unions**, here as between two definitions. DDD describes neither, and the reader does not look into them.
 - **An `extern` written inside a function is not read.** gcc puts it inside the function's entry, and the reader looks at the top of a unit, for the variables as for these. Reading every function of an image for it would cost most of the time a large image takes.
 
 ## Progress log
@@ -146,3 +148,8 @@ Each is a choice this work made where neither the specification nor the maintain
 | Task | Commit | State |
 | --- | --- | --- |
 | baseline | a4717d42 | The head of [the plan before this one](2026-12-26-clang-images.md), whose gate is in it: 15533 passed, 100 % |
+| 1 | bdee4bcc, 6e83a56d | The fixture image `externs-disagree`, and the reader: a declaration is told by the unit it lies in and by the symbol it means, and an array without a length says what it is of |
+| 2 | dfb064f9 | `declared_apart`, one finding for each wrong line |
+| 3 | fb766977 | `elf-mismatch` beside an A2L, with sections 4 and 6 of the specification, the pages and the changelog |
+| 4 | e1a74f50 | `elf-extern-conflict` in the toolbox, with section 7.3 and its pages |
+| 5 | 5960813a, f7dc744d, 209d0224 | What the checks of real programs brought up: one line named by two paths was told twice, seven lines no test held, and row 6 of the table above |

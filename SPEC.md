@@ -4101,7 +4101,11 @@ size and the name, the place, the width and the type of each member. A typedef, 
 member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
 unit leaves out, as `-g1` leaves out every type and `float Table[];` the length, is held against
 none, and neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of one
-type with `uint32_t`, and of another than `float`. A unit that declares the variable and does not
+type with `uint32_t`, and of another than `float`. Nor is anything held against a type of C++ that
+the reader does not take apart, a class or a structure with a base class or a static member, since
+one header may give a unit of C the variable as a plain structure, or as the number that a
+`std::atomic` is of. A `char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned
+integer it is in C. A unit that declares the variable and does not
 define it, as an `extern` does, is none of them. The variable is described by the first
 unit, by name, that leaves nothing of its type out, the ones that state its address first, or, where
 each leaves something out, as the length of a structure's last array or how large an `_Atomic` type

@@ -48,6 +48,7 @@ DW_ATE_SIGNED: Final = 0x05
 DW_ATE_SIGNED_CHAR: Final = 0x06
 DW_ATE_UNSIGNED: Final = 0x07
 DW_ATE_UNSIGNED_CHAR: Final = 0x08
+DW_ATE_UTF: Final = 0x10
 
 _SIGNED_ENCODINGS: Final = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 
@@ -105,10 +106,14 @@ signed enum written in one of them is sign-extended from that width only where t
 enum's whole width (gcc writes a positive enumerator as the ``dataN`` that holds it, so a
 narrower one is positive)."""
 
+_CLASS: Final = "a class"
+_BASE_CLASS: Final = "a structure with a base class"
+_STATIC_MEMBER: Final = "a structure with a static member"
+
 _UNSUPPORTED: Final = {
     "DW_TAG_pointer_type": "a pointer",
     "DW_TAG_union_type": "a union",
-    "DW_TAG_class_type": "a class",
+    "DW_TAG_class_type": _CLASS,
     "DW_TAG_reference_type": "a reference",
     "DW_TAG_rvalue_reference_type": "a reference",
     "DW_TAG_subroutine_type": "a function",
@@ -117,20 +122,27 @@ _UNSUPPORTED: Final = {
     "DW_TAG_unspecified_type": "an unspecified type",
 }
 
-
-_BASE_CLASS: Final = "a structure with a base class"
-_STATIC_MEMBER: Final = "a structure with a static member"
-
 UNTYPED: Final = "void"
 """What the reader says of a type no entry states: C's ``void``, which is what a variable of a unit
 built with ``-g1`` is said to be."""
 UNSIZED: Final = "an array without a fixed size of at least one element"
 UNDEFINED_STRUCT: Final = "a structure declared but never defined"
 UNDEFINED_ENUM: Final = "an enum declared but never defined"
-UNSTATED: Final = frozenset({UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM})
-"""What an :class:`Unsupported` says of a type a unit leaves out, whole or in part: another unit
-that describes the same variable may state it. The other kinds are types stated in full, which
-this module does not describe."""
+UNSTATED: Final = frozenset(
+    {
+        UNTYPED,
+        UNSIZED,
+        UNDEFINED_STRUCT,
+        UNDEFINED_ENUM,
+        _CLASS,
+        _BASE_CLASS,
+        _STATIC_MEMBER,
+    }
+)
+"""What an :class:`Unsupported` says of a type that another unit describing the same variable may
+state: one that this unit leaves out, whole or in part, and one of C++ this module does not take
+apart, which a header may give a unit of C as a structure without the base class, or as a number.
+The other kinds are types stated in full, which this module does not describe."""
 
 
 class ElfReadError(ValueError):

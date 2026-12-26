@@ -25,6 +25,7 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    DW_ATE_UTF,
     REMOVED,
     UNDEFINED_ENUM,
     UNDEFINED_STRUCT,
@@ -116,6 +117,7 @@ SAME: dict[str, tuple[CType, CType]] = {
     "two spellings of one base type": (U32, Base("long unsigned int", DW_ATE_UNSIGNED, 4)),
     "signed char and an integer of one byte": (S8, Base("int8", DW_ATE_SIGNED, 1)),
     "unsigned char and an integer of one byte": (U8, Base("uint8", DW_ATE_UNSIGNED, 1)),
+    "a character of C++ and the integer C has for it": (Base("char16_t", DW_ATE_UTF, 2), U16),
     "an array of a typedef'd array": (
         Array(Typedef("Row_t", Array(U8, (3,))), (2,)),
         Array(U8, (2, 3)),
@@ -455,10 +457,23 @@ class TestWhatReadsAlike:
         ]
 
 
+LEFT_OUT = [
+    UNTYPED,
+    UNSIZED,
+    UNDEFINED_STRUCT,
+    UNDEFINED_ENUM,
+    "a class",
+    "a structure with a base class",
+    "a structure with a static member",
+]
+"""What is said of a type that another unit may state: one left out, and one of C++ the reader does
+not take apart, which one header gives a unit of C as a plain structure or as a number."""
+
+
 class TestWhatAUnitLeavesOut:
     """Debug information that leaves a type out says nothing another unit can contradict."""
 
-    @pytest.mark.parametrize("what", [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM])
+    @pytest.mark.parametrize("what", LEFT_OUT)
     @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
     def test_a_type_left_out_agrees_with_any(self, what: str, wrap: object) -> None:
         assert callable(wrap)
@@ -592,6 +607,13 @@ class TestWhatAUnitLeavesOut:
         assert fullest([untyped, partly]) is partly
         assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
+
+    def test_one_of_c_stands_for_what_is_not_read_of_c_plus_plus(self) -> None:
+        """A weak definition of a unit of C++, whose header derives the structure."""
+        derived = at(Unsupported("a structure with a base class"), "a.cc")
+        plain = at(PAIR, "b.c")
+        assert fullest([derived, plain]) is plain
+        assert fullest([derived, at(Unsupported("a class"), "b.cc")]) is derived
 
     @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
     def test_one_that_leaves_a_length_out_does_not_where_another_states_it(
@@ -806,9 +828,12 @@ class TestADeclarationOfAnotherType:
         for definition, seen in (pair, reversed(pair)):
             assert told(definition, declared(seen, "use.c")) == []
 
-    @pytest.mark.parametrize("what", [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM])
-    def test_nor_of_one_that_leaves_the_type_out(self, what: str) -> None:
-        assert told(PAIR, declared(Unsupported(what), "use.c")) == []
+    @pytest.mark.parametrize("what", LEFT_OUT)
+    @pytest.mark.parametrize("ctype", [PAIR, U32], ids=["a structure", "a number"])
+    def test_nor_of_one_that_leaves_the_type_out(self, what: str, ctype: CType) -> None:
+        """``std::atomic<unsigned>`` is a structure with a base class beside an ``atomic_uint``."""
+        assert told(ctype, declared(Unsupported(what), "use.c")) == []
+        assert told(Unsupported(what), declared(ctype, "use.c")) == []
 
     @pytest.mark.parametrize("seen", [U32, Enum("Old_e", 4, False, (("OFF", 0),))])
     def test_an_enum_is_the_integer_of_its_size_whatever_it_lists(self, seen: CType) -> None:

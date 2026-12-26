@@ -13,9 +13,9 @@ aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array 
 and the qualifiers of a member are seen through; the encoding and the size of an element, the
 shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
 of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
-type and a header the length of a table, contradicts nobody. Beside a description, and for an
-``extern`` beside the definition, two that read the same bytes alike are of one type as well
-(:class:`Comparison`).
+type and a header the length of a table, contradicts nobody, and neither does a class of C++, which
+the reader does not take apart. Beside a description, and for an ``extern`` beside the definition,
+two that read the same bytes alike are of one type as well (:class:`Comparison`).
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -36,6 +36,7 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    DW_ATE_UTF,
     UNSTATED,
     Array,
     Base,
@@ -52,7 +53,8 @@ from ddd.elf import (
 )
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
-_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
+_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR, DW_ATE_UTF})
+"""``char16_t`` is a type of its own in C++, and an unsigned integer in C."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +73,8 @@ class Peeled:
 
     @property
     def stated(self) -> bool:
-        """Whether the unit says what the type is, and does not leave it out."""
+        """Whether the unit says what the type is: it does not leave it out, and it is none of
+        C++ that the reader does not take apart (:data:`ddd.elf.UNSTATED`)."""
         return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
 
 

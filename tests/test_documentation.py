@@ -5296,7 +5296,11 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "What a unit leaves out, as `-g1` leaves out every type and `float Table[];` the "
             "length, is held against none, and neither is `_Atomic`, which DWARF states from "
             "version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of another than "
-            "`float`.",
+            "`float`. Nor is anything held against a type of C++ that the reader does not take "
+            "apart, a class or a structure with a base class or a static member, since one header "
+            "may give a unit of C the variable as a plain structure, or as the number that a "
+            "`std::atomic` is of. A `char16_t` or a `char32_t`, each a type of its own in C++, is "
+            "the unsigned integer it is in C.",
             "The variable is described by the first unit, by name, that leaves nothing of its type "
             "out, the ones that state its address first, or, where each leaves something out, as "
             "the length of a structure's last array or how large an `_Atomic` type is, by the "
@@ -5316,7 +5320,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "the types are judged over every unit that defines the variable",
             "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
             "states from version 5 on.",
-            "One that calls it `_Atomic` gives way too, to a unit that does not.",
+            "One that calls it `_Atomic` gives way too, to a unit that does not, and so does one "
+            "of C++ that makes it a class, or a structure with a base class or a static member, "
+            "which the tool does not take apart.",
             "or for one variable that two units describe with two types",
         ):
             assert sentence in page, sentence

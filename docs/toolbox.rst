@@ -273,7 +273,8 @@ enumerators of an enum, and each member of a structure by its name, its place, i
 type. Two names for one type do not make two, and neither does ``_Atomic``, which DWARF states from
 version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is held against it:
 the variable is described by a unit that does. One that calls it ``_Atomic`` gives way too, to a
-unit that does not.
+unit that does not, and so does one of C++ that makes it a class, or a structure with a base class
+or a static member, which the tool does not take apart.
 
 A unit that only declares the variable, with an ``extern``, is none of them. The variable is
 described as it is defined, and an ``extern`` of another type is ``elf-extern-conflict``, a warning:

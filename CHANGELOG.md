@@ -1154,7 +1154,8 @@ A build of DDD from its sources, and a release of it:
   is wrong, with the units compiled with it and what each of the two is.  The size and the encoding
   of an element, the shape and the members of a structure count.  An integer for an enum of its size
   and sign, an unsigned one of one byte for a boolean, a table declared without its length and the
-  names of types do not.  The `const` and the `volatile` of an `extern` are held to the description,
+  names of types do not, and neither does a class of C++, or a structure with a base class, which
+  DDD does not read.  The `const` and the `volatile` of an `extern` are held to the description,
   with `--image` alone, as they were.  Only gcc records what a unit declares and does not define,
   and one declared inside a function is not read.  Migrating costs a fix of the header: a `STRICT`
   build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it

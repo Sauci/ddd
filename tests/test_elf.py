@@ -7,7 +7,7 @@ import itertools
 import json
 import re
 import struct
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +17,12 @@ import elftools
 import pytest
 from build_elf_fixtures import UNITS
 from elftools.elf.elffile import ELFFile
-from elftools.elf.enums import ENUM_ST_INFO_BIND, ENUM_ST_INFO_TYPE, ENUM_ST_SHNDX
+from elftools.elf.enums import (
+    ENUM_ST_INFO_BIND,
+    ENUM_ST_INFO_TYPE,
+    ENUM_ST_SHNDX,
+    ENUM_ST_VISIBILITY,
+)
 
 import ddd.elf as ddd_elf
 from ddd.cli import EXIT_OK, main
@@ -3096,19 +3101,8 @@ class TestAModuleThatKeepsItsNamesInTheImage:
         """An assembler gives a label neither a type nor a size, and the module's own may be the
         one that no unit describes, whose symbol is local as a ``static``'s is. A function is no
         variable, though it may have the name of one."""
-
-        def edited(symbol: Any, entry: bytearray) -> None:
-            if (symbol.name, symbol["st_info"]["bind"]) != ("Module_Undescribed", "STB_GLOBAL"):
-                return
-            assert (symbol["st_info"]["type"], symbol["st_size"]) == ("STT_OBJECT", 4)
-            binding = ENUM_ST_INFO_BIND[stated.get("bind", "STB_GLOBAL")]
-            entry[4] = binding << 4 | ENUM_ST_INFO_TYPE[stated.get("type", "STT_OBJECT")]
-            if "shndx" in stated:
-                entry[6:8] = ENUM_ST_SHNDX[stated["shndx"]].to_bytes(2, "little")
-            entry[8:16] = stated.get("value", symbol["st_value"]).to_bytes(8, "little")
-            entry[16:24] = stated.get("size", 4).to_bytes(8, "little")
-
         held = [("Module_Undescribed", "module_app.c"), ("Module_Undescribed", "module_use.c")]
+        edited = restated("Module_Undescribed", "STB_GLOBAL", stated)
         image = with_symbols(tmp_path, "module-localized", edited)
         assert self.declared(image) == [*([] if may else held), ("Module_Own", "module_use.c")]
 
@@ -3137,6 +3131,84 @@ class TestAModuleThatKeepsItsNamesInTheImage:
                 "declaration uses the variable as what it is not",
             )
         ]
+
+
+class TestTheOneGlobalOfAName:
+    """``Image.globals``: where the program's own variable of each name is, of which a linker
+    leaves one. Read off module-localized.elf, whose application has a ``Module_Undescribed`` at
+    0x403004 and whose module has one of its own, made local, at 0x40300c."""
+
+    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> int | None:
+        """Where the global ``Module_Undescribed`` is, the symbol of binding ``bind`` edited."""
+        change = restated("Module_Undescribed", bind, stated)
+        path = with_symbols(tmp_path, "module-localized", change)
+        return open_image(Path(f"{path}.elf")).globals.get("Module_Undescribed")
+
+    def test_it_is_the_application_s_and_no_local_one(self) -> None:
+        found = open_image(FIXTURES / "module-localized.elf").globals
+        assert {name: at for name, at in found.items() if name.startswith("Module_")} == {
+            "Module_Dropped": 0x403000,
+            "Module_Undescribed": 0x403004,
+        }
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"bind": "STB_WEAK"},
+            {"type": "STT_NOTYPE", "size": 0},
+            {"type": "STT_COMMON"},
+            {"shndx": "SHN_ABS"},
+            {"visibility": "STV_HIDDEN"},
+        ],
+        ids=[
+            "weak",
+            "a label",
+            "common to several units",
+            "absolute, as a linker script states one",
+            "hidden, as GNU ld leaves it in a program",
+        ],
+    )
+    def test_every_global_symbol_that_may_be_of_a_variable_is_one(
+        self, tmp_path: Path, stated: dict[str, Any]
+    ) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == 0x403004
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"bind": "STB_LOCAL"},
+            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"},
+            {"type": "STT_TLS"},
+            {"type": "STT_FUNC"},
+            {"shndx": "SHN_UNDEF", "value": 0, "size": 0},
+        ],
+        ids=[
+            "local",
+            "local and hidden",
+            "of each thread",
+            "a function",
+            "undefined, as of another image",
+        ],
+    )
+    def test_no_other_symbol_is(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+        """gold and lld make a hidden global local, and so are the hidden ones of a module that a
+        tool made local before: which of the two it is of, its symbol does not say."""
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) is None
+
+    def test_two_at_two_addresses_are_not_one(self, tmp_path: Path) -> None:
+        """No linker writes them, and a tool that puts two programs into one file may."""
+        assert self.edited(tmp_path, "STB_LOCAL", {"bind": "STB_GLOBAL"}) is None
+
+    def test_one_that_two_tables_hold_is_one(self) -> None:
+        """A program linked dynamically has a table of what it exports beside the whole one."""
+        with (FIXTURES / "module-localized.elf").open("rb") as stream:
+            table = ELFFile(stream).get_section_by_name(".symtab")
+            once, twice = (
+                _symbol_table(SimpleNamespace(iter_sections=lambda tables=tables: tables)).globals
+                for tables in ([table], [table, table])
+            )
+        assert once == twice
+        assert once["Module_Undescribed"] == 0x403004
 
 
 class TestTypesClangLeavesInAnotherUnit:
@@ -3231,6 +3303,25 @@ def with_symbols(tmp_path: Path, image: str, change: Callable[[Any, bytearray], 
     path = tmp_path / f"{image}.elf"
     path.write_bytes(bytes(data))
     return str(path.with_suffix(""))
+
+
+def restated(name: str, bind: str, stated: Mapping[str, Any]) -> Callable[[Any, bytearray], None]:
+    """A change for :func:`with_symbols`, of a little endian image of 64 bits: the symbol ``name``
+    of binding ``bind`` states what ``stated`` has, and what it stated of the rest."""
+
+    def change(symbol: Any, entry: bytearray) -> None:
+        if (symbol.name, symbol["st_info"]["bind"]) != (name, bind):
+            return
+        info = {**symbol["st_info"], **stated}
+        entry[4] = ENUM_ST_INFO_BIND[info["bind"]] << 4 | ENUM_ST_INFO_TYPE[info["type"]]
+        if "visibility" in stated:
+            entry[5] = ENUM_ST_VISIBILITY[stated["visibility"]]
+        if "shndx" in stated:
+            entry[6:8] = ENUM_ST_SHNDX[stated["shndx"]].to_bytes(2, "little")
+        entry[8:16] = stated.get("value", symbol["st_value"]).to_bytes(8, "little")
+        entry[16:24] = stated.get("size", symbol["st_size"]).to_bytes(8, "little")
+
+    return change
 
 
 class TestVariablesAnOptimisationRenames:

@@ -536,6 +536,12 @@ class TestSizes:
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
+    def test_so_is_the_size_of_one_that_clang_renamed(self) -> None:
+        renamed = replace(image({("V.0", 0x100): 4}), renamed={("V", 0x100): "V.0"})
+        apart = described_apart([at(U16)], renamed, Comparison(enumerators=True))
+        assert apart is not None
+        assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
+
     def test_a_symbol_beside_two_sizes_is_told(self) -> None:
         apart = described_apart(
             [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(enumerators=True)

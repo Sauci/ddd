@@ -366,7 +366,7 @@ class Image:
     """The ``st_size`` of every object symbol, by its name and address: how large the linker
     says the variable is, which is what a description of it is held against; 0, as one that states
     none, where two symbols of the name at the address state two. A ``renamed`` one is here under
-    its own name alone, its size being that of what clang made of the variable."""
+    its own name alone (:meth:`symbol_of`)."""
 
     object_sections: dict[tuple[str, int], int | str] = field(default_factory=dict)
     """The section every object symbol names (``st_shndx``), by its name and address, as the

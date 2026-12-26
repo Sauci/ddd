@@ -193,12 +193,13 @@ def described_apart(
     Sizes come first, and with them the one the symbol table states (a symbol of size 0 states
     none): two sizes are told as such, whatever else differs.
     """
+    name = variables[0].name
     address = next(variable.address for variable in variables if variable.address is not None)
     sized = [
         (variable, size) for variable in variables if (size := size_of(variable.type)) is not None
     ]
     sizes = {size for _, size in sized}
-    symbol = image.object_sizes.get((variables[0].name, address))
+    symbol = image.object_sizes.get((image.symbol_of(name, address), address))
     if symbol:
         sizes.add(symbol)
     if len(sizes) > 1:

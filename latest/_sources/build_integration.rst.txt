@@ -742,7 +742,8 @@ Options
        ``<stem>_ddd_a2l``, built by default, writes it after the link - again whenever the image relinks or a description changes,
        and never otherwise. ``DDD_A2L`` names it here too, and ``STRICT``,
        ``SEVERITY`` and ``BYTE_ORDER`` apply to it. The image has to be ELF with DWARF, built
-       with ``-g`` and without ``-flto``. Refused together with ``ADDRESS_MAP`` or ``NO_A2L``.
+       with ``-g``, and by gcc without ``-flto``. Refused together with ``ADDRESS_MAP`` or
+       ``NO_A2L``.
    * - ``BYTE_ORDER little|big``
      - byte order reported in the a2l.
    * - ``A2L_MODULE_FRAGMENT <file>``
@@ -836,7 +837,8 @@ step stops on it, exit 2, with "its DWARF comes from gcc's link-time optimisatio
 tool does not read; build it without -flto". A project that links with ``-flto`` and keeps it
 takes its addresses from a map instead (``ADDRESS_MAP``, below), with the offset of each
 structure member worked out beside it, since the a2l has to describe the image that is
-flashed.
+flashed. An image clang linked with ``-flto`` is read. Linked with ``-Wl,-x`` as well, it has lost
+the symbols of most of its globals, which that optimisation makes local, and those are not placed.
 
 The image route is also the only one that carries bitfields. A bitfield's record states the word
 that holds the field and a ``BIT_MASK`` of its bits, which only the image's debug information says,

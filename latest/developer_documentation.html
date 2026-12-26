@@ -411,12 +411,12 @@ the version</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">analysis</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ddd.addresses</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.agreement</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.compare</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ddd.deliveries</span></code></p></td>
+<code class="docutils literal notranslate"><span class="pre">ddd.deliveries</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.image_types</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
 <code class="docutils literal notranslate"><span class="pre">analysis</span></code></p></td>
 <td><p>ownership, agreement between components, references; whether one dictionary may replace
-another; a build’s addresses and the image that places each symbol; a delivery as it was
-handed over</p></td>
+another; a build’s addresses, the image that places each symbol and whether its units agree
+on what they describe; a delivery as it was handed over</p></td>
 <td><p>how anything is rendered</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">backend_base</span></code></p></td>
@@ -854,7 +854,11 @@ its own. Four more pin what it reports where an image holds more than one answer
 state one name at one address in two ways, and one built without <code class="docutils literal notranslate"><span class="pre">-g</span></code> whose symbols are larger
 than the description beside it; two sections a linker script overlays at one address; and a C++
 unit, built by arm-none-eabi-g++, whose base class, static member and namespace the reader
-refuses.</p>
+refuses. One is linked with <code class="docutils literal notranslate"><span class="pre">-Wl,-x</span></code> by i686 gcc, whose linker drops the symbols of the statics
+and leaves a local one of its own. The last four are clang’s, from beyond <code class="docutils literal notranslate"><span class="pre">-O2</span></code>: the blocks of
+variables it makes for Arm at <code class="docutils literal notranslate"><span class="pre">-Oz</span></code>, one of which the linker discards, and link-time
+optimisation, whole and thin, which writes a type two units use into one of them and renames the
+symbol of what it moves.</p>
 <p>The images are committed, so the suite needs neither Docker nor a compiler. They are built in
 Docker, out of <code class="docutils literal notranslate"><span class="pre">tests/fixtures/elf/src/</span></code>, by <code class="docutils literal notranslate"><span class="pre">docker/build_elf_fixtures.py</span></code> in the image of
 <code class="docutils literal notranslate"><span class="pre">docker/elf-fixtures.Dockerfile</span></code>, a Debian image pinned by digest. Its packages are not

@@ -835,7 +835,8 @@ the complete a2l: the run before the link leaves the a2l out, as <code class="do
 <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code>, built by default, writes it after the link - again whenever the image relinks or a description changes,
 and never otherwise. <code class="docutils literal notranslate"><span class="pre">DDD_A2L</span></code> names it here too, and <code class="docutils literal notranslate"><span class="pre">STRICT</span></code>,
 <code class="docutils literal notranslate"><span class="pre">SEVERITY</span></code> and <code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span></code> apply to it. The image has to be ELF with DWARF, built
-with <code class="docutils literal notranslate"><span class="pre">-g</span></code> and without <code class="docutils literal notranslate"><span class="pre">-flto</span></code>. Refused together with <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> or <code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code>.</p></td>
+with <code class="docutils literal notranslate"><span class="pre">-g</span></code>, and by gcc without <code class="docutils literal notranslate"><span class="pre">-flto</span></code>. Refused together with <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> or
+<code class="docutils literal notranslate"><span class="pre">NO_A2L</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">BYTE_ORDER</span> <span class="pre">little|big</span></code></p></td>
 <td><p>byte order reported in the a2l.</p></td>
@@ -932,7 +933,8 @@ step stops on it, exit 2, with “its DWARF comes from gcc’s link-time optimis
 tool does not read; build it without -flto”. A project that links with <code class="docutils literal notranslate"><span class="pre">-flto</span></code> and keeps it
 takes its addresses from a map instead (<code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code>, below), with the offset of each
 structure member worked out beside it, since the a2l has to describe the image that is
-flashed.</p>
+flashed. An image clang linked with <code class="docutils literal notranslate"><span class="pre">-flto</span></code> is read. Linked with <code class="docutils literal notranslate"><span class="pre">-Wl,-x</span></code> as well, it has lost
+the symbols of most of its globals, which that optimisation makes local, and those are not placed.</p>
 <p>The image route is also the only one that carries bitfields. A bitfield’s record states the word
 that holds the field and a <code class="docutils literal notranslate"><span class="pre">BIT_MASK</span></code> of its bits, which only the image’s debug information says,
 so the a2l written from a map, or with no address source, leaves every bitfield out and says so

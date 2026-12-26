@@ -261,12 +261,21 @@ apart, and the structure is described by its storage); and a variable of a names
 the top of its unit beside the C variables, is ``elf-no-storage`` and no candidate by its short
 name, so that a DDD object of that name is not given the address of ``ns::name``.
 
-One name at one address is one variable, however many units describe it, and the tool says so
-where the descriptions disagree about it, ``elf-type-conflict``: a common symbol (``-fcommon``)
+One name at one address is one variable, however many units define it, and the tool says so
+where the definitions disagree about it, ``elf-type-conflict``: a common symbol (``-fcommon``)
 declared at two sizes, an array declared with two lengths, a weak definition over a strong one of
-another type, and a description whose size is not the size its symbol states, as a unit built
-without ``-g`` leaves it. The variable is left out, since no one of the descriptions is right, and a unit prefix does not
-change that: the sizes are judged over every unit of the image that holds the name there.
+another type, an ``unsigned int`` that another unit defines as a ``float``, and a description whose
+size is not the size its symbol states, as a unit built without ``-g`` leaves it. The variable is
+left out, since no one of the descriptions is right, and a unit prefix does not change that: the
+types are judged over every unit that defines the variable. A unit that only declares it, with an
+``extern``, is none of them: the type it gives the variable is not compared. The types are compared
+by what DDD would declare: the size and the encoding of an element, the shape, ``const`` and
+``volatile``, the enumerators of an enum, and each member of a structure by its name, its place, its
+width and its type. Two names for one type do not make two, and neither does ``_Atomic``, which
+DWARF states from version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is
+held against it: the variable is described by a unit that does. One that calls it ``_Atomic`` gives
+way too, to a unit that does not.
+
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two
 arguments reach by their two unit prefixes, as ``cal.c:Gain`` and ``io.c:Gain`` do, is refused as
@@ -275,9 +284,9 @@ arguments reach by their two unit prefixes, as ``cal.c:Gain`` and ``io.c:Gain`` 
 A finding about a variable is shown at its declaration in the C source, as the image recorded
 the path. An image that cannot be used at all - not ELF, without DWARF, a relocatable object
 rather than a linked image, one whose types sit in DWARF type units (``-fdebug-types-section``),
-one built with gcc's link-time optimisation (``-flto``), one whose debug information is
-compressed with zstd rather than zlib (``-gz=zlib``), a debug-only companion, whose sections
-hold none of the program, or a damaged file - is a usage error,
+one built with gcc's link-time optimisation (``-flto``; clang's is read), one whose debug
+information is compressed with zstd rather than zlib (``-gz=zlib``), a debug-only companion,
+whose sections hold none of the program, or a damaged file - is a usage error,
 exit ``2``, and the message names the flag to build it with or without where one would do. So
 are a malformed argument and an ``-o`` naming the image, refused before the image is read.
 
@@ -305,28 +314,32 @@ under DDD's identifiers.
      - error
      - several compilation units define the name, other than as one variable at one
        address; ``UNIT:NAME`` takes one. A tentative definition two units share
-       (``-fcommon``) is one variable. Two arguments that each take a variable of one name,
-       from two units, are refused too, naming both arguments
+       (``-fcommon``) is one variable, and so is a definition link-time optimisation kept of two,
+       whichever unit is asked for. Two ``static`` variables that a linker put at one address, as it
+       may two constants of one content, are two only where their types differ. Two arguments that
+       each take a variable of one name, from two units, are refused too, naming both arguments
    * - ``elf-no-storage``
      - error
-     - the variable has no address: only declared, folded into a constant or removed by the
-       compiler, thread-local, at a location that is not a fixed address, discarded by the
-       linker - which leaves its address at 0, at all ones or, with gold, at an offset into
-       the section it dropped, so that an external variable with no object symbol of its name
-       at its address counts as discarded, and so does a ``static`` with no local object symbol of its name
-       there where the image holds any, a link made with ``-Wl,-x`` dropping them all and
-       leaving the ``static`` to be read by its address alone - or at an address no section
-       of the image holds. A global the symbol table holds and no unit with debug information
-       defines, one written in assembly or built without ``-g``, is said to be defined where
-       the debug information does not describe it. A name each of several units leaves without
-       an address, as a header's ``static const`` each folded, is reported once, naming the
+     - the variable has no address: only declared, folded into a constant, removed by the
+       compiler or by link-time optimisation, thread-local, at a location that is not a fixed
+       address, discarded by the linker, or at an address no section of the image holds. A linker
+       leaves the address of a variable it discarded at 0, at all ones or, with gold, at an offset
+       into the section it dropped, so that an external variable with no object symbol of its name
+       at its address counts as discarded, or as one of two constants of one content, of which clang
+       keeps one, a symbol clang renamed, as ``Count.5`` for ``Count``, counting as one of its name;
+       and so does a ``static`` where the image holds the symbols of its ``static`` variables and
+       none of its name there: a link made with ``-Wl,-x`` drops them, and a ``static`` is then read
+       by its address alone. A global the symbol table holds and no unit with debug information
+       defines, one written in assembly or built without ``-g``, is said to be defined where the
+       debug information does not describe it. A name each of several units leaves without an
+       address, as a header's ``static const`` each folded, is reported once, naming the
        units, since a unit prefix would take none of them. A variable of a C++ namespace or
        class, which no short name names, is refused here too
    * - ``elf-section-ambiguous``
      - error
      - two sections of the image hold the variable's address, as a linker script that overlays
-       them makes it, and its symbol names neither, so its section and its initial value cannot
-       be stated
+       them makes it, and its symbol names neither, or two symbols of its name name both, so its
+       section and its initial value cannot be stated
    * - ``elf-type-unsupported``
      - error
      - a type DDD cannot state - a pointer, a union, a ``long double`` wider than eight bytes,
@@ -335,8 +348,8 @@ under DDD's identifiers.
        no type, as ``-g1`` leaves every one
    * - ``elf-type-conflict``
      - error
-     - one name stands for two different structures or enums, or for one variable that two
-       units, or a unit and the symbol table, give two sizes
+     - one name stands for two different structures or enums, or for one variable that two units
+       describe with two types, or that a unit gives another size than the symbol table
    * - ``elf-init-unsupported``
      - error
      - an initial value DDD has no spelling for, such as NaN, or one whose bytes run past

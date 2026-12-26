@@ -369,6 +369,20 @@ class TestWhatAUnitLeavesOut:
             ("c.c", other),
         ]
 
+    def test_nor_is_one_that_differs_from_the_other_further_on(self) -> None:
+        """It says nothing of the place that is quoted, whatever it says of another."""
+
+        def pair(first: CType, second: CType) -> Struct:
+            return Struct("Two_s", 8, (Member("one", first, 0), Member("two", second, 32)))
+
+        words = f"with 'V.one' as {NUMBER} at byte 0 of its structure"
+        other = "with 'V.one' as a floating point number of 4 bytes at byte 0 of its structure"
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(pair(U32, U32), pair(F32, F32), pair(left_out, U32)) == [
+            ("a.c", words),
+            ("b.c", other),
+        ]
+
     def test_none_that_states_everything_is_needed_to_tell_two_apart(self) -> None:
         """The length of a structure's last array is left out by every unit that declares it so,
         and a unit built with ``-g1`` before them says nothing at all."""

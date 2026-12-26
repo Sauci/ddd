@@ -2062,6 +2062,15 @@ class TestTheDescriptionsOfOneVariable:
         )
         assert self.picked(img, "Map", "b.c:Map") == ([("a.c", Typedef("Map_t", U16))], [])
 
+    def test_a_static_of_another_size_than_its_symbol_is_a_conflict(self) -> None:
+        img = image(
+            stored("Map", U16, unit="a.c", external=False),
+            stored("Map", U16, unit="b.c", address=0x104, external=False),
+        )
+        img = replace(img, object_sizes={("Map", 0x100): 4, ("Map", 0x104): 2})
+        assert self.picked(img, "a.c:Map") == ([], ["elf-type-conflict"])
+        assert self.picked(img, "b.c:Map") == ([("b.c", U16)], [])
+
     def test_a_structure_is_compared_once_for_all_the_variables_of_it(self) -> None:
         """Under ``-fcommon`` every unit that includes a header defines each global the header
         declares, so a large program has hundreds of descriptions of each of hundreds of variables,

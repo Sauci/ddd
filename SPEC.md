@@ -2097,26 +2097,26 @@ Warnings:
   difference with what the description states and what the image holds, located at the image, and
   a note gives the declaration the debug information names. Where the units of the image describe
   one name at one address with two types, by the comparison [section 7.3](#73-toolbox) states but
-  for the enumerators of an enum, which the description states, or a description and the symbol
-  table's size for it disagree, the finding says that instead, whether or not a member of the
-  variable is placed, and the variable is compared with none of them, since none is the one
-  description. A variable no unit of the image gives a type (`-g1`) is not compared. A unit that
-  declares the variable without defining it, as a consumer does through a component header, is
-  held to the qualifiers of the kind as well, since a header that leaves out `volatile` lets that
-  unit's compiler read the variable once where the description says something else writes it: the
-  finding names the unit and the qualifier it lost. A declaration that adds `const` is named too,
-  since the definition is not `const` and two declarations of one object that disagree about it
-  are undefined; every difference is judged as the definition's is. The type it declares is held
-  to the one the variable is defined with, by the comparison [section 7.3](#73-toolbox) states,
-  the enumerators of an enum and the variable's `const` and `volatile` aside: the linker compares
-  no type, so a unit declaring `extern float Gain;` links with the one that defines `unsigned int
-  Gain;`, and reads its bytes as what they are not. That is a finding of its own, one for each
-  line of the source that declares the variable so, naming the units compiled with it, what each
-  of the two is where they first differ, and the line, in a note. The declarations are those the
-  image's debug information states at the top of a unit, which gcc writes for a variable a unit
-  reads and clang leaves out, so the images of clang say nothing of them, and one written inside a
-  function is not read. It is a warning, so a `--strict` build stops at it; the A2L is written
-  from the description either way, and a calibration tool reads the image by it.
+  for what the description states itself, the enumerators of an enum and whether an unsigned byte is
+  a boolean, or a description and the symbol table's size for it disagree, the finding says that
+  instead, whether or not a member of the variable is placed, and the variable is compared with none
+  of them, since none is the one description. A variable no unit of the image gives a type (`-g1`)
+  is not compared. A unit that declares the variable without defining it, as a consumer does through
+  a component header, is held to the qualifiers of the kind as well, since a header that leaves out
+  `volatile` lets that unit's compiler read the variable once where the description says something
+  else writes it: the finding names the unit and the qualifier it lost. A declaration that adds
+  `const` is named too, since the definition is not `const` and two declarations of one object that
+  disagree about it are undefined; every difference is judged as the definition's is. The type it
+  declares is held to the one the variable is defined with, as two definitions are held to each
+  other, the variable's `const` and `volatile` aside: the linker compares no type, so a unit
+  declaring `extern float Gain;` links with the one that defines `unsigned int Gain;`, and reads its
+  bytes as what they are not. That is a finding of its own, one for each line of the source that
+  declares the variable so, naming the units compiled with it, what each of the two is where they
+  first differ, and the line, in a note. The declarations are those the image's debug information
+  states at the top of a unit, which gcc writes for a variable a unit reads and clang leaves out, so
+  the images of clang say nothing of them, and one written inside a function is not read. It is a
+  warning, so a `--strict` build stops at it; the A2L is written from the description either way,
+  and a calibration tool reads the image by it.
 
 Information:
 
@@ -4148,15 +4148,16 @@ A variable is described as it is defined, and an `extern` that gives it another 
 `elf-extern-conflict`: the linker compares no type, so a unit declaring `extern float Gain;` links
 with the one that defines `unsigned int Gain;`, and reads its bytes as what they are not. It is one
 finding for each line of the source that is wrong, naming the units compiled with it. The two types
-are held to each other as those of two definitions are, but for the enumerators of an enum, an
-integer of its size and sign being right C for one, and for the variable's `const` and `volatile`,
-which `--image` holds to the description ([section 4](#4-consistency-checks)). An array whose length
-one of them leaves out, as `extern float Table[];` does, is compared by its elements and by the
-dimensions both state. The declarations are those the debug information states at the top of a unit,
-which gcc writes for a variable the unit uses and clang does not. One that names another symbol,
-with `__asm__`, is not of the variable. Where two globals of the name have an address, as a tool
-leaves them that makes the symbols of a module local before it is linked, nothing says which of them
-an `extern` means, and none is held to either.
+are held to each other as those of two definitions are, but that two which read the same bytes alike
+are one here, as they are beside a description ([section 4](#4-consistency-checks)): an enum and the
+integer of its size and sign, whatever the enum lists, and a boolean and the unsigned integer of one
+byte. The variable's `const` and `volatile` do not count either, which `--image` holds to the
+description. An array whose length one of them leaves out, as `extern float Table[];` does, is
+compared by its elements and by the dimensions both state. The declarations are those the debug
+information states at the top of a unit, which gcc writes for a variable the unit uses and clang
+does not. One that names another symbol, with `__asm__`, is not of the variable. Where two globals
+of the name have an address, as a tool leaves them that makes the symbols of a module local before
+it is linked, nothing says which of them an `extern` means, and none is held to either.
 
 What the image states, the declaration states:
 

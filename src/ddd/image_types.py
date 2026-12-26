@@ -13,7 +13,9 @@ aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array 
 and the qualifiers of a member are seen through; the encoding and the size of an element, the
 shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
 of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
-type and a header the length of a table, contradicts nobody.
+type and a header the length of a table, contradicts nobody. Beside a description, and for an
+``extern`` beside the definition, two that read the same bytes alike are of one type as well
+(:class:`Comparison`).
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -22,7 +24,7 @@ image is read, as that one is.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final
 
 from ddd.diagnostics import LISTED_LIMIT
@@ -262,16 +264,19 @@ class Comparison:
     """Descriptions of one variable, two at a time, walked side by side to the first place where
     they differ.
 
-    ``enumerators`` says whether an enum's count, as they do for whoever takes them from the
-    image: an enum beside an integer of its size is two types then, and one otherwise.
+    ``read_alike`` says that two types which read the same bytes alike are one, as they are where
+    a description is held to an image (:mod:`ddd.agreement`): an enum is the integer of its size
+    and sign then, whatever it lists, and a boolean the unsigned integer of one byte, which
+    AUTOSAR's is. They are two for whoever describes the variable from the image, since the
+    enumerators and the boolean are taken from there.
 
     One serves a whole image, and walks the members of a pair of structures once, however many
     variables and members lead to it: the units of a large program describe each of its many
     globals under ``-fcommon``, all of the few structures of its headers.
     """
 
-    def __init__(self, *, enumerators: bool) -> None:
-        self._enumerators = enumerators
+    def __init__(self, *, read_alike: bool) -> None:
+        self._read_alike = read_alike
         self._walked: dict[tuple[int, int], tuple[Struct, Struct, int]] = {}
         """The pairs of structures walked, by the ids of the two, each with how many of their
         members are alike, from the first on: where the next walk of the pair starts. The two are
@@ -306,7 +311,7 @@ class Comparison:
         """The walk over two parts of the variable that are said in the same words."""
         if one.dimensions:
             trail = trail, "[0]" * len(one.dimensions)
-        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and self._enumerators:
+        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and not self._read_alike:
             yield from _enumerators(one.core, other.core, trail)
         if isinstance(one.core, Struct) and isinstance(other.core, Struct):
             ours, theirs = one.core, other.core
@@ -353,18 +358,31 @@ class Comparison:
     def _apart(
         self, one: Peeled, other: Peeled, *, qualified: bool = False
     ) -> tuple[str, str] | None:
-        """Two types in words, where those tell them apart by more than a length that one of the
-        two leaves out."""
-        words = self._words(one, qualified=qualified), self._words(other, qualified=qualified)
-        if words[0] == words[1]:
+        """Two types in words, down to the members of a structure and the enumerators of an enum,
+        which are walked one by one; None where nothing tells them apart so far."""
+        if (
+            self._kind(one.core) == self._kind(other.core)
+            and _one_shape(one.dimensions, other.dimensions)
+            and not (qualified and (one.const, one.volatile) != (other.const, other.volatile))
+        ):
             return None
-        ours, theirs = _with_length_of(other, one), _with_length_of(one, other)
-        if self._words(ours, qualified=qualified) == self._words(theirs, qualified=qualified):
-            return None
-        return words
+        return self._words(one, qualified=qualified), self._words(other, qualified=qualified)
+
+    def _kind(self, core: CType) -> tuple[str | None, int, int]:
+        """What tells ``core`` from another type: what it is, its size, and of how many parts."""
+        if isinstance(core, Struct):
+            return "a structure", core.size, len(core.members)
+        if isinstance(core, Enum) and not self._read_alike:
+            return f"{kind_of(core)} enumeration", core.size, len(core.enumerators)
+        if isinstance(core, Base | Enum):
+            kind = kind_of(core)
+            if kind == "a boolean" and core.size == 1 and self._read_alike:
+                kind = "an unsigned integer"
+            return kind, core.size, 0
+        assert isinstance(core, Unsupported)
+        return core.what, 0, 0
 
     def _words(self, found: Peeled, *, qualified: bool = False) -> str:
-        """A type in words, down to the members of a structure, which are walked one by one."""
         words = self._core(found.core)
         if qualified:
             stated = (("const", found.const), ("volatile", found.volatile))
@@ -380,7 +398,7 @@ class Comparison:
         if isinstance(core, Struct):
             size = counted(core.size, "byte")
             return f"a structure of {size} and {counted(len(core.members), 'member')}"
-        if isinstance(core, Enum) and self._enumerators:
+        if isinstance(core, Enum) and not self._read_alike:
             size = counted(core.size, "byte")
             count = counted(len(core.enumerators), "enumerator")
             return f"{kind_of(core)} enumeration of {size} and {count}"
@@ -390,13 +408,12 @@ class Comparison:
         return core.what
 
 
-def _with_length_of(other: Peeled, found: Peeled) -> Peeled:
-    """``found`` with the length of ``other``, where it leaves its own out and the two are of as
-    many dimensions."""
-    if len(found.dimensions) != len(other.dimensions):
-        return found
-    pairs = zip(found.dimensions, other.dimensions, strict=True)
-    return replace(found, dimensions=tuple(ours or theirs for ours, theirs in pairs))
+def _one_shape(ours: tuple[int, ...], theirs: tuple[int, ...]) -> bool:
+    """Whether two shapes are of one array: as many dimensions, each of one extent, where neither
+    leaves it out."""
+    return len(ours) == len(theirs) and all(
+        one == other or 0 in (one, other) for one, other in zip(ours, theirs, strict=True)
+    )
 
 
 def _spelled(trail: _Trail) -> str:
@@ -464,8 +481,8 @@ def declared_apart(
     of the source, in the order the units are linked.
 
     A type is what the bytes of the variable are read as, so ``const`` and ``volatile`` are left
-    out of it here, and so are the enumerators of an enum by the ``comparison`` a caller gives:
-    C takes an integer of its size for one.
+    out of it here, and the ``comparison`` a caller gives takes two that read them alike for one:
+    C gives an enum to a unit as an integer, and DDD's own C a boolean as an unsigned one.
     """
     found: dict[tuple[str, str, tuple[str, int] | None], list[Variable]] = {}
     for declaration in declarations:

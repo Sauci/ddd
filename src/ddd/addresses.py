@@ -304,7 +304,7 @@ def addresses_from_image(
     # A variable is looked up once, however many of its members are asked for: what its units say
     # of it is compared member by member there.
     roots: dict[str, _Root | str | _Absent] = {}
-    comparison = Comparison(enumerators=False)
+    comparison = Comparison(read_alike=True)
     asked = [(symbol, None) for symbol in symbols] + list((bitfields or {}).items())
     for symbol, size in asked:
         found = _ROOT.match(symbol)

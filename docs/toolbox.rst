@@ -280,11 +280,11 @@ described as it is defined, and an ``extern`` of another type is ``elf-extern-co
 ``extern float Gain;`` links with the ``unsigned int Gain;`` of another unit, since a linker
 compares no type, and the code compiled with it reads the integer as a float. It is one finding for
 each line of the source that is wrong, shown at that line, and it names the units compiled with it.
-The types are compared as those of two definitions are, but for ``const`` and ``volatile``, and for
-the enumerators of an enum, which an integer of its size and sign may stand for. An array declared
-without its length, as ``extern float Table[];``, is compared by its elements. Only gcc records what
-a unit declares of a variable it uses and does not define, and an ``extern`` written inside a
-function is not read.
+The types are compared as those of two definitions are, but for ``const`` and ``volatile``, and an
+integer of the size and the sign of an enum may stand for it, as an unsigned one of one byte may for
+a boolean. An array declared without its length, as ``extern float Table[];``, is compared by its
+elements. Only gcc records what a unit declares of a variable it uses and does not define, and an
+``extern`` written inside a function is not read.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

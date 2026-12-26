@@ -71,9 +71,9 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     named = _by_name(image.variables)
     declared = _by_name(image.declarations)
     names = sorted(named)
-    comparison = Comparison(enumerators=True)
-    # An extern may list other enumerators, and an integer is right C for an enum.
-    of_externs = Comparison(enumerators=False)
+    comparison = Comparison(read_alike=False)
+    # An integer is right C for an enum, and AUTOSAR's boolean for C's: neither misreads a byte.
+    of_externs = Comparison(read_alike=True)
     described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
     taken: set[_Described] = set()

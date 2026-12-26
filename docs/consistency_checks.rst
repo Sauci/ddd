@@ -942,9 +942,10 @@ it is either a smell or a decision somebody should have taken consciously.
        ``extern`` that gives the variable another type than its definition has is a finding of
        its own, one for each line of the source that does, naming the units compiled with it: the
        linker compares no type, so those units use the variable as what it is not. An integer for
-       an enum of its size and sign is no other type, and neither is an array declared without its
-       length. Only declarations the image's debug information states are seen, which gcc writes
-       for a variable a unit reads and clang does not, and none written inside a function.
+       an enum of its size and sign is no other type, nor is an unsigned one of one byte for a
+       boolean, nor an array declared without its length. Only declarations the image's debug
+       information states are seen, which gcc writes for a variable a unit reads and clang does not,
+       and none written inside a function.
 
 Information
 ~~~~~~~~~~~

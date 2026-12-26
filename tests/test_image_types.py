@@ -96,12 +96,12 @@ def image(sizes: dict[tuple[str, int], int] | None = None) -> Image:
     return Image(Path("hand.elf"), "little", (), (), frozenset(), b"", object_sizes=sizes or {})
 
 
-def said(*types: CType, enumerators: bool = True, size: int = 0) -> list[tuple[str, str]]:
+def said(*types: CType, read_alike: bool = False, size: int = 0) -> list[tuple[str, str]]:
     """What the units ``a.c``, ``b.c`` and so on say of ``V``, each of one of ``types``, where they
     do not agree: the unit and its words, in the order the units are linked."""
     variables = [at(ctype, f"{unit}.c") for unit, ctype in zip("abcde", types, strict=False)]
     apart = described_apart(
-        variables, image({("V", 0x100): size}), Comparison(enumerators=enumerators)
+        variables, image({("V", 0x100): size}), Comparison(read_alike=read_alike)
     )
     return [] if apart is None else [(variable.unit, words) for variable, words in apart.said]
 
@@ -190,11 +190,31 @@ NUMBER = "an unsigned integer of 4 bytes"
 DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
     "the encoding": (U32, F32, f"as {NUMBER}", "as a floating point number of 4 bytes"),
     "the sign": (U32, S32, f"as {NUMBER}", "as a signed integer of 4 bytes"),
-    "a boolean and an integer": (
+    "a boolean and a signed integer": (
         BOOL,
-        U8,
+        S8,
         "as a boolean of 1 byte",
-        "as an unsigned integer of 1 byte",
+        "as a signed integer of 1 byte",
+    ),
+    "a boolean of four bytes and an integer": (
+        Base("bool", DW_ATE_BOOLEAN, 4),
+        U32,
+        "as a boolean of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "how many booleans or integers": (
+        nested(Array(BOOL, (2,))),
+        nested(Array(U8, (3,))),
+        "with 'V.inner' as an array [2] whose element is a boolean of 1 byte at byte 4 of its "
+        "structure",
+        "with 'V.inner' as an array [3] whose element is an unsigned integer of 1 byte at byte 4 "
+        "of its structure",
+    ),
+    "the width of a boolean bitfield": (
+        Struct("F", 1, (Member("on", BOOL, 0, 1),)),
+        Struct("F", 1, (Member("on", U8, 0, 2),)),
+        "with 'V.on' as 1 bit of a boolean of 1 byte at bit 0 of its structure",
+        "with 'V.on' as 2 bits of an unsigned integer of 1 byte at bit 0 of its structure",
     ),
     "an encoding C has no name for": (
         Base("complex half", DW_ATE_COMPLEX_FLOAT, 4),
@@ -346,15 +366,35 @@ class TestWhatCounts:
     @pytest.mark.parametrize(
         ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
     )
-    @pytest.mark.parametrize("enumerators", [True, False])
+    @pytest.mark.parametrize("read_alike", [True, False])
     def test_each_unit_is_quoted_at_the_first_place_they_differ(
-        self, first: CType, second: CType, ours: str, theirs: str, enumerators: bool
+        self, first: CType, second: CType, ours: str, theirs: str, read_alike: bool
     ) -> None:
-        assert said(first, second, enumerators=enumerators) == [("a.c", ours), ("b.c", theirs)]
-        assert said(second, first, enumerators=enumerators) == [("a.c", theirs), ("b.c", ours)]
+        assert said(first, second, read_alike=read_alike) == [("a.c", ours), ("b.c", theirs)]
+        assert said(second, first, read_alike=read_alike) == [("a.c", theirs), ("b.c", ours)]
 
 
-ENUMS: dict[str, tuple[CType, CType, str, str]] = {
+READ_ALIKE: dict[str, tuple[CType, CType, str, str]] = {
+    "a boolean and an unsigned integer of one byte": (
+        BOOL,
+        U8,
+        "as a boolean of 1 byte",
+        "as an unsigned integer of 1 byte",
+    ),
+    "the elements of a member, booleans and unsigned integers of one byte": (
+        nested(Array(BOOL, (4,))),
+        nested(Array(U8, (4,))),
+        "with 'V.inner' as an array [4] whose element is a boolean of 1 byte at byte 4 of its "
+        "structure",
+        "with 'V.inner' as an array [4] whose element is an unsigned integer of 1 byte at byte 4 "
+        "of its structure",
+    ),
+    "a boolean bitfield and an unsigned one of one byte": (
+        Struct("F", 1, (Member("on", BOOL, 3, 1),)),
+        Struct("F", 1, (Member("on", U8, 3, 1),)),
+        "with 'V.on' as 1 bit of a boolean of 1 byte at bit 3 of its structure",
+        "with 'V.on' as 1 bit of an unsigned integer of 1 byte at bit 3 of its structure",
+    ),
     "an enum and an integer": (
         MODE,
         U32,
@@ -382,20 +422,24 @@ ENUMS: dict[str, tuple[CType, CType, str, str]] = {
 }
 
 
-class TestEnums:
-    """An enum's enumerators are what the toolbox prints of it, and what the A2L takes from the
-    description: the first caller asks for them, the second does not."""
+class TestWhatReadsAlike:
+    """Two types that read one variable's bytes alike. The toolbox prints the enumerators of an
+    enum and whether a byte is a boolean, so it tells them apart; whoever holds the image to a
+    description, which states both itself, or an ``extern`` to a definition takes them for one."""
 
-    @pytest.mark.parametrize(("first", "second", "ours", "theirs"), ENUMS.values(), ids=ENUMS)
-    def test_the_enumerators_count_where_they_are_asked_for(
+    @pytest.mark.parametrize(
+        ("first", "second", "ours", "theirs"), READ_ALIKE.values(), ids=READ_ALIKE
+    )
+    def test_they_are_two_types_only_where_that_is_not_what_is_asked(
         self, first: CType, second: CType, ours: str, theirs: str
     ) -> None:
         assert said(first, second) == [("a.c", ours), ("b.c", theirs)]
-        assert said(first, second, enumerators=False) == []
+        assert said(first, second, read_alike=True) == []
+        assert said(second, first, read_alike=True) == []
 
     def test_two_descriptions_are_alike_where_their_enumerators_are(self) -> None:
         renumbered = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 2)))
-        comparison = Comparison(enumerators=True)
+        comparison = Comparison(read_alike=False)
         assert alike(at(MODE), at(Typedef("Mode_t", MODE), "b.c"), comparison)
         assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
 
@@ -405,7 +449,7 @@ class TestEnums:
             ("a.c", "as an unsigned integer enumeration of 4 bytes and 2 enumerators"),
             ("b.c", "as a signed integer enumeration of 4 bytes and 2 enumerators"),
         ]
-        assert said(MODE, signed, enumerators=False) == [
+        assert said(MODE, signed, read_alike=True) == [
             ("a.c", f"as {NUMBER}"),
             ("b.c", "as a signed integer of 4 bytes"),
         ]
@@ -422,7 +466,7 @@ class TestWhatAUnitLeavesOut:
         assert said(left_out, whole) == []
         assert said(whole, left_out) == []
         for one, other in ((left_out, whole), (whole, left_out)):
-            assert Comparison(enumerators=True).of(at(one), at(other)) is None
+            assert Comparison(read_alike=False).of(at(one), at(other)) is None
 
     def test_each_unit_may_leave_out_another_part(self) -> None:
         def pair(first: CType, second: CType) -> Struct:
@@ -588,7 +632,7 @@ class TestSeveralUnits:
 
     def test_the_units_of_each_account_are_listed_together(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c")]
-        apart = described_apart(variables, image(), Comparison(enumerators=True))
+        apart = described_apart(variables, image(), Comparison(read_alike=False))
         assert apart is not None
         assert apart.accounts == {
             f"as {NUMBER}": ["'a.c'", "'c.c'"],
@@ -599,7 +643,7 @@ class TestSeveralUnits:
         """Link-time optimisation keeps one of two definitions, and the other's debug information
         has no place any more: it is the same variable still."""
         variables = [at(U32, "a.c", None), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(read_alike=False))
         assert apart is not None
         assert list(apart.accounts) == [f"as {NUMBER}", "as a floating point number of 4 bytes"]
 
@@ -651,7 +695,7 @@ class TestSeveralUnits:
         members = Walked((Member("one", PAIR, 0), Member("two", U32, 32), Member("last", U32, 64)))
         ours = Struct("S", 12, members)
         theirs = Struct("S", 12, (*tuple(members)[:2], last))
-        comparison = Comparison(enumerators=True)
+        comparison = Comparison(read_alike=False)
         before = members.reached
         for index in range(50):
             one, other = (
@@ -675,19 +719,19 @@ class TestSizes:
         ]
 
     def test_the_symbol_s_size_is_held_against_a_description(self) -> None:
-        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(enumerators=True))
+        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(read_alike=False))
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
     def test_so_is_the_size_of_one_that_clang_renamed(self) -> None:
         renamed = replace(image({("V.0", 0x100): 4}), renamed={("V", 0x100): "V.0"})
-        apart = described_apart([at(U16)], renamed, Comparison(enumerators=True))
+        apart = described_apart([at(U16)], renamed, Comparison(read_alike=False))
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
     def test_a_symbol_beside_two_sizes_is_told(self) -> None:
         apart = described_apart(
-            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(enumerators=True)
+            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(read_alike=False)
         )
         assert apart is not None
         assert apart.symbol == 4
@@ -698,14 +742,14 @@ class TestSizes:
 
     def test_a_symbol_of_no_size_is_not_told_beside_two(self) -> None:
         apart = described_apart(
-            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(enumerators=True)
+            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(read_alike=False)
         )
         assert apart is not None
         assert apart.symbol is None
 
     def test_a_symbol_is_not_told_where_the_types_differ(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(read_alike=False))
         assert apart is not None
         assert apart.symbol is None
 
@@ -713,7 +757,7 @@ class TestSizes:
         apart = described_apart(
             [at(POINTER, "a.c"), at(U16, "b.c")],
             image({("V", 0x100): 4}),
-            Comparison(enumerators=True),
+            Comparison(read_alike=False),
         )
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'b.c'"]}, 4)
@@ -734,7 +778,7 @@ def declared(
 
 def told(definition: CType, *declarations: Variable) -> list[str]:
     """What is said of the units that declare ``V`` otherwise than ``def.c`` defines it."""
-    found = declared_apart(at(definition, "def.c"), declarations, Comparison(enumerators=False))
+    found = declared_apart(at(definition, "def.c"), declarations, Comparison(read_alike=True))
     return [apart.message for apart in found]
 
 
@@ -772,6 +816,26 @@ class TestADeclarationOfAnotherType:
         assert told(MODE, declared(seen, "use.c")) == []
         assert told(seen, declared(MODE, "use.c")) == []
 
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            (Typedef("boolean", U8), BOOL),
+            (
+                Struct("status_t", 2, (Member("code", U8, 0), Member("on", BOOL, 8, 1))),
+                Struct("status_t", 2, (Member("code", U8, 0), Member("on", U8, 8, 1))),
+            ),
+        ],
+        ids=["AUTOSAR's boolean", "a boolean bitfield"],
+    )
+    def test_a_boolean_is_the_unsigned_byte_it_is_described_as(
+        self, old: CType, new: CType
+    ) -> None:
+        """DDD's own C beside the code it was described from, whichever of the two defines the
+        variable: a ``boolean`` of the description is AUTOSAR's ``unsigned char`` there and C's
+        ``bool`` here, and a ``_Bool`` bitfield there a ``uint8`` one here."""
+        assert told(old, declared(new, "use.c")) == []
+        assert told(new, declared(old, "use.c")) == []
+
     def test_the_qualifiers_of_the_variable_are_no_part_of_its_type(self) -> None:
         """``extern const`` gives a unit a view that only reads, and is meant."""
         definition = Qualified(U32, volatile=True)
@@ -803,7 +867,7 @@ class TestADeclarationOfAnotherType:
                 declared(F32, "d.c", 3),
                 declared(F32, "e.c", 5),
             ],
-            Comparison(enumerators=False),
+            Comparison(read_alike=True),
         )
         assert [[variable.unit for variable in apart.by] for apart in found] == [
             ["a.c"],
@@ -832,7 +896,7 @@ class TestADeclarationOfAnotherType:
                 declared(F32, "a.c", 3, "../inc/old.h", "/build/a"),
                 declared(F32, "b.c", 3, "../../inc/old.h", "/build/b/c"),
             ],
-            Comparison(enumerators=False),
+            Comparison(read_alike=True),
         )
         assert [apart.message for apart in found] == [self.WRONG.format("'a.c' and 'b.c'")]
 

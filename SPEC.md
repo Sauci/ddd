@@ -2117,10 +2117,10 @@ Warnings:
   each of the two is where they first differ, and in notes the line and the definition's. The
   declarations are those the image's debug information states at the top of a unit, of which gcc
   writes one for a variable the unit uses and clang none, so the images of clang say nothing of
-  them, and one written inside a function is not read. Nor is one held to anything where two globals
-  had its name before the link, since which of them it means is not known
-  ([section 7.3](#73-toolbox)). It is a warning, so a `--strict` build stops at it; the A2L is
-  written from the description either way, and a calibration tool reads the image by it.
+  them, and one written inside a function is not read. Nor is one held to anything, by its type or
+  by its qualifiers, where it may be of another variable of the name ([section 7.3](#73-toolbox)).
+  It is a warning, so a `--strict` build stops at it; the A2L is written from the description either
+  way, and a calibration tool reads the image by it.
 
 Information:
 
@@ -4165,13 +4165,22 @@ unit of C the variable as a plain structure, or as the number that a `std::atomi
 `char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned integer it is in C. The
 variable's `const` and `volatile` do not count either, which `--image` holds to the description. An
 array whose length one of them leaves out, as `extern float Table[];` does, is compared by its
-elements and by the dimensions both state. The declarations are those the debug information states
-at the top of a unit, of which gcc writes one for a variable the unit uses and clang none. One that
-names another symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a
-definition where the definitions do not agree, no one of them being right, or where two globals had
-the name before the link, as a tool leaves them that makes the symbols of a module local first:
-nothing says which of the two a unit was given, though the debug information may describe only one
-of them, the other's unit being built without `-g`, and the linker may have kept only one.
+elements and by the dimensions both state.
+
+The declarations are those the debug information states at the top of a unit, of which gcc writes
+one for a variable the unit uses and clang none. One that names another symbol, with `__asm__`, is
+not of the variable. Nor is an `extern` held to a definition where the definitions do not agree, no
+one of them being right, or where it may be of another variable. Two have one name where a tool made
+the symbols of a module local before the link, as a library is delivered that keeps its names to
+itself, and nothing says which of the two a unit was given. So none is compared whose name units
+define as two globals, whether the linker kept both or one. Nor is one whose name has another
+symbol, at another address or undefined, that no unit describes, its variable being defined without
+`-g` or in assembly; but for a function's symbol, and for one whose size is another than that of the
+`extern`'s type, which an array without its length leaves open, as does a structure that ends in
+one. A `static` that a unit describes is no such variable, since no other unit is given it. An
+`extern` whose own variable left no trace in the image, the linker having dropped it, or its symbol
+having been renamed or left out (`objcopy --redefine-sym`, `-Wl,-x`), is held to the one of its name
+that a unit describes.
 
 What the image states, the declaration states:
 

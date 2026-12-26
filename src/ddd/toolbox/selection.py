@@ -281,12 +281,14 @@ def _report_declarations(
 ) -> None:
     """Warn of each line of the source that declares a global with another type than its definition
     has. The definition is right, so the variable is described as it is defined. A ``static`` is
-    no other unit's to declare."""
+    no other unit's to declare, and a declaration may be of another global of the name
+    (:meth:`Image.may_be_of_another`)."""
     definitions = [each for each in one.by if each.external]
     if not definitions:
         return
     definition = fullest(sorted(definitions, key=lambda each: each.address is None))
-    for apart in declared_apart(definition, declarations, comparison):
+    of_it = [each for each in declarations if not image.may_be_of_another(each)]
+    for apart in declared_apart(definition, of_it, comparison):
         report(
             bag,
             "elf-extern-conflict",

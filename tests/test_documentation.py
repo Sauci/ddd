@@ -5094,8 +5094,8 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "The declarations are those the image's debug information states at the top of a "
             "unit, of which gcc writes one for a variable the unit uses and clang none, so the "
             "images of clang say nothing of them, and one written inside a function is not read. "
-            "Nor is one held to anything where two globals had its name before the link, since "
-            "which of them it means is not known ([section 7.3](#73-toolbox)).",
+            "Nor is one held to anything, by its type or by its qualifiers, where it may be of "
+            "another variable of the name ([section 7.3](#73-toolbox)).",
         ):
             assert sentence in spec, sentence
         assert "and only the qualifiers are compared" not in spec
@@ -5108,9 +5108,10 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "an array declared without its length, nor a ``bool`` for an unsigned integer of one "
             "byte, or that for it, unless the description states a number there.",
             "Only declarations the image's debug information states are seen, which gcc writes "
-            "for a variable a unit uses and clang does not, none written inside a function, and "
-            "none of a name two globals had before the link, as a library leaves it that keeps its "
-            "names to itself.",
+            "for a variable a unit uses and clang does not, and none written inside a function. "
+            "None is held to anything where it may be of another variable of the name: one of its "
+            "size that no unit describes, as a library or a boot loader has that is linked in "
+            "without ``-g``, or a second global that a unit does.",
         ):
             assert sentence in checks, sentence
 
@@ -5395,10 +5396,19 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "which gcc writes one for a variable the unit uses and clang none. One that names "
             "another symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a "
             "definition where the definitions do not agree, no one of them being right, or where "
-            "two globals had the name before the link, as a tool leaves them that makes the "
-            "symbols of a module local first: nothing says which of the two a unit was given, "
-            "though the debug information may describe only one of them, the other's unit being "
-            "built without `-g`, and the linker may have kept only one.",
+            "it may be of another variable.",
+            "Two have one name where a tool made the symbols of a module local before the link, as "
+            "a library is delivered that keeps its names to itself, and nothing says which of the "
+            "two a unit was given. So none is compared whose name units define as two globals, "
+            "whether the linker kept both or one. Nor is one whose name has another symbol, at "
+            "another address or undefined, that no unit describes, its variable being defined "
+            "without `-g` or in assembly; but for a function's symbol, and for one whose size is "
+            "another than that of the `extern`'s type, which an array without its length leaves "
+            "open, as does a structure that ends in one. A `static` that a unit describes is no "
+            "such variable, since no other unit is given it.",
+            "An `extern` whose own variable left no trace in the image, the linker having dropped "
+            "it, or its symbol having been renamed or left out (`objcopy --redefine-sym`, "
+            "`-Wl,-x`), is held to the one of its name that a unit describes.",
             "A finding about a variable is located at its declaration in the C source, as the "
             "image recorded the path, and `elf-extern-conflict` at the `extern`, with a note at "
             "the definition.",
@@ -5424,8 +5434,11 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "by its elements.",
             "Only gcc records what a unit declares of a variable it uses and does not define, and "
             "an `extern` written inside a function is not read. Neither is one held to anything "
-            "whose name two globals had before the link, as a library leaves it that keeps its "
-            "names to itself: the image does not say which of the two a unit was given.",
+            "where it may be of another variable of the name, since the image does not say which "
+            "of the two a unit was given. That is one that units define as a global as well, as a "
+            "library leaves it that keeps its names to itself, or one that the symbol table alone "
+            "holds, of the size of the `extern`'s type or of none: a library's or a boot loader's, "
+            "linked in without `-g`, or one of assembly.",
         ):
             assert sentence in page, sentence
 

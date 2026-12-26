@@ -424,17 +424,17 @@ _FLAG: Final = frozenset({("a boolean", 1, 0), ("an unsigned integer", 1, 0)})
 
 class ExternComparison(Comparison):
     """A definition and an ``extern`` of another unit, which is right wherever it reads the bytes as
-    what they are, and says so in other words than another definition could.
+    what they are, and may say what that is in other words than a second definition could.
 
     Its ``const`` and ``volatile`` are the unit's view of the variable, an enum is an integer in C,
     and AUTOSAR's boolean an unsigned one of one byte. A unit of C++ may be given a class by the
     header that gives one of C a plain structure, or a number, as ``std::atomic`` beside
     ``_Atomic`` is written, and a ``char16_t`` where that has an unsigned integer.
 
-    An image does not say of an unsigned byte whether it is a flag or a number, which a compiler
-    may not be told is a flag. A description does: ``numbers`` are the parts of the variables it
-    states a number for, each by the path that C reaches it by. It is taken to say one thing of a
-    member in every variable of a structure, whose members are walked once.
+    An image does not say of an unsigned byte whether it is a flag, as AUTOSAR's boolean is, or a
+    number. A description does: ``numbers`` are the parts of the variables it states a number for,
+    each by the path that C reaches it by. It is taken to say one thing of a member in every
+    variable of a structure, whose members are walked once.
     """
 
     _qualified = False

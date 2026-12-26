@@ -945,9 +945,10 @@ it is either a smell or a decision somebody should have taken consciously.
        enum of its size and sign is no other type, nor is an array declared without its length, nor
        a ``bool`` for an unsigned integer of one byte, or that for it, unless the description states
        a number there. Only declarations the image's debug information states are seen, which gcc
-       writes for a variable a unit uses and clang does not, none written inside a function, and
-       none of a name two globals had before the link, as a library leaves it that keeps its names
-       to itself.
+       writes for a variable a unit uses and clang does not, and none written inside a function.
+       None is held to anything where it may be of another variable of the name: one of its size
+       that no unit describes, as a library or a boot loader has that is linked in without ``-g``,
+       or a second global that a unit does.
 
 Information
 ~~~~~~~~~~~

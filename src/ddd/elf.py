@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import posixpath
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final, Literal, Protocol, cast, overload
@@ -70,6 +70,8 @@ WITHOUT_G: Final = (
 )
 """The ending of a reason the symbol table answers: it holds a name whose definition the debug
 information does not describe, so the unit defining it was compiled without ``-g``."""
+_OF_VARIABLES: Final = frozenset({"STT_OBJECT", "STT_NOTYPE", "STT_TLS", "STT_COMMON"})
+"""The types of the symbols that may be of a variable: an assembler gives a label none."""
 SPLIT: Final = (
     "; the symbol table holds it, and the debug information of this image is in separate .dwo "
     "files (-gsplit-dwarf), which this tool does not read"
@@ -416,9 +418,14 @@ class Image:
 
     declarations: tuple[Variable, ...] = ()
     """What the units that only declare a variable some unit defines say of it, one entry per
-    declaration - a consumer's ``extern``, as its header spells it - where the image says which
-    variable that is (:func:`_meant`). Not among ``variables``, which hold a name once, as its
-    definition has it."""
+    declaration - a consumer's ``extern``, as its header spells it - where the units define the
+    name as one global (:func:`_single`). Not among ``variables``, which hold a name once, as its
+    definition has it. One may be of a variable no unit describes (:meth:`may_be_of_another`)."""
+
+    undescribed: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    """Of each name among ``declarations``, the sizes of its symbols that are of no variable a unit
+    describes, as one is that is defined without ``-g`` or in assembly; 0 for one that states
+    none."""
 
     split_dwarf: bool = False
     """Whether the debug information is split (``-gsplit-dwarf``): the image holds a skeleton of
@@ -460,6 +467,21 @@ class Image:
         if external:
             return self.has_object(name, address)
         return not self.local_objects or (name, address) in self.local_objects
+
+    def may_be_of_another(self, declaration: Variable) -> bool:
+        """Whether one of ``declarations`` may be of a variable that no unit describes, and not of
+        the one some unit defines, for all the image says.
+
+        A linker gives every unit that declares a name the one global of it. But a tool can make
+        the symbols of a module local before it is linked (``objcopy --localize-symbol``), as a
+        library is delivered that keeps its names to itself: its units were given the module's own
+        by then, and either of the two may be the one without debug information. Of that there is a
+        symbol alone, which says of its type the size, if anything.
+        """
+        sizes = self.undescribed.get(declaration.name)
+        if sizes is None:
+            return False
+        return 0 in sizes or (size := _fixed_size(declaration.type)) is None or size in sizes
 
     def section_of(self, address: int) -> Section | None:
         """The first section holding ``address``, or None where none does."""
@@ -644,13 +666,24 @@ def size_of(ctype: CType) -> int | None:
     return None
 
 
+def _fixed_size(ctype: CType) -> int | None:
+    """How large every variable of ``ctype`` is; None where that is not known of the type alone, as
+    of a structure that ends in an array without its length: a variable has as much room for it as
+    its initial value asks."""
+    core = core_of(ctype)
+    if isinstance(core, Struct) and core.members:
+        last = core_of(core.members[-1].type)
+        if isinstance(last, Unsupported) and last.what == UNSIZED:
+            return None
+    return size_of(ctype)
+
+
 def read_variables(
     units: Iterable[Unit],
     *,
     big_endian: bool,
     thread_local: frozenset[str] = frozenset(),
     objects: frozenset[tuple[str, int]] = frozenset(),
-    global_symbols: frozenset[tuple[str, int]] = frozenset(),
     address_size: int = 4,
     shown: str = "",
     declarations: list[Variable] | None = None,
@@ -679,9 +712,8 @@ def read_variables(
     a global that some other unit defines - the ones dropped above - so that a caller holding a
     unit's own spelling of a variable to what the definition says has them, which are not
     variables. One bound to a symbol of another name (:func:`_of_another`) is of another variable,
-    and left out; so is one that may mean another than the one described (:func:`_meant`), which
-    ``global_symbols`` says, the name and address of every symbol of the image that a unit can be
-    given for a name it declares.
+    and left out, as is every one of a name that the units define as two globals
+    (:func:`_single`).
     """
     types = _Types(big_endian=big_endian)
     symbols = _Symbols(thread_local, objects, frozenset({0, (1 << (8 * address_size)) - 1}))
@@ -711,33 +743,43 @@ def read_variables(
         # which is the unit's own header, and not another unit's reading of the variable. Asked
         # of the unit and not of its name, which two units of two directories may share.
         every.extend(variable for variable in seen if variable.name not in own)
+    if declarations is not None:
+        single = _single(defined)
+        declarations.extend(variable for variable in every if variable.name in single)
     names = {variable.name for variable in defined}
     defined.extend(variable for name, variable in declared.items() if name not in names)
-    if declarations is not None:
-        meant = _meant(defined, global_symbols)
-        declarations.extend(variable for variable in every if variable.name in meant)
     return tuple(defined)
 
 
-def _meant(variables: Iterable[Variable], global_symbols: Iterable[tuple[str, int]]) -> set[str]:
-    """The names of the globals that a declaration in another unit is known to mean: the ones that
-    are one variable each, whatever says where it is.
+def _single(variables: Iterable[Variable]) -> set[str]:
+    """The names that the units define as one global each, whatever says where it is.
 
-    A linker gives every unit that declares a name the one global symbol of it, which may be one no
-    unit describes, being defined in assembly or without ``-g``. A tool can make the symbols of a
-    module local before it is linked (``objcopy --localize-symbol``), as a library is delivered that
-    keeps its names to itself: its units were given the module's own by then, which its debug
-    information still calls a global, and the linker may have discarded it since. The image says of
-    no unit which of the two it was given. What a compiler left out of its unit none was given.
+    Two of one name are two variables where a tool made the symbols of a module local before it
+    was linked, which its debug information still calls globals; and the linker may have discarded
+    either since. What a compiler left out of its unit is no second one: no unit was given it.
     """
     places: dict[str, set[int | None]] = {}
     for variable in variables:
         if variable.external and variable.missing not in _LEFT_OUT:
             places.setdefault(variable.name, set()).add(variable.address)
-    for name, address in global_symbols:
-        if name in places:
-            places[name].add(address)
-    return {name for name, found in places.items() if len(found) == 1 and None not in found}
+    return {name for name, found in places.items() if len(found) == 1}
+
+
+def _undescribed(
+    variables: Iterable[Variable],
+    names: Container[str],
+    symbols: Iterable[tuple[str, int | None, int]],
+) -> dict[str, frozenset[int]]:
+    """The sizes of the ``symbols`` of ``names`` that are of none of ``variables``, which is what
+    the units describe, by their names (:attr:`Image.undescribed`)."""
+    described = {
+        (variable.name, variable.address) for variable in variables if variable.address is not None
+    }
+    found: dict[str, set[int]] = {}
+    for name, address, size in symbols:
+        if name in names and (name, address) not in described:
+            found.setdefault(name, set()).add(size)
+    return {name: frozenset(sizes) for name, sizes in found.items()}
 
 
 def _of_another(declaration: Entry, name: str) -> bool:
@@ -882,7 +924,6 @@ def _image(path: Path, contents: bytes) -> Image:
         big_endian=not elf.little_endian,
         thread_local=symbols.thread_local,
         objects=symbols.objects,
-        global_symbols=symbols.global_symbols,
         address_size=elf.elfclass // 8,
         shown=shown,
         declarations=declarations,
@@ -907,6 +948,9 @@ def _image(path: Path, contents: bytes) -> Image:
         object_sizes=symbols.sizes,
         object_sections=symbols.sections,
         declarations=tuple(declarations),
+        undescribed=_undescribed(
+            variables, {variable.name for variable in declarations}, symbols.of_variables
+        ),
     )
 
 
@@ -944,9 +988,10 @@ class _SymbolTable:
     sizes: dict[tuple[str, int], int]
     sections: dict[tuple[str, int], int | str]
     thread_local: frozenset[str]
-    global_symbols: frozenset[tuple[str, int]]
-    """The name and address of every symbol the image defines that is not local, whatever it is
-    of: what a unit that declares the name is given by the linker, a label of assembly as well."""
+    of_variables: frozenset[tuple[str, int | None, int]]
+    """The name, the address and the size of every symbol that may be of a variable
+    (:data:`_OF_VARIABLES`): a label of assembly as well, and one the image asks for and does not
+    define, which has no address."""
 
 
 def _symbol_table(elf: ELFFile) -> _SymbolTable:
@@ -972,7 +1017,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     sections: dict[tuple[str, int], set[int | str]] = {}
     dotted: dict[tuple[str, int], str] = {}
     local: set[tuple[str, int]] = set()
-    global_symbols: set[tuple[str, int]] = set()
+    of_variables: set[tuple[str, int | None, int]] = set()
     thread_local: set[str] = set()
     of_files = False
     # Two statics of one name can share an address: one on each page a linker script overlays,
@@ -981,9 +1026,11 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
         if not isinstance(table, SymbolTableSection):
             continue
         for symbol in table.iter_symbols():
-            kind, binding = symbol["st_info"]["type"], symbol["st_info"]["bind"]
-            if binding != "STB_LOCAL" and symbol["st_shndx"] != "SHN_UNDEF":
-                global_symbols.add((symbol.name, symbol["st_value"]))
+            kind = symbol["st_info"]["type"]
+            if kind in _OF_VARIABLES:
+                defined = symbol["st_shndx"] != "SHN_UNDEF"
+                address = symbol["st_value"] if defined else None
+                of_variables.add((symbol.name, address, symbol["st_size"]))
             if kind == "STT_FILE":
                 of_files = True
             elif kind == "STT_TLS":
@@ -992,7 +1039,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
                 key = (symbol.name, symbol["st_value"])
                 sizes.setdefault(key, set()).add(symbol["st_size"])
                 sections.setdefault(key, set()).add(symbol["st_shndx"])
-                if binding == "STB_LOCAL":
+                if symbol["st_info"]["bind"] == "STB_LOCAL":
                     local.add(key)
                 name, dot, _ = symbol.name.partition(".")
                 if dot:
@@ -1008,7 +1055,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
             key: index for key, found in sections.items() if (index := _only(found)) is not None
         },
         thread_local=frozenset(thread_local),
-        global_symbols=frozenset(global_symbols),
+        of_variables=frozenset(of_variables),
     )
 
 

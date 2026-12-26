@@ -289,8 +289,11 @@ is a flag, as AUTOSAR's ``boolean`` is, or a number, which a description does sa
 nothing, since the tool does not take it apart. An array declared without its length, as ``extern
 float Table[];``, is compared by its elements. Only gcc records what a unit declares of a variable
 it uses and does not define, and an ``extern`` written inside a function is not read. Neither is one
-held to anything whose name two globals had before the link, as a library leaves it that keeps its
-names to itself: the image does not say which of the two a unit was given.
+held to anything where it may be of another variable of the name, since the image does not say which
+of the two a unit was given. That is one that units define as a global as well, as a library leaves
+it that keeps its names to itself, or one that the symbol table alone holds, of the size of the
+``extern``'s type or of none: a library's or a boot loader's, linked in without ``-g``, or one of
+assembly.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

@@ -210,7 +210,8 @@ class Held:
 
     declarations: tuple[Variable, ...] = ()
     """The declarations of the variable other units make without defining it: a consumer's
-    ``extern``, as its header spells it (:attr:`Image.declarations`)."""
+    ``extern``, as its header spells it (:attr:`Image.declarations`), where it can be of no other
+    one of its name (:meth:`Image.may_be_of_another`)."""
 
     offset: int = 0
     """Where the symbol lies from the variable's own address, in bytes: ``0`` for the variable
@@ -448,7 +449,8 @@ def _root(
         for each in described:
             if all(comparison.of(kind, each) is not None for kind in kinds):
                 kinds.append(each)
-    held = Held(variable, variable.type, image.symbol_of(name, address), tuple(declared))
+    of_it = tuple(each for each in declared if not image.may_be_of_another(each))
+    held = Held(variable, variable.type, image.symbol_of(name, address), of_it)
     size = None if apart is None else image.symbol_size(name, address)
     return _Root(address, size, held, tuple(kinds), apart)
 

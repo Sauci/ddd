@@ -2464,6 +2464,18 @@ class TestAnExternOfAnotherType:
         assert warned.location == Location(Path("use.c"), line=7)
         assert warned.notes == (("defined here", Location(Path("def.c"), line=3)),)
 
+    @pytest.mark.parametrize(("size", "told"), [(4, False), (0, False), (2, True)])
+    def test_one_that_may_be_of_another_variable_of_the_name_is_not_held_to_this_one(
+        self, size: int, told: bool
+    ) -> None:
+        """Which the symbol table alone holds, with the size of it or none."""
+        img = self.with_declarations([stored("Gain", U32, unit="def.c")], self.declared(F32))
+        img = replace(img, undescribed={"Gain": frozenset({size})})
+        assert self.told(img, "Gain") == (
+            ["def.c"],
+            [("elf-extern-conflict", self.WRONG.format("use.c", "def.c"))] if told else [],
+        )
+
     def test_one_whose_line_the_image_does_not_state_is_shown_at_the_image(self) -> None:
         img = self.with_declarations([stored("Gain", U32)], self.declared(F32, line=None))
         _, bag = run(img, "Gain")

@@ -3183,14 +3183,14 @@ its own. An object is the image's variable of that name with external linkage: t
 one variable at one address, as `-fcommon` makes them, describe one variable, which is read from the
 first of them that leaves nothing of its type out, or, where each leaves something out, from the
 first that gives it a type, and a `static` of the same name never stands for it, every object a
-dictionary describes being a global. A member is found
-along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
-member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
-index steps over, so that an array of several dimensions is indexed row-major, as C lays it out.
-Where the units describe the variable with two types, the path is followed in each: the member is
-placed where every unit that has it puts it at one place, whichever is linked first, and is not
-placed where two put it at two. Nor is one that in every unit that has it reaches past the end of
-the variable, by the size the variable's symbol states: what lies there is another variable. A
+dictionary describes being a global. A member is found along its access path, typedefs and
+qualifiers, `_Atomic` among them, seen through before each step: `.name` adds the member's offset
+within its structure, and `[i]`, one per dimension, `i` times the size of what the index steps over,
+so that an array of several dimensions is indexed row-major, as C lays it out. Where the units
+describe the variable with two types, the path is followed in each: the member is placed where every
+unit that has it puts it at one place, whichever is linked first, and is not placed where two put it
+at two. Nor is one that in every unit that has it reaches past the end of the variable, by the size
+the variable's symbol states: what lies there is another variable. A
 `bits` member is placed in the same walk, at its word ([section 5.2](#52-a2l)): the bits the image
 gives it, counted from the start of its variable, and the window of the member's datatype that holds
 them, the most aligned one of those that end inside the variable. The mask is that of the image's
@@ -4097,17 +4097,17 @@ which DWARF states from version 5 on: `_Atomic uint32_t` is of one type with `ui
 another than `float`. A unit that declares the variable and does not define it, as an `extern` does,
 is none of them, and the type it declares is not compared. The variable is described by the first
 unit, by name, that leaves nothing of its type out, the ones that state its address first, or, where
-each leaves something out, as the length of a structure's last array, by the first that gives it a
-type. A `static` is its unit's own, but for one that a linker put at the address of another variable
-of its name, as it may two constants of one content: where the two are described with one type they
-are one variable, and otherwise two, for a unit prefix to choose from. The reader is for the C that
-gcc and clang write, and C++ is refused rather than described
-wrongly, each in a sentence of its own: a structure with a base class (`elf-type-unsupported`),
-a structure with a static member, where DWARF writes the static as a member of the structure, as
-DWARF 4 does with no location (`elf-type-unsupported`; at DWARF 5 gcc writes it apart, and the
-structure is described by its storage), and a variable whose definition belongs to another
-scope, a namespace's or a class's, which gcc writes at the top of its unit with a reference to
-its declaration inside the scope, so that it is no candidate by its short name
+each leaves something out, as the length of a structure's last array or how large an `_Atomic` type
+is, by the first that gives it a type. A `static` is its unit's own, but for one that a linker put
+at the address of another variable of its name, as it may two constants of one content: where the
+two are described with one type they are one variable, and otherwise two, for a unit prefix to
+choose from. The reader is for the C that gcc and clang write, and C++ is refused rather than
+described wrongly, each in a sentence of its own: a structure with a base class
+(`elf-type-unsupported`), a structure with a static member, where DWARF writes the static as a
+member of the structure, as DWARF 4 does with no location (`elf-type-unsupported`; at DWARF 5 gcc
+writes it apart, and the structure is described by its storage), and a variable whose definition
+belongs to another scope, a namespace's or a class's, which gcc writes at the top of its unit with a
+reference to its declaration inside the scope, so that it is no candidate by its short name
 (`elf-no-storage`). A unit prefix chooses the unit and nothing more: the types are judged over
 every unit of the image that defines the variable, and the unit of a definition that was dropped
 describes the one that was kept. A variable without an address - only declared, folded into a

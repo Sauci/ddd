@@ -7,11 +7,11 @@ the sources agree - the linker looks at no type - so whoever describes the varia
 to a description, asks here first (:func:`described_apart`).
 
 Two descriptions are of one type where DDD would state the same declaration from either, names
-aside. A typedef, a tag, the spelling of a base type, how an array of arrays is nested and the
-qualifiers of a member are seen through; the encoding and the size of an element, the shape,
-``const`` and ``volatile`` on the variable, and the name, the place, the width and the type of
-every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every type,
-contradicts nobody.
+aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array of arrays is nested
+and the qualifiers of a member are seen through; the encoding and the size of an element, the
+shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
+of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
+type, contradicts nobody.
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -176,12 +176,14 @@ def fullest(variables: Sequence[Variable]) -> Variable:
 
 
 def _whole(ctype: CType) -> bool:
-    """Whether a unit states the type and the type of every member, at any depth."""
+    """Whether a unit states the type and the type of every member, at any depth, and of each how
+    large it is: DWARF does not say it of an ``_Atomic`` one, which a compiler may make larger than
+    the type it is of."""
     waiting = [ctype]
     seen: set[int] = set()
     while waiting:
         found = peeled(waiting.pop())
-        if not found.stated:
+        if not found.stated or (isinstance(found.core, Unsupported) and found.core.of is not None):
             return False
         if isinstance(found.core, Struct) and id(found.core) not in seen:
             seen.add(id(found.core))

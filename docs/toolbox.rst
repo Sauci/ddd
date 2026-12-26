@@ -273,7 +273,8 @@ by what DDD would declare: the size and the encoding of an element, the shape, `
 ``volatile``, the enumerators of an enum, and each member of a structure by its name, its place, its
 width and its type. Two names for one type do not make two, and neither does ``_Atomic``, which
 DWARF states from version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is
-held against it: the variable is described by a unit that does.
+held against it: the variable is described by a unit that does. One that calls it ``_Atomic`` gives
+way too, to a unit that does not.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

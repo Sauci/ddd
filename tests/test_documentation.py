@@ -5260,7 +5260,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "one type with `uint32_t`, and of another than `float`.",
             "The variable is described by the first unit, by name, that leaves nothing of its type "
             "out, the ones that state its address first, or, where each leaves something out, as "
-            "the length of a structure's last array, by the first that gives it a type.",
+            "the length of a structure's last array or how large an `_Atomic` type is, by the "
+            "first that gives it a type.",
             "which is read from the first of them that leaves nothing of its type out, or, where "
             "each leaves something out, from the first that gives it a type",
             "the types are judged over every unit of the image that defines the variable, and the "
@@ -5276,6 +5277,7 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "the types are judged over every unit that defines the variable",
             "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
             "states from version 5 on.",
+            "One that calls it `_Atomic` gives way too, to a unit that does not.",
             "or for one variable that two units describe with two types",
         ):
             assert sentence in page, sentence
@@ -5288,6 +5290,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         """``TestUnitsThatLayTheVariableOutInTwoWays`` in ``tests/test_addresses.py``."""
         spec, _ = self.pages()
         for sentence in (
+            "A member is found along its access path, typedefs and qualifiers, `_Atomic` among "
+            "them, seen through before each step:",
             "Where the units describe the variable with two types, the path is followed in each: "
             "the member is placed where every unit that has it puts it at one place, whichever is "
             "linked first, and is not placed where two put it at two. Nor is one that in every "

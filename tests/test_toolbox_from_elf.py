@@ -2089,6 +2089,14 @@ class TestTheDescriptionsOfOneVariable:
         assert self.picked(img, "Gain") == ([("b.c", U16)], [])
         assert self.picked(img, "a.c:Gain") == ([("a.c", Unsupported("void"))], [])
 
+    def test_nor_does_one_that_says_atomic_stand_for_one_that_does_not(self) -> None:
+        """Which of the two is described is not for their names to say."""
+        atomic = Unsupported("an _Atomic type", U16)
+        for first, second in (("a.c", "b.c"), ("b.c", "a.c")):
+            img = image(stored("Gain", atomic, unit=first), stored("Gain", U16, unit=second))
+            assert self.picked(img, "Gain") == ([(second, U16)], [])
+            assert self.picked(img, f"{first}:Gain") == ([(first, atomic)], [])
+
     def test_two_statics_the_linker_put_at_one_address_are_one_where_nothing_tells_them_apart(
         self,
     ) -> None:

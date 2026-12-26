@@ -492,6 +492,13 @@ class TestWhatAUnitLeavesOut:
         assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
 
+    def test_one_that_says_atomic_leaves_out_how_large_the_type_is(self) -> None:
+        """A compiler may make it larger than the type it is of, and DWARF does not say so."""
+        atomic, plain = at(nested(Unsupported(ATOMIC, U32)), "a.c"), at(nested(U32), "b.c")
+        assert fullest([atomic, plain]) is plain
+        assert fullest([plain, atomic]) is plain
+        assert fullest([at(Unsupported(UNTYPED), "c.c"), atomic]) is atomic
+
 
 class TestSeveralUnits:
     def test_units_that_say_the_same_are_quoted_alike_in_the_order_they_are_linked(self) -> None:

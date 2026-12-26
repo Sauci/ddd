@@ -754,6 +754,19 @@ class TestThePath:
         )
         assert placed(img, "Outer.rows[2].v") == Placed({"Outer.rows[2].v": 0x80E}, {})
 
+    def test_an_atomic_structure_is_seen_through_too(self) -> None:
+        """DWARF states ``_Atomic`` from version 5 on, so a member of such a structure has an
+        address whichever version the image was built with."""
+        cell = Unsupported("an _Atomic type", Typedef("Cell_t", CELL))
+        outer = Struct("Outer_s", 8, (Member("head", U32, 0), Member("cell", cell, 32)))
+        img = image(
+            stored("Cell", Qualified(cell, volatile=True), address=0x700),
+            stored("Outer", outer, address=0x800),
+        )
+        assert placed(img, "Cell.v", "Outer.cell.v") == Placed(
+            {"Cell.v": 0x702, "Outer.cell.v": 0x806}, {}
+        )
+
     def test_a_member_the_structure_does_not_have_is_not_placed(self) -> None:
         """The C code and the declaration disagree: a member renamed on one side only."""
         assert reason(image(stored("Inlet", INLET)), "Inlet.pair.mid") == (
@@ -962,6 +975,17 @@ class TestABitfieldStep:
         assert found == Placed({"Cells[2].bias": 0x705}, {}, masks={"Cells[2].bias": 0x0E})
         assert found.links == {"Cells[2].bias": ("Cells", 5)}
 
+    def test_a_bitfield_of_an_atomic_structure_lies_in_a_word_inside_it(self) -> None:
+        """What is known of the structure's size is that of the one it is made from: a compiler
+        may add to it, and DWARF does not say so."""
+        cell = Struct("Cell_s", 2, (Member("f", U16, 4, 3),))
+        img = image(stored("Cell", Unsupported("an _Atomic type", cell), address=0x100))
+        found = bits(img, {"Cell.f": 2})
+        assert (found.addresses, found.masks) == ({"Cell.f": 0x100}, {"Cell.f": 0b111 << 4})
+        assert bits(img, {"Cell.f": 4}).reasons == {
+            "Cell.f": "no word of 4 bytes inside 'Cell' holds the bits of 'Cell.f'"
+        }
+
     @pytest.mark.parametrize(
         ("struct", "size", "said"),
         [
@@ -1120,6 +1144,17 @@ class TestWhatTheImageHoldsOfEachSymbol:
             assert found == Placed({"Cell.v": 0x102}, {})
             assert (found.held["Cell.v"].variable, found.apart) == (typed, {})
 
+    def test_a_unit_that_says_atomic_does_not_stand_for_one_that_does_not(self) -> None:
+        """How large an ``_Atomic`` element is DWARF leaves out, and so where the next one lies."""
+        atomic, plain = (
+            stored("Cells", Array(element, (3,)), unit=unit, address=0x100)
+            for element, unit in ((Unsupported("an _Atomic type", CELL), "a.c"), (CELL, "b.c"))
+        )
+        for units in ((atomic, plain), (plain, atomic)):
+            found = placed(image(*units), "Cells[2].v")
+            assert found == Placed({"Cells[2].v": 0x10A}, {})
+            assert (found.held["Cells[2].v"].variable, found.apart) == (plain, {})
+
     def test_the_definition_an_optimisation_dropped_is_a_description_of_the_other(self) -> None:
         """Link-time optimisation keeps one definition of two, and the debug information of the
         other states a type and no address."""
@@ -1234,6 +1269,13 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
             found = self.found(*types, symbols=("Cell.raw",))
             assert (found, list(found.apart)) == (Placed({"Cell.raw": 0x102}, {}), ["Cell"])
             assert found.links == {"Cell.raw": ("Cell", 2)}
+
+    def test_a_member_of_an_atomic_structure_is_one_its_unit_has(self) -> None:
+        atomic = Unsupported("an _Atomic type", self.AGE_RAW)
+        for types in ((atomic, self.RAW_AGE), (self.RAW_AGE, atomic)):
+            found = self.found(*types, symbols=("Cell.raw",))
+            assert list(found.reasons) == ["Cell.raw"]
+            assert "the units of the image do not agree" in found.reasons["Cell.raw"]
 
     def test_a_member_no_unit_has_is_missing_for_the_reason_of_the_first(self) -> None:
         found = self.found(self.AGE_RAW, U32, symbols=("Cell.old",))

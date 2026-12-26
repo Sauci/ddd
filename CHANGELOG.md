@@ -1113,9 +1113,11 @@ A build of DDD from its sources, and a release of it:
   initial value, and the `SYMBOL_LINK` of a renamed one names the symbol the image has.  Two kinds
   of `static` in gcc's images were said to be discarded as well, and are described: those of an
   image linked with `-Wl,-x`, where the linker wrote a local symbol of its own, and one that starts
-  at zero, whose symbol gcc for Arm gives no type at `-O0`.  A constant clang did not keep, beside
-  another of its content, still has no address, and the reason says that this may be why.  What
-  gcc's link-time optimisation writes is refused as before.  Nothing to migrate.
+  at zero, whose symbol gcc for Arm gives no type at `-O0`.  A member of an `_Atomic` structure has
+  its address where either compiler states DWARF 5, as it had where they state DWARF 4.  A constant
+  clang did not keep, beside another of its content, still has no address, and the reason says that
+  this may be why.  What gcc's link-time optimisation writes is refused as before.  Nothing to
+  migrate.
 
 * **Units that give one variable two types are named, where only two sizes were.**  A linker looks
   at no type, so `unsigned int Gain` in one unit and `float Gain` in another are one variable under

@@ -1445,10 +1445,14 @@ def _enumerator(entry: Entry, *, signed: bool, size: int) -> tuple[str, int]:
 
 
 def core_of(ctype: CType) -> CType:
-    """``ctype`` without the typedefs and qualifiers around it."""
-    while isinstance(ctype, Qualified | Typedef):
-        ctype = ctype.inner
-    return ctype
+    """``ctype`` without the typedefs and qualifiers around it, ``_Atomic`` among them."""
+    while True:
+        if isinstance(ctype, Qualified | Typedef):
+            ctype = ctype.inner
+        elif isinstance(ctype, Unsupported) and ctype.of is not None:
+            ctype = ctype.of
+        else:
+            return ctype
 
 
 def _either(first: Entry, second: Entry, name: str) -> Any:

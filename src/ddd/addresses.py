@@ -274,7 +274,8 @@ def addresses_from_image(
     the size of the element, in C's row-major order. The type the path ends at comes back with
     the address, in :attr:`Placed.held`, for the caller to hold to the description. Where the
     units give the variable two types, the path is followed in each: a member is placed where the
-    ones that have it agree on its place, and nowhere otherwise.
+    ones that have it agree on its place, inside the variable the linker kept, and nowhere
+    otherwise (:func:`_spot`).
 
     ``bitfields`` are the symbols the description states as bitfields, each with the size in
     bytes of its datatype, and are placed after ``symbols``, which are value members. A
@@ -356,7 +357,7 @@ def _placed(
 ) -> tuple[int, Held, int | None] | str:
     """The address of ``symbol`` and what the image holds there, with its mask where it is a
     bitfield of ``size`` bytes, or why it gives none."""
-    from ddd.elf import size_of
+    from ddd.elf import core_of, size_of
     from ddd.image_types import counted
 
     variable = root.held.variable.name
@@ -376,7 +377,7 @@ def _placed(
         return (
             f"the image holds '{symbol}' as a value member, where the description states a bitfield"
         )
-    bound = root.size or size_of(spot.by.type)
+    bound = root.size or size_of(core_of(spot.by.type))
     # Every step reached a member through a structure, or an element whose size the index step
     # checked, so the size of the variable's type is known where its symbol states none.
     assert bound is not None

@@ -272,10 +272,30 @@ class TestTypes:
         ],
         ids=["flexible", "variable length", "variable lower bound", "zero length"],
     )
-    def test_an_array_without_a_fixed_positive_size_is_unsupported(
+    def test_an_array_without_a_fixed_positive_size_is_unsupported_and_says_what_it_is_of(
         self, bounds: dict[str, Any]
     ) -> None:
+        """Which is what an ``extern uint8_t Table[];`` states of the table another unit defines."""
         assert type_of(die("DW_TAG_array_type", subrange(**bounds), of=U8)) == Unsupported(
+            "an array without a fixed size of at least one element", element=U8_TYPE
+        )
+
+    def test_with_further_dimensions_it_is_one_of_arrays(self) -> None:
+        """``extern uint8_t Table[][3][4];``: C lets a declaration leave out the first alone."""
+        entry = die(
+            "DW_TAG_array_type",
+            subrange(),
+            subrange(DW_AT_upper_bound=2),
+            subrange(DW_AT_count=4),
+            of=U8,
+        )
+        assert type_of(entry) == Unsupported(
+            "an array without a fixed size of at least one element", element=Array(U8_TYPE, (3, 4))
+        )
+
+    def test_an_array_that_leaves_out_another_dimension_says_nothing_of_its_elements(self) -> None:
+        entry = die("DW_TAG_array_type", subrange(DW_AT_count=2), subrange(), of=U8)
+        assert type_of(entry) == Unsupported(
             "an array without a fixed size of at least one element"
         )
 
@@ -865,6 +885,39 @@ class TestVariables:
             ("Shared", "a.c", DECLARED_ONLY),
             ("Shared", "b.c", DECLARED_ONLY),
         ]
+
+    def test_two_units_of_one_name_are_two(self) -> None:
+        """``config.c`` of two directories, each compiled in its own: what one defines the other
+        declares, and the unit's name says nothing of which is which."""
+        declared = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "config.c"),
+            FakeUnit(die("DW_TAG_compile_unit", declared), "config.c"),
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        assert [(entry.name, entry.unit, entry.missing) for entry in found] == [
+            ("Shared", "config.c", DECLARED_ONLY)
+        ]
+
+    @pytest.mark.parametrize("attribute", ["DW_AT_linkage_name", "DW_AT_MIPS_linkage_name"])
+    @pytest.mark.parametrize(("symbol", "listed"), [(b"Raw_Shared", []), (b"Shared", ["Shared"])])
+    def test_a_declaration_of_another_symbol_is_none_of_the_variable_of_its_name(
+        self, attribute: str, symbol: bytes, listed: list[str]
+    ) -> None:
+        """``extern float Shared __asm__("Raw_Shared");`` names a variable of its own, which has
+        nothing but its name in C in common with the ``Shared`` another unit defines. gcc states
+        the symbol by the second attribute below DWARF 4 (measured)."""
+        entry = variable(
+            b"Shared", located=False, DW_AT_declaration=DECLARATION, **{attribute: symbol}
+        )
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "def.c"),
+            FakeUnit(die("DW_TAG_compile_unit", entry), "use.c"),
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        assert [entry.name for entry in found] == listed
 
     def test_a_name_declared_by_two_units_is_kept_once(self) -> None:
         units = [
@@ -1829,7 +1882,9 @@ class TestTheMatrix:
         assert isinstance(structure, Struct)
         count, array = structure.members
         assert (count.name, array.name) == ("count", member)
-        assert array.type == Unsupported("an array without a fixed size of at least one element")
+        assert isinstance(array.type, Unsupported)
+        assert array.type.what == "an array without a fixed size of at least one element"
+        assert array.type.element == count.type  # both are uint8_t
 
     def test_an_anonymous_structure_member_is_a_member_without_a_name(
         self, row: tuple[Image, dict[str, Any]]
@@ -2595,6 +2650,35 @@ def declared_in(source: str, text: str) -> Declared:
     lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()
     (line,) = [number for number, held in enumerate(lines, start=1) if text in held]
     return Declared(source, line)
+
+
+EXTERNS_H = {
+    "Extern_Gain": "",
+    "Extern_Row": "[4]",
+    "Extern_Table": "[]",
+    "Extern_Grid": "[][3]",
+    "Extern_Order": "",
+    "Extern_Mode": "",
+    "Extern_Open": "[]",
+    "Extern_Spelt": "",
+    "Extern_View": "",
+    "Extern_Poll": "",
+}
+"""What tests/fixtures/elf/src/externs.h declares, each with the dimensions it states."""
+
+
+class TestUnitsThatDeclareOtherwiseInTheImage:
+    """externs-disagree.elf: externs_a.c and externs_b.c declare what externs_def.c defines, by the
+    header externs.h, which is out of date."""
+
+    def test_what_the_header_declares_is_of_each_unit_that_reads_it(self) -> None:
+        """``Extern_Bound`` is not among it, which externs_a.c gives the symbol ``Extern_Raw``."""
+        image = open_image(FIXTURES / "externs-disagree.elf")
+        assert [(entry.name, entry.unit, entry.declared_at) for entry in image.declarations] == [
+            (name, unit, declared_in("externs.h", f" {name}{dimensions};"))
+            for unit in ("externs_a.c", "externs_b.c")
+            for name, dimensions in EXTERNS_H.items()
+        ]
 
 
 class TestTypesClangLeavesInAnotherUnit:

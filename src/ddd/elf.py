@@ -278,6 +278,11 @@ class Unsupported:
     """What an ``_Atomic`` type is of, which is all a unit of DWARF 4 or before states of it; None
     for any other."""
 
+    element: CType | None = None
+    """What an array is of whose source leaves out the length, as a header's ``extern`` does: an
+    array itself, where it has further dimensions. None for any other type, and for an array of
+    which more than the length is missing."""
+
 
 type CType = Base | Enum | Struct | Array | Qualified | Typedef | Unsupported
 
@@ -642,7 +647,8 @@ def read_variables(
 
     ``declarations``, where a caller gives a list, receives every declaration a unit makes of
     a name that some other unit defines - the ones dropped above - so that a caller holding a unit's
-    own spelling of a variable to what the definition says has them, which are not variables.
+    own spelling of a variable to what the definition says has them, which are not variables. One
+    bound to a symbol of another name (:func:`_of_another`) is of another variable, and left out.
     """
     types = _Types(big_endian=big_endian)
     symbols = _Symbols(thread_local, objects, frozenset({0, (1 << (8 * address_size)) - 1}))
@@ -655,28 +661,37 @@ def read_variables(
         # of the unit, as C writes one; gcc writes a C++ namespace's or a class's the same way,
         # with the declaration inside the scope, and that variable is not one a short name names.
         here = frozenset(entry.offset for entry in entries)
+        own: set[str] = set()
+        seen: list[Variable] = []
         for entry in entries:
             variable = _variable(entry, unit, types, symbols, shown, here)
             if variable is None:
                 continue
             if variable.missing in (DECLARED_ONLY, OTHER_SCOPE):
                 declared.setdefault(variable.name, variable)
-                if variable.missing == DECLARED_ONLY:
-                    every.append(variable)
+                if variable.missing == DECLARED_ONLY and not _of_another(entry, variable.name):
+                    seen.append(variable)
                 continue
             defined.append(variable)
+            own.add(variable.name)
+        # A unit that defines a name states the declaration its definition completes as well,
+        # which is the unit's own header, and not another unit's reading of the variable. Asked
+        # of the unit and not of its name, which two units of two directories may share.
+        every.extend(variable for variable in seen if variable.name not in own)
     names = {variable.name for variable in defined}
-    homes = {(variable.name, variable.unit) for variable in defined}
     defined.extend(variable for name, variable in declared.items() if name not in names)
     if declarations is not None:
-        # A unit that defines a name states the declaration its definition completes as well,
-        # which is the unit's own header, and not another unit's reading of the variable.
-        declarations.extend(
-            variable
-            for variable in every
-            if variable.name in names and (variable.name, variable.unit) not in homes
-        )
+        declarations.extend(variable for variable in every if variable.name in names)
     return tuple(defined)
+
+
+def _of_another(declaration: Entry, name: str) -> bool:
+    """Whether a declaration is of another symbol than the one of its ``name`` in C, as
+    ``__asm__`` binds one: it means a variable of its own then, whatever else has the name. gcc
+    states the symbol where it is not the name, below DWARF 4 by an attribute of its own."""
+    attributes = declaration.attributes
+    stated = attributes.get("DW_AT_linkage_name") or attributes.get("DW_AT_MIPS_linkage_name")
+    return stated is not None and _text(stated) != name
 
 
 def open_image(path: Path) -> Image:
@@ -1301,21 +1316,17 @@ class _Types:
         return Unsupported(_UNSUPPORTED.get(str(tag), f"a type DWARF tags {tag}"), of)
 
     def _array(self, entry: Entry, unit: Unit) -> CType:
-        dimensions: list[int] = []
-        for child in unit.children(entry):
-            if child.tag != "DW_TAG_subrange_type":
-                continue
-            extent = _extent(child)
-            if extent is None or extent < 1:
-                return Unsupported(UNSIZED)
-            dimensions.append(extent)
-        if not dimensions:
+        extents = [
+            _extent(child) for child in unit.children(entry) if child.tag == "DW_TAG_subrange_type"
+        ]
+        further = tuple(extents[1:])
+        if not extents or 0 in further:
             return Unsupported(UNSIZED)
-        return Array(
-            self.inner(entry, unit),
-            tuple(dimensions),
-            vector=bool(_value(entry, "DW_AT_GNU_vector")),
-        )
+        inner = self.inner(entry, unit)
+        if extents[0]:
+            vector = bool(_value(entry, "DW_AT_GNU_vector"))
+            return Array(inner, tuple(extents), vector=vector)
+        return Unsupported(UNSIZED, element=Array(inner, further) if further else inner)
 
     def _enum(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
@@ -1433,17 +1444,18 @@ def _uleb128(data: Sequence[int]) -> int:
     return result
 
 
-def _extent(entry: Entry) -> int | None:
+def _extent(entry: Entry) -> int:
+    """How many elements a dimension has; 0 where its entry states no fixed number of them."""
     count = _value(entry, "DW_AT_count")
     if isinstance(count, int):
-        return count
+        return max(count, 0)
     upper = _value(entry, "DW_AT_upper_bound")
     lower = _value(entry, "DW_AT_lower_bound")
     if lower is None:
         lower = 0
     if not isinstance(upper, int) or not isinstance(lower, int):
-        return None
-    return upper - lower + 1
+        return 0
+    return max(upper - lower + 1, 0)
 
 
 def _enumerator(entry: Entry, *, signed: bool, size: int) -> tuple[str, int]:

@@ -938,9 +938,13 @@ it is either a smell or a decision somebody should have taken consciously.
        consumer does through a component header, is held to the qualifiers of the kind too,
        and the finding names the unit: a header that leaves out ``volatile`` lets that unit's
        compiler read the variable once, and one that adds ``const`` leaves two declarations
-       of an object c leaves undefined; every difference is judged as the definition's is.
+       of an object c leaves undefined; every difference is judged as the definition's is. An
+       ``extern`` that gives the variable another type than its definition has is a finding of
+       its own, one for each line of the source that does, naming the units compiled with it: the
+       linker compares no type, so those units use the variable as what it is not. An integer for
+       an enum of its size is no other type, and neither is an array declared without its length.
        Only declarations the image's debug information states are seen, which gcc writes for a
-       variable a unit reads and clang does not.
+       variable a unit reads and clang does not, and none written inside a function.
 
 Information
 ~~~~~~~~~~~

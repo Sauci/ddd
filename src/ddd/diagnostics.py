@@ -286,8 +286,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "value its conversion table covers"),
         _check("elf-mismatch", Severity.WARNING,
                "the image the a2l takes its addresses from holds a variable with another size, "
-               "encoding, width, qualifiers or shape than its description states, or describes it "
-               "in two ways"),
+               "encoding, width, qualifiers or shape than its description states, describes it in "
+               "two ways, or holds an extern that gives it another type"),
         _check("name-similar", Severity.WARNING,
                "two variables differ only in upper/lower case"),
         _check("a2l-unrepresentable", Severity.WARNING,

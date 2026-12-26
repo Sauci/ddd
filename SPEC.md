@@ -2106,11 +2106,17 @@ Warnings:
   unit's compiler read the variable once where the description says something else writes it: the
   finding names the unit and the qualifier it lost. A declaration that adds `const` is named too,
   since the definition is not `const` and two declarations of one object that disagree about it
-  are undefined; every difference is judged as the definition's is, and only the qualifiers are
-  compared. The declarations are those the image's debug information states, which gcc writes for
-  a variable a unit reads and clang leaves out, so the images of clang say nothing of them. It is
-  a warning, so a `--strict` build stops at it; the A2L is written from the description either
-  way, and a calibration tool reads the image by it.
+  are undefined; every difference is judged as the definition's is. The type it declares is held
+  to the one the variable is defined with, by the comparison [section 7.3](#73-toolbox) states,
+  the enumerators of an enum and the variable's `const` and `volatile` aside: the linker compares
+  no type, so a unit declaring `extern float Gain;` links with the one that defines `unsigned int
+  Gain;`, and reads its bytes as what they are not. That is a finding of its own, one for each
+  line of the source that declares the variable so, naming the units compiled with it, what each
+  of the two is where they first differ, and the line, in a note. The declarations are those the
+  image's debug information states at the top of a unit, which gcc writes for a variable a unit
+  reads and clang leaves out, so the images of clang say nothing of them, and one written inside a
+  function is not read. It is a warning, so a `--strict` build stops at it; the A2L is written
+  from the description either way, and a calibration tool reads the image by it.
 
 Information:
 
@@ -3248,10 +3254,10 @@ variable, what the description states and what the image holds
 object the A2L does not carry, one that states `export: false` and that no exported object brings
 in, or a signed bitfield of a parameter, is not held to the image, whatever the build compiled it
 as. A unit's declaration of a variable it does not define, a
-consumer's `extern`, is held to the qualifiers of its kind the same way where the image's debug
-information records it, which gcc's does for a variable a unit reads and clang's does not. The A2L
-is written from the description whatever the image holds, but for where a bitfield's bits lie,
-which only the image says.
+consumer's `extern`, is held to the qualifiers of its kind the same way, and to the type the
+variable is defined with, where the image's debug information records it, which gcc's does for a
+variable a unit reads and clang's does not. The A2L is written from the description whatever the
+image holds, but for where a bitfield's bits lie, which only the image says.
 
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an image the
 build reads itself - one without debug information, say. A symbol **must** be stated once: a map
@@ -4093,10 +4099,11 @@ either, the names of types aside: what counts is the size and the encoding of an
 shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a structure its
 size and the name, the place, the width and the type of each member. A typedef, a tag and a
 member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
-unit leaves out, as `-g1` leaves out every type, is held against none, and neither is `_Atomic`,
-which DWARF states from version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of
-another than `float`. A unit that declares the variable and does not define it, as an `extern` does,
-is none of them, and the type it declares is not compared. The variable is described by the first
+unit leaves out, as `-g1` leaves out every type and `float Table[];` the length, is held against
+none, and neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of one
+type with `uint32_t`, and of another than `float`. A unit that declares the variable and does not
+define it, as an `extern` does, is none of them, and the type it declares is not compared. The
+variable is described by the first
 unit, by name, that leaves nothing of its type out, the ones that state its address first, or, where
 each leaves something out, as the length of a structure's last array or how large an `_Atomic` type
 is, by the first that gives it a type. A `static` is its unit's own, but for one that a linker put

@@ -133,6 +133,9 @@ A description, a template and what the tool writes from them:
     of an image with such units stops and writes no a2l, until their declarations agree, or `-W
     elf-mismatch=ignore`, with `address-missing=ignore` where a member has no address, or `SEVERITY`
     in cmake, lets it through.
+  - "An `extern` of another type than the definition is named": a `STRICT` build of an image with
+    one stops and writes no a2l, until the header that declares it is fixed, or `-W
+    elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
   - "An address the linker left meaningless is not placed": a variable with such an address has its
     a2l record at address 0 with a warning, where it had a wrong address, and a `--strict` or
     `STRICT` build now stops at it.
@@ -1133,15 +1136,26 @@ A build of DDD from its sources, and a release of it:
   could have the next variable's.  The size and the encoding of an element, the shape, `const` and
   `volatile`, and the members of a structure count; the names of types and `_Atomic` do not, and the
   enumerators of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`,
-  which gives a variable no type, no longer stands for one that does, and the type a unit gives a
-  variable it only declares, with an `extern`, is not compared.  A definition link-time optimisation
-  dropped for another's asks for no unit prefix, and two `static` variables of two types that a
-  linker put at one address can be told apart by one.  Two variables of one name on two pages a
-  linker script overlays are `elf-section-ambiguous`, where the first was printed with the second's
-  initial value.  Migrating costs a fix of the declarations that disagree, or a unit prefix for one
-  of two such `static` variables: `from-elf` leaves the variable out and exits 1, where it described
-  it, and a `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY`
-  in cmake, lets it through, and `address-missing=ignore` as well where a member has no address.
+  which gives a variable no type, no longer stands for one that does.  A definition link-time
+  optimisation dropped for another's asks for no unit prefix, and two `static` variables of two
+  types that a linker put at one address can be told apart by one.  Two variables of one name on two
+  pages a linker script overlays are `elf-section-ambiguous`, where the first was printed with the
+  second's initial value.  Migrating costs a fix of the declarations that disagree, or a unit prefix
+  for one of two such `static` variables: `from-elf` leaves the variable out and exits 1, where it
+  described it, and a `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or
+  `SEVERITY` in cmake, lets it through, and `address-missing=ignore` as well where a member has no
+  address.
+
+* **An `extern` of another type than the definition is named.**  A linker looks at no type here
+  either, so a unit that declares `extern float Gain;` links with the one that defines `unsigned int
+  Gain;`, and reads its bytes as what they are not.  `ddd generate a2l --image` now names it,
+  `elf-mismatch`: one finding for each line of the source that is wrong, with the units compiled
+  with it and what each of the two is.  The size and the encoding of an element, the shape and the
+  members of a structure count.  An integer for an enum of its size, a table declared without its
+  length and the names of types do not, and `const` and `volatile` are held to the description, as
+  they were.  Only gcc records what a unit declares and does not define, and one declared inside a
+  function is not read.  Migrating costs a fix of the header: a `STRICT` build stops and writes no
+  a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

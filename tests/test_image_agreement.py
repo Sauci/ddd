@@ -1083,6 +1083,133 @@ def declaration_line(variant: str, name: str) -> int:
     return line
 
 
+EXTERNS = FIXTURES / "externs-disagree.elf"
+
+UNCOMPARED = (
+    "the linker does not compare the two, so code compiled with that declaration uses the variable "
+    "as what it is not"
+)
+
+
+class TestUnitsThatDeclareWhatAnotherDefines:
+    """``externs-disagree.elf``: two units compiled with a header that is out of date for five of
+    the ten variables it declares."""
+
+    def test_each_line_of_the_header_that_is_out_of_date_is_said_once(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The description states what the definitions do, so that nothing else is said. The last
+        three are declared by one unit in ways the reader does not take for theirs."""
+        write_project(
+            tmp_path,
+            declare("local", "Extern_Gain", "uint32"),
+            declare("local", "Extern_Row", "uint16", dimensions=[8]),
+            declare("local", "Extern_Table", "uint16", dimensions=[8]),
+            declare("local", "Extern_Grid", "sint16", dimensions=[2, 4]),
+            declare("local", "Extern_Order", typename="Extern_Order_t"),
+            declare("local", "Extern_Bound", "uint32"),
+            declare("local", "Extern_Inner", "uint32"),
+            declare("local", "Extern_Unread", "uint32"),
+            types=[
+                struct_type(
+                    "Extern_Order_t", member_of("raw", "uint16"), member_of("age", "uint16")
+                )
+            ],
+        )
+        code, said = run_generate(capsys, tmp_path, EXTERNS)
+        assert code == EXIT_OK, said
+        units, defining = "'externs_a.c' and 'externs_b.c'", "'externs_def.c'"
+        member = "with 'Extern_Order.age' as {} integer of 2 bytes at byte 2 of its structure"
+        array = "as an array {} whose element is {}"
+        assert re.findall(r"^\S+ warning\[elf-mismatch\]: .*\n(?: +note: .*\n)*", said, re.M) == [
+            f"{where_of(EXTERNS)}: warning[elf-mismatch]: 'Extern_{name}' is declared {declared} "
+            f"by {units}, and defined {defined} by {defining}\n"
+            f"    note: {UNCOMPARED}\n"
+            f"    note: the image's debug information declares it at externs.h:{line}\n"
+            for name, declared, defined, line in (
+                (
+                    "Gain",
+                    "as a floating point number of 4 bytes",
+                    "as an unsigned integer of 4 bytes",
+                    extern_line("Extern_Gain;"),
+                ),
+                (
+                    "Grid",
+                    array.format("[][3]", "a signed integer of 2 bytes"),
+                    array.format("[2][4]", "a signed integer of 2 bytes"),
+                    extern_line("Extern_Grid[][3];"),
+                ),
+                (
+                    "Order",
+                    member.format("a signed"),
+                    member.format("an unsigned"),
+                    extern_line("Extern_Order;"),
+                ),
+                (
+                    "Row",
+                    array.format("[4]", "an unsigned integer of 2 bytes"),
+                    array.format("[8]", "an unsigned integer of 2 bytes"),
+                    extern_line("Extern_Row[4];"),
+                ),
+                (
+                    "Table",
+                    array.format("[]", "a floating point number of 4 bytes"),
+                    array.format("[8]", "an unsigned integer of 2 bytes"),
+                    extern_line("Extern_Table[];"),
+                ),
+            )
+        ]
+
+    def test_one_that_c_takes_for_the_definition_s_passes_a_strict_run(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An integer over an enum, a length left out and another name of the type."""
+        write_project(
+            tmp_path,
+            declare("local", "Extern_Mode", "uint32"),
+            declare("local", "Extern_Open", "uint16", dimensions=[8]),
+            declare("local", "Extern_Spelt", "uint16"),
+        )
+        code, said = run_generate(capsys, tmp_path, EXTERNS, "--strict")
+        assert (code, "elf-mismatch" in said) == (EXIT_OK, False), said
+
+    def test_another_type_stops_a_strict_run(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_project(tmp_path, declare("local", "Extern_Gain", "uint32"))
+        code, said = run_generate(capsys, tmp_path, EXTERNS, "--strict")
+        assert (code, said.count("elf-mismatch")) == (EXIT_FINDINGS, 1), said
+        assert not (tmp_path / "gen" / "C.a2l").exists()
+
+    def test_the_qualifiers_a_line_leaves_out_or_adds_are_said_as_before(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Held to the description, and of each unit on its own."""
+        write_project(
+            tmp_path,
+            declare("local", "Extern_Poll", "uint32", volatile=True),
+            declare("local", "Extern_View", "uint32"),
+        )
+        code, said = run_generate(capsys, tmp_path, EXTERNS)
+        assert code == EXIT_OK, said
+        assert re.findall(r"warning\[elf-mismatch\]: (.*)", said) == [
+            f"'{name}' is declared in '{unit}' otherwise than its description states: as its "
+            f"qualifiers, the description states {stated} and the declaration holds {holds}"
+            for name, stated, holds in (
+                ("Extern_Poll", "volatile", "none"),
+                ("Extern_View", "none", "const"),
+            )
+            for unit in ("externs_a.c", "externs_b.c")
+        ]
+
+
+def extern_line(text: str) -> int:
+    """The line of ``externs.h`` that ends in ``text``."""
+    lines = (FIXTURES / "src" / "externs.h").read_text(encoding="utf-8").splitlines()
+    (line,) = [number for number, held in enumerate(lines, start=1) if held.endswith(f" {text}")]
+    return line
+
+
 class TestAConsumersDeclaration:
     """The finding's own trigger: a component header whose ``extern`` leaves out the qualifiers of
     the kind, compiled into a unit that reads the variable (``tests/fixtures/addresses/
@@ -1222,11 +1349,53 @@ class TestAConsumersDeclaration:
     ) -> None:
         assert self.declared(tmp_path, stated, seen) == []
 
-    def test_a_variable_the_units_disagree_on_is_not_held_through_its_declarations(
+    WRONG = (
+        "'V' is declared as a floating point number of 4 bytes by 'c.c', and defined as an "
+        "unsigned integer of 2 bytes by 'unit.c'"
+    )
+
+    def test_another_type_is_held_to_the_definition_s(self, tmp_path: Path) -> None:
+        assert self.declared(tmp_path, {}, F32) == [self.WRONG]
+
+    def test_the_qualifiers_beside_it_are_held_to_the_description_s(self, tmp_path: Path) -> None:
+        """In a finding of their own, since the one is wrong without the other."""
+        assert self.declared(tmp_path, {"volatile": True}, F32) == [
+            self.WRONG,
+            "'V' is declared in 'c.c' otherwise than its description states: as its qualifiers, "
+            "the description states volatile and the declaration holds none",
+        ]
+
+    def test_a_definition_that_is_not_as_described_is_what_a_declaration_is_held_to(
         self, tmp_path: Path
     ) -> None:
+        """The description says float, and so does the consumer: the definition is the odd one,
+        which both findings name."""
+        dictionary = described(declare("local", "V", "float32"), tmp_path=tmp_path)
+        declaration = Variable("V", "c.c", F32, None, None, DECLARED_ONLY, True)
+        held = replace(image(stored("V", U16)), declarations=(declaration,))
+        said, _ = judged(dictionary, held, "V")
+        assert said == [
+            says(
+                "V",
+                differs("size", "4 bytes (float32)", "2 bytes (short unsigned int)"),
+                differs("encoding", "a floating point number", "an unsigned integer"),
+            ),
+            self.WRONG,
+        ]
+
+    def test_what_an_enum_lists_is_the_description_s_to_say(self, tmp_path: Path) -> None:
+        dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
+        older = replace(ENUM_U16, enumerators=(("OFF", 0),))
+        declaration = Variable("V", "c.c", older, None, None, DECLARED_ONLY, True)
+        held = replace(image(stored("V", ENUM_U16)), declarations=(declaration,))
+        assert judged(dictionary, held, "V")[0] == []
+
+    @pytest.mark.parametrize("seen", [U16, F32])
+    def test_a_variable_the_units_disagree_on_is_not_held_through_its_declarations(
+        self, tmp_path: Path, seen: CType
+    ) -> None:
         dictionary = described(declare("local", "V", "uint16", volatile=True), tmp_path=tmp_path)
-        declaration = Variable("V", "c.c", U16, None, None, DECLARED_ONLY, True)
+        declaration = Variable("V", "c.c", seen, None, None, DECLARED_ONLY, True)
         held = replace(
             image(stored("V", U16, unit="a.c"), stored("V", U32, unit="b.c")),
             declarations=(declaration,),

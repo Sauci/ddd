@@ -883,14 +883,26 @@ tables are one where they state the same `interpolate`, the same `default` and t
 each a number and not a spelling, `60` and `60.0` alike; a point more on the line through its
 neighbours makes another.
 
-Where several declarations state one enum with the same enumerators, the generated header
-and the dictionary carry the declaration that documents the most of them, the count of stated
-enumerator descriptions deciding and their texts breaking ties - the descriptions are compared
-enumerator by enumerator, by code point, and the declaration whose first differing text sorts later
-is carried - so that the result does not depend on the order in which the project includes its
-components. Where the declarations state different enumerators and `enum-conflict` is relaxed, the
-one first in load order is carried ([section 3.3.1](#331-one-object-several-declarations)), so there
-the order of the includes does decide.
+An enum has one list of enumerators, however many declarations state it, and every output carries
+that one: the generated header, the dictionary, for each object under the enum as for the enum
+itself, and the A2L, in its `COMPU_VTAB` and in the limits nobody states. Where declarations state
+different enumerators, which is `enum-conflict`, it is the list of the enum's first declaration,
+whether or not the check is relaxed: a declared type's before a component's, the types in the order
+of their names, by code point, the components in load order
+([section 3.3.1](#331-one-object-several-declarations)), and within a type or a component as it is
+written. Between two components the order of the includes does decide there. Among the declarations
+that state that list, its descriptions are those of the one that documents the most enumerators, the
+count of stated enumerator descriptions deciding and their texts breaking ties - the descriptions
+are compared enumerator by enumerator, by code point, and the declaration whose first differing text
+sorts later is carried - so that they do not depend on the order in which the project includes its
+components.
+
+An object is held to that list whatever its own declaration states, and whether or not
+`enum-conflict` is relaxed: its storage **must** hold every value of the list (`init-invalid`), its
+stated limits lie within the span of the list (`limits-out-of-range`), and so does its initial value
+where nobody states limits (`init-outside-limits`). A declaration that states another list answers
+for the values written there as well, as the first one does for its own (`init-invalid`,
+`enum-duplicate-value`).
 
 ### 3.5 Memory placement
 
@@ -1768,17 +1780,21 @@ Errors:
   value pairs are compared, in the textual order of the file, for the list form and the
   mapping form alike, so a reordering conflicts and the free text descriptions do not. It is
   reported at each `conversion` whose enumerators differ from those of the enum's first
-  declaration in load order, with a note spelling out the list stated there and a note, at that
-  first declaration, spelling out the list it differs from.
+  declaration, in the order of [section 3.4](#34-conversions), with a note spelling out the list
+  stated there and a note, at that first declaration, spelling out the list it differs from.
 - `init-invalid`: an initial value or an enumerator does not fit the datatype or the shape,
   or a `boolean`'s initial value is written other than `true`, `false`, `1` or `0` - `1.0`
   among them - or another datatype's as `true` or `false`, or a non-zero initial value
   rounds to zero in a floating point datatype, or the points an axis's initial value states
   do not rise strictly, or a string init is not printable ASCII, leaves no room for its
-  terminator, or is written on an object that is not a string. The raw values a conversion table
-  lists ([section 3.4](#34-conversions)) are held to the storage they are read from as an initial
-  value is, a bitfield's width included: such a table is refused for one out of its range, one
-  written as a fraction on an integer, or one a floating point datatype rounds to zero.
+  terminator, or is written on an object that is not a string. A storage is held to the
+  enumerators the `conversion` beside it states and to those of the enum's one list
+  ([section 3.4](#34-conversions)): an enumerator that list alone has, by its name and its value
+  together, is reported at the `conversion` that states another list, naming the object, the member
+  or the type whose storage it is, with a note at the enum's first declaration. The raw values a
+  conversion table lists ([section 3.4](#34-conversions)) are held to the storage they are read from
+  as an initial value is, a bitfield's width included: such a table is refused for one out of its
+  range, one written as a fraction on an integer, or one a floating point datatype rounds to zero.
 - `table-not-invertible`: a calibration object the A2L carries reads its values by a conversion
   table ([section 3.4](#34-conversions)) that gives several raw values one physical value: with
   `interpolate`, the physical values turn round or stand still from one point to the next, and
@@ -1935,7 +1951,10 @@ Warnings:
   naming it is no `input` declaration.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
   conversion; for an enum that is the span of its enumerators, and for a conversion table the span
-  of the physical values its points state. The raw end of an integer
+  of the physical values its points state. An enum's enumerators are its one list's
+  ([section 3.4](#34-conversions)), which a note leads to, at the enum's first declaration, where
+  the `conversion` beside the limits states another; the finding then names the object, the member
+  or the type whose limits they are. The raw end of an integer
   datatype under the identity, and an end of an enum's span or a conversion table's, an enumerator's
   value or a point's, computed nothing and are compared exactly, so a `uint32` whose `max` is
   4294967296 is one count past its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its
@@ -1958,12 +1977,15 @@ Warnings:
   of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
   `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
   alone, and limits nobody states hold every value the storage does, but an enum
-  conversion's: a note names the enum whose span an init is weighed against. An initial value its
+  conversion's: a note names the enum whose span an init is weighed against, at the object's
+  `conversion`, or its type's, or, where that is not the enum's one list
+  ([section 3.4](#34-conversions)), at the enum's first declaration. An initial value its
   conversion table does not cover ([section 3.4](#34-conversions)) - outside the points, or, without
   `interpolate`, no point - is reported as that, with a note leading to that table, and not weighed
   against the limits: it has no reading of its own, and a `default` the table states is what a
   calibration tool shows in its place.
-- `enum-duplicate-value`: two enumerators share a value.
+- `enum-duplicate-value`: two enumerators of one list share a value: reported at the enum's first
+  declaration, and at each `conversion` that states another list ([section 3.4](#34-conversions)).
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
   the A2L version DDD writes, or the A2L carries a string, an identifier or a part of one past what
@@ -2619,9 +2641,17 @@ described, and each of them the candidate resolves to `leading` is `changed-inte
 later formats added beside that needs no default, an older dictionary holding none of it and reading
 back unchanged: one at format 7 or older holds no `string` conversion, no `init` written as text and
 no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
-`display_identifier` is a path, and one at format 10 or older no `table` conversion. Adopting a
-scalar type is not a change of interface, because the dictionary records the datatype a type
-resolves to ([section 5.3](#53-data-dictionary)).
+`display_identifier` is a path, and one at format 10 or older no `table` conversion. One at format
+10 or older records an object under an enum with the enumerators of the object's own declaration,
+which are another list than the enum's one ([section 3.4](#34-conversions)) where declarations of
+the enum disagreed. Its `enums` hold the list the types header of that delivery declared, and a
+reader was built with that header, so each object of such a dictionary **shall** be compared by the
+entry its enum has there; an enum without one, which that header did not declare either, is compared
+as each object records it. The limits such a dictionary records are what that delivery's A2L
+offered, and stay as they are. The `COMPU_VTAB` of that A2L held the list of whichever object was
+written first, which the dictionary does not record, so a table that differs is no finding.
+Adopting a scalar type is not a change of interface, because the dictionary records the datatype a
+type resolves to ([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
 
@@ -3116,10 +3146,12 @@ indices. It is the one display identifier of the document that may hold more tha
 and it is held to no length. `types` lists the structures in dependency order with their members,
 which a delivery comparison reads the layout of an instance from, a dimension spelled by a constant
 being read at the value `constants` gives it ([section 4.1](#41-comparing-two-deliveries)), an
-external member by its header as well; `enums` the enum conversions, one per name, the best
-documented variant; `constants` and `rasters` the declared entries, which a delivery comparison
-compares by name, a raster carrying its period in nanoseconds as `cycle_ns` beside the `cycle` as
-written. A structure of `types` records `name`, `description` and `members`, and a member `name`,
+external member by its header as well; `enums` the enum conversions, one per name, each with the
+one list an enum has ([section 3.4](#34-conversions)), which the `conversion` of every object and
+leaf under it states too, whatever its own declaration says; `constants` and `rasters` the declared
+entries, which a delivery comparison compares by name, a raster carrying its period in nanoseconds
+as `cycle_ns` beside the `cycle` as written.
+A structure of `types` records `name`, `description` and `members`, and a member `name`,
 `description`, `dimensions` as spelled, `bits`, which is the width of a bitfield and `null` on any
 other member, and one of three, the two others being `null`: `datatype`, the base datatype it holds,
 its own or that of the scalar type it names, `type`, the structure it is, or `external`, the

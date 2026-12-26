@@ -350,10 +350,12 @@ the same string:
 
 The table is written once per enum name rather than once per object, which is the direct
 consequence of ``enum-conflict`` being an error: because the project cannot contain two
-different definitions of ``StateA_t``, one table can serve every object that uses it. The
-upper limit of ``StateA`` is 15 rather than 255, because the limits of an enum-converted
-object default to the range its enumerators actually span, and offering the calibration
-engineer values that mean nothing is worse than offering too few.
+different definitions of ``StateA_t``, one table can serve every object that uses it. A project
+that relaxes the check still gets one table, with the enumerators the types header declares
+(:doc:`file_formats/conversions` says whose they are). The upper limit of ``StateA`` is 15
+rather than 255, because the limits of an enum-converted object default to the range the
+enumerators of that table span, and offering the calibration engineer values that mean nothing
+is worse than offering too few.
 
 Tables of points
 ----------------

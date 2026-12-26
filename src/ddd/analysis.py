@@ -491,8 +491,32 @@ class _EnumRegistry:
     """
 
     by_name: dict[str, tuple[EnumConversion, Location]] = dataclasses.field(default_factory=dict)
+    """The copy of each enum every output carries, and where its enumerators were first stated.
+
+    An enum has one list of enumerators, the one it is first met with: a declared type's before a
+    component's, the types by their names, the components in load order. A later copy stating the
+    same list takes the place of the one kept where it documents more of it, and one stating
+    another is ``enum-conflict``, which a project may relax: the header still declares the enum
+    once, so everything an output says of it is taken from here (:meth:`_Analysis._carrying`).
+    """
     enumerators: dict[str, tuple[str, Location]] = dataclasses.field(default_factory=dict)
     """Enumerator name -> (name of the enum that introduced it, where it was declared)."""
+
+    def first(self, conversion: Conversion) -> tuple[EnumConversion, Location] | None:
+        """The enumerators an object under ``conversion`` is described by where they are not the
+        ones ``conversion`` states, and the place that states them.
+
+        ``None`` for a copy that states the enum's one list itself, the first to state it among
+        them, and for a conversion that is no enum. The first copy of an enum is registered before
+        a later one is asked about, so what is weighed against its list while the declarations are
+        still being read is weighed against the list the outputs carry in the end.
+        """
+        if not isinstance(conversion, EnumConversion):
+            return None
+        known = self.by_name.get(conversion.name)
+        if known is None or conversion_identity(known[0]) == conversion_identity(conversion):
+            return None
+        return known
 
 
 @dataclass(frozen=True, slots=True)
@@ -1264,18 +1288,22 @@ class _Analysis:
         conversion: Conversion,
         datatype: Datatype,
         storage: _Storage,
+        named: str,
         location: Location,
     ) -> None:
         """What a conversion lists, answered where it is written beside a base ``datatype``: a
-        declaration, a structure member or a scalar type.
+        declaration, a structure member or a scalar type, which a finding calls ``named``.
 
         An enumeration is one the types header has to declare, so its name and its enumerators
         are screened against the names everything else takes, and the values an enumeration or a
-        table lists are held to ``storage``: the datatype, or the bits a member narrows it to.
+        table lists are held to ``storage``: the datatype, or the bits a member narrows it to. So
+        are the values the header gives the enumeration where another declaration's are those.
         """
         if isinstance(conversion, EnumConversion):
-            self._register_enum(conversion, location, storage)
+            first = self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
+            if first is not None:
+                self._check_first_enum_fits(conversion, first, storage, named, location)
         elif isinstance(conversion, TableConversion):
             self._check_table_fits(conversion, datatype, storage, location)
 
@@ -1296,6 +1324,7 @@ class _Analysis:
                 member.conversion,
                 member.datatype,
                 _Storage.of_member(member),
+                f"member '{member.name}' of structure '{entry.name}'",
                 entry.location(f"members[{index}].conversion"),
             )
 
@@ -1313,13 +1342,11 @@ class _Analysis:
             if member.limits is None or member.datatype is None:
                 continue
             assert member.conversion is not None
-            storage = _Storage.of_member(member)
             self._check_limits_fit(
                 member.limits,
                 member.conversion,
-                storage.raw_min,
-                storage.raw_max,
-                storage.phrase,
+                _Storage.of_member(member),
+                f"member '{member.name}' of structure '{entry.name}'",
                 entry.location(f"members[{index}].limits"),
             )
 
@@ -1339,17 +1366,12 @@ class _Analysis:
             return
         datatype = declared.datatype
         conversion = declared.conversion
-        self._check_conversion(
-            conversion, datatype, _Storage.of(datatype), entry.location("conversion")
-        )
+        storage = _Storage.of(datatype)
+        named = f"type '{entry.name}'"
+        self._check_conversion(conversion, datatype, storage, named, entry.location("conversion"))
         if declared.limits is not None:
             self._check_limits_fit(
-                declared.limits,
-                conversion,
-                datatype.raw_min,
-                datatype.raw_max,
-                datatype.value,
-                entry.location("limits"),
+                declared.limits, conversion, storage, named, entry.location("limits")
             )
 
     def _check_string_members(self, entry: LoadedType) -> None:
@@ -3104,6 +3126,7 @@ class _Analysis:
             definition.conversion,
             definition.storage,
             _Storage.of(definition.storage),
+            f"'{definition.name}'",
             ref.location("definition.conversion"),
         )
 
@@ -3212,8 +3235,10 @@ class _Analysis:
         Where nobody states any they are derived, and a derived range holds every value the
         storage does but an enumeration's, which is the span of its enumerators: an init is
         weighed against that span as against stated limits, and not against the enumerators one
-        by one, so a value between two of them is no finding. A table's derived range holds every
-        value its points cover, and one they do not is :meth:`_check_init_is_covered`'s.
+        by one, so a value between two of them is no finding. They are the enumerators of its one
+        list, which is what a calibration tool reads the init by, whichever this declaration
+        states. A table's derived range holds every value its points cover, and one they do not is
+        :meth:`_check_init_is_covered`'s.
         Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
         beside the raw one, by :func:`~ddd.models.reads_outside`: a reading that is a whole number,
         an integer's count under a conversion that computes nothing, is compared exactly, and a
@@ -3227,6 +3252,9 @@ class _Analysis:
             return
         conversion = definition.conversion
         assert conversion is not None  # every plain definition has one once its type resolved
+        first = self._enums.first(conversion)
+        if first is not None:
+            conversion = first[0]
         notes: list[tuple[str, Location | None]] = []
         if limits_reference is not None:
             limits = limits_reference.definition.limits
@@ -3247,14 +3275,13 @@ class _Analysis:
                 )
         elif isinstance(conversion, EnumConversion):
             low, high = min(conversion.values), max(conversion.values)
-            written = (
-                self._types[_named_type(ref)].location("conversion")
-                if ref.resolved is not None
-                else ref.location("definition.conversion")
-            )
-            notes.append(
-                (f"the limits are the span of the enumerators of '{conversion.name}'", written)
-            )
+            span = f"the limits are the span of the enumerators of '{conversion.name}'"
+            if first is not None:
+                notes.append((f"{span}, first defined here", first[1]))
+            elif ref.resolved is not None:
+                notes.append((span, self._types[_named_type(ref)].location("conversion")))
+            else:
+                notes.append((span, ref.location("definition.conversion")))
         else:
             return
         values = definition.scalar_values()
@@ -3310,13 +3337,11 @@ class _Analysis:
         if definition.limits is None:
             return
         assert definition.conversion is not None
-        storage = definition.storage
         self._check_limits_fit(
             definition.limits,
             definition.conversion,
-            storage.raw_min,
-            storage.raw_max,
-            storage.value,
+            _Storage.of(definition.storage),
+            f"'{definition.name}'",
             location,
         )
 
@@ -3324,9 +3349,8 @@ class _Analysis:
         self,
         limits: Limits,
         conversion: Conversion,
-        raw_min: float,
-        raw_max: float,
-        phrase: str,
+        storage: _Storage,
+        named: str,
         location: Location,
     ) -> None:
         """Report limits the storage cannot hold, in one spelling wherever they are written.
@@ -3346,8 +3370,20 @@ class _Analysis:
         largest term of the sum that computed it as well (:func:`~ddd.models.largest_term`), as
         an init's reading is: ``sint8`` under factor 0.7 and offset -88.9 derives a top of
         ``-1.4210854715202004e-14``, and a ``max`` of 0 is on it.
+
+        An enumeration's span is that of its one list, which a note leads to where another
+        declaration states it: what the calibration tool offers beside the limits is that list.
+        An editor repeats that finding at the list, so its words say whose limits they are.
         """
-        low, high = _range_held(conversion, raw_min, raw_max)
+        whose, held_by = "", f"that {storage.phrase} can represent with this conversion"
+        notes: list[tuple[str, Location | None]] = []
+        first = self._enums.first(conversion)
+        if first is not None:
+            conversion, stated_at = first
+            whose = f" of {named}"
+            held_by = f"of the enumerators of '{conversion.name}', as first defined"
+            notes.append(("first defined here", stated_at))
+        low, high = _range_held(conversion, storage.raw_min, storage.raw_max)
         stated = isinstance(conversion, TableConversion)
         below = (
             limits.min < low
@@ -3362,15 +3398,34 @@ class _Analysis:
         if below or above:
             self._bag.add(
                 "limits-out-of-range",
-                f"limits [{format_number(limits.min)}, {format_number(limits.max)}] exceed the "
-                f"range [{format_number(low)}, {format_number(high)}] that "
-                f"{phrase} can represent with this conversion",
+                f"limits [{format_number(limits.min)}, {format_number(limits.max)}]{whose} exceed "
+                f"the range [{format_number(low)}, {format_number(high)}] {held_by}",
                 location,
+                notes=notes,
             )
+
+    def _carrying[Stated: (DataObject, Member, ScalarType)](self, stated: Stated) -> Stated:
+        """``stated`` as every output describes it: under an enum, with the enum's one list.
+
+        That is the copy :attr:`_EnumRegistry.by_name` keeps, the one the types header declares,
+        and not the one written beside the object. An object left with its own gave the a2l a
+        table and limits the header contradicts, and hid from a comparison that the header had
+        changed. Asked once every declaration is read, which is what settles the texts the kept
+        copy documents its enumerators with.
+        """
+        conversion = stated.conversion
+        if not isinstance(conversion, EnumConversion):
+            return stated
+        return stated.model_copy(update={"conversion": self._enums.by_name[conversion.name][0]})
 
     def _register_enum(
         self, conversion: EnumConversion, location: Location, storage: _Storage | None = None
-    ) -> None:
+    ) -> tuple[EnumConversion, Location] | None:
+        """Keep the first copy of an enum, and hold every later one to it.
+
+        Returns the enum's one list, with the place that states it, where ``conversion`` states
+        another (:meth:`_EnumRegistry.first`).
+        """
         known = self._enums.by_name.get(conversion.name)
         if known is None:
             self._enums.by_name[conversion.name] = (conversion, location)
@@ -3379,13 +3434,14 @@ class _Analysis:
             )
             self._check_enum_names(conversion, location)
             self._check_enum_values(conversion, location, storage)
-            return
-        # Whatever this copy says about the enum, the names it introduces reach the same
-        # header: a conflicting second copy carrying an enumerator the first has not got used
-        # to take that c identifier without anybody screening it.
+            return None
+        # The header declares the names of the first copy alone. Those a conflicting copy adds are
+        # screened all the same, since the project may keep that copy instead: an enumerator the
+        # first has not got used to take its c identifier without anybody looking.
         self._check_enum_names(conversion, location)
         previous, previous_location = known
-        if conversion_identity(previous) != conversion_identity(conversion):
+        first = self._enums.first(conversion)
+        if first is not None:
             self._bag.add(
                 "enum-conflict",
                 f"enum '{conversion.name}' is defined with different enumerators",
@@ -3395,6 +3451,9 @@ class _Analysis:
                     (f"first defined as: {previous.spell_enumerators()}", previous_location),
                 ],
             )
+            # Another list, whose own faults the first one's answers do not cover: whichever of
+            # the two the project keeps, this is where they are put right.
+            self._check_enum_values(conversion, location, storage)
         elif _documentation_rank(conversion) > _documentation_rank(previous):
             # Same enumerators, but this declaration documents more of them. Picking the
             # better documented variant rather than the first one keeps the generated types
@@ -3402,6 +3461,7 @@ class _Analysis:
             # The place stays the first one: "first defined as" is what the note says, and a
             # reader sent to a file that agrees with the one in front of them learns nothing.
             self._enums.by_name[conversion.name] = (conversion, previous_location)
+        return first
 
     def _check_enum_names(self, conversion: EnumConversion, location: Location) -> None:
         """The enumerators of one copy of an enum become c identifiers in the types header.
@@ -3483,6 +3543,40 @@ class _Analysis:
                 f"enumerator(s) {spelled} of enum '{conversion.name}' do not fit into "
                 f"{storage.phrase}",
                 location,
+            )
+
+    def _check_first_enum_fits(
+        self,
+        conversion: EnumConversion,
+        first: tuple[EnumConversion, Location],
+        storage: _Storage,
+        named: str,
+        location: Location,
+    ) -> None:
+        """Report what the enum's one list holds that the storage of a copy that differs cannot.
+
+        The header declares the first list and not the one written here, so its values are the
+        ones the object is handed. An enumerator both lists give the same value is left to
+        :meth:`_check_enum_fits`, which says it of the list in front of the reader. The finding has
+        words of its own, for the note leads to the first list, where an editor repeats it: they
+        say whose storage it is, and in those of the other check the repeat would be that list's own
+        finding (``ddd.file_plans``).
+        """
+        carried, stated_at = first
+        own = {(e.name, e.value) for e in conversion.enumerators}
+        outside = [
+            e
+            for e in carried.enumerators
+            if not (storage.raw_min <= e.value <= storage.raw_max) and (e.name, e.value) not in own
+        ]
+        if outside:
+            spelled = carried.spell_enumerators(outside)
+            self._bag.add(
+                "init-invalid",
+                f"enumerator(s) {spelled} of enum '{carried.name}', as first defined, do not fit "
+                f"into {storage.phrase}, the storage of {named}",
+                location,
+                notes=[("first defined here", stated_at)],
             )
 
     def _check_table_fits(
@@ -4552,11 +4646,13 @@ class _Analysis:
 
     def _meaning_of(self, member: Member) -> tuple[Datatype, str, Conversion, Limits]:
         if member.typename is None:
+            member = self._carrying(member)
             assert member.datatype is not None
             assert member.conversion is not None
             return (member.datatype, member.unit, member.conversion, member.physical_limits())
         entry = self._types[member.typename].declared
         assert isinstance(entry, ScalarType)
+        entry = self._carrying(entry)
         limits = entry.limits
         if limits is None:
             low, high = conversion_range(entry.conversion, entry.datatype)
@@ -4576,6 +4672,7 @@ class _Analysis:
         shape, dimensions = shapes
         reference = producer or refs[0]
         limits_reference = self._limits_reference(refs, producer)
+        definition = self._carrying(definition)
 
         for ref in refs:
             self._check_init_shape(ref, shape)

@@ -47,6 +47,11 @@ from ddd.models import Datatype
 from ddd.models.conversion import conversion_identity
 
 
+def mode(**enumerators: int) -> dict[str, Any]:
+    """A conversion under ``Mode_e``, off at 0 and with these enumerators."""
+    return {"kind": "enum", "name": "Mode_e", "enumerators": {"M_OFF": 0, **enumerators}}
+
+
 def a2l(tree: Path, *declarations: dict[str, Any], **options: Any) -> str:
     files = {
         "project.ddd.json": project("Device", "a.ddd.json"),
@@ -561,6 +566,28 @@ class TestCompuMethods:
         )
         tables = [block.words[0].text for block in a2l_blocks(content, "COMPU_VTAB")]
         assert tables == ["VTAB_Alpha_t", "VTAB_Zulu_t"]
+
+    def test_two_copies_of_an_enum_that_differ_make_the_table_the_types_header_declares(
+        self, tree: Path
+    ) -> None:
+        """One run says one thing of ``M_ON``, which a project relaxing ``enum-conflict`` states
+        twice: the header, the table and the limits of both objects are the first copy's.
+        ``Amode``, whose own copy says otherwise, is the object the file writes first."""
+        files = {
+            "project.ddd.json": project("Device", "pump.ddd.json", "panel.ddd.json"),
+            "pump.ddd.json": component("Pump", declare("local", "Zmode", conversion=mode(M_ON=2))),
+            "panel.ddd.json": component(
+                "Panel", declare("local", "Amode", conversion=mode(M_ON=1))
+            ),
+        }
+        dictionary, bag = run_analysis(tree, files, severities=["enum-conflict=ignore"])
+        assert [d.render() for d in bag] == []
+        assert dictionary is not None
+        written = {file.path.name: file.content for file in render_files(dictionary, tree / "gen")}
+        assert "    M_OFF = 0,\n    M_ON = 2\n} Mode_e;" in written["ddd_types.h"]
+        content = written["Device.a2l"]
+        assert '      0 "M_OFF"\n      2 "M_ON"\n    /end COMPU_VTAB' in content
+        assert content.count("UBYTE CM_Mode_e 0 0 0 2") == 2
 
 
 class TestTables:

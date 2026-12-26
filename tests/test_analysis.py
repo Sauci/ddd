@@ -3445,6 +3445,403 @@ class TestEnums:
             )
 
 
+class TestOneEnumOneList:
+    """An enum has one list of enumerators, the first: a declared type's copy before a
+    component's, the types by their names, the components in load order.
+
+    ``enum-conflict`` reports every copy that differs from it. Where a run relaxes the check, the
+    types header still holds one ``typedef enum``, so what an object of the dictionary states of its
+    enum is that list too, whatever its own declaration says.
+    """
+
+    @staticmethod
+    def mode(**enumerators: int) -> dict[str, Any]:
+        return {"kind": "enum", "name": "Mode_e", "enumerators": enumerators}
+
+    @staticmethod
+    def spelled(conversion: Any) -> str:
+        assert conversion.name == "Mode_e"
+        return conversion.spell_enumerators()
+
+    def test_every_object_and_member_states_the_list_of_the_enum(self, tree: Path) -> None:
+        """``Mode_t``'s list is the first of four. An object and a member stating another, and those
+        naming a type that states it or another, state it with the limits it spans."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "types.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type("Mode_t", "uint8", conversion=self.mode(M_OFF=0, M_ON=2)),
+                    scalar_type("Other_t", "uint8", conversion=self.mode(M_OFF=0, M_ON=4)),
+                    struct_type(
+                        "Zone_t",
+                        value_member("own", "uint8", conversion=self.mode(M_OFF=0, M_ON=1)),
+                        value_member("typed", typename="Mode_t"),
+                        value_member("typed_otherwise", typename="Other_t"),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Own", conversion=self.mode(M_OFF=0, M_ON=3)),
+                    declare("local", "Typed", typename="Mode_t"),
+                    declare("local", "TypedOtherwise", typename="Other_t"),
+                    declare("local", "Zone", typename="Zone_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["enum-conflict"] * 3, messages(bag)
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert self.spelled(enum) == "M_OFF=0, M_ON=2"
+        stated = dictionary.comparable
+        assert sorted(stated) == [
+            "Own",
+            "Typed",
+            "TypedOtherwise",
+            "Zone.own",
+            "Zone.typed",
+            "Zone.typed_otherwise",
+        ]
+        for name, entry in stated.items():
+            assert entry.conversion == enum, name
+            assert (entry.limits.min, entry.limits.max) == (0, 2), name
+
+    def test_limits_an_object_states_stay_its_own(self, tree: Path) -> None:
+        dictionary, _ = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", conversion=self.mode(M_OFF=0, M_ON=2))],
+                b=[
+                    declare(
+                        "local",
+                        "Y",
+                        conversion=self.mode(M_OFF=0, M_ON=1),
+                        limits={"min": 0, "max": 1},
+                    )
+                ],
+            ),
+        )
+        assert dictionary is not None
+        entry = dictionary.by_name["Y"]
+        assert self.spelled(entry.conversion) == "M_OFF=0, M_ON=2"
+        assert (entry.limits.min, entry.limits.max) == (0, 1)
+
+    TYPES_BY_NAME: ClassVar[dict[str, Any]] = {
+        "z.ddd.json": types(scalar_type("Zulu_t", "uint8", conversion=mode(M_ON=1))),
+        "a.ddd.json": types(scalar_type("Alpha_t", "uint8", conversion=mode(M_ON=2))),
+    }
+    A_TYPE_AFTER_A_COMPONENT: ClassVar[dict[str, Any]] = {
+        "c.ddd.json": component("C", declare("local", "X", conversion=mode(M_ON=1))),
+        "t.ddd.json": types(scalar_type("Mode_t", "uint8", conversion=mode(M_ON=2))),
+    }
+    COMPONENTS_AS_INCLUDED: ClassVar[dict[str, Any]] = {
+        "z.ddd.json": component("Z", declare("local", "X", conversion=mode(M_ON=2))),
+        "a.ddd.json": component("A", declare("local", "Y", conversion=mode(M_ON=1))),
+    }
+
+    @pytest.mark.parametrize(
+        ("files", "first", "differs"),
+        [
+            pytest.param(TYPES_BY_NAME, "a.ddd.json", "z.ddd.json", id="the types by name"),
+            pytest.param(
+                A_TYPE_AFTER_A_COMPONENT, "t.ddd.json", "c.ddd.json", id="a type before a component"
+            ),
+            pytest.param(
+                COMPONENTS_AS_INCLUDED, "z.ddd.json", "a.ddd.json", id="the components as included"
+            ),
+        ],
+    )
+    def test_which_copy_is_the_first(
+        self, tree: Path, files: dict[str, Any], first: str, differs: str
+    ) -> None:
+        """The files are included in the order they are written in, which only the components
+        follow."""
+        dictionary, bag = run_analysis(tree, {"project.ddd.json": project("P", *files), **files})
+        (finding,) = bag
+        assert finding.check == "enum-conflict"
+        assert finding.location is not None
+        assert finding.location.path.name == differs
+        (here, _), (there, place) = finding.notes
+        assert (here, there) == ("here: M_ON=1", "first defined as: M_ON=2")
+        assert place is not None
+        assert place.path.name == first
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert self.spelled(enum) == "M_ON=2"
+
+    def test_copies_that_agree_state_the_best_documented_one(self, tree: Path) -> None:
+        """Two copies of one list differ in their texts alone: nothing is reported, and both
+        objects state the texts the types header carries."""
+        documented = self.mode()
+        documented["enumerators"] = [{"name": "M_OFF", "value": 0, "description": "at rest"}]
+        dictionary, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", conversion=self.mode(M_OFF=0))],
+                b=[declare("local", "Y", conversion=documented)],
+            ),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        (enum,) = dictionary.enums
+        assert [entry.description for entry in enum.enumerators] == ["at rest"]
+        assert [dictionary.by_name[name].conversion for name in ("X", "Y")] == [enum, enum]
+
+    def test_an_axis_and_its_input_under_one_enum_have_one_conversion(self, tree: Path) -> None:
+        """Their units differ, which is told; their two copies of ``Mode_e`` are one enum's, so the
+        finding does not add that ``enum(Mode_e)`` is not ``enum(Mode_e)``."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "N", unit="rpm", conversion=self.mode(M_OFF=0, M_ON=2))],
+                b=[
+                    declare(
+                        "local",
+                        "N_ax",
+                        kind="axis",
+                        size=2,
+                        input="N",
+                        unit="1/s",
+                        conversion=self.mode(M_OFF=0, M_ON=1),
+                    )
+                ],
+            ),
+            severities=["enum-conflict=ignore", "local-conflict=ignore"],
+        )
+        (finding,) = bag
+        assert finding.check == "input-mismatch"
+        assert [text for text, _ in finding.notes] == ["the input is declared here"]
+
+
+class TestWhatAnObjectAsksOfItsEnum:
+    """The storage, the stated limits and the init of an object are held to the enum's one list.
+
+    Where a declaration states another copy of ``Mode_e``, the header, the a2l and the dictionary
+    still hand its object the first one. ``enum-conflict`` is relaxed here, and is tested with the
+    copies themselves; a finding about the first list says where that list is.
+    """
+
+    mode = staticmethod(TestOneEnumOneList.mode)
+
+    def told(self, tree: Path, files: dict[str, Any]) -> list[str]:
+        """Every finding and note, a line each, with the files named without their folder."""
+        _, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *files), **files},
+            severities=["enum-conflict=ignore"],
+        )
+        where = tree.resolve().as_posix()
+        return [line.replace(f"{where}/", "") for line in messages(bag).splitlines()]
+
+    def first_as(self, storage: str = "uint16", /, **enumerators: int) -> dict[str, Any]:
+        """The file every project here takes the enum's list from: a type sorting first, in a
+        storage that holds all of them."""
+        conversion = self.mode(**enumerators)
+        return {"first.ddd.json": types(scalar_type("A_t", storage, conversion=conversion))}
+
+    FIRST = "first.ddd.json#types[0].conversion"
+
+    def stated_by(self, owner: str, own: dict[str, Any], **more: Any) -> dict[str, Any]:
+        """A file whose ``owner`` states ``own``, in a ``uint8`` or in three bits of one."""
+        if owner == "declaration":
+            return {"b.ddd.json": component("B", declare("local", "Y", conversion=own, **more))}
+        if owner == "type":
+            return {"b.ddd.json": types(scalar_type("B_t", "uint8", conversion=own, **more))}
+        member = bits_member("m", "uint8", 3) if owner == "bitfield" else value_member("m", "uint8")
+        return {"b.ddd.json": types(struct_type("B_t", {**member, "conversion": own, **more}))}
+
+    OWNERS: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "declaration": ("component.interface[0].definition", "uint8", "'Y'"),
+        "type": ("types[0]", "uint8", "type 'B_t'"),
+        "member": ("types[0].members[0]", "uint8", "member 'm' of structure 'B_t'"),
+        "bitfield": (
+            "types[0].members[0]",
+            "the 3-bit field of uint8",
+            "member 'm' of structure 'B_t'",
+        ),
+    }
+    """Where each states its conversion, its storage, and how a finding names it: an editor repeats
+    the finding at the first list, whose reader has another object in front of them."""
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_a_value_of_the_first_list_has_to_fit_the_storage(self, tree: Path, owner: str) -> None:
+        """300 is nothing ``owner`` wrote, and the header gives it to its object all the same."""
+        files = self.first_as(M_OFF=0, M_ON=300)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=1))
+        pointer, storage, named = self.OWNERS[owner]
+        assert self.told(tree, files) == [
+            f"b.ddd.json#{pointer}.conversion: error[init-invalid]: enumerator(s) M_ON=300 of enum "
+            f"'Mode_e', as first defined, do not fit into {storage}, the storage of {named}",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    def test_the_storage_is_asked_at_both_of_its_ends(self, tree: Path) -> None:
+        """A ``uint8`` holds 0 and 255, and neither the value below the one nor that above."""
+        files = self.first_as("sint16", M_UNDER=-1, M_LOWEST=0, M_HIGHEST=255, M_OVER=256)
+        files |= self.stated_by("declaration", self.mode(M_ON=1))
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]: "
+            "enumerator(s) M_UNDER=-1, M_OVER=256 of enum 'Mode_e', as first defined, do not fit "
+            "into uint8, the storage of 'Y'",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    def test_an_enumerator_wrong_in_both_lists_is_one_finding(self, tree: Path) -> None:
+        """``M_ON`` is 300 in both, which is told of the list written there. ``M_MAX`` is in the
+        first one alone, though the other has a name of its own for 400."""
+        files = self.first_as(M_OFF=0, M_ON=300, M_MAX=400)
+        files |= self.stated_by("declaration", self.mode(M_OFF=1, M_ON=300, M_TOP=400))
+        at = "b.ddd.json#component.interface[0].definition.conversion: error[init-invalid]"
+        assert self.told(tree, files) == [
+            f"{at}: enumerator(s) M_ON=300, M_TOP=400 of enum 'Mode_e' do not fit into uint8",
+            f"{at}: enumerator(s) M_MAX=400 of enum 'Mode_e', as first defined, do not fit into "
+            "uint8, the storage of 'Y'",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_stated_limits_lie_within_the_span_of_the_first_list(
+        self, tree: Path, owner: str
+    ) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=3), limits={"min": 0, "max": 3})
+        pointer, _, named = self.OWNERS[owner]
+        assert self.told(tree, files) == [
+            f"b.ddd.json#{pointer}.limits: warning[limits-out-of-range]: limits [0, 3] of {named} "
+            "exceed the range [0, 2] of the enumerators of 'Mode_e', as first defined",
+            f"    note: {self.FIRST}: first defined here",
+        ]
+
+    @pytest.mark.parametrize("owner", OWNERS)
+    def test_limits_past_the_list_written_there_alone_are_no_finding(
+        self, tree: Path, owner: str
+    ) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(owner, self.mode(M_OFF=0, M_ON=1), limits={"min": 0, "max": 2})
+        assert self.told(tree, files) == []
+
+    def test_an_init_lies_within_the_span_of_the_first_list(self, tree: Path) -> None:
+        """3 is the ``M_ON`` of the copy written there, and names nothing in the one carried."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", self.mode(M_OFF=0, M_ON=3), init=3)
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            f"    note: {self.FIRST}: the limits are the span of the enumerators of 'Mode_e', "
+            "first defined here",
+        ]
+
+    def test_an_init_past_the_list_written_there_alone_is_no_finding(self, tree: Path) -> None:
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", self.mode(M_OFF=0, M_ON=1), init=2)
+        assert self.told(tree, files) == []
+
+    def test_an_init_of_a_type_whose_copy_differs_is_held_to_the_first_list(
+        self, tree: Path
+    ) -> None:
+        """The note passes by ``B_t``, whose conversion is not the list that is carried."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by("type", self.mode(M_OFF=0, M_ON=3))
+        files["c.ddd.json"] = component("C", declare("local", "Y", typename="B_t", init=3))
+        assert self.told(tree, files) == [
+            "c.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            f"    note: {self.FIRST}: the limits are the span of the enumerators of 'Mode_e', "
+            "first defined here",
+        ]
+
+    def test_an_init_outside_stated_limits_is_read_by_the_first_list(self, tree: Path) -> None:
+        """2 is ``M_ON`` in the header, whatever the copy written there calls it."""
+        files = self.first_as(M_OFF=0, M_ON=2)
+        files |= self.stated_by(
+            "declaration", self.mode(M_OFF=0, M_IDLE=2), init=2, limits={"min": 0, "max": 1}
+        )
+        assert self.told(tree, files) == [
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 2 (= M_ON) is outside the limits [0, 1] of 'Y', the range a calibration tool "
+            "offers"
+        ]
+
+    def test_a_copy_that_agrees_is_told_of_the_list_written_there(self, tree: Path) -> None:
+        """The two lists are one, whatever the first says of an enumerator beside its value, so the
+        reader is kept in the file in front of them."""
+        documented = self.mode()
+        documented["enumerators"] = [
+            {"name": "M_OFF", "value": 0, "description": "at rest"},
+            {"name": "M_ON", "value": 2},
+        ]
+        files = {"first.ddd.json": types(scalar_type("A_t", "uint16", conversion=documented))}
+        own = self.mode(M_OFF=0, M_ON=2)
+        files |= self.stated_by("declaration", own, init=3)
+        wide = declare("local", "Z", conversion=own, limits={"min": 0, "max": 3})
+        files["c.ddd.json"] = component("C", wide)
+        assert self.told(tree, files) == [
+            "c.ddd.json#component.interface[0].definition.limits: warning[limits-out-of-range]: "
+            "limits [0, 3] exceed the range [0, 2] that uint8 can represent with this conversion",
+            "b.ddd.json#component.interface[0].definition.init: warning[init-outside-limits]: init "
+            "value 3 is outside the limits [0, 2] of 'Y', the range a calibration tool offers",
+            "    note: b.ddd.json#component.interface[0].definition.conversion: the limits are the "
+            "span of the enumerators of 'Mode_e'",
+        ]
+
+
+class TestEveryListOfAnEnumAnswersForItsValues:
+    """A copy that differs from the first is a list somebody wrote, and has to be corrected or to
+    become the first: two enumerators of one value and a value past a c ``int`` are told of it as
+    of the first. A copy that agrees with the first is that list again, and is not told twice.
+    """
+
+    WRONG: ClassVar[dict[str, int]] = {"M_OFF": 0, "M_IDLE": 0, "M_BIG": 2**31}
+
+    @staticmethod
+    def told(tree: Path, *copies: tuple[str, dict[str, int]]) -> list[tuple[str, str, str]]:
+        """The file, the check and the message of every finding, over a component for each copy,
+        declaring one object of that datatype."""
+        files = {
+            f"{index}.ddd.json": component(
+                f"C{index}",
+                declare("local", f"X{index}", datatype, conversion=TestOneEnumOneList.mode(**own)),
+            )
+            for index, (datatype, own) in enumerate(copies)
+        }
+        _, bag = run_analysis(tree, {"project.ddd.json": project("P", *files), **files})
+        return [(d.location.path.name, d.check, d.message) for d in bag if d.location is not None]
+
+    CONFLICT = ("enum-conflict", "enum 'Mode_e' is defined with different enumerators")
+    TWICE = ("enum-duplicate-value", "enum 'Mode_e': M_OFF, M_IDLE all have the value 0")
+    PAST_INT = (
+        "init-invalid",
+        "enumerator(s) M_BIG=2147483648 of enum 'Mode_e' do not fit into a c 'int', which every "
+        "enumerator has to",
+    )
+    PAST_STORAGE = (
+        "init-invalid",
+        "enumerator(s) M_BIG=2147483648 of enum 'Mode_e' do not fit into uint8",
+    )
+
+    def test_a_copy_that_differs_is_told_of_what_is_wrong_in_it(self, tree: Path) -> None:
+        """In each file that states it, as the conflict is, and each has to be corrected."""
+        wide = ("uint32", self.WRONG)
+        assert self.told(tree, ("uint8", {"M_OFF": 0}), wide, wide) == [
+            (name, *finding)
+            for name in ("1.ddd.json", "2.ddd.json")
+            for finding in (self.CONFLICT, self.TWICE, self.PAST_INT)
+        ]
+
+    def test_a_value_its_own_storage_cannot_hold_is_told_of_the_storage_alone(
+        self, tree: Path
+    ) -> None:
+        assert self.told(tree, ("uint8", {"M_OFF": 0}), ("uint8", self.WRONG)) == [
+            ("1.ddd.json", *finding) for finding in (self.CONFLICT, self.TWICE, self.PAST_STORAGE)
+        ]
+
+    def test_a_copy_that_agrees_with_the_first_is_not_told_again(self, tree: Path) -> None:
+        wide = ("uint32", self.WRONG)
+        assert self.told(tree, wide, wide) == [
+            ("0.ddd.json", *finding) for finding in (self.TWICE, self.PAST_INT)
+        ]
+
+
 class TestATypesNameBesideAVariablesOrAConstants:
     """A variable or a constant named like a declared type is ``name-collision``, and the finding
     names the kind of the type and the reason that holds of it: c's for a structure, whose name the

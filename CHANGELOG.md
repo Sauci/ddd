@@ -194,6 +194,15 @@ A description, a template and what the tool writes from them:
     outside its object's limits, or an enumeration's init no enumerator holds, is newly a warning
     that stops a `--strict` build: correct the init or the limits, or relax the check with `-W
     init-outside-limits=ignore`.
+  - "An enum has one list of enumerators in every output of a run": in a project that relaxes
+    `enum-conflict`, the a2l's `COMPU_VTAB` holds the enumerators of the enum's first copy, where it
+    held those of the object written first, and the limits nobody states are their span; a dataset
+    that keeps such a value by its name, saved with the old a2l, can load another raw value with
+    the new one.
+  - "An object is held to the enumerators its enum is generated with": a project that relaxes
+    `enum-conflict` can meet `init-invalid`, an error, `limits-out-of-range`, `init-outside-limits`
+    or `enum-duplicate-value` at an object whose own copy of the enum is not the first: make the
+    copies agree, or widen the object, or relax the check it meets.
   - "`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
     does not rise": `true` on a number is written `1`, `1.0` on a boolean is written `1`, and an
     axis's points are listed lowest first, each above the one before, or left out.
@@ -271,6 +280,13 @@ A delivery comparison:
     leaf, one holding only members of external types, that is removed, renamed or reused is now
     `removed-object`, `removed-unused-object`, `renamed-read-object`, `renamed-object` or
     `reused-name`, where no finding was made.
+  - "An enum has one list of enumerators in every output of a run": a project that relaxes
+    `enum-conflict` meets `changed-interface` for every object of an enum whose first copy changed,
+    be it by the order of the includes, by a component or a type added or dropped, or by making the
+    copies agree on another list; and against a baseline 0.11.0 archived, an object whose own copy
+    was not the first can meet `narrowed-limits`, `narrowed-read-limits` or `widened-limits` for
+    limits nobody states, the first and the last of which stop a `--strict` run of a project
+    unchanged since, until the baseline is dumped again with this version.
   - "A member is looked for in its own variable": a delivery that gave a deleted variable's name to
     a renamed one, and passed, stops on `reused-name`, and on `removed-object` where a component
     read the member that went; and a curve over an axis whose name passed to another one is
@@ -1457,6 +1473,27 @@ A build of DDD from its sources, and a release of it:
   that naming alone, over objects that each had a factor of their own in one unit, so each needed a
   method and a name of its own, 2,000 objects took 0.20 s before and 0.01 s after, and 16,000 took
   13.00 s before and 0.07 s after; the names it gives are the same.
+
+* **An enum has one list of enumerators in every output of a run.**  Where a project relaxes
+  `enum-conflict` and two declarations state one enum differently, the types header carried the
+  first of the two copies and each object its own.  The a2l made its one `COMPU_VTAB` from the
+  object it wrote first, so a calibration tool could show `M_ON` for a value the header gives no
+  name; the limits nobody states spanned the object's own copy; and a delivery that only reordered
+  its includes, which gives an enumerator another value under every reader, compared clean.  Every
+  object and member now states the enumerators of the first copy, in the dictionary, the a2l, the
+  hover and `ddd list` as in the header, and such a delivery is `changed-interface`.  Which copy is
+  the first has not changed, and the specification now says it as it is: a declared type's comes
+  before any component's, whatever the order of the includes.  Where the copies differ in their
+  descriptions alone, an object of the dumped dictionary states the best documented ones, as the
+  header does.  A project whose copies agree migrates nothing, and its header and a2l are the same
+  byte for byte.  A baseline 0.11.0 archived records the header's copy of an enum, and each object
+  with its own: it is now read by the header's, so a value the header changed is told against it,
+  and one it kept is not.  Limits nobody states can still differ there, for an object whose copy was
+  not the first.  `narrowed-limits` and `widened-limits` are warnings, so `ddd check --baseline
+  --strict` of a project unchanged since passes with 0.11.0 and exits 1 after the upgrade; dumping
+  the baseline again with this version clears them.  What the archive does not say is whose
+  enumerators the a2l's table held, so a table that changes with the upgrade is not told: a project
+  that relaxes `enum-conflict` compares the `COMPU_VTAB` of its old a2l with that of its new one.
 
 * **Every component has an include guard of its own, and a description that ends in a trigraph does
   not break the build.**  Two components `Valve` and `Valve_`, or `Valve` and `_valve`, were given
@@ -2970,6 +3007,18 @@ A build of DDD from its sources, and a release of it:
   a reading that overflows to infinity, which a pair with limits stated beside it can hold, is one.
   The warning stops a `--strict` build: correct the init or the limits, or relax the check with `-W
   init-outside-limits=ignore`.  `ddd checks` lists one more identifier.
+
+* **An object is held to the enumerators its enum is generated with.**  Where two declarations state
+  one enum differently, the header, the a2l and the dictionary carry the first of the two copies,
+  and what the object of the other one stated was held to its own.  So a `uint8` object could be
+  handed an `M_ON` of 300 with nothing said of it, which is now `init-invalid`, at the copy that
+  differs, with a note at the first; and `limits-out-of-range` and `init-outside-limits` weigh the
+  object's limits and its initial value against the span of the first copy, with a note there.  The
+  copy that differs answers for its own values as well: one past a c `int`, which is `init-invalid`,
+  and two enumerators of one value, which is `enum-duplicate-value`, were told of the first copy
+  alone.  A project whose copies agree is told what it was told, and migrates nothing.  One whose
+  copies differ has an `enum-conflict` already, or relaxes it, and can now meet one of the four
+  beside it: make the copies agree, or widen the object, or relax the check it meets.
 
 * **`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
   does not rise.**  `"init": true` or `false` on any datatype but `boolean`, which reached the c as

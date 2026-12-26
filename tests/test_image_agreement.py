@@ -43,9 +43,11 @@ from ddd.elf import (
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
+    UNSIZED,
     Array,
     Base,
     CType,
+    Declared,
     Enum,
     Image,
     Member,
@@ -111,7 +113,7 @@ def judged(
     with the size of its datatype: the sentences, and the notes of each."""
     placed = addresses_from_image(held, symbols, bitfields)
     assert placed.reasons == {}
-    found = disagreements(dictionary, placed, held)
+    found = disagreements(dictionary, placed)
     return [entry.message for entry in found], [entry.notes for entry in found]
 
 
@@ -383,10 +385,11 @@ class TestAVariableTheImageHoldsOtherwise:
         ("datatype", "held", "what"),
         [
             ("uint32", POINTER, "a pointer"),
+            ("uint32", Unsupported("an _Atomic type", U32), "an _Atomic type"),
             ("uint32", Struct("Pair_s", 4, ()), "struct Pair_s"),
             ("uint32", Typedef("Pair_t", Struct(None, 4, ())), "Pair_t"),
         ],
-        ids=["a pointer", "a structure", "a typedef of an anonymous structure"],
+        ids=["a pointer", "atomic", "a structure", "a typedef of an anonymous structure"],
     )
     def test_a_type_that_is_no_number(
         self, tmp_path: Path, datatype: str, held: CType, what: str
@@ -700,6 +703,84 @@ class TestUnitsOfHandBuiltImages:
             "to none of them"
         )
 
+    def test_two_types_of_one_size_are_two_descriptions_and_held_to_neither(
+        self, tmp_path: Path
+    ) -> None:
+        """Declared as the first unit has it: it is not said to agree with that one, nor to
+        disagree with the other."""
+        dictionary = described(declare("local", "V", "uint32"), tmp_path=tmp_path)
+        first = Variable("V", "a.c", U32, Declared("src/a.c", 7), address=0x100)
+        said, notes = judged(dictionary, image(first, stored("V", F32, unit="b.c")), "V")
+        assert said == [
+            "'V' at 0x100 is described by the image as an unsigned integer of 4 bytes by 'a.c' "
+            "and as a floating point number of 4 bytes by 'b.c': one name at one address is one "
+            "variable, so the description is held to none of them"
+        ]
+        assert notes == [("the image's debug information declares it at src/a.c:7",)]
+
+    @pytest.mark.parametrize(
+        ("others", "theirs", "at"),
+        [
+            (
+                (Member("flag", S16, 0), Member("value", U16, 16)),
+                "'S.flag' as a signed integer",
+                {"S.flag": 0x100, "S.value": 0x102},
+            ),
+            (
+                (Member("value", U16, 0), Member("flag", U16, 16)),
+                "'S.value' as an unsigned integer",
+                {},
+            ),
+        ],
+        ids=["its members placed", "none of them placed"],
+    )
+    def test_a_structure_of_two_types_is_said_once_and_its_members_not(
+        self, tmp_path: Path, others: tuple[Member, ...], theirs: str, at: dict[str, int]
+    ) -> None:
+        """``value`` is no ``sint8`` in either. Two units that put a member at two places leave it
+        without an address, and what they say of the variable is said all the same."""
+        dictionary = described(
+            declare("local", "S", typename="Sample_t"),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    struct_type(
+                        "Sample_t", member_of("flag", "uint16"), member_of("value", "sint8")
+                    )
+                )
+            },
+        )
+        first = Struct("Sample_t", 4, (Member("flag", U16, 0), Member("value", U16, 16)))
+        second = Struct("Sample_t", 4, others)
+        held = image(stored("S", first, unit="a.c"), stored("S", second, unit="b.c"))
+        placed = addresses_from_image(held, ["S.flag", "S.value"])
+        assert placed.addresses == at
+        assert [found.message for found in disagreements(dictionary, placed)] == [
+            "'S' at 0x100 is described by the image with 'S.flag' as an unsigned integer of 2 "
+            f"bytes at byte 0 of its structure by 'a.c' and with {theirs} of 2 bytes at byte 0 "
+            "of its structure by 'b.c': one name at one address is one variable, so the "
+            "description is held to none of them"
+        ]
+
+    @pytest.mark.parametrize(
+        ("ctype", "difference"),
+        [
+            (U32, ("size", "2 bytes (uint16)", "4 bytes (unsigned int)")),
+            (
+                Struct("Queue_s", 2, (Member("item", Unsupported(UNSIZED), 16),)),
+                ("type", "uint16", "struct Queue_s, which is not a number"),
+            ),
+        ],
+        ids=["whole", "but for the length of its last array"],
+    )
+    def test_a_variable_is_compared_by_the_unit_that_states_its_type(
+        self, tmp_path: Path, ctype: CType, difference: tuple[str, str, str]
+    ) -> None:
+        """The first unit was built with ``-g1``: it names the variable, and gives it no type."""
+        dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
+        held = image(stored("V", Unsupported("void"), unit="a.c"), stored("V", ctype, unit="b.c"))
+        assert judged(dictionary, held, "V")[0] == [says("V", differs(*difference))]
+
 
 UNITS = FIXTURES / "units-disagree.elf"
 
@@ -717,11 +798,11 @@ def run_generate(
     return code, capsys.readouterr().err
 
 
-def write_project(tmp_path: Path, *declarations: dict[str, Any]) -> None:
+def write_project(tmp_path: Path, *declarations: dict[str, Any], **extra: Any) -> None:
     (tmp_path / "project").mkdir()
     files = {
         "project.ddd.json": project("P", "c.ddd.json"),
-        "c.ddd.json": component("C", *declarations),
+        "c.ddd.json": component("C", *declarations, **extra),
     }
     for name, content in files.items():
         (tmp_path / "project" / name).write_text(json.dumps(content), encoding="utf-8")
@@ -729,8 +810,8 @@ def write_project(tmp_path: Path, *declarations: dict[str, Any]) -> None:
 
 class TestUnitsThatDescribeOneVariableInTwoWays:
     """The ``--image`` half of the check of one name stated two ways, over ``units-disagree.elf``:
-    two units stating one name at one address in two sizes, which the run says rather than compare
-    against whichever unit came first."""
+    two units stating one name at one address in two sizes, or in two types of one size, which the
+    run says rather than compare against whichever unit came first."""
 
     def address(self, name: str) -> int:
         from ddd.elf import open_image
@@ -770,6 +851,64 @@ class TestUnitsThatDescribeOneVariableInTwoWays:
             f"table{tail}",
         ]
         assert "3 warnings" in said
+
+    def test_two_types_of_one_size_are_said_as_two_sizes_are(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An encoding, two members the other way round and a qualifier: each unit is quoted at
+        the first place where the two differ. The two members have no address."""
+        write_project(
+            tmp_path,
+            declare("local", "Disagree_Kind", "uint32"),
+            declare("local", "Disagree_Order", typename="Disagree_Order_t"),
+            declare("local", "Disagree_Access", "uint32", volatile=True),
+            types=[
+                struct_type(
+                    "Disagree_Order_t", member_of("raw", "uint16"), member_of("age", "uint16")
+                )
+            ],
+        )
+        code, said = run_generate(capsys, tmp_path, UNITS)
+        assert code == EXIT_OK, said
+        shown = re.findall(r"warning\[elf-mismatch\]: (.*)", said)
+        tail = (
+            ": one name at one address is one variable, so the description is held to none of them"
+        )
+        integer = "an unsigned integer of 2 bytes at byte 0 of its structure"
+        assert shown == [
+            f"'Disagree_Access' at {self.address('Disagree_Access'):#x} is described by the image "
+            f"as a volatile unsigned integer of 4 bytes by 'disagree_a.c' and as an unsigned "
+            f"integer of 4 bytes by 'disagree_b.c'{tail}",
+            f"'Disagree_Kind' at {self.address('Disagree_Kind'):#x} is described by the image as "
+            f"an unsigned integer of 4 bytes by 'disagree_a.c' and as a floating point number of "
+            f"4 bytes by 'disagree_b.c'{tail}",
+            f"'Disagree_Order' at {self.address('Disagree_Order'):#x} is described by the image "
+            f"with 'Disagree_Order.raw' as {integer} by 'disagree_a.c' and with "
+            f"'Disagree_Order.age' as {integer} by 'disagree_b.c'{tail}",
+        ]
+        assert re.findall(r"warning\[address-missing\]: .*\n((?:    note: .*\n)*)", said) == [
+            "".join(
+                "    note: the units of the image do not agree on where "
+                f"'Disagree_Order.{member}' lies in 'Disagree_Order': at byte {first} by "
+                f"'disagree_a.c' and at byte {second} by 'disagree_b.c'\n"
+                for member, first, second in (("age", 2, 0), ("raw", 0, 2))
+            )
+        ]
+        assert "4 warnings" in said
+
+    def test_what_the_a2l_takes_from_the_description_is_not_theirs_to_dispute(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An enumerator of another value, an enum beside an integer, and one array of arrays
+        spelt in two ways."""
+        write_project(
+            tmp_path,
+            declare("local", "Disagree_Mode", "uint32"),
+            declare("local", "Disagree_Number", "uint32"),
+            declare("local", "Disagree_Spelt", "uint8", dimensions=[2, 3]),
+        )
+        code, said = run_generate(capsys, tmp_path, UNITS, "--strict")
+        assert (code, "elf-mismatch" in said) == (EXIT_OK, False), said
 
     @pytest.mark.parametrize(("datatype", "said_of"), [("uint32", False), ("uint16", True)])
     def test_the_name_they_agree_on_is_compared_as_any_other(

@@ -75,4 +75,5 @@ Each answers a review, named here by its date.
 | 2026-11-10 | 2026-11-03 | [Fixing the complete review of 2026-11-03](plans/2026-11-10-review-fixes.md) | [#84](https://github.com/Sauci/ddd/pull/84) to [#106](https://github.com/Sauci/ddd/pull/106), merged from 2026-11-15 on |
 | 2026-12-25 | 2026-12-24 | [Correcting the specification after its review of 2026-12-24](plans/2026-12-25-spec-review-fixes.md) | [#110](https://github.com/Sauci/ddd/pull/110), merged 2026-12-25 |
 | 2026-12-25 | 2026-12-25 | [Pairing the variables of two deliveries](plans/2026-12-25-compare-pairs-variables.md) | [#111](https://github.com/Sauci/ddd/pull/111), merged 2026-12-25 |
-| 2026-12-25 | 2026-12-25 | [One enum, one list of enumerators](plans/2026-12-25-one-enum-one-list.md) |  |
+| 2026-12-25 | 2026-12-25 | [One enum, one list of enumerators](plans/2026-12-25-one-enum-one-list.md) | [#112](https://github.com/Sauci/ddd/pull/112) |
+| 2026-12-26 | 2026-12-25 | [Reading the images clang writes](plans/2026-12-26-clang-images.md) |  |

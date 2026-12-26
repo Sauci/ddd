@@ -253,12 +253,12 @@ module under ``ddd.lsp``.
      - what the data means
    * - ``analysis``
      - ``ddd.addresses``, ``ddd.agreement``, ``ddd.analysis``, ``ddd.compare``,
-       ``ddd.deliveries``
+       ``ddd.deliveries``, ``ddd.image_types``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
        ``analysis``
      - ownership, agreement between components, references; whether one dictionary may replace
-       another; a build's addresses and the image that places each symbol; a delivery as it was
-       handed over
+       another; a build's addresses, the image that places each symbol and whether its units agree
+       on what they describe; a delivery as it was handed over
      - how anything is rendered
    * - ``backend_base``
      - ``ddd.backends.base``
@@ -712,7 +712,11 @@ its own. Four more pin what it reports where an image holds more than one answer
 state one name at one address in two ways, and one built without ``-g`` whose symbols are larger
 than the description beside it; two sections a linker script overlays at one address; and a C++
 unit, built by arm-none-eabi-g++, whose base class, static member and namespace the reader
-refuses.
+refuses. One is linked with ``-Wl,-x`` by i686 gcc, whose linker drops the symbols of the statics
+and leaves a local one of its own. The last four are clang's, from beyond ``-O2``: the blocks of
+variables it makes for Arm at ``-Oz``, one of which the linker discards, and link-time
+optimisation, whole and thin, which writes a type two units use into one of them and renames the
+symbol of what it moves.
 
 The images are committed, so the suite needs neither Docker nor a compiler. They are built in
 Docker, out of ``tests/fixtures/elf/src/``, by ``docker/build_elf_fixtures.py`` in the image of

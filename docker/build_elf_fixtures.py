@@ -7,10 +7,10 @@ Each row of :data:`ROWS` compiles ``tests/fixtures/elf/src/`` with one toolchain
 into ``tests/fixtures/elf/<row>.elf``, beside a stripped copy of one row, a relocatable object,
 the debug-only companion of one row (``objcopy --only-keep-debug``: the debug sections kept,
 every section that held code or data left without contents), the images of :data:`NEGATIVES` -
-each a small source of its own, for a case the reader refuses rather than reads - and a copy of
-the ``armv7m`` row at ``examples/firmware/firmware.elf`` for the documentation's re-run
-transcripts. The images are committed, so that the suite needs
-neither Docker nor a compiler.
+each of a small source of its own, for a case the rows do not have: one the reader refuses, or
+one that an option or another linker makes - and a copy of the ``armv7m`` row at
+``examples/firmware/firmware.elf`` for the documentation's re-run transcripts. The images are
+committed, so that the suite needs neither Docker nor a compiler.
 
 The manifest records what each toolchain itself says about its target - never what ddd's
 reader says, which is what the tests check against it - and a hash of everything the images
@@ -68,8 +68,9 @@ class Row:
 
 @dataclass(frozen=True)
 class Negative:
-    """An image built from a source of its own under ``tests/fixtures/elf/src/``, for one host-like
-    target, of a case the reader refuses rather than reads."""
+    """An image built from a source of its own under ``tests/fixtures/elf/src/``, for one target, of
+    a case the rows do not have: one the reader refuses, or one that an option or another linker
+    makes."""
 
     name: str
     source: str
@@ -99,6 +100,8 @@ class Negative:
 
 GNU_LINK = ("-static", "-no-pie")
 CORTEX_M4 = ("-mcpu=cortex-m4", "-mthumb")
+CLANG_M4 = ("clang", "--target=arm-none-eabi", *CORTEX_M4)
+CLANG_HOST = ("clang", "--target=x86_64-linux-gnu")
 CPP_COMMON = ("-O2", "-ffreestanding", "-fno-exceptions", "-fno-rtti")
 ROWS = (
     Row("x86_64", ("x86_64-linux-gnu-gcc",), ("-fPIE",), ("-gdwarf-5",), ("-static-pie",)),
@@ -163,6 +166,12 @@ NEGATIVES = (
         link=("-fuse-ld=bfd",),
     ),
     Negative(
+        "no-local-symbols",
+        "gold_kept",
+        ("-gdwarf-5", "-Wl,-x"),
+        compiler=("i686-linux-gnu-gcc",),
+    ),
+    Negative(
         "units-disagree",
         "disagree_a",
         ("-gdwarf-5", "-fcommon"),
@@ -187,18 +196,55 @@ NEGATIVES = (
         common=CPP_COMMON,
         static=False,
     ),
+    Negative(
+        "clang-merged",
+        "clang_merged_a",
+        ("-gdwarf-5", "-Oz", "-fdata-sections", "-ffunction-sections", "-Wl,--gc-sections"),
+        also=("clang_merged_b",),
+        link=("-fuse-ld=lld",),
+        compiler=CLANG_M4,
+        static=False,
+    ),
+    Negative(
+        "clang-lto",
+        "clang_lto_a",
+        ("-gdwarf-5", "-flto"),
+        also=("clang_lto_b",),
+        link=("-fuse-ld=lld",),
+        compiler=CLANG_M4,
+        static=False,
+    ),
+    Negative(
+        "clang-thin",
+        "clang_lto_a",
+        ("-gdwarf-5", "-flto=thin"),
+        also=("clang_lto_b",),
+        link=("-fuse-ld=bfd",),
+        compiler=CLANG_HOST,
+    ),
+    Negative(
+        "clang-thin-no-locals",
+        "clang_lto_a",
+        ("-gdwarf-5", "-flto=thin", "-Wl,-x"),
+        also=("clang_lto_b",),
+        link=("-fuse-ld=lld",),
+        compiler=CLANG_HOST,
+    ),
 )
 """DWARF type units at version 4 and at 5, gcc's link-time optimisation, a variable the linker
 discarded where its address, 0, holds code, and a unit whose ``.data`` nothing references,
 linked with ``--gc-sections`` by gold, which leaves the DWARF addresses of its variables as
 offsets into the section it discarded, and by GNU ld, which drops the unit's debug information;
-two units that state one name at one address in two ways (a common symbol at two sizes, an array
-of two lengths, a weak definition over a strong one), and one unit built without ``-g`` whose
-symbols are larger than the description of the unit that has it; two sections a linker script
-overlays at one address; a C++ unit, which the reader refuses in part; and images whose debug
-information is less than the reader looks for: one split into ``.dwo`` files by ``-gsplit-dwarf``
-at DWARF 5, one at DWARF 4, where GNU's extension names the skeleton's file another way, and one
-that ``-g1`` leaves without types."""
+an image linked with ``-Wl,-x``, whose symbol table holds the linker's own local symbol and none
+of the unit's; two units that state one name at one address in two ways (a common symbol at two
+sizes, an array of two lengths, a weak definition over a strong one, and pairs of one size), and
+one unit built without ``-g`` whose symbols are larger than the description of the unit that has
+it; two sections a linker script overlays at one address; images whose debug information is less
+than the reader looks for: one split into ``.dwo`` files by ``-gsplit-dwarf`` at DWARF 5, one at
+DWARF 4, where GNU's extension names the skeleton's file another way, and one that ``-g1`` leaves
+without types; a C++ unit, which the reader refuses in part; and what clang makes of variables
+beyond ``-O2``: blocks of them, one of which the linker discards, link-time optimisation, and the
+thin kind of it, linked by GNU ld, and by lld with ``-Wl,-x``."""
 
 _SYMBOL = re.compile(
     r"^\s*\d+:\s+[0-9a-f]+\s+(?P<size>0x[0-9a-f]+|\d+)\s+(?P<type>\w+)\s+\w+\s+\w+\s+"

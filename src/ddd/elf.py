@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final, Literal, Protocol, cast, overload
 
@@ -53,6 +53,11 @@ _SIGNED_ENCODINGS: Final = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 DECLARED_ONLY: Final = "it is only declared here, and defined nowhere in the image"
 FOLDED: Final = "the compiler replaced it by its value, and gave it no storage"
 REMOVED: Final = "the compiler removed its storage"
+DROPPED: Final = "link-time optimisation removed its storage"
+"""What the reader says of a global without a location, which another unit may name and the compiler
+of one unit therefore keeps: clang's link-time optimisation removed it, or kept the definition of
+another unit in its place. gcc's is not read, and a global that gcc removed besides
+(``-fwhole-program``) is :data:`REMOVED`, no other unit's having taken its place."""
 THREAD_LOCAL: Final = "it is thread-local, with an address of its own in every thread"
 NOT_AN_ADDRESS: Final = "its location is not a fixed address"
 DISCARDED: Final = "the linker discarded its storage"
@@ -82,6 +87,8 @@ _DW_OP_PLUS_UCONST: Final = 0x23
 _CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 """The control characters, C0, DEL and C1."""
 _ELFCOMPRESS_ZSTD: Final = 2
+_GCC_PRODUCER: Final = "GNU "
+"""How the producer that gcc names in a unit starts, as ``GNU C17 14.2.0``."""
 _LTO_PRODUCER: Final = "GNU GIMPLE"
 """The producer gcc names in the units its link-time optimisation writes, as ``GNU GIMPLE
 15.2.0``."""
@@ -112,6 +119,17 @@ _UNSUPPORTED: Final = {
 
 _BASE_CLASS: Final = "a structure with a base class"
 _STATIC_MEMBER: Final = "a structure with a static member"
+
+UNTYPED: Final = "void"
+"""What the reader says of a type no entry states: C's ``void``, which is what a variable of a unit
+built with ``-g1`` is said to be."""
+UNSIZED: Final = "an array without a fixed size of at least one element"
+UNDEFINED_STRUCT: Final = "a structure declared but never defined"
+UNDEFINED_ENUM: Final = "an enum declared but never defined"
+UNSTATED: Final = frozenset({UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM})
+"""What an :class:`Unsupported` says of a type a unit leaves out, whole or in part: another unit
+that describes the same variable may state it. The other kinds are types stated in full, which
+this module does not describe."""
 
 
 class ElfReadError(ValueError):
@@ -256,6 +274,10 @@ class Unsupported:
 
     what: str
 
+    of: CType | None = None
+    """What an ``_Atomic`` type is of, which is all a unit of DWARF 4 or before states of it; None
+    for any other."""
+
 
 type CType = Base | Enum | Struct | Array | Qualified | Typedef | Unsupported
 
@@ -285,6 +307,17 @@ class Variable:
     alignment: int | None = None
     """The alignment in bytes the source states on the variable (``_Alignas``, as
     ``DW_AT_alignment`` writes it); None where DWARF states none."""
+
+    def at(self, address: int) -> Variable:
+        """This variable, at ``address``. What the reader deferred stays so: a plain
+        ``replace`` reads every field, and with them a line table that may be damaged."""
+        return replace(
+            self,
+            type=Deferred(lambda: self.type),
+            declared_at=Deferred(lambda: self.declared_at),
+            address=address,
+            missing="",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,11 +358,13 @@ class Image:
 
     objects: frozenset[tuple[str, int]] = frozenset()
     """The name and address of every object symbol of the symbol table, which is where a linker
-    says a variable is: the one it discarded has debug information and no symbol."""
+    says a variable is: the one it discarded has debug information and no symbol. A ``renamed``
+    one is here under the name its variable has in C as well."""
 
     local_objects: frozenset[tuple[str, int]] = frozenset()
-    """The name and address of the object symbols of local binding: empty where the link dropped
-    them (``-Wl,-x``), and then the symbol table says nothing of a ``static``."""
+    """The same of the symbols a ``static`` can have: the object symbols of local binding, and
+    the ``renamed`` ones, which GNU ld leaves global. Empty where the link dropped the symbols of
+    the statics (``-Wl,-x``), and then the symbol table says nothing of one."""
 
     machine: int | None = None
     """The header's ``e_machine``, which names the machine, and with ``flags`` the ABI the
@@ -341,12 +376,15 @@ class Image:
 
     object_sizes: dict[tuple[str, int], int] = field(default_factory=dict)
     """The ``st_size`` of every object symbol, by its name and address: how large the linker
-    says the variable is, which is what a description of it is held against."""
+    says the variable is, which is what a description of it is held against; 0, as one that states
+    none, where two symbols of the name at the address state two. A ``renamed`` one is here under
+    its own name alone (:meth:`symbol_of`)."""
 
     object_sections: dict[tuple[str, int], int | str] = field(default_factory=dict)
     """The section every object symbol names (``st_shndx``), by its name and address, as the
     index of the section or as the name of a special one (``SHN_ABS``): which of several sections
-    holding an address the variable is in."""
+    holding an address the variable is in. None is here where two symbols of the name at the
+    address name two, as two statics on two pages of an overlay do."""
 
     load_relative: bool = False
     """Whether the image is position independent (``ET_DYN``, as ``-static-pie`` or ``-pie``
@@ -363,6 +401,11 @@ class Image:
     each unit, and the unit itself is in a ``.dwo`` file beside it, which this module does not
     read."""
 
+    renamed: dict[tuple[str, int], str] = field(default_factory=dict)
+    """The object symbols clang named otherwise than C names their variables, by the name in C
+    and the address: ``Count.5`` for ``Count``. None whose variable has a symbol of its own name
+    there as well."""
+
     @property
     def without_contents(self) -> bool:
         """Whether the image has allocated sections of the program, code and data alike, and
@@ -376,10 +419,20 @@ class Image:
         """Whether the symbol table holds an object symbol ``name`` at ``address``."""
         return (name, address) in self.objects
 
+    def symbol_of(self, name: str, address: int) -> str:
+        """The name of the symbol of the variable ``name`` at ``address``, which is the
+        variable's own but where clang renamed it."""
+        return self.renamed.get((name, address), name)
+
+    def symbol_size(self, name: str, address: int) -> int | None:
+        """How large the symbol table says the variable ``name`` at ``address`` is; None where it
+        does not say."""
+        return self.object_sizes.get((self.symbol_of(name, address), address)) or None
+
     def keeps(self, name: str, address: int, *, external: bool) -> bool:
         """Whether the symbol table leaves a variable where its debug information puts it: an
-        external needs an object symbol of its name there, and a ``static`` needs one of local
-        binding wherever the image holds any, since a link made with ``-Wl,-x`` holds none."""
+        external needs an object symbol of its name there, and a ``static`` needs one of its own
+        in an image that holds any, since a link made with ``-Wl,-x`` holds none."""
         if external:
             return self.has_object(name, address)
         return not self.local_objects or (name, address) in self.local_objects
@@ -401,7 +454,7 @@ class Image:
     def sections_of(self, name: str, address: int) -> tuple[Section, ...]:
         """The sections that may be the variable ``name`` at ``address``'s: the one its symbol
         names where that section holds the address, else every section that does."""
-        index = self.object_sections.get((name, address))
+        index = self.object_sections.get((self.symbol_of(name, address), address))
         held = self.sections_at(address)
         if index is not None:
             named = [section for section in held if section.index == index]
@@ -450,11 +503,23 @@ class Unit(Protocol):
     def name(self) -> str: ...
 
     @property
+    def producer(self) -> str:
+        """The compiler that wrote the unit, as it names itself; empty where none is named."""
+        ...
+
+    @property
     def top(self) -> Entry: ...
 
+    def holding(self, entry: Entry) -> Unit:
+        """The unit ``entry`` lies in: this one, or another where a reference leads out of it, as
+        clang's link-time optimisation writes a type two units use. An entry's children, and the
+        file it names, are for the unit that holds it to read."""
+        ...
+
     def children(self, entry: Entry) -> Iterator[Entry]:
-        """The children of ``entry``, walked with a forward-only cursor that refuses a sibling
-        pointer leading to an entry that does not lie past the one it leaves."""
+        """The children of ``entry``, which lies in this unit, walked with a forward-only cursor
+        that refuses a sibling pointer leading to an entry that does not lie past the one it
+        leaves."""
         ...
 
     def operations(self, expression: Sequence[int]) -> list[tuple[str, list[Any]]]:
@@ -518,6 +583,16 @@ def without_address(name: str, missing: str) -> str:
     return f"'{name}' has no address in the image: {missing}"
 
 
+def without_symbol(name: str, address: int) -> str:
+    """The sentence for a variable ``name`` that its debug information puts at ``address``, where
+    the symbol table holds nothing of the name (:meth:`Image.keeps`)."""
+    return (
+        f"the symbol table holds no object named '{name}' at {address:#x}, where its debug "
+        "information puts it, as a linker leaves a variable of a unit it discarded and clang one "
+        "of two constants of one content"
+    )
+
+
 def size_of(ctype: CType) -> int | None:
     """The size of ``ctype`` in bytes, or None for a type this module does not describe."""
     if isinstance(ctype, Base | Enum | Struct):
@@ -533,27 +608,6 @@ def size_of(ctype: CType) -> int | None:
             count *= extent
         return element * count
     return None
-
-
-def described_apart(candidates: Sequence[Variable], image: Image) -> dict[int, list[Variable]]:
-    """The variables of one name, ``candidates``, at each address where what is known of their
-    size is not one number: units whose descriptions differ in it, or a description and the
-    symbol table's own size for the name there (a symbol of size 0 states none).
-
-    One name at one address is one variable, however many units describe it, so what is asked
-    is every unit of the image that describes the name, and not only the ones a caller chose:
-    a unit prefix on a command line chooses the unit and nothing more.
-    """
-    apart: dict[int, list[Variable]] = {}
-    for address in {variable.address for variable in candidates if variable.address is not None}:
-        variables = [variable for variable in candidates if variable.address == address]
-        sizes = {size for variable in variables if (size := size_of(variable.type)) is not None}
-        symbol = image.object_sizes.get((variables[0].name, address))
-        if symbol:
-            sizes.add(symbol)
-        if len(sizes) > 1:
-            apart[address] = variables
-    return apart
 
 
 def read_variables(
@@ -579,7 +633,8 @@ def read_variables(
     ``address_size`` the width of its addresses in bytes. A linker keeps the entry of a variable
     it discarded and resolves its address to a tombstone: GNU ld and lld 19 write 0, and lld
     all ones when told to (``-z dead-reloc-in-nonalloc``). A variable at 0, or at all ones at
-    the image's width, is one the linker discarded, unless a symbol of its name sits there.
+    the image's width, is one the linker discarded, unless a symbol of its name sits there; and
+    so is each variable of a block at one of them, which clang states as an offset in the block.
 
     Each variable's type and declaration are deferred (:class:`Deferred`), so this builds no
     type and reads no line table of its own; ``shown`` names the image in the refusal a
@@ -740,7 +795,8 @@ def _image(path: Path, contents: bytes) -> Image:
             f"-fdebug-types-section"
         )
         raise ElfReadError(msg)
-    units = [_PyelftoolsUnit(cu, dwarf, shown) for cu in compile_units]
+    by_offset: dict[int, _PyelftoolsUnit] = {}
+    units = [_PyelftoolsUnit(cu, dwarf, shown, by_offset) for cu in compile_units]
     # gcc -flto names a variable in the unit of its source, without a location, and locates it
     # in a unit of GNU GIMPLE's, without a name: read as it is, every variable was removed.
     if any(unit.producer.startswith(_LTO_PRODUCER) for unit in units):
@@ -749,14 +805,13 @@ def _image(path: Path, contents: bytes) -> Image:
             f"link-time optimisation, which this tool does not read; build it without -flto"
         )
         raise ElfReadError(msg)
-    objects = _symbols(elf, "STT_OBJECT")
-    sizes, homes = _object_facts(elf)
+    symbols = _symbol_table(elf)
     declarations: list[Variable] = []
     variables = read_variables(
         units,
         big_endian=not elf.little_endian,
-        thread_local=frozenset(name for name, _ in _symbols(elf, "STT_TLS")),
-        objects=objects,
+        thread_local=symbols.thread_local,
+        objects=symbols.objects,
         address_size=elf.elfclass // 8,
         shown=shown,
         declarations=declarations,
@@ -771,14 +826,15 @@ def _image(path: Path, contents: bytes) -> Image:
         byte_order=byte_order,
         variables=variables,
         sections=sections,
-        symbols=frozenset(name for name, _ in objects),
+        symbols=symbols.names,
         contents=contents,
-        objects=objects,
-        local_objects=_symbols(elf, "STT_OBJECT", local=True),
+        objects=symbols.objects,
+        local_objects=symbols.local_objects,
+        renamed=symbols.renamed,
         machine=_machine(elf.header["e_machine"]),
         flags=int(elf.header["e_flags"]),
-        object_sizes=sizes,
-        object_sections=homes,
+        object_sizes=symbols.sizes,
+        object_sections=symbols.sections,
         declarations=tuple(declarations),
     )
 
@@ -806,47 +862,95 @@ def _sections(elf: ELFFile) -> tuple[Section, ...]:
     return tuple(sections)
 
 
-def _symbols(elf: ELFFile, kind: str, *, local: bool = False) -> frozenset[tuple[str, int]]:
-    """The name and address of every symbol of type ``kind`` (``STT_OBJECT``, ``STT_TLS``), in
-    any table, global and local alike; of local binding alone where ``local`` says so."""
-    found: set[tuple[str, int]] = set()
-    for section in elf.iter_sections():
-        if isinstance(section, SymbolTableSection):
-            found.update(
-                (symbol.name, symbol["st_value"])
-                for symbol in section.iter_symbols()
-                if symbol["st_info"]["type"] == kind
-                and (not local or symbol["st_info"]["bind"] == "STB_LOCAL")
-            )
-    return frozenset(found)
+@dataclass(frozen=True, slots=True)
+class _SymbolTable:
+    """What the symbol tables of an image say of its variables, as :class:`Image` holds it."""
+
+    names: frozenset[str]
+    objects: frozenset[tuple[str, int]]
+    local_objects: frozenset[tuple[str, int]]
+    renamed: dict[tuple[str, int], str]
+    sizes: dict[tuple[str, int], int]
+    sections: dict[tuple[str, int], int | str]
+    thread_local: frozenset[str]
 
 
-def _object_facts(
-    elf: ELFFile,
-) -> tuple[dict[tuple[str, int], int], dict[tuple[str, int], int | str]]:
-    """The size, and the section (``st_shndx``), of every object symbol of any table, by its
-    name and address."""
-    sizes: dict[tuple[str, int], int] = {}
-    homes: dict[tuple[str, int], int | str] = {}
-    for section in elf.iter_sections():
-        if not isinstance(section, SymbolTableSection):
+def _symbol_table(elf: ELFFile) -> _SymbolTable:
+    """The object and thread-local symbols of every table of ``elf``.
+
+    A linker told to drop the local symbols of its inputs (``-Wl,-x``) still writes some: its own,
+    as ``_GLOBAL_OFFSET_TABLE_``, and the units' hidden ones, which gold and lld make local. What
+    says that the symbols of the statics are there is a file symbol (``STT_FILE``), which every
+    unit of C has and which goes with them. It does not say so alone: where no local object is
+    left, a tool may have dropped them and spared the file symbols.
+
+    clang names the symbol of a variable it moved or reduced as the variable, a dot and more:
+    under link-time optimisation a ``static`` whose name another unit has as well (``Count.5``) or
+    that another unit reads (``Count.llvm.123``), and from ``-O1`` on a ``static`` structure of one
+    member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
+    dot, so what stands before the first one is the variable's.
+
+    gcc for Arm writes the symbol of a ``static`` that starts at zero without a type, at ``-O0``
+    and under ``-fno-section-anchors``, and states its size: a symbol without a type counts where
+    it states one. A label states neither.
+    """
+    sizes: dict[tuple[str, int], set[int]] = {}
+    sections: dict[tuple[str, int], set[int | str]] = {}
+    dotted: dict[tuple[str, int], str] = {}
+    local: set[tuple[str, int]] = set()
+    thread_local: set[str] = set()
+    of_files = False
+    # Two statics of one name can share an address: one on each page a linker script overlays,
+    # say. What their symbols say of a size or of a section is then neither's.
+    for table in elf.iter_sections():
+        if not isinstance(table, SymbolTableSection):
             continue
-        for symbol in section.iter_symbols():
-            if symbol["st_info"]["type"] != "STT_OBJECT":
-                continue
-            key = (symbol.name, symbol["st_value"])
-            sizes[key] = symbol["st_size"]
-            homes[key] = symbol["st_shndx"]
-    return sizes, homes
+        for symbol in table.iter_symbols():
+            kind = symbol["st_info"]["type"]
+            if kind == "STT_FILE":
+                of_files = True
+            elif kind == "STT_TLS":
+                thread_local.add(symbol.name)
+            elif kind == "STT_OBJECT" or (kind == "STT_NOTYPE" and symbol["st_size"]):
+                key = (symbol.name, symbol["st_value"])
+                sizes.setdefault(key, set()).add(symbol["st_size"])
+                sections.setdefault(key, set()).add(symbol["st_shndx"])
+                if symbol["st_info"]["bind"] == "STB_LOCAL":
+                    local.add(key)
+                name, dot, _ = symbol.name.partition(".")
+                if dot:
+                    dotted[name, symbol["st_value"]] = symbol.name
+    renamed = {key: name for key, name in dotted.items() if key not in sizes}
+    return _SymbolTable(
+        names=frozenset(name for name, _ in sizes),
+        objects=frozenset([*sizes, *renamed]),
+        local_objects=frozenset([*local, *renamed] if of_files and local else ()),
+        renamed=renamed,
+        sizes={key: _only(found) or 0 for key, found in sizes.items()},
+        sections={
+            key: index for key, found in sections.items() if (index := _only(found)) is not None
+        },
+        thread_local=frozenset(thread_local),
+    )
+
+
+def _only[T](found: set[T]) -> T | None:
+    """The one thing the symbols of one name at one address say, or None where they say two."""
+    return next(iter(found)) if len(found) == 1 else None
 
 
 class _PyelftoolsUnit:
-    """A pyelftools compilation unit, as :class:`Unit` asks for one."""
+    """A pyelftools compilation unit, as :class:`Unit` asks for one. ``by_offset`` is one mapping
+    for all the units of an image, in which each enters itself where it starts."""
 
-    def __init__(self, cu: Any, dwarf: Any, shown: str) -> None:
+    def __init__(
+        self, cu: Any, dwarf: Any, shown: str, by_offset: dict[int, _PyelftoolsUnit]
+    ) -> None:
         self._cu = cu
         self._dwarf = dwarf
         self._shown = shown
+        self._by_offset = by_offset
+        by_offset[cu.cu_offset] = self
         self._parser = DWARFExprParser(cu.structs)
         self.top: Entry = cu.get_top_DIE()
         self.name = _text(self.top.attributes.get("DW_AT_name")) or ""
@@ -857,6 +961,9 @@ class _PyelftoolsUnit:
         # crafted line header allocate before anyone looked.
         self._files: FileTable | None = None
         self._files_read = False
+
+    def holding(self, entry: Any) -> Unit:
+        return self._by_offset[entry.cu.cu_offset]
 
     def children(self, entry: Entry) -> Iterator[Entry]:
         parent = self._node_at(entry.offset)
@@ -1070,9 +1177,14 @@ def _variable(
     address: int | None = None
     missing = ""
     if "DW_AT_location" in attributes:
-        address, missing = _address(attributes["DW_AT_location"].value, unit)
-        if address in symbols.discarded_at and (name, address) not in symbols.objects:
-            address, missing = None, DISCARDED
+        base, inside, missing = _address(attributes["DW_AT_location"].value, unit)
+        if base is not None:
+            address = base + inside
+            # What the linker resolved is the address the location names, which is a block's
+            # where clang put the variable into one: a variable further in a block it discarded
+            # lies past the tombstone, and nothing else tells it from one it kept.
+            if base in symbols.discarded_at and (name, address) not in symbols.objects:
+                address, missing = None, DISCARDED
     elif "DW_AT_const_value" in attributes:
         missing = FOLDED
     elif "DW_AT_declaration" in attributes:
@@ -1087,6 +1199,8 @@ def _variable(
     # completes and not on the definition, clang on the one entry it writes (measured over the
     # fixture matrix). DWARF 2 and 3 spell it as a flag byte, whose 0 says it is absent.
     external = bool(_either(entry, named, "DW_AT_external"))
+    if missing == REMOVED and external and not unit.producer.startswith(_GCC_PRODUCER):
+        missing = DROPPED
     alignment = _either(entry, named, "DW_AT_alignment")
     return Variable(
         name,
@@ -1100,28 +1214,40 @@ def _variable(
     )
 
 
-def _address(value: Any, unit: Unit) -> tuple[int | None, str]:
+def _address(value: Any, unit: Unit) -> tuple[int | None, int, str]:
+    """The address a location names, the variable's offset from it, and why it names none.
+
+    The offset is clang's, which puts variables one function uses together into one block at
+    ``-O3`` and ``-Oz`` where the target gains by it, and states each as the block's address and
+    its place in the block. Anything more is no fixed address: a ``DW_OP_piece``, say, is where a
+    part of the variable is, the compiler having dropped or moved the rest."""
     if not isinstance(value, list):
-        return None, NOT_AN_ADDRESS
+        return None, 0, NOT_AN_ADDRESS
     operations = unit.operations(value)
     names = [name for name, _ in operations]
     if names and names[-1] in _TLS_OPERATIONS:
-        return None, THREAD_LOCAL
-    if names == ["DW_OP_addr"]:
-        return int(operations[0][1][0]), ""
-    if names == ["DW_OP_addrx"]:
-        return unit.indexed_address(int(operations[0][1][0])), ""
-    return None, NOT_AN_ADDRESS
+        return None, 0, THREAD_LOCAL
+    inside = 0
+    if names[1:] == ["DW_OP_plus_uconst"]:
+        inside = int(operations.pop()[1][0])
+    if len(operations) == 1:
+        ((name, arguments),) = operations
+        if name == "DW_OP_addr":
+            return int(arguments[0]), inside, ""
+        if name == "DW_OP_addrx":
+            return unit.indexed_address(int(arguments[0])), inside, ""
+    return None, 0, NOT_AN_ADDRESS
 
 
 def _declared(entry: Entry, named: Entry, unit: Unit) -> Declared | None:
     """Where a variable is declared: the definition's own line and file where it states them,
     else those of the declaration it completes."""
     line = _either(entry, named, "DW_AT_decl_line")
-    index = _either(entry, named, "DW_AT_decl_file")
+    stating = entry if "DW_AT_decl_file" in entry.attributes else named
+    index = _value(stating, "DW_AT_decl_file")
     if not isinstance(line, int) or not isinstance(index, int):
         return None
-    path = unit.file(index)
+    path = unit.holding(stating).file(index)
     if path is None:
         return None
     return Declared(path, line)
@@ -1144,8 +1270,9 @@ class _Types:
     def inner(self, entry: Entry, unit: Unit) -> CType:
         """The type ``entry``'s ``DW_AT_type`` names; C's ``void`` where it names none."""
         if "DW_AT_type" not in entry.attributes:
-            return Unsupported("void")
-        return self.of(entry.get_DIE_from_attribute("DW_AT_type"), unit)
+            return Unsupported(UNTYPED)
+        target = entry.get_DIE_from_attribute("DW_AT_type")
+        return self.of(target, unit.holding(target))
 
     def _build(self, entry: Entry, unit: Unit) -> CType:
         tag = entry.tag
@@ -1170,7 +1297,8 @@ class _Types:
             return self._enum(entry, unit)
         if tag == "DW_TAG_structure_type":
             return self._struct(entry, unit)
-        return Unsupported(_UNSUPPORTED.get(str(tag), f"a type DWARF tags {tag}"))
+        of = self.inner(entry, unit) if tag == "DW_TAG_atomic_type" else None
+        return Unsupported(_UNSUPPORTED.get(str(tag), f"a type DWARF tags {tag}"), of)
 
     def _array(self, entry: Entry, unit: Unit) -> CType:
         dimensions: list[int] = []
@@ -1179,10 +1307,10 @@ class _Types:
                 continue
             extent = _extent(child)
             if extent is None or extent < 1:
-                return Unsupported("an array without a fixed size of at least one element")
+                return Unsupported(UNSIZED)
             dimensions.append(extent)
         if not dimensions:
-            return Unsupported("an array without a fixed size of at least one element")
+            return Unsupported(UNSIZED)
         return Array(
             self.inner(entry, unit),
             tuple(dimensions),
@@ -1191,7 +1319,7 @@ class _Types:
 
     def _enum(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
-            return Unsupported("an enum declared but never defined")
+            return Unsupported(UNDEFINED_ENUM)
         children = [child for child in unit.children(entry) if child.tag == "DW_TAG_enumerator"]
         signed = self._signed(entry, children, unit)
         size = int(_value(entry, "DW_AT_byte_size"))
@@ -1221,7 +1349,7 @@ class _Types:
 
     def _struct(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
-            return Unsupported("a structure declared but never defined")
+            return Unsupported(UNDEFINED_STRUCT)
         children = list(unit.children(entry))
         # C++ shapes the reader would describe wrongly: a base class's members are the
         # structure's own storage, a static member is none of it.
@@ -1328,10 +1456,14 @@ def _enumerator(entry: Entry, *, signed: bool, size: int) -> tuple[str, int]:
 
 
 def core_of(ctype: CType) -> CType:
-    """``ctype`` without the typedefs and qualifiers around it."""
-    while isinstance(ctype, Qualified | Typedef):
-        ctype = ctype.inner
-    return ctype
+    """``ctype`` without the typedefs and qualifiers around it, ``_Atomic`` among them."""
+    while True:
+        if isinstance(ctype, Qualified | Typedef):
+            ctype = ctype.inner
+        elif isinstance(ctype, Unsupported) and ctype.of is not None:
+            ctype = ctype.of
+        else:
+            return ctype
 
 
 def _either(first: Entry, second: Entry, name: str) -> Any:

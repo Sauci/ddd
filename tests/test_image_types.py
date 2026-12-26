@@ -1,0 +1,658 @@
+"""``ddd.image_types``: whether the units of an image agree on what one variable is.
+
+The types here are built by hand, a pair at a time; the pairs real compilers write are in
+``units-disagree.elf`` and the clang images, which the tests of the reader, of the placement and
+of the toolbox read.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ddd.elf import (
+    DISCARDED,
+    DROPPED,
+    DW_ATE_BOOLEAN,
+    DW_ATE_COMPLEX_FLOAT,
+    DW_ATE_FLOAT,
+    DW_ATE_SIGNED,
+    DW_ATE_SIGNED_CHAR,
+    DW_ATE_UNSIGNED,
+    DW_ATE_UNSIGNED_CHAR,
+    REMOVED,
+    UNDEFINED_ENUM,
+    UNDEFINED_STRUCT,
+    UNSIZED,
+    UNTYPED,
+    Array,
+    Base,
+    CType,
+    Declared,
+    Enum,
+    Image,
+    Member,
+    Qualified,
+    Struct,
+    Typedef,
+    Unsupported,
+    Variable,
+)
+from ddd.image_types import Comparison, alike, described_apart, fullest, globals_of
+
+U8 = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
+S8 = Base("signed char", DW_ATE_SIGNED_CHAR, 1)
+U16 = Base("unsigned short", DW_ATE_UNSIGNED, 2)
+U32 = Base("unsigned int", DW_ATE_UNSIGNED, 4)
+S32 = Base("int", DW_ATE_SIGNED, 4)
+F32 = Base("float", DW_ATE_FLOAT, 4)
+BOOL = Base("_Bool", DW_ATE_BOOLEAN, 1)
+POINTER = Unsupported("a pointer")
+ATOMIC = "an _Atomic type"
+
+PAIR = Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
+MODE = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 1)))
+
+
+class Walked(tuple[Member, ...]):
+    """The members of a structure, counting every one a walk over them reaches."""
+
+    reached = 0
+
+    def __iter__(self) -> Iterator[Member]:
+        for member in super().__iter__():
+            self.reached += 1
+            yield member
+
+    def __getitem__(self, index: Any) -> Any:
+        self.reached += 1
+        return super().__getitem__(index)
+
+
+def at(ctype: CType, unit: str = "a.c", address: int | None = 0x100) -> Variable:
+    missing = DROPPED if address is None else ""
+    return Variable("V", unit, ctype, None, address, missing)
+
+
+def image(sizes: dict[tuple[str, int], int] | None = None) -> Image:
+    return Image(Path("hand.elf"), "little", (), (), frozenset(), b"", object_sizes=sizes or {})
+
+
+def said(*types: CType, enumerators: bool = True, size: int = 0) -> list[tuple[str, str]]:
+    """What the units ``a.c``, ``b.c`` and so on say of ``V``, each of one of ``types``, where they
+    do not agree: the unit and its words, in the order the units are linked."""
+    variables = [at(ctype, f"{unit}.c") for unit, ctype in zip("abcde", types, strict=False)]
+    apart = described_apart(
+        variables, image({("V", 0x100): size}), Comparison(enumerators=enumerators)
+    )
+    return [] if apart is None else [(variable.unit, words) for variable, words in apart.said]
+
+
+def nested(inner: CType, *, name: str | None = "inner", bit_offset: int | None = 32) -> Struct:
+    """A structure of 8 bytes with ``inner`` as its last member, at byte 4."""
+    return Struct("Outer_s", 8, (Member("count", U32, 0), Member(name, inner, bit_offset)))
+
+
+SAME: dict[str, tuple[CType, CType]] = {
+    "a typedef and what it stands for": (Typedef("UWORD", U16), U16),
+    "two spellings of one base type": (U32, Base("long unsigned int", DW_ATE_UNSIGNED, 4)),
+    "signed char and an integer of one byte": (S8, Base("int8", DW_ATE_SIGNED, 1)),
+    "unsigned char and an integer of one byte": (U8, Base("uint8", DW_ATE_UNSIGNED, 1)),
+    "an array of a typedef'd array": (
+        Array(Typedef("Row_t", Array(U8, (3,))), (2,)),
+        Array(U8, (2, 3)),
+    ),
+    "const on an array or on its element": (
+        Qualified(Array(U8, (3,)), const=True),
+        Array(Qualified(U8, const=True), (3,)),
+    ),
+    "the vector mark": (Array(F32, (4,), vector=True), Array(F32, (4,))),
+    "the tag and the alignment of a structure": (
+        PAIR,
+        Struct("Other_s", 4, PAIR.members, alignment=8, declared_at=Declared("other.h", 1)),
+    ),
+    "a member's qualifiers and alignment": (
+        PAIR,
+        replace(
+            PAIR,
+            members=(
+                Member("raw", Qualified(U16, volatile=True), 0, alignment=4),
+                Member("age", U16, 16, declared_at=Declared("other.h", 1)),
+            ),
+        ),
+    ),
+    "the tag of an enum and the order of its enumerators": (
+        MODE,
+        Enum("Other_e", 4, False, (("ON", 1), ("OFF", 0))),
+    ),
+    "one structure twice": (nested(PAIR), nested(PAIR)),
+}
+
+
+class TestWhichDescriptionsAreOfOneGlobal:
+    """``globals_of``: the units' descriptions of the globals of one name, by the variable."""
+
+    def grouped(self, *variables: Variable) -> list[str]:
+        """The units of each variable, in a word."""
+        return ["".join(v.unit[0] for v in group) for group in globals_of(variables)]
+
+    def test_the_units_that_state_one_address_describe_one(self) -> None:
+        assert self.grouped(at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c", 0x200)) == ["ab", "c"]
+
+    def test_a_definition_dropped_for_another_is_of_the_one_the_image_holds(self) -> None:
+        dropped = at(U32, "a.c", None)
+        assert self.grouped(dropped, at(U32, "b.c"), at(U32, "c.c")) == ["abc"]
+
+    def test_beside_two_or_none_that_the_image_holds_it_is_one_of_its_own(self) -> None:
+        dropped = at(U32, "a.c", None)
+        assert self.grouped(dropped, at(U32, "b.c"), at(U32, "c.c", 0x200)) == ["b", "c", "a"]
+        assert self.grouped(dropped, at(U32, "b.c", None)) == ["a", "b"]
+
+    @pytest.mark.parametrize("missing", [DISCARDED, REMOVED])
+    def test_one_that_was_dropped_for_none_is_one_of_its_own(self, missing: str) -> None:
+        """The linker discarded it, or gcc removed it from the program it saw as a whole."""
+        gone = replace(at(U32, "a.c", None), missing=missing)
+        assert self.grouped(gone, at(U32, "b.c")) == ["b", "a"]
+
+
+class TestWhatIsSeenThrough:
+    @pytest.mark.parametrize("pair", SAME.values(), ids=SAME)
+    def test_two_descriptions_of_one_type_agree(self, pair: tuple[CType, CType]) -> None:
+        assert said(*pair) == []
+        assert said(*reversed(pair)) == []
+
+
+NUMBER = "an unsigned integer of 4 bytes"
+
+DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
+    "the encoding": (U32, F32, f"as {NUMBER}", "as a floating point number of 4 bytes"),
+    "the sign": (U32, S32, f"as {NUMBER}", "as a signed integer of 4 bytes"),
+    "a boolean and an integer": (
+        BOOL,
+        U8,
+        "as a boolean of 1 byte",
+        "as an unsigned integer of 1 byte",
+    ),
+    "an encoding C has no name for": (
+        Base("complex half", DW_ATE_COMPLEX_FLOAT, 4),
+        U32,
+        "as a base type of DWARF encoding 0x3 of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "a pointer and an integer": (POINTER, U32, "as a pointer", f"as {NUMBER}"),
+    "a scalar and an array": (
+        U32,
+        Array(U8, (4,)),
+        f"as {NUMBER}",
+        "as an array [4] whose element is an unsigned integer of 1 byte",
+    ),
+    "the shape": (
+        Array(U8, (2, 3)),
+        Array(U8, (3, 2)),
+        "as an array [2][3] whose element is an unsigned integer of 1 byte",
+        "as an array [3][2] whose element is an unsigned integer of 1 byte",
+    ),
+    "volatile": (
+        Qualified(U32, volatile=True),
+        U32,
+        "as a volatile unsigned integer of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "const, on an array": (
+        Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
+        Qualified(Array(U16, (2,)), const=True),
+        "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
+        "as an array [2] whose element is a const unsigned integer of 2 bytes",
+    ),
+    "a structure and an array": (
+        PAIR,
+        Array(U16, (2,)),
+        "as a structure of 4 bytes and 2 members",
+        "as an array [2] whose element is an unsigned integer of 2 bytes",
+    ),
+    "how many members": (
+        PAIR,
+        Struct("Pair_s", 4, (Member("raw", U32, 0),)),
+        "as a structure of 4 bytes and 2 members",
+        "as a structure of 4 bytes and 1 member",
+    ),
+    "the names of the members": (
+        PAIR,
+        Struct("Pair_s", 4, (Member("age", U16, 0), Member("raw", U16, 16))),
+        "with 'V.raw' as an unsigned integer of 2 bytes at byte 0 of its structure",
+        "with 'V.age' as an unsigned integer of 2 bytes at byte 0 of its structure",
+    ),
+    "the place of a member": (
+        Struct("S", 8, (Member("a", U8, 0), Member("b", U32, 32))),
+        Struct("S", 8, (Member("a", U8, 0), Member("b", U32, 8))),
+        f"with 'V.b' as {NUMBER} at byte 4 of its structure",
+        f"with 'V.b' as {NUMBER} at byte 1 of its structure",
+    ),
+    "the type of a member": (
+        PAIR,
+        Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", Array(U8, (2,)), 16))),
+        "with 'V.age' as an unsigned integer of 2 bytes at byte 2 of its structure",
+        "with 'V.age' as an array [2] whose element is an unsigned integer of 1 byte at byte 2 of "
+        "its structure",
+    ),
+    "the width of a bitfield": (
+        Struct("F", 4, (Member("mode", U32, 3, 4),)),
+        Struct("F", 4, (Member("mode", U32, 3, 1),)),
+        "with 'V.mode' as 4 bits of an unsigned integer of 4 bytes at bit 3 of its structure",
+        "with 'V.mode' as 1 bit of an unsigned integer of 4 bytes at bit 3 of its structure",
+    ),
+    "a bitfield and a value": (
+        Struct("F", 4, (Member("mode", U32, 0, 4),)),
+        Struct("F", 4, (Member("mode", U32, 0),)),
+        "with 'V.mode' as 4 bits of an unsigned integer of 4 bytes at bit 0 of its structure",
+        f"with 'V.mode' as {NUMBER} at byte 0 of its structure",
+    ),
+    "a member of a member of an element": (
+        Array(nested(Struct("I", 4, (Member("a", U16, 0), Member("b", U16, 16)))), (2, 2)),
+        Array(nested(Struct("I", 4, (Member("a", U16, 0), Member("c", U16, 16)))), (2, 2)),
+        "with 'V[0][0].inner.b' as an unsigned integer of 2 bytes at byte 2 of its structure",
+        "with 'V[0][0].inner.c' as an unsigned integer of 2 bytes at byte 2 of its structure",
+    ),
+    "a member of an unnamed structure": (
+        nested(PAIR, name=None),
+        nested(replace(PAIR, members=(PAIR.members[0], Member("old", U16, 16))), name=None),
+        "with 'V.age' as an unsigned integer of 2 bytes at byte 2 of its structure",
+        "with 'V.old' as an unsigned integer of 2 bytes at byte 2 of its structure",
+    ),
+    "an unnamed member": (
+        nested(Unsupported("a union"), name=None),
+        nested(PAIR, name=None),
+        "with an unnamed member of 'V' as a union at byte 4 of its structure",
+        "with an unnamed member of 'V' as a structure of 4 bytes and 2 members at byte 4 of its "
+        "structure",
+    ),
+    "a member the image does not place": (
+        nested(U32, bit_offset=None),
+        nested(F32, bit_offset=None),
+        f"with 'V.inner' as {NUMBER}",
+        "with 'V.inner' as a floating point number of 4 bytes",
+    ),
+    "a member beneath one the image does not place": (
+        nested(PAIR, bit_offset=None),
+        nested(replace(PAIR, members=(PAIR.members[0], Member("age", U16, 24))), bit_offset=None),
+        "with 'V.inner.age' as an unsigned integer of 2 bytes at byte 2 of its structure",
+        "with 'V.inner.age' as an unsigned integer of 2 bytes at byte 3 of its structure",
+    ),
+}
+
+
+class TestWhatCounts:
+    @pytest.mark.parametrize(
+        ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
+    )
+    @pytest.mark.parametrize("enumerators", [True, False])
+    def test_each_unit_is_quoted_at_the_first_place_they_differ(
+        self, first: CType, second: CType, ours: str, theirs: str, enumerators: bool
+    ) -> None:
+        assert said(first, second, enumerators=enumerators) == [("a.c", ours), ("b.c", theirs)]
+        assert said(second, first, enumerators=enumerators) == [("a.c", theirs), ("b.c", ours)]
+
+
+ENUMS: dict[str, tuple[CType, CType, str, str]] = {
+    "an enum and an integer": (
+        MODE,
+        U32,
+        "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
+        f"as {NUMBER}",
+    ),
+    "how many enumerators": (
+        MODE,
+        Enum("Mode_e", 4, False, (("OFF", 0),)),
+        "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
+        "as an unsigned integer enumeration of 4 bytes and 1 enumerator",
+    ),
+    "the value of an enumerator": (
+        MODE,
+        Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 2))),
+        "with the enumerator 'ON' of 'V' as 1",
+        "with the enumerator 'ON' of 'V' as 2",
+    ),
+    "the name of an enumerator of a member": (
+        nested(Array(MODE, (2,))),
+        nested(Array(Enum("Mode_e", 4, False, (("OFF", 0), ("RUN", 1))), (2,))),
+        "with the enumerator 'ON' of 'V.inner[0]' as 1",
+        "with the enumerator 'RUN' of 'V.inner[0]' as 1",
+    ),
+}
+
+
+class TestEnums:
+    """An enum's enumerators are what the toolbox prints of it, and what the A2L takes from the
+    description: the first caller asks for them, the second does not."""
+
+    @pytest.mark.parametrize(("first", "second", "ours", "theirs"), ENUMS.values(), ids=ENUMS)
+    def test_the_enumerators_count_where_they_are_asked_for(
+        self, first: CType, second: CType, ours: str, theirs: str
+    ) -> None:
+        assert said(first, second) == [("a.c", ours), ("b.c", theirs)]
+        assert said(first, second, enumerators=False) == []
+
+    def test_two_descriptions_are_alike_where_their_enumerators_are(self) -> None:
+        renumbered = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 2)))
+        comparison = Comparison(enumerators=True)
+        assert alike(at(MODE), at(Typedef("Mode_t", MODE), "b.c"), comparison)
+        assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
+
+    def test_the_size_and_the_sign_of_an_enum_count_either_way(self) -> None:
+        signed = replace(MODE, signed=True)
+        assert said(MODE, signed) == [
+            ("a.c", "as an unsigned integer enumeration of 4 bytes and 2 enumerators"),
+            ("b.c", "as a signed integer enumeration of 4 bytes and 2 enumerators"),
+        ]
+        assert said(MODE, signed, enumerators=False) == [
+            ("a.c", f"as {NUMBER}"),
+            ("b.c", "as a signed integer of 4 bytes"),
+        ]
+
+
+class TestWhatAUnitLeavesOut:
+    """Debug information that leaves a type out says nothing another unit can contradict."""
+
+    @pytest.mark.parametrize("what", [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM])
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_a_type_left_out_agrees_with_any(self, what: str, wrap: object) -> None:
+        assert callable(wrap)
+        left_out, whole = wrap(Unsupported(what)), wrap(PAIR)
+        assert said(left_out, whole) == []
+        assert said(whole, left_out) == []
+        for one, other in ((left_out, whole), (whole, left_out)):
+            assert Comparison(enumerators=True).of(at(one), at(other)) is None
+
+    def test_each_unit_may_leave_out_another_part(self) -> None:
+        def pair(first: CType, second: CType) -> Struct:
+            return Struct("Two_s", 8, (Member("one", first, 0), Member("two", second, 32)))
+
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(pair(left_out, U32), pair(F32, left_out)) == []
+        assert said(pair(left_out, U32), pair(left_out, F32)) == [
+            ("a.c", f"with 'V.two' as {NUMBER} at byte 4 of its structure"),
+            (
+                "b.c",
+                "with 'V.two' as a floating point number of 4 bytes at byte 4 of its structure",
+            ),
+        ]
+
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_a_type_that_one_unit_alone_calls_atomic_agrees_with_any(self, wrap: object) -> None:
+        """DWARF states ``_Atomic`` from version 5 on, and a unit of an earlier one states the same
+        type without it."""
+        assert callable(wrap)
+        atomic, plain = wrap(Unsupported(ATOMIC, Typedef("uint32_t", U32))), wrap(U32)
+        assert said(atomic, plain) == []
+        assert said(plain, atomic) == []
+        assert said(atomic, atomic) == []
+
+    @pytest.mark.parametrize("other", [F32, Unsupported(ATOMIC, F32)], ids=["plain", "atomic"])
+    def test_an_atomic_type_is_held_to_what_it_is_of(self, other: CType) -> None:
+        """A floating point number under the name of an atomic integer is another variable's."""
+        words = "a floating point number of 4 bytes"
+        assert said(Unsupported(ATOMIC, U32), other) == [
+            ("a.c", f"as {NUMBER}"),
+            ("b.c", f"as {words}"),
+        ]
+        assert said(nested(other), nested(Unsupported(ATOMIC, U32))) == [
+            ("a.c", f"with 'V.inner' as {words} at byte 4 of its structure"),
+            ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+        ]
+
+    def test_a_qualifier_counts_on_either_side_of_atomic(self) -> None:
+        """gcc nests the two in either order, by what else the unit declares: one declaration of
+        a header is stated in both ways in one image."""
+        around = Qualified(Unsupported(ATOMIC, U32), volatile=True)
+        within = Unsupported(ATOMIC, Qualified(U32, volatile=True))
+        assert said(around, within) == []
+        assert said(within, Unsupported(ATOMIC, U32)) == [
+            ("a.c", "as a volatile unsigned integer of 4 bytes"),
+            ("b.c", f"as {NUMBER}"),
+        ]
+
+    def test_a_place_the_image_does_not_state_agrees_with_any(self) -> None:
+        assert said(nested(U32, bit_offset=None), nested(U32)) == []
+
+    def test_a_unit_that_leaves_out_what_the_others_differ_in_is_not_quoted(self) -> None:
+        first, second = nested(U32), nested(F32)
+        words = f"with 'V.inner' as {NUMBER} at byte 4 of its structure"
+        other = "with 'V.inner' as a floating point number of 4 bytes at byte 4 of its structure"
+        assert said(Unsupported(UNTYPED), first, second) == [("b.c", words), ("c.c", other)]
+        assert said(first, nested(Unsupported(UNDEFINED_STRUCT)), second) == [
+            ("a.c", words),
+            ("c.c", other),
+        ]
+
+    def test_nor_is_one_that_differs_from_the_other_further_on(self) -> None:
+        """It says nothing of the place that is quoted, whatever it says of another."""
+
+        def pair(first: CType, second: CType) -> Struct:
+            return Struct("Two_s", 8, (Member("one", first, 0), Member("two", second, 32)))
+
+        words = f"with 'V.one' as {NUMBER} at byte 0 of its structure"
+        other = "with 'V.one' as a floating point number of 4 bytes at byte 0 of its structure"
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(pair(U32, U32), pair(F32, F32), pair(left_out, U32)) == [
+            ("a.c", words),
+            ("b.c", other),
+        ]
+
+    def test_none_that_states_everything_is_needed_to_tell_two_apart(self) -> None:
+        """The length of a structure's last array is left out by every unit that declares it so,
+        and a unit built with ``-g1`` before them says nothing at all."""
+        first, second = (
+            Struct(
+                "Queue_s", 4, (Member("count", ctype, 0), Member("item", Unsupported(UNSIZED), 32))
+            )
+            for ctype in (U32, F32)
+        )
+        words = f"with 'V.count' as {NUMBER} at byte 0 of its structure"
+        other = "with 'V.count' as a floating point number of 4 bytes at byte 0 of its structure"
+        assert said(Unsupported(UNTYPED), first, second, first) == [
+            ("b.c", words),
+            ("c.c", other),
+            ("d.c", words),
+        ]
+
+    def test_one_that_differs_elsewhere_is(self) -> None:
+        """A member's type is left out, and its name is not."""
+        left_out = nested(Unsupported(UNDEFINED_STRUCT), name="other")
+        assert said(left_out, nested(U32)) == [
+            (
+                "a.c",
+                "with 'V.other' as a structure declared but never defined at byte 4 of its "
+                "structure",
+            ),
+            ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+        ]
+
+    def test_two_that_both_leave_something_out_are_both_quoted(self) -> None:
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(nested(left_out), nested(left_out, name="other")) == [
+            (
+                unit,
+                f"with 'V.{name}' as a structure declared but never defined at byte 4 of its "
+                "structure",
+            )
+            for unit, name in (("a.c", "inner"), ("b.c", "other"))
+        ]
+
+    def test_the_first_that_leaves_nothing_out_stands_for_the_variable(self) -> None:
+        untyped = at(Unsupported(UNTYPED), "a.c")
+        partly = at(nested(Unsupported(UNDEFINED_STRUCT)), "b.c")
+        whole = at(nested(PAIR), "c.c")
+        assert fullest([untyped, partly, whole, at(nested(PAIR), "d.c")]) is whole
+        assert fullest([untyped, partly, at(U16, "d.c", None)]).unit == "d.c"
+        assert fullest([untyped, partly]) is partly
+        assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
+        assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
+
+    def test_one_that_says_atomic_leaves_out_how_large_the_type_is(self) -> None:
+        """A compiler may make it larger than the type it is of, and DWARF does not say so."""
+        atomic, plain = at(nested(Unsupported(ATOMIC, U32)), "a.c"), at(nested(U32), "b.c")
+        assert fullest([atomic, plain]) is plain
+        assert fullest([plain, atomic]) is plain
+        assert fullest([at(Unsupported(UNTYPED), "c.c"), atomic]) is atomic
+
+
+class TestSeveralUnits:
+    def test_units_that_say_the_same_are_quoted_alike_in_the_order_they_are_linked(self) -> None:
+        assert said(U32, F32, Typedef("UDINT", U32), F32) == [
+            ("a.c", f"as {NUMBER}"),
+            ("b.c", "as a floating point number of 4 bytes"),
+            ("c.c", f"as {NUMBER}"),
+            ("d.c", "as a floating point number of 4 bytes"),
+        ]
+
+    def test_every_one_that_differs_from_the_first_is_quoted_where_it_does(self) -> None:
+        third = Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", Array(U8, (2,)), 16)))
+        assert said(PAIR, F32, third) == [
+            ("a.c", "as a structure of 4 bytes and 2 members"),
+            ("b.c", "as a floating point number of 4 bytes"),
+            (
+                "c.c",
+                "with 'V.age' as an array [2] whose element is an unsigned integer of 1 byte at "
+                "byte 2 of its structure",
+            ),
+        ]
+
+    def test_the_units_of_each_account_are_listed_together(self) -> None:
+        variables = [at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c")]
+        apart = described_apart(variables, image(), Comparison(enumerators=True))
+        assert apart is not None
+        assert apart.accounts == {
+            f"as {NUMBER}": ["'a.c'", "'c.c'"],
+            "as a floating point number of 4 bytes": ["'b.c'"],
+        }
+
+    def test_a_definition_without_an_address_is_one_of_them(self) -> None:
+        """Link-time optimisation keeps one of two definitions, and the other's debug information
+        has no place any more: it is the same variable still."""
+        variables = [at(U32, "a.c", None), at(F32, "b.c")]
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
+        assert apart is not None
+        assert list(apart.accounts) == [f"as {NUMBER}", "as a floating point number of 4 bytes"]
+
+    def test_a_structure_met_twice_is_compared_with_each_that_stands_beside_it(self) -> None:
+        """What is compared once is a pair: the same structure beside another one is another."""
+        other = replace(PAIR, members=(PAIR.members[0], Member("old", U16, 16)))
+        twice = Struct("Both_s", 8, (Member("one", PAIR, 0), Member("two", PAIR, 32)))
+        mixed = Struct("Both_s", 8, (Member("one", PAIR, 0), Member("two", other, 32)))
+        words = "with 'V.two.{}' as an unsigned integer of 2 bytes at byte 2 of its structure"
+        age, old = words.format("age"), words.format("old")
+        assert said(twice, mixed) == [("a.c", age), ("b.c", old)]
+        assert said(mixed, twice) == [("a.c", old), ("b.c", age)]
+
+    def test_structures_reached_by_many_ways_are_compared_once(self) -> None:
+        """An untrusted image can nest a structure in the next twice, sixty times over: each pair
+        is compared once, and the last one is found."""
+
+        def doubled(last: CType) -> CType:
+            size = 4
+            for _ in range(60):
+                last = Struct(None, 2 * size, (Member("a", last, 0), Member("b", last, 8 * size)))
+                size *= 2
+            return last
+
+        assert said(doubled(U32), doubled(U32)) == []
+        ((_, ours), (_, theirs)) = said(doubled(U32), doubled(F32))
+        deepest = f"with 'V{'.a' * 60}' as"
+        assert ours == f"{deepest} {NUMBER} at byte 0 of its structure"
+        assert theirs == f"{deepest} a floating point number of 4 bytes at byte 0 of its structure"
+
+    def test_structures_nested_deeper_than_calls_go_are_compared(self) -> None:
+        """Those of an untrusted image may be."""
+
+        def deep(last: CType) -> CType:
+            for _ in range(5000):
+                last = Struct(None, 4, (Member("a", last, 0),))
+            return last
+
+        assert said(deep(U32), deep(U32)) == []
+        ((_, ours), (_, theirs)) = said(deep(U32), deep(F32))
+        deepest = f"with 'V{'.a' * 5000}' as"
+        assert ours == f"{deepest} {NUMBER} at byte 0 of its structure"
+        assert theirs == f"{deepest} a floating point number of 4 bytes at byte 0 of its structure"
+
+    @pytest.mark.parametrize("last", [Member("last", F32, 64), Member("other", U32, 64)])
+    def test_two_structures_that_differ_are_walked_to_that_place_once(self, last: Member) -> None:
+        """Whatever variables are of them, and whatever members come before the difference: each
+        variable is said to differ there, by its own name."""
+        members = Walked((Member("one", PAIR, 0), Member("two", U32, 32), Member("last", U32, 64)))
+        ours = Struct("S", 12, members)
+        theirs = Struct("S", 12, (*tuple(members)[:2], last))
+        comparison = Comparison(enumerators=True)
+        before = members.reached
+        for index in range(50):
+            one, other = (
+                Variable(f"V{index}", "a.c", ctype, None, 0x100) for ctype in (ours, theirs)
+            )
+            apart = comparison.of(one, other)
+            assert apart is not None
+            assert apart[0] == f"with 'V{index}.last' as {NUMBER} at byte 8 of its structure"
+        assert members.reached - before == 3 + 49
+
+
+class TestSizes:
+    """Two sizes are said as sizes: they are what a user looks for first, and the symbol table
+    states one too."""
+
+    def test_two_sizes_are_said_before_two_types(self) -> None:
+        assert said(U16, F32, U8) == [
+            ("a.c", "as 2 bytes"),
+            ("b.c", "as 4 bytes"),
+            ("c.c", "as 1 byte"),
+        ]
+
+    def test_the_symbol_s_size_is_held_against_a_description(self) -> None:
+        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(enumerators=True))
+        assert apart is not None
+        assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
+
+    def test_so_is_the_size_of_one_that_clang_renamed(self) -> None:
+        renamed = replace(image({("V.0", 0x100): 4}), renamed={("V", 0x100): "V.0"})
+        apart = described_apart([at(U16)], renamed, Comparison(enumerators=True))
+        assert apart is not None
+        assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
+
+    def test_a_symbol_beside_two_sizes_is_told(self) -> None:
+        apart = described_apart(
+            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(enumerators=True)
+        )
+        assert apart is not None
+        assert apart.symbol == 4
+
+    def test_a_symbol_of_the_size_or_of_none_agrees(self) -> None:
+        for size in (0, 2):
+            assert said(U16, size=size) == []
+
+    def test_a_symbol_of_no_size_is_not_told_beside_two(self) -> None:
+        apart = described_apart(
+            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(enumerators=True)
+        )
+        assert apart is not None
+        assert apart.symbol is None
+
+    def test_a_symbol_is_not_told_where_the_types_differ(self) -> None:
+        variables = [at(U32, "a.c"), at(F32, "b.c")]
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
+        assert apart is not None
+        assert apart.symbol is None
+
+    def test_a_type_without_a_size_is_compared_with_no_size(self) -> None:
+        apart = described_apart(
+            [at(POINTER, "a.c"), at(U16, "b.c")],
+            image({("V", 0x100): 4}),
+            Comparison(enumerators=True),
+        )
+        assert apart is not None
+        assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'b.c'"]}, 4)
+        assert said(POINTER, size=4) == []
+
+    def test_one_description_is_compared_with_nothing_but_the_symbol(self) -> None:
+        assert said(PAIR, size=4) == []

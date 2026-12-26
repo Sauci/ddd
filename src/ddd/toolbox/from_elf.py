@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from ddd.diagnostics import DiagnosticBag, Location, where
-from ddd.elf import Image, Variable
+from ddd.elf import Image, Variable, without_symbol
 from ddd.toolbox.checked import Candidate, checked, component_file
 from ddd.toolbox.findings import place, report
 from ddd.toolbox.mapping import Mapper, Typed
@@ -174,15 +174,13 @@ def _storage(
     """Add the storage keys a producer states; False, reported, where they cannot be read."""
     assert variable.address is not None  # selection keeps a variable with an address only
     location = place(image, variable.declared_at)
-    # A static is read by its address alone only where the image holds no local symbol at all:
-    # -Wl,-x drops them.
+    # A static is read by its address alone where the image does not hold the symbols of its
+    # statics: -Wl,-x drops them.
     if not image.keeps(variable.name, variable.address, external=variable.external):
         report(
             bag,
             "elf-no-storage",
-            f"the symbol table holds no object named '{variable.name}' at "
-            f"{variable.address:#x}, where its debug information puts it, as a linker leaves a "
-            f"variable of a unit it discarded",
+            without_symbol(variable.name, variable.address),
             location,
         )
         return False

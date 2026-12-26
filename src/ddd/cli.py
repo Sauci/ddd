@@ -1515,7 +1515,7 @@ def _left_out_of_the_a2l(missing: list[str]) -> str:
 
 
 def _check_image_agreement(
-    dictionary: DataDictionary, placed: Placed, image: Image, path: Path, bag: DiagnosticBag
+    dictionary: DataDictionary, placed: Placed, path: Path, bag: DiagnosticBag
 ) -> None:
     """Report each placed variable the image holds otherwise than its description states.
 
@@ -1524,7 +1524,7 @@ def _check_image_agreement(
     """
     from ddd.agreement import disagreements
 
-    for found in disagreements(dictionary, placed, image):
+    for found in disagreements(dictionary, placed):
         bag.add(
             "elf-mismatch", found.message, where(path), notes=[(note, None) for note in found.notes]
         )
@@ -1869,7 +1869,7 @@ def _command_generate(args: argparse.Namespace) -> int:
                 image_path,
                 bag,
             )
-            _check_image_agreement(dictionary, placed, image, image_path, bag)
+            _check_image_agreement(dictionary, placed, image_path, bag)
         elif wants_addresses:
             # The symbols the a2l of this run will state an address for, read once: they
             # decide both which entries of the map are held to what an ECU_ADDRESS can hold

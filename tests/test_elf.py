@@ -23,6 +23,7 @@ from ddd.diagnostics import DiagnosticBag
 from ddd.elf import (
     DECLARED_ONLY,
     DISCARDED,
+    DROPPED,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
     DW_ATE_SIGNED_CHAR,
@@ -37,6 +38,7 @@ from ddd.elf import (
     Base,
     CType,
     Declared,
+    Deferred,
     ElfReadError,
     Enum,
     FileTable,
@@ -52,6 +54,7 @@ from ddd.elf import (
     _Node,
     _PyelftoolsUnit,
     _require_line_entries_fit,
+    _symbol_table,
     _Types,
     core_of,
     file_path,
@@ -101,11 +104,19 @@ class FakeUnit:
 
     top: Die
     name: str = "unit.c"
+    producer: str = "GNU C17 14.2.0"
     files: dict[int, str] = field(default_factory=lambda: {1: "unit.c"})
     addresses: dict[int, int] = field(default_factory=dict)
+    elsewhere: dict[int, FakeUnit] = field(default_factory=dict)
+    """The entries that lie in another unit, by offset, each with the unit that holds it. This
+    one cannot walk them, as a pyelftools unit finds no entry outside its own range."""
 
     def children(self, entry: Die) -> Iterator[Die]:
+        assert entry.offset not in self.elsewhere, "the entry lies in another unit"
         return entry.iter_children()
+
+    def holding(self, entry: Die) -> FakeUnit:
+        return self.elsewhere.get(entry.offset, self)
 
     def operations(self, expression: Any) -> list[tuple[str, list[Any]]]:
         return list(expression)
@@ -221,12 +232,16 @@ class TestTypes:
             ("DW_TAG_rvalue_reference_type", "a reference"),
             ("DW_TAG_subroutine_type", "a function"),
             ("DW_TAG_ptr_to_member_type", "a pointer to member"),
-            ("DW_TAG_atomic_type", "an _Atomic type"),
             ("DW_TAG_unspecified_type", "an unspecified type"),
         ],
     )
     def test_a_type_ddd_has_no_word_for_is_unsupported_by_name(self, tag: str, what: str) -> None:
         assert type_of(die(tag, of=U8)) == Unsupported(what)
+
+    def test_an_atomic_type_is_unsupported_and_says_what_it_is_of(self) -> None:
+        """Which is all a unit of DWARF 4 states of the same type."""
+        entry = die("DW_TAG_atomic_type", of=die("DW_TAG_volatile_type", of=U8))
+        assert type_of(entry) == Unsupported("an _Atomic type", Qualified(U8_TYPE, volatile=True))
 
     def test_a_tag_nobody_named_is_unsupported_by_its_number(self) -> None:
         assert type_of(die(0x4109)) == Unsupported("a type DWARF tags 16649")
@@ -571,6 +586,78 @@ class TestTypes:
         assert first.type is second.type
 
 
+class TestTypesOfAnotherUnit:
+    """A type two units use, which clang's link-time optimisation writes in one of them: the other
+    refers to it there, and its children and its file are for the unit that holds it to read."""
+
+    HEADER = "types.h"
+
+    def read(self, entry: Die, *others: Die) -> Variable:
+        """The variable ``v`` of ``entry``, a type that lies in another unit with ``others``."""
+        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        second = FakeUnit(
+            die("DW_TAG_compile_unit", variable(of=entry, DW_AT_decl_file=1, DW_AT_decl_line=2)),
+            "second.c",
+            files={1: "second.c", 7: "another.h"},
+            elsewhere={found.offset: first for found in (entry, *others)},
+        )
+        (found,) = read_variables([first, second], big_endian=False)
+        return found
+
+    def test_an_array_takes_its_extents_from_the_unit_that_holds_it(self) -> None:
+        entry = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        assert self.read(entry).type == Array(U8_TYPE, (2,))
+
+    def test_an_enum_takes_its_enumerators_and_its_file_from_the_unit_that_holds_it(self) -> None:
+        entry = die(
+            "DW_TAG_enumeration_type",
+            enumerator(b"ON", 1),
+            DW_AT_name=b"Mode_e",
+            DW_AT_encoding=DW_ATE_UNSIGNED,
+            DW_AT_byte_size=1,
+            DW_AT_decl_file=7,
+            DW_AT_decl_line=3,
+        )
+        found = self.read(entry)
+        assert found.type == Enum(
+            "Mode_e", 1, False, (("ON", 1),), declared_at=Declared(self.HEADER, 3)
+        )
+        assert found.declared_at == Declared("second.c", 2)
+
+    def test_what_a_structure_holds_is_read_through_the_unit_that_holds_it(self) -> None:
+        pair = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        entry = die(
+            "DW_TAG_structure_type",
+            member(b"raw", pair, DW_AT_decl_file=7, DW_AT_decl_line=5),
+            DW_AT_byte_size=2,
+            DW_AT_decl_file=7,
+            DW_AT_decl_line=4,
+        )
+        raw = Member("raw", Array(U8_TYPE, (2,)), 0, declared_at=Declared(self.HEADER, 5))
+        assert self.read(entry, pair).type == Struct(
+            None, 2, (raw,), declared_at=Declared(self.HEADER, 4)
+        )
+
+    def test_a_typedef_s_own_type_may_lie_in_another_unit_again(self) -> None:
+        pair = die("DW_TAG_array_type", subrange(DW_AT_count=2), of=U8)
+        assert self.read(die("DW_TAG_typedef", of=pair, DW_AT_name=b"Pair_t"), pair).type == (
+            Typedef("Pair_t", Array(U8_TYPE, (2,)))
+        )
+
+    def test_a_declaration_of_another_unit_names_a_file_of_that_unit(self) -> None:
+        """The declaration a definition completes, where the definition states the line alone."""
+        declaration = variable(located=False, DW_AT_declaration=DECLARATION, DW_AT_decl_file=7)
+        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        definition = die("DW_TAG_variable", specification=declaration, DW_AT_decl_line=9)
+        second = FakeUnit(
+            die("DW_TAG_compile_unit", definition),
+            files={7: "another.h"},
+            elsewhere={declaration.offset: first},
+        )
+        (found,) = read_variables([first, second], big_endian=False)
+        assert found.declared_at == Declared(self.HEADER, 9)
+
+
 class TestVariables:
     def test_a_variable_has_its_name_unit_type_declaration_and_address(self) -> None:
         (found,) = read(
@@ -595,12 +682,69 @@ class TestVariables:
             Attr(0x40, "DW_FORM_sec_offset"),
             Attr([("DW_OP_fbreg", [-8])], "DW_FORM_exprloc"),
             Attr([], "DW_FORM_exprloc"),
+            Attr([("DW_OP_addr", [0x100]), ("DW_OP_piece", [1])], "DW_FORM_exprloc"),
+            Attr(
+                [("DW_OP_addr", [0x100]), ("DW_OP_plus_uconst", [4]), ("DW_OP_piece", [1])],
+                "DW_FORM_exprloc",
+            ),
+            Attr(
+                [("DW_OP_addr", [0x100]), ("DW_OP_deref", []), ("DW_OP_plus_uconst", [4])],
+                "DW_FORM_exprloc",
+            ),
+            Attr([("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc"),
         ],
-        ids=["location list", "frame relative", "empty"],
+        ids=[
+            "location list",
+            "frame relative",
+            "empty",
+            "a piece of the variable",
+            "a piece in a block",
+            "behind a pointer",
+            "an offset from nothing",
+        ],
     )
     def test_a_location_that_is_not_one_address_is_no_address(self, location: Attr) -> None:
         (found,) = read(variable(DW_AT_location=location))
         assert (found.address, found.missing) == (None, NOT_AN_ADDRESS)
+
+    @pytest.mark.parametrize(
+        "block", [("DW_OP_addr", [0x100]), ("DW_OP_addrx", [7])], ids=["stated", "indexed"]
+    )
+    def test_a_variable_in_a_block_is_at_the_block_s_address_and_its_offset(
+        self, block: tuple[str, list[int]]
+    ) -> None:
+        """How clang states a variable it put into a block with others (-Oz and -O3 on arm)."""
+        location = Attr([block, ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read(variable(DW_AT_location=location), addresses={7: 0x100})
+        assert (found.address, found.missing) == (0x104, "")
+
+    @pytest.mark.parametrize("address", [0, 0xFFFF_FFFF])
+    @pytest.mark.parametrize(
+        "objects",
+        [set(), {("Gone", 0)}, {("Gone", 0xFFFF_FFFF)}, {("Vectors", 4)}],
+        ids=["no symbol", "its name at 0", "its name at all ones", "another name there"],
+    )
+    def test_a_variable_of_a_block_the_linker_discarded_was_discarded_with_it(
+        self, address: int, objects: set[tuple[str, int]]
+    ) -> None:
+        """The linker resolves the block's address, so it is that one which says so: the second
+        variable of a discarded block lies at 4, where nothing else tells it from a kept one."""
+        location = Attr([("DW_OP_addr", [address]), ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read_variables(
+            [FakeUnit(die("DW_TAG_compile_unit", variable(b"Gone", DW_AT_location=location)))],
+            big_endian=False,
+            objects=frozenset(objects),
+        )
+        assert (found.address, found.missing) == (None, DISCARDED)
+
+    def test_a_variable_of_a_block_really_at_0_is_where_its_symbol_says(self) -> None:
+        location = Attr([("DW_OP_addr", [0]), ("DW_OP_plus_uconst", [4])], "DW_FORM_exprloc")
+        (found,) = read_variables(
+            [FakeUnit(die("DW_TAG_compile_unit", variable(b"Second", DW_AT_location=location)))],
+            big_endian=False,
+            objects=frozenset({("Second", 4)}),
+        )
+        assert (found.address, found.missing) == (4, "")
 
     @pytest.mark.parametrize(
         ("address", "size"), [(0, 4), (0, 8), (0xFFFF_FFFF, 4), (0xFFFF_FFFF_FFFF_FFFF, 8)]
@@ -665,6 +809,26 @@ class TestVariables:
 
     def test_a_variable_without_location_or_value_was_removed(self) -> None:
         (found,) = read(variable(located=False))
+        assert (found.address, found.missing) == (None, REMOVED)
+
+    @pytest.mark.parametrize("producer", ["clang version 19.1.7", ""])
+    def test_a_global_without_one_was_dropped_by_link_time_optimisation(
+        self, producer: str
+    ) -> None:
+        """A compiler that sees one unit keeps every global, which another unit may name."""
+        entry = variable(located=False, DW_AT_external=EXTERNAL)
+        (found,) = read(entry, producer=producer)
+        assert (found.address, found.missing) == (None, DROPPED)
+
+    def test_in_a_unit_of_gcc_s_the_compiler_removed_it(self) -> None:
+        """``-fwhole-program`` makes the globals of a unit its own; the link-time optimisation of
+        gcc is not read."""
+        entry = variable(located=False, DW_AT_external=EXTERNAL)
+        (found,) = read(entry, producer="GNU C17 14.2.0 -O2 -fwhole-program")
+        assert (found.address, found.missing) == (None, REMOVED)
+
+    def test_a_static_was_removed_by_its_compiler_whichever_that_is(self) -> None:
+        (found,) = read(variable(located=False), producer="clang version 19.1.7")
         assert (found.address, found.missing) == (None, REMOVED)
 
     def test_a_variable_without_a_location_the_symbol_table_calls_thread_local_is(self) -> None:
@@ -1121,6 +1285,22 @@ class TestLaziness:
         assert by_name(image, "Cal_Gain").declared_at is not None
         assert len(reads) == 1
 
+    def test_a_variable_stated_at_another_address_is_read_no_sooner(self) -> None:
+        read: list[str] = []
+
+        def ctype() -> CType:
+            read.append("type")
+            return Base("float", DW_ATE_FLOAT, 4)
+
+        def declared() -> Declared:
+            read.append("declaration")
+            return Declared("a.c", 3)
+
+        there = Variable("Gain", "a.c", Deferred(ctype), Deferred(declared), None, DROPPED).at(0x10)
+        assert (there.address, there.missing, read) == (0x10, "", [])
+        assert (there.type, read) == (Base("float", DW_ATE_FLOAT, 4), ["type"])
+        assert (there.declared_at, read) == (Declared("a.c", 3), ["type", "declaration"])
+
     def test_a_unit_without_a_line_program_reads_no_file_table(self) -> None:
         unit = _PyelftoolsUnit.__new__(_PyelftoolsUnit)
         unit.top = SimpleNamespace(attributes={})
@@ -1570,6 +1750,17 @@ class TestTheMatrix:
         assert "fixture_entry" in names
         assert any(record["name"] == "Tls_Counter" for record in entry["variables"])
         assert not {"fixture_entry", "Tls_Counter"} & image.symbols
+
+    def test_every_symbol_table_of_an_image_is_read(self) -> None:
+        """A program linked dynamically has one of what it exports before the one of everything."""
+        paths = FIXTURES / "armv7m.elf", FIXTURES / "clang-merged.elf"
+        with paths[0].open("rb") as first, paths[1].open("rb") as second:
+            tables = [ELFFile(stream).get_section_by_name(".symtab") for stream in (first, second)]
+            found = _symbol_table(SimpleNamespace(iter_sections=lambda: tables))
+        one, other = (open_image(path).symbols for path in paths)
+        assert found.names == one | other
+        assert one - other
+        assert other - one
 
     def test_every_variable_has_the_linkage_its_source_gives_it(
         self, row: tuple[Image, dict[str, Any]]
@@ -2239,9 +2430,8 @@ class TestUnitsThatDisagreeInTheImage:
         (address,) = {
             variable.address
             for variable in open_image(FIXTURES / f"{image}.elf").variables
-            if variable.name == name
+            if variable.name == name and variable.address is not None
         }
-        assert address is not None
         return address
 
     @pytest.mark.parametrize(
@@ -2268,9 +2458,99 @@ class TestUnitsThatDisagreeInTheImage:
             )
         ]
 
-    def test_units_stating_one_size_are_one_variable(self) -> None:
-        described, said = self.run("units-disagree", "Disagree_Agreed")
-        assert (described, said) == (["Disagree_Agreed"], [])
+    @pytest.mark.parametrize(
+        ("image", "name", "first", "second"),
+        [
+            (
+                "units-disagree",
+                "Disagree_Kind",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Order",
+                "with 'Disagree_Order.raw' as an unsigned integer of 2 bytes at byte 0 of its "
+                "structure",
+                "with 'Disagree_Order.age' as an unsigned integer of 2 bytes at byte 0 of its "
+                "structure",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Mode",
+                "with the enumerator 'DISAGREE_ON' of 'Disagree_Mode' as 1",
+                "with the enumerator 'DISAGREE_ON' of 'Disagree_Mode' as 2",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Number",
+                "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
+                "as an unsigned integer of 4 bytes",
+            ),
+            (
+                "units-disagree",
+                "Disagree_Access",
+                "as a volatile unsigned integer of 4 bytes",
+                "as an unsigned integer of 4 bytes",
+            ),
+            (
+                "clang-lto",
+                "Lto_Disputed",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+            (
+                "clang-thin",
+                "Lto_Disputed",
+                "as an unsigned integer of 4 bytes",
+                "as a floating point number of 4 bytes",
+            ),
+        ],
+    )
+    def test_two_units_stating_two_types_of_one_size_are_named(
+        self, image: str, name: str, first: str, second: str
+    ) -> None:
+        described, said = self.run(image, name)
+        units = ("disagree_a.c", "disagree_b.c")
+        if image != "units-disagree":
+            units = ("clang_lto_a.c", "clang_lto_b.c")
+        assert described == []
+        assert said == [
+            (
+                "elf-type-conflict",
+                f"'{name}' at {self.address(image, name):#x} is described {first} by '{units[0]}' "
+                f"and {second} by '{units[1]}'{self.TAIL}",
+            )
+        ]
+
+    @pytest.mark.parametrize("name", ["Disagree_Agreed", "Disagree_Spelt"])
+    def test_units_stating_one_type_are_one_variable(self, name: str) -> None:
+        """In one spelling, and in two: a typedef of a row in one unit."""
+        described, said = self.run("units-disagree", name)
+        assert (described, said) == ([name], [])
+
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_definition_link_time_optimisation_dropped_asks_for_no_prefix(
+        self, image: str
+    ) -> None:
+        """``Lto_Replaced`` is weak in the first unit, whose description has no address left, and
+        is taken by a prefix that names that unit still, as where nothing was optimised."""
+        assert self.run(image, "Lto_Replaced") == (["Lto_Replaced"], [])
+        assert self.run(image, "clang_lto_a.c:Lto_Replaced") == (["Lto_Replaced"], [])
+
+    def test_statics_of_two_types_at_one_address_are_chosen_by_their_unit(self) -> None:
+        """``Merged_Map`` is two constants of one content, which lld put at one address."""
+        assert self.address("clang-merged", "Merged_Map")
+        described, said = self.run("clang-merged", "Merged_Map")
+        assert (described, [check for check, _ in said]) == ([], ["elf-symbol-ambiguous"])
+        found = {
+            unit: from_elf("clang-merged", f"{unit}:Merged_Map")
+            for unit in ("clang_merged_a.c", "clang_merged_b.c")
+        }
+        assert [(d["Merged_Map"]["datatype"], said) for d, said in found.values()] == [
+            ("uint8", []),
+            ("sint8", []),
+        ]
 
     def test_a_unit_prefix_does_not_hide_the_other_unit_s_description(self) -> None:
         described, said = self.run("units-disagree", "disagree_b.c:Disagree_Cal")
@@ -2298,6 +2578,248 @@ class TestUnitsThatDisagreeInTheImage:
         ]
 
 
+def from_elf(image: str, *names: str) -> tuple[dict[str, dict[str, Any]], list[tuple[str, str]]]:
+    """What ``ddd tool from-elf`` describes of ``image``, by name, and what it reports of it, but
+    for the note every description ends with."""
+    bag = DiagnosticBag()
+    opened = open_image(FIXTURES / f"{image}.elf")
+    description = describe(opened, list(names), scope="output", component=None, bag=bag)
+    described = {
+        entry["definition"]["name"]: entry["definition"] for entry in description.interface
+    }
+    return described, [(d.check, d.message) for d in bag.sorted if d.check != "elf-not-inferred"]
+
+
+def declared_in(source: str, text: str) -> Declared:
+    """Where ``source`` holds ``text``, as the debug information of its image names the place."""
+    lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()
+    (line,) = [number for number, held in enumerate(lines, start=1) if text in held]
+    return Declared(source, line)
+
+
+class TestTypesClangLeavesInAnotherUnit:
+    """clang-lto.elf: clang_lto_b.c refers to the enum and the array type of clang_lto_a.c."""
+
+    NAMES = ("Lto_First", "Lto_Second", "Lto_Mode", "Lto_Pair")
+
+    def test_they_are_read_whichever_variable_is_asked_for_first(self) -> None:
+        described, _ = from_elf("clang-lto", *self.NAMES)
+        assert list(described) == list(self.NAMES)
+        assert from_elf("clang-lto", *reversed(self.NAMES))[0] == described
+        assert described["Lto_Mode"] == {
+            "name": "Lto_Mode",
+            "kind": "measurement",
+            "datatype": "uint32",
+            "conversion": {
+                "kind": "enum",
+                "name": "Lto_Mode_t",
+                "enumerators": {"LTO_OFF": 0, "LTO_ON": 1, "LTO_FAULT": 200},
+            },
+            "init": 200,
+            "volatile": True,
+        }
+        assert described["Lto_Pair"]["dimensions"] == [2]
+        assert described["Lto_Pair"]["init"] == [0x0506, 0x0708]
+
+    def test_each_is_declared_where_the_unit_holding_it_says(self) -> None:
+        """clang_lto.h is file 3 of the first unit, and the second one has no file 3."""
+        image = open_image(FIXTURES / "clang-lto.elf")
+        mode = core(by_name(image, "Lto_Mode").type)
+        assert isinstance(mode, Enum)
+        assert mode.declared_at == declared_in("clang_lto.h", "LTO_FAULT = 200")
+        assert by_name(image, "Lto_Mode").declared_at == declared_in(
+            "clang_lto_b.c", "Lto_Mode_t Lto_Mode"
+        )
+
+
+class TestVariablesClangPutsIntoOneBlock:
+    """clang-merged.elf: a block the linker kept, and one it discarded."""
+
+    KEPT = (
+        "Merged_Speed",
+        "Merged_Torque",
+        "Merged_Current",
+        "Merged_Cell",
+        "Merged_Curve",
+        "Merged_Trace",
+    )
+
+    def test_each_is_where_its_symbol_is(self) -> None:
+        image = open_image(FIXTURES / "clang-merged.elf")
+        found = {name: by_name(image, name).address for name in self.KEPT}
+        assert set(found.items()) <= image.objects
+        assert len(set(found.values())) == len(self.KEPT)
+
+    def test_each_is_described_with_the_value_its_source_gives_it(self) -> None:
+        described, said = from_elf("clang-merged", *self.KEPT)
+        assert {name: found.get("init") for name, found in described.items()} == {
+            "Merged_Speed": 0x01020304,
+            "Merged_Torque": 0x05060708,
+            "Merged_Current": 0x090A0B0C,
+            "Merged_Cell": None,
+            "Merged_Curve": [1, 2, 3, *(0 for _ in range(10))],
+            "Merged_Trace": [4, 5, 6, *(0 for _ in range(10))],
+        }
+        assert described["Merged_Cell"]["typename"] == "Merged_Cell_t"
+        assert {check for check, _ in said} == {"elf-types-omitted", "elf-init-dropped"}
+
+    @pytest.mark.parametrize("name", ["Merged_Lost", "Merged_Gone"], ids=["first", "second"])
+    def test_a_variable_of_the_discarded_block_says_so(self, name: str) -> None:
+        described, said = from_elf("clang-merged", name)
+        assert (described, said) == (
+            {},
+            [("elf-no-storage", f"'{name}' has no address in the image: {DISCARDED}")],
+        )
+
+
+def with_symbols(tmp_path: Path, image: str, change: Callable[[Any, bytearray], None]) -> str:
+    """A copy of ``image`` whose symbol table ``change`` edited: it is given each symbol, and the
+    bytes of its entry to write to. Its path, as :func:`from_elf` takes one."""
+    source = FIXTURES / f"{image}.elf"
+    data = bytearray(source.read_bytes())
+    with source.open("rb") as stream:
+        table = ELFFile(stream).get_section_by_name(".symtab")
+        assert table is not None
+        size = table["sh_entsize"]
+        for index, symbol in enumerate(table.iter_symbols()):
+            at = table["sh_offset"] + index * size
+            entry = bytearray(data[at : at + size])
+            change(symbol, entry)
+            data[at : at + size] = entry
+    path = tmp_path / f"{image}.elf"
+    path.write_bytes(bytes(data))
+    return str(path.with_suffix(""))
+
+
+class TestVariablesAnOptimisationRenames:
+    """clang-lto.elf and clang-thin.elf: the symbol of a static that moved, or whose name another
+    unit has too, is its name, a dot and more, and so is the one of a structure that was reduced
+    to its one member. No name of C holds a dot, so what stands before it is the variable's."""
+
+    IMAGES = ("clang-lto", "clang-thin", "clang-thin-no-locals")
+
+    @pytest.mark.parametrize("image", IMAGES)
+    @pytest.mark.parametrize(
+        ("asked", "init"),
+        [
+            ("clang_lto_a.c:Lto_Count", 0x11121314),
+            ("clang_lto_b.c:Lto_Count", 0x21222324),
+            ("Lto_Only", 0x3132),
+            ("Lto_Apart", 0x4142),
+        ],
+    )
+    def test_a_static_is_described_with_the_value_its_source_gives_it(
+        self, image: str, asked: str, init: int
+    ) -> None:
+        described, said = from_elf(image, asked)
+        assert ([found["init"] for found in described.values()], said) == ([init], [])
+
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_global_reduced_to_its_one_member_is_described(self, image: str) -> None:
+        assert ("Lto_Box", by_name(open_image(FIXTURES / f"{image}.elf"), "Lto_Box").address) in (
+            open_image(FIXTURES / f"{image}.elf").objects
+        )
+        described, _ = from_elf(image, "Lto_Box")
+        assert described["Lto_Box"]["typename"] == "Lto_Box_t"
+
+    def test_what_is_left_of_a_global_without_one_of_its_members_has_no_address(self) -> None:
+        described, said = from_elf("clang-lto", "Lto_Shared")
+        assert (described, said) == (
+            {},
+            [("elf-no-storage", f"'Lto_Shared' has no address in the image: {NOT_AN_ADDRESS}")],
+        )
+
+    def test_a_static_whose_symbol_is_another_s_was_discarded(self, tmp_path: Path) -> None:
+        """The name before the dot is what is held to the variable's, whole."""
+
+        def moved(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Lto_Count.3":
+                entry[0:4] = struct.pack("<I", symbol["st_name"] + 1)  # its name from the "t" on
+
+        described, said = from_elf(
+            with_symbols(tmp_path, "clang-lto", moved), "clang_lto_b.c:Lto_Count"
+        )
+        assert described == {}
+        assert [check for check, _ in said] == ["elf-no-storage"]
+        assert "the symbol table holds no object named 'Lto_Count' at" in said[0][1]
+
+    def test_the_names_of_the_symbols_stay_what_the_symbol_table_holds(self) -> None:
+        """They answer whether a name nothing describes is in the image, and none is renamed."""
+        image = open_image(FIXTURES / "clang-lto.elf")
+        assert {"Lto_Box.0", "Lto_Count", "Lto_Count.3"} <= image.symbols
+        assert "Lto_Box" not in image.symbols
+
+
+class TestImagesWithoutTheSymbolsOfTheirStatics:
+    """``-Wl,-x`` drops the local symbols of the units, and with them what tells a static the
+    linker kept from one it discarded. A symbol of local binding does not say that they are there:
+    a linker writes its own, and makes the hidden ones of the units local. A file symbol does,
+    which every unit of C has one of, and which goes with the others."""
+
+    def test_a_static_is_described_beside_the_linker_s_own_local_symbol(self) -> None:
+        with (FIXTURES / "no-local-symbols.elf").open("rb") as stream:
+            table = ELFFile(stream).get_section_by_name(".symtab")
+            assert table is not None
+            assert [
+                (symbol.name, symbol["st_info"]["type"])
+                for symbol in table.iter_symbols()
+                if symbol.name and symbol["st_info"]["bind"] == "STB_LOCAL"
+            ] == [("_GLOBAL_OFFSET_TABLE_", "STT_OBJECT")]
+        described, said = from_elf("no-local-symbols", "Gold_Static")
+        assert (list(described), said) == (["Gold_Static"], [])
+
+    def test_a_static_is_described_beside_hidden_symbols_made_local(self) -> None:
+        described, said = from_elf("clang-thin-no-locals", "Lto_Apart")
+        assert (list(described), said) == (["Lto_Apart"], [])
+
+    def test_the_file_symbols_alone_say_nothing_of_the_statics(self, tmp_path: Path) -> None:
+        """A tool can drop the local objects and spare the file symbols. The renamed statics,
+        whose symbols GNU ld leaves global, do not speak for the others then."""
+
+        def dropped(symbol: Any, entry: bytearray) -> None:
+            kind = symbol["st_info"]
+            if kind["type"] == "STT_OBJECT" and kind["bind"] == "STB_LOCAL":
+                entry[:] = bytes(len(entry))  # as the one entry that names no symbol
+
+        image = with_symbols(tmp_path, "clang-thin", dropped)
+        described, said = from_elf(image, "Lto_Apart")
+        assert (list(described), said) == (["Lto_Apart"], [])
+
+    def test_a_static_the_linker_discarded_is_told_where_the_symbols_are_kept(
+        self, tmp_path: Path
+    ) -> None:
+        def renamed(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Gold_Static":
+                entry[0:4] = struct.pack("<I", symbol["st_name"] + 1)
+
+        image = with_symbols(tmp_path, "gold-gc-sections", renamed)
+        assert [check for check, _ in from_elf(image, "Gold_Static")[1]] == ["elf-no-storage"]
+
+
+class TestSymbolsWithoutAType:
+    """gcc for Arm writes a size and no type for the symbol of a ``static`` that starts at zero, at
+    ``-O0`` for one (14.2, measured): the image has the variable all the same. A label has neither,
+    and is no variable's, whatever its name and its address."""
+
+    def untyped(self, tmp_path: Path, *, sized: bool) -> str:
+        def changed(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Static_Used":
+                entry[12] &= 0xF0  # st_info: its binding alone
+                if not sized:
+                    entry[8:12] = bytes(4)  # st_size
+
+        return with_symbols(tmp_path, "armv7m", changed)
+
+    def test_one_that_states_a_size_is_a_variable_s(self, tmp_path: Path) -> None:
+        described, said = from_elf(self.untyped(tmp_path, sized=True), "Static_Used")
+        assert (described, said) == from_elf("armv7m", "Static_Used")
+        assert list(described) == ["Static_Used"]
+
+    def test_one_that_states_none_is_a_label(self, tmp_path: Path) -> None:
+        described, said = from_elf(self.untyped(tmp_path, sized=False), "Static_Used")
+        assert (described, [check for check, _ in said]) == ({}, ["elf-no-storage"])
+
+
 class TestSectionsOverlaidInTheImage:
     """sections-overlaid.elf: a linker script overlays .page1 and .page2 at 0x20000."""
 
@@ -2317,12 +2839,73 @@ class TestSectionsOverlaidInTheImage:
         image = open_image(FIXTURES / "sections-overlaid.elf")
         assert [s.name for s in image.sections if s.address == 0x20000] == [".page1", ".page2"]
 
+    @pytest.mark.parametrize("size", [4, 8], ids=["one size", "two sizes"])
+    def test_two_symbols_of_one_name_at_the_address_say_neither_size_nor_section(
+        self, tmp_path: Path, size: int
+    ) -> None:
+        """Two statics of one name, one on each page: what the last symbol says is not the first
+        variable's, whose section and whose initial value would be the other's."""
+
+        def named(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Page1_Var":
+                names["Page1_Var"] = symbol["st_name"]
+            if symbol.name == "Page2_Var":
+                entry[0:4] = struct.pack("<I", names["Page1_Var"])
+                entry[16:24] = struct.pack("<Q", size)
+
+        names: dict[str, int] = {}
+        image = with_symbols(tmp_path, "sections-overlaid", named)
+        assert len(names) == 1
+        described, said = from_elf(image, "Page1_Var")
+        assert (described, [check for check, _ in said]) == ({}, ["elf-section-ambiguous"])
+
     def test_each_variable_is_in_the_section_its_symbol_names_with_its_values(self) -> None:
         found = self.described("Page1_Var", "Page2_Var")
         assert {name: (d["section"], d["init"]) for name, d in found.items()} == {
             "Page1_Var": (".page1", 0x11111111),
             "Page2_Var": (".page2", 0x22222222),
         }
+
+    @pytest.mark.parametrize(
+        ("asked", "symbols", "strings", "init"),
+        [
+            ("Page2", {b"Page2_Var": b"Page2.Var"}, {b"Page2_Var": b"Page2\0Var"}, 0x22222222),
+            (
+                "Page",
+                {b"Page1_Var": b"Page\0_Var", b"Page2_Var": b"Page._Var"},
+                {b"Page1_Var": b"Page\0_Var"},
+                0x11111111,
+            ),
+        ],
+        ids=["a renamed symbol", "beside one of its own name"],
+    )
+    def test_a_renamed_symbol_names_the_section_of_its_variable(
+        self,
+        tmp_path: Path,
+        asked: str,
+        symbols: dict[bytes, bytes],
+        strings: dict[bytes, bytes],
+        init: int,
+    ) -> None:
+        """A copy whose symbols and variables are named otherwise, at the length they have: the
+        symbol of a name of its own decides, and one that goes on after a dot where there is
+        none."""
+        data = bytearray((FIXTURES / "sections-overlaid.elf").read_bytes())
+        with (FIXTURES / "sections-overlaid.elf").open("rb") as stream:
+            elf = ELFFile(stream)
+            for name, changes in ((".strtab", symbols), (".debug_str", strings)):
+                section = elf.get_section_by_name(name)
+                assert section is not None
+                begin, size = section["sh_offset"], section["sh_size"]
+                held = bytes(data[begin : begin + size])
+                for old, new in changes.items():
+                    assert held.count(old) == 1
+                    held = held.replace(old, new)
+                data[begin : begin + size] = held
+        path = tmp_path / "renamed.elf"
+        path.write_bytes(bytes(data))
+        described, _ = from_elf(str(path.with_suffix("")), asked)
+        assert described[asked]["init"] == init
 
     def test_the_manifest_states_the_sections_the_toolchain_gave_them(self) -> None:
         records = MANIFEST["negatives"]["sections-overlaid"]["variables"]

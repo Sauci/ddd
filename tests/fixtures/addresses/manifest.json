@@ -29,7 +29,7 @@
     "tests/fixtures/addresses/consumer.c": "251028befc703b6c08d86cba24b362b4d0b78bed6cec85775e97385c1f3f6b21",
     "tests/fixtures/addresses/symbols.json": "eb5b3d72e8aa7222bb5f41dac13bf79ebb1c434a143c6ff58f3ec02ef57efc7f",
     "docker/elf-fixtures.Dockerfile": "2a1a95cd898e573af445df1683b4d531134794c14d2c38a1ce761d12c94ba521",
-    "docker/build_elf_fixtures.py": "ab981e2e03b235c9569158859e52181ae0a1dbc11759fca365f48854b88391d2",
+    "docker/build_elf_fixtures.py": "c3cbfdf465823de20accf4a3b05da6222508ee5340fcf84c78a9a1f4968aff40",
     "docker/build_address_fixtures.py": "de40921a2ac8fce99583fd2f2c1008aeda247c152e97b6e9835adb31c059c3d6"
   },
   "rows": {

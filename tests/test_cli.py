@@ -6952,7 +6952,7 @@ class TestToolFromElf:
         assert err.splitlines()[0] == (
             f"gold_unused.c:{line}: error[elf-no-storage]: the symbol table holds no object named "
             f"'First_Unused' at 0x8, where its debug information puts it, as a linker leaves a "
-            f"variable of a unit it discarded"
+            f"variable of a unit it discarded and clang one of two constants of one content"
         )
 
     def test_a_damaged_image_is_a_usage_error_rather_than_a_traceback(
@@ -8207,7 +8207,8 @@ class TestGenerateFromAnImage:
             (
                 "gold",
                 "the symbol table holds no object named 'First_Unused' at 0x8, where its debug "
-                "information puts it, as a linker leaves a variable of a unit it discarded",
+                "information puts it, as a linker leaves a variable of a unit it discarded and "
+                "clang one of two constants of one content",
             ),
             ("bfd", "the image's debug information holds no variable named 'First_Unused'"),
         ],

@@ -2095,20 +2095,22 @@ Warnings:
   value member's has, that a tool reads the variable as the image does not hold it, since only the
   description decides that the field is sign extended. It is one finding per variable, naming each
   difference with what the description states and what the image holds, located at the image, and
-  a note gives the declaration the debug information names. Where the units of the image describe one name at one address in two sizes, or a
-  description and the symbol table's size for it disagree, the finding says that instead, and
-  the variable is compared with none of them, since none is the one description. A variable the
-  image holds with no type (`-g1`) is not compared. A unit that declares the variable without
-  defining it, as a consumer does through a component header, is held to the qualifiers of
-  the kind as well, since a header that leaves out `volatile` lets that unit's compiler read
-  the variable once where the description says something else writes it: the finding names
-  the unit and the qualifier it lost. A declaration that adds `const` is named too, since the
-  definition is not `const` and two declarations of one object that disagree about it are
-  undefined; every difference is judged as the definition's is, and only the qualifiers are compared. The declarations are those the
-  image's debug information states, which gcc writes for a variable a unit reads and clang
-  leaves out, so the images of clang say nothing of them. It is a warning, so a `--strict` build
-  stops at it; the A2L is written from the description either way, and a calibration tool
-  reads the image by it.
+  a note gives the declaration the debug information names. Where the units of the image describe
+  one name at one address with two types, by the comparison [section 7.3](#73-toolbox) states but
+  for the enumerators of an enum, which the description states, or a description and the symbol
+  table's size for it disagree, the finding says that instead, whether or not a member of the
+  variable is placed, and the variable is compared with none of them, since none is the one
+  description. A variable no unit of the image gives a type (`-g1`) is not compared. A unit that
+  declares the variable without defining it, as a consumer does through a component header, is
+  held to the qualifiers of the kind as well, since a header that leaves out `volatile` lets that
+  unit's compiler read the variable once where the description says something else writes it: the
+  finding names the unit and the qualifier it lost. A declaration that adds `const` is named too,
+  since the definition is not `const` and two declarations of one object that disagree about it
+  are undefined; every difference is judged as the definition's is, and only the qualifiers are
+  compared. The declarations are those the image's debug information states, which gcc writes for
+  a variable a unit reads and clang leaves out, so the images of clang say nothing of them. It is
+  a warning, so a `--strict` build stops at it; the A2L is written from the description either
+  way, and a calibration tool reads the image by it.
 
 Information:
 
@@ -3178,11 +3180,18 @@ the program's contents, gives every address the A2L states, an address needing n
 position independent link writes, are offsets from where it loads: the A2L states them as they are,
 and `image-load-relative` says so at `info`. Each symbol the A2L states an address for is placed on
 its own. An object is the image's variable of that name with external linkage: the units describing
-one variable at one address, as `-fcommon` makes them, describe one variable, and a `static` of the
-same name never stands for it, every object a dictionary describes being a global. A member is found
-along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
-member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
-index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. A
+one variable at one address, as `-fcommon` makes them, describe one variable, which is read from the
+first of them that leaves nothing of its type out, or, where each leaves something out, from the
+first that gives it a type, and a `static` of the same name never stands for it, every object a
+dictionary describes being a global. A member is found along its access path, typedefs and
+qualifiers, `_Atomic` among them, seen through before each step: `.name` adds the member's offset
+within its structure, and `[i]`, one per dimension, `i` times the size of what the index steps over,
+so that an array of several dimensions is indexed row-major, as C lays it out. Where the units
+describe the variable with two types, the path is followed in each: the member is placed where every
+unit that has it puts it at one place, whichever is linked first, and is not placed where two put it
+at two, nor where it reaches past the end of the variable, by the size the variable's symbol states,
+in every unit that has it: what lies there is another variable. One whose size this tool does not
+read, as a union's or a pointer's, only has to start before that end. A
 `bits` member is placed in the same walk, at its word ([section 5.2](#52-a2l)): the bits the image
 gives it, counted from the start of its variable, and the window of the member's datatype that holds
 them, the most aligned one of those that end inside the variable. The mask is that of the image's
@@ -3190,9 +3199,11 @@ position and width, so where a build puts the field is the build's to say; the d
 gives the limits, and where the two differ `elf-mismatch` says so. A path is placed only as the
 description states it: a step that reaches a bitfield where the description states a value member,
 or a member where it states a bitfield, is not placed. The type a path ends at is held to the
-declaration afterwards, as `elf-mismatch` ([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
-object symbol of its name at the address its debug information gives it, and where a section of the
-image holds that address: a linker that discards a unit under `--gc-sections` leaves one of two
+declaration afterwards, as `elf-mismatch`
+([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
+object symbol of its name - or one clang renamed, which `SYMBOL_LINK` then names as the table does
+([section 7.3](#73-toolbox)) - at the address its debug information gives it, and where a section of
+the image holds that address: a linker that discards a unit under `--gc-sections` leaves one of two
 things: gold keeps the debug information of the unit and leaves each variable at its offset in the
 section it dropped; GNU ld drops it, and the reader holds no variable of that name. Where the symbol
 table holds no symbol of the name at that address and no section need lie there, the object is not
@@ -3209,21 +3220,23 @@ the image defines no variable of that name, and holds no symbol of it, is the ob
 the build left out of the A2L and reported by `condition-left-out` instead; every other reason below
 is a defect in what the build holds. Why a symbol is not placed is a note of the finding: the image
 holds no variable of that name, or only a `static` of it; the variable has no storage - only
-declared, folded into a constant, removed by the compiler or discarded by the linker, thread-local,
-or at no fixed address; its symbol table holds no object of that name at the address the debug
-information gives, as a linker leaves a variable of a unit it discarded, or no section of the image
-holds that address; a variable of a C++ namespace or class, which DDD does not read; the image's
-debug information only declares it while the symbol table holds it, the unit defining it built
-without `-g`, or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader
-does not read; the name names globals at several addresses; its type has no member of that name, the
-C code and the declaration disagreeing; a step indexes what is not an array, or names a member of
-what is not a structure; the variable has no type, which `-g1` leaves; an index is out of range;
-where a step lies cannot be worked out from the image's debug information; a path reaches a
-bitfield of the image where the description states a value member, or a value member of the image
+declared, folded into a constant, removed by the compiler or by link-time optimisation, discarded by
+the linker, thread-local, or at no fixed address; its symbol table holds no object of that name at
+the address the debug information gives, as a linker leaves a variable of a unit it discarded and
+clang one of two constants of one content, or no section of the image holds that address; a variable
+of a C++ namespace or class, which DDD does not read; the image's debug information only declares it
+while the symbol table holds it, the unit defining it built without `-g`, or the debug information
+split into `.dwo` files (`-gsplit-dwarf`), which the reader does not read; the name names globals at
+several addresses; the units describe the variable with two types and put the member at two places,
+or it reaches past the end of the variable, by the size its symbol states; its type has no member of
+that name, the C code and the declaration disagreeing; a step indexes what is not an array, or names
+a member of what is not a structure; the variable has no type, which `-g1` leaves; an index is out
+of range; where a step lies cannot be worked out from the image's debug information; a path reaches
+a bitfield of the image where the description states a value member, or a value member of the image
 where it states a bitfield; or no window of the bitfield's datatype inside the variable holds its
-bits, as a packed structure can leave it. An address outside `0 .. 0xFFFFFFFF` for a symbol
-the A2L states an address for, the word of a bitfield included, is a usage error naming the symbol
-and the image, and nothing is written.
+bits, as a packed structure can leave it. An address outside `0 .. 0xFFFFFFFF` for a symbol the A2L
+states an address for, the word of a bitfield included, is a usage error naming the symbol and the
+image, and nothing is written.
 
 The image is also the place where the description is held to the C that was compiled, which the
 generator cannot promise of what a project's own templates or a hand edit write. Each variable
@@ -4070,26 +4083,52 @@ for them, and `elf-types-omitted` says so where a variable it prints names one. 
 to the compilation unit whose name is `UNIT` or ends in `/UNIT`, `/` and `\` separating alike.
 A candidate is a variable at the top of a unit with a static address; the `static` locals of a
 function are not candidates. One name at one address is one variable, however many units
-describe it, as a tentative definition `-fcommon` merges is; where they describe it with two
-sizes, or one description is of another size than the symbol table states for the name - a
-common symbol declared at two sizes, an array of two lengths, a weak definition over a strong one
-of another type - the variable is `elf-type-conflict`, naming both, and is not described. The
-reader is for the C that gcc and clang write, and C++ is refused rather than described
-wrongly, each in a sentence of its own: a structure with a base class (`elf-type-unsupported`),
-a structure with a static member, where DWARF writes the static as a member of the structure, as
-DWARF 4 does with no location (`elf-type-unsupported`; at DWARF 5 gcc writes it apart, and the
-structure is described by its storage), and a variable whose definition belongs to another
-scope, a namespace's or a class's, which gcc writes at the top of its unit with a reference to
-its declaration inside the scope, so that it is no candidate by its short name
-(`elf-no-storage`). A unit prefix chooses the unit and nothing more: the sizes are judged over
-every unit of the image that holds the name at that address. A variable without an address -
-only declared, folded or removed by the compiler, thread-local, at no fixed address, or
-discarded by the linker, which leaves its DWARF address at 0, at all ones, or, under gold, at
-an offset into the section it dropped, so that an external variable with no object symbol of its name at its address is one the
-linker discarded whatever the address, and so is a `static` with no local object symbol of its
-name there where the image holds any, a link made with `-Wl,-x` dropping them all and leaving
-the `static` to be read by its address alone - or at an address no section of the image
-holds - is `elf-no-storage`. A global the symbol table holds and no unit with debug
+define it, as a tentative definition `-fcommon` merges is, and so is the definition that clang's
+link-time optimisation kept of several, which the units of the others describe without an address;
+where they describe it with two types, or one description is of another size than the symbol table
+states for the name - a common symbol declared at two sizes, an array of two lengths, a weak
+definition over a strong one of another type - the variable is `elf-type-conflict`, naming both,
+and is not described. Two descriptions are of one type where DDD would make one declaration of
+either, the names of types aside: what counts is the size and the encoding of an element, the
+shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a structure its
+size and the name, the place, the width and the type of each member. A typedef, a tag and a
+member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
+unit leaves out, as `-g1` leaves out every type, is held against none, and neither is `_Atomic`,
+which DWARF states from version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of
+another than `float`. A unit that declares the variable and does not define it, as an `extern` does,
+is none of them, and the type it declares is not compared. The variable is described by the first
+unit, by name, that leaves nothing of its type out, the ones that state its address first, or, where
+each leaves something out, as the length of a structure's last array or how large an `_Atomic` type
+is, by the first that gives it a type. A `static` is its unit's own, but for one that a linker put
+at the address of another variable of its name, as it may two constants of one content: where the
+two are described with one type they are one variable, and otherwise two, for a unit prefix to
+choose from. The reader is for the C that gcc and clang write, and C++ is refused rather than
+described wrongly, each in a sentence of its own: a structure with a base class
+(`elf-type-unsupported`), a structure with a static member, where DWARF writes the static as a
+member of the structure, as DWARF 4 does with no location (`elf-type-unsupported`; at DWARF 5 gcc
+writes it apart, and the structure is described by its storage), and a variable whose definition
+belongs to another scope, a namespace's or a class's, which gcc writes at the top of its unit with a
+reference to its declaration inside the scope, so that it is no candidate by its short name
+(`elf-no-storage`). A unit prefix chooses the unit and nothing more: the types are judged over
+every unit of the image that defines the variable, and the unit of a definition that was dropped
+describes the one that was kept. A variable without an address - only declared, folded into a
+constant, removed by the compiler or by link-time optimisation, thread-local, at no fixed address,
+or discarded by the linker - or at an address no section of the image holds is `elf-no-storage`. A
+fixed address is one the debug information states, or one and an offset to add, which is how
+clang states a variable it put into one block with others, as it does for Arm at `-O3` and
+`-Oz`. A linker leaves the DWARF address of a variable it discarded, or of its block, at 0, at
+all ones, or, under gold, at an offset into the section it dropped, so that an external variable
+with no object symbol of its name at its address is one the linker discarded whatever the
+address, or one of two constants of one content, of which clang keeps one, and so is a `static` with
+none there where the image holds the symbols of its `static` variables: a link made with `-Wl,-x`
+drops them all, and leaves a `static` to be read by its address alone. The image holds them where
+its symbol table has a local object symbol and a file symbol (`STT_FILE`), which goes with them: a
+local symbol by itself may be the linker's own, or a hidden variable's. A symbol without a type that
+states a size is an object's: gcc for Arm writes that of a `static` that starts at zero so at `-O0`.
+A symbol named as a variable, a dot and more, at the variable's address, is that variable's, no name
+of C holding a dot: clang names one so where its link-time optimisation moved a `static`, as
+`Count.5` or `Count.llvm.7`, and, for a `static` without that optimisation too, where it reduced a
+structure to its one member, as `Box.0`. A global the symbol table holds and no unit with debug
 information defines, one written in assembly or built without `-g`, is said to be defined where
 the debug information does not describe it. A name the symbol table holds and no unit's debug
 information describes at all is `elf-symbol-missing`, its unit said to be built without `-g`,
@@ -4141,8 +4180,9 @@ What the image states, the declaration states:
   and which a linker script may have named otherwise than the source did: `elf-section` says so once
   for each section stated. It is the section the variable's symbol names
   (`st_shndx`) where that holds its address; where two sections hold the address, as a linker
-  script that overlays them makes it, and the symbol names neither, the variable is refused,
-  `elf-section-ambiguous`, since its section and its initial value cannot be stated.
+  script that overlays them makes it, and the symbol names neither, or two symbols of its name name
+  both, the variable is refused, `elf-section-ambiguous`, since its section and its initial value
+  cannot be stated.
 - `volatile`: from the qualifier.
 
 A name two arguments each reach, by two unit prefixes, is refused as `elf-symbol-ambiguous`
@@ -4193,9 +4233,9 @@ written then unless `--force`, which writes what was described. An image that ca
 is not ELF, carries no DWARF or is not linked, a debug-only companion (`objcopy --only-keep-debug`:
 the DWARF, with no allocated section of code or data holding contents, so that no initial value
 can be read; an image whose code alone has none is read), an image whose DWARF holds type units
-(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`) or is compressed
-with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both refused
-before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
+(`-fdebug-types-section`), comes from gcc's link-time optimisation (`-flto`; clang's is read) or
+is compressed with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both
+refused before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
 `2`. The refusals of the debug-only companion, of a malformed `SYMBOL` and of the `-o` are this
 tool's own; every other is the reader's, which `--image` of `ddd generate` makes in the same words
 ([section 6](#6-address-information)).

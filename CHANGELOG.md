@@ -43,7 +43,8 @@ This release reads linked images, gives `ddd gui` a Files, a Shared files and a 
 carries the answer to a review of the whole tool.  This is what a reader will notice, area by area.
 An image gives the declarations of its variables, and the addresses of the a2l, which then leaves
 out what the build compiled out and carries a structure's bitfields, each with its `BIT_MASK`; a
-variable it holds otherwise than its description says is named.
+variable it holds otherwise than its description says is named, and so is one its units give two
+types.
 The checks refuse a name that is a keyword of ASAP2, and warn of an initial value outside its
 object's limits and of an axis that states another unit than its input.  A delivery that renamed an
 object a component reads, or added a condition to it, cannot replace its baseline now, where `ddd
@@ -128,6 +129,10 @@ A description, a template and what the tool writes from them:
   - "`ddd generate a2l --image` warns where the image holds a variable otherwise than its
     description says": a `STRICT` build whose image disagrees with its description stops and writes
     no a2l, until it is fixed, or `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
+  - "Units that give one variable two types are named, where only two sizes were": a `STRICT` build
+    of an image with such units stops and writes no a2l, until their declarations agree, or `-W
+    elf-mismatch=ignore`, with `address-missing=ignore` where a member has no address, or `SEVERITY`
+    in cmake, lets it through.
   - "An address the linker left meaningless is not placed": a variable with such an address has its
     a2l record at address 0 with a warning, where it had a wrong address, and a `--strict` or
     `STRICT` build now stops at it.
@@ -594,6 +599,10 @@ A user of `ddd tool from-elf`:
     left out; two sections a linker script overlays that hold an address, with a symbol naming
     neither, are the error `elf-section-ambiguous`; a script that matched `duplicate-declaration`
     for a name asked for twice matches `elf-symbol-ambiguous` instead.
+  - "Units that give one variable two types are named, where only two sizes were": a variable that
+    was described from the first unit is an error naming both types, and the units have to agree;
+    two `static` variables of two types at one address are `elf-symbol-ambiguous`, and a unit prefix
+    says which is asked for.
   - "`ddd tool from-elf` refuses the C++ it does not read": a project that relied on the wrong
     description describes those by hand.
   - "A name no unit gave storage is `elf-no-storage`, once": a script that matches the old
@@ -1088,13 +1097,51 @@ A build of DDD from its sources, and a release of it:
   discarded, so `--image` wrote that offset into the a2l as an address and `from-elf` could read
   code as the variable's initial value.  An external variable is now placed only where the image's
   symbol table holds an object of its name at the address its debug information gives, and a section
-  of the image holds that address; a static is checked against the image's local symbols where it
-  keeps any, and read by its address alone where the link dropped them all.  What fails is
+  of the image holds that address; a static is checked against the symbols of the image's statics
+  where it holds them, and read by its address alone where the link dropped them.  What fails is
   `address-missing` for `--image`, which now also refuses an address no section holds, and
   `elf-no-storage` for `from-elf`, in new words; an image with debug information and no symbol table
   places nothing.  GNU ld 2.44, gold 2.44 and lld 19 are the linkers the specification names as
   tested.  Migrating costs a build that has such a variable: its a2l record is at address 0 with a
   warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it.
+
+* **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and
+  `ddd tool from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables
+  one function uses into a block, and states each as the block's address and an offset: every one
+  past the first was said to be at no fixed address, so the a2l had it at address 0, with a warning.
+  Under `-flto` it writes a type two units use into one of them, and the image was refused as
+  damaged, or read, by which variable was asked for first.  And it renames a variable: under `-flto`
+  a `static` to `Count.5` or `Count.llvm.7`, and from `-O1` on a `static` structure of one member to
+  `Box.0`, which was said to be discarded by the linker.  Each now has its address, its type and its
+  initial value, and the `SYMBOL_LINK` of a renamed one names the symbol the image has.  Two kinds
+  of `static` in gcc's images were said to be discarded as well, and are described: those of an
+  image linked with `-Wl,-x`, where the linker wrote a local symbol of its own, and one that starts
+  at zero, whose symbol gcc for Arm gives no type at `-O0`.  A member of an `_Atomic` structure has
+  its address where either compiler states DWARF 5, as it had where they state DWARF 4; one in an
+  array of such structures still has none.  A constant clang did not keep, beside another of its
+  content, still has no address, and the reason says that this may be why.  What gcc's link-time
+  optimisation writes is refused as before.  Nothing to migrate.
+
+* **Units that give one variable two types are named, where only two sizes were.**  A linker looks
+  at no type, so `unsigned int Gain` in one unit and `float Gain` in another are one variable under
+  `-fcommon`, or where one of the two definitions is weak, and both commands took the first unit's
+  type without a word.  `ddd tool from-elf` now refuses such a variable, `elf-type-conflict`, and
+  `ddd generate a2l --image` names it, `elf-mismatch`, and holds the description to neither; each
+  unit is quoted where the two first differ.  A member that the two put at two places has no
+  address, where it had the first unit's, and one that a unit lacks has the address the other gives
+  it, whichever is linked first.  One past the end of the variable the linker kept has none, where it
+  could have the next variable's.  The size and the encoding of an element, the shape, `const` and
+  `volatile`, and the members of a structure count; the names of types and `_Atomic` do not, and the
+  enumerators of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`,
+  which gives a variable no type, no longer stands for one that does, and the type a unit gives a
+  variable it only declares, with an `extern`, is not compared.  A definition link-time optimisation
+  dropped for another's asks for no unit prefix, and two `static` variables of two types that a
+  linker put at one address can be told apart by one.  Two variables of one name on two pages a
+  linker script overlays are `elf-section-ambiguous`, where the first was printed with the second's
+  initial value.  Migrating costs a fix of the declarations that disagree, or a unit prefix for one
+  of two such `static` variables: `from-elf` leaves the variable out and exits 1, where it described
+  it, and a `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY`
+  in cmake, lets it through, and `address-missing=ignore` as well where a member has no address.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

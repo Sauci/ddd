@@ -639,7 +639,9 @@ between them. The first is ``SYMBOL_LINK``, which names the linker symbol the re
 with the offset from it, and is emitted for **every** object, always, whether or not an address
 is known. A variable that is not a member names itself at offset 0; a structure member names the
 variable and its own offset, a bitfield its word's, when ``--image`` placed it, and its path at
-offset 0 before the link or with a map, which is a path no linker map can answer. It is what an
+offset 0 before the link or with a map, which is a path no linker map can answer. Where clang's
+link-time optimisation renamed the symbol of a variable, ``Box`` to ``Box.0``, a record ``--image``
+placed names the symbol the image has. ``SYMBOL_LINK`` is what an
 a2l address patcher - a tool that reads the map file or the debug information of the linked image
 and rewrites the ``ECU_ADDRESS`` fields - matches on, so a build that patches its a2l after
 linking needs no configuration on the DDD side for a variable that is not a member.
@@ -659,13 +661,17 @@ and encoding of an element, its shape and the qualifiers its kind carries (``con
 everything but a measurement, ``volatile`` where the description says so), and a variable that
 differs is a warning, ``elf-mismatch``, naming what the description states and what the image
 holds. A type is compared by what it resolves to, so a ``UWORD`` defined as ``uint16_t`` agrees
-with a ``uint16`` and a ``uint32_t`` does not. A consumer's ``extern`` that leaves out a
-qualifier of its kind is a warning too, where the compiler records the declaration in the debug
-information, which gcc does for a variable a unit reads and clang does not. An image whose
-debug information is split into ``.dwo`` files (``-gsplit-dwarf``) places nothing, the files
-being the ones the reader does not read, and one built with ``-g1``, which keeps the variables
-and no types, places the objects and not a member. An object that states a condition is the
-exception, and is left out of the a2l (`Conditional objects`_). Nothing has to be extracted,
+with a ``uint16`` and a ``uint32_t`` does not. Where two units of the image describe the variable
+with two types, which a linker lets through, the warning says that instead, and the variable is
+held to neither; a member is placed where every unit that has it puts it at one place, and one
+they put at two, or past the end of the variable the linker kept, has no address. A consumer's
+``extern`` that leaves out a qualifier of its kind is a warning too, where the compiler records
+the declaration in the debug information, which gcc does for a variable a unit reads and clang
+does not. An image whose debug information is split into ``.dwo`` files (``-gsplit-dwarf``)
+places nothing, the files being the ones the reader does not read, and one built with ``-g1``,
+which keeps the variables and no types, places the objects and not a member. An object that
+states a condition is the exception, and is left out of the a2l (`Conditional objects`_).
+Nothing has to be extracted,
 and no member offset worked out by hand.
 
 The third is ``--address-map``, for an image without debug information: DDD does the

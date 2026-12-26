@@ -1,8 +1,13 @@
 {
   "hashes": {
+    "tests/fixtures/elf/src/clang_lto.h": "64216d59f7abcf2a697c595959e2290bce26bbcc266d42ebb417c0f367a82a11",
+    "tests/fixtures/elf/src/clang_lto_a.c": "6bdde820a4ce777374b3f69380f715be1efe70f7d48c5e2bb68f2136f440a3df",
+    "tests/fixtures/elf/src/clang_lto_b.c": "bcbf471fa51733664e291a08783e99d703a520e78c0f3157a02186c9f2f3aa91",
+    "tests/fixtures/elf/src/clang_merged_a.c": "4c896b8a1ec1c995b198f97e592cbb2818f2f963e4c28dd773ca7b93ae200fe0",
+    "tests/fixtures/elf/src/clang_merged_b.c": "a8efc3acc5d5fbbe8d968670b9f5435791b285ee42d94a3b6b4e49cf15dec002",
     "tests/fixtures/elf/src/cpp.cc": "dc62c053089e9815fc000952bcd28c2ecf1eb6749f47b2179529f639f34c9bbe",
-    "tests/fixtures/elf/src/disagree_a.c": "cd105e0495a83d8564ed2ac5b86afa6ff007b13e3ea0fcde8af5351a11f2bb9e",
-    "tests/fixtures/elf/src/disagree_b.c": "6b119232eb6e1788c684686b8c6c7c8c9d91e3ebc30331ad59ccb38c42b10326",
+    "tests/fixtures/elf/src/disagree_a.c": "675ba5c72b59dfcb4d40be60e51e9e7ee5b8112bcf5ed4448806fe231182828e",
+    "tests/fixtures/elf/src/disagree_b.c": "efb687fa5932a32940df77dbd00a2dbd9a9fe3af3055efca54ec0c04d2d02062",
     "tests/fixtures/elf/src/gc_sections.c": "b21f09df1a69edf70fca8a540a4575d8f2dac669f586958794711c554e744241",
     "tests/fixtures/elf/src/gold_kept.c": "0018a4d99dd7556c080585a1f258607521dfec3bd78250c76ed03c5d7f111c92",
     "tests/fixtures/elf/src/gold_unused.c": "33d28690cef5712c8111cbb817d3e4295ab1dd241031d3351f7b28507925a5c1",
@@ -18,7 +23,7 @@
     "tests/fixtures/elf/src/unit_a.c": "2c1ad445a0e8436d8cfd4583f3c6ce7372509cdf4f9348c152d4aeb94d7cbd3a",
     "tests/fixtures/elf/src/unit_b.c": "d01310e13f21f7e58ddf908944b4cb003aba9bbbe5b4850f2e08d77251591d1c",
     "docker/elf-fixtures.Dockerfile": "2a1a95cd898e573af445df1683b4d531134794c14d2c38a1ce761d12c94ba521",
-    "docker/build_elf_fixtures.py": "ab981e2e03b235c9569158859e52181ae0a1dbc11759fca365f48854b88391d2"
+    "docker/build_elf_fixtures.py": "c3cbfdf465823de20accf4a3b05da6222508ee5340fcf84c78a9a1f4968aff40"
   },
   "rows": {
     "x86_64": {
@@ -4817,6 +4822,54 @@
         }
       ]
     },
+    "no-local-symbols": {
+      "compiler": "i686-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
+      "source": "gold_kept.c",
+      "flags": [
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-Wl,-x",
+        "-static",
+        "-no-pie"
+      ],
+      "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "Intel 80386",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_aranges",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_str"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Gold_Kept",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "_GLOBAL_OFFSET_TABLE_",
+          "section": ".got.plt",
+          "contents": true,
+          "size": 0
+        }
+      ]
+    },
     "units-disagree": {
       "compiler": "x86_64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
       "source": "disagree_a.c",
@@ -4852,6 +4905,12 @@
       },
       "variables": [
         {
+          "name": "Disagree_Access",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
           "name": "Disagree_Agreed",
           "section": ".bss",
           "contents": false,
@@ -4864,10 +4923,40 @@
           "size": 4
         },
         {
+          "name": "Disagree_Kind",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Disagree_Mode",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Disagree_Number",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Disagree_Order",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
           "name": "Disagree_Shared",
           "section": ".bss",
           "contents": false,
           "size": 16
+        },
+        {
+          "name": "Disagree_Spelt",
+          "section": ".bss",
+          "contents": false,
+          "size": 6
         },
         {
           "name": "Disagree_Weak",
@@ -5199,6 +5288,412 @@
           "section": ".data",
           "contents": true,
           "size": 2
+        }
+      ]
+    },
+    "clang-merged": {
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "source": "clang_merged_a.c",
+      "flags": [
+        "--target=arm-none-eabi",
+        "-mcpu=cortex-m4",
+        "-mthumb",
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-Oz",
+        "-fdata-sections",
+        "-ffunction-sections",
+        "-Wl,--gc-sections",
+        "-fuse-ld=lld"
+      ],
+      "linker": "Debian LLD 19.1.7 (compatible with GNU linkers)",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "ARM",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_addr",
+          ".debug_frame",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_loclists",
+          ".debug_rnglists",
+          ".debug_str",
+          ".debug_str_offsets"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Merged_Cell",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Current",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Curve",
+          "section": ".data",
+          "contents": true,
+          "size": 52
+        },
+        {
+          "name": "Merged_Map",
+          "section": ".rodata",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Map",
+          "section": ".rodata",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Speed",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Torque",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Merged_Trace",
+          "section": ".data",
+          "contents": true,
+          "size": 52
+        }
+      ]
+    },
+    "clang-lto": {
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "source": "clang_lto_a.c",
+      "flags": [
+        "--target=arm-none-eabi",
+        "-mcpu=cortex-m4",
+        "-mthumb",
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-flto",
+        "-fuse-ld=lld"
+      ],
+      "linker": "Debian LLD 19.1.7 (compatible with GNU linkers)",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "ARM",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_addr",
+          ".debug_frame",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_loclists",
+          ".debug_rnglists",
+          ".debug_str",
+          ".debug_str_offsets"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Lto_Apart",
+          "section": ".data",
+          "contents": true,
+          "size": 2
+        },
+        {
+          "name": "Lto_Box.0",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Count",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Count.3",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Disputed",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_First",
+          "section": ".data",
+          "contents": true,
+          "size": 12
+        },
+        {
+          "name": "Lto_Mode",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Only",
+          "section": ".data",
+          "contents": true,
+          "size": 2
+        },
+        {
+          "name": "Lto_Pair",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Replaced",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Second",
+          "section": ".data",
+          "contents": true,
+          "size": 12
+        },
+        {
+          "name": "Lto_Shared.0",
+          "section": ".data",
+          "contents": true,
+          "size": 1
+        }
+      ]
+    },
+    "clang-thin": {
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "source": "clang_lto_a.c",
+      "flags": [
+        "--target=x86_64-linux-gnu",
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-flto=thin",
+        "-static",
+        "-no-pie",
+        "-fuse-ld=bfd"
+      ],
+      "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "Advanced Micro Devices X86-64",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_addr",
+          ".debug_frame",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_loclists",
+          ".debug_rnglists",
+          ".debug_str",
+          ".debug_str_offsets"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Lto_Apart",
+          "section": ".data",
+          "contents": true,
+          "size": 2
+        },
+        {
+          "name": "Lto_Box.0",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Count",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Count.llvm.697460345933632209",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Disputed",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_First",
+          "section": ".data",
+          "contents": true,
+          "size": 12
+        },
+        {
+          "name": "Lto_Mode",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Only.llvm.697460345933632209",
+          "section": ".data",
+          "contents": true,
+          "size": 2
+        },
+        {
+          "name": "Lto_Pair",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Replaced",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Second",
+          "section": ".data",
+          "contents": true,
+          "size": 12
+        },
+        {
+          "name": "Lto_Shared.0",
+          "section": ".data",
+          "contents": true,
+          "size": 1
+        }
+      ]
+    },
+    "clang-thin-no-locals": {
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "source": "clang_lto_a.c",
+      "flags": [
+        "--target=x86_64-linux-gnu",
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-flto=thin",
+        "-Wl,-x",
+        "-static",
+        "-no-pie",
+        "-fuse-ld=lld"
+      ],
+      "linker": "Debian LLD 19.1.7 (compatible with GNU linkers)",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "Advanced Micro Devices X86-64",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_addr",
+          ".debug_frame",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_loclists",
+          ".debug_rnglists",
+          ".debug_str",
+          ".debug_str_offsets"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Lto_Count.llvm.697460345933632209",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Disputed",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Mode",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Only.llvm.697460345933632209",
+          "section": ".data",
+          "contents": true,
+          "size": 2
+        },
+        {
+          "name": "Lto_Pair",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Replaced",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Lto_Second",
+          "section": ".data",
+          "contents": true,
+          "size": 12
         }
       ]
     }

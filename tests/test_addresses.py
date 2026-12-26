@@ -8,9 +8,10 @@ import json
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
+from elftools.elf.elffile import ELFFile
 
 import ddd.addresses
 from ddd.addresses import Placed, addresses_from_image, load_address_map
@@ -18,6 +19,8 @@ from ddd.backends.a2l.options import weigh_addresses
 from ddd.elf import (
     DECLARED_ONLY,
     DISCARDED,
+    DROPPED,
+    DW_ATE_FLOAT,
     DW_ATE_SIGNED,
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
@@ -27,9 +30,14 @@ from ddd.elf import (
     OTHER_SCOPE,
     REMOVED,
     THREAD_LOCAL,
+    UNSIZED,
     Array,
     Base,
     CType,
+    Declared,
+    Deferred,
+    ElfReadError,
+    Enum,
     Image,
     Member,
     Qualified,
@@ -40,6 +48,9 @@ from ddd.elf import (
     Variable,
     open_image,
 )
+from ddd.image_types import Apart
+from test_elf import damaged
+from test_image_types import Walked
 
 FIXTURES = Path(__file__).parent / "fixtures" / "elf"
 
@@ -253,6 +264,7 @@ U16 = Base("short unsigned int", DW_ATE_UNSIGNED, 2)
 S16 = Base("short int", DW_ATE_SIGNED, 2)
 U32 = Base("unsigned int", DW_ATE_UNSIGNED, 4)
 U64 = Base("long long unsigned int", DW_ATE_UNSIGNED, 8)
+F32 = Base("float", DW_ATE_FLOAT, 4)
 PAIR = Struct("Pair_s", 2, (Member("lo", U8, 0), Member("hi", U8, 8)))
 INLET = Struct(
     "Inlet_s",
@@ -398,7 +410,7 @@ class TestWhatTheImageDoesNotDefine:
         assert self.absent(img, "Twice") == frozenset()
 
     def test_a_variable_with_no_storage_is_not(self) -> None:
-        for missing in (FOLDED, REMOVED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS):
+        for missing in (FOLDED, REMOVED, DROPPED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS):
             img = image(stored("Gain", address=None, missing=missing))
             assert self.absent(img, "Gain") == frozenset(), missing
 
@@ -536,7 +548,8 @@ class TestTheVariable:
         )
 
     @pytest.mark.parametrize(
-        "missing", [DECLARED_ONLY, FOLDED, REMOVED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS]
+        "missing",
+        [DECLARED_ONLY, FOLDED, REMOVED, DROPPED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS],
     )
     def test_a_global_without_storage_is_not_placed_with_the_reader_s_reason(
         self, missing: str
@@ -555,7 +568,8 @@ class TestWhereTheImageKeepsAVariable:
         img = image(stored("First_Unused", U32, address=0x4), objects=frozenset())
         assert reason(img, "First_Unused") == (
             "the symbol table holds no object named 'First_Unused' at 0x4, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_a_symbol_of_its_name_at_another_address_does_not_place_it(self) -> None:
@@ -564,14 +578,16 @@ class TestWhereTheImageKeepsAVariable:
         )
         assert reason(img, "Gain") == (
             "the symbol table holds no object named 'Gain' at 0x4, where its debug information "
-            "puts it, as a linker leaves a variable of a unit it discarded"
+            "puts it, as a linker leaves a variable of a unit it discarded and clang one of two "
+            "constants of one content"
         )
 
     def test_a_member_of_a_global_the_linker_discarded_is_not_placed_either(self) -> None:
         img = image(stored("Struct_Unused", PAIR, address=0), objects=frozenset())
         assert reason(img, "Struct_Unused.hi") == (
             "the symbol table holds no object named 'Struct_Unused' at 0x0, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_a_global_whose_symbol_sits_at_its_address_is_placed(self) -> None:
@@ -626,7 +642,8 @@ class TestWhereTheImageKeepsAVariable:
         ]
         assert found.reasons["First_Unused"] == (
             "the symbol table holds no object named 'First_Unused' at 0x8, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_the_same_source_linked_by_gnu_ld_places_the_same_one(self) -> None:
@@ -637,6 +654,61 @@ class TestWhereTheImageKeepsAVariable:
         assert found.reasons == {
             "First_Unused": "the image's debug information holds no variable named 'First_Unused'"
         }
+
+
+class TestTheImagesClangWrites:
+    """What clang writes beyond ``-O2``: a block of variables, and link-time optimisation."""
+
+    def test_a_member_of_a_structure_in_a_block_is_placed_past_the_structure_s_symbol(self) -> None:
+        image = open_image(FIXTURES / "clang-merged.elf")
+        at = {name: address for name, address in image.objects if name.startswith("Merged_")}
+        found = placed(image, "Merged_Speed", "Merged_Torque", "Merged_Cell.raw", "Merged_Cell.age")
+        assert found == Placed(
+            {
+                "Merged_Speed": at["Merged_Speed"],
+                "Merged_Torque": at["Merged_Torque"],
+                "Merged_Cell.raw": at["Merged_Cell"],
+                "Merged_Cell.age": at["Merged_Cell"] + 2,
+            },
+            {},
+        )
+        assert found.links["Merged_Cell.age"] == ("Merged_Cell", 2)
+
+    def test_a_variable_of_a_block_the_linker_discarded_is_not_placed(self) -> None:
+        assert reason(open_image(FIXTURES / "clang-merged.elf"), "Merged_Lost") == (
+            f"'Merged_Lost' has no address in the image: {DISCARDED}"
+        )
+
+    def test_a_definition_link_time_optimisation_dropped_gives_way_to_the_one_kept(self) -> None:
+        """``Lto_Replaced`` is weak in the first unit, whose description has no address left."""
+        opened = open_image(FIXTURES / "clang-lto.elf")
+        at = dict(opened.objects)
+        found = placed(opened, "Lto_Replaced", "Lto_Disputed")
+        assert found == Placed({name: at[name] for name in ("Lto_Replaced", "Lto_Disputed")}, {})
+        assert found.held["Lto_Replaced"].variable.unit == "clang_lto_b.c"
+        assert {name: apart.accounts for name, (_, apart) in found.apart.items()} == {
+            "Lto_Disputed": {
+                "as an unsigned integer of 4 bytes": ["'clang_lto_a.c'"],
+                "as a floating point number of 4 bytes": ["'clang_lto_b.c'"],
+            }
+        }
+
+    @pytest.mark.parametrize("image", ["clang-lto", "clang-thin"])
+    def test_a_global_is_placed_where_its_symbol_is_its_type_in_whichever_unit(
+        self, image: str
+    ) -> None:
+        opened = open_image(FIXTURES / f"{image}.elf")
+        at = {name.partition(".")[0]: address for name, address in opened.objects}
+        found = placed(opened, "Lto_Box.value", "Lto_Second.mode", "Lto_Second.raw", "Lto_Mode")
+        assert found == Placed(
+            {
+                "Lto_Box.value": at["Lto_Box"],
+                "Lto_Second.mode": at["Lto_Second"] + 4,
+                "Lto_Second.raw": at["Lto_Second"],
+                "Lto_Mode": at["Lto_Mode"],
+            },
+            {},
+        )
 
 
 class TestThePath:
@@ -686,6 +758,19 @@ class TestThePath:
             stored("Outer", Qualified(Typedef("Outer_t", outer), const=True), address=0x800)
         )
         assert placed(img, "Outer.rows[2].v") == Placed({"Outer.rows[2].v": 0x80E}, {})
+
+    def test_an_atomic_structure_is_seen_through_too(self) -> None:
+        """DWARF states ``_Atomic`` from version 5 on, so a member of such a structure has an
+        address whichever version the image was built with."""
+        cell = Unsupported("an _Atomic type", Typedef("Cell_t", CELL))
+        outer = Struct("Outer_s", 8, (Member("head", U32, 0), Member("cell", cell, 32)))
+        img = image(
+            stored("Cell", Qualified(cell, volatile=True), address=0x700),
+            stored("Outer", outer, address=0x800),
+        )
+        assert placed(img, "Cell.v", "Outer.cell.v") == Placed(
+            {"Cell.v": 0x702, "Outer.cell.v": 0x806}, {}
+        )
 
     def test_a_member_the_structure_does_not_have_is_not_placed(self) -> None:
         """The C code and the declaration disagree: a member renamed on one side only."""
@@ -895,6 +980,17 @@ class TestABitfieldStep:
         assert found == Placed({"Cells[2].bias": 0x705}, {}, masks={"Cells[2].bias": 0x0E})
         assert found.links == {"Cells[2].bias": ("Cells", 5)}
 
+    def test_a_bitfield_of_an_atomic_structure_lies_in_a_word_inside_it(self) -> None:
+        """What is known of the structure's size is that of the one it is made from: a compiler
+        may add to it, and DWARF does not say so."""
+        cell = Struct("Cell_s", 2, (Member("f", U16, 4, 3),))
+        img = image(stored("Cell", Unsupported("an _Atomic type", cell), address=0x100))
+        found = bits(img, {"Cell.f": 2})
+        assert (found.addresses, found.masks) == ({"Cell.f": 0x100}, {"Cell.f": 0b111 << 4})
+        assert bits(img, {"Cell.f": 4}).reasons == {
+            "Cell.f": "no word of 4 bytes inside 'Cell' holds the bits of 'Cell.f'"
+        }
+
     @pytest.mark.parametrize(
         ("struct", "size", "said"),
         [
@@ -956,12 +1052,10 @@ class TestABitfieldStep:
         declaration = stored("V", short, unit="c.c", address=None, missing=DECLARED_ONLY)
         other = stored("W", short, unit="c.c", address=None, missing=DECLARED_ONLY)
         img = replace(image(first, second), declarations=(declaration, other))
-        held = bits(img, {"V.f": 1}).held["V.f"]
-        assert (held.variable, held.declarations, held.apart) == (
-            first,
-            (declaration,),
-            (first, second),
-        )
+        found = bits(img, {"V.f": 1})
+        held = found.held["V.f"]
+        assert (held.variable, held.declarations) == (first, (declaration,))
+        assert found.apart == {"V": (first, Apart(((first, "as 2 bytes"), (second, "as 4 bytes"))))}
 
     def test_values_and_bitfields_are_placed_in_one_call(self) -> None:
         found = addresses_from_image(
@@ -983,7 +1077,24 @@ class TestWhatTheImageHoldsOfEachSymbol:
         ctype = Qualified(Typedef("UWORD", U16), const=True)
         variable = stored("Gain", ctype, address=0x100)
         held = placed(image(variable), "Gain").held["Gain"]
-        assert (held.variable, held.ctype, held.apart) == (variable, ctype, ())
+        assert (held.variable, held.ctype) == (variable, ctype)
+
+    def test_a_structure_is_compared_once_for_all_the_variables_of_it(self) -> None:
+        """Under ``-fcommon`` each unit that includes a header describes every global of it, so what
+        a large program states of its variables is hundreds of times the few structures they are
+        of."""
+        members = Walked(PAIR.members)
+        there = replace(PAIR, members=members)
+        names = [f"Var_{index}" for index in range(50)]
+        img = image(
+            *(
+                stored(name, ctype, unit=unit, address=0x100 + 2 * index)
+                for ctype, unit in ((PAIR, "a.c"), (there, "b.c"))
+                for index, name in enumerate(names)
+            )
+        )
+        assert set(placed(img, *names).held) == set(names)
+        assert members.reached == len(members)
 
     def test_a_member_is_held_as_the_type_its_path_ends_at_of_the_variable_it_belongs_to(
         self,
@@ -999,18 +1110,106 @@ class TestWhatTheImageHoldsOfEachSymbol:
         found = placed(image(stored("Inlet", INLET)), "Inlet.pair.mid", "Missing")
         assert found.held == {}
 
-    def test_units_stating_one_size_hold_no_two_descriptions(self) -> None:
+    def test_units_stating_one_type_hold_no_two_descriptions(self) -> None:
         first = stored("Gain", U32, unit="a.c", address=0x100)
-        second = stored("Gain", U32, unit="b.c", address=0x100)
-        assert placed(image(first, second), "Gain").held["Gain"].apart == ()
+        second = stored("Gain", Typedef("UDINT", U32), unit="b.c", address=0x100)
+        assert placed(image(first, second), "Gain").apart == {}
 
-    def test_units_stating_two_sizes_hold_both_descriptions_and_the_first_is_not_the_variable(
-        self,
-    ) -> None:
+    def test_units_stating_two_sizes_hold_both_descriptions(self) -> None:
         first = stored("Gain", U16, unit="a.c", address=0x100)
         second = stored("Gain", U32, unit="b.c", address=0x100)
-        held = placed(image(first, second), "Gain").held["Gain"]
-        assert held.apart == (first, second)
+        assert placed(image(first, second), "Gain").apart == {
+            "Gain": (first, Apart(((first, "as 2 bytes"), (second, "as 4 bytes"))))
+        }
+
+    def test_units_stating_two_types_of_one_size_hold_both_descriptions(self) -> None:
+        first = stored("Gain", U32, unit="a.c", address=0x100)
+        second = stored("Gain", F32, unit="b.c", address=0x100)
+        said = (
+            (first, "as an unsigned integer of 4 bytes"),
+            (second, "as a floating point number of 4 bytes"),
+        )
+        assert placed(image(first, second), "Gain").apart == {"Gain": (first, Apart(said))}
+
+    def test_the_enumerators_of_an_enum_are_not_the_image_s_to_say(self) -> None:
+        """The a2l takes them from the description, so an enum beside an integer of its size, or
+        beside one that numbers them otherwise, says nothing of the variable another way."""
+        first = stored("Mode", Enum("Mode_e", 4, False, (("ON", 1),)), unit="a.c", address=0x100)
+        second = stored("Mode", U32, unit="b.c", address=0x100)
+        third = stored("Mode", Enum("Mode_e", 4, False, (("ON", 2),)), unit="c.c", address=0x100)
+        assert placed(image(first, second, third), "Mode").apart == {}
+
+    def test_a_unit_without_types_does_not_stand_for_one_that_states_them(self) -> None:
+        """A unit built with ``-g1`` names the variable and gives it no type: the members are
+        placed, and the variable compared, by the unit that has one, wherever it is linked."""
+        untyped = stored("Cell", Unsupported("void"), unit="a.c", address=0x100)
+        typed = stored("Cell", CELL, unit="b.c", address=0x100)
+        for units in ((untyped, typed), (typed, untyped)):
+            found = placed(image(*units), "Cell.v")
+            assert found == Placed({"Cell.v": 0x102}, {})
+            assert (found.held["Cell.v"].variable, found.apart) == (typed, {})
+
+    def test_a_unit_that_says_atomic_does_not_stand_for_one_that_does_not(self) -> None:
+        """How large an ``_Atomic`` element is DWARF leaves out, and so where the next one lies."""
+        atomic, plain = (
+            stored("Cells", Array(element, (3,)), unit=unit, address=0x100)
+            for element, unit in ((Unsupported("an _Atomic type", CELL), "a.c"), (CELL, "b.c"))
+        )
+        for units in ((atomic, plain), (plain, atomic)):
+            found = placed(image(*units), "Cells[2].v")
+            assert found == Placed({"Cells[2].v": 0x10A}, {})
+            assert (found.held["Cells[2].v"].variable, found.apart) == (plain, {})
+
+    def test_the_definition_an_optimisation_dropped_is_a_description_of_the_other(self) -> None:
+        """Link-time optimisation keeps one definition of two, and the debug information of the
+        other states a type and no address."""
+        dropped = stored("Gain", U32, unit="a.c", address=None, missing=DROPPED)
+        kept = stored("Gain", F32, unit="b.c", address=0x100)
+        found = placed(image(dropped, kept), "Gain")
+        assert found.held["Gain"].variable == kept
+        said = (
+            (dropped, "as an unsigned integer of 4 bytes"),
+            (kept, "as a floating point number of 4 bytes"),
+        )
+        assert found.apart == {"Gain": (kept, Apart(said))}
+
+    def test_it_stands_for_the_other_where_that_one_has_no_type(self) -> None:
+        dropped = stored("Cell", CELL, unit="a.c", address=None, missing=DROPPED)
+        kept = stored("Cell", Unsupported("void"), unit="b.c", address=0x100)
+        for units in ((dropped, kept), (kept, dropped)):
+            found = placed(image(*units), "Cell.v")
+            assert found == Placed({"Cell.v": 0x102}, {})
+            assert found.held["Cell.v"].variable == replace(dropped, address=0x100, missing="")
+
+    def test_a_variable_is_placed_where_the_line_table_cannot_be_read(self, tmp_path: Path) -> None:
+        """To place a number, nothing asks where it is declared: an image whose line table was
+        stripped or is damaged still gives its address."""
+
+        def change(data: bytearray, elf: ELFFile) -> None:
+            lines = elf.get_section_by_name(".debug_line")
+            start, size = lines["sh_offset"], lines["sh_size"]
+            data[start : start + size] = b"\xff" * size
+
+        whole = placed(open_image(FIXTURES / "x86_64.elf"), "Type_Char")
+        assert list(whole.addresses) == ["Type_Char"]
+        found = placed(open_image(damaged(tmp_path, "x86_64", "damaged.elf", change)), "Type_Char")
+        assert found.addresses == whole.addresses
+
+    def test_so_is_one_that_a_dropped_definition_stands_for(self) -> None:
+        def unread() -> Declared | None:
+            raise ElfReadError("the line table was read")
+
+        dropped = Variable("Cell", "a.c", CELL, Deferred(unread), None, DROPPED)
+        kept = stored("Cell", Unsupported("void"), unit="b.c", address=0x100)
+        assert placed(image(dropped, kept), "Cell.v") == Placed({"Cell.v": 0x102}, {})
+
+    def test_a_global_the_linker_discarded_is_no_description_of_the_one_it_kept(self) -> None:
+        """A tool can make the symbols of a module local before it is linked, and the linker then
+        keeps one global of the name and drops another: that one was a variable of its own."""
+        discarded = stored("Gain", U32, unit="a.c", address=None, missing=DISCARDED)
+        kept = stored("Gain", F32, unit="b.c", address=0x100)
+        found = placed(image(discarded, kept), "Gain")
+        assert (found.held["Gain"].variable, found.apart) == (kept, {})
 
     def test_a_description_and_the_symbol_table_disagreeing_are_two_descriptions_too(self) -> None:
         variable = stored("Gain", U16, address=0x100)
@@ -1024,12 +1223,14 @@ class TestWhatTheImageHoldsOfEachSymbol:
             frozenset({("Gain", 0x100)}),
             object_sizes={("Gain", 0x100): 4},
         )
-        assert addresses_from_image(sized, ["Gain"]).held["Gain"].apart == (variable,)
+        assert addresses_from_image(sized, ["Gain"]).apart == {
+            "Gain": (variable, Apart(((variable, "as 2 bytes"),), symbol=4))
+        }
 
     def test_a_static_of_the_same_name_at_the_same_address_is_no_second_description(self) -> None:
         stray = stored("Gain", U32, unit="b.c", address=0x100, external=False)
         variable = stored("Gain", U16, unit="a.c", address=0x100)
-        assert placed(image(variable, stray), "Gain").held["Gain"].apart == ()
+        assert placed(image(variable, stray), "Gain").apart == {}
 
     def test_the_declarations_other_units_make_of_the_variable_come_with_it(self) -> None:
         variable = stored("Gain", U16, unit="a.c", address=0x100)
@@ -1041,7 +1242,237 @@ class TestWhatTheImageHoldsOfEachSymbol:
     def test_a_static_of_the_same_name_elsewhere_is_no_second_description(self) -> None:
         stray = stored("Gain", U32, unit="b.c", address=0x200, external=False)
         variable = stored("Gain", U16, unit="a.c", address=0x100)
-        assert placed(image(variable, stray), "Gain").held["Gain"].apart == ()
+        assert placed(image(variable, stray), "Gain").apart == {}
+
+
+class TestUnitsThatLayTheVariableOutInTwoWays:
+    """The variable is where it is, whatever type each unit gives it. A member of it is placed
+    where the units that have one put it at one place, and is otherwise at none: no unit's is the
+    image's because it was linked first."""
+
+    AGE_RAW = Struct("Cell_s", 4, (Member("age", U16, 0), Member("raw", U16, 16)))
+    RAW_AGE = Struct("Cell_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
+    LONGER = Struct(
+        "Cell_s", 8, (*AGE_RAW.members, Member("end", U16, 32), Member("f", U32, 48, 3))
+    )
+
+    def found(
+        self, *types: CType, symbols: tuple[str, ...], holds: int = 0, **bitfields: int
+    ) -> Placed:
+        """``Cell`` at 0x100, of the first of ``types`` in ``a.c``, the second in ``b.c``..., its
+        symbol of ``holds`` bytes, or of none stated."""
+        units = zip(("a.c", "b.c", "c.c", "d.c"), types, strict=False)
+        img = image(*(stored("Cell", ctype, unit=unit, address=0x100) for unit, ctype in units))
+        img = replace(img, object_sizes={("Cell", 0x100): holds})
+        return addresses_from_image(
+            img, symbols, {f"Cell.{name}": size for name, size in bitfields.items()}
+        )
+
+    def test_a_member_at_two_places_is_at_none(self) -> None:
+        found = self.found(self.AGE_RAW, self.RAW_AGE, symbols=("Cell", "Cell.raw"))
+        assert found == Placed(
+            {"Cell": 0x100},
+            {
+                "Cell.raw": "the units of the image do not agree on where 'Cell.raw' lies in "
+                "'Cell': at byte 2 by 'a.c' and at byte 0 by 'b.c'"
+            },
+        )
+
+    def test_each_place_is_said_once_by_the_first_unit_that_states_it(self) -> None:
+        third = Struct("Cell_s", 4, (Member("raw", S16, 16), Member("age", U16, 0)))
+        found = self.found(self.AGE_RAW, self.RAW_AGE, third, symbols=("Cell.raw",))
+        assert found.reasons["Cell.raw"].endswith("at byte 2 by 'a.c' and at byte 0 by 'b.c'")
+
+    def test_every_type_the_units_give_it_is_asked(self) -> None:
+        """The first two agree on where the member is, though not on the rest."""
+        other = Struct("Cell_s", 4, (Member("raw", U16, 0), Member("gap", U16, 16)))
+        found = self.found(self.RAW_AGE, other, self.AGE_RAW, symbols=("Cell.raw",))
+        assert found.addresses == {}
+        assert found.reasons["Cell.raw"].endswith("at byte 0 by 'a.c' and at byte 2 by 'c.c'")
+
+    def test_a_member_at_one_place_is_there_whatever_else_differs(self) -> None:
+        """Its type may be what differs: where it lies is not in dispute."""
+        other = Struct("Cell_s", 8, (Member("age", S16, 0), Member("raw", U16, 32)))
+        found = self.found(self.AGE_RAW, other, symbols=("Cell.age",))
+        assert (found.addresses, list(found.apart)) == ({"Cell.age": 0x100}, ["Cell"])
+
+    def test_a_member_one_unit_does_not_have_is_where_the_others_put_it(self) -> None:
+        """In either order: the first unit's having none is no reason to have no address."""
+        whole = Struct("Cell_s", 4, (Member("word", U32, 0),))
+        for types in ((whole, self.AGE_RAW), (self.AGE_RAW, whole), (U32, self.AGE_RAW)):
+            found = self.found(*types, symbols=("Cell.raw",))
+            assert (found, list(found.apart)) == (Placed({"Cell.raw": 0x102}, {}), ["Cell"])
+            assert found.links == {"Cell.raw": ("Cell", 2)}
+
+    def test_a_member_of_an_atomic_structure_is_one_its_unit_has(self) -> None:
+        atomic = Unsupported("an _Atomic type", self.AGE_RAW)
+        for types in ((atomic, self.RAW_AGE), (self.RAW_AGE, atomic)):
+            found = self.found(*types, symbols=("Cell.raw",))
+            assert list(found.reasons) == ["Cell.raw"]
+            assert "the units of the image do not agree" in found.reasons["Cell.raw"]
+
+    def test_a_member_no_unit_has_is_missing_for_the_reason_of_the_first(self) -> None:
+        found = self.found(self.AGE_RAW, U32, symbols=("Cell.old",))
+        assert found.reasons == {"Cell.old": "'Cell' has no member named 'old' in the image"}
+        assert list(found.apart) == ["Cell"]
+
+    def test_an_element_is_a_place_as_a_member_is(self) -> None:
+        """The second element is where the size of the first ends."""
+        wide = Struct("Cell_s", 8, (*self.AGE_RAW.members, Member("extra", U32, 32)))
+        found = self.found(
+            Array(self.AGE_RAW, (2,)),
+            Array(wide, (3,)),
+            symbols=("Cell[0].raw", "Cell[1].raw", "Cell[2].raw"),
+        )
+        assert found == Placed(
+            {"Cell[0].raw": 0x102, "Cell[2].raw": 0x112},
+            {
+                "Cell[1].raw": "the units of the image do not agree on where 'Cell[1].raw' lies "
+                "in 'Cell': at byte 6 by 'a.c' and at byte 10 by 'b.c'"
+            },
+        )
+
+    def test_a_path_is_followed_once_in_each_type_however_many_units_state_it(self) -> None:
+        """Hundreds of units include one header, and one stale object another."""
+
+        def reached(asked: tuple[str, ...]) -> int:
+            ours, theirs = Walked(self.AGE_RAW.members), Walked(self.LONGER.members)
+            types = [Struct("Cell_s", 4, ours), Struct("Cell_s", 8, theirs)]
+            found = self.found(*types, *reversed(types), symbols=asked)
+            assert set(found.addresses) == set(asked)
+            return ours.reached + theirs.reached
+
+        assert reached(("Cell.age", "Cell.raw")) - reached(("Cell.raw",)) == 2
+
+    def test_a_bitfield_is_at_the_bits_the_units_agree_on(self) -> None:
+        first = Struct("Cell_s", 4, (Member("a", U32, 0, 3), Member("b", U32, 3, 5)))
+        second = Struct("Cell_s", 4, (Member("a", U32, 0, 3), Member("b", U32, 4, 5)))
+        assert self.found(first, second, symbols=(), a=4, b=4) == Placed(
+            {"Cell.a": 0x100},
+            {
+                "Cell.b": "the units of the image do not agree on where 'Cell.b' lies in 'Cell': "
+                "as 5 bits at bit 3 by 'a.c' and as 5 bits at bit 4 by 'b.c'"
+            },
+            masks={"Cell.a": 0x7},
+        )
+
+    @pytest.mark.parametrize("asked", [{"symbols": ("Cell.a",)}, {"symbols": (), "a": 4}])
+    def test_a_bitfield_and_a_value_are_two_places(self, asked: dict[str, Any]) -> None:
+        first = Struct("Cell_s", 4, (Member("a", U32, 0, 1),))
+        second = Struct("Cell_s", 4, (Member("a", U32, 0),))
+        assert self.found(first, second, **asked).reasons == {
+            "Cell.a": "the units of the image do not agree on where 'Cell.a' lies in 'Cell': as 1 "
+            "bit at bit 0 by 'a.c' and at byte 0 by 'b.c'"
+        }
+
+    def test_the_word_of_a_bitfield_is_inside_the_variable_as_the_unit_that_has_it_does(
+        self,
+    ) -> None:
+        """A word reaches past the variable of the first unit, which has no such field."""
+        field = Struct("Cell_s", 8, (Member("f", U32, 34, 3),))
+        found = self.found(U32, field, symbols=(), f=4)
+        assert (found.addresses, found.masks) == ({"Cell.f": 0x104}, {"Cell.f": 0b11100})
+
+    @pytest.mark.parametrize(
+        "types",
+        [(AGE_RAW, LONGER), (LONGER, AGE_RAW), (LONGER,)],
+        ids=["the shorter first", "the longer first", "the longer alone"],
+    )
+    def test_a_member_past_the_end_of_the_symbol_is_at_no_address(
+        self, types: tuple[CType, ...]
+    ) -> None:
+        """A weak definition may be longer than the one the linker kept, whose unit may state no
+        type at all: what lies past the end is the next variable."""
+        found = self.found(*types, symbols=("Cell", "Cell.raw", "Cell.end"), holds=4, f=2)
+        past = "reaches past the end of 'Cell', which the symbol table holds as 4 bytes"
+        assert found == Placed(
+            {"Cell": 0x100, "Cell.raw": 0x102},
+            {"Cell.end": f"'Cell.end' {past}", "Cell.f": f"'Cell.f' {past}"},
+        )
+
+    def test_a_member_that_starts_inside_the_symbol_ends_inside_it_too(self) -> None:
+        first, second = Member("low", U16, 0), Member("wide", U32, 16)
+        packed = Struct("Cell_s", 6, (first, second))
+        assert self.found(packed, symbols=("Cell.wide",), holds=6).addresses == {"Cell.wide": 0x102}
+        assert self.found(packed, symbols=("Cell.wide",), holds=5).reasons == {
+            "Cell.wide": "'Cell.wide' reaches past the end of 'Cell', which the symbol table holds "
+            "as 5 bytes"
+        }
+
+    @pytest.mark.parametrize("what", ["an _Atomic type", "a union", UNSIZED])
+    def test_a_member_whose_type_states_no_size_starts_inside_the_symbol(self, what: str) -> None:
+        """How far it reaches is not known, and it starts where the next variable does."""
+        longer = Struct("Cell_s", 8, (*self.AGE_RAW.members, Member("last", Unsupported(what), 32)))
+        for types in ((self.AGE_RAW, longer), (longer, self.AGE_RAW)):
+            assert self.found(*types, symbols=("Cell.last",), holds=4).reasons == {
+                "Cell.last": "'Cell.last' reaches past the end of 'Cell', which the symbol table "
+                "holds as 4 bytes"
+            }
+            found = self.found(*types, symbols=("Cell.last",), holds=8)
+            assert found.addresses == {"Cell.last": 0x104}
+
+    def test_the_end_of_the_symbol_is_asked_only_where_the_descriptions_do_not_agree(self) -> None:
+        """An array without a length, and nothing in it, ends the structure it is the last of."""
+        queue = Struct(
+            "Cell_s", 2, (Member("count", U16, 0), Member("item", Unsupported(UNSIZED), 16))
+        )
+        found = self.found(queue, queue, symbols=("Cell.count", "Cell.item"), holds=2)
+        assert found == Placed({"Cell.count": 0x100, "Cell.item": 0x102}, {})
+
+    def test_a_member_of_two_sizes_ends_where_the_shorter_does(self) -> None:
+        """The two put it at one place, and by the shorter one, which is the variable the linker
+        kept, it is inside that: in either order."""
+        short, longer = (
+            Struct("Cell_s", ctype.size, (Member("raw", ctype, 0),)) for ctype in (U16, U32)
+        )
+        for types in ((short, longer), (longer, short)):
+            found = self.found(*types, symbols=("Cell", "Cell.raw"), holds=2)
+            assert found == Placed({"Cell": 0x100, "Cell.raw": 0x100}, {})
+
+    def test_an_element_past_the_end_of_the_symbol_is_at_no_address(self) -> None:
+        asked = ("Cell[1].raw", "Cell[2].age")
+        found = self.found(
+            Array(self.AGE_RAW, (2,)), Array(self.AGE_RAW, (3,)), symbols=asked, holds=8
+        )
+        assert found == Placed(
+            {"Cell[1].raw": 0x106},
+            {
+                "Cell[2].age": "'Cell[2].age' reaches past the end of 'Cell', which the symbol "
+                "table holds as 8 bytes"
+            },
+        )
+
+    def test_a_symbol_without_a_size_ends_nowhere(self) -> None:
+        """As one written in assembly states none."""
+        assert self.found(self.LONGER, symbols=("Cell.end",)).addresses == {"Cell.end": 0x104}
+
+    def test_a_variable_clang_renamed_ends_where_the_renamed_symbol_does(self) -> None:
+        types = ("a.c", self.LONGER), ("b.c", self.AGE_RAW)
+        img = replace(
+            image(*(stored("Cell", ctype, unit=unit, address=0x100) for unit, ctype in types)),
+            renamed={("Cell", 0x100): "Cell.0"},
+            object_sizes={("Cell.0", 0x100): 4},
+        )
+        found = placed(img, "Cell.raw", "Cell.end")
+        assert found.links == {"Cell.raw": ("Cell.0", 2)}
+        assert found.reasons == {
+            "Cell.end": "'Cell.end' reaches past the end of 'Cell', which the symbol table holds "
+            "as 4 bytes"
+        }
+
+    def test_the_word_of_a_bitfield_ends_where_the_symbol_does(self) -> None:
+        """The most aligned word that holds the field reaches past the symbol of 6 bytes."""
+        field = Struct("Cell_s", 8, (Member("f", U32, 36, 3),))
+        for holds, address, mask in ((8, 0x104, 0b111 << 4), (6, 0x102, 0b111 << 20)):
+            found = self.found(field, symbols=(), holds=holds, f=4)
+            assert (found.addresses, found.masks) == ({"Cell.f": address}, {"Cell.f": mask})
+
+    def test_the_word_of_a_bitfield_does_not_depend_on_which_unit_is_first(self) -> None:
+        """One packs the structure into 5 bytes: its last word starts at byte 1."""
+        packed, padded = (Struct("Cell_s", size, (Member("f", U32, 36, 3),)) for size in (5, 8))
+        for types in ((packed, padded), (padded, packed)):
+            found = self.found(*types, symbols=(), holds=8, f=4)
+            assert (found.addresses, found.masks) == ({"Cell.f": 0x104}, {"Cell.f": 0b111 << 4})
 
 
 class TestWithoutPyelftools:

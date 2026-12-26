@@ -74,7 +74,8 @@ LAYERS: Final[Mapping[str, frozenset[str]]] = {
     "ir": _layer("leaf", "models", "diagnostics"),
     "plugins": _layer("leaf", "models", "diagnostics", "ir"),
     "loading": _layer("leaf", "models", "diagnostics", "plugins"),
-    # The comparison, the analysis, the image reader's agreement and the deliveries.
+    # The comparison, the analysis, the types of an image, their agreement with a description and
+    # the deliveries.
     "analysis": _layer(*_CORE),
     # The three parts of the backends, in which the c one never names the a2l one or the other
     # way round, and neither reaches up to the loader, the analysis or the front ends.
@@ -153,6 +154,7 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.analysis": "analysis",
     "ddd.compare": "analysis",
     "ddd.deliveries": "analysis",
+    "ddd.image_types": "analysis",
     # the backends
     "ddd.backends": "backends",
     "ddd.backends.base": "backend_base",

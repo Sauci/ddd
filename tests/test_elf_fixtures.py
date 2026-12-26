@@ -25,6 +25,7 @@ from build_elf_fixtures import (
     STRIPPED_ROW,
     hashed,
 )
+from elftools.dwarf.dwarf_expr import DWARFExprParser
 from elftools.elf.elffile import ELFFile
 
 from conftest import placement
@@ -125,6 +126,82 @@ def test_each_negative_input_carries_what_it_is_named_for() -> None:
     assert negatives["bfd-gc-sections"]["linker"].startswith("GNU ld")
 
 
+def entries(image: str) -> list[tuple[str, str, list[str], str]]:
+    """The variables at the top of the units of an image, as ``(unit, name, the operations of its
+    location, the form its type is named by)``, read with pyelftools and not with DDD's reader."""
+    found = []
+    with (OUTPUT / f"{image}.elf").open("rb") as stream:
+        for unit in ELFFile(stream).get_dwarf_info().iter_CUs():
+            top = unit.get_top_DIE()
+            parser = DWARFExprParser(unit.structs)
+            for entry in top.iter_children():
+                if entry.tag != "DW_TAG_variable" or "DW_AT_name" not in entry.attributes:
+                    continue
+                location = entry.attributes.get("DW_AT_location")
+                operations = parser.parse_expr(location.value) if location is not None else []
+                found.append(
+                    (
+                        top.attributes["DW_AT_name"].value.decode(),
+                        entry.attributes["DW_AT_name"].value.decode(),
+                        [operation.op_name for operation in operations],
+                        entry.attributes["DW_AT_type"].form,
+                    )
+                )
+    return found
+
+
+def bindings(image: str) -> dict[str, tuple[str, str]]:
+    """The binding and the visibility of every object symbol of an image, by its name."""
+    with (OUTPUT / f"{image}.elf").open("rb") as stream:
+        symbols = ELFFile(stream).get_section_by_name(".symtab")
+        assert symbols is not None
+        return {
+            symbol.name: (symbol["st_info"]["bind"], symbol["st_other"]["visibility"])
+            for symbol in symbols.iter_symbols()
+            if symbol["st_info"]["type"] == "STT_OBJECT"
+        }
+
+
+def test_clang_puts_the_variables_of_a_function_into_one_block() -> None:
+    """What clang-merged.elf is there for: a location that is a block's address and an offset."""
+    locations = {name: operations for _, name, operations, _ in entries("clang-merged")}
+    assert locations["Merged_Speed"] == ["DW_OP_addrx"]
+    in_a_block = [name for name, found in locations.items() if "DW_OP_plus_uconst" in found]
+    assert sorted(in_a_block) == [
+        "Merged_Cell",
+        "Merged_Current",
+        "Merged_Curve",
+        "Merged_Gone",
+        "Merged_Torque",
+        "Merged_Trace",
+    ]
+    held = {record["name"] for record in MANIFEST["negatives"]["clang-merged"]["variables"]}
+    assert held.isdisjoint({"Merged_Lost", "Merged_Gone"})
+
+
+def test_clang_leaves_a_type_in_another_unit_and_renames_what_it_moves() -> None:
+    """What clang-lto.elf and the thin images are there for."""
+    found = {
+        (unit, name): (operations, form) for unit, name, operations, form in entries("clang-lto")
+    }
+    assert found["clang_lto_b.c", "Lto_Count"][1] == "DW_FORM_ref_addr"
+    assert found["clang_lto_a.c", "Lto_Shared"][0] == ["DW_OP_addrx", "DW_OP_piece"]
+    assert found["clang_lto_a.c", "Lto_Replaced"][0] == []
+    assert found["clang_lto_b.c", "Lto_Replaced"][0] == ["DW_OP_addrx"]
+    assert {"Lto_Count", "Lto_Count.3", "Lto_Box.0"} <= set(bindings("clang-lto"))
+
+
+@pytest.mark.parametrize(
+    ("image", "binding"), [("clang-thin", "STB_GLOBAL"), ("clang-thin-no-locals", "STB_LOCAL")]
+)
+def test_a_static_thin_link_time_optimisation_moved_is_hidden(image: str, binding: str) -> None:
+    """GNU ld leaves its symbol global and lld makes it local, where ``-Wl,-x`` spares it."""
+    held = bindings(image)
+    renamed = {name.split(".llvm.")[0]: held[name] for name in held if ".llvm." in name}
+    assert renamed == dict.fromkeys(("Lto_Count", "Lto_Only"), (binding, "STV_HIDDEN"))
+    assert ("Lto_Apart" in held) == (image == "clang-thin")
+
+
 LINKERS = (
     (re.compile(r"^GNU ld .* (\d+\.\d+)$"), "GNU ld"),
     (re.compile(r"^GNU gold \(GNU Binutils for Debian (\d+\.\d+)\)"), "gold"),
@@ -217,9 +294,17 @@ def unnamed_by_symbol(image: Path, names: set[str]) -> list[str]:
     )
 
 
-# What gold leaves of the units a link discards under --gc-sections: each variable at its offset
-# in the section it dropped, with debug information and no symbol (SPEC section 6).
-DISCARDED = {"gold-gc-sections": ["First_Unused", "Second_Unused"]}
+# The external variables without a symbol of their own name (SPEC section 6): what gold leaves of
+# the units a link discards under --gc-sections, each variable at its offset in the section it
+# dropped; what clang's link-time optimisation makes of a structure of one member, whose symbol is
+# its name, a dot and a number; and, linked with -Wl,-x as well, the variables no other unit reads,
+# which the optimisation makes local.
+WITHOUT_A_SYMBOL_OF_ITS_NAME = {
+    "gold-gc-sections": ["First_Unused", "Second_Unused"],
+    "clang-lto": ["Lto_Box"],
+    "clang-thin": ["Lto_Box"],
+    "clang-thin-no-locals": ["Lto_Box", "Lto_First"],
+}
 
 # A C++ image names its variables as C++ does, and the symbol table spells them mangled.
 NOT_C = {"cplusplus"}
@@ -247,15 +332,15 @@ def test_none_of_the_toolchains_the_fixtures_are_built_with_prefixes_c_symbols()
     """The clause of SPEC section 6 beside the linkers: in every fixture image each external
     variable the debug information places has an object symbol under the very name it gives,
     with no underscore before it. The exceptions are named: the variables the reader gives no
-    address, thread-local ones and the ones a linker discarded, and the two that gold leaves at
-    their offsets."""
+    address, thread-local ones and the ones a linker discarded, and the ones above."""
     images = fixture_images()
     assert len(images) > 20
     checked = 0
     for image in images:
         names = object_symbols(image)
         assert names is not None
-        assert unnamed_by_symbol(image, names) == DISCARDED.get(image.stem, []), image.name
+        without = WITHOUT_A_SYMBOL_OF_ITS_NAME.get(image.stem, [])
+        assert unnamed_by_symbol(image, names) == without, image.name
         checked += sum(
             variable.external and variable.address is not None
             for variable in open_image(image).variables

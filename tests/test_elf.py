@@ -2875,7 +2875,7 @@ class TestUnitsThatDeclareOtherwiseInTheImage:
             f"'externs_b.c', and defined {defined} by 'externs_def.c': the linker does not compare "
             f"the two, so code compiled with that declaration uses the variable as what it is not\n"
             f"    note: externs_def.c:{declared_in('externs_def.c', f'{name}{text}').line}: "
-            f"defined here, which is what is described\n"
+            f"defined here\n"
             for name, declared, defined, text in (
                 ("Extern_Gain", f"as {number}", "as an unsigned integer of 4 bytes", " = 1;"),
                 (

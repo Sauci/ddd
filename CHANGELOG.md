@@ -1134,33 +1134,40 @@ A build of DDD from its sources, and a release of it:
   address, where it had the first unit's, and one that a unit lacks has the address the other gives
   it, whichever is linked first.  One past the end of the variable the linker kept has none, where it
   could have the next variable's.  The size and the encoding of an element, the shape, `const` and
-  `volatile`, and the members of a structure count; the names of types and `_Atomic` do not, and the
-  enumerators of an enum, and whether an unsigned byte is a boolean, count for `from-elf` alone,
-  which prints them.  A unit built with `-g1`, which gives a variable no type, no longer stands for
-  one that does.  A definition link-time optimisation dropped for another's asks for no unit prefix,
-  and two `static` variables of two types that a linker put at one address can be told apart by one.
-  Two variables of one name on two pages a linker script overlays are `elf-section-ambiguous`, where
-  the first was printed with the second's initial value.  Migrating costs a fix of the declarations
-  that disagree, or a unit prefix for one of two such `static` variables: `from-elf` leaves the
-  variable out and exits 1, where it described it, and a `STRICT` build stops and writes no a2l,
-  unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through, and
-  `address-missing=ignore` as well where a member has no address.
+  `volatile`, and the members of a structure count; the names of types, `_Atomic`, what a union
+  holds and what a pointer points to do not, and the enumerators of an enum, and whether an unsigned
+  byte is a boolean, count for `from-elf` alone, which prints them.  An array whose length one unit
+  leaves out, as `-fcommon` lets it with `int Table[];`, is compared by its elements.  A unit built
+  with `-g1`, which gives a variable no type, no longer stands for one that does.  A definition
+  link-time optimisation dropped for another's asks for no unit prefix, and two `static` variables
+  of two types that a linker put at one address can be told apart by one.  Two variables of one name
+  on two pages a linker script overlays are `elf-section-ambiguous`, where the first was printed
+  with the second's initial value.  Migrating costs a fix of the declarations that disagree, or a
+  unit prefix for one of two such `static` variables: `from-elf` leaves the variable out and exits
+  1, where it described it, and a `STRICT` build stops and writes no a2l, unless `-W
+  elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through, and `address-missing=ignore` as
+  well where a member has no address.
 
 * **An `extern` of another type than the definition is named.**  A linker looks at no type here
   either, so a unit that declares `extern float Gain;` links with the one that defines `unsigned int
   Gain;`, and reads its bytes as what they are not.  `ddd generate a2l --image` now names it,
   `elf-mismatch`, and so does `ddd tool from-elf`, as the new warning `elf-extern-conflict`, which
   describes the variable as it is defined.  Either is one finding for each line of the source that
-  is wrong, with the units compiled with it and what each of the two is.  The size and the encoding
-  of an element, the shape and the members of a structure count.  An integer for an enum of its size
-  and sign, an unsigned one of one byte for a boolean, a table declared without its length and the
-  names of types do not, and neither does a class of C++, or a structure with a base class, which
-  DDD does not read.  The `const` and the `volatile` of an `extern` are held to the description,
-  with `--image` alone, as they were.  Only gcc records what a unit declares and does not define,
-  and one declared inside a function is not read.  Nor is one held to anything where two globals had
-  the name before the link, as a library leaves it that keeps its names to itself.  Migrating costs
-  a fix of the header: a `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or
-  `SEVERITY` in cmake, lets it through.  `from-elf` takes no `--strict`, and exits as before.
+  declares a variable so, with the units compiled with it and what each of the two is.  The size and
+  the encoding of an element, the shape and the members of a structure count.  An integer for an
+  enum of its size and sign, an unsigned one of one byte for a boolean, a table declared without its
+  length and the names of types do not, and neither does a class of C++, or a structure with a base
+  class, which DDD does not read.  The `const` and the `volatile` of an `extern` are held to the
+  description, with `--image` alone, as they were, but for two mistakes.  One that is wrong is no
+  longer missed where the unit has the file name of the one that defines the variable, as each of
+  two directories may have a `config.c`.  And three that are right are no longer named: one that
+  `__asm__` binds to another symbol, one that is `_Atomic` and `volatile` under DWARF 5, and a
+  `const` table that a unit of C++ declares without its length.  Only gcc records what a unit
+  declares and does not define, and one declared inside a function is not read.  Nor is one held to
+  anything where two globals had the name before the link, as a library leaves it that keeps its
+  names to itself.  Migrating costs a fix of the header: a `STRICT` build stops and writes no a2l,
+  unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.  `from-elf` takes no
+  `--strict`, and exits as before.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool
@@ -1276,7 +1283,7 @@ A build of DDD from its sources, and a release of it:
   generated C gives its kind, and a member on the first three; the difference is the new warning
   `elf-mismatch`, naming what the description states and what the image holds.  A consumer's
   declaration of the variable is held to the qualifiers too, where the compiler records it, which
-  gcc does for a variable a unit reads and clang does not, so a header that drops `volatile`, or
+  gcc does for a variable a unit uses and clang does not, so a header that drops `volatile`, or
   adds it or `const`, is named.  A one-byte unsigned integer agrees with a `boolean`.  Migrating
   costs a fix or a silence: a `STRICT` build whose image disagrees with its description stops and
   writes no a2l, and `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through; a run that

@@ -5023,11 +5023,11 @@ class TestWhatThePagesSayOfBitfields:
 
 class TestWhatThePagesSayTheImageIsHeldTo:
     """``elf-mismatch`` holds the definition on every image and a consumer's declaration where the
-    compiler records it, which clang does not for an extern a unit only reads. The four pages that
+    compiler records it, which clang does not for an extern a unit only uses. The four pages that
     describe the run say so, since a page that promised the header half everywhere would be the
     claim the check exists to retire."""
 
-    CLAUSE = "which gcc does for a variable a unit reads and clang does not"
+    CLAUSE = "which gcc does for a variable a unit uses and clang does not"
 
     def test_the_concept_page_holds_the_definition_everywhere_and_the_header_where_recorded(
         self,
@@ -5066,7 +5066,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "A unit's declaration of a variable it does not define, a consumer's `extern`, is "
             "held to the qualifiers of its kind the same way, and to the type the variable is "
             "defined with, where the image's debug information records it, which gcc's does for "
-            "a variable a unit reads and clang's does not."
+            "a variable a unit uses and clang's does not."
         ) in spec
         page = flattened(PAGES[A2L_PAGE])
         assert (
@@ -5086,10 +5086,11 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "declaring `extern float Gain;` links with the one that defines `unsigned int Gain;`, "
             "and reads its bytes as what they are not.",
             "That is a finding of its own, one for each line of the source that declares the "
-            "variable so, naming the units compiled with it, what each of the two is where they "
-            "first differ, and the line, in a note.",
+            "variable so, and for each type where a macro has the line declare several, naming "
+            "the units compiled with it, five by name and the rest counted, what each of the two "
+            "is where they first differ, and in notes the line and the definition's.",
             "The declarations are those the image's debug information states at the top of a "
-            "unit, which gcc writes for a variable a unit reads and clang leaves out, so the "
+            "unit, of which gcc writes one for a variable the unit uses and clang none, so the "
             "images of clang say nothing of them, and one written inside a function is not read. "
             "Nor is one held to anything where two globals had its name before the link, since "
             "which of them it means is not known ([section 7.3](#73-toolbox)).",
@@ -5104,7 +5105,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "what it is not. An integer for an enum of its size and sign is no other type, nor is "
             "an unsigned one of one byte for a boolean, nor an array declared without its length.",
             "Only declarations the image's debug information states are seen, which gcc writes "
-            "for a variable a unit reads and clang does not, none written inside a function, and "
+            "for a variable a unit uses and clang does not, none written inside a function, and "
             "none of a name two globals had before the link, as a library leaves it that keeps its "
             "names to itself.",
         ):
@@ -5296,7 +5297,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "Two descriptions are of one type where DDD would make one declaration of either, the "
             "names of types aside: what counts is the size and the encoding of an element, the "
             "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
-            "structure its size and the name, the place, the width and the type of each member.",
+            "structure its size and the name, the place, the width and the type of each member. A "
+            "typedef, a tag and a member's own qualifiers do not, nor does what a union holds or a "
+            "pointer points to: two unions are of one type here, and so are two pointers.",
             "What a unit leaves out, as `-g1` leaves out every type and `float Table[];` the "
             "length, is held against none, and neither is `_Atomic`, which DWARF states from "
             "version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of another than "
@@ -5323,7 +5326,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         for sentence in (
             "the types are judged over every unit that defines the variable",
             "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
-            "states from version 5 on.",
+            "states from version 5 on. What a union holds, or a pointer points to, is not "
+            "compared.",
             "One that calls it `_Atomic` gives way too, to a unit that does not, and so does one "
             "of C++ that makes it a class, or a structure with a base class or a static member, "
             "which the tool does not take apart.",
@@ -5372,8 +5376,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "A variable is described as it is defined, and an `extern` that gives it another type "
             "is `elf-extern-conflict`: the linker compares no type, so a unit declaring `extern "
             "float Gain;` links with the one that defines `unsigned int Gain;`, and reads its "
-            "bytes as what they are not. It is one finding for each line of the source that is "
-            "wrong, naming the units compiled with it.",
+            "bytes as what they are not. It is one finding for each line of the source that "
+            "declares a variable so, and for each type where a macro has the line declare several, "
+            "naming the units compiled with it, five by name and the rest counted.",
             "The two types are held to each other as those of two definitions are, but that two "
             "which read the same bytes alike are one here, as they are beside a description "
             "([section 4](#4-consistency-checks)): an enum and the integer of its size and sign, "
@@ -5382,13 +5387,14 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "description.",
             "An array whose length one of them leaves out, as `extern float Table[];` does, is "
             "compared by its elements and by the dimensions both state.",
-            "The declarations are those the debug information states at the top of a unit, which "
-            "gcc writes for a variable the unit uses and clang does not. One that names another "
-            "symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a "
-            "definition where two globals had the name before the link, as a tool leaves them that "
-            "makes the symbols of a module local first: nothing says which of the two a unit was "
-            "given, though the debug information may describe only one of them, the other's unit "
-            "being built without `-g`, and the linker may have kept only one.",
+            "The declarations are those the debug information states at the top of a unit, of "
+            "which gcc writes one for a variable the unit uses and clang none. One that names "
+            "another symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a "
+            "definition where the definitions do not agree, no one of them being right, or where "
+            "two globals had the name before the link, as a tool leaves them that makes the "
+            "symbols of a module local first: nothing says which of the two a unit was given, "
+            "though the debug information may describe only one of them, the other's unit being "
+            "built without `-g`, and the linker may have kept only one.",
             "A finding about a variable is located at its declaration in the C source, as the "
             "image recorded the path, and `elf-extern-conflict` at the `extern`, with a note at "
             "the definition.",
@@ -5400,8 +5406,10 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "`elf-extern-conflict`, a warning: `extern float Gain;` links with the `unsigned int "
             "Gain;` of another unit, since a linker compares no type, and the code compiled with "
             "it reads the integer as a float.",
-            "It is one finding for each line of the source that is wrong, shown at that line, and "
-            "it names the units compiled with it.",
+            "It is one finding for each line of the source that declares a variable so, shown at "
+            "that line, and it names the units compiled with it, five of them and how many more "
+            "there are. A structure that a header has out of date is told at each variable "
+            "declared with it.",
             "The types are compared as those of two definitions are, but for `const` and "
             "`volatile`, and an integer of the size and the sign of an enum may stand for it, as "
             "an unsigned one of one byte may for a boolean. An array declared without its length, "
@@ -24999,7 +25007,7 @@ class TestTheAdoptionPage:
             "In a unit of its own, nothing at compile or link time compares it: a reader declaring "
             "``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, "
             "compiles and links, and so does one declaring it a ``uint32_t``.",
-            "names each unit whose declaration states other qualifiers than the description, or "
+            "names the units whose declaration states other qualifiers than the description, or "
             "another type than the definition, ``elf-mismatch``, a warning. ``ddd tool from-elf`` "
             "names one of another type before there is any description, as "
             "``elf-extern-conflict``.",

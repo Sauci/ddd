@@ -208,7 +208,10 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
         bitfields = frozenset(symbol for symbol, held in symbols if held.bits is not None)
         found.extend(_reported(variable, problems, bitfields))
         found.extend(
-            Mismatch(apart.message, (UNCOMPARED, *_declared(apart.by[0])))
+            Mismatch(
+                apart.message,
+                (UNCOMPARED, *_declared(apart.by[0]), *_declared(variable, "defines")),
+            )
             for apart in declared_apart(variable, symbols[0][1].declarations, comparison)
         )
         found.extend(_declarations(name, symbols[0][1], objects.get(name) or instances[name]))
@@ -321,11 +324,11 @@ def _notes(variable: Variable, *, qualifiers_only: bool, bits_only: bool) -> tup
     return (consequence, *_declared(variable))
 
 
-def _declared(variable: Variable) -> tuple[str, ...]:
+def _declared(variable: Variable, states: str = "declares") -> tuple[str, ...]:
     declared = variable.declared_at
     if declared is None:
         return ()
-    return (f"the image's debug information declares it at {declared.path}:{declared.line}",)
+    return (f"the image's debug information {states} it at {declared.path}:{declared.line}",)
 
 
 def _apart(variable: Variable, apart: Apart) -> Mismatch:

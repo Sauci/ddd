@@ -292,7 +292,7 @@ def _report_declarations(
             "elf-extern-conflict",
             f"{apart.message}: {UNCOMPARED}",
             place(image, apart.by[0].declared_at),
-            [("defined here, which is what is described", place(image, definition.declared_at))],
+            [("defined here", place(image, definition.declared_at))],
         )
 
 

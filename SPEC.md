@@ -2111,13 +2111,15 @@ Warnings:
   other, the variable's `const` and `volatile` aside: the linker compares no type, so a unit
   declaring `extern float Gain;` links with the one that defines `unsigned int Gain;`, and reads its
   bytes as what they are not. That is a finding of its own, one for each line of the source that
-  declares the variable so, naming the units compiled with it, what each of the two is where they
-  first differ, and the line, in a note. The declarations are those the image's debug information
-  states at the top of a unit, which gcc writes for a variable a unit reads and clang leaves out, so
-  the images of clang say nothing of them, and one written inside a function is not read. Nor is one
-  held to anything where two globals had its name before the link, since which of them it means is
-  not known ([section 7.3](#73-toolbox)). It is a warning, so a `--strict` build stops at it; the
-  A2L is written from the description either way, and a calibration tool reads the image by it.
+  declares the variable so, and for each type where a macro has the line declare several, naming the
+  units compiled with it, five by name and the rest counted, what each of the two is where they
+  first differ, and in notes the line and the definition's. The declarations are those the image's
+  debug information states at the top of a unit, of which gcc writes one for a variable the unit
+  uses and clang none, so the images of clang say nothing of them, and one written inside a function
+  is not read. Nor is one held to anything where two globals had its name before the link, since
+  which of them it means is not known ([section 7.3](#73-toolbox)). It is a warning, so a `--strict`
+  build stops at it; the A2L is written from the description either way, and a calibration tool
+  reads the image by it.
 
 Information:
 
@@ -3257,7 +3259,7 @@ in, or a signed bitfield of a parameter, is not held to the image, whatever the 
 as. A unit's declaration of a variable it does not define, a
 consumer's `extern`, is held to the qualifiers of its kind the same way, and to the type the
 variable is defined with, where the image's debug information records it, which gcc's does for a
-variable a unit reads and clang's does not. The A2L is written from the description whatever the
+variable a unit uses and clang's does not. The A2L is written from the description whatever the
 image holds, but for where a bitfield's bits lie, which only the image says.
 
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an image the
@@ -4099,12 +4101,13 @@ and is not described. Two descriptions are of one type where DDD would make one 
 either, the names of types aside: what counts is the size and the encoding of an element, the
 shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a structure its
 size and the name, the place, the width and the type of each member. A typedef, a tag and a
-member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
-unit leaves out, as `-g1` leaves out every type and `float Table[];` the length, is held against
-none, and neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of one
-type with `uint32_t`, and of another than `float`. Nor is anything held against a type of C++ that
-the reader does not take apart, a class or a structure with a base class or a static member, since
-one header may give a unit of C the variable as a plain structure, or as the number that a
+member's own qualifiers do not, nor does what a union holds or a pointer points to: two unions are
+of one type here, and so are two pointers. Each unit is quoted at the first place where they differ.
+What a unit leaves out, as `-g1` leaves out every type and `float Table[];` the length, is held
+against none, and neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is
+of one type with `uint32_t`, and of another than `float`. Nor is anything held against a type of C++
+that the reader does not take apart, a class or a structure with a base class or a static member,
+since one header may give a unit of C the variable as a plain structure, or as the number that a
 `std::atomic` is of. A `char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned
 integer it is in C. A unit that declares the variable and does not
 define it, as an `extern` does, is none of them. The variable is described by the first
@@ -4152,19 +4155,21 @@ for a unit prefix would take none of them.
 A variable is described as it is defined, and an `extern` that gives it another type is
 `elf-extern-conflict`: the linker compares no type, so a unit declaring `extern float Gain;` links
 with the one that defines `unsigned int Gain;`, and reads its bytes as what they are not. It is one
-finding for each line of the source that is wrong, naming the units compiled with it. The two types
-are held to each other as those of two definitions are, but that two which read the same bytes alike
-are one here, as they are beside a description ([section 4](#4-consistency-checks)): an enum and the
-integer of its size and sign, whatever the enum lists, and a boolean and the unsigned integer of one
-byte. The variable's `const` and `volatile` do not count either, which `--image` holds to the
-description. An array whose length one of them leaves out, as `extern float Table[];` does, is
-compared by its elements and by the dimensions both state. The declarations are those the debug
-information states at the top of a unit, which gcc writes for a variable the unit uses and clang
-does not. One that names another symbol, with `__asm__`, is not of the variable. Nor is an `extern`
-held to a definition where two globals had the name before the link, as a tool leaves them that
-makes the symbols of a module local first: nothing says which of the two a unit was given, though
-the debug information may describe only one of them, the other's unit being built without `-g`, and
-the linker may have kept only one.
+finding for each line of the source that declares a variable so, and for each type where a macro has
+the line declare several, naming the units compiled with it, five by name and the rest counted. The
+two types are held to each other as those of two definitions are, but that two which read the same
+bytes alike are one here, as they are beside a description ([section 4](#4-consistency-checks)): an
+enum and the integer of its size and sign, whatever the enum lists, and a boolean and the unsigned
+integer of one byte. The variable's `const` and `volatile` do not count either, which `--image`
+holds to the description. An array whose length one of them leaves out, as `extern float Table[];`
+does, is compared by its elements and by the dimensions both state. The declarations are those the
+debug information states at the top of a unit, of which gcc writes one for a variable the unit uses
+and clang none. One that names another symbol, with `__asm__`, is not of the variable. Nor is an
+`extern` held to a definition where the definitions do not agree, no one of them being right, or
+where two globals had the name before the link, as a tool leaves them that makes the symbols of a
+module local first: nothing says which of the two a unit was given, though the debug information may
+describe only one of them, the other's unit being built without `-g`, and the linker may have kept
+only one.
 
 What the image states, the declaration states:
 

@@ -853,7 +853,7 @@ states and what the image holds. The definition is held on every image: a ``uint
 for a ``uint16``, or a template that leaves out a ``const`` or a ``volatile`` the kind carries
 there, is caught in the c that was compiled. A consumer's declaration is held to the qualifiers
 of its kind, and to the type of the definition, where the compiler records it in the debug
-information, which gcc does for a variable a unit reads and clang does not, so a component header
+information, which gcc does for a variable a unit uses and clang does not, so a component header
 that leaves out ``volatile``, or that still gives the variable the type it had before, is caught
 on a gcc image and not on a clang one. Under ``STRICT`` the build stops at it.
 

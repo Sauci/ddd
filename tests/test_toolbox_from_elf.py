@@ -2450,9 +2450,7 @@ class TestAnExternOfAnotherType:
         assert (warned.check, warned.severity) == ("elf-extern-conflict", Severity.WARNING)
         assert warned.message == self.WRONG.format("use.c", "def.c")
         assert warned.location == Location(Path("use.c"), line=7)
-        assert warned.notes == (
-            ("defined here, which is what is described", Location(Path("def.c"), line=3)),
-        )
+        assert warned.notes == (("defined here", Location(Path("def.c"), line=3)),)
 
     def test_one_whose_line_the_image_does_not_state_is_shown_at_the_image(self) -> None:
         img = self.with_declarations([stored("Gain", U32)], self.declared(F32, line=None))

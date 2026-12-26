@@ -1132,39 +1132,53 @@ class TestUnitsThatDeclareWhatAnotherDefines:
             f"by {units}, and defined {defined} by {defining}\n"
             f"    note: {UNCOMPARED}\n"
             f"    note: the image's debug information declares it at externs.h:{line}\n"
-            for name, declared, defined, line in (
+            f"    note: the image's debug information defines it at externs_def.c:{there}\n"
+            for name, declared, defined, line, there in (
                 (
                     "Gain",
                     "as a floating point number of 4 bytes",
                     "as an unsigned integer of 4 bytes",
                     extern_line("Extern_Gain;"),
+                    extern_line("Extern_Gain = 1;", "externs_def.c"),
                 ),
                 (
                     "Grid",
                     array.format("[][3]", "a signed integer of 2 bytes"),
                     array.format("[2][4]", "a signed integer of 2 bytes"),
                     extern_line("Extern_Grid[][3];"),
+                    extern_line("Extern_Grid[2][4];", "externs_def.c"),
                 ),
                 (
                     "Order",
                     member.format("a signed"),
                     member.format("an unsigned"),
                     extern_line("Extern_Order;"),
+                    extern_line("Extern_Order;", "externs_def.c"),
                 ),
                 (
                     "Row",
                     array.format("[4]", "an unsigned integer of 2 bytes"),
                     array.format("[8]", "an unsigned integer of 2 bytes"),
                     extern_line("Extern_Row[4];"),
+                    extern_line("Extern_Row[8];", "externs_def.c"),
                 ),
                 (
                     "Table",
                     array.format("[]", "a floating point number of 4 bytes"),
                     array.format("[8]", "an unsigned integer of 2 bytes"),
                     extern_line("Extern_Table[];"),
+                    extern_line("Extern_Table[8];", "externs_def.c"),
                 ),
             )
         ]
+
+    def test_what_the_image_places_nowhere_is_left_out_of_the_notes(self, tmp_path: Path) -> None:
+        """A unit without a line table names the variable, and no line of a source."""
+        dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
+        definition = stored("V", U16)
+        declaration = Variable("V", "c.c", F32, None, None, DECLARED_ONLY, True)
+        _, notes = judged(dictionary, replace(image(definition), declarations=(declaration,)), "V")
+        assert notes == [(UNCOMPARED,)]
 
     def test_one_that_c_takes_for_the_definition_s_passes_a_strict_run(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -1226,9 +1240,9 @@ class TestUnitsThatDeclareWhatAnotherDefines:
         ]
 
 
-def extern_line(text: str) -> int:
-    """The line of ``externs.h`` that ends in ``text``."""
-    lines = (FIXTURES / "src" / "externs.h").read_text(encoding="utf-8").splitlines()
+def extern_line(text: str, source: str = "externs.h") -> int:
+    """The line of ``source`` that ends in ``text``."""
+    lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()
     (line,) = [number for number, held in enumerate(lines, start=1) if held.endswith(f" {text}")]
     return line
 

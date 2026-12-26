@@ -92,7 +92,7 @@ run that reads the linked image for the a2l's addresses closes most of that: it 
 definition of each variable it places - size, encoding, qualifiers and shape - to the declaration,
 on every image, and a consumer's ``extern`` to the type of that definition and the qualifiers of
 its kind where the compiler records it in the debug information, which gcc does for a variable a
-unit reads and clang does not. A definition of another type, or a template that drops a ``const``
+unit uses and clang does not. A definition of another type, or a template that drops a ``const``
 or ``volatile`` there, is a warning, ``elf-mismatch``, and so is a header that gives another type
 or drops them, on a gcc image.
 Changing the scaling is one edit in one file when the variables name a shared type, and one

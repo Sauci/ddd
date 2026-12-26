@@ -384,10 +384,11 @@ class TestAVariableTheImageHoldsOtherwise:
         ("datatype", "held", "what"),
         [
             ("uint32", POINTER, "a pointer"),
+            ("uint32", Unsupported("an _Atomic type", U32), "an _Atomic type"),
             ("uint32", Struct("Pair_s", 4, ()), "struct Pair_s"),
             ("uint32", Typedef("Pair_t", Struct(None, 4, ())), "Pair_t"),
         ],
-        ids=["a pointer", "a structure", "a typedef of an anonymous structure"],
+        ids=["a pointer", "atomic", "a structure", "a typedef of an anonymous structure"],
     )
     def test_a_type_that_is_no_number(
         self, tmp_path: Path, datatype: str, held: CType, what: str

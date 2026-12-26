@@ -230,12 +230,16 @@ class TestTypes:
             ("DW_TAG_rvalue_reference_type", "a reference"),
             ("DW_TAG_subroutine_type", "a function"),
             ("DW_TAG_ptr_to_member_type", "a pointer to member"),
-            ("DW_TAG_atomic_type", "an _Atomic type"),
             ("DW_TAG_unspecified_type", "an unspecified type"),
         ],
     )
     def test_a_type_ddd_has_no_word_for_is_unsupported_by_name(self, tag: str, what: str) -> None:
         assert type_of(die(tag, of=U8)) == Unsupported(what)
+
+    def test_an_atomic_type_is_unsupported_and_says_what_it_is_of(self) -> None:
+        """Which is all a unit of DWARF 4 states of the same type."""
+        entry = die("DW_TAG_atomic_type", of=die("DW_TAG_volatile_type", of=U8))
+        assert type_of(entry) == Unsupported("an _Atomic type", Qualified(U8_TYPE, volatile=True))
 
     def test_a_tag_nobody_named_is_unsupported_by_its_number(self) -> None:
         assert type_of(die(0x4109)) == Unsupported("a type DWARF tags 16649")

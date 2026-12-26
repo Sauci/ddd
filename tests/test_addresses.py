@@ -16,7 +16,6 @@ import ddd.addresses
 from ddd.addresses import Placed, addresses_from_image, load_address_map
 from ddd.backends.a2l.options import weigh_addresses
 from ddd.elf import (
-    ATOMIC,
     DECLARED_ONLY,
     DISCARDED,
     DROPPED,
@@ -1324,7 +1323,7 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
             "as 5 bytes"
         }
 
-    @pytest.mark.parametrize("what", [ATOMIC, "a union", UNSIZED])
+    @pytest.mark.parametrize("what", ["an _Atomic type", "a union", UNSIZED])
     def test_a_member_whose_type_states_no_size_starts_inside_the_symbol(self, what: str) -> None:
         """How far it reaches is not known, and it starts where the next variable does."""
         longer = Struct("Cell_s", 8, (*self.AGE_RAW.members, Member("last", Unsupported(what), 32)))

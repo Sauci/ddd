@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from ddd.elf import (
-    ATOMIC,
     DISCARDED,
     DROPPED,
     DW_ATE_BOOLEAN,
@@ -53,6 +52,7 @@ S32 = Base("int", DW_ATE_SIGNED, 4)
 F32 = Base("float", DW_ATE_FLOAT, 4)
 BOOL = Base("_Bool", DW_ATE_BOOLEAN, 1)
 POINTER = Unsupported("a pointer")
+ATOMIC = "an _Atomic type"
 
 PAIR = Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
 MODE = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 1)))
@@ -364,28 +364,55 @@ class TestWhatAUnitLeavesOut:
         left_out, whole = wrap(Unsupported(what)), wrap(PAIR)
         assert said(left_out, whole) == []
         assert said(whole, left_out) == []
+        for one, other in ((left_out, whole), (whole, left_out)):
+            assert Comparison(enumerators=True).of(at(one), at(other)) is None
+
+    def test_each_unit_may_leave_out_another_part(self) -> None:
+        def pair(first: CType, second: CType) -> Struct:
+            return Struct("Two_s", 8, (Member("one", first, 0), Member("two", second, 32)))
+
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(pair(left_out, U32), pair(F32, left_out)) == []
+        assert said(pair(left_out, U32), pair(left_out, F32)) == [
+            ("a.c", f"with 'V.two' as {NUMBER} at byte 4 of its structure"),
+            (
+                "b.c",
+                "with 'V.two' as a floating point number of 4 bytes at byte 4 of its structure",
+            ),
+        ]
 
     @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
     def test_a_type_that_one_unit_alone_calls_atomic_agrees_with_any(self, wrap: object) -> None:
         """DWARF states ``_Atomic`` from version 5 on, and a unit of an earlier one states the same
         type without it."""
         assert callable(wrap)
-        atomic, plain = wrap(Unsupported(ATOMIC)), wrap(U32)
+        atomic, plain = wrap(Unsupported(ATOMIC, Typedef("uint32_t", U32))), wrap(U32)
         assert said(atomic, plain) == []
         assert said(plain, atomic) == []
         assert said(atomic, atomic) == []
 
-    def test_two_atomic_types_are_held_to_what_dwarf_says_beside_that(self) -> None:
-        two, three = (Array(Unsupported(ATOMIC), (extent,)) for extent in (2, 3))
-        assert said(two, three) == [
-            ("a.c", "as an array [2] whose element is an _Atomic type"),
-            ("b.c", "as an array [3] whose element is an _Atomic type"),
+    @pytest.mark.parametrize("other", [F32, Unsupported(ATOMIC, F32)], ids=["plain", "atomic"])
+    def test_an_atomic_type_is_held_to_what_it_is_of(self, other: CType) -> None:
+        """A floating point number under the name of an atomic integer is another variable's."""
+        words = "a floating point number of 4 bytes"
+        assert said(Unsupported(ATOMIC, U32), other) == [
+            ("a.c", f"as {NUMBER}"),
+            ("b.c", f"as {words}"),
+        ]
+        assert said(nested(other), nested(Unsupported(ATOMIC, U32))) == [
+            ("a.c", f"with 'V.inner' as {words} at byte 4 of its structure"),
+            ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
         ]
 
-    def test_a_member_that_one_unit_calls_atomic_is_held_to_its_name(self) -> None:
-        assert said(nested(Unsupported(ATOMIC), name="ticks"), nested(U32)) == [
-            ("a.c", "with 'V.ticks' as an _Atomic type at byte 4 of its structure"),
-            ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+    def test_a_qualifier_counts_on_either_side_of_atomic(self) -> None:
+        """gcc nests the two in either order, by what else the unit declares: one declaration of
+        a header is stated in both ways in one image."""
+        around = Qualified(Unsupported(ATOMIC, U32), volatile=True)
+        within = Unsupported(ATOMIC, Qualified(U32, volatile=True))
+        assert said(around, within) == []
+        assert said(within, Unsupported(ATOMIC, U32)) == [
+            ("a.c", "as a volatile unsigned integer of 4 bytes"),
+            ("b.c", f"as {NUMBER}"),
         ]
 
     def test_a_place_the_image_does_not_state_agrees_with_any(self) -> None:

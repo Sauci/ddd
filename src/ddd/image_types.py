@@ -23,7 +23,6 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from ddd.elf import (
-    ATOMIC,
     DROPPED,
     DW_ATE_BOOLEAN,
     DW_ATE_FLOAT,
@@ -49,7 +48,6 @@ from ddd.models import format_shape
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 _UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
-_ATOMIC = Unsupported(ATOMIC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +68,9 @@ class Peeled:
         return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
 
 
-def peeled(ctype: CType) -> Peeled:
+def peeled(ctype: CType, *, atomic: bool = False) -> Peeled:
+    """``ctype``, taken apart. ``atomic`` peels ``_Atomic`` off as well, on either side of which gcc
+    may state a qualifier."""
     const = volatile = False
     dimensions: list[int] = []
     typedef: str | None = None
@@ -85,6 +85,8 @@ def peeled(ctype: CType) -> Peeled:
         elif isinstance(ctype, Array):
             dimensions.extend(ctype.dimensions)
             ctype = ctype.element
+        elif atomic and isinstance(ctype, Unsupported) and ctype.of is not None:
+            ctype = ctype.of
         else:
             return Peeled(ctype, tuple(dimensions), const, volatile, typedef)
 
@@ -266,8 +268,8 @@ class Comparison:
 
     def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
         """What each says there; None where they agree."""
-        one, other = peeled(first.type), peeled(second.type)
-        if not _comparable(one, other):
+        one, other = peeled(first.type, atomic=True), peeled(second.type, atomic=True)
+        if not (one.stated and other.stated):
             return None
         ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
         if ours != theirs:
@@ -303,13 +305,13 @@ class Comparison:
 
     def _member(self, one: Member, other: Member, trail: _Trail) -> tuple[str, str] | _Walk:
         """The place of a member where the two differ on it, else the walk within it."""
-        ours, theirs = peeled(one.type), peeled(other.type)
+        ours, theirs = peeled(one.type, atomic=True), peeled(other.type, atomic=True)
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
             one.name != other.name
             or one.bit_size != other.bit_size
             or (placed and one.bit_offset != other.bit_offset)
-            or (_comparable(ours, theirs) and self._words(ours) != self._words(theirs))
+            or (ours.stated and theirs.stated and self._words(ours) != self._words(theirs))
         ):
             return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
         # C reaches the members of an unnamed structure as those of the one holding it.
@@ -357,12 +359,6 @@ class Comparison:
             return f"{kind_of(core)} of {counted(core.size, 'byte')}"
         assert isinstance(core, Unsupported)
         return core.what
-
-
-def _comparable(one: Peeled, other: Peeled) -> bool:
-    """Whether two units say of a type what can be held against each other: neither leaves it out,
-    and not one of them alone calls it ``_Atomic``, which the other may have no word for."""
-    return one.stated and other.stated and (one.core == _ATOMIC) == (other.core == _ATOMIC)
 
 
 def _spelled(trail: _Trail) -> str:

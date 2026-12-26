@@ -5256,8 +5256,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
             "structure its size and the name, the place, the width and the type of each member.",
             "What a unit leaves out, as `-g1` leaves out every type, is held against none, and "
-            "neither is `_Atomic`, which DWARF states from version 5 on, where one unit says it "
-            "and another does not.",
+            "neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of "
+            "one type with `uint32_t`, and of another than `float`.",
             "The variable is described by the first unit, by name, that leaves nothing of its type "
             "out, the ones that state its address first, or, where each leaves something out, as "
             "the length of a structure's last array, by the first that gives it a type.",

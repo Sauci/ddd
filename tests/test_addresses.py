@@ -1446,6 +1446,20 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
         """As one written in assembly states none."""
         assert self.found(self.LONGER, symbols=("Cell.end",)).addresses == {"Cell.end": 0x104}
 
+    def test_a_variable_clang_renamed_ends_where_the_renamed_symbol_does(self) -> None:
+        types = ("a.c", self.LONGER), ("b.c", self.AGE_RAW)
+        img = replace(
+            image(*(stored("Cell", ctype, unit=unit, address=0x100) for unit, ctype in types)),
+            renamed={("Cell", 0x100): "Cell.0"},
+            object_sizes={("Cell.0", 0x100): 4},
+        )
+        found = placed(img, "Cell.raw", "Cell.end")
+        assert found.links == {"Cell.raw": ("Cell.0", 2)}
+        assert found.reasons == {
+            "Cell.end": "'Cell.end' reaches past the end of 'Cell', which the symbol table holds "
+            "as 4 bytes"
+        }
+
     def test_the_word_of_a_bitfield_ends_where_the_symbol_does(self) -> None:
         """The most aligned word that holds the field reaches past the symbol of 6 bytes."""
         field = Struct("Cell_s", 8, (Member("f", U32, 36, 3),))

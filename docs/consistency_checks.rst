@@ -945,7 +945,8 @@ it is either a smell or a decision somebody should have taken consciously.
        an enum of its size and sign is no other type, nor is an unsigned one of one byte for a
        boolean, nor an array declared without its length. Only declarations the image's debug
        information states are seen, which gcc writes for a variable a unit reads and clang does not,
-       and none written inside a function.
+       none written inside a function, and none of a name two globals had before the link, as a
+       library leaves it that keeps its names to itself.
 
 Information
 ~~~~~~~~~~~

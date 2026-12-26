@@ -2114,9 +2114,10 @@ Warnings:
   declares the variable so, naming the units compiled with it, what each of the two is where they
   first differ, and the line, in a note. The declarations are those the image's debug information
   states at the top of a unit, which gcc writes for a variable a unit reads and clang leaves out, so
-  the images of clang say nothing of them, and one written inside a function is not read. It is a
-  warning, so a `--strict` build stops at it; the A2L is written from the description either way,
-  and a calibration tool reads the image by it.
+  the images of clang say nothing of them, and one written inside a function is not read. Nor is one
+  held to anything where two globals had its name before the link, since which of them it means is
+  not known ([section 7.3](#73-toolbox)). It is a warning, so a `--strict` build stops at it; the
+  A2L is written from the description either way, and a calibration tool reads the image by it.
 
 Information:
 
@@ -4159,9 +4160,11 @@ byte. The variable's `const` and `volatile` do not count either, which `--image`
 description. An array whose length one of them leaves out, as `extern float Table[];` does, is
 compared by its elements and by the dimensions both state. The declarations are those the debug
 information states at the top of a unit, which gcc writes for a variable the unit uses and clang
-does not. One that names another symbol, with `__asm__`, is not of the variable. Where two globals
-of the name have an address, as a tool leaves them that makes the symbols of a module local before
-it is linked, nothing says which of them an `extern` means, and none is held to either.
+does not. One that names another symbol, with `__asm__`, is not of the variable. Nor is an `extern`
+held to a definition where two globals had the name before the link, as a tool leaves them that
+makes the symbols of a module local first: nothing says which of the two a unit was given, though
+the debug information may describe only one of them, the other's unit being built without `-g`, and
+the linker may have kept only one.
 
 What the image states, the declaration states:
 

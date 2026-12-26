@@ -104,8 +104,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
                 if one.apart is None and one not in taken:
                     taken.add(one)
                     chosen.append((variable, argument.text))
-                    if one is _only_global(described[name]):
-                        _report_declarations(one, declared.get(name, ()), of_externs, image, bag)
+                    _report_declarations(one, declared.get(name, ()), of_externs, image, bag)
                 continue
             if name in judged:
                 continue
@@ -184,18 +183,6 @@ def _variables(
         twin.append(static)
     found.extend(_described(group, image, comparison) for group in statics)
     return found
-
-
-def _only_global(variables: Sequence[_Described]) -> _Described | None:
-    """The one variable of a name that an ``extern`` of another unit can mean: the global the image
-    has at an address, or None where it has none, or two, which a tool leaves that makes the
-    symbols of a module local before it is linked."""
-    found = [
-        one
-        for one in variables
-        if one.address is not None and any(each.external for each in one.by)
-    ]
-    return found[0] if len(found) == 1 else None
 
 
 def _reached(
@@ -293,8 +280,11 @@ def _report_declarations(
     bag: DiagnosticBag,
 ) -> None:
     """Warn of each line of the source that declares a global with another type than its definition
-    has. The definition is right, so the variable is described as it is defined."""
+    has. The definition is right, so the variable is described as it is defined. A ``static`` is
+    no other unit's to declare."""
     definitions = [each for each in one.by if each.external]
+    if not definitions:
+        return
     definition = fullest(sorted(definitions, key=lambda each: each.address is None))
     for apart in declared_apart(definition, declarations, comparison):
         report(

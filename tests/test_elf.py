@@ -919,7 +919,14 @@ class TestVariables:
             return variable(name, located=False, DW_AT_declaration=DECLARATION)
 
         units = [
-            FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared"), variable(b"Shared")), "def.c"),
+            FakeUnit(
+                die(
+                    "DW_TAG_compile_unit",
+                    declared(b"Shared"),
+                    variable(b"Shared", DW_AT_external=EXTERNAL),
+                ),
+                "def.c",
+            ),
             FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared"), declared(b"Nowhere")), "a.c"),
             FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared")), "b.c"),
         ]
@@ -934,8 +941,9 @@ class TestVariables:
         """``config.c`` of two directories, each compiled in its own: what one defines the other
         declares, and the unit's name says nothing of which is which."""
         declared = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
         units = [
-            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "config.c"),
+            FakeUnit(die("DW_TAG_compile_unit", defined), "config.c"),
             FakeUnit(die("DW_TAG_compile_unit", declared), "config.c"),
         ]
         found: list[Variable] = []
@@ -951,8 +959,9 @@ class TestVariables:
         scoped = die(
             "DW_TAG_variable", specification=inside, DW_AT_location=Attr(AT, "DW_FORM_exprloc")
         )
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
         units = [
-            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "def.c"),
+            FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
             FakeUnit(die("DW_TAG_compile_unit", scoped), "scope.cc"),
         ]
         found: list[Variable] = []
@@ -970,8 +979,9 @@ class TestVariables:
         entry = variable(
             b"Shared", located=False, DW_AT_declaration=DECLARATION, **{attribute: symbol}
         )
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
         units = [
-            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "def.c"),
+            FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
             FakeUnit(die("DW_TAG_compile_unit", entry), "use.c"),
         ]
         found: list[Variable] = []
@@ -1052,6 +1062,80 @@ class TestVariables:
     def test_a_name_may_arrive_as_text(self) -> None:
         (found,) = read(variable("Text"))
         assert found.name == "Text"
+
+
+class TestWhichVariableADeclarationMeans:
+    """A linker gives every unit that declares a name the one global symbol of it. A tool that makes
+    the symbols of a module local before it is linked leaves the module's units the module's own,
+    and nothing in the image says which a unit was given. So a declaration is handed out where one
+    variable alone can be meant."""
+
+    THERE = Attr([("DW_OP_addr", [0x104])], "DW_FORM_exprloc")
+    NOWHERE = Attr([("DW_OP_addr", [0])], "DW_FORM_exprloc")
+
+    def stated(self, **attributes: Any) -> Die:
+        return variable(b"Gain", DW_AT_external=EXTERNAL, **attributes)
+
+    def handed(
+        self,
+        *defined: Die,
+        symbols: tuple[tuple[str, int], ...] = (),
+        producer: str = "GNU C17 14.2.0",
+    ) -> list[str]:
+        """The units whose declaration of ``Gain`` is handed out, each of ``defined`` being in a
+        unit of its own and ``symbols`` the global ones of the image."""
+        declared = variable(b"Gain", located=False, DW_AT_declaration=DECLARATION)
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", entry), unit, producer)
+            for entry, unit in ((declared, "use.c"), *zip(defined, ("a.c", "b.c"), strict=False))
+        ]
+        found: list[Variable] = []
+        read_variables(
+            units, big_endian=False, global_symbols=frozenset(symbols), declarations=found
+        )
+        return [entry.unit for entry in found]
+
+    def test_the_one_global_of_the_name(self) -> None:
+        assert self.handed(self.stated()) == ["use.c"]
+        assert self.handed(self.stated(), symbols=(("Gain", 0x100),)) == ["use.c"]
+
+    def test_the_one_that_two_units_describe(self) -> None:
+        """As ``-fcommon`` makes one of the tentative definitions of several."""
+        assert self.handed(self.stated(), self.stated()) == ["use.c"]
+
+    @pytest.mark.parametrize(
+        ("producer", "value"),
+        [
+            ("clang version 19.1.7", {}),
+            ("GNU C17 14.2.0 -O2", {}),
+            ("GNU C17 14.2.0 -O2 -fwhole-program", {"DW_AT_const_value": 3}),
+        ],
+        ids=["dropped for this one", "a weak alias", "folded into its value"],
+    )
+    def test_the_one_beside_what_a_compiler_left_out_of_its_unit(
+        self, producer: str, value: dict[str, int]
+    ) -> None:
+        """No other unit was given that one. gcc describes an alias as a variable without a
+        location, and a strong definition elsewhere takes the place of a weak one (measured)."""
+        left_out = self.stated(located=False, **value)
+        for entries in ((self.stated(), left_out), (left_out, self.stated())):
+            assert self.handed(*entries, producer=producer) == ["use.c"]
+
+    def test_not_a_static(self) -> None:
+        assert self.handed(variable(b"Gain")) == []
+        assert self.handed(variable(b"Gain"), self.stated(DW_AT_location=self.THERE)) == ["use.c"]
+
+    def test_neither_of_two_globals(self) -> None:
+        assert self.handed(self.stated(), self.stated(DW_AT_location=self.THERE)) == []
+
+    def test_nor_the_one_kept_of_two_where_the_linker_discarded_the_other(self) -> None:
+        """What nothing of a module uses, the linker drops, the declaration of it is still there."""
+        assert self.handed(self.stated(), self.stated(DW_AT_location=self.NOWHERE)) == []
+
+    def test_nor_the_one_described_where_the_symbol_of_the_name_is_another_s(self) -> None:
+        """Which a unit built without ``-g`` defines, or one in assembly."""
+        assert self.handed(self.stated(), symbols=(("Gain", 0x104),)) == []
+        assert self.handed(self.stated(), symbols=(("Loss", 0x104),)) == ["use.c"]
 
 
 class TestLinkage:
@@ -2807,6 +2891,57 @@ class TestUnitsThatDeclareOtherwiseInTheImage:
         )
         assert captured.err.startswith(warned)
         assert "5 warnings, 1 info\n" in captured.err
+
+
+class TestAModuleThatKeepsItsNamesInTheImage:
+    """module-localized.elf: a module whose variables were made local before it was linked, beside
+    an application that has two of their names as well. What module_use.c declares is right for
+    those two, and of another type than the application's."""
+
+    def declared(self, image: str = "module-localized") -> list[tuple[str, str]]:
+        return [
+            (entry.name, entry.unit) for entry in open_image(FIXTURES / f"{image}.elf").declarations
+        ]
+
+    def test_only_the_one_whose_name_nothing_else_has_is_known_to_be_meant(self) -> None:
+        assert self.declared() == [("Module_Own", "module_use.c")]
+
+    def test_a_label_is_what_a_unit_was_given_too(self, tmp_path: Path) -> None:
+        """An assembler gives a symbol neither a type nor a size where the source states none."""
+
+        def unstated(symbol: Any, entry: bytearray) -> None:
+            if (symbol.name, symbol["st_info"]["bind"]) == ("Module_Undescribed", "STB_GLOBAL"):
+                entry[4] &= 0xF0  # st_info: its binding alone
+                entry[16:24] = bytes(8)  # st_size
+
+        image = with_symbols(tmp_path, "module-localized", unstated)
+        assert self.declared(image) == [("Module_Own", "module_use.c")]
+
+    def test_a_symbol_the_image_only_asks_for_is_none(self, tmp_path: Path) -> None:
+        def undefined(symbol: Any, entry: bytearray) -> None:
+            if (symbol.name, symbol["st_info"]["bind"]) == ("Module_Undescribed", "STB_GLOBAL"):
+                entry[6:8] = bytes(2)  # st_shndx
+
+        image = with_symbols(tmp_path, "module-localized", undefined)
+        assert self.declared(image) == [
+            ("Module_Undescribed", "module_app.c"),
+            ("Module_Undescribed", "module_use.c"),
+            ("Module_Own", "module_use.c"),
+        ]
+
+    def test_only_that_one_is_warned_about(self) -> None:
+        _, said = from_elf(
+            "module-localized", "module_app.c:Module_Dropped", "Module_Undescribed", "Module_Own"
+        )
+        assert said == [
+            (
+                "elf-extern-conflict",
+                "'Module_Own' is declared as a floating point number of 4 bytes by "
+                "'module_use.c', and defined as an unsigned integer of 4 bytes by "
+                "'module_def.c': the linker does not compare the two, so code compiled with that "
+                "declaration uses the variable as what it is not",
+            )
+        ]
 
 
 class TestTypesClangLeavesInAnotherUnit:

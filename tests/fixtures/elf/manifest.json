@@ -17,6 +17,10 @@
     "tests/fixtures/elf/src/gold_unused.c": "33d28690cef5712c8111cbb817d3e4295ab1dd241031d3351f7b28507925a5c1",
     "tests/fixtures/elf/src/lto.c": "cbb3ae9ca73fe507ccd6903ad2d4402efead45c1513ed6092e697cc4c2844253",
     "tests/fixtures/elf/src/main.c": "94d8ea18636832193b966a68432e2c17d7c2662f79935567af0bda40c9cc5c1e",
+    "tests/fixtures/elf/src/module_app.c": "56cd07ec09118bd618d37074e6368276665c6c768feab1c82e09642ca6f2f917",
+    "tests/fixtures/elf/src/module_cal.c": "f660c92d9171288eeabc453fdad324b8976245697c2321118d1e627d1d074a3e",
+    "tests/fixtures/elf/src/module_def.c": "9bb6ad6167cdf81289152a066da50a73a4c665e685a934c68f46545ec3c3d377",
+    "tests/fixtures/elf/src/module_use.c": "6d177049ef7be698ff506c0bd51de7ab5f706f403fa745d5dd83f5224f6386a7",
     "tests/fixtures/elf/src/nodebug.c": "4d9b7026ea22d7bcf5558ec25e9cbe531201e7702b06db9d6a813f2c27515ae1",
     "tests/fixtures/elf/src/overlay.c": "0cc46a8273f1a8922614d82046e8b76e99c84ea6aa8d40294f81dde77796b409",
     "tests/fixtures/elf/src/overlay.ld": "e05e4e16f5382092059a6f3d68343064211703c7e5b3129608019fb985cdfa1b",
@@ -27,7 +31,7 @@
     "tests/fixtures/elf/src/unit_a.c": "2c1ad445a0e8436d8cfd4583f3c6ce7372509cdf4f9348c152d4aeb94d7cbd3a",
     "tests/fixtures/elf/src/unit_b.c": "d01310e13f21f7e58ddf908944b4cb003aba9bbbe5b4850f2e08d77251591d1c",
     "docker/elf-fixtures.Dockerfile": "2a1a95cd898e573af445df1683b4d531134794c14d2c38a1ce761d12c94ba521",
-    "docker/build_elf_fixtures.py": "f59b30db4f542572293fc73c30da9b65602e7f13944d800ff68d87db7a9c66c8"
+    "docker/build_elf_fixtures.py": "2caa6d4f805f698f1e610f60649a29afdc24afac5547d4ee1bf4af301cdb2056"
   },
   "rows": {
     "x86_64": {
@@ -5133,6 +5137,69 @@
           "name": "Extern_View",
           "section": ".bss",
           "contents": false,
+          "size": 4
+        }
+      ]
+    },
+    "module-localized": {
+      "compiler": "x86_64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
+      "source": "module_app.c",
+      "flags": [
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-fdata-sections",
+        "-ffunction-sections",
+        "-Wl,--gc-sections",
+        "-static",
+        "-no-pie"
+      ],
+      "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "Advanced Micro Devices X86-64",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_aranges",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_rnglists",
+          ".debug_str"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Module_Dropped",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Module_Own",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Module_Undescribed",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Module_Undescribed",
+          "section": ".data",
+          "contents": true,
           "size": 4
         }
       ]

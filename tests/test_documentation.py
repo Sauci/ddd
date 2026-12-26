@@ -5090,7 +5090,9 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "first differ, and the line, in a note.",
             "The declarations are those the image's debug information states at the top of a "
             "unit, which gcc writes for a variable a unit reads and clang leaves out, so the "
-            "images of clang say nothing of them, and one written inside a function is not read.",
+            "images of clang say nothing of them, and one written inside a function is not read. "
+            "Nor is one held to anything where two globals had its name before the link, since "
+            "which of them it means is not known ([section 7.3](#73-toolbox)).",
         ):
             assert sentence in spec, sentence
         assert "and only the qualifiers are compared" not in spec
@@ -5102,7 +5104,9 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "what it is not. An integer for an enum of its size and sign is no other type, nor is "
             "an unsigned one of one byte for a boolean, nor an array declared without its length.",
             "Only declarations the image's debug information states are seen, which gcc writes "
-            "for a variable a unit reads and clang does not, and none written inside a function.",
+            "for a variable a unit reads and clang does not, none written inside a function, and "
+            "none of a name two globals had before the link, as a library leaves it that keeps its "
+            "names to itself.",
         ):
             assert sentence in checks, sentence
 
@@ -5380,9 +5384,11 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "compared by its elements and by the dimensions both state.",
             "The declarations are those the debug information states at the top of a unit, which "
             "gcc writes for a variable the unit uses and clang does not. One that names another "
-            "symbol, with `__asm__`, is not of the variable. Where two globals of the name have an "
-            "address, as a tool leaves them that makes the symbols of a module local before it is "
-            "linked, nothing says which of them an `extern` means, and none is held to either.",
+            "symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a "
+            "definition where two globals had the name before the link, as a tool leaves them that "
+            "makes the symbols of a module local first: nothing says which of the two a unit was "
+            "given, though the debug information may describe only one of them, the other's unit "
+            "being built without `-g`, and the linker may have kept only one.",
             "A finding about a variable is located at its declaration in the C source, as the "
             "image recorded the path, and `elf-extern-conflict` at the `extern`, with a note at "
             "the definition.",
@@ -5401,7 +5407,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "an unsigned one of one byte may for a boolean. An array declared without its length, "
             "as `extern float Table[];`, is compared by its elements.",
             "Only gcc records what a unit declares of a variable it uses and does not define, and "
-            "an `extern` written inside a function is not read.",
+            "an `extern` written inside a function is not read. Neither is one held to anything "
+            "whose name two globals had before the link, as a library leaves it that keeps its "
+            "names to itself: the image does not say which of the two a unit was given.",
         ):
             assert sentence in page, sentence
 

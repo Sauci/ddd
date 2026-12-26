@@ -285,7 +285,9 @@ The types are compared as those of two definitions are, but for ``const`` and ``
 integer of the size and the sign of an enum may stand for it, as an unsigned one of one byte may for
 a boolean. An array declared without its length, as ``extern float Table[];``, is compared by its
 elements. Only gcc records what a unit declares of a variable it uses and does not define, and an
-``extern`` written inside a function is not read.
+``extern`` written inside a function is not read. Neither is one held to anything whose name two
+globals had before the link, as a library leaves it that keeps its names to itself: the image does
+not say which of the two a unit was given.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

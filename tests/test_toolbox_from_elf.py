@@ -2581,26 +2581,6 @@ class TestAnExternOfAnotherType:
         chosen_units, said = self.told(img, "Gain")
         assert (chosen_units, [check for check, _ in said]) == ([], ["elf-type-conflict"])
 
-    def test_nor_where_two_globals_have_the_name_and_which_it_means_is_not_known(self) -> None:
-        img = self.with_declarations(
-            [stored("Gain", U32, unit="a.c"), stored("Gain", U32, unit="b.c", address=0x104)],
-            self.declared(F32),
-        )
-        assert self.told(img, "a.c:Gain") == (["a.c"], [])
-
-    def test_one_the_linker_discarded_is_not_the_one_it_means(self) -> None:
-        img = self.with_declarations(
-            [
-                stored("Gain", U32, unit="a.c", address=None, missing=DISCARDED),
-                stored("Gain", U32, unit="b.c"),
-            ],
-            self.declared(F32),
-        )
-        assert self.told(img, "b.c:Gain") == (
-            ["b.c"],
-            [("elf-extern-conflict", self.WRONG.format("use.c", "b.c"))],
-        )
-
     def test_a_variable_ddd_cannot_state_is_warned_about_beside_its_refusal(self) -> None:
         img = self.with_declarations(
             [stored("Gain", Unsupported("a pointer"), unit="def.c")], self.declared(U32)

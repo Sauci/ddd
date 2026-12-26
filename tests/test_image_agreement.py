@@ -1208,6 +1208,23 @@ class TestUnitsThatDeclareWhatAnotherDefines:
             for unit in ("externs_a.c", "externs_b.c")
         ]
 
+    def test_a_module_that_keeps_its_names_is_not_held_to_the_application_s(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``module-localized.elf``: the module's ``Module_Dropped`` was a variable of its own, and
+        its unit declares it as that was; what it declares of ``Module_Own`` is wrong."""
+        write_project(
+            tmp_path,
+            declare("local", "Module_Dropped", "uint32"),
+            declare("local", "Module_Own", "uint32"),
+        )
+        code, said = run_generate(capsys, tmp_path, FIXTURES / "module-localized.elf")
+        assert code == EXIT_OK, said
+        assert re.findall(r"warning\[elf-mismatch\]: (.*)", said) == [
+            "'Module_Own' is declared as a floating point number of 4 bytes by 'module_use.c', "
+            "and defined as an unsigned integer of 4 bytes by 'module_def.c'"
+        ]
+
 
 def extern_line(text: str) -> int:
     """The line of ``externs.h`` that ends in ``text``."""

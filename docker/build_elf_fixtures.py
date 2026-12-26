@@ -50,6 +50,8 @@ COMMON = ("-O2", "-std=gnu11", "-ffreestanding", "-fno-common")
 TLS = "FIXTURE_TLS"
 FOLDED = "FIXTURE_FOLDED"
 NEGATIVE_COMPILER = "x86_64-linux-gnu-gcc"
+NEGATIVE_OBJCOPY = "x86_64-linux-gnu-objcopy"
+MODULE_OWN = "Module_*"
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,10 @@ class Negative:
     plain: tuple[str, ...] = ()
     """Further sources built without ``-g`` and linked in: units whose symbols the image holds
     and whose variables its debug information does not describe."""
+
+    module: tuple[str, ...] = ()
+    """Further sources, linked into one object first, in which the variables named by
+    :data:`MODULE_OWN` are then made local: a module that keeps its names to itself."""
 
     suffix: str = "c"
     """The extension of ``source`` and of ``also``."""
@@ -189,6 +195,13 @@ NEGATIVES = (
         ("-gdwarf-5",),
         also=("externs_a", "externs_b"),
     ),
+    Negative(
+        "module-localized",
+        "module_app",
+        ("-gdwarf-5", "-fdata-sections", "-ffunction-sections", "-Wl,--gc-sections"),
+        plain=("module_cal",),
+        module=("module_def", "module_use"),
+    ),
     Negative("sections-overlaid", "overlay", ("-gdwarf-5", "-Wl,-T,overlay.ld")),
     Negative("split-dwarf", "type_units", ("-gdwarf-5", "-gsplit-dwarf")),
     Negative("split-dwarf-4", "type_units", ("-gdwarf-4", "-gsplit-dwarf")),
@@ -245,13 +258,14 @@ an image linked with ``-Wl,-x``, whose symbol table holds the linker's own local
 of the unit's; two units that state one name at one address in two ways (a common symbol at two
 sizes, an array of two lengths, a weak definition over a strong one, and pairs of one size), and
 one unit built without ``-g`` whose symbols are larger than the description of the unit that has
-it; two units that declare what a third defines, by one header that is out of date; two sections a
-linker script overlays at one address; images whose debug information is less than the reader looks
-for: one split into ``.dwo`` files by ``-gsplit-dwarf`` at DWARF 5, one at DWARF 4, where GNU's
-extension names the skeleton's file another way, and one that ``-g1`` leaves without types; a C++
-unit, which the reader refuses in part; and what clang makes of variables beyond ``-O2``: blocks of
-them, one of which the linker discards, link-time optimisation, and the thin kind of it, linked by
-GNU ld, and by lld with ``-Wl,-x``."""
+it; two units that declare what a third defines, by one header that is out of date; a module whose
+variables were made local before it was linked, beside an application that has two of their names as
+well; two sections a linker script overlays at one address; images whose debug information is less
+than the reader looks for: one split into ``.dwo`` files by ``-gsplit-dwarf`` at DWARF 5, one at
+DWARF 4, where GNU's extension names the skeleton's file another way, and one that ``-g1`` leaves
+without types; a C++ unit, which the reader refuses in part; and what clang makes of variables
+beyond ``-O2``: blocks of them, one of which the linker discards, link-time optimisation, and the
+thin kind of it, linked by GNU ld, and by lld with ``-Wl,-x``."""
 
 _SYMBOL = re.compile(
     r"^\s*\d+:\s+[0-9a-f]+\s+(?P<size>0x[0-9a-f]+|\d+)\s+(?P<type>\w+)\s+\w+\s+\w+\s+"
@@ -433,11 +447,39 @@ def build_negative(negative: Negative, work: Path) -> Path:
             f"{negative.source}.{negative.suffix}",
             *(f"{unit}.{negative.suffix}" for unit in negative.also),
             *plain,
+            *build_module(negative, work, prefix),
             "-o",
             str(image),
         ]
     )
     return image
+
+
+def build_module(negative: Negative, work: Path, prefix: str) -> list[str]:
+    """Compile the module of a negative input into one object whose variables are its own; the
+    object, or nothing where the input has no module."""
+    objects: list[str] = []
+    for unit in negative.module:
+        target = work / f"{negative.name}-{unit}.o"
+        run(
+            [
+                *negative.compiler,
+                *negative.common,
+                *(flag for flag in negative.flags if not flag.startswith("-Wl,")),
+                prefix,
+                "-c",
+                f"{unit}.{negative.suffix}",
+                "-o",
+                str(target),
+            ]
+        )
+        objects.append(str(target))
+    if not objects:
+        return []
+    module = str(work / f"{negative.name}-module.o")
+    run([*negative.compiler, "-r", "-nostdlib", *objects, "-o", module])
+    run([NEGATIVE_OBJCOPY, "--wildcard", f"--localize-symbol={MODULE_OWN}", module])
+    return [module]
 
 
 def traits(row: Row, image: Path, found: list[dict[str, object]]) -> dict[str, object]:

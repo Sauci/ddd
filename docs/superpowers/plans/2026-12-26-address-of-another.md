@@ -27,8 +27,8 @@ The same cause gives two more answers that are not true, both without an address
 | What the units describe of the name | Today | After |
 | --- | --- | --- |
 | a variable of a module whose symbols were made local | its address, without a word | `address-missing`: the global one is not described |
-| the same, and the linker discarded it | "the linker discarded its storage" | the same |
-| a `static` | "only as a static" | the same |
+| the same, and the linker discarded it | "the linker discarded its storage" | the same of the `Gain` of `lib.c`, and that the symbol table holds one, and where |
+| a `static` | "only as a static" | as in the first row |
 
 Measured on images of gcc 14.2 and clang 19, linked by GNU ld, gold and lld, with the application's variable plain, common, weak, hidden, in assembly and in a unit whose debug information is split.
 
@@ -75,14 +75,20 @@ class Image:
         # at two addresses
 
 # ddd.image_types, Task 2
-def in_units(variables: Sequence[Variable]) -> str
-        # "'a.c', 'b.c' and 3 others": the units, each once, five of them
+def some_units(names: Sequence[str]) -> str
+        # "'a.c', 'b.c' and 3 others": five of the units, and how many more
 ```
 
 The sentence of Task 2, whose ending is the one of a name that no unit describes at all, and says `.dwo` files where the debug information is split:
 
 ```text
 the image's debug information describes only the 'Gain' of 'lib.c', and not the global one, at 0x403004; the symbol table holds it, so the unit defining it was built without debug information (-g)
+```
+
+And the one of a variable that is described without an address, which may be the program's own (ruling 4):
+
+```text
+the image's debug information has no address for the 'Gain' of 'lib.c': the linker discarded its storage; the symbol table holds one at 0x402000
 ```
 
 ---
@@ -95,7 +101,7 @@ the image's debug information describes only the 'Gain' of 'lib.c', and not the 
 
 ### Task 2: No other variable stands for it
 
-- [ ] **Step 1: The failing tests** of `addresses_from_image` over images built by hand: the three rows of the table above, each by the whole sentence; two units and seven; a split image; a member and a bitfield; a name with a described variable at the global's address, beside a `static` and beside no other, placed as before; a name without a global, placed as before; a name the units only declare, told as before; a variable whose location is no fixed address, which may be the global one: told as before, and no other variable of the name is placed for it.
+- [ ] **Step 1: The failing tests** of `addresses_from_image` over images built by hand: the three rows of the table above, each by the whole sentence; two units and seven; a split image; a member and a bitfield; a name with a described variable at the global's address, beside a `static` and beside no other, placed as before; a name without a global, placed as before; a name the units only declare, told as before; a variable described without an address, for each of the reasons there are, which may be the global one: the second sentence, and no other variable of the name is placed for it.
 - [ ] **Step 2: `_root`** asks `image.globals` first.
 - [ ] **Step 3:** with Task 3, whose words say what this does.
 
@@ -120,6 +126,7 @@ Each is a choice this work made where neither the specification nor the maintain
 1. **Only a global symbol tells.** A link has one global of a name, so a variable described at another address than its symbol's is certainly not the program's. Two local symbols of a name tell nothing, and one of them is enough to be right today: the project's variable, which gold and lld make local where it is hidden or a version script says so, and link-time optimisation of clang's in every case, beside a `static` of a library. Cost: the first item under *Left open*.
 2. **The object gets no address, rather than the one of the symbol.** The table says where the variable is and how large, and not what it is: whether it is the variable of the description at all cannot be held against anything. A name that no unit describes is told the same way today. Cost: an object whose address is known stays at 0, and the sentence gives the address.
 3. **It holds for a supplier's project too.** One that describes the library's own `Gain` got its address, by luck, where the application's `Gain` was not described, and none where it was. It gets none in both now, and is told. Cost: such a project reads the library's address elsewhere, or asks for the module before its symbols are made local.
+4. **A variable described without an address may be the program's own**, so nothing is said of `-g` there. Found while the sentence was tried on more images: lld folds a constant into another of its content (`--icf=safe` is enough for two equal tables that clang compiled) and leaves its debug information as that of a variable it discarded, and gcc describes an alias of a variable without saying where it is. The symbol of each is global all the same. Cost: where it is a library's own that the linker discarded, the sentence names its file and the address of the other, and leaves it to the reader that the other's file has no `-g`.
 
 ## Left open
 

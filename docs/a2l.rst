@@ -652,7 +652,11 @@ name and every structure member by its access path, at the offset the compiler g
 takes the byte order the image states, and an object the image does not place keeps address 0
 and is reported, as ``address-missing``, with why: no variable of that name, or a member the
 image's type does not have, though a bitfield it does not place is left out of the a2l
-instead (`Bitfields`_). An image linked position independent (``-pie``, or ``-static-pie``,
+instead (`Bitfields`_). A library linked in may have a variable of its own with the name of an
+object, its symbols made local before the link (``objcopy --localize-symbol``). The object is
+then the one the symbol table holds as the global, and where the unit that defines that one was
+built without ``-g``, the object has no address, rather than the library's.
+An image linked position independent (``-pie``, or ``-static-pie``,
 which a hosted toolchain's default often is) holds offsets from where it loads, not the
 addresses of a run: the a2l states them as they are, which is right for a project that adds its
 load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is

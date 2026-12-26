@@ -4861,6 +4861,37 @@ class TestTheFivePagesTheImageReaches:
             "offsets included"
         ) in page
 
+    def test_the_specification_and_the_a2l_page_say_which_variable_of_a_name_an_object_is(
+        self,
+    ) -> None:
+        """``TestAnotherVariableOfTheName`` in ``tests/test_addresses.py``."""
+        spec = flattened(SPEC)
+        for sentence in (
+            "every object a dictionary describes being a global. Nor does a variable of which the "
+            "symbol table says that it is not the program's. A link has one global of a name, but "
+            "a library may have had its symbols made local before that (`objcopy "
+            "--localize-symbol`), so that its names clash with nobody's, and its debug information "
+            "calls its variables globals all the same. So where the symbol table holds a symbol "
+            "of the name that is not local, neither a function's nor a thread-local variable's, "
+            "and no unit describes a variable of the name at its address, the object is not "
+            "placed, whatever units describe of the name elsewhere.",
+            "A local symbol tells nothing: a link can make the program's own local, as gold and "
+            "lld do with a hidden one and link-time optimisation with any. Where the table holds "
+            "no other, the object is the global the units describe.",
+            "the image's debug information only declares it, or describes only another variable of "
+            "the name, while the symbol table holds it, the unit defining it built without `-g`, "
+            "or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader "
+            "does not read;",
+        ):
+            assert sentence in spec, sentence
+        assert (
+            "A library linked in may have a variable of its own with the name of an object, its "
+            "symbols made local before the link (``objcopy --localize-symbol``). The object is "
+            "then the one the symbol table holds as the global, and where the unit that defines "
+            "that one was built without ``-g``, the object has no address, rather than the "
+            "library's."
+        ) in flattened(PAGES[A2L_PAGE])
+
 
 class TestWhatThePagesSayOfSymbolLink:
     """``SYMBOL_LINK`` names a linker symbol and the offset from it. With ``--image`` a member's

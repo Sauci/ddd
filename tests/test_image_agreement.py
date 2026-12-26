@@ -1255,6 +1255,54 @@ class TestUnitsThatDeclareWhatAnotherDefines:
         ]
 
 
+class TestAnotherVariableOfTheName:
+    """``module-localized.elf``: the application's ``Module_Undescribed`` is in a unit built without
+    ``-g``. The one that the debug information describes is a ``uint32_t`` of the module's own,
+    whose symbol was made local before the link: held to a description of that type, it is all that
+    is described."""
+
+    IMAGE = FIXTURES / "module-localized.elf"
+    NOTED = (
+        "it reaches the a2l at address 0\n"
+        "    note: the image's debug information describes only the 'Module_Undescribed' of "
+        "'module_def.c', and not the global one, at 0x403004; the symbol table holds it, so the "
+        "unit defining it was built without debug information (-g)\n"
+    )
+
+    def run(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, *extra: str, **stated: Any
+    ) -> tuple[int, str]:
+        write_project(tmp_path, declare("local", "Module_Undescribed", "uint32", **stated))
+        return run_generate(capsys, tmp_path, self.IMAGE, *extra)
+
+    @pytest.mark.parametrize(
+        "stated", [{}, {"condition": "defined(FEATURE)"}], ids=["always there", "conditional"]
+    )
+    def test_the_a2l_does_not_state_its_address(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], stated: dict[str, Any]
+    ) -> None:
+        """An object that states a condition is one the build holds, and is not left out."""
+        code, said = self.run(capsys, tmp_path, **stated)
+        assert code == EXIT_OK, said
+        assert said.startswith(
+            f"{where_of(self.IMAGE)}: warning[address-missing]: the image has no address for "
+            f"'Module_Undescribed'; {self.NOTED}"
+        )
+        assert "1 warning," in said
+        text = (tmp_path / "gen" / "P.a2l").read_text(encoding="utf-8")
+        assert re.findall(r"MEASUREMENT (\w+)|ECU_ADDRESS (\w+)", text)[:2] == [
+            ("Module_Undescribed", ""),
+            ("", "0x00000000"),
+        ]
+
+    def test_it_stops_a_strict_run(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code, said = self.run(capsys, tmp_path, "--strict")
+        assert (code, said.count("error[address-missing]")) == (EXIT_FINDINGS, 1), said
+        assert not (tmp_path / "gen" / "P.a2l").exists()
+
+
 def extern_line(text: str, source: str = "externs.h") -> int:
     """The line of ``source`` that ends in ``text``."""
     lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()

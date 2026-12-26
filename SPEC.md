@@ -3193,15 +3193,23 @@ its own. An object is the image's variable of that name with external linkage: t
 one variable at one address, as `-fcommon` makes them, describe one variable, which is read from the
 first of them that leaves nothing of its type out, or, where each leaves something out, from the
 first that gives it a type, and a `static` of the same name never stands for it, every object a
-dictionary describes being a global. A member is found along its access path, typedefs and
-qualifiers, `_Atomic` among them, seen through before each step: `.name` adds the member's offset
-within its structure, and `[i]`, one per dimension, `i` times the size of what the index steps over,
-so that an array of several dimensions is indexed row-major, as C lays it out. Where the units
-describe the variable with two types, the path is followed in each: the member is placed where every
-unit that has it puts it at one place, whichever is linked first, and is not placed where two put it
-at two, nor where it reaches past the end of the variable, by the size the variable's symbol states,
-in every unit that has it: what lies there is another variable. One whose size this tool does not
-read, as a union's or a pointer's, only has to start before that end. A
+dictionary describes being a global. Nor does a variable of which the symbol table says that it is
+not the program's. A link has one global of a name, but a library may have had its symbols made
+local before that (`objcopy --localize-symbol`), so that its names clash with nobody's, and its
+debug information calls its variables globals all the same. So where the symbol table holds a symbol
+of the name that is not local, neither a function's nor a thread-local variable's, and no unit
+describes a variable of the name at its address, the object is not placed, whatever units describe
+of the name elsewhere. A local symbol tells nothing: a link can make the program's own local, as
+gold and lld do with a hidden one and link-time optimisation with any. Where the table holds no
+other, the object is the global the units describe. A member is found along its access path,
+typedefs and qualifiers, `_Atomic` among them, seen through before each step: `.name` adds the
+member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
+index steps over, so that an array of several dimensions is indexed row-major, as C lays it out.
+Where the units describe the variable with two types, the path is followed in each: the member is
+placed where every unit that has it puts it at one place, whichever is linked first, and is not
+placed where two put it at two, nor where it reaches past the end of the variable, by the size the
+variable's symbol states, in every unit that has it: what lies there is another variable. One whose
+size this tool does not read, as a union's or a pointer's, only has to start before that end. A
 `bits` member is placed in the same walk, at its word ([section 5.2](#52-a2l)): the bits the image
 gives it, counted from the start of its variable, and the window of the member's datatype that holds
 them, the most aligned one of those that end inside the variable. The mask is that of the image's
@@ -3234,8 +3242,9 @@ declared, folded into a constant, removed by the compiler or by link-time optimi
 the linker, thread-local, or at no fixed address; its symbol table holds no object of that name at
 the address the debug information gives, as a linker leaves a variable of a unit it discarded and
 clang one of two constants of one content, or no section of the image holds that address; a variable
-of a C++ namespace or class, which DDD does not read; the image's debug information only declares it
-while the symbol table holds it, the unit defining it built without `-g`, or the debug information
+of a C++ namespace or class, which DDD does not read; the image's debug information only declares
+it, or describes only another variable of the name, while the symbol table holds it, the unit
+defining it built without `-g`, or the debug information
 split into `.dwo` files (`-gsplit-dwarf`), which the reader does not read; the name names globals at
 several addresses; the units describe the variable with two types and put the member at two places,
 or it reaches past the end of the variable, by the size its symbol states; its type has no member of

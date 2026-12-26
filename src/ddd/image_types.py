@@ -133,6 +133,14 @@ def listed(parts: Sequence[str]) -> str:
     return f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
+def some_units(names: Sequence[str]) -> str:
+    """The units ``names`` as prose, each in quotes: five of them, and how many more there are."""
+    units = [f"'{name}'" for name in names[:LISTED_LIMIT]]
+    if len(names) > LISTED_LIMIT:
+        units.append(counted(len(names) - LISTED_LIMIT, "other"))
+    return listed(units)
+
+
 @dataclass(frozen=True, slots=True)
 class Apart:
     """What the units of an image say of one variable they do not agree on."""
@@ -513,12 +521,10 @@ class DeclaredApart:
 
     @property
     def message(self) -> str:
-        units = [f"'{variable.unit}'" for variable in self.by[:LISTED_LIMIT]]
-        if len(self.by) > LISTED_LIMIT:
-            units.append(counted(len(self.by) - LISTED_LIMIT, "other"))
+        units = some_units([variable.unit for variable in self.by])
         return (
-            f"'{self.definition.name}' is declared {self.declared} by {listed(units)}, and "
-            f"defined {self.defined} by '{self.definition.unit}'"
+            f"'{self.definition.name}' is declared {self.declared} by {units}, and defined "
+            f"{self.defined} by '{self.definition.unit}'"
         )
 
 

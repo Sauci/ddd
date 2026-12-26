@@ -139,6 +139,10 @@ A description, a template and what the tool writes from them:
   - "An address the linker left meaningless is not placed": a variable with such an address has its
     a2l record at address 0 with a warning, where it had a wrong address, and a `--strict` or
     `STRICT` build now stops at it.
+  - "A library's own variable no longer stands for an object of its name": an object whose file was
+    built without `-g` has its a2l record at address 0 with a warning, where it had the address of a
+    library's variable, and a `--strict` or `STRICT` build now stops at it, until that file is built
+    with `-g`.
   - "An object the build compiled out is left out of the a2l, and a reference across conditions is
     checked": an `address-missing=info` lowering kept for this is dropped; a tool that expected the
     record, or its comment, finds none; a curve or a map over an axis so left out goes too, as the
@@ -1107,6 +1111,19 @@ A build of DDD from its sources, and a release of it:
   places nothing.  GNU ld 2.44, gold 2.44 and lld 19 are the linkers the specification names as
   tested.  Migrating costs a build that has such a variable: its a2l record is at address 0 with a
   warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it.
+
+* **A library's own variable no longer stands for an object of its name.**  A library may be
+  delivered with its symbols made local (`objcopy --localize-symbol`), so that its names clash with
+  nobody's, and its debug information calls its variables globals all the same.  Where the
+  application defines a variable of one of those names in a file built without `-g`,
+  `ddd generate a2l --image` wrote the address of the library's for it, without a word where the two
+  are of one type, and a calibration tool wrote the library's variable.  The symbol table says which
+  of the two is the program's, so the object is `address-missing` now, and the note names the file
+  of the variable that is described and the address of the one that is not.  It was also said of
+  such an object that the linker had discarded it, or that it was a `static`, where that was true of
+  the library's alone.  Migrating costs a build that has such a variable: its a2l record is at
+  address 0 with a warning where it had a wrong address, and a `--strict` or `STRICT` build now
+  stops at it, until the file is built with `-g`.
 
 * **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and
   `ddd tool from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables

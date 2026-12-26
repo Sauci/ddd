@@ -268,8 +268,9 @@ def addresses_from_image(
     """Place each symbol in ``image``: an object by its name, a member by its access path.
 
     The variable is the one of that name with external linkage, since every object a dictionary
-    describes is a global: a ``static`` of the name never stands for it, and the units that
-    describe one variable at one address, as ``-fcommon`` makes them, describe one variable.
+    describes is a global: a ``static`` of the name never stands for it, nor does one that a
+    library keeps to itself (:func:`_elsewhere`), and the units that describe one variable at one
+    address, as ``-fcommon`` makes them, describe one variable.
     Each step of the path sees through typedefs and qualifiers first; ``.member`` adds the
     member's offset within its structure, and ``[index]``, one per dimension, the index times
     the size of the element, in C's row-major order. The type the path ends at comes back with
@@ -406,6 +407,9 @@ def _root(
     from ddd.elf import DECLARED_ONLY, without_address, without_symbol
     from ddd.image_types import described_apart, fullest, globals_of
 
+    elsewhere = _elsewhere(name, image, named)
+    if elsewhere is not None:
+        return elsewhere
     external = [variable for variable in named if variable.external]
     if not external:
         if named:
@@ -453,6 +457,36 @@ def _root(
     held = Held(variable, variable.type, image.symbol_of(name, address), of_it)
     size = None if apart is None else image.symbol_size(name, address)
     return _Root(address, size, held, tuple(kinds), apart)
+
+
+def _elsewhere(name: str, image: Image, named: Sequence[Variable]) -> str | None:
+    """Why the global ``name`` is none of the variables ``named`` so, where the symbol table has it
+    at another address than any of them; None where it does not say that.
+
+    A library may be delivered with its symbols made local (``objcopy --localize-symbol``), so that
+    its names clash with nobody's, and its debug information calls its variables globals all the
+    same. Only one described with an address, or a ``static``, is certainly not the global: lld
+    folds a constant into another of its content, and leaves the debug information of it as that of
+    a variable it discarded, and gcc describes an alias of a variable without saying where it is.
+    """
+    from ddd.elf import DECLARED_ONLY, OTHER_SCOPE
+    from ddd.image_types import some_units
+
+    address = image.globals.get(name)
+    defined = [each for each in named if each.missing not in (DECLARED_ONLY, OTHER_SCOPE)]
+    if address is None or not defined or any(each.address == address for each in defined):
+        return None
+    nowhere = next((each for each in defined if each.external and each.address is None), None)
+    if nowhere is not None:
+        return (
+            f"the image's debug information has no address for the '{name}' of '{nowhere.unit}': "
+            f"{nowhere.missing}; the symbol table holds one at {address:#x}"
+        )
+    units = some_units(list(dict.fromkeys(each.unit for each in defined)))
+    return (
+        f"the image's debug information describes only the '{name}' of {units}, and not the global "
+        f"one, at {address:#x}{_ending(image)}"
+    )
 
 
 def _ending(image: Image) -> str:

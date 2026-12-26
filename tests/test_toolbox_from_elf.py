@@ -20,6 +20,7 @@ from ddd.diagnostics import CHECKS, STANDALONE_POLICY, DiagnosticBag, Location, 
 from ddd.elf import (
     DECLARED_ONLY,
     DISCARDED,
+    DROPPED,
     DW_ATE_BOOLEAN,
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
@@ -2009,18 +2010,37 @@ class TestTheDescriptionsOfOneVariable:
         """Link-time optimisation keeps one definition of two, and the other's unit states the
         variable without a location: one variable, and no prefix has to choose."""
         img = image(
-            stored("Gain", U32, unit="a.c", address=None, missing=REMOVED),
+            stored("Gain", U32, unit="a.c", address=None, missing=DROPPED),
             stored("Gain", U32, unit="b.c", address=0x104),
         )
         assert self.picked(img, "Gain") == ([("b.c", U32)], [])
         assert self.picked(img, "b.c:Gain") == ([("b.c", U32)], [])
 
-    def test_the_unit_it_was_dropped_from_has_none_of_it(self) -> None:
+    def test_the_unit_it_was_dropped_from_describes_the_one_that_was_kept(self) -> None:
+        """As a unit does whose weak definition gives way to another's: its description states the
+        address of the one that is in the image."""
+        dropped = stored("Gain", Typedef("Gain_t", U32), unit="a.c", address=None, missing=DROPPED)
+        img = image(dropped, stored("Gain", U32, unit="b.c", address=0x104))
+        bag = DiagnosticBag()
+        assert select(img, [wanted("a.c:Gain")], bag) == [
+            replace(dropped, address=0x104, missing="")
+        ]
+        assert bag.sorted == []
+
+    def test_it_stands_for_the_variable_where_the_one_kept_has_no_type(self) -> None:
         img = image(
-            stored("Gain", U32, unit="a.c", address=None, missing=REMOVED),
+            stored("Gain", U16, unit="b.c", address=None, missing=DROPPED),
+            stored("Gain", Unsupported("void"), unit="a.c", address=0x104),
+        )
+        assert self.picked(img, "Gain") == ([("b.c", U16)], [])
+        assert self.picked(img, "a.c:Gain") == ([("a.c", Unsupported("void"))], [])
+
+    def test_a_prefix_naming_it_does_not_hide_that_it_has_another_type(self) -> None:
+        img = image(
+            stored("Gain", U32, unit="a.c", address=None, missing=DROPPED),
             stored("Gain", F32, unit="b.c", address=0x104),
         )
-        assert self.picked(img, "a.c:Gain") == ([], ["elf-no-storage"])
+        assert self.picked(img, "a.c:Gain") == ([], ["elf-type-conflict"])
 
     def test_beside_two_globals_of_the_name_it_is_of_neither(self) -> None:
         """A tool can make the symbols of a module local before it is linked, and the image then
@@ -2028,7 +2048,7 @@ class TestTheDescriptionsOfOneVariable:
         img = image(
             stored("Gain", U8, unit="a.c", address=0x104),
             stored("Gain", U8, unit="b.c", address=0x108),
-            stored("Gain", U32, unit="c.c", address=None, missing=REMOVED),
+            stored("Gain", U32, unit="c.c", address=None, missing=DROPPED),
         )
         assert self.picked(img, "Gain") == ([], ["elf-symbol-ambiguous"])
         assert self.picked(img, "a.c:Gain") == ([("a.c", U8)], [])

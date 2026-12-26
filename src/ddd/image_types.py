@@ -23,13 +23,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ddd.elf import (
+    DROPPED,
     DW_ATE_BOOLEAN,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
-    REMOVED,
     UNSTATED,
     Array,
     Base,
@@ -139,15 +139,15 @@ def globals_of(external: Sequence[Variable]) -> list[list[Variable]]:
     optimisation dropped for another's leaves its unit a description without a location, which is
     of the variable the image does hold, where it holds one. Two at two addresses are two, as a
     tool leaves them that makes the symbols of a module local before it is linked: what was
-    dropped for one of them does not say for which, and what the linker discarded was dropped
-    for none, so either is a variable of its own.
+    dropped for one of them does not say for which, so it is a variable of its own. So is what the
+    linker discarded, or gcc removed from a program it was given whole, which was for none.
     """
     addresses = {variable.address for variable in external if variable.address is not None}
     (kept,) = addresses if len(addresses) == 1 else (None,)
     at: dict[int, list[Variable]] = {}
     alone: list[list[Variable]] = []
     for variable in external:
-        address = kept if variable.missing == REMOVED else variable.address
+        address = kept if variable.missing == DROPPED else variable.address
         if address is None:
             alone.append([variable])
         else:

@@ -23,6 +23,7 @@ from ddd.diagnostics import DiagnosticBag
 from ddd.elf import (
     DECLARED_ONLY,
     DISCARDED,
+    DROPPED,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
     DW_ATE_SIGNED_CHAR,
@@ -101,6 +102,7 @@ class FakeUnit:
 
     top: Die
     name: str = "unit.c"
+    producer: str = "GNU C17 14.2.0"
     files: dict[int, str] = field(default_factory=lambda: {1: "unit.c"})
     addresses: dict[int, int] = field(default_factory=dict)
     elsewhere: dict[int, FakeUnit] = field(default_factory=dict)
@@ -801,6 +803,26 @@ class TestVariables:
 
     def test_a_variable_without_location_or_value_was_removed(self) -> None:
         (found,) = read(variable(located=False))
+        assert (found.address, found.missing) == (None, REMOVED)
+
+    @pytest.mark.parametrize("producer", ["clang version 19.1.7", ""])
+    def test_a_global_without_one_was_dropped_by_link_time_optimisation(
+        self, producer: str
+    ) -> None:
+        """A compiler that sees one unit keeps every global, which another unit may name."""
+        entry = variable(located=False, DW_AT_external=EXTERNAL)
+        (found,) = read(entry, producer=producer)
+        assert (found.address, found.missing) == (None, DROPPED)
+
+    def test_in_a_unit_of_gcc_s_the_compiler_removed_it(self) -> None:
+        """``-fwhole-program`` makes the globals of a unit its own; the link-time optimisation of
+        gcc is not read."""
+        entry = variable(located=False, DW_AT_external=EXTERNAL)
+        (found,) = read(entry, producer="GNU C17 14.2.0 -O2 -fwhole-program")
+        assert (found.address, found.missing) == (None, REMOVED)
+
+    def test_a_static_was_removed_by_its_compiler_whichever_that_is(self) -> None:
+        (found,) = read(variable(located=False), producer="clang version 19.1.7")
         assert (found.address, found.missing) == (None, REMOVED)
 
     def test_a_variable_without_a_location_the_symbol_table_calls_thread_local_is(self) -> None:
@@ -2478,13 +2500,10 @@ class TestUnitsThatDisagreeInTheImage:
     def test_a_definition_link_time_optimisation_dropped_asks_for_no_prefix(
         self, image: str
     ) -> None:
-        """``Lto_Replaced`` is weak in the first unit, whose description has no address left."""
+        """``Lto_Replaced`` is weak in the first unit, whose description has no address left, and
+        is taken by a prefix that names that unit still, as where nothing was optimised."""
         assert self.run(image, "Lto_Replaced") == (["Lto_Replaced"], [])
-        described, said = self.run(image, "clang_lto_a.c:Lto_Replaced")
-        assert (described, said) == (
-            [],
-            [("elf-no-storage", f"'Lto_Replaced' has no address in the image: {REMOVED}")],
-        )
+        assert self.run(image, "clang_lto_a.c:Lto_Replaced") == (["Lto_Replaced"], [])
 
     def test_statics_of_two_types_at_one_address_are_chosen_by_their_unit(self) -> None:
         """``Merged_Map`` is two constants of one content, which lld put at one address."""

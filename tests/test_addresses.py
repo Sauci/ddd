@@ -18,6 +18,7 @@ from ddd.backends.a2l.options import weigh_addresses
 from ddd.elf import (
     DECLARED_ONLY,
     DISCARDED,
+    DROPPED,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
     DW_ATE_SIGNED_CHAR,
@@ -403,7 +404,7 @@ class TestWhatTheImageDoesNotDefine:
         assert self.absent(img, "Twice") == frozenset()
 
     def test_a_variable_with_no_storage_is_not(self) -> None:
-        for missing in (FOLDED, REMOVED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS):
+        for missing in (FOLDED, REMOVED, DROPPED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS):
             img = image(stored("Gain", address=None, missing=missing))
             assert self.absent(img, "Gain") == frozenset(), missing
 
@@ -541,7 +542,8 @@ class TestTheVariable:
         )
 
     @pytest.mark.parametrize(
-        "missing", [DECLARED_ONLY, FOLDED, REMOVED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS]
+        "missing",
+        [DECLARED_ONLY, FOLDED, REMOVED, DROPPED, DISCARDED, THREAD_LOCAL, NOT_AN_ADDRESS],
     )
     def test_a_global_without_storage_is_not_placed_with_the_reader_s_reason(
         self, missing: str
@@ -1119,7 +1121,7 @@ class TestWhatTheImageHoldsOfEachSymbol:
     def test_the_definition_an_optimisation_dropped_is_a_description_of_the_other(self) -> None:
         """Link-time optimisation keeps one definition of two, and the debug information of the
         other states a type and no address."""
-        dropped = stored("Gain", U32, unit="a.c", address=None, missing=REMOVED)
+        dropped = stored("Gain", U32, unit="a.c", address=None, missing=DROPPED)
         kept = stored("Gain", F32, unit="b.c", address=0x100)
         held = placed(image(dropped, kept), "Gain").held["Gain"]
         assert held.variable is kept

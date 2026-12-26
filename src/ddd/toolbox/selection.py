@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 from typing import Final
 
@@ -89,11 +89,9 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
                 described[name] = _variables(named[name], image, comparison)
             reached = _reached(described[name], argument.unit)
             for one, variable in reached:
-                # A description without an address reaches none of what the other units describe.
-                if one.apart is None or variable.address is None or one in disagreed:
-                    continue
-                disagreed.add(one)
-                _report_disagreement(name, variable.address, one.apart, image, bag)
+                if one.apart is not None and one not in disagreed:
+                    disagreed.add(one)
+                    _report_disagreement(variable, one.apart, image, bag)
             ((one, variable), *others) = reached
             if not others and variable.address is not None:
                 # A variable the units disagree on is reported above and chosen by no argument; it
@@ -126,8 +124,17 @@ class _Described:
     by: list[Variable]
     """Every description of it, in the order the units are linked."""
 
+    address: int | None
+    """Where the image has it, as its units state; None where it has it nowhere."""
+
     apart: Apart | None
     """What the units say of it where they do not agree, so that no one of them is right."""
+
+
+def _described(by: list[Variable], image: Image, comparison: Comparison) -> _Described:
+    address = next((each.address for each in by if each.address is not None), None)
+    apart = None if address is None else described_apart(by, image, comparison)
+    return _Described(by, address, apart)
 
 
 def _variables(
@@ -142,15 +149,14 @@ def _variables(
     its own.
     """
     found = [
-        _Described(group, _disagreement(group, image, comparison))
+        _described(group, image, comparison)
         for group in globals_of([each for each in descriptions if each.external])
     ]
     at: dict[int, list[list[Variable]]] = {}
     for one in found:
-        address = _address(one.by)
         # A global its units do not agree on is no match for a static, which has no part in that.
-        if address is not None and one.apart is None:
-            at[address] = [one.by]
+        if one.address is not None and one.apart is None:
+            at[one.address] = [one.by]
     statics: list[list[Variable]] = []
     for static in descriptions:
         if static.external:
@@ -162,30 +168,25 @@ def _variables(
             there.append(twin)
             statics.append(twin)
         twin.append(static)
-    found.extend(_Described(group, _disagreement(group, image, comparison)) for group in statics)
+    found.extend(_described(group, image, comparison) for group in statics)
     return found
-
-
-def _address(group: Sequence[Variable]) -> int | None:
-    return next((each.address for each in group if each.address is not None), None)
-
-
-def _disagreement(group: Sequence[Variable], image: Image, comparison: Comparison) -> Apart | None:
-    return None if _address(group) is None else described_apart(group, image, comparison)
 
 
 def _reached(
     variables: Sequence[_Described], unit: str | None
 ) -> list[tuple[_Described, Variable]]:
     """The variables described in ``unit``, or in any where it is None, each with the description
-    that stands for it: the fullest one of the units asked for, by their names, and of those that
-    give it an address where one does."""
+    that stands for it, at the variable's address: the fullest one of the units asked for, by
+    their names, the ones that state the address first. One that states none is of a definition
+    that was dropped for another's, and describes the one that was kept all the same."""
     reached: list[tuple[_Described, Variable]] = []
     for one in variables:
         within = [each for each in one.by if _in_unit(each, unit)]
         if within:
-            located = [each for each in within if each.address is not None] or within
-            reached.append((one, fullest(sorted(located, key=lambda each: each.unit))))
+            stands = fullest(sorted(within, key=lambda each: (each.address is None, each.unit)))
+            if one.address is not None:
+                stands = replace(stands, address=one.address, missing="")
+            reached.append((one, stands))
     return sorted(reached, key=lambda pair: pair[1].unit)
 
 
@@ -245,10 +246,11 @@ def _listed(parts: Sequence[str]) -> str:
 
 
 def _report_disagreement(
-    name: str, address: int, apart: Apart, image: Image, bag: DiagnosticBag
+    variable: Variable, apart: Apart, image: Image, bag: DiagnosticBag
 ) -> None:
+    assert variable.address is not None  # the units are held against each other at one address
     accounts = [f"{words} by {_listed(units)}" for words, units in apart.accounts.items()]
-    message = f"'{name}' at {address:#x} is described {_listed(accounts)}"
+    message = f"'{variable.name}' at {variable.address:#x} is described {_listed(accounts)}"
     if apart.symbol is not None:
         message += f", and the symbol table holds it as {counted(apart.symbol, 'byte')}"
     message += ": one name at one address is one variable, so no one description of it is right"

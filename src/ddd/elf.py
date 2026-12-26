@@ -53,6 +53,11 @@ _SIGNED_ENCODINGS: Final = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 DECLARED_ONLY: Final = "it is only declared here, and defined nowhere in the image"
 FOLDED: Final = "the compiler replaced it by its value, and gave it no storage"
 REMOVED: Final = "the compiler removed its storage"
+DROPPED: Final = "link-time optimisation removed its storage"
+"""What the reader says of a global without a location, which another unit may name and the compiler
+of one unit therefore keeps: clang's link-time optimisation removed it, or kept the definition of
+another unit in its place. gcc's is not read, and a global that gcc removed besides
+(``-fwhole-program``) is :data:`REMOVED`, no other unit's having taken its place."""
 THREAD_LOCAL: Final = "it is thread-local, with an address of its own in every thread"
 NOT_AN_ADDRESS: Final = "its location is not a fixed address"
 DISCARDED: Final = "the linker discarded its storage"
@@ -82,6 +87,8 @@ _DW_OP_PLUS_UCONST: Final = 0x23
 _CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 """The control characters, C0, DEL and C1."""
 _ELFCOMPRESS_ZSTD: Final = 2
+_GCC_PRODUCER: Final = "GNU "
+"""How the producer that gcc names in a unit starts, as ``GNU C17 14.2.0``."""
 _LTO_PRODUCER: Final = "GNU GIMPLE"
 """The producer gcc names in the units its link-time optimisation writes, as ``GNU GIMPLE
 15.2.0``."""
@@ -474,6 +481,11 @@ class Unit(Protocol):
 
     @property
     def name(self) -> str: ...
+
+    @property
+    def producer(self) -> str:
+        """The compiler that wrote the unit, as it names itself; empty where none is named."""
+        ...
 
     @property
     def top(self) -> Entry: ...
@@ -1157,6 +1169,8 @@ def _variable(
     # completes and not on the definition, clang on the one entry it writes (measured over the
     # fixture matrix). DWARF 2 and 3 spell it as a flag byte, whose 0 says it is absent.
     external = bool(_either(entry, named, "DW_AT_external"))
+    if missing == REMOVED and external and not unit.producer.startswith(_GCC_PRODUCER):
+        missing = DROPPED
     alignment = _either(entry, named, "DW_AT_alignment")
     return Variable(
         name,

@@ -15,6 +15,7 @@ import pytest
 
 from ddd.elf import (
     DISCARDED,
+    DROPPED,
     DW_ATE_BOOLEAN,
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
@@ -67,7 +68,7 @@ class Walked(tuple[Member, ...]):
 
 
 def at(ctype: CType, unit: str = "a.c", address: int | None = 0x100) -> Variable:
-    missing = REMOVED if address is None else ""
+    missing = DROPPED if address is None else ""
     return Variable("V", unit, ctype, None, address, missing)
 
 
@@ -145,9 +146,11 @@ class TestWhichDescriptionsAreOfOneGlobal:
         assert self.grouped(dropped, at(U32, "b.c"), at(U32, "c.c", 0x200)) == ["b", "c", "a"]
         assert self.grouped(dropped, at(U32, "b.c", None)) == ["a", "b"]
 
-    def test_one_that_the_linker_discarded_is_one_of_its_own(self) -> None:
-        discarded = replace(at(U32, "a.c", None), missing=DISCARDED)
-        assert self.grouped(discarded, at(U32, "b.c")) == ["b", "a"]
+    @pytest.mark.parametrize("missing", [DISCARDED, REMOVED])
+    def test_one_that_was_dropped_for_none_is_one_of_its_own(self, missing: str) -> None:
+        """The linker discarded it, or gcc removed it from the program it saw as a whole."""
+        gone = replace(at(U32, "a.c", None), missing=missing)
+        assert self.grouped(gone, at(U32, "b.c")) == ["b", "a"]
 
 
 class TestWhatIsSeenThrough:

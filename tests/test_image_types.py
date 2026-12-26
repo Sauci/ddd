@@ -7,6 +7,7 @@ of the toolbox read.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -39,7 +40,7 @@ from ddd.elf import (
     Unsupported,
     Variable,
 )
-from ddd.image_types import alike, described_apart, fullest, globals_of
+from ddd.image_types import Comparison, alike, described_apart, fullest, globals_of
 
 U8 = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
 S8 = Base("signed char", DW_ATE_SIGNED_CHAR, 1)
@@ -52,6 +53,17 @@ POINTER = Unsupported("a pointer")
 
 PAIR = Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
 MODE = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 1)))
+
+
+class Walked(tuple[Member, ...]):
+    """The members of a structure, counting every one a walk over them reaches."""
+
+    reached = 0
+
+    def __iter__(self) -> Iterator[Member]:
+        for member in super().__iter__():
+            self.reached += 1
+            yield member
 
 
 def at(ctype: CType, unit: str = "a.c", address: int | None = 0x100) -> Variable:
@@ -67,7 +79,9 @@ def said(*types: CType, enumerators: bool = True, size: int = 0) -> list[tuple[s
     """What the units ``a.c``, ``b.c`` and so on say of ``V``, each of one of ``types``, where they
     do not agree: the unit and its words, in the order the units are linked."""
     variables = [at(ctype, f"{unit}.c") for unit, ctype in zip("abcde", types, strict=False)]
-    apart = described_apart(variables, image({("V", 0x100): size}), enumerators=enumerators)
+    apart = described_apart(
+        variables, image({("V", 0x100): size}), Comparison(enumerators=enumerators)
+    )
     return [] if apart is None else [(variable.unit, words) for variable, words in apart.said]
 
 
@@ -315,8 +329,9 @@ class TestEnums:
 
     def test_two_descriptions_are_alike_where_their_enumerators_are(self) -> None:
         renumbered = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 2)))
-        assert alike(at(MODE), at(Typedef("Mode_t", MODE), "b.c"))
-        assert not alike(at(MODE), at(renumbered, "b.c"))
+        comparison = Comparison(enumerators=True)
+        assert alike(at(MODE), at(Typedef("Mode_t", MODE), "b.c"), comparison)
+        assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
 
     def test_the_size_and_the_sign_of_an_enum_count_either_way(self) -> None:
         signed = replace(MODE, signed=True)
@@ -409,7 +424,7 @@ class TestSeveralUnits:
 
     def test_the_units_of_each_account_are_listed_together(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c")]
-        apart = described_apart(variables, image(), enumerators=True)
+        apart = described_apart(variables, image(), Comparison(enumerators=True))
         assert apart is not None
         assert apart.accounts == {
             f"as {NUMBER}": ["'a.c'", "'c.c'"],
@@ -420,7 +435,7 @@ class TestSeveralUnits:
         """Link-time optimisation keeps one of two definitions, and the other's debug information
         has no place any more: it is the same variable still."""
         variables = [at(U32, "a.c", None), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), enumerators=True)
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert list(apart.accounts) == [f"as {NUMBER}", "as a floating point number of 4 bytes"]
 
@@ -464,12 +479,14 @@ class TestSizes:
         ]
 
     def test_the_symbol_s_size_is_held_against_a_description(self) -> None:
-        apart = described_apart([at(U16)], image({("V", 0x100): 4}), enumerators=True)
+        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
     def test_a_symbol_beside_two_sizes_is_told(self) -> None:
-        apart = described_apart([at(U16), at(U32)], image({("V", 0x100): 4}), enumerators=True)
+        apart = described_apart(
+            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(enumerators=True)
+        )
         assert apart is not None
         assert apart.symbol == 4
 
@@ -478,19 +495,23 @@ class TestSizes:
             assert said(U16, size=size) == []
 
     def test_a_symbol_of_no_size_is_not_told_beside_two(self) -> None:
-        apart = described_apart([at(U16), at(U32)], image({("V", 0x100): 0}), enumerators=True)
+        apart = described_apart(
+            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(enumerators=True)
+        )
         assert apart is not None
         assert apart.symbol is None
 
     def test_a_symbol_is_not_told_where_the_types_differ(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), enumerators=True)
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert apart.symbol is None
 
     def test_a_type_without_a_size_is_compared_with_no_size(self) -> None:
         apart = described_apart(
-            [at(POINTER, "a.c"), at(U16, "b.c")], image({("V", 0x100): 4}), enumerators=True
+            [at(POINTER, "a.c"), at(U16, "b.c")],
+            image({("V", 0x100): 4}),
+            Comparison(enumerators=True),
         )
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'b.c'"]}, 4)

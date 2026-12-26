@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from ddd.elf import CType, Image, Member, Variable
-    from ddd.image_types import Apart
+    from ddd.image_types import Apart, Comparison
 
 ADDRESS_PATTERN: Final = re.compile(r"^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$")
 """The two spellings an address may be written in: ``0x20000100`` or ``536871168``.
@@ -281,6 +281,8 @@ def addresses_from_image(
     on a big endian one. A bitfield whose variable the image does not define is absent, as a
     value's is.
     """
+    from ddd.image_types import Comparison
+
     named: dict[str, list[Variable]] = {}
     for variable in image.variables:
         named.setdefault(variable.name, []).append(variable)
@@ -295,6 +297,7 @@ def addresses_from_image(
     # A variable is looked up once, however many of its members are asked for: what its units say
     # of it is compared member by member there.
     roots: dict[str, _Root | str | _Absent] = {}
+    comparison = Comparison(enumerators=False)
     asked = [(symbol, None) for symbol in symbols] + list((bitfields or {}).items())
     for symbol, size in asked:
         found = _ROOT.match(symbol)
@@ -303,7 +306,9 @@ def addresses_from_image(
         assert found is not None
         name = found.group()
         if name not in roots:
-            roots[name] = _root(name, image, named.get(name, ()), declared.get(name, ()))
+            roots[name] = _root(
+                name, image, named.get(name, ()), declared.get(name, ()), comparison
+            )
         root = roots[name]
         placed = _placed(symbol, size, image, root) if isinstance(root, _Root) else root
         if isinstance(placed, tuple):
@@ -369,7 +374,11 @@ def _placed(
 
 
 def _root(
-    name: str, image: Image, named: Sequence[Variable], declared: Sequence[Variable]
+    name: str,
+    image: Image,
+    named: Sequence[Variable],
+    declared: Sequence[Variable],
+    comparison: Comparison,
 ) -> _Root | str | _Absent:
     """The global ``name``, out of the variables ``named`` so and the declarations of it, or why
     the image holds none."""
@@ -414,7 +423,7 @@ def _root(
     if image.section_of(address) is None:
         return image.unheld(name, address)
     variable = fullest([variable for variable in described if variable.address is not None])
-    apart = described_apart(described, image, enumerators=False)
+    apart = described_apart(described, image, comparison)
     link = image.symbol_of(name, address)
     return _Root(address, Held(variable, variable.type, link, tuple(declared), apart))
 

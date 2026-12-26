@@ -9,7 +9,15 @@ from typing import Final
 
 from ddd.diagnostics import DiagnosticBag, where
 from ddd.elf import DECLARED_ONLY, SPLIT, WITHOUT_G, Image, Variable, without_address
-from ddd.image_types import Apart, alike, counted, described_apart, fullest, globals_of
+from ddd.image_types import (
+    Apart,
+    Comparison,
+    alike,
+    counted,
+    described_apart,
+    fullest,
+    globals_of,
+)
 from ddd.toolbox.findings import place, report
 
 _GLOB: Final = frozenset("*?[")
@@ -60,6 +68,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     for variable in image.variables:
         named.setdefault(variable.name, []).append(variable)
     names = sorted(named)
+    comparison = Comparison(enumerators=True)
     described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
     taken: set[_Described] = set()
@@ -77,7 +86,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
             continue
         for name in matched:
             if name not in described:
-                described[name] = _variables(named[name], image)
+                described[name] = _variables(named[name], image, comparison)
             reached = _reached(described[name], argument.unit)
             for one, variable in reached:
                 # A description without an address reaches none of what the other units describe.
@@ -121,7 +130,9 @@ class _Described:
     """What the units say of it where they do not agree, so that no one of them is right."""
 
 
-def _variables(descriptions: Sequence[Variable], image: Image) -> list[_Described]:
+def _variables(
+    descriptions: Sequence[Variable], image: Image, comparison: Comparison
+) -> list[_Described]:
     """The variables that ``descriptions``, all the ones of one name, are of.
 
     A global is one variable, however many units describe it: ``-fcommon`` makes one of the
@@ -130,32 +141,37 @@ def _variables(descriptions: Sequence[Variable], image: Image) -> list[_Describe
     which is asked for, and they are taken for one; where they are not, each unit is right about
     its own.
     """
-    found = globals_of([each for each in descriptions if each.external])
+    found = [
+        _Described(group, _disagreement(group, image, comparison))
+        for group in globals_of([each for each in descriptions if each.external])
+    ]
     at: dict[int, list[list[Variable]]] = {}
-    for group in found:
-        address = _address(group)
+    for one in found:
+        address = _address(one.by)
         # A global its units do not agree on is no match for a static, which has no part in that.
-        if address is not None and _disagreement(group, image) is None:
-            at[address] = [group]
+        if address is not None and one.apart is None:
+            at[address] = [one.by]
+    statics: list[list[Variable]] = []
     for static in descriptions:
         if static.external:
             continue
         there = [] if static.address is None else at.setdefault(static.address, [])
-        twin = next((group for group in there if alike(fullest(group), static)), None)
+        twin = next((group for group in there if alike(fullest(group), static, comparison)), None)
         if twin is None:
             twin = []
             there.append(twin)
-            found.append(twin)
+            statics.append(twin)
         twin.append(static)
-    return [_Described(group, _disagreement(group, image)) for group in found]
+    found.extend(_Described(group, _disagreement(group, image, comparison)) for group in statics)
+    return found
 
 
 def _address(group: Sequence[Variable]) -> int | None:
     return next((each.address for each in group if each.address is not None), None)
 
 
-def _disagreement(group: Sequence[Variable], image: Image) -> Apart | None:
-    return None if _address(group) is None else described_apart(group, image, enumerators=True)
+def _disagreement(group: Sequence[Variable], image: Image, comparison: Comparison) -> Apart | None:
+    return None if _address(group) is None else described_apart(group, image, comparison)
 
 
 def _reached(

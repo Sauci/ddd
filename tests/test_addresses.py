@@ -43,6 +43,7 @@ from ddd.elf import (
     open_image,
 )
 from ddd.image_types import Apart
+from test_image_types import Walked
 
 FIXTURES = Path(__file__).parent / "fixtures" / "elf"
 
@@ -1043,6 +1044,23 @@ class TestWhatTheImageHoldsOfEachSymbol:
         variable = stored("Gain", ctype, address=0x100)
         held = placed(image(variable), "Gain").held["Gain"]
         assert (held.variable, held.ctype, held.apart) == (variable, ctype, None)
+
+    def test_a_structure_is_compared_once_for_all_the_variables_of_it(self) -> None:
+        """Under ``-fcommon`` each unit that includes a header describes every global of it, so what
+        a large program states of its variables is hundreds of times the few structures they are
+        of."""
+        members = Walked(PAIR.members)
+        there = replace(PAIR, members=members)
+        names = [f"Var_{index}" for index in range(50)]
+        img = image(
+            *(
+                stored(name, ctype, unit=unit, address=0x100 + 2 * index)
+                for ctype, unit in ((PAIR, "a.c"), (there, "b.c"))
+                for index, name in enumerate(names)
+            )
+        )
+        assert set(placed(img, *names).held) == set(names)
+        assert members.reached == len(members)
 
     def test_a_member_is_held_as_the_type_its_path_ends_at_of_the_variable_it_belongs_to(
         self,

@@ -176,15 +176,14 @@ def _whole(ctype: CType) -> bool:
 
 
 def described_apart(
-    variables: Sequence[Variable], image: Image, *, enumerators: bool
+    variables: Sequence[Variable], image: Image, comparison: Comparison
 ) -> Apart | None:
     """What the units say of one variable where they do not agree; None where they do.
 
     ``variables`` are the descriptions of the one variable (:func:`globals_of`), in the order the
     units are linked: of every unit of the image that describes it, and not only the ones a
-    caller chose. One at least has an address. ``enumerators`` says whether an enum's count, as
-    they do for whoever takes them from the image: an enum beside an integer of its size is two
-    types then, and one otherwise.
+    caller chose. One at least has an address. ``comparison`` is one for all the variables a
+    caller asks for.
 
     Sizes come first, and with them the one the symbol table states (a symbol of size 0 states
     none): two sizes are told as such, whatever else differs.
@@ -205,7 +204,6 @@ def described_apart(
     if len(variables) == 1:
         return None
     first = fullest(variables)
-    comparison = _Comparison(enumerators=enumerators)
     compared = [(variable, comparison.of(first, variable)) for variable in variables]
     differences = [difference for _, difference in compared if difference is not None]
     if not differences:
@@ -220,22 +218,29 @@ def described_apart(
     )
 
 
-def alike(first: Variable, second: Variable) -> bool:
+def alike(first: Variable, second: Variable, comparison: Comparison) -> bool:
     """Whether one declaration would be made of either description: whether they are of one type,
-    the enumerators of an enum included, and leave as much of it out."""
-    return (
-        _whole(first.type) == _whole(second.type)
-        and _Comparison(enumerators=True).of(first, second) is None
-    )
+    and leave as much of it out."""
+    return _whole(first.type) == _whole(second.type) and comparison.of(first, second) is None
 
 
-class _Comparison:
+class Comparison:
     """Descriptions of one variable, two at a time, walked side by side to the first place where
-    they differ. A pair of structures is walked once, however many members lead to it."""
+    they differ.
+
+    ``enumerators`` says whether an enum's count, as they do for whoever takes them from the
+    image: an enum beside an integer of its size is two types then, and one otherwise.
+
+    One serves a whole image, and walks a pair of structures it found alike once, however many
+    variables and members lead to it: the units of a large program describe each of its many
+    globals under ``-fcommon``, all of the few structures of its headers.
+    """
 
     def __init__(self, *, enumerators: bool) -> None:
         self._enumerators = enumerators
-        self._alike: set[tuple[int, int]] = set()
+        self._alike: dict[tuple[int, int], tuple[Struct, Struct]] = {}
+        """The pairs found alike, by the ids of the two. They are held here so that no other type
+        is ever given the id of one."""
 
     def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
         """What each says there; None where they agree."""
@@ -261,7 +266,7 @@ class _Comparison:
                     found = self._member(ours, theirs, path)
                     if found is not None:
                         return found
-                self._alike.add(pair)
+                self._alike[pair] = one.core, other.core
         return None
 
     def _member(self, one: Member, other: Member, path: str) -> tuple[str, str] | None:

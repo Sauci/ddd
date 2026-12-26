@@ -60,6 +60,7 @@ from ddd.toolbox.from_elf import (
 from ddd.toolbox.mapping import Mapper, Shape, Typed, datatype_of, described, shape_of
 from ddd.toolbox.selection import Wanted, select, wanted
 from ddd.toolbox.values import UnstatableValueError, initial_value, shortest_float32
+from test_image_types import Walked
 
 U8 = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
 DATA = Section(".data", 0x100, 0x100, 0)
@@ -2060,6 +2061,23 @@ class TestTheDescriptionsOfOneVariable:
             stored("Map", Typedef("Map_t", U16), unit="a.c", external=False),
         )
         assert self.picked(img, "Map", "b.c:Map") == ([("a.c", Typedef("Map_t", U16))], [])
+
+    def test_a_structure_is_compared_once_for_all_the_variables_of_it(self) -> None:
+        """Under ``-fcommon`` every unit that includes a header defines each global the header
+        declares, so a large program has hundreds of descriptions of each of hundreds of variables,
+        and all of them are of the few structures the header has."""
+        members = Walked(PAIR.members)
+        there = replace(PAIR, members=members)
+        names = [f"Var_{index}" for index in range(50)]
+        img = image(
+            *(
+                stored(name, ctype, unit=unit, address=0x100 + 4 * index)
+                for ctype, unit in ((PAIR, "a.c"), (there, "b.c"))
+                for index, name in enumerate(names)
+            )
+        )
+        assert len(select(img, [wanted("*")], DiagnosticBag())) == len(names)
+        assert members.reached == len(members)
 
     def test_a_static_at_the_address_of_a_global_described_alike_is_one_with_it(self) -> None:
         """Whether or not one of the units that describe the global leaves its type out."""

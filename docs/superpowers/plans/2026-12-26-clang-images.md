@@ -92,14 +92,15 @@ def peeled(ctype: CType) -> Peeled
 def kind_of(core: CType) -> str | None          # moved from ddd.agreement
 class Apart           # said: each description and its words; accounts; symbol
 def fullest(variables: Sequence[Variable]) -> Variable
-def described_apart(variables: Sequence[Variable], image: Image, *, enumerators: bool) -> Apart | None
+class Comparison(*, enumerators: bool)          # one for a run: a pair of structures is walked once
+def described_apart(variables: Sequence[Variable], image: Image, comparison: Comparison) -> Apart | None
     # `variables`: the descriptions of one variable, one of them at least with an address
 Held.apart: Apart | None
 Held.link: str        # what SYMBOL_LINK names
 
 # ddd.image_types, Task 5
 def globals_of(external: Sequence[Variable]) -> list[list[Variable]]     # by the variable
-def alike(first: Variable, second: Variable) -> bool                     # one declaration for both
+def alike(first: Variable, second: Variable, comparison: Comparison) -> bool     # one declaration
 ```
 
 ---

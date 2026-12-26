@@ -271,8 +271,9 @@ types are judged over every unit that defines the variable. A unit that only dec
 ``extern``, is none of them: the type it gives the variable is not compared. The types are compared
 by what DDD would declare: the size and the encoding of an element, the shape, ``const`` and
 ``volatile``, the enumerators of an enum, and each member of a structure by its name, its place, its
-width and its type. Two names for one type do not make two. A unit built with ``-g1`` gives a
-variable no type, and nothing is held against it: the variable is described by a unit that does.
+width and its type. Two names for one type do not make two, and neither does ``_Atomic``, which
+DWARF states from version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is
+held against it: the variable is described by a unit that does.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

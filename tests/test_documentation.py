@@ -5274,7 +5274,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             assert sentence in spec, sentence
         for sentence in (
             "the types are judged over every unit that defines the variable",
-            "Two names for one type do not make two",
+            "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
+            "states from version 5 on.",
             "or for one variable that two units describe with two types",
         ):
             assert sentence in page, sentence

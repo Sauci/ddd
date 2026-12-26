@@ -13,9 +13,8 @@ aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array 
 and the qualifiers of a member are seen through; the encoding and the size of an element, the
 shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
 of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
-type and a header the length of a table, contradicts nobody, and neither does a class of C++, which
-the reader does not take apart. Beside a description, and for an ``extern`` beside the definition,
-two that read the same bytes alike are of one type as well (:class:`Comparison`).
+type and a header the length of a table, contradicts nobody. An ``extern`` may be right in more
+ways than another definition is (:class:`ExternComparison`).
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -24,7 +23,7 @@ image is read, as that one is.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from ddd.diagnostics import LISTED_LIMIT
@@ -37,6 +36,7 @@ from ddd.elf import (
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
     DW_ATE_UTF,
+    UNREAD,
     UNSTATED,
     Array,
     Base,
@@ -53,8 +53,7 @@ from ddd.elf import (
 )
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
-_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR, DW_ATE_UTF})
-"""``char16_t`` is a type of its own in C++, and an unsigned integer in C."""
+_UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,8 +72,7 @@ class Peeled:
 
     @property
     def stated(self) -> bool:
-        """Whether the unit says what the type is: it does not leave it out, and it is none of
-        C++ that the reader does not take apart (:data:`ddd.elf.UNSTATED`)."""
+        """Whether the unit says what the type is, and does not leave it out."""
         return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
 
 
@@ -267,33 +265,30 @@ class Comparison:
     """Descriptions of one variable, two at a time, walked side by side to the first place where
     they differ.
 
-    ``read_alike`` says that two types which read the same bytes alike are one, as they are where
-    a description is held to an image (:mod:`ddd.agreement`): an enum is the integer of its size
-    and sign then, whatever it lists, and a boolean the unsigned integer of one byte, which
-    AUTOSAR's is. They are two for whoever describes the variable from the image, since the
-    enumerators and the boolean are taken from there.
+    ``enumerators`` says whether an enum's count, as they do for whoever takes them from the
+    image: an enum beside an integer of its size is two types then, and one otherwise.
 
     One serves a whole image, and walks the members of a pair of structures once, however many
     variables and members lead to it: the units of a large program describe each of its many
     globals under ``-fcommon``, all of the few structures of its headers.
     """
 
-    def __init__(self, *, read_alike: bool) -> None:
-        self._read_alike = read_alike
+    _qualified = True
+    """Whether the ``const`` and the ``volatile`` of the variable count."""
+
+    def __init__(self, *, enumerators: bool) -> None:
+        self._enumerators = enumerators
         self._walked: dict[tuple[int, int], tuple[Struct, Struct, int]] = {}
         """The pairs of structures walked, by the ids of the two, each with how many of their
         members are alike, from the first on: where the next walk of the pair starts. The two are
         held here so that no other type is ever given the id of one."""
 
-    def of(
-        self, first: Variable, second: Variable, *, qualified: bool = True
-    ) -> tuple[str, str] | None:
-        """What each says there; None where they agree. ``qualified`` says whether the ``const``
-        and the ``volatile`` of the variable count."""
+    def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
+        """What each says there; None where they agree."""
         one, other = peeled(first.type, compared=True), peeled(second.type, compared=True)
-        if not (one.stated and other.stated):
+        if not (self._stated(one) and self._stated(other)):
             return None
-        apart = self._apart(one, other, qualified=qualified)
+        apart = self._apart(one, other, qualified=self._qualified)
         if apart is not None:
             ours, theirs = apart
             return f"as {ours}", f"as {theirs}"
@@ -314,7 +309,7 @@ class Comparison:
         """The walk over two parts of the variable that are said in the same words."""
         if one.dimensions:
             trail = trail, "[0]" * len(one.dimensions)
-        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and not self._read_alike:
+        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and self._enumerators:
             yield from _enumerators(one.core, other.core, trail)
         if isinstance(one.core, Struct) and isinstance(other.core, Struct):
             ours, theirs = one.core, other.core
@@ -334,7 +329,11 @@ class Comparison:
             one.name != other.name
             or one.bit_size != other.bit_size
             or (placed and one.bit_offset != other.bit_offset)
-            or (ours.stated and theirs.stated and self._apart(ours, theirs) is not None)
+            or (
+                self._stated(ours)
+                and self._stated(theirs)
+                and self._apart(ours, theirs) is not None
+            )
         ):
             return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
         # C reaches the members of an unnamed structure as those of the one holding it.
@@ -358,6 +357,10 @@ class Comparison:
         )
         return f"{words} at {at} of its structure"
 
+    def _stated(self, found: Peeled) -> bool:
+        """Whether another type can contradict this one."""
+        return found.stated
+
     def _apart(
         self, one: Peeled, other: Peeled, *, qualified: bool = False
     ) -> tuple[str, str] | None:
@@ -375,13 +378,10 @@ class Comparison:
         """What tells ``core`` from another type: what it is, its size, and of how many parts."""
         if isinstance(core, Struct):
             return "a structure", core.size, len(core.members)
-        if isinstance(core, Enum) and not self._read_alike:
+        if isinstance(core, Enum) and self._enumerators:
             return f"{kind_of(core)} enumeration", core.size, len(core.enumerators)
         if isinstance(core, Base | Enum):
-            kind = kind_of(core)
-            if kind == "a boolean" and core.size == 1 and self._read_alike:
-                kind = "an unsigned integer"
-            return kind, core.size, 0
+            return kind_of(core), core.size, 0
         assert isinstance(core, Unsupported)
         return core.what, 0, 0
 
@@ -401,7 +401,7 @@ class Comparison:
         if isinstance(core, Struct):
             size = counted(core.size, "byte")
             return f"a structure of {size} and {counted(len(core.members), 'member')}"
-        if isinstance(core, Enum) and not self._read_alike:
+        if isinstance(core, Enum) and self._enumerators:
             size = counted(core.size, "byte")
             count = counted(len(core.enumerators), "enumerator")
             return f"{kind_of(core)} enumeration of {size} and {count}"
@@ -409,6 +409,33 @@ class Comparison:
             return f"{kind_of(core)} of {counted(core.size, 'byte')}"
         assert isinstance(core, Unsupported)
         return core.what
+
+
+class ExternComparison(Comparison):
+    """A definition and an ``extern`` of another unit, which is right wherever it reads the bytes as
+    what they are, and says so in other words than another definition could.
+
+    Its ``const`` and ``volatile`` are the unit's view of the variable, an enum is an integer in C,
+    and AUTOSAR's boolean an unsigned one of one byte. A unit of C++ may be given a class by the
+    header that gives one of C a plain structure, or a number, as ``std::atomic`` beside
+    ``_Atomic`` is written, and a ``char16_t`` where that has an unsigned integer.
+    """
+
+    _qualified = False
+
+    def __init__(self) -> None:
+        super().__init__(enumerators=False)
+
+    def _stated(self, found: Peeled) -> bool:
+        unread = isinstance(found.core, Unsupported) and found.core.what in UNREAD
+        return super()._stated(found) and not unread
+
+    def _kind(self, core: CType) -> tuple[str | None, int, int]:
+        if isinstance(core, Base) and (
+            core.encoding == DW_ATE_UTF or (core.encoding == DW_ATE_BOOLEAN and core.size == 1)
+        ):
+            core = replace(core, encoding=DW_ATE_UNSIGNED)
+        return super()._kind(core)
 
 
 def _one_shape(ours: tuple[int, ...], theirs: tuple[int, ...]) -> bool:
@@ -477,19 +504,14 @@ class DeclaredApart:
 
 
 def declared_apart(
-    definition: Variable, declarations: Sequence[Variable], comparison: Comparison
+    definition: Variable, declarations: Sequence[Variable], comparison: ExternComparison
 ) -> list[DeclaredApart]:
     """The declarations other units make of a variable (:attr:`Image.declarations`) that give it
     another type than ``definition``, the description that stands for it, does: one for each line
-    of the source, in the order the units are linked.
-
-    A type is what the bytes of the variable are read as, so ``const`` and ``volatile`` are left
-    out of it here, and the ``comparison`` a caller gives takes two that read them alike for one:
-    an enum is an integer in C, and AUTOSAR's boolean an unsigned one of one byte.
-    """
+    of the source, in the order the units are linked."""
     found: dict[tuple[str, str, tuple[str, int] | None], list[Variable]] = {}
     for declaration in declarations:
-        words = comparison.of(definition, declaration, qualified=False)
+        words = comparison.of(definition, declaration)
         if words is not None:
             at = declaration.declared_at
             line = None if at is None else at.place

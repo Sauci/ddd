@@ -130,21 +130,13 @@ built with ``-g1`` is said to be."""
 UNSIZED: Final = "an array without a fixed size of at least one element"
 UNDEFINED_STRUCT: Final = "a structure declared but never defined"
 UNDEFINED_ENUM: Final = "an enum declared but never defined"
-UNSTATED: Final = frozenset(
-    {
-        UNTYPED,
-        UNSIZED,
-        UNDEFINED_STRUCT,
-        UNDEFINED_ENUM,
-        _CLASS,
-        _BASE_CLASS,
-        _STATIC_MEMBER,
-    }
-)
-"""What an :class:`Unsupported` says of a type that another unit describing the same variable may
-state: one that this unit leaves out, whole or in part, and one of C++ this module does not take
-apart, which a header may give a unit of C as a structure without the base class, or as a number.
-The other kinds are types stated in full, which this module does not describe."""
+UNSTATED: Final = frozenset({UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM})
+"""What an :class:`Unsupported` says of a type a unit leaves out, whole or in part: another unit
+that describes the same variable may state it. The other kinds are types stated in full, which
+this module does not describe."""
+UNREAD: Final = frozenset({_CLASS, _BASE_CLASS, _STATIC_MEMBER})
+"""What an :class:`Unsupported` says of a structure of C++, which this module does not take apart:
+one header may give a unit of C the same variable as a plain structure, or as a number."""
 
 
 class ElfReadError(ValueError):

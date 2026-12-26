@@ -273,9 +273,7 @@ enumerators of an enum, and each member of a structure by its name, its place, i
 type. Two names for one type do not make two, and neither does ``_Atomic``, which DWARF states from
 version 5 on. What a union holds, or a pointer points to, is not compared. A unit built with ``-g1``
 gives a variable no type, and nothing is held against it: the variable is described by a unit that
-does. One that calls it ``_Atomic`` gives way too, to a unit that does not, and so does one of C++
-that makes it a class, or a structure with a base class or a static member, which the tool does not
-take apart.
+does. One that calls it ``_Atomic`` gives way too, to a unit that does not.
 
 A unit that only declares the variable, with an ``extern``, is none of them. The variable is
 described as it is defined, and an ``extern`` of another type is ``elf-extern-conflict``, a warning:
@@ -285,11 +283,13 @@ each line of the source that declares a variable so, shown at that line, and it 
 compiled with it, five of them and how many more there are. A structure that a header has out of
 date is told at each variable declared with it. The types are compared as those of two definitions
 are, but for ``const`` and ``volatile``, and an integer of the size and the sign of an enum may
-stand for it, as an unsigned one of one byte may for a boolean. An array declared without its
-length, as ``extern float Table[];``, is compared by its elements. Only gcc records what a unit
-declares of a variable it uses and does not define, and an ``extern`` written inside a function is
-not read. Neither is one held to anything whose name two globals had before the link, as a library
-leaves it that keeps its names to itself: the image does not say which of the two a unit was given.
+stand for it, as an unsigned one of one byte may for a boolean. A class of C++, or a structure with
+a base class or a static member, is held to nothing, since the tool does not take it apart. An array
+declared without its length, as ``extern float Table[];``, is compared by its elements. Only gcc
+records what a unit declares of a variable it uses and does not define, and an ``extern`` written
+inside a function is not read. Neither is one held to anything whose name two globals had before the
+link, as a library leaves it that keeps its names to itself: the image does not say which of the two
+a unit was given.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

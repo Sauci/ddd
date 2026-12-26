@@ -13,6 +13,7 @@ from ddd.image_types import (
     UNCOMPARED,
     Apart,
     Comparison,
+    ExternComparison,
     alike,
     counted,
     declared_apart,
@@ -71,9 +72,8 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     named = _by_name(image.variables)
     declared = _by_name(image.declarations)
     names = sorted(named)
-    comparison = Comparison(read_alike=False)
-    # An integer is right C for an enum, and AUTOSAR's boolean for C's: neither misreads a byte.
-    of_externs = Comparison(read_alike=True)
+    comparison = Comparison(enumerators=True)
+    of_externs = ExternComparison()
     described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
     taken: set[_Described] = set()
@@ -275,7 +275,7 @@ def _report_disagreement(
 def _report_declarations(
     one: _Described,
     declarations: Sequence[Variable],
-    comparison: Comparison,
+    comparison: ExternComparison,
     image: Image,
     bag: DiagnosticBag,
 ) -> None:

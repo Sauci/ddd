@@ -2261,6 +2261,18 @@ class TestUnitsThatDisagree:
             ),
         )
 
+    @pytest.mark.parametrize("first", ["a class", "a structure with a base class"])
+    def test_a_class_is_not_described_by_what_a_unit_of_c_says_of_it(self, first: str) -> None:
+        """What a class holds is not read, so nothing says whether the common definition of a unit
+        of C, which its header gives another type, is of the same bytes."""
+        description, bag = run(self.two_units(Unsupported(first), F32), "Cal", "Fine")
+        assert names(description) == ["Fine"]
+        assert [d.message for d in bag.sorted if d.check == "elf-type-conflict"] == [
+            f"'Cal' at 0x100 is described as {first} by 'unit_a.c' and as a floating point number "
+            "of 4 bytes by 'unit_b.c': one name at one address is one variable, so no one "
+            "description of it is right"
+        ]
+
     def test_two_structures_are_quoted_where_they_differ(self) -> None:
         other = replace(PAIR, members=(PAIR.members[0], Member("c", U8, 8)))
         _, bag = run(self.two_units(PAIR, other), "Cal")

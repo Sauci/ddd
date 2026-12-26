@@ -1135,18 +1135,17 @@ A build of DDD from its sources, and a release of it:
   it, whichever is linked first.  One past the end of the variable the linker kept has none, where it
   could have the next variable's.  The size and the encoding of an element, the shape, `const` and
   `volatile`, and the members of a structure count; the names of types, `_Atomic`, what a union
-  holds and what a pointer points to do not, and the enumerators of an enum, and whether an unsigned
-  byte is a boolean, count for `from-elf` alone, which prints them.  An array whose length one unit
-  leaves out, as `-fcommon` lets it with `int Table[];`, is compared by its elements.  A unit built
-  with `-g1`, which gives a variable no type, no longer stands for one that does.  A definition
-  link-time optimisation dropped for another's asks for no unit prefix, and two `static` variables
-  of two types that a linker put at one address can be told apart by one.  Two variables of one name
-  on two pages a linker script overlays are `elf-section-ambiguous`, where the first was printed
-  with the second's initial value.  Migrating costs a fix of the declarations that disagree, or a
-  unit prefix for one of two such `static` variables: `from-elf` leaves the variable out and exits
-  1, where it described it, and a `STRICT` build stops and writes no a2l, unless `-W
-  elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through, and `address-missing=ignore` as
-  well where a member has no address.
+  holds and what a pointer points to do not, and the enumerators of an enum count for `from-elf`
+  alone, which prints them.  An array whose length one unit leaves out, as `-fcommon` lets it with
+  `int Table[];`, is compared by its elements.  A unit built with `-g1`, which gives a variable no
+  type, no longer stands for one that does.  A definition link-time optimisation dropped for
+  another's asks for no unit prefix, and two `static` variables of two types that a linker put at
+  one address can be told apart by one.  Two variables of one name on two pages a linker script
+  overlays are `elf-section-ambiguous`, where the first was printed with the second's initial value.
+  Migrating costs a fix of the declarations that disagree, or a unit prefix for one of two such
+  `static` variables: `from-elf` leaves the variable out and exits 1, where it described it, and a
+  `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake,
+  lets it through, and `address-missing=ignore` as well where a member has no address.
 
 * **An `extern` of another type than the definition is named.**  A linker looks at no type here
   either, so a unit that declares `extern float Gain;` links with the one that defines `unsigned int

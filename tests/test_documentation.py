@@ -5081,10 +5081,9 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         spec = flattened(SPEC)
         for sentence in (
             "every difference is judged as the definition's is. The type it declares is held to "
-            "the one the variable is defined with, as two definitions are held to each other, the "
-            "variable's `const` and `volatile` aside: the linker compares no type, so a unit "
-            "declaring `extern float Gain;` links with the one that defines `unsigned int Gain;`, "
-            "and reads its bytes as what they are not.",
+            "the one the variable is defined with, by what [section 7.3](#73-toolbox) holds it to: "
+            "the linker compares no type, so a unit declaring `extern float Gain;` links with the "
+            "one that defines `unsigned int Gain;`, and reads its bytes as what they are not.",
             "That is a finding of its own, one for each line of the source that declares the "
             "variable so, and for each type where a macro has the line declare several, naming "
             "the units compiled with it, five by name and the rest counted, what each of the two "
@@ -5303,11 +5302,7 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "What a unit leaves out, as `-g1` leaves out every type and `float Table[];` the "
             "length, is held against none, and neither is `_Atomic`, which DWARF states from "
             "version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of another than "
-            "`float`. Nor is anything held against a type of C++ that the reader does not take "
-            "apart, a class or a structure with a base class or a static member, since one header "
-            "may give a unit of C the variable as a plain structure, or as the number that a "
-            "`std::atomic` is of. A `char16_t` or a `char32_t`, each a type of its own in C++, is "
-            "the unsigned integer it is in C.",
+            "`float`.",
             "The variable is described by the first unit, by name, that leaves nothing of its type "
             "out, the ones that state its address first, or, where each leaves something out, as "
             "the length of a structure's last array or how large an `_Atomic` type is, by the "
@@ -5317,10 +5312,10 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "the types are judged over every unit of the image that defines the variable, and the "
             "unit of a definition that was dropped describes the one that was kept",
             "Where the units of the image describe one name at one address with two types, by the "
-            "comparison [section 7.3](#73-toolbox) states but for what the description states "
-            "itself, the enumerators of an enum and whether an unsigned byte is a boolean, or a "
-            "description and the symbol table's size for it disagree, the finding says that "
-            "instead, whether or not a member of the variable is placed",
+            "comparison [section 7.3](#73-toolbox) states but for the enumerators of an enum, "
+            "which the description states, or a description and the symbol table's size for it "
+            "disagree, the finding says that instead, whether or not a member of the variable is "
+            "placed",
         ):
             assert sentence in spec, sentence
         for sentence in (
@@ -5328,9 +5323,7 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
             "states from version 5 on. What a union holds, or a pointer points to, is not "
             "compared.",
-            "One that calls it `_Atomic` gives way too, to a unit that does not, and so does one "
-            "of C++ that makes it a class, or a structure with a base class or a static member, "
-            "which the tool does not take apart.",
+            "One that calls it `_Atomic` gives way too, to a unit that does not.",
             "or for one variable that two units describe with two types",
         ):
             assert sentence in page, sentence
@@ -5379,12 +5372,16 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "bytes as what they are not. It is one finding for each line of the source that "
             "declares a variable so, and for each type where a macro has the line declare several, "
             "naming the units compiled with it, five by name and the rest counted.",
-            "The two types are held to each other as those of two definitions are, but that two "
-            "which read the same bytes alike are one here, as they are beside a description "
-            "([section 4](#4-consistency-checks)): an enum and the integer of its size and sign, "
-            "whatever the enum lists, and a boolean and the unsigned integer of one byte. The "
-            "variable's `const` and `volatile` do not count either, which `--image` holds to the "
-            "description.",
+            "The two types are held to each other as those of two definitions are, but that a unit "
+            "may state in other words what the variable is. An enum and the integer of its size "
+            "and sign are one type here, whatever the enum lists, and so are a boolean and the "
+            "unsigned integer of one byte, as AUTOSAR's `boolean` is one.",
+            "Nothing is held against a type of C++ that the reader does not take apart, a class or "
+            "a structure with a base class or a static member, since one header may give a unit of "
+            "C the variable as a plain structure, or as the number that a `std::atomic` is of. A "
+            "`char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned integer it "
+            "is in C. The variable's `const` and `volatile` do not count either, which `--image` "
+            "holds to the description ([section 4](#4-consistency-checks)).",
             "An array whose length one of them leaves out, as `extern float Table[];` does, is "
             "compared by its elements and by the dimensions both state.",
             "The declarations are those the debug information states at the top of a unit, of "
@@ -5412,8 +5409,10 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "declared with it.",
             "The types are compared as those of two definitions are, but for `const` and "
             "`volatile`, and an integer of the size and the sign of an enum may stand for it, as "
-            "an unsigned one of one byte may for a boolean. An array declared without its length, "
-            "as `extern float Table[];`, is compared by its elements.",
+            "an unsigned one of one byte may for a boolean. A class of C++, or a structure with a "
+            "base class or a static member, is held to nothing, since the tool does not take it "
+            "apart. An array declared without its length, as `extern float Table[];`, is compared "
+            "by its elements.",
             "Only gcc records what a unit declares of a variable it uses and does not define, and "
             "an `extern` written inside a function is not read. Neither is one held to anything "
             "whose name two globals had before the link, as a library leaves it that keeps its "

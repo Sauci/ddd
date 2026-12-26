@@ -47,6 +47,7 @@ from ddd.elf import (
 )
 from ddd.image_types import (
     Comparison,
+    ExternComparison,
     alike,
     declared_apart,
     described_apart,
@@ -97,12 +98,12 @@ def image(sizes: dict[tuple[str, int], int] | None = None) -> Image:
     return Image(Path("hand.elf"), "little", (), (), frozenset(), b"", object_sizes=sizes or {})
 
 
-def said(*types: CType, read_alike: bool = False, size: int = 0) -> list[tuple[str, str]]:
+def said(*types: CType, enumerators: bool = True, size: int = 0) -> list[tuple[str, str]]:
     """What the units ``a.c``, ``b.c`` and so on say of ``V``, each of one of ``types``, where they
     do not agree: the unit and its words, in the order the units are linked."""
     variables = [at(ctype, f"{unit}.c") for unit, ctype in zip("abcde", types, strict=False)]
     apart = described_apart(
-        variables, image({("V", 0x100): size}), Comparison(read_alike=read_alike)
+        variables, image({("V", 0x100): size}), Comparison(enumerators=enumerators)
     )
     return [] if apart is None else [(variable.unit, words) for variable, words in apart.said]
 
@@ -117,7 +118,6 @@ SAME: dict[str, tuple[CType, CType]] = {
     "two spellings of one base type": (U32, Base("long unsigned int", DW_ATE_UNSIGNED, 4)),
     "signed char and an integer of one byte": (S8, Base("int8", DW_ATE_SIGNED, 1)),
     "unsigned char and an integer of one byte": (U8, Base("uint8", DW_ATE_UNSIGNED, 1)),
-    "a character of C++ and the integer C has for it": (Base("char16_t", DW_ATE_UTF, 2), U16),
     "an array of a typedef'd array": (
         Array(Typedef("Row_t", Array(U8, (3,))), (2,)),
         Array(U8, (2, 3)),
@@ -276,24 +276,6 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         "with 'V.inner' as an array [] whose element is an unsigned integer of 2 bytes at byte 4 "
         "of its structure",
     ),
-    "volatile": (
-        Qualified(U32, volatile=True),
-        U32,
-        "as a volatile unsigned integer of 4 bytes",
-        f"as {NUMBER}",
-    ),
-    "const": (
-        U32,
-        Qualified(U32, const=True),
-        f"as {NUMBER}",
-        "as a const unsigned integer of 4 bytes",
-    ),
-    "volatile, on an array": (
-        Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
-        Qualified(Array(U16, (2,)), const=True),
-        "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
-        "as an array [2] whose element is a const unsigned integer of 2 bytes",
-    ),
     "a structure and an array": (
         PAIR,
         Array(U16, (2,)),
@@ -377,19 +359,25 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
 }
 
 
-class TestWhatCounts:
-    @pytest.mark.parametrize(
-        ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
-    )
-    @pytest.mark.parametrize("read_alike", [True, False])
-    def test_each_unit_is_quoted_at_the_first_place_they_differ(
-        self, first: CType, second: CType, ours: str, theirs: str, read_alike: bool
-    ) -> None:
-        assert said(first, second, read_alike=read_alike) == [("a.c", ours), ("b.c", theirs)]
-        assert said(second, first, read_alike=read_alike) == [("a.c", theirs), ("b.c", ours)]
-
-
-READ_ALIKE: dict[str, tuple[CType, CType, str, str]] = {
+IN_OTHER_WORDS: dict[str, tuple[CType, CType, str, str]] = {
+    "volatile": (
+        Qualified(U32, volatile=True),
+        U32,
+        "as a volatile unsigned integer of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "const": (
+        U32,
+        Qualified(U32, const=True),
+        f"as {NUMBER}",
+        "as a const unsigned integer of 4 bytes",
+    ),
+    "volatile, on an array": (
+        Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
+        Qualified(Array(U16, (2,)), const=True),
+        "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
+        "as an array [2] whose element is a const unsigned integer of 2 bytes",
+    ),
     "a boolean and an unsigned integer of one byte": (
         BOOL,
         U8,
@@ -410,11 +398,56 @@ READ_ALIKE: dict[str, tuple[CType, CType, str, str]] = {
         "with 'V.on' as 1 bit of a boolean of 1 byte at bit 3 of its structure",
         "with 'V.on' as 1 bit of an unsigned integer of 1 byte at bit 3 of its structure",
     ),
+    "a character of C++ and the integer C has for it": (
+        Base("char16_t", DW_ATE_UTF, 2),
+        U16,
+        "as a base type of DWARF encoding 0x10 of 2 bytes",
+        "as an unsigned integer of 2 bytes",
+    ),
+    "a class of C++ and a number": (Unsupported("a class"), U32, "as a class", f"as {NUMBER}"),
+    "a structure with a base class and one without": (
+        Unsupported("a structure with a base class"),
+        PAIR,
+        "as a structure with a base class",
+        "as a structure of 4 bytes and 2 members",
+    ),
+    "a member with a static member and one without": (
+        nested(Unsupported("a structure with a static member")),
+        nested(PAIR),
+        "with 'V.inner' as a structure with a static member at byte 4 of its structure",
+        "with 'V.inner' as a structure of 4 bytes and 2 members at byte 4 of its structure",
+    ),
+}
+"""What tells two definitions of one variable apart, though one of the two may be a right
+``extern`` of the other: a view that only reads, and what AUTOSAR or C++ calls the same bytes."""
+
+
+class TestWhatCounts:
+    @pytest.mark.parametrize(
+        ("first", "second", "ours", "theirs"),
+        (DIFFERENT | IN_OTHER_WORDS).values(),
+        ids=DIFFERENT | IN_OTHER_WORDS,
+    )
+    @pytest.mark.parametrize("enumerators", [True, False])
+    def test_each_unit_is_quoted_at_the_first_place_they_differ(
+        self, first: CType, second: CType, ours: str, theirs: str, enumerators: bool
+    ) -> None:
+        assert said(first, second, enumerators=enumerators) == [("a.c", ours), ("b.c", theirs)]
+        assert said(second, first, enumerators=enumerators) == [("a.c", theirs), ("b.c", ours)]
+
+
+ENUMS: dict[str, tuple[CType, CType, str, str]] = {
     "an enum and an integer": (
         MODE,
         U32,
         "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
         f"as {NUMBER}",
+    ),
+    "an enum that lists nothing and an integer": (
+        Enum("byte", 1, False, ()),
+        U8,
+        "as an unsigned integer enumeration of 1 byte and 0 enumerators",
+        "as an unsigned integer of 1 byte",
     ),
     "how many enumerators": (
         MODE,
@@ -437,24 +470,20 @@ READ_ALIKE: dict[str, tuple[CType, CType, str, str]] = {
 }
 
 
-class TestWhatReadsAlike:
-    """Two types that read one variable's bytes alike. The toolbox prints the enumerators of an
-    enum and whether a byte is a boolean, so it tells them apart; whoever holds the image to a
-    description, which states both itself, or an ``extern`` to a definition takes them for one."""
+class TestEnums:
+    """An enum's enumerators are what the toolbox prints of it, and what the A2L takes from the
+    description: the first caller asks for them, the second does not."""
 
-    @pytest.mark.parametrize(
-        ("first", "second", "ours", "theirs"), READ_ALIKE.values(), ids=READ_ALIKE
-    )
-    def test_they_are_two_types_only_where_that_is_not_what_is_asked(
+    @pytest.mark.parametrize(("first", "second", "ours", "theirs"), ENUMS.values(), ids=ENUMS)
+    def test_the_enumerators_count_where_they_are_asked_for(
         self, first: CType, second: CType, ours: str, theirs: str
     ) -> None:
         assert said(first, second) == [("a.c", ours), ("b.c", theirs)]
-        assert said(first, second, read_alike=True) == []
-        assert said(second, first, read_alike=True) == []
+        assert said(first, second, enumerators=False) == []
 
     def test_two_descriptions_are_alike_where_their_enumerators_are(self) -> None:
         renumbered = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 2)))
-        comparison = Comparison(read_alike=False)
+        comparison = Comparison(enumerators=True)
         assert alike(at(MODE), at(Typedef("Mode_t", MODE), "b.c"), comparison)
         assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
 
@@ -474,7 +503,7 @@ class TestWhatReadsAlike:
                 "byte 4 of its structure",
             ),
         ]
-        assert said(nested(MODE), short, read_alike=True) == [
+        assert said(nested(MODE), short, enumerators=False) == [
             ("a.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
             ("b.c", "with 'V.inner' as an unsigned integer of 1 byte at byte 4 of its structure"),
         ]
@@ -483,23 +512,13 @@ class TestWhatReadsAlike:
             ("a.c", "as an unsigned integer enumeration of 4 bytes and 2 enumerators"),
             ("b.c", "as a signed integer enumeration of 4 bytes and 2 enumerators"),
         ]
-        assert said(MODE, signed, read_alike=True) == [
+        assert said(MODE, signed, enumerators=False) == [
             ("a.c", f"as {NUMBER}"),
             ("b.c", "as a signed integer of 4 bytes"),
         ]
 
 
-LEFT_OUT = [
-    UNTYPED,
-    UNSIZED,
-    UNDEFINED_STRUCT,
-    UNDEFINED_ENUM,
-    "a class",
-    "a structure with a base class",
-    "a structure with a static member",
-]
-"""What is said of a type that another unit may state: one left out, and one of C++ the reader does
-not take apart, which one header gives a unit of C as a plain structure or as a number."""
+LEFT_OUT = [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM]
 
 
 class TestWhatAUnitLeavesOut:
@@ -513,7 +532,7 @@ class TestWhatAUnitLeavesOut:
         assert said(left_out, whole) == []
         assert said(whole, left_out) == []
         for one, other in ((left_out, whole), (whole, left_out)):
-            assert Comparison(read_alike=False).of(at(one), at(other)) is None
+            assert Comparison(enumerators=True).of(at(one), at(other)) is None
 
     def test_each_unit_may_leave_out_another_part(self) -> None:
         def pair(first: CType, second: CType) -> Struct:
@@ -640,13 +659,6 @@ class TestWhatAUnitLeavesOut:
         assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
 
-    def test_one_of_c_stands_for_what_is_not_read_of_c_plus_plus(self) -> None:
-        """A weak definition of a unit of C++, whose header derives the structure."""
-        derived = at(Unsupported("a structure with a base class"), "a.cc")
-        plain = at(PAIR, "b.c")
-        assert fullest([derived, plain]) is plain
-        assert fullest([derived, at(Unsupported("a class"), "b.cc")]) is derived
-
     @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
     def test_one_that_leaves_a_length_out_does_not_where_another_states_it(
         self, wrap: Callable[[CType], CType]
@@ -686,7 +698,7 @@ class TestSeveralUnits:
 
     def test_the_units_of_each_account_are_listed_together(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c"), at(U32, "c.c")]
-        apart = described_apart(variables, image(), Comparison(read_alike=False))
+        apart = described_apart(variables, image(), Comparison(enumerators=True))
         assert apart is not None
         assert apart.accounts == {
             f"as {NUMBER}": ["'a.c'", "'c.c'"],
@@ -697,7 +709,7 @@ class TestSeveralUnits:
         """Link-time optimisation keeps one of two definitions, and the other's debug information
         has no place any more: it is the same variable still."""
         variables = [at(U32, "a.c", None), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(read_alike=False))
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert list(apart.accounts) == [f"as {NUMBER}", "as a floating point number of 4 bytes"]
 
@@ -749,7 +761,7 @@ class TestSeveralUnits:
         members = Walked((Member("one", PAIR, 0), Member("two", U32, 32), Member("last", U32, 64)))
         ours = Struct("S", 12, members)
         theirs = Struct("S", 12, (*tuple(members)[:2], last))
-        comparison = Comparison(read_alike=False)
+        comparison = Comparison(enumerators=True)
         before = members.reached
         for index in range(50):
             one, other = (
@@ -773,19 +785,19 @@ class TestSizes:
         ]
 
     def test_the_symbol_s_size_is_held_against_a_description(self) -> None:
-        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(read_alike=False))
+        apart = described_apart([at(U16)], image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
     def test_so_is_the_size_of_one_that_clang_renamed(self) -> None:
         renamed = replace(image({("V.0", 0x100): 4}), renamed={("V", 0x100): "V.0"})
-        apart = described_apart([at(U16)], renamed, Comparison(read_alike=False))
+        apart = described_apart([at(U16)], renamed, Comparison(enumerators=True))
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'a.c'"]}, 4)
 
     def test_a_symbol_beside_two_sizes_is_told(self) -> None:
         apart = described_apart(
-            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(read_alike=False)
+            [at(U16), at(U32)], image({("V", 0x100): 4}), Comparison(enumerators=True)
         )
         assert apart is not None
         assert apart.symbol == 4
@@ -796,14 +808,14 @@ class TestSizes:
 
     def test_a_symbol_of_no_size_is_not_told_beside_two(self) -> None:
         apart = described_apart(
-            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(read_alike=False)
+            [at(U16), at(U32)], image({("V", 0x100): 0}), Comparison(enumerators=True)
         )
         assert apart is not None
         assert apart.symbol is None
 
     def test_a_symbol_is_not_told_where_the_types_differ(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c")]
-        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(read_alike=False))
+        apart = described_apart(variables, image({("V", 0x100): 4}), Comparison(enumerators=True))
         assert apart is not None
         assert apart.symbol is None
 
@@ -811,7 +823,7 @@ class TestSizes:
         apart = described_apart(
             [at(POINTER, "a.c"), at(U16, "b.c")],
             image({("V", 0x100): 4}),
-            Comparison(read_alike=False),
+            Comparison(enumerators=True),
         )
         assert apart is not None
         assert (apart.accounts, apart.symbol) == ({"as 2 bytes": ["'b.c'"]}, 4)
@@ -832,7 +844,7 @@ def declared(
 
 def told(definition: CType, *declarations: Variable) -> list[str]:
     """What is said of the units that declare ``V`` otherwise than ``def.c`` defines it."""
-    found = declared_apart(at(definition, "def.c"), declarations, Comparison(read_alike=True))
+    found = declared_apart(at(definition, "def.c"), declarations, ExternComparison())
     return [apart.message for apart in found]
 
 
@@ -855,23 +867,43 @@ class TestADeclarationOfAnotherType:
             "integer of 2 bytes at byte 2 of its structure by 'def.c'"
         ]
 
+    @pytest.mark.parametrize(
+        ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
+    )
+    def test_what_tells_two_definitions_apart_tells_an_extern_from_one(
+        self, first: CType, second: CType, ours: str, theirs: str
+    ) -> None:
+        said = "'V' is declared {} by 'use.c', and defined {} by 'def.c'"
+        assert told(first, declared(second, "use.c")) == [said.format(theirs, ours)]
+        assert told(second, declared(first, "use.c")) == [said.format(ours, theirs)]
+
     @pytest.mark.parametrize("pair", SAME.values(), ids=SAME)
     def test_nothing_is_said_of_one_of_the_same_type(self, pair: tuple[CType, CType]) -> None:
         for definition, seen in (pair, reversed(pair)):
             assert told(definition, declared(seen, "use.c")) == []
 
     @pytest.mark.parametrize("what", LEFT_OUT)
-    @pytest.mark.parametrize("ctype", [PAIR, U32], ids=["a structure", "a number"])
-    def test_nor_of_one_that_leaves_the_type_out(self, what: str, ctype: CType) -> None:
-        """``std::atomic<unsigned>`` is a structure with a base class beside an ``atomic_uint``."""
-        assert told(ctype, declared(Unsupported(what), "use.c")) == []
-        assert told(Unsupported(what), declared(ctype, "use.c")) == []
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_nor_of_one_that_leaves_the_type_out(
+        self, what: str, wrap: Callable[[CType], CType]
+    ) -> None:
+        left_out, whole = wrap(Unsupported(what)), wrap(PAIR)
+        assert told(whole, declared(left_out, "use.c")) == []
+        assert told(left_out, declared(whole, "use.c")) == []
 
-    @pytest.mark.parametrize("seen", [U32, Enum("Old_e", 4, False, (("OFF", 0),))])
-    def test_an_enum_is_the_integer_of_its_size_whatever_it_lists(self, seen: CType) -> None:
-        """C takes the one for the other, and a list that has grown reads the same number."""
-        assert told(MODE, declared(seen, "use.c")) == []
-        assert told(seen, declared(MODE, "use.c")) == []
+    @pytest.mark.parametrize(
+        ("first", "second", "_ours", "_theirs"),
+        (IN_OTHER_WORDS | ENUMS).values(),
+        ids=IN_OTHER_WORDS | ENUMS,
+    )
+    def test_nor_of_one_that_says_in_other_words_what_is_defined(
+        self, first: CType, second: CType, _ours: str, _theirs: str
+    ) -> None:
+        """An integer is right C for an enum, whose list may have grown since. And one header may
+        give a unit of C++ a class and one of C the number or the structure that it holds:
+        ``std::atomic<unsigned>`` has a base class beside an ``atomic_uint``."""
+        assert told(first, declared(second, "use.c")) == []
+        assert told(second, declared(first, "use.c")) == []
 
     @pytest.mark.parametrize(
         ("old", "new"),
@@ -924,7 +956,7 @@ class TestADeclarationOfAnotherType:
                 declared(F32, "d.c", 3),
                 declared(F32, "e.c", 5),
             ],
-            Comparison(read_alike=True),
+            ExternComparison(),
         )
         assert [[variable.unit for variable in apart.by] for apart in found] == [
             ["a.c"],
@@ -953,7 +985,7 @@ class TestADeclarationOfAnotherType:
                 declared(F32, "a.c", 3, "../inc/old.h", "/build/a"),
                 declared(F32, "b.c", 3, "../../inc/old.h", "/build/b/c"),
             ],
-            Comparison(read_alike=True),
+            ExternComparison(),
         )
         assert [apart.message for apart in found] == [self.WRONG.format("'a.c' and 'b.c'")]
 

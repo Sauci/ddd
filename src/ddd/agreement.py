@@ -24,7 +24,7 @@ from ddd.elf import UNTYPED, Base, CType, Enum, Struct, Unsupported, Variable
 from ddd.image_types import (
     UNCOMPARED,
     Apart,
-    Comparison,
+    ExternComparison,
     counted,
     declared_apart,
     kind_of,
@@ -169,7 +169,7 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
     by_variable: dict[str, list[tuple[str, Held]]] = {}
     for symbol, held in placed.held.items():
         by_variable.setdefault(held.variable.name, []).append((symbol, held))
-    comparison = Comparison(read_alike=True)
+    comparison = ExternComparison()
     found: list[Mismatch] = []
     for name in sorted({*by_variable, *placed.apart}):
         if name in placed.apart:

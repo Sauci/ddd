@@ -1283,6 +1283,13 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
         found = self.found(self.AGE_RAW, self.RAW_AGE, third, symbols=("Cell.raw",))
         assert found.reasons["Cell.raw"].endswith("at byte 2 by 'a.c' and at byte 0 by 'b.c'")
 
+    def test_every_type_the_units_give_it_is_asked(self) -> None:
+        """The first two agree on where the member is, though not on the rest."""
+        other = Struct("Cell_s", 4, (Member("raw", U16, 0), Member("gap", U16, 16)))
+        found = self.found(self.RAW_AGE, other, self.AGE_RAW, symbols=("Cell.raw",))
+        assert found.addresses == {}
+        assert found.reasons["Cell.raw"].endswith("at byte 0 by 'a.c' and at byte 2 by 'c.c'")
+
     def test_a_member_at_one_place_is_there_whatever_else_differs(self) -> None:
         """Its type may be what differs: where it lies is not in dispute."""
         other = Struct("Cell_s", 8, (Member("age", S16, 0), Member("raw", U16, 32)))

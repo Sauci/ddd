@@ -54,6 +54,7 @@ from ddd.elf import (
     _Node,
     _PyelftoolsUnit,
     _require_line_entries_fit,
+    _symbol_table,
     _Types,
     core_of,
     file_path,
@@ -1749,6 +1750,17 @@ class TestTheMatrix:
         assert "fixture_entry" in names
         assert any(record["name"] == "Tls_Counter" for record in entry["variables"])
         assert not {"fixture_entry", "Tls_Counter"} & image.symbols
+
+    def test_every_symbol_table_of_an_image_is_read(self) -> None:
+        """A program linked dynamically has one of what it exports before the one of everything."""
+        paths = FIXTURES / "armv7m.elf", FIXTURES / "clang-merged.elf"
+        with paths[0].open("rb") as first, paths[1].open("rb") as second:
+            tables = [ELFFile(stream).get_section_by_name(".symtab") for stream in (first, second)]
+            found = _symbol_table(SimpleNamespace(iter_sections=lambda: tables))
+        one, other = (open_image(path).symbols for path in paths)
+        assert found.names == one | other
+        assert one - other
+        assert other - one
 
     def test_every_variable_has_the_linkage_its_source_gives_it(
         self, row: tuple[Image, dict[str, Any]]

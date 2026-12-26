@@ -396,6 +396,19 @@ class TestSelect:
             assert chosen(img, argument, bag=bag) == []
             assert [d.message for d in bag.sorted] == [f"'Limit' has no address in the image{said}"]
 
+    def test_the_reasons_of_one_unit_s_parts_that_differ_are_each_stated(self) -> None:
+        img = image(
+            *(
+                stored("Limit", unit="a.c", address=None, missing=missing, external=False)
+                for missing in (FOLDED, REMOVED, FOLDED)
+            )
+        )
+        bag = DiagnosticBag()
+        assert chosen(img, "Limit", bag=bag) == []
+        assert [d.message for d in bag.sorted] == [
+            f"'Limit' has no address in the image: {FOLDED}; {REMOVED}"
+        ]
+
     def test_the_prefix_an_ambiguity_offers_is_of_a_unit_that_has_storage(self) -> None:
         bag = DiagnosticBag()
         img = image(
@@ -2139,7 +2152,8 @@ class TestTheDescriptionsOfOneVariable:
         whole = stored("Map", U16, unit="a.c")
         untyped = stored("Map", Unsupported("void"), unit="b.c")
         static = stored("Map", U16, unit="c.c", external=False)
-        for img in (image(whole, static), image(whole, untyped, static)):
+        for units in ((whole,), (whole, untyped), (untyped, whole)):
+            img = image(*units, static)
             assert self.picked(img, "Map", "c.c:Map") == ([("a.c", U16)], [])
 
     @pytest.mark.parametrize(

@@ -47,6 +47,7 @@ from ddd.elf import (
     Array,
     Base,
     CType,
+    Declared,
     Enum,
     Image,
     Member,
@@ -708,14 +709,14 @@ class TestUnitsOfHandBuiltImages:
         """Declared as the first unit has it: it is not said to agree with that one, nor to
         disagree with the other."""
         dictionary = described(declare("local", "V", "uint32"), tmp_path=tmp_path)
-        held = image(stored("V", U32, unit="a.c"), stored("V", F32, unit="b.c"))
-        said, notes = judged(dictionary, held, "V")
+        first = Variable("V", "a.c", U32, Declared("src/a.c", 7), address=0x100)
+        said, notes = judged(dictionary, image(first, stored("V", F32, unit="b.c")), "V")
         assert said == [
             "'V' at 0x100 is described by the image as an unsigned integer of 4 bytes by 'a.c' "
             "and as a floating point number of 4 bytes by 'b.c': one name at one address is one "
             "variable, so the description is held to none of them"
         ]
-        assert notes == [()]
+        assert notes == [("the image's debug information declares it at src/a.c:7",)]
 
     @pytest.mark.parametrize(
         ("others", "theirs", "at"),

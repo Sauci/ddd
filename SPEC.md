@@ -4173,14 +4173,16 @@ not of the variable. Nor is an `extern` held to a definition where the definitio
 one of them being right, or where it may be of another variable. Two have one name where a tool made
 the symbols of a module local before the link, as a library is delivered that keeps its names to
 itself, and nothing says which of the two a unit was given. So none is compared whose name units
-define as two globals, whether the linker kept both or one. Nor is one whose name has another
-symbol, at another address or undefined, that no unit describes, its variable being defined without
-`-g` or in assembly; but for a function's symbol, and for one whose size is another than that of the
-`extern`'s type, which an array without its length leaves open, as does a structure that ends in
-one. A `static` that a unit describes is no such variable, since no other unit is given it. An
-`extern` whose own variable left no trace in the image, the linker having dropped it, or its symbol
-having been renamed or left out (`objcopy --redefine-sym`, `-Wl,-x`), is held to the one of its name
-that a unit describes.
+define as two globals, whether the linker kept both or one. Nor is one whose name has a second
+symbol that may be of the variable the unit was given: at another address or undefined, described by
+no unit, its variable being defined without `-g` or in assembly, and no function's. Of the type such
+a symbol says the size, or nothing. One of another size than the `extern`'s type does not count,
+since the `extern` would be wrong of that variable too; an array without its length can be of any
+size, and so can a structure that ends in one, and a type the reader does not take apart, as a
+pointer is. A `static` that a unit describes is no such variable, since no other unit is given it.
+An `extern` whose own variable left no trace in the image, the linker having dropped it, or its
+symbol having been renamed or left out (`objcopy --redefine-sym`, `-Wl,-x`), is held to the one of
+its name that a unit describes.
 
 What the image states, the declaration states:
 

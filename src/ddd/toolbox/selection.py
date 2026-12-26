@@ -59,6 +59,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     named: dict[str, list[Variable]] = {}
     for variable in image.variables:
         named.setdefault(variable.name, []).append(variable)
+    names = sorted(named)
     described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
     taken: set[_Described] = set()
@@ -67,7 +68,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     for argument in arguments:
         matched = [
             name
-            for name in sorted(named)
+            for name in names
             if _matches(name, argument)
             and any(_in_unit(variable, argument.unit) for variable in named[name])
         ]

@@ -16,6 +16,7 @@ import ddd.addresses
 from ddd.addresses import Placed, addresses_from_image, load_address_map
 from ddd.backends.a2l.options import weigh_addresses
 from ddd.elf import (
+    ATOMIC,
     DECLARED_ONLY,
     DISCARDED,
     DROPPED,
@@ -29,6 +30,7 @@ from ddd.elf import (
     OTHER_SCOPE,
     REMOVED,
     THREAD_LOCAL,
+    UNSIZED,
     Array,
     Base,
     CType,
@@ -1321,6 +1323,26 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
             "Cell.wide": "'Cell.wide' reaches past the end of 'Cell', which the symbol table holds "
             "as 5 bytes"
         }
+
+    @pytest.mark.parametrize("what", [ATOMIC, "a union", UNSIZED])
+    def test_a_member_whose_type_states_no_size_starts_inside_the_symbol(self, what: str) -> None:
+        """How far it reaches is not known, and it starts where the next variable does."""
+        longer = Struct("Cell_s", 8, (*self.AGE_RAW.members, Member("last", Unsupported(what), 32)))
+        for types in ((self.AGE_RAW, longer), (longer, self.AGE_RAW)):
+            assert self.found(*types, symbols=("Cell.last",), holds=4).reasons == {
+                "Cell.last": "'Cell.last' reaches past the end of 'Cell', which the symbol table "
+                "holds as 4 bytes"
+            }
+            found = self.found(*types, symbols=("Cell.last",), holds=8)
+            assert found.addresses == {"Cell.last": 0x104}
+
+    def test_the_end_of_the_symbol_is_asked_only_where_the_descriptions_do_not_agree(self) -> None:
+        """An array without a length, and nothing in it, ends the structure it is the last of."""
+        queue = Struct(
+            "Cell_s", 2, (Member("count", U16, 0), Member("item", Unsupported(UNSIZED), 16))
+        )
+        found = self.found(queue, queue, symbols=("Cell.count", "Cell.item"), holds=2)
+        assert found == Placed({"Cell.count": 0x100, "Cell.item": 0x102}, {})
 
     def test_a_member_of_two_sizes_ends_where_the_shorter_does(self) -> None:
         """The two put it at one place, and by the shorter one, which is the variable the linker

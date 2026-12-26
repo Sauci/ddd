@@ -337,8 +337,8 @@ class _Root:
 
     address: int
     size: int | None
-    """How large the symbol table says the variable is: what lies past that is another one's.
-    None where it does not say."""
+    """How large the symbol table says the variable is, where the descriptions of it do not agree:
+    what lies past that is another one's. None where they agree, or the table does not say."""
 
     held: Held
     """What the image holds of the variable itself, which each of its members starts from."""
@@ -448,7 +448,8 @@ def _root(
             if all(comparison.of(kind, each) is not None for kind in kinds):
                 kinds.append(each)
     held = Held(variable, variable.type, image.symbol_of(name, address), tuple(declared))
-    return _Root(address, image.symbol_size(name, address), held, tuple(kinds), apart)
+    size = None if apart is None else image.symbol_size(name, address)
+    return _Root(address, size, held, tuple(kinds), apart)
 
 
 def _ending(image: Image) -> str:
@@ -481,10 +482,11 @@ class _Spot:
 
     @property
     def end(self) -> int:
-        """Where it ends, counted as ``bit`` is; where it starts, for a type of no stated size."""
+        """Where it ends, counted as ``bit`` is; a byte after its start, for a type of no stated
+        size, which is inside a variable where it starts inside."""
         from ddd.elf import size_of
 
-        return self.bit + (self.width or 8 * (size_of(self.ctype) or 0))
+        return self.bit + (self.width or 8 * (size_of(self.ctype) or 1))
 
 
 def _word(bit: int, width: int, size: int, bound: int) -> int | None:

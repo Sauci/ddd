@@ -1121,9 +1121,11 @@ A build of DDD from its sources, and a release of it:
   of the two is the program's, so the object is `address-missing` now, and the note names the file
   of the variable that is described and the address of the one that is not.  It was also said of
   such an object that the linker had discarded it, or that it was a `static`, where that was true of
-  the library's alone.  Migrating costs a build that has such a variable: its a2l record is at
-  address 0 with a warning where it had a wrong address, and a `--strict` or `STRICT` build now
-  stops at it, until the file is built with `-g`.
+  the library's alone.  A project that describes the library's own variable loses its address as
+  well, where the application has one of the name, since an object is a global of the program.
+  Migrating costs a build that has such a variable: its a2l record is at address 0 with a warning
+  where it had a wrong address, and a `--strict` or `STRICT` build now stops at it, until the file
+  is built with `-g`.
 
 * **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and
   `ddd tool from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables

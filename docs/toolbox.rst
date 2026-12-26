@@ -267,14 +267,24 @@ declared at two sizes, an array declared with two lengths, a weak definition ove
 another type, an ``unsigned int`` that another unit defines as a ``float``, and a description whose
 size is not the size its symbol states, as a unit built without ``-g`` leaves it. The variable is
 left out, since no one of the descriptions is right, and a unit prefix does not change that: the
-types are judged over every unit that defines the variable. A unit that only declares it, with an
-``extern``, is none of them: the type it gives the variable is not compared. The types are compared
-by what DDD would declare: the size and the encoding of an element, the shape, ``const`` and
-``volatile``, the enumerators of an enum, and each member of a structure by its name, its place, its
-width and its type. Two names for one type do not make two, and neither does ``_Atomic``, which
-DWARF states from version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is
-held against it: the variable is described by a unit that does. One that calls it ``_Atomic`` gives
-way too, to a unit that does not.
+types are judged over every unit that defines the variable. The types are compared by what DDD would
+declare: the size and the encoding of an element, the shape, ``const`` and ``volatile``, the
+enumerators of an enum, and each member of a structure by its name, its place, its width and its
+type. Two names for one type do not make two, and neither does ``_Atomic``, which DWARF states from
+version 5 on. A unit built with ``-g1`` gives a variable no type, and nothing is held against it:
+the variable is described by a unit that does. One that calls it ``_Atomic`` gives way too, to a
+unit that does not.
+
+A unit that only declares the variable, with an ``extern``, is none of them. The variable is
+described as it is defined, and an ``extern`` of another type is ``elf-extern-conflict``, a warning:
+``extern float Gain;`` links with the ``unsigned int Gain;`` of another unit, since a linker
+compares no type, and the code compiled with it reads the integer as a float. It is one finding for
+each line of the source that is wrong, shown at that line, and it names the units compiled with it.
+The types are compared as those of two definitions are, but for ``const`` and ``volatile``, and for
+the enumerators of an enum, which an integer of its size and sign may stand for. An array declared
+without its length, as ``extern float Table[];``, is compared by its elements. Only gcc records what
+a unit declares of a variable it uses and does not define, and an ``extern`` written inside a
+function is not read.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two
@@ -354,6 +364,10 @@ under DDD's identifiers.
      - error
      - an initial value DDD has no spelling for, such as NaN, or one whose bytes run past
        the end of the section holding it
+   * - ``elf-extern-conflict``
+     - warning
+     - an ``extern`` gives the variable another type than its definition has, which is what is
+       described: one for each such line of the source, naming the units compiled with it
    * - ``elf-init-dropped``
      - warning
      - a structured object whose values the image holds

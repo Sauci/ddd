@@ -19,6 +19,7 @@ from build_elf_fixtures import UNITS
 from elftools.elf.elffile import ELFFile
 
 import ddd.elf as ddd_elf
+from ddd.cli import EXIT_OK, main
 from ddd.diagnostics import DiagnosticBag
 from ddd.elf import (
     DECLARED_ONLY,
@@ -2679,6 +2680,61 @@ class TestUnitsThatDeclareOtherwiseInTheImage:
             for unit in ("externs_a.c", "externs_b.c")
             for name, dimensions in EXTERNS_H.items()
         ]
+
+    def test_each_line_that_is_out_of_date_is_warned_about_and_the_definitions_described(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Every variable of the image is asked for, the ones it holds beside the header's
+        among them, and the command finds no error."""
+        image = FIXTURES / "externs-disagree.elf"
+        assert main(["tool", "from-elf", str(image), "Extern_*", "--component", "C"]) == EXIT_OK
+        captured = capsys.readouterr()
+        described = {
+            entry["definition"]["name"]: entry["definition"]
+            for entry in json.loads(captured.out)["component"]["interface"]
+        }
+        assert {name: found.get("datatype") for name, found in described.items()} == {
+            "Extern_Bound": "uint32",
+            "Extern_Gain": "uint32",
+            "Extern_Grid": "sint16",
+            "Extern_Inner": "uint32",
+            "Extern_Mode": "uint32",
+            "Extern_Open": "uint16",
+            "Extern_Order": None,
+            "Extern_Poll": "uint32",
+            "Extern_Raw": "uint32",
+            "Extern_Row": "uint16",
+            "Extern_Spelt": "uint16",
+            "Extern_Table": "uint16",
+            "Extern_Unread": "uint32",
+            "Extern_View": "uint32",
+        }
+        array = "as an array {} whose element is {}"
+        member = "with 'Extern_Order.age' as {} integer of 2 bytes at byte 2 of its structure"
+        short, signed = "an unsigned integer of 2 bytes", "a signed integer of 2 bytes"
+        number = "a floating point number of 4 bytes"
+        warned = "".join(
+            f"externs.h:{declared_in('externs.h', f' {name}{EXTERNS_H[name]};').line}: "
+            f"warning[elf-extern-conflict]: '{name}' is declared {declared} by 'externs_a.c' and "
+            f"'externs_b.c', and defined {defined} by 'externs_def.c': the linker does not compare "
+            f"the two, so code compiled with that declaration uses the variable as what it is not\n"
+            f"    note: externs_def.c:{declared_in('externs_def.c', f'{name}{text}').line}: "
+            f"defined here, which is what is described\n"
+            for name, declared, defined, text in (
+                ("Extern_Gain", f"as {number}", "as an unsigned integer of 4 bytes", " = 1;"),
+                (
+                    "Extern_Grid",
+                    array.format("[][3]", signed),
+                    array.format("[2][4]", signed),
+                    "[2][4];",
+                ),
+                ("Extern_Order", member.format("a signed"), member.format("an unsigned"), ";"),
+                ("Extern_Row", array.format("[4]", short), array.format("[8]", short), "[8];"),
+                ("Extern_Table", array.format("[]", number), array.format("[8]", short), "[8];"),
+            )
+        )
+        assert captured.err.startswith(warned)
+        assert "5 warnings, 1 info\n" in captured.err
 
 
 class TestTypesClangLeavesInAnotherUnit:

@@ -1149,13 +1149,16 @@ A build of DDD from its sources, and a release of it:
 * **An `extern` of another type than the definition is named.**  A linker looks at no type here
   either, so a unit that declares `extern float Gain;` links with the one that defines `unsigned int
   Gain;`, and reads its bytes as what they are not.  `ddd generate a2l --image` now names it,
-  `elf-mismatch`: one finding for each line of the source that is wrong, with the units compiled
-  with it and what each of the two is.  The size and the encoding of an element, the shape and the
-  members of a structure count.  An integer for an enum of its size, a table declared without its
-  length and the names of types do not, and `const` and `volatile` are held to the description, as
-  they were.  Only gcc records what a unit declares and does not define, and one declared inside a
-  function is not read.  Migrating costs a fix of the header: a `STRICT` build stops and writes no
-  a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
+  `elf-mismatch`, and so does `ddd tool from-elf`, as the new warning `elf-extern-conflict`, which
+  describes the variable as it is defined.  Either is one finding for each line of the source that
+  is wrong, with the units compiled with it and what each of the two is.  The size and the encoding
+  of an element, the shape and the members of a structure count.  An integer for an enum of its size
+  and sign, a table declared without its length and the names of types do not.  The `const` and the
+  `volatile` of an `extern` are held to the description, with `--image` alone, as they were.  Only
+  gcc records what a unit declares and does not define, and one declared inside a function is not
+  read.  Migrating costs a fix of the header: a `STRICT` build stops and writes no a2l, unless `-W
+  elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.  `from-elf` takes no `--strict`, and
+  exits as before.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

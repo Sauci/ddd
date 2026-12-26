@@ -4102,8 +4102,7 @@ member's own qualifiers do not. Each unit is quoted at the first place where the
 unit leaves out, as `-g1` leaves out every type and `float Table[];` the length, is held against
 none, and neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of one
 type with `uint32_t`, and of another than `float`. A unit that declares the variable and does not
-define it, as an `extern` does, is none of them, and the type it declares is not compared. The
-variable is described by the first
+define it, as an `extern` does, is none of them. The variable is described by the first
 unit, by name, that leaves nothing of its type out, the ones that state its address first, or, where
 each leaves something out, as the length of a structure's last array or how large an `_Atomic` type
 is, by the first that gives it a type. A `static` is its unit's own, but for one that a linker put
@@ -4144,6 +4143,20 @@ reader does not read, to be described there; and a variable `-g1` leaves without
 `elf-type-unsupported`, in a sentence saying so. A name each of several units leaves without an
 address, as a header's `static const` each folded, is `elf-no-storage` once, naming the units,
 for a unit prefix would take none of them.
+
+A variable is described as it is defined, and an `extern` that gives it another type is
+`elf-extern-conflict`: the linker compares no type, so a unit declaring `extern float Gain;` links
+with the one that defines `unsigned int Gain;`, and reads its bytes as what they are not. It is one
+finding for each line of the source that is wrong, naming the units compiled with it. The two types
+are held to each other as those of two definitions are, but for the enumerators of an enum, an
+integer of its size and sign being right C for one, and for the variable's `const` and `volatile`,
+which `--image` holds to the description ([section 4](#4-consistency-checks)). An array whose length
+one of them leaves out, as `extern float Table[];` does, is compared by its elements and by the
+dimensions both state. The declarations are those the debug information states at the top of a unit,
+which gcc writes for a variable the unit uses and clang does not. One that names another symbol,
+with `__asm__`, is not of the variable. Where two globals of the name have an address, as a tool
+leaves them that makes the symbols of a module local before it is linked, nothing says which of them
+an `extern` means, and none is held to either.
 
 What the image states, the declaration states:
 
@@ -4207,11 +4220,12 @@ identifiers.
 
 The tool's own findings are not checks of [section 4](#4-consistency-checks) and take no `-W`:
 `elf-symbol-missing`, `elf-symbol-ambiguous`, `elf-no-storage`, `elf-section-ambiguous`,
-`elf-type-unsupported`, `elf-type-conflict` and `elf-init-unsupported` are errors; `elf-init-dropped`,
-`elf-bitfield-gap`, `elf-alignment`, `elf-layout`, `elf-qualifier-dropped`, `elf-section`,
-`elf-name-synthesized` and `elf-types-omitted` warnings; `elf-boolean-bitfield`,
-`elf-not-inferred` and `elf-layout-unchecked` infos. A finding about a variable is located at
-its declaration in the C source, as the image recorded the path.
+`elf-type-unsupported`, `elf-type-conflict` and `elf-init-unsupported` are errors;
+`elf-extern-conflict`, `elf-init-dropped`, `elf-bitfield-gap`, `elf-alignment`, `elf-layout`,
+`elf-qualifier-dropped`, `elf-section`, `elf-name-synthesized` and `elf-types-omitted` warnings;
+`elf-boolean-bitfield`, `elf-not-inferred` and `elf-layout-unchecked` infos. A finding about a
+variable is located at its declaration in the C source, as the image recorded the path, and
+`elf-extern-conflict` at the `extern`, with a note at the definition.
 
 DDD states no offsets ([section 3.7](#37-type-description)), and DWARF records only some
 requests for a layout directly (DWARF 5's alignment attribute records one), but it records where

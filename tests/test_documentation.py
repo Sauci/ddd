@@ -5351,20 +5351,51 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         ) in flattened(PAGES[A2L_PAGE])
 
     def test_the_specification_and_the_page_say_that_an_extern_is_no_description(self) -> None:
-        """What a unit declares and does not define is held to the qualifiers of its kind, by
-        ``--image`` alone (``TestAConsumersDeclaration`` in ``tests/test_image_agreement.py``)."""
+        """``TestAnExternOfAnotherType`` in ``tests/test_toolbox_from_elf.py``."""
         spec, page = self.pages()
         assert "One name at one address is one variable, however many units define it" in spec
         assert "One name at one address is one variable, however many units define it" in page
-        assert (
-            "A unit that declares the variable and does not define it, as an `extern` does, is "
-            "none of them, and the type it declares is not compared."
-        ) in spec
-        assert (
-            "A unit that only declares it, with an `extern`, is none of them: the type it gives "
-            "the variable is not compared."
-        ) in page
         assert "an `unsigned int` that another unit defines as a `float`" in page
+        for sentence in (
+            "A unit that declares the variable and does not define it, as an `extern` does, is "
+            "none of them.",
+            "A variable is described as it is defined, and an `extern` that gives it another type "
+            "is `elf-extern-conflict`: the linker compares no type, so a unit declaring `extern "
+            "float Gain;` links with the one that defines `unsigned int Gain;`, and reads its "
+            "bytes as what they are not. It is one finding for each line of the source that is "
+            "wrong, naming the units compiled with it.",
+            "The two types are held to each other as those of two definitions are, but for the "
+            "enumerators of an enum, an integer of its size and sign being right C for one, and "
+            "for the variable's `const` and `volatile`, which `--image` holds to the description "
+            "([section 4](#4-consistency-checks)).",
+            "An array whose length one of them leaves out, as `extern float Table[];` does, is "
+            "compared by its elements and by the dimensions both state.",
+            "The declarations are those the debug information states at the top of a unit, which "
+            "gcc writes for a variable the unit uses and clang does not. One that names another "
+            "symbol, with `__asm__`, is not of the variable. Where two globals of the name have an "
+            "address, as a tool leaves them that makes the symbols of a module local before it is "
+            "linked, nothing says which of them an `extern` means, and none is held to either.",
+            "A finding about a variable is located at its declaration in the C source, as the "
+            "image recorded the path, and `elf-extern-conflict` at the `extern`, with a note at "
+            "the definition.",
+        ):
+            assert sentence in spec, sentence
+        for sentence in (
+            "A unit that only declares the variable, with an `extern`, is none of them. The "
+            "variable is described as it is defined, and an `extern` of another type is "
+            "`elf-extern-conflict`, a warning: `extern float Gain;` links with the `unsigned int "
+            "Gain;` of another unit, since a linker compares no type, and the code compiled with "
+            "it reads the integer as a float.",
+            "It is one finding for each line of the source that is wrong, shown at that line, and "
+            "it names the units compiled with it.",
+            "The types are compared as those of two definitions are, but for `const` and "
+            "`volatile`, and for the enumerators of an enum, which an integer of its size and sign "
+            "may stand for. An array declared without its length, as `extern float Table[];`, is "
+            "compared by its elements.",
+            "Only gcc records what a unit declares of a variable it uses and does not define, and "
+            "an `extern` written inside a function is not read.",
+        ):
+            assert sentence in page, sentence
 
     def test_the_specification_and_the_page_say_which_descriptions_are_of_one_variable(
         self,
@@ -23803,8 +23834,9 @@ class TestTheAdoptionPage:
 
     def test_each_check_it_names_is_the_registry_s_at_the_severity_it_states(self) -> None:
         named = set(re.findall(r"``([a-z0-9]+(?:-[a-z0-9]+)+)``", self.PAGE))
-        assert named - set(CHECKS) == {"elf-type-unsupported"}, named - set(CHECKS)
-        assert "elf-type-unsupported" in FINDINGS
+        of_the_tool = {"elf-extern-conflict", "elf-type-unsupported"}
+        assert named - set(CHECKS) == of_the_tool, named - set(CHECKS)
+        assert of_the_tool <= set(FINDINGS)
         stated = re.findall(r"``([a-z0-9-]+)``, an? (error|warning|info)\b", self.PAGE)
         assert stated == self.STATED
         assert [(name, CHECKS[name].default_severity.value) for name, _ in stated] == stated
@@ -24952,7 +24984,9 @@ class TestTheAdoptionPage:
             "``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, "
             "compiles and links, and so does one declaring it a ``uint32_t``.",
             "names each unit whose declaration states other qualifiers than the description, or "
-            "another type than the definition, ``elf-mismatch``, a warning.",
+            "another type than the definition, ``elf-mismatch``, a warning. ``ddd tool from-elf`` "
+            "names one of another type before there is any description, as "
+            "``elf-extern-conflict``.",
             "a pointer, a union or an ``_Atomic`` type, which ``ddd tool from-elf`` refuses as "
             "``elf-type-unsupported``",
             "An image states no unit, no description and no conversion but an enum's",

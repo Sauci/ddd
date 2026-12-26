@@ -1110,26 +1110,32 @@ A build of DDD from its sources, and a release of it:
   damaged, or read, by which variable was asked for first.  And it renames a variable: under `-flto`
   a `static` to `Count.5` or `Count.llvm.7`, and from `-O1` on a `static` structure of one member to
   `Box.0`, which was said to be discarded by the linker.  Each now has its address, its type and its
-  initial value, and the `SYMBOL_LINK` of a renamed one names the symbol the image has.  A `static`
-  of an image linked with `-Wl,-x`, by gcc as well, is no longer said to be discarded because the
-  linker wrote a local symbol of its own.  What gcc's link-time optimisation writes is refused as
-  before.  Nothing to migrate.
+  initial value, and the `SYMBOL_LINK` of a renamed one names the symbol the image has.  Two kinds
+  of `static` in gcc's images were said to be discarded as well, and are described: those of an
+  image linked with `-Wl,-x`, where the linker wrote a local symbol of its own, and one that starts
+  at zero, whose symbol gcc for Arm gives no type at `-O0`.  A constant clang did not keep, beside
+  another of its content, still has no address, and the reason says that this may be why.  What
+  gcc's link-time optimisation writes is refused as before.  Nothing to migrate.
 
 * **Units that give one variable two types are named, where only two sizes were.**  A linker looks
   at no type, so `unsigned int Gain` in one unit and `float Gain` in another are one variable under
   `-fcommon`, or where one of the two definitions is weak, and both commands took the first unit's
   type without a word.  `ddd tool from-elf` now refuses such a variable, `elf-type-conflict`, and
   `ddd generate a2l --image` names it, `elf-mismatch`, and holds the description to neither; each
-  unit is quoted where the two first differ.  The size and the encoding of an element, the shape,
-  `const` and `volatile`, and the members of a structure count; the names of types do not, and the
-  enumerators of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`,
-  which gives a variable no type, no longer stands for one that does.  A definition link-time
-  optimisation dropped for another's asks for no unit prefix, and two `static` variables of two
-  types that a linker put at one address can be told apart by one.  Two variables of one name on two
-  pages a linker script overlays are `elf-section-ambiguous`, where the first was printed with the
-  second's initial value.  Migrating costs a fix of the declarations that disagree: `from-elf`
-  leaves the variable out and exits 1, where it described it, and a `STRICT` build stops and writes
-  no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
+  unit is quoted where the two first differ.  A member that the two put at two places has no
+  address, where it had the first unit's, and one that a unit lacks has the address the other gives
+  it, whichever is linked first.  The size and the encoding of an element, the shape, `const` and
+  `volatile`, and the members of a structure count; the names of types do not, and the enumerators
+  of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`, which gives a
+  variable no type, no longer stands for one that does, and the type a unit gives a variable it only
+  declares, with an `extern`, is not compared.  A definition link-time optimisation dropped for
+  another's asks for no unit prefix, and two `static` variables of two types that a linker put at
+  one address can be told apart by one.  Two variables of one name on two pages a linker script
+  overlays are `elf-section-ambiguous`, where the first was printed with the second's initial value.
+  Migrating costs a fix of the declarations that disagree: `from-elf` leaves the variable out and
+  exits 1, where it described it, and a `STRICT` build stops and writes no a2l, unless
+  `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through, and `address-missing=ignore` as
+  well where a member is at two places.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

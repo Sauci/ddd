@@ -5255,21 +5255,25 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "names of types aside: what counts is the size and the encoding of an element, the "
             "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
             "structure its size and the name, the place, the width and the type of each member.",
-            "What a unit leaves out, as `-g1` leaves out every type, is held against none, and the "
-            "variable is described by the first unit, by name, that states its address and leaves "
-            "nothing of its type out, or, where each leaves something out, as the length of a "
-            "structure's last array, by the first that gives it a type.",
+            "What a unit leaves out, as `-g1` leaves out every type, is held against none, and "
+            "neither is `_Atomic`, which DWARF states from version 5 on, where one unit says it "
+            "and another does not.",
+            "The variable is described by the first unit, by name, that leaves nothing of its type "
+            "out, the ones that state its address first, or, where each leaves something out, as "
+            "the length of a structure's last array, by the first that gives it a type.",
             "which is read from the first of them that leaves nothing of its type out, or, where "
             "each leaves something out, from the first that gives it a type",
-            "the types are judged over every unit of the image that describes the variable",
+            "the types are judged over every unit of the image that defines the variable, and the "
+            "unit of a definition that was dropped describes the one that was kept",
             "Where the units of the image describe one name at one address with two types, by the "
             "comparison [section 7.3](#73-toolbox) states but for the enumerators of an enum, "
             "which the description states, or a description and the symbol table's size for it "
-            "disagree, the finding says that instead",
+            "disagree, the finding says that instead, whether or not a member of the variable is "
+            "placed",
         ):
             assert sentence in spec, sentence
         for sentence in (
-            "the types are judged over every unit that describes the variable",
+            "the types are judged over every unit that defines the variable",
             "Two names for one type do not make two",
             "or for one variable that two units describe with two types",
         ):
@@ -5279,14 +5283,50 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         a2l = flattened(PAGES[A2L_PAGE])
         assert "Where two units of the image describe the variable with two types" in a2l
 
+    def test_the_specification_and_the_pages_say_where_a_member_of_two_types_is(self) -> None:
+        """``TestUnitsThatLayTheVariableOutInTwoWays`` in ``tests/test_addresses.py``."""
+        spec, _ = self.pages()
+        assert (
+            "Where the units describe the variable with two types, the path is followed in each: "
+            "the member is placed where every unit that has it puts it at one place, whichever is "
+            "linked first, and is not placed where two put it at two."
+        ) in spec
+        assert (
+            "the units describe the variable with two types and put the member at two places"
+            in spec
+        )
+        assert (
+            "A member that two of them put at two places is not placed, and is ``address-missing``."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+        assert (
+            "a member is placed where every unit that has it puts it at one place, and one they "
+            "put at two has no address"
+        ) in flattened(PAGES[A2L_PAGE])
+
+    def test_the_specification_and_the_page_say_that_an_extern_is_no_description(self) -> None:
+        """What a unit declares and does not define is held to the qualifiers of its kind, by
+        ``--image`` alone (``TestAConsumersDeclaration`` in ``tests/test_image_agreement.py``)."""
+        spec, page = self.pages()
+        assert "One name at one address is one variable, however many units define it" in spec
+        assert "One name at one address is one variable, however many units define it" in page
+        assert (
+            "A unit that declares the variable and does not define it, as an `extern` does, is "
+            "none of them, and the type it declares is not compared."
+        ) in spec
+        assert (
+            "A unit that only declares it, with an `extern`, is none of them: the type it gives "
+            "the variable is not compared."
+        ) in page
+        assert "an `unsigned int` that another unit defines as a `float`" in page
+
     def test_the_specification_and_the_page_say_which_descriptions_are_of_one_variable(
         self,
     ) -> None:
         """One link-time optimisation dropped, and a ``static`` a linker put where another is."""
         spec, page = self.pages()
         assert (
-            "and so is the definition that link-time optimisation kept of several, which the units "
-            "of the others describe without an address"
+            "and so is the definition that clang's link-time optimisation kept of several, which "
+            "the units of the others describe without an address"
         ) in spec
         assert (
             "A `static` is its unit's own, but for one that a linker put at the address of another "
@@ -5294,7 +5334,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "described with one type they are one variable, and otherwise two, for a unit prefix "
             "to choose from."
         ) in spec
-        assert "and so is a definition link-time optimisation kept of two" in page
+        assert (
+            "and so is a definition link-time optimisation kept of two, whichever unit is asked for"
+        ) in page
         assert "are two only where their types differ" in page
 
     def test_both_pages_state_which_section_an_overlaid_address_belongs_to(self) -> None:
@@ -5396,8 +5438,9 @@ class TestWhatTheReaderAndTheToolboxSay:
             "for Arm at `-O3` and `-Oz`"
         ) in spec
         assert (
-            "A symbol named as a variable, a dot and more is that variable's, no name of C "
-            "holding a dot: clang names one so where its link-time optimisation moved a `static`, "
+            "A symbol named as a variable, a dot and more, at the variable's address, is that "
+            "variable's, no name of C holding a dot: clang names one so where its link-time "
+            "optimisation moved a `static`, "
             "as `Count.5` or `Count.llvm.7`, and, for a `static` without that optimisation too, "
             "where it reduced a structure to its one member, as `Box.0`"
         ) in spec
@@ -5419,13 +5462,35 @@ class TestWhatTheReaderAndTheToolboxSay:
             "variables: a link made with `-Wl,-x` drops them all, and leaves a `static` to be read "
             "by its address alone. The image holds them where its symbol table has a local object "
             "symbol and a file symbol (`STT_FILE`), which goes with them: a local symbol by itself "
-            "may be the linker's own, or a hidden variable's"
+            "may be the linker's own, or a hidden variable's. A symbol without a type that states "
+            "a size is an object's: gcc for Arm writes that of a `static` that starts at zero so "
+            "at `-O0`"
         ) in spec
         assert (
             "and so does a `static` where the image holds the symbols of its `static` variables "
             "and none of its name there: a link made with `-Wl,-x` drops them, and a `static` is "
             "then read by its address alone"
         ) in page
+
+    def test_the_spec_and_the_page_say_what_a_missing_symbol_may_mean(self) -> None:
+        """``ddd.elf.without_symbol`` names the two."""
+        spec = flattened(SPEC)
+        page = flattened(PAGES["docs/toolbox.rst"]).replace("``", "`")
+        assert (
+            "an external variable with no object symbol of its name at its address is one the "
+            "linker discarded whatever the address, or one of two constants of one content, of "
+            "which clang keeps one"
+        ) in spec
+        assert (
+            "as a linker leaves a variable of a unit it discarded and clang one of two constants "
+            "of one content"
+        ) in spec
+        assert (
+            "an external variable with no object symbol of its name at its address counts as "
+            "discarded, or as one of two constants of one content, of which clang keeps one"
+        ) in page
+        for text in (spec, page):
+            assert "removed by the compiler or by link-time optimisation" in text
 
 
 class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:

@@ -1341,6 +1341,22 @@ class TestTwoGlobalsOfAName:
         line = extern_line("Module_Undescribed = 1;", "module_described.c")
         assert f"debug information declares it at module_described.c:{line}\n" in said
 
+    def test_the_module_s_is_not_taken_for_one_that_the_linker_discarded(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Nothing in the application reads its ``Module_Own``, and the module's is of the type that
+        is described here."""
+        code, said, stated = self.run(capsys, tmp_path, "Module_Own", "uint32")
+        assert (code, stated) == (EXIT_FINDINGS, [])
+        assert said.startswith(
+            f"{where_of(self.IMAGE)}: error[address-missing]: the image has no address for "
+            "'Module_Own'; it reaches the a2l at address 0\n"
+            "    note: the image's debug information describes 2 globals named 'Module_Own', and "
+            "the symbol table does not say which is the program's: the one of 'module_def.c' at "
+            "0x403008 and the one of 'module_described.c' without an address (the linker discarded "
+            "its storage)\n"
+        )
+
 
 def extern_line(text: str, source: str = "externs.h") -> int:
     """The line of ``source`` that ends in ``text``."""

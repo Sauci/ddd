@@ -140,9 +140,9 @@ A description, a template and what the tool writes from them:
     a2l record at address 0 with a warning, where it had a wrong address, and a `--strict` or
     `STRICT` build now stops at it.
   - "A library's own variable no longer stands for an object of its name": an object whose file was
-    built without `-g` has its a2l record at address 0 with a warning, where it had the address of a
-    library's variable, and a `--strict` or `STRICT` build now stops at it, until that file is built
-    with `-g`.
+    built without `-g`, or that the link discarded, has its a2l record at address 0 with a warning,
+    where it had the address of a library's variable, and a `--strict` or `STRICT` build now stops
+    at it, until that file is built with `-g` or the object is taken out of the description.
   - "An object the build compiled out is left out of the a2l, and a reference across conditions is
     checked": an `address-missing=info` lowering kept for this is dropped; a tool that expected the
     record, or its comment, finds none; a curve or a map over an axis so left out goes too, as the
@@ -1120,13 +1120,18 @@ A build of DDD from its sources, and a release of it:
   type, and a calibration tool wrote the library's variable.  The symbol table says which of the two
   is the program's, so the object is `address-missing` now, and the note names the file of the
   variable that is described and the address of the one that is not.  Built with `-g`, that one is
-  placed at its own address, where an object with two such variables had none.  It was also said of
-  such an object that the linker had discarded it, or that it was a `static`, where that was true of
-  the library's alone.  A project that describes the library's own variable has the application's
-  address instead, or none, where the application has one of the name, since an object is a global
-  of the program.  Migrating costs a build that has such a variable: its a2l record is at address 0
-  with a warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it,
-  until the file is built with `-g`.
+  placed at its own address, where an object with two such variables had none.  Where the link
+  discarded the application's, which nothing used, or made it local as well, nothing says which of
+  two that are described is the program's: the object is `address-missing` there too, and the note
+  names both.  It was also said of such an object that the linker had discarded it, or that it was a
+  `static`, where that was true of the library's alone.  A project that describes the library's own
+  variable has the application's address instead, or none, where the application has one of the
+  name, since an object is a global of the program.  Migrating costs a build that has such a
+  variable: its a2l record is at address 0 with a warning where it had a wrong address, and a
+  `--strict` or `STRICT` build now stops at it, until the file is built with `-g`, or an object the
+  program does not use is taken out of the description.  An object whose own name the link made
+  local, as lld does under `-fvisibility=hidden`, loses a right address where a library's variable
+  of its name was discarded.
 
 * **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and
   `ddd tool from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables

@@ -2149,9 +2149,10 @@ Information:
   then has no record of it, as for a build without the feature. One finding per condition,
   naming the objects it guards, located at the image or the map. A condition cannot be told
   true or false from here, so what counts is absence, and every other reason an image gives - the
-  variable is only a `static`, its unit built without `-g`, it sits at several addresses, its type
-  lacks a member the declaration names, the linker discarded it and the image still shows so, at an
-  address of 0 or all ones or at one no symbol of its name holds - is a defect in what the build
+  variable is only a `static`, its unit built without `-g`, it is one of several of the
+  name, the image not saying which, its type lacks a member the declaration names, the
+  linker discarded it and the image still shows so, at an address of 0 or all ones or at
+  one no symbol of its name holds - is a defect in what the build
   holds and stays `address-missing`, as does an object that states no condition. A unit GNU ld
   discards whole loses its debug information too ([section 6](#6-address-information)), so a
   variable of it reads as absent and is left out as one a condition compiled out is, the run having
@@ -3201,9 +3202,12 @@ is not local, the object is the global the units describe at its address, and wh
 describe none there, or the symbol is a function's, a thread-local variable's or undefined,
 the object is not placed, whatever units describe of the name elsewhere. A local symbol tells
 nothing: a link can make the program's own local, as gold and lld do with a hidden one and
-link-time optimisation with any. Where the table holds no other, the object is the global the
-units describe. A member is found along its access path, typedefs and qualifiers, `_Atomic`
-among them, seen through before each step: `.name` adds the member's offset within its
+link-time optimisation with any. Where the table holds no other, the object is the one global
+the units describe, and it is not placed where they describe several, even if only one has an
+address: a linker that discards what nothing uses can leave its debug information, and the one
+it kept may be the library's. Where the units describe nothing of the program's either, the
+library's is taken for it. A member is found along its access path, typedefs and qualifiers,
+`_Atomic` among them, seen through before each step: `.name` adds the member's offset within its
 structure, and `[i]`, one per dimension, `i` times the size of what the index steps over, so
 that an array of several dimensions is indexed row-major, as C lays it out. Where the units
 describe the variable with two types, the path is followed in each: the member is
@@ -3247,9 +3251,9 @@ of a C++ namespace or class, which DDD does not read; the image's debug informat
 it, or describes only another variable of the name, while the symbol table holds it, the
 unit defining it built without `-g`, or the debug information split into `.dwo` files
 (`-gsplit-dwarf`), which the reader does not read; it describes only another variable of
-the name, and the symbol table holds the name as a function's, a thread-local variable's or
-an undefined one; the name names globals at several addresses; the units describe the
-variable with two types and put the member at two places,
+the name, and the symbol table holds the name as a function's, a thread-local variable's or an
+undefined one; it describes several globals of the name, and the symbol table does not say which
+is the program's; the units describe the variable with two types and put the member at two places,
 or it reaches past the end of the variable, by the size its symbol states; its type has no member of
 that name, the C code and the declaration disagreeing; a step indexes what is not an array, or names
 a member of what is not a structure; the variable has no type, which `-g1` leaves; an index is out

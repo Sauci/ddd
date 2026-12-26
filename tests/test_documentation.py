@@ -4877,21 +4877,40 @@ class TestTheFivePagesTheImageReaches:
             "placed, whatever units describe of the name elsewhere.",
             "A local symbol tells nothing: a link can make the program's own local, as gold and "
             "lld do with a hidden one and link-time optimisation with any. Where the table holds "
-            "no other, the object is the global the units describe.",
+            "no other, the object is the one global the units describe, and it is not placed where "
+            "they describe several, even if only one has an address: a linker that discards what "
+            "nothing uses can leave its debug information, and the one it kept may be the "
+            "library's. Where the units describe nothing of the program's either, the library's is "
+            "taken for it.",
             "the image's debug information only declares it, or describes only another variable of "
             "the name, while the symbol table holds it, the unit defining it built without `-g`, "
             "or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader "
             "does not read; it describes only another variable of the name, and the symbol table "
-            "holds the name as a function's, a thread-local variable's or an undefined one;",
+            "holds the name as a function's, a thread-local variable's or an undefined one; it "
+            "describes several globals of the name, and the symbol table does not say which is the "
+            "program's;",
+            "the variable is only a `static`, its unit built without `-g`, it is one of several of "
+            "the name, the image not saying which, its type lacks a member the declaration names",
         ):
             assert sentence in spec, sentence
-        assert (
+        page = flattened(PAGES[A2L_PAGE])
+        for sentence in (
             "A library linked in may have a variable of its own with the name of an object, its "
             "symbols made local before the link (``objcopy --localize-symbol``). The object is "
             "then the one the symbol table holds as the global, and where the unit that defines "
             "that one was built without ``-g``, the object has no address, rather than the "
-            "library's."
-        ) in flattened(PAGES[A2L_PAGE])
+            "library's.",
+            "Nor has it one where the debug information describes both and the symbol table holds "
+            "neither as the global: the linker may have discarded the project's, which nothing "
+            "used, and kept the library's.",
+            "Build each file that defines an object with ``-g``: where nothing describes the "
+            "project's variable, and the link made its name local too, as gold and lld do under "
+            "``-fvisibility=hidden``, the library's is taken for it.",
+            "An image that holds the variable and cannot place it - as a ``static``, from a unit "
+            "built without ``-g``, as one of several of its name, with a member the C lacks, or "
+            "discarded by the linker - has a defect to show",
+        ):
+            assert sentence in page, sentence
 
 
 class TestWhatThePagesSayOfSymbolLink:

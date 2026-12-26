@@ -655,8 +655,12 @@ image's type does not have, though a bitfield it does not place is left out of t
 instead (`Bitfields`_). A library linked in may have a variable of its own with the name of an
 object, its symbols made local before the link (``objcopy --localize-symbol``). The object is
 then the one the symbol table holds as the global, and where the unit that defines that one was
-built without ``-g``, the object has no address, rather than the library's.
-An image linked position independent (``-pie``, or ``-static-pie``,
+built without ``-g``, the object has no address, rather than the library's. Nor has it one
+where the debug information describes both and the symbol table holds neither as the global:
+the linker may have discarded the project's, which nothing used, and kept the library's. Build
+each file that defines an object with ``-g``: where nothing describes the project's variable,
+and the link made its name local too, as gold and lld do under ``-fvisibility=hidden``, the
+library's is taken for it. An image linked position independent (``-pie``, or ``-static-pie``,
 which a hosted toolchain's default often is) holds offsets from where it loads, not the
 addresses of a run: the a2l states them as they are, which is right for a project that adds its
 load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
@@ -869,8 +873,8 @@ a calibration tool would read and write at 0. Nothing is lost by leaving it out,
 a2l is generated again, after the link, for each build; and the finding keeps the omission
 visible, so that a record missing from the file is never mistaken for one that was not
 declared. Only absence counts. An image that holds the variable and cannot place it - as a
-``static``, from a unit built without ``-g``, at several addresses, with a member the C
-lacks, or discarded by the linker - has a defect to show, and a map that names a structure
+``static``, from a unit built without ``-g``, as one of several of its name, with a member the
+C lacks, or discarded by the linker - has a defect to show, and a map that names a structure
 by its own name, as a symbol lister writes it, holds it: those stay ``address-missing`` for
 what they do not place. So does an object that states no condition, a hole in the map being a
 hole, so that ``--strict`` still stops a build for it.

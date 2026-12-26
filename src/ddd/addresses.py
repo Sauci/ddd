@@ -422,9 +422,10 @@ def _root(
         if name in image.symbols:
             return missing + _ending(image)
         return _Absent(missing)
+    each_global = globals_of(external)
     located = {
         variable.address: described
-        for described in globals_of(external)
+        for described in each_global
         for variable in described
         if variable.address is not None
     }
@@ -439,9 +440,8 @@ def _root(
         return _Absent(reason) if external[0].missing == DECLARED_ONLY else reason
     address = image.globals.get(name)
     if address not in located:
-        if len(located) > 1:
-            listed = ", ".join(f"0x{address:X}" for address in sorted(located))
-            return f"'{name}' names globals at {len(located)} addresses of the image, {listed}"
+        if len(each_global) > 1:
+            return _several(name, each_global)
         (address,) = located
     described = located[address]
     if not image.has_object(name, address):
@@ -515,6 +515,26 @@ def _elsewhere(
     return (
         f"the image's debug information describes only the '{name}' of {_units(defined)}, and not "
         f"the global one, {where}"
+    )
+
+
+def _several(name: str, each_global: Sequence[Sequence[Variable]]) -> str:
+    """Why the object ``name`` is placed at none of ``each_global``, the globals of the name by what
+    the units describe of each: the symbol table does not say which is the program's.
+
+    That a single one has an address says nothing: the linker can leave the debug information of one
+    that nothing uses and that it discards, and the one it keeps may be a library's own.
+    """
+    from ddd.image_types import some
+
+    said = []
+    for described in each_global:
+        at = next((each.address for each in described if each.address is not None), None)
+        where = f"without an address ({described[0].missing})" if at is None else f"at {at:#x}"
+        said.append(f"the one of {_units(described)} {where}")
+    return (
+        f"the image's debug information describes {len(said)} globals named '{name}', and the "
+        f"symbol table does not say which is the program's: {some(said)}"
     )
 
 

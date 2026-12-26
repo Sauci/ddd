@@ -133,12 +133,17 @@ def listed(parts: Sequence[str]) -> str:
     return f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
+def some(parts: Sequence[str]) -> str:
+    """``parts`` as prose: five of them, and how many more there are."""
+    shown = list(parts[:LISTED_LIMIT])
+    if len(parts) > LISTED_LIMIT:
+        shown.append(counted(len(parts) - LISTED_LIMIT, "other"))
+    return listed(shown)
+
+
 def some_units(names: Sequence[str]) -> str:
     """The units ``names`` as prose, each in quotes: five of them, and how many more there are."""
-    units = [f"'{name}'" for name in names[:LISTED_LIMIT]]
-    if len(names) > LISTED_LIMIT:
-        units.append(counted(len(names) - LISTED_LIMIT, "other"))
-    return listed(units)
+    return some([f"'{name}'" for name in names])
 
 
 @dataclass(frozen=True, slots=True)

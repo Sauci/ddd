@@ -466,17 +466,6 @@ class TestTheVariable:
         )
         assert placed(img, "Counter") == Placed({"Counter": 0x300}, {})
 
-    def test_globals_of_one_name_at_two_addresses_are_not_placed(self) -> None:
-        """No linker makes them, since one global name is one symbol; a model that holds them
-        is not guessed at."""
-        img = image(
-            stored("Twice", unit="a.c", address=0x2000),
-            stored("Twice", unit="b.c", address=0x1000),
-        )
-        assert reason(img, "Twice") == (
-            "'Twice' names globals at 2 addresses of the image, 0x1000, 0x2000"
-        )
-
     def test_a_name_the_image_does_not_describe_is_not_placed(self) -> None:
         assert reason(image(stored("Gain")), "Gian") == (
             "the image's debug information holds no variable named 'Gian'"
@@ -578,25 +567,35 @@ class TestAnotherVariableOfTheName:
         "information (-g)"
     )
 
-    def only(self, units: str, ending: str = WITHOUT_G) -> str:
+    def only(self, units: str, ending: str = WITHOUT_G, address: int = 0x100) -> str:
         return (
             f"the image's debug information describes only the 'Gain' of {units}, and not the "
-            f"global one, at 0x100{ending}"
+            f"global one, at {address:#x}{ending}"
         )
 
     @pytest.mark.parametrize(
         "other",
         [
             stored("Gain", unit="lib.c", address=0x200),
+            stored("Gain", unit="lib.c", address=0),
             stored("Gain", unit="lib.c", address=0x200, external=False),
             stored("Gain", unit="lib.c", address=None, missing=DISCARDED, external=False),
         ],
-        ids=["a library's own", "a static", "a static the linker discarded"],
+        ids=[
+            "a library's own",
+            "a library's own at 0",
+            "a static",
+            "a static the linker discarded",
+        ],
     )
     def test_no_other_one_stands_for_the_program_s(self, other: Variable) -> None:
         """Not absent: the image holds the variable, and only its debug information does not."""
         img = image(other, global_at={"Gain": 0x100})
         assert placed(img, "Gain") == Placed({}, {"Gain": self.only("'lib.c'")})
+
+    def test_nor_for_the_program_s_at_address_0(self) -> None:
+        img = image(stored("Gain", unit="lib.c", address=0x200), global_at={"Gain": 0})
+        assert reason(img, "Gain") == self.only("'lib.c'", address=0)
 
     @pytest.mark.parametrize(
         ("units", "said"),
@@ -656,6 +655,69 @@ class TestAnotherVariableOfTheName:
     ) -> None:
         img = image(*others, stored("Gain", address=address), global_at={"Gain": address})
         assert placed(img, "Gain") == Placed({"Gain": address}, {})
+
+    def two(self, described: str, count: int = 2) -> str:
+        return (
+            f"the image's debug information describes {count} globals named 'Gain', and the "
+            f"symbol table does not say which is the program's: {described}"
+        )
+
+    def test_none_of_two_is_placed_where_the_symbol_table_says_it_of_neither(self) -> None:
+        """The program's own may be local as the library's is: which of them is it nothing says."""
+        img = image(
+            stored("Gain", unit="b.c", address=0x2000),
+            stored("Gain", unit="a.c", address=0x1000),
+            stored("Gain", unit="c.c", address=0x2000),
+        )
+        assert placed(img, "Gain") == Placed(
+            {},
+            {
+                "Gain": self.two(
+                    "the one of 'b.c' and 'c.c' at 0x2000 and the one of 'a.c' at 0x1000"
+                )
+            },
+        )
+
+    @pytest.mark.parametrize("missing", [DISCARDED, REMOVED, FOLDED, THREAD_LOCAL, NOT_AN_ADDRESS])
+    @pytest.mark.parametrize("order", [1, -1], ids=["linked first", "linked last"])
+    @pytest.mark.parametrize("address", [0x200, 0], ids=["at 0x200", "at 0"])
+    def test_one_at_an_address_is_not_placed_beside_one_without(
+        self, address: int, missing: str, order: int
+    ) -> None:
+        """The program's own may be the one without: a linker told to discards what nothing uses,
+        and leaves its debug information. What clang's link-time optimisation removed is of the
+        one it kept (:class:`TestWhatTheImageHoldsOfEachSymbol`)."""
+        without = stored("Gain", unit="cal.c", address=None, missing=missing)
+        others = [without, stored("Gain", unit="lib.c", address=address)]
+        assert placed(image(*others[::order]), "Gain") == Placed(
+            {},
+            {
+                "Gain": self.two(
+                    f"the one of 'lib.c' at {address:#x} and the one of 'cal.c' without an address "
+                    f"({missing})"
+                )
+            },
+        )
+
+    def test_the_unit_of_a_dropped_definition_is_named_with_the_one_it_was_dropped_for(
+        self,
+    ) -> None:
+        img = image(
+            stored("Gain", unit="a.c", address=None, missing=DROPPED),
+            stored("Gain", unit="b.c", address=0x200),
+            stored("Gain", unit="lib.c", address=None, missing=DISCARDED),
+        )
+        assert reason(img, "Gain") == self.two(
+            "the one of 'a.c' and 'b.c' at 0x200 and the one of 'lib.c' without an address "
+            f"({DISCARDED})"
+        )
+
+    def test_of_several_five_are_named_and_the_rest_are_counted(self) -> None:
+        img = image(
+            *(stored("Gain", unit=f"{at}.c", address=0x100 * at) for at in range(1, 8)),
+        )
+        said = ", ".join(f"the one of '{at}.c' at {0x100 * at:#x}" for at in range(1, 6))
+        assert reason(img, "Gain") == self.two(f"{said} and 2 others", count=7)
 
     def test_what_is_held_of_it_is_the_program_s_own(self) -> None:
         """The description is compared with that one: a library's own may be of another type."""
@@ -840,6 +902,17 @@ class TestAnotherVariableOfTheName:
         found = placed(open_image(FIXTURES / "module-described.elf"), "Module_Undescribed")
         assert found == Placed({"Module_Undescribed": 0x403004}, {})
         assert found.held["Module_Undescribed"].variable.unit == "module_described.c"
+
+    def test_the_module_s_is_not_placed_for_the_application_s_that_the_linker_discarded(
+        self,
+    ) -> None:
+        """module-described.elf: nothing in the application reads its ``Module_Own``."""
+        found = placed(open_image(FIXTURES / "module-described.elf"), "Module_Own")
+        said = self.two(
+            "the one of 'module_def.c' at 0x403008 and the one of 'module_described.c' without "
+            f"an address ({DISCARDED})"
+        ).replace("Gain", "Module_Own")
+        assert found == Placed({}, {"Module_Own": said})
 
 
 class TestWhereTheImageKeepsAVariable:
@@ -1492,7 +1565,7 @@ class TestWhatTheImageHoldsOfEachSymbol:
         keeps one global of the name and drops another: that one was a variable of its own."""
         discarded = stored("Gain", U32, unit="a.c", address=None, missing=DISCARDED)
         kept = stored("Gain", F32, unit="b.c", address=0x100)
-        found = placed(image(discarded, kept), "Gain")
+        found = placed(image(discarded, kept, global_at={"Gain": 0x100}), "Gain")
         assert (found.held["Gain"].variable, found.apart) == (kept, {})
 
     def test_a_description_and_the_symbol_table_disagreeing_are_two_descriptions_too(self) -> None:

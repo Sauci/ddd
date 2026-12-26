@@ -847,6 +847,10 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     that another unit reads (``Count.llvm.123``), and from ``-O1`` on a ``static`` structure of one
     member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
     dot, so what stands before the first one is the variable's.
+
+    gcc for Arm writes the symbol of a ``static`` that starts at zero without a type, at ``-O0``
+    and under ``-fno-section-anchors``, and states its size: a symbol without a type counts where
+    it states one. A label states neither.
     """
     sizes: dict[tuple[str, int], set[int]] = {}
     sections: dict[tuple[str, int], set[int | str]] = {}
@@ -865,7 +869,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
                 of_files = True
             elif kind == "STT_TLS":
                 thread_local.add(symbol.name)
-            elif kind == "STT_OBJECT":
+            elif kind == "STT_OBJECT" or (kind == "STT_NOTYPE" and symbol["st_size"]):
                 key = (symbol.name, symbol["st_value"])
                 sizes.setdefault(key, set()).add(symbol["st_size"])
                 sections.setdefault(key, set()).add(symbol["st_shndx"])

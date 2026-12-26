@@ -2744,6 +2744,30 @@ class TestImagesWithoutTheSymbolsOfTheirStatics:
         assert [check for check, _ in from_elf(image, "Gold_Static")[1]] == ["elf-no-storage"]
 
 
+class TestSymbolsWithoutAType:
+    """gcc for Arm writes a size and no type for the symbol of a ``static`` that starts at zero, at
+    ``-O0`` for one (14.2, measured): the image has the variable all the same. A label has neither,
+    and is no variable's, whatever its name and its address."""
+
+    def untyped(self, tmp_path: Path, *, sized: bool) -> str:
+        def changed(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Static_Used":
+                entry[12] &= 0xF0  # st_info: its binding alone
+                if not sized:
+                    entry[8:12] = bytes(4)  # st_size
+
+        return with_symbols(tmp_path, "armv7m", changed)
+
+    def test_one_that_states_a_size_is_a_variable_s(self, tmp_path: Path) -> None:
+        described, said = from_elf(self.untyped(tmp_path, sized=True), "Static_Used")
+        assert (described, said) == from_elf("armv7m", "Static_Used")
+        assert list(described) == ["Static_Used"]
+
+    def test_one_that_states_none_is_a_label(self, tmp_path: Path) -> None:
+        described, said = from_elf(self.untyped(tmp_path, sized=False), "Static_Used")
+        assert (described, [check for check, _ in said]) == ({}, ["elf-no-storage"])
+
+
 class TestSectionsOverlaidInTheImage:
     """sections-overlaid.elf: a linker script overlays .page1 and .page2 at 0x20000."""
 

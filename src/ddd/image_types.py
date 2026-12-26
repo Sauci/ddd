@@ -38,7 +38,6 @@ from ddd.elf import (
     Array,
     Base,
     CType,
-    Declared,
     Enum,
     Image,
     Member,
@@ -468,11 +467,13 @@ def declared_apart(
     out of it here, and so are the enumerators of an enum by the ``comparison`` a caller gives:
     C takes an integer of its size for one.
     """
-    found: dict[tuple[str, str, Declared | None], list[Variable]] = {}
+    found: dict[tuple[str, str, tuple[str, int] | None], list[Variable]] = {}
     for declaration in declarations:
         words = comparison.of(definition, declaration, qualified=False)
         if words is not None:
-            found.setdefault((*words, declaration.declared_at), []).append(declaration)
+            at = declaration.declared_at
+            line = None if at is None else at.place
+            found.setdefault((*words, line), []).append(declaration)
     return [
         DeclaredApart(definition, tuple(by), declared, defined)
         for (defined, declared, _), by in found.items()

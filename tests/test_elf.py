@@ -108,6 +108,7 @@ class FakeUnit:
     producer: str = "GNU C17 14.2.0"
     files: dict[int, str] = field(default_factory=lambda: {1: "unit.c"})
     addresses: dict[int, int] = field(default_factory=dict)
+    directory: str = "/build"
     elsewhere: dict[int, FakeUnit] = field(default_factory=dict)
     """The entries that lie in another unit, by offset, each with the unit that holds it. This
     one cannot walk them, as a pyelftools unit finds no entry outside its own range."""
@@ -668,15 +669,48 @@ class TestTypesOfAnotherUnit:
     def test_a_declaration_of_another_unit_names_a_file_of_that_unit(self) -> None:
         """The declaration a definition completes, where the definition states the line alone."""
         declaration = variable(located=False, DW_AT_declaration=DECLARATION, DW_AT_decl_file=7)
-        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        first = FakeUnit(
+            die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER}, directory="/first"
+        )
         definition = die("DW_TAG_variable", specification=declaration, DW_AT_decl_line=9)
         second = FakeUnit(
             die("DW_TAG_compile_unit", definition),
             files={7: "another.h"},
+            directory="/second",
             elsewhere={declaration.offset: first},
         )
         (found,) = read_variables([first, second], big_endian=False)
         assert found.declared_at == Declared(self.HEADER, 9)
+        assert found.declared_at.place == (f"/first/{self.HEADER}", 9)
+
+
+class TestDeclared:
+    """The line a unit names, which another unit may name by another path."""
+
+    @pytest.mark.parametrize(
+        ("path", "directory", "file"),
+        [
+            ("old.h", "/build", "/build/old.h"),
+            ("./old.h", "/build", "/build/old.h"),
+            ("../inc/old.h", "/build/a", "/build/inc/old.h"),
+            ("../../inc/old.h", "/build/a/b", "/build/inc/old.h"),
+            ("/inc/old.h", "/build", "/inc/old.h"),
+            ("/build/a/../old.h", "", "/build/old.h"),
+            ("../inc/old.h", "C:\\build\\a", "C:/build/inc/old.h"),
+            ("D:/inc/old.h", "C:/build", "D:/inc/old.h"),
+            ("../old.h", "./a", "old.h"),
+            ("old.h", ".", "old.h"),
+            ("old.h", "", "old.h"),
+        ],
+    )
+    def test_its_place_is_the_file_from_the_directory_of_the_unit(
+        self, path: str, directory: str, file: str
+    ) -> None:
+        assert Declared(path, 3, directory).place == (file, 3)
+
+    def test_the_directory_is_no_part_of_what_it_is_compared_by(self) -> None:
+        """What a finding shows is the path the image recorded."""
+        assert Declared("old.h", 3, "/build") == Declared("old.h", 3)
 
 
 class TestVariables:
@@ -1360,7 +1394,7 @@ class TestLaziness:
         unit.top = SimpleNamespace(attributes={})
         unit._dwarf = SimpleNamespace(line_program_for_CU=lambda cu: None)
         unit._cu = None
-        unit._compilation_directory = "."
+        unit.directory = "."
         unit._shown = "img.elf"
         unit._files = None
         unit._files_read = False
@@ -2671,6 +2705,11 @@ EXTERNS_H = {
 class TestUnitsThatDeclareOtherwiseInTheImage:
     """externs-disagree.elf: externs_a.c and externs_b.c declare what externs_def.c defines, by the
     header externs.h, which is out of date."""
+
+    def test_each_declaration_says_which_directory_its_unit_was_compiled_in(self) -> None:
+        """Which the fixture's build maps to the current one, as ``-ffile-prefix-map`` does."""
+        image = open_image(FIXTURES / "externs-disagree.elf")
+        assert {entry.declared_at.directory for entry in image.declarations} == {"."}
 
     def test_what_the_header_declares_is_of_each_unit_that_reads_it(self) -> None:
         """``Extern_Bound`` is not among it, which externs_a.c gives the symbol ``Extern_Raw``."""

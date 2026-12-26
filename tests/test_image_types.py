@@ -715,9 +715,12 @@ class TestSizes:
         assert said(PAIR, size=4) == []
 
 
-def declared(ctype: CType, unit: str, line: int | None = None, source: str = "old.h") -> Variable:
-    """``V`` as ``unit`` declares it, at ``line`` of ``source``."""
-    where = None if line is None else Declared(source, line)
+def declared(
+    ctype: CType, unit: str, line: int | None = None, source: str = "old.h", within: str = "/build"
+) -> Variable:
+    """``V`` as ``unit``, compiled in the directory ``within``, declares it at ``line`` of
+    ``source``."""
+    where = None if line is None else Declared(source, line, within)
     return Variable("V", unit, ctype, where, None, DECLARED_ONLY)
 
 
@@ -807,6 +810,26 @@ class TestADeclarationOfAnotherType:
             "'V' is declared as a signed integer of 4 bytes by 'b.c', and defined as an unsigned "
             "integer of 4 bytes by 'def.c'",
         ]
+
+    def test_one_line_is_one_however_the_directory_of_a_unit_makes_it_spell_the_file(self) -> None:
+        """As a make that compiles each directory from within it leaves them."""
+        found = declared_apart(
+            at(U32, "def.c"),
+            [
+                declared(F32, "a.c", 3, "../inc/old.h", "/build/a"),
+                declared(F32, "b.c", 3, "../../inc/old.h", "/build/b/c"),
+            ],
+            Comparison(enumerators=False),
+        )
+        assert [apart.message for apart in found] == [self.WRONG.format("'a.c' and 'b.c'")]
+
+    def test_two_files_are_two_however_alike_their_units_spell_them(self) -> None:
+        """Each of two directories with a header of its own of one name."""
+        assert told(
+            U32,
+            declared(F32, "a.c", 3, "decl.h", "/build/a"),
+            declared(F32, "b.c", 3, "decl.h", "/build/b"),
+        ) == [self.WRONG.format("'a.c'"), self.WRONG.format("'b.c'")]
 
     def test_units_that_state_no_line_are_told_at_once(self) -> None:
         assert told(U32, declared(F32, "a.c"), declared(F32, "b.c")) == [

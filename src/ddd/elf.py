@@ -24,6 +24,7 @@ branches no C compiler produces are reached that way.
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -192,6 +193,17 @@ class Declared:
 
     path: str
     line: int
+    directory: str = field(default="", compare=False)
+    """Where the unit that names the file was compiled, from which a relative path starts."""
+
+    @property
+    def place(self) -> tuple[str, int]:
+        """The line itself, whichever unit names it: units of two directories spell one header in
+        two ways, and a header each of them has in one."""
+        path = self.path
+        if not _absolute(path):
+            path = posixpath.join(self.directory.replace("\\", "/"), path)
+        return posixpath.normpath(path), self.line
 
 
 @dataclass(frozen=True, slots=True)
@@ -539,6 +551,11 @@ class Unit(Protocol):
         """The path ``DW_AT_decl_file`` ``index`` names, or None where the table has none."""
         ...
 
+    @property
+    def directory(self) -> str:
+        """Where the unit was compiled, as it states; empty where it states nothing."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class FileTable:
@@ -572,12 +589,17 @@ def file_path(table: FileTable | None, index: int) -> str | None:
         return None
     name, directory_index = table.files[position]
     name = name.replace("\\", "/")
-    if name.startswith("/") or PureWindowsPath(name).is_absolute():
+    if _absolute(name):
         return name
     directory = ""
     if 0 <= directory_index < len(directories):
         directory = directories[directory_index].replace("\\", "/")
     return str(PurePosixPath(directory, name))
+
+
+def _absolute(path: str) -> bool:
+    """Whether a forward-slashed path names a file by itself, where the image was built."""
+    return path.startswith("/") or PureWindowsPath(path).is_absolute()
 
 
 def without_address(name: str, missing: str) -> str:
@@ -970,7 +992,7 @@ class _PyelftoolsUnit:
         self.top: Entry = cu.get_top_DIE()
         self.name = _text(self.top.attributes.get("DW_AT_name")) or ""
         self.producer = _text(self.top.attributes.get("DW_AT_producer")) or ""
-        self._compilation_directory = _text(self.top.attributes.get("DW_AT_comp_dir")) or ""
+        self.directory = _text(self.top.attributes.get("DW_AT_comp_dir")) or ""
         # The line table is read only when a declaration a caller asks about needs a path, and
         # once per unit: pyelftools' own eager read of every unit's at open time is what let a
         # crafted line header allocate before anyone looked.
@@ -1011,7 +1033,7 @@ class _PyelftoolsUnit:
                 self._dwarf.debug_line_sec.stream, stmt_list.value, self._cu.structs, self._shown
             )
         program = self._dwarf.line_program_for_CU(self._cu)
-        return file_table(program, self._compilation_directory)
+        return file_table(program, self.directory)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1262,10 +1284,11 @@ def _declared(entry: Entry, named: Entry, unit: Unit) -> Declared | None:
     index = _value(stating, "DW_AT_decl_file")
     if not isinstance(line, int) or not isinstance(index, int):
         return None
-    path = unit.holding(stating).file(index)
+    holder = unit.holding(stating)
+    path = holder.file(index)
     if path is None:
         return None
-    return Declared(path, line)
+    return Declared(path, line, holder.directory)
 
 
 class _Types:

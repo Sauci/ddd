@@ -563,6 +563,16 @@ def without_address(name: str, missing: str) -> str:
     return f"'{name}' has no address in the image: {missing}"
 
 
+def without_symbol(name: str, address: int) -> str:
+    """The sentence for a variable ``name`` that its debug information puts at ``address``, where
+    the symbol table holds nothing of the name (:meth:`Image.keeps`)."""
+    return (
+        f"the symbol table holds no object named '{name}' at {address:#x}, where its debug "
+        "information puts it, as a linker leaves a variable of a unit it discarded and clang one "
+        "of two constants of one content"
+    )
+
+
 def size_of(ctype: CType) -> int | None:
     """The size of ``ctype`` in bytes, or None for a type this module does not describe."""
     if isinstance(ctype, Base | Enum | Struct):

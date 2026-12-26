@@ -382,7 +382,7 @@ def _root(
 ) -> _Root | str | _Absent:
     """The global ``name``, out of the variables ``named`` so and the declarations of it, or why
     the image holds none."""
-    from ddd.elf import DECLARED_ONLY, without_address
+    from ddd.elf import DECLARED_ONLY, without_address, without_symbol
     from ddd.image_types import described_apart, fullest, globals_of
 
     external = [variable for variable in named if variable.external]
@@ -416,10 +416,7 @@ def _root(
         return f"'{name}' names globals at {len(located)} addresses of the image, {listed}"
     ((address, described),) = located.items()
     if not image.has_object(name, address):
-        return (
-            f"the symbol table holds no object named '{name}' at {address:#x}, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
-        )
+        return without_symbol(name, address)
     if image.section_of(address) is None:
         return image.unheld(name, address)
     variable = fullest([variable for variable in described if variable.address is not None])

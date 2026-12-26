@@ -380,6 +380,22 @@ class TestSelect:
             f"'unit_b.c', 'unit_c.c': {FOLDED}; {REMOVED}"
         ]
 
+    def test_a_unit_the_image_describes_in_several_parts_is_named_once(self) -> None:
+        """Link-time optimisation in partitions describes each unit in each of them."""
+        img = image(
+            *(
+                stored("Limit", unit=unit, address=None, missing=FOLDED, external=False)
+                for unit in ("a.c", "b.c", "a.c", "b.c")
+            )
+        )
+        for argument, said in (
+            ("Limit", f", in any of its 2 units, 'a.c', 'b.c': {FOLDED}"),
+            ("a.c:Limit", f": {FOLDED}"),
+        ):
+            bag = DiagnosticBag()
+            assert chosen(img, argument, bag=bag) == []
+            assert [d.message for d in bag.sorted] == [f"'Limit' has no address in the image{said}"]
+
     def test_the_prefix_an_ambiguity_offers_is_of_a_unit_that_has_storage(self) -> None:
         bag = DiagnosticBag()
         img = image(
@@ -1637,7 +1653,8 @@ class TestDescribe:
                 "elf-no-storage",
                 Severity.ERROR,
                 "the symbol table holds no object named 'Gone' at 0x110, where its debug "
-                "information puts it, as a linker leaves a variable of a unit it discarded",
+                "information puts it, as a linker leaves a variable of a unit it discarded and "
+                "clang one of two constants of one content",
             )
         ]
 
@@ -1677,7 +1694,8 @@ class TestDescribe:
                 "elf-no-storage",
                 Severity.ERROR,
                 "the symbol table holds no object named 'Local' at 0x110, where its debug "
-                "information puts it, as a linker leaves a variable of a unit it discarded",
+                "information puts it, as a linker leaves a variable of a unit it discarded and "
+                "clang one of two constants of one content",
             )
         ]
 

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from ddd.diagnostics import DiagnosticBag, Location, where
-from ddd.elf import Image, Variable
+from ddd.elf import Image, Variable, without_symbol
 from ddd.toolbox.checked import Candidate, checked, component_file
 from ddd.toolbox.findings import place, report
 from ddd.toolbox.mapping import Mapper, Typed
@@ -180,9 +180,7 @@ def _storage(
         report(
             bag,
             "elf-no-storage",
-            f"the symbol table holds no object named '{variable.name}' at "
-            f"{variable.address:#x}, where its debug information puts it, as a linker leaves a "
-            f"variable of a unit it discarded",
+            without_symbol(variable.name, variable.address),
             location,
         )
         return False

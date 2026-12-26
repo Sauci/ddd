@@ -562,7 +562,8 @@ class TestWhereTheImageKeepsAVariable:
         img = image(stored("First_Unused", U32, address=0x4), objects=frozenset())
         assert reason(img, "First_Unused") == (
             "the symbol table holds no object named 'First_Unused' at 0x4, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_a_symbol_of_its_name_at_another_address_does_not_place_it(self) -> None:
@@ -571,14 +572,16 @@ class TestWhereTheImageKeepsAVariable:
         )
         assert reason(img, "Gain") == (
             "the symbol table holds no object named 'Gain' at 0x4, where its debug information "
-            "puts it, as a linker leaves a variable of a unit it discarded"
+            "puts it, as a linker leaves a variable of a unit it discarded and clang one of two "
+            "constants of one content"
         )
 
     def test_a_member_of_a_global_the_linker_discarded_is_not_placed_either(self) -> None:
         img = image(stored("Struct_Unused", PAIR, address=0), objects=frozenset())
         assert reason(img, "Struct_Unused.hi") == (
             "the symbol table holds no object named 'Struct_Unused' at 0x0, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_a_global_whose_symbol_sits_at_its_address_is_placed(self) -> None:
@@ -633,7 +636,8 @@ class TestWhereTheImageKeepsAVariable:
         ]
         assert found.reasons["First_Unused"] == (
             "the symbol table holds no object named 'First_Unused' at 0x8, where its debug "
-            "information puts it, as a linker leaves a variable of a unit it discarded"
+            "information puts it, as a linker leaves a variable of a unit it discarded and clang "
+            "one of two constants of one content"
         )
 
     def test_the_same_source_linked_by_gnu_ld_places_the_same_one(self) -> None:

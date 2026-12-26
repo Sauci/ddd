@@ -194,19 +194,19 @@ def _without_storage(name: str, group: Sequence[Variable], image: Image) -> str:
     """The sentence for a name none of whose variables has an address. Where several units
     describe it, as a header's ``static const`` each unit folded, no unit's prefix would take
     it, so the sentence names the units and the reasons instead of asking for a prefix."""
-    (variable, *others) = group
-    if not others:
-        if variable.missing == DECLARED_ONLY and name in image.symbols:
-            return (
-                f"'{name}' has no address in the image: its debug information only declares "
-                f"it, and the symbol table holds it, {_UNDESCRIBED}"
-            )
-        return without_address(name, variable.missing)
-    units = ", ".join(f"'{member.unit}'" for member in group)
+    if len(group) == 1 and group[0].missing == DECLARED_ONLY and name in image.symbols:
+        return (
+            f"'{name}' has no address in the image: its debug information only declares "
+            f"it, and the symbol table holds it, {_UNDESCRIBED}"
+        )
+    # Link-time optimisation in partitions describes one unit in each of them.
+    units = list(dict.fromkeys(f"'{member.unit}'" for member in group))
     reasons = "; ".join(dict.fromkeys(member.missing for member in group))
+    if len(units) == 1:
+        return without_address(name, reasons)
     return (
-        f"'{name}' has no address in the image, in any of its {len(group)} units, {units}: "
-        f"{reasons}"
+        f"'{name}' has no address in the image, in any of its {len(units)} units, "
+        f"{', '.join(units)}: {reasons}"
     )
 
 

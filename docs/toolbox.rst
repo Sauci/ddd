@@ -264,9 +264,15 @@ name, so that a DDD object of that name is not given the address of ``ns::name``
 One name at one address is one variable, however many units describe it, and the tool says so
 where the descriptions disagree about it, ``elf-type-conflict``: a common symbol (``-fcommon``)
 declared at two sizes, an array declared with two lengths, a weak definition over a strong one of
-another type, and a description whose size is not the size its symbol states, as a unit built
-without ``-g`` leaves it. The variable is left out, since no one of the descriptions is right, and a unit prefix does not
-change that: the sizes are judged over every unit of the image that holds the name there.
+another type, an ``unsigned int`` that another unit declares a ``float``, and a description whose
+size is not the size its symbol states, as a unit built without ``-g`` leaves it. The variable is
+left out, since no one of the descriptions is right, and a unit prefix does not change that: the
+types are judged over every unit that describes the variable. They are compared by what DDD would
+declare: the size and the encoding of an element, the shape, ``const`` and ``volatile``, the
+enumerators of an enum, and each member of a structure by its name, its place, its width and its
+type. Two names for one type do not make two. A unit built with ``-g1`` gives a variable no type,
+and nothing is held against it: the variable is described by a unit that does.
+
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two
 arguments reach by their two unit prefixes, as ``cal.c:Gain`` and ``io.c:Gain`` do, is refused as
@@ -305,8 +311,10 @@ under DDD's identifiers.
      - error
      - several compilation units define the name, other than as one variable at one
        address; ``UNIT:NAME`` takes one. A tentative definition two units share
-       (``-fcommon``) is one variable. Two arguments that each take a variable of one name,
-       from two units, are refused too, naming both arguments
+       (``-fcommon``) is one variable, and so is a definition link-time optimisation kept of two.
+       Two ``static`` variables that a linker put at one address, as it may two constants of one
+       content, are two only where their types differ. Two arguments that each take a variable of
+       one name, from two units, are refused too, naming both arguments
    * - ``elf-no-storage``
      - error
      - the variable has no address: only declared, folded into a constant or removed by the
@@ -327,8 +335,8 @@ under DDD's identifiers.
    * - ``elf-section-ambiguous``
      - error
      - two sections of the image hold the variable's address, as a linker script that overlays
-       them makes it, and its symbol names neither, so its section and its initial value cannot
-       be stated
+       them makes it, and its symbol names neither, or two symbols of its name name both, so its
+       section and its initial value cannot be stated
    * - ``elf-type-unsupported``
      - error
      - a type DDD cannot state - a pointer, a union, a ``long double`` wider than eight bytes,
@@ -337,8 +345,8 @@ under DDD's identifiers.
        no type, as ``-g1`` leaves every one
    * - ``elf-type-conflict``
      - error
-     - one name stands for two different structures or enums, or for one variable that two
-       units, or a unit and the symbol table, give two sizes
+     - one name stands for two different structures or enums, or for one variable that two units
+       describe with two types, or that a unit gives another size than the symbol table
    * - ``elf-init-unsupported``
      - error
      - an initial value DDD has no spelling for, such as NaN, or one whose bytes run past

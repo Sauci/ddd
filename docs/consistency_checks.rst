@@ -925,8 +925,9 @@ it is either a smell or a decision somebody should have taken consciously.
        type, are what it catches: the generator cannot promise what a project's templates or a
        hand edit write, and the image is the c that was compiled. One finding per variable,
        each difference with what the description states and what the image holds. Where the
-       units of the image describe one name at one address in two sizes, the finding says that
-       and the variable is compared with none of them. A structure member is compared on its
+       units of the image describe one name at one address with two types, the finding says that,
+       quoting each unit where they first differ, and the variable is compared with none of them. A
+       structure member is compared on its
        size, encoding and shape, and a bitfield on its width as well, in the words a size is
        given (``as its width, the description states 4 bits and the image holds 5 bits``); a
        ``_Bool`` bitfield of the image agrees with a ``uint8`` one of the description, which is

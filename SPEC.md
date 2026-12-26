@@ -2095,10 +2095,12 @@ Warnings:
   value member's has, that a tool reads the variable as the image does not hold it, since only the
   description decides that the field is sign extended. It is one finding per variable, naming each
   difference with what the description states and what the image holds, located at the image, and
-  a note gives the declaration the debug information names. Where the units of the image describe one name at one address in two sizes, or a
-  description and the symbol table's size for it disagree, the finding says that instead, and
-  the variable is compared with none of them, since none is the one description. A variable the
-  image holds with no type (`-g1`) is not compared. A unit that declares the variable without
+  a note gives the declaration the debug information names. Where the units of the image describe
+  one name at one address with two types, by the comparison [section 7.3](#73-toolbox) states but
+  for the enumerators of an enum, which the description states, or a description and the symbol
+  table's size for it disagree, the finding says that instead, and the variable is compared with
+  none of them, since none is the one description. A variable no unit of the image gives a type
+  (`-g1`) is not compared. A unit that declares the variable without
   defining it, as a consumer does through a component header, is held to the qualifiers of
   the kind as well, since a header that leaves out `volatile` lets that unit's compiler read
   the variable once where the description says something else writes it: the finding names
@@ -3178,8 +3180,9 @@ the program's contents, gives every address the A2L states, an address needing n
 position independent link writes, are offsets from where it loads: the A2L states them as they are,
 and `image-load-relative` says so at `info`. Each symbol the A2L states an address for is placed on
 its own. An object is the image's variable of that name with external linkage: the units describing
-one variable at one address, as `-fcommon` makes them, describe one variable, and a `static` of the
-same name never stands for it, every object a dictionary describes being a global. A member is found
+one variable at one address, as `-fcommon` makes them, describe one variable, which is read from the
+first of them that leaves nothing of its type out, and a `static` of the same name never stands for
+it, every object a dictionary describes being a global. A member is found
 along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
 member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
 index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. A
@@ -4072,10 +4075,21 @@ for them, and `elf-types-omitted` says so where a variable it prints names one. 
 to the compilation unit whose name is `UNIT` or ends in `/UNIT`, `/` and `\` separating alike.
 A candidate is a variable at the top of a unit with a static address; the `static` locals of a
 function are not candidates. One name at one address is one variable, however many units
-describe it, as a tentative definition `-fcommon` merges is; where they describe it with two
-sizes, or one description is of another size than the symbol table states for the name - a
-common symbol declared at two sizes, an array of two lengths, a weak definition over a strong one
-of another type - the variable is `elf-type-conflict`, naming both, and is not described. The
+describe it, as a tentative definition `-fcommon` merges is, and so is the definition that
+link-time optimisation kept of several, which the units of the others describe without an address;
+where they describe it with two types, or one description is of another size than the symbol table
+states for the name - a common symbol declared at two sizes, an array of two lengths, a weak
+definition over a strong one of another type - the variable is `elf-type-conflict`, naming both,
+and is not described. Two descriptions are of one type where DDD would make one declaration of
+either, the names of types aside: what counts is the size and the encoding of an element, the
+shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a structure its
+size and the name, the place, the width and the type of each member. A typedef, a tag and a
+member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
+unit leaves out, as `-g1` leaves out every type, is held against none, and the variable is
+described by the first unit, by name, that leaves nothing of it out. A `static` is its unit's own,
+but for one that a linker put at the address of another variable of its name, as it may two
+constants of one content: where the two are described with one type they are one variable, and
+otherwise two, for a unit prefix to choose from. The
 reader is for the C that gcc and clang write, and C++ is refused rather than described
 wrongly, each in a sentence of its own: a structure with a base class (`elf-type-unsupported`),
 a structure with a static member, where DWARF writes the static as a member of the structure, as
@@ -4083,8 +4097,8 @@ DWARF 4 does with no location (`elf-type-unsupported`; at DWARF 5 gcc writes it 
 structure is described by its storage), and a variable whose definition belongs to another
 scope, a namespace's or a class's, which gcc writes at the top of its unit with a reference to
 its declaration inside the scope, so that it is no candidate by its short name
-(`elf-no-storage`). A unit prefix chooses the unit and nothing more: the sizes are judged over
-every unit of the image that holds the name at that address. A variable without an address -
+(`elf-no-storage`). A unit prefix chooses the unit and nothing more: the types are judged over
+every unit of the image that describes the variable. A variable without an address -
 only declared, folded or removed by the compiler, thread-local, at no fixed address, or
 discarded by the linker - or at an address no section of the image holds is `elf-no-storage`. A
 fixed address is one the debug information states, or one and an offset to add, which is how
@@ -4151,8 +4165,9 @@ What the image states, the declaration states:
   and which a linker script may have named otherwise than the source did: `elf-section` says so once
   for each section stated. It is the section the variable's symbol names
   (`st_shndx`) where that holds its address; where two sections hold the address, as a linker
-  script that overlays them makes it, and the symbol names neither, the variable is refused,
-  `elf-section-ambiguous`, since its section and its initial value cannot be stated.
+  script that overlays them makes it, and the symbol names neither, or two symbols of its name name
+  both, the variable is refused, `elf-section-ambiguous`, since its section and its initial value
+  cannot be stated.
 - `volatile`: from the qualifier.
 
 A name two arguments each reach, by two unit prefixes, is refused as `elf-symbol-ambiguous`

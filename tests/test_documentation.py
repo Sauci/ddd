@@ -5244,10 +5244,61 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         )
         assert "The variable is left out, since no one of the descriptions is right" in page
 
+    def test_the_specification_and_the_pages_say_which_descriptions_are_of_one_type(self) -> None:
+        """What ``ddd.image_types`` compares and what it sees through, for the toolbox and for
+        ``--image`` (``tests/test_image_types.py``)."""
+        spec, page = self.pages()
+        for sentence in (
+            "where they describe it with two types, or one description is of another size than the "
+            "symbol table states for the name",
+            "Two descriptions are of one type where DDD would make one declaration of either, the "
+            "names of types aside: what counts is the size and the encoding of an element, the "
+            "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
+            "structure its size and the name, the place, the width and the type of each member.",
+            "What a unit leaves out, as `-g1` leaves out every type, is held against none, and the "
+            "variable is described by the first unit, by name, that leaves nothing of it out.",
+            "the types are judged over every unit of the image that describes the variable",
+            "Where the units of the image describe one name at one address with two types, by the "
+            "comparison [section 7.3](#73-toolbox) states but for the enumerators of an enum, "
+            "which the description states, or a description and the symbol table's size for it "
+            "disagree, the finding says that instead",
+        ):
+            assert sentence in spec, sentence
+        for sentence in (
+            "the types are judged over every unit that describes the variable",
+            "Two names for one type do not make two",
+            "or for one variable that two units describe with two types",
+        ):
+            assert sentence in page, sentence
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        assert "describe one name at one address with two types, the finding says that" in checks
+        a2l = flattened(PAGES[A2L_PAGE])
+        assert "Where two units of the image describe the variable with two types" in a2l
+
+    def test_the_specification_and_the_page_say_which_descriptions_are_of_one_variable(
+        self,
+    ) -> None:
+        """One link-time optimisation dropped, and a ``static`` a linker put where another is."""
+        spec, page = self.pages()
+        assert (
+            "and so is the definition that link-time optimisation kept of several, which the units "
+            "of the others describe without an address"
+        ) in spec
+        assert (
+            "A `static` is its unit's own, but for one that a linker put at the address of another "
+            "variable of its name, as it may two constants of one content: where the two are "
+            "described with one type they are one variable, and otherwise two, for a unit prefix "
+            "to choose from."
+        ) in spec
+        assert "and so is a definition link-time optimisation kept of two" in page
+        assert "are two only where their types differ" in page
+
     def test_both_pages_state_which_section_an_overlaid_address_belongs_to(self) -> None:
         spec, page = self.pages()
         assert "It is the section the variable's symbol names (`st_shndx`)" in spec
         assert "`elf-section-ambiguous`, since its section and its initial value cannot" in spec
+        assert "and the symbol names neither, or two symbols of its name name both" in spec
+        assert "and its symbol names neither, or two symbols of its name name both" in page
         assert "the variable's section is the one its symbol names" in page
         assert "a variable that nothing places in either is `elf-section-ambiguous`" in page
 

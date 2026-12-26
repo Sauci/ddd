@@ -43,7 +43,8 @@ This release reads linked images, gives `ddd gui` a Files, a Shared files and a 
 carries the answer to a review of the whole tool.  This is what a reader will notice, area by area.
 An image gives the declarations of its variables, and the addresses of the a2l, which then leaves
 out what the build compiled out and carries a structure's bitfields, each with its `BIT_MASK`; a
-variable it holds otherwise than its description says is named.
+variable it holds otherwise than its description says is named, and so is one its units give two
+types.
 The checks refuse a name that is a keyword of ASAP2, and warn of an initial value outside its
 object's limits and of an axis that states another unit than its input.  A delivery that renamed an
 object a component reads, or added a condition to it, cannot replace its baseline now, where `ddd
@@ -128,6 +129,9 @@ A description, a template and what the tool writes from them:
   - "`ddd generate a2l --image` warns where the image holds a variable otherwise than its
     description says": a `STRICT` build whose image disagrees with its description stops and writes
     no a2l, until it is fixed, or `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
+  - "Units that give one variable two types are named, where only two sizes were": a `STRICT` build
+    of an image with such units stops and writes no a2l, until their declarations agree, or `-W
+    elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
   - "An address the linker left meaningless is not placed": a variable with such an address has its
     a2l record at address 0 with a warning, where it had a wrong address, and a `--strict` or
     `STRICT` build now stops at it.
@@ -594,6 +598,8 @@ A user of `ddd tool from-elf`:
     left out; two sections a linker script overlays that hold an address, with a symbol naming
     neither, are the error `elf-section-ambiguous`; a script that matched `duplicate-declaration`
     for a name asked for twice matches `elf-symbol-ambiguous` instead.
+  - "Units that give one variable two types are named, where only two sizes were": a variable that
+    was described from the first unit is an error naming both types, and the units have to agree.
   - "`ddd tool from-elf` refuses the C++ it does not read": a project that relied on the wrong
     description describes those by hand.
   - "A name no unit gave storage is `elf-no-storage`, once": a script that matches the old
@@ -1108,6 +1114,22 @@ A build of DDD from its sources, and a release of it:
   `-Wl,-x`, by gcc as well, is no longer said to be discarded because the linker wrote a local
   symbol of its own.  What gcc's link-time optimisation writes is refused as before.  Nothing to
   migrate.
+
+* **Units that give one variable two types are named, where only two sizes were.**  A linker looks
+  at no type, so `unsigned int Gain` in one unit and `float Gain` in another are one variable under
+  `-fcommon`, or where one of the two definitions is weak, and both commands took the first unit's
+  type without a word.  `ddd tool from-elf` now refuses such a variable, `elf-type-conflict`, and
+  `ddd generate a2l --image` names it, `elf-mismatch`, and holds the description to neither; each
+  unit is quoted where the two first differ.  The size and the encoding of an element, the shape,
+  `const` and `volatile`, and the members of a structure count; the names of types do not, and the
+  enumerators of an enum count for `from-elf` alone, which prints them.  A unit built with `-g1`,
+  which gives a variable no type, no longer stands for one that does.  A definition link-time
+  optimisation dropped for another's asks for no unit prefix, and two `static` variables of two
+  types that a linker put at one address can be told apart by one.  Two variables of one name on two
+  pages a linker script overlays are `elf-section-ambiguous`, where the first was printed with the
+  second's initial value.  Migrating costs a fix of the declarations that disagree: `from-elf`
+  leaves the variable out and exits 1, where it described it, and a `STRICT` build stops and writes
+  no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

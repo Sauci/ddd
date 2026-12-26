@@ -661,7 +661,9 @@ and encoding of an element, its shape and the qualifiers its kind carries (``con
 everything but a measurement, ``volatile`` where the description says so), and a variable that
 differs is a warning, ``elf-mismatch``, naming what the description states and what the image
 holds. A type is compared by what it resolves to, so a ``UWORD`` defined as ``uint16_t`` agrees
-with a ``uint16`` and a ``uint32_t`` does not. A consumer's ``extern`` that leaves out a
+with a ``uint16`` and a ``uint32_t`` does not. Where two units of the image describe the variable
+with two types, which a linker lets through, the warning says that instead, and the variable is
+held to neither. A consumer's ``extern`` that leaves out a
 qualifier of its kind is a warning too, where the compiler records the declaration in the debug
 information, which gcc does for a variable a unit reads and clang does not. An image whose
 debug information is split into ``.dwo`` files (``-gsplit-dwarf``) places nothing, the files

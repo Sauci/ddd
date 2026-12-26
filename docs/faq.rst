@@ -209,6 +209,11 @@ consumer rather than at it. The alternative - first declaration wins, or file or
 would make the generated code depend on the order in which a project happens to list its
 includes.
 
+What an enum lists is not settled this way. Any number of objects share an enum, and one type of its
+name is generated, so its enumerators are the enum's and not an object's: the first declaration of
+the enum states them for every object, whatever the object's own file lists. Two declarations that
+differ are an ``enum-conflict``, an error, because only one of them can be generated.
+
 What that means in practice depends on *what* the two sides disagree about. A disagreement
 about the interface - kind, datatype, unit, conversion, shape, limits, the ``volatile``
 qualifier or the axes an object refers to - is a ``definition-mismatch`` error and generation

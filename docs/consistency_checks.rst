@@ -685,7 +685,12 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``enum-conflict``
      - error
      - the same enum type name is defined with different enumerators. One c enum is generated
-       per name, so only one set of enumerators could survive.
+       per name, so only one set of enumerators can survive, and it is the first one met: a
+       declared type's before a component's, the types in the order of their names by code point,
+       the components in the order they are included. The header, the a2l, the dictionary and a
+       comparison of two deliveries all go by it, and so do the checks of an object under the enum:
+       its datatype has to hold those enumerators, and its limits and its ``init`` lie within their
+       span, whatever its own file says of them.
    * - ``unknown-reference``
      - error
      - a curve, a map or an axis refers by name to an object no component declares. The

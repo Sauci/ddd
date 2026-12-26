@@ -736,7 +736,7 @@
               "$ref": "#/$defs/TableConversion"
             }
           ],
-          "description": "Always present: the conversion the member states, or the one of the scalar type it names.",
+          "description": "Always present: the conversion the member states, or the one of the scalar type it names.\n\nAn enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the\nmember or its type states; a dictionary of format 10 or older records the member's or the type's\nown here.",
           "discriminator": {
             "mapping": {
               "enum": "#/$defs/EnumConversion",
@@ -1073,7 +1073,7 @@
               "$ref": "#/$defs/TableConversion"
             }
           ],
-          "description": "Always present: the conversion the declaration states, as a base ``datatype`` needs one.",
+          "description": "Always present: the conversion the declaration states, as a base ``datatype`` needs one.\n\nAn enum's enumerators are those of its entry in the dictionary's ``enums``, whichever list the\ndeclaration states; a dictionary of format 10 or older records the declaration's own here.",
           "discriminator": {
             "mapping": {
               "enum": "#/$defs/EnumConversion",
@@ -1494,7 +1494,7 @@
     },
     "enums": {
       "default": [],
-      "description": "Every enumeration the project declares, one per name, sorted by name.\n\nWhether or not an object of this dictionary carries it: a scalar type nothing names, a member\nof a structure nobody instantiates and a declaration the analysis dropped declare one too,\nand the types header declares them all.",
+      "description": "Every enumeration the project declares, one per name, sorted by name.\n\nEach has one list of enumerators, however many declarations state it: the one the types header\ndeclares, and every object and leaf under it states.\n\nWhether or not an object of this dictionary carries it: a scalar type nothing names, a member\nof a structure nobody instantiates and a declaration the analysis dropped declare one too,\nand the types header declares them all.",
       "items": {
         "$ref": "#/$defs/EnumConversion"
       },

@@ -706,6 +706,21 @@ class TestAFindingMovingByOrder:
             ("cb.ddd.json", "enum-duplicate-value", "enum 'Mode_t': OFF, IDLE all have the value 0")
         ]
 
+    def test_a_copy_of_an_enum_that_differs_put_first_moves_nothing(self, tmp_path: Path) -> None:
+        """No cost for the same check where the two copies differ: `CB`'s, in which two
+        enumerators share a value, is told so beside the first one, `CA`'s, and at the same place
+        once `CA` goes."""
+        files = {
+            "p.ddd.json": project("P", "ca.ddd.json", "cb.ddd.json"),
+            "ca.ddd.json": component(
+                "CA", declare("local", "MA", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 1)))
+            ),
+            "cb.ddd.json": component(
+                "CB", declare("local", "MB", conversion=enum_of("Mode_t", ("OFF", 0), ("IDLE", 0)))
+            ),
+        }
+        assert judged(tmp_path, files, "ca.ddd.json", "enum-duplicate-value") == []
+
     def test_a_local_gone_from_beside_its_two_writers_is_refused_for_the_conflict_it_relabels(
         self, tmp_path: Path
     ) -> None:
@@ -815,24 +830,37 @@ class TestAClashARemovalBrings:
         use = "'T2' is local to component 'L' but is also used as the axis of 'C' by component 'K2'"
         assert judged(tmp_path, files, "k1.ddd.json") == [("k2.ddd.json", "local-conflict", use)]
 
-    def test_a_copy_of_an_enum_nobody_checked_put_first_is_refused(self, tmp_path: Path) -> None:
-        """`enum-duplicate-value` raised to an error by the build: `CA` holds the first copy
-        of `Mode_t`, which is checked, and `Flag_t`, whose two enumerators share a value. Removing
-        `CA` makes `CB`'s copy of `Mode_t` the one met first - two of its enumerators share a
-        value too - while `Flag_t`'s leaves with `CA`."""
+    def test_a_copy_of_an_enum_put_first_is_refused_for_the_value_it_hands_a_reader(
+        self, tmp_path: Path
+    ) -> None:
+        """The build relaxes `enum-conflict`. `CA` holds the first copy of `Mode_t`, whose `ON` is
+        1 for every object of the enum, and a `Flag_t` its own `uint8` does not hold. Removing `CA`
+        makes `CB`'s copy the one met first: `ON` is 300, which `CC`'s `uint8` cannot hold, while
+        the error over `Flag_t` leaves with `CA`."""
         files = {
-            "p.ddd.json": project("P", "ca.ddd.json", "cb.ddd.json"),
+            "p.ddd.json": project("P", "ca.ddd.json", "cb.ddd.json", "cc.ddd.json"),
             "ca.ddd.json": component(
                 "CA",
                 declare("local", "MA", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 1))),
-                declare("local", "FA", conversion=enum_of("Flag_t", ("NO", 0), ("NONE", 0))),
+                declare("local", "FA", conversion=enum_of("Flag_t", ("NO", 0), ("YES", 300))),
             ),
             "cb.ddd.json": component(
-                "CB", declare("local", "MB", conversion=enum_of("Mode_t", ("OFF", 0), ("IDLE", 0)))
+                "CB",
+                declare(
+                    "local", "MB", "uint16", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 300))
+                ),
+            ),
+            "cc.ddd.json": component(
+                "CC", declare("local", "MC", conversion=enum_of("Mode_t", ("OFF", 0), ("ON", 1)))
             ),
         }
-        assert judged(tmp_path, files, "ca.ddd.json", "enum-duplicate-value") == [
-            ("cb.ddd.json", "enum-duplicate-value", "enum 'Mode_t': OFF, IDLE all have the value 0")
+        assert judged(tmp_path, files, "ca.ddd.json", relaxed=("enum-conflict",)) == [
+            (
+                "cc.ddd.json",
+                "init-invalid",
+                "enumerator(s) ON=300 of enum 'Mode_t', as first defined, do not fit into uint8, "
+                "the storage of 'MC'",
+            )
         ]
 
     def test_the_read_taking_an_axis_for_a_measurement_gone_is_refused_for_the_curve_let_in(

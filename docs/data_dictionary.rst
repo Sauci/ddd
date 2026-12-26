@@ -153,7 +153,9 @@ them working out who owns an object, or how a disagreement between two component
 Where components disagreed, the **producing component's declaration is the one that
 survives**: the analysis reports the disagreement against the deviating consumer and puts
 the producer's definition into the dictionary, so a backend never sees two versions of one
-object.
+object. What an enumeration lists is not settled so, being the enumeration's and not one object's:
+every object under it states the enumerators of its entry in ``enums``, whatever the producer's own
+file lists.
 
 The **condition is the producing declaration's.** A variable that only exists when a
 preprocessor symbol is defined carries that expression here, which is what the c backend
@@ -238,7 +240,12 @@ tool. Format 10 lets a leaf's ``display_identifier`` be a path of identifiers, `
 which a member naming a structure composes for every leaf below it; a format 9 dictionary
 holds at most one identifier there, and reads back unchanged. Format 11 carries a
 :doc:`table conversion <file_formats/conversions>`, each number of it as the description wrote it;
-a format 10 dictionary holds none, and reads back unchanged.
+a format 10 dictionary holds none. From format 11 on, an object or a leaf under an enumeration
+states the enumerators of that enumeration's entry in ``enums``. Before that it stated those of its
+own declaration, which are others where two declarations of the enumeration disagreed. The entry is
+what the types header of that delivery declared, whatever the format, so a comparison takes each
+object of an older dictionary by it. The a2l of such a delivery could carry another list in its
+``COMPU_VTAB``, the one of the object written first, which the dictionary does not record.
 
 It is also what tells a dictionary from any other json file: every dump states it, and a file that
 states neither it, nor ``project``, nor ``component`` - a file holding only a ``name``, say - is no
@@ -418,9 +425,11 @@ elided here for space):
 ``additionalProperties`` is ``false`` here, as it is on every object DDD describes - the one
 open door is ``extensions``, whose blocks belong to the plugins that own them - so a consumer
 validating against the schema finds a key it was not expecting instead of skipping it.
-``enums`` carries the distinct enumerations the objects use, so a consumer that wants to
+``enums`` carries the distinct enumerations the project declares, so a consumer that wants to
 emit a type per enumeration - which is what the c backend offers its templates as
-``model.enums`` - does not have to walk every object and de-duplicate them itself.
+``model.enums`` - does not have to walk every object and de-duplicate them itself. An object or a
+leaf under one of them states the same enumerators, with the same descriptions, whichever of the
+project's files its own declaration is in.
 ``constants`` records the :doc:`declared constants <file_formats/constants>` whole - name,
 value and description - so a dimension an object spells by name stays resolvable from the
 document alone. ``rasters`` records the

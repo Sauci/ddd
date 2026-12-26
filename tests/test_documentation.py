@@ -11708,13 +11708,25 @@ class TestWhatThePagesSayOfTheDictionarysFormats:
     def test_format_11_is_said_to_carry_a_table(self) -> None:
         assert (
             "Format 11 carries a :doc:`table conversion <file_formats/conversions>`, each number "
-            "of it as the description wrote it; a format 10 dictionary holds none, and reads back "
-            "unchanged"
+            "of it as the description wrote it; a format 10 dictionary holds none. From format 11 "
         ) in self.DICTIONARY
         assert (
             "`conversion` with its `kind` spelled out and each number of a conversion table as "
             "the declaration wrote it"
         ) in self.SPEC_TEXT
+
+    def test_an_object_of_an_older_dictionary_is_said_to_be_taken_by_its_enums_entry(self) -> None:
+        """And not by the enumerators recorded at the object, which a delivery's header did not
+        have to declare."""
+        assert (
+            "so each object of such a dictionary **shall** be compared by the entry its enum has "
+            "there; an enum without one, which that header did not declare either, is compared as "
+            "each object records it"
+        ) in self.SPEC_TEXT
+        assert (
+            "The entry is what the types header of that delivery declared, whatever the format, "
+            "so a comparison takes each object of an older dictionary by it."
+        ) in self.DICTIONARY
 
 
 def format_statements_of(text: str) -> tuple[list[tuple[int, str]], list[int]]:
@@ -19491,11 +19503,15 @@ class TestTheSmallSentencesThatHadDrifted:
         assert not any("or the identity when none was given" in text for text in said)
         assert (
             "Always present: the conversion the declaration states, as a base ``datatype`` needs "
-            "one."
+            "one. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
+            "whichever list the declaration states; a dictionary of format 10 or older records the "
+            "declaration's own here."
         ) in said
         assert (
             "Always present: the conversion the member states, or the one of the scalar type it "
-            "names."
+            "names. An enum's enumerators are those of its entry in the dictionary's ``enums``, "
+            "whichever list the member or its type states; a dictionary of format 10 or older "
+            "records the member's or the type's own here."
         ) in said
         assert not any(text.endswith("``null`` when it names a declared type.") for text in said)
         assert any(
@@ -22230,7 +22246,9 @@ class TestTheDictionarysContractAndTheAnalysisSayWhatTheCodeDoes:
     def test_the_dictionarys_enums_are_every_enumeration_the_project_declares(self) -> None:
         enums = self.said(DataDictionary.model_fields["enums"].description)
         assert enums == (
-            "Every enumeration the project declares, one per name, sorted by name. Whether or not "
+            "Every enumeration the project declares, one per name, sorted by name. Each has one "
+            "list of enumerators, however many declarations state it: the one the types header "
+            "declares, and every object and leaf under it states. Whether or not "
             "an object of this dictionary carries it: a scalar type nothing names, a member of a "
             "structure nobody instantiates and a declaration the analysis dropped declare one "
             "too, and the types header declares them all."

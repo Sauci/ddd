@@ -91,6 +91,12 @@ And the one of a variable that is described without an address, which may be the
 the image's debug information has no address for the 'Gain' of 'lib.c': the linker discarded its storage; the symbol table holds one at 0x402000
 ```
 
+And the one of a variable that the symbol table does not hold where it is described, which may be the program's own as well:
+
+```text
+the symbol table holds no object named 'Gain' at 0x18038, where the debug information of 'cal.c' puts it; it holds one at 0x28038
+```
+
 ---
 
 ### Task 1: Where the global of a name is
@@ -101,7 +107,7 @@ the image's debug information has no address for the 'Gain' of 'lib.c': the link
 
 ### Task 2: No other variable stands for it
 
-- [ ] **Step 1: The failing tests** of `addresses_from_image` over images built by hand: the three rows of the table above, each by the whole sentence; two units and seven; a split image; a member and a bitfield; a name with a described variable at the global's address, beside a `static` and beside no other, placed as before; a name without a global, placed as before; a name the units only declare, told as before; a variable described without an address, for each of the reasons there are, which may be the global one: the second sentence, and no other variable of the name is placed for it.
+- [ ] **Step 1: The failing tests** of `addresses_from_image` over images built by hand: the three rows of the table above, each by the whole sentence; two units and seven; a split image; a member and a bitfield; a name with a described variable at the global's address, beside a `static` and beside no other, placed as before; a name without a global, placed as before; a name the units only declare, told as before; a variable described without an address, for each of the reasons there are, which may be the global one: the second sentence, and no other variable of the name is placed for it; one that the symbol table does not hold where it is described: the third.
 - [ ] **Step 2: `_root`** asks `image.globals` first.
 - [ ] **Step 3:** with Task 3, whose words say what this does.
 
@@ -126,11 +132,11 @@ Each is a choice this work made where neither the specification nor the maintain
 1. **Only a global symbol tells.** A link has one global of a name, so a variable described at another address than its symbol's is certainly not the program's. Two local symbols of a name tell nothing, and one of them is enough to be right today: the project's variable, which gold and lld make local where it is hidden or a version script says so, and link-time optimisation of clang's in every case, beside a `static` of a library. Cost: the first item under *Left open*.
 2. **The object gets no address, rather than the one of the symbol.** The table says where the variable is and how large, and not what it is: whether it is the variable of the description at all cannot be held against anything. A name that no unit describes is told the same way today. Cost: an object whose address is known stays at 0, and the sentence gives the address.
 3. **It holds for a supplier's project too.** One that describes the library's own `Gain` got its address, by luck, where the application's `Gain` was not described, and none where it was. It gets none in both now, and is told. Cost: such a project reads the library's address elsewhere, or asks for the module before its symbols are made local.
-4. **A variable described without an address may be the program's own**, so nothing is said of `-g` there. Found while the sentence was tried on more images: lld folds a constant into another of its content (`--icf=safe` is enough for two equal tables that clang compiled) and leaves its debug information as that of a variable it discarded, and gcc describes an alias of a variable without saying where it is. The symbol of each is global all the same. Cost: where it is a library's own that the linker discarded, the sentence names its file and the address of the other, and leaves it to the reader that the other's file has no `-g`.
+4. **A variable described without an address, or where the symbol table holds nothing of its name, may be the program's own**, so nothing is said of `-g` there, and the sentence states what the image holds. Found while the sentence was tried on more images. lld folds a constant into another of its content (`--icf=safe` is enough for two equal tables that clang compiled) and leaves its debug information as that of a variable it discarded. gcc describes an alias of a variable without saying where it is. A tool that moves an image after the link (`objcopy --change-addresses`) moves its symbols and not its debug information. And GNU ld's `--wrap` leaves the program's own described at the address of the variable it replaces. The symbol of each is global all the same. Cost: where it is a library's own, which the linker discarded or whose symbol was dropped (`-Wl,-x`) or renamed, the sentence names its file and the address of the other, and leaves it to the reader that the other's file has no `-g`.
 
 ## Left open
 
-- **An application's variable that is local itself**, hidden and linked by gold or lld, made local by a version script, or by clang's link-time optimisation, still gets the address of a library's own where no unit describes it. The symbol table shows the very same of an image in which the variable described is the right one: a described one of local binding beside a hidden one of local binding is a library's with `-g` beside an application's in one image, and an application's with `-g` beside a library's in the next.
+- **An application's variable that is local itself**, hidden and linked by gold or lld, made local by a version script, or by clang's link-time optimisation, still gets the address of a library's own where no unit describes it. The symbol table shows the very same of an image in which the variable described is the right one: a described one of local binding beside a hidden one of local binding is a library's with `-g` beside an application's in one image, and an application's with `-g` beside a library's in the next. Nor is one mended that is described and local, and that lld folded into another constant of its content: of the two described, the library's alone has an address.
 - **An object that the program does not have**, or has as a function or a thread-local, still gets the address of a library's variable of the name.
 - **Two described globals of a name** are placed nowhere, as before, though the symbol table could tell which of the two is the program's.
 - **`ddd tool from-elf Gain`** describes the library's variable, and does not say that the program's own is not described.

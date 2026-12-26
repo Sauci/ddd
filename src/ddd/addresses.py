@@ -465,9 +465,11 @@ def _elsewhere(name: str, image: Image, named: Sequence[Variable]) -> str | None
 
     A library may be delivered with its symbols made local (``objcopy --localize-symbol``), so that
     its names clash with nobody's, and its debug information calls its variables globals all the
-    same. Only one described with an address, or a ``static``, is certainly not the global: lld
-    folds a constant into another of its content, and leaves the debug information of it as that of
-    a variable it discarded, and gcc describes an alias of a variable without saying where it is.
+    same. Only one that the table holds where a unit describes it, or a ``static``, is certainly not
+    the global. lld folds a constant into another of its content, and leaves the debug information
+    of it as that of a variable it discarded. gcc describes an alias of a variable without saying
+    where it is. And a tool that moves an image after the link (``objcopy --change-addresses``)
+    moves its symbols alone.
     """
     from ddd.elf import DECLARED_ONLY, OTHER_SCOPE
     from ddd.image_types import some_units
@@ -476,12 +478,19 @@ def _elsewhere(name: str, image: Image, named: Sequence[Variable]) -> str | None
     defined = [each for each in named if each.missing not in (DECLARED_ONLY, OTHER_SCOPE)]
     if address is None or not defined or any(each.address == address for each in defined):
         return None
-    nowhere = next((each for each in defined if each.external and each.address is None), None)
-    if nowhere is not None:
-        return (
-            f"the image's debug information has no address for the '{name}' of '{nowhere.unit}': "
-            f"{nowhere.missing}; the symbol table holds one at {address:#x}"
-        )
+    for each in defined:
+        if not each.external:
+            continue
+        if each.address is None:
+            return (
+                f"the image's debug information has no address for the '{name}' of '{each.unit}': "
+                f"{each.missing}; the symbol table holds one at {address:#x}"
+            )
+        if not image.has_object(name, each.address):
+            return (
+                f"the symbol table holds no object named '{name}' at {each.address:#x}, where the "
+                f"debug information of '{each.unit}' puts it; it holds one at {address:#x}"
+            )
     units = some_units(list(dict.fromkeys(each.unit for each in defined)))
     return (
         f"the image's debug information describes only the '{name}' of {units}, and not the global "

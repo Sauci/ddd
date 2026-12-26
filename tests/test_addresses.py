@@ -591,14 +591,6 @@ class TestAnotherVariableOfTheName:
         img = image(other, global_at={"Gain": 0x100})
         assert placed(img, "Gain") == Placed({}, {"Gain": self.only("'lib.c'")})
 
-    def test_nor_does_one_whose_address_gold_left_in_a_section_it_dropped(self) -> None:
-        img = image(
-            stored("Gain", unit="lib.c", address=0x4),
-            objects=frozenset({("Gain", 0x100)}),
-            global_at={"Gain": 0x100},
-        )
-        assert reason(img, "Gain") == self.only("'lib.c'")
-
     @pytest.mark.parametrize(
         ("units", "said"),
         [
@@ -691,6 +683,34 @@ class TestAnotherVariableOfTheName:
             {
                 "Gain": "the image's debug information has no address for the 'Gain' of 'cal.c': "
                 f"{missing}; the symbol table holds one at 0x100"
+            },
+        )
+
+    @pytest.mark.parametrize(
+        ("others", "objects"),
+        [
+            ([], {("Gain", 0x100)}),
+            ([stored("Gain", unit="lib.c", address=0x200)], {("Gain", 0x100), ("Gain", 0x200)}),
+            ([stored("Gain", unit="lib.c", address=0x200, external=False)], {("Gain", 0x100)}),
+        ],
+        ids=["alone", "beside one the table holds", "beside a static"],
+    )
+    def test_one_the_symbol_table_holds_elsewhere_may_be_the_program_s(
+        self, others: list[Variable], objects: set[tuple[str, int]]
+    ) -> None:
+        """A tool that moves an image after the link (``objcopy --change-addresses``) moves its
+        symbols, and leaves its debug information as it was."""
+        img = image(
+            *others,
+            stored("Gain", unit="cal.c", address=0x4),
+            objects=frozenset(objects),
+            global_at={"Gain": 0x100},
+        )
+        assert placed(img, "Gain") == Placed(
+            {},
+            {
+                "Gain": "the symbol table holds no object named 'Gain' at 0x4, where the debug "
+                "information of 'cal.c' puts it; it holds one at 0x100"
             },
         )
 

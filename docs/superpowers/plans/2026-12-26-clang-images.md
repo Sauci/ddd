@@ -81,22 +81,30 @@ def _address(value: Any, unit: Unit) -> tuple[int | None, int, str]
 Image.renamed: dict[tuple[str, int], str]       # the symbol of a variable clang renamed, by the
                                                 # name in C and the address
 def Image.symbol_of(name: str, address: int) -> str
+def Image.symbol_size(name: str, address: int) -> int | None    # where the table states one
 Image.objects, Image.local_objects              # a renamed one is here under its name in C too;
                                                 # local_objects is empty where the link dropped the
                                                 # symbols of the statics
+def without_symbol(name: str, address: int) -> str      # why a symbol the table lacks is lacking
+DROPPED: str          # Variable.missing of a definition clang's link-time optimisation dropped
+ATOMIC: str           # Unsupported.what of an _Atomic type
+Unit.producer: str    # the compiler, as the unit names it
 
 # ddd.image_types, Task 4
 class Peeled          # core, dimensions, const, volatile, typedef; stated: whether a unit says what
                       # the type is
 def peeled(ctype: CType) -> Peeled
 def kind_of(core: CType) -> str | None          # moved from ddd.agreement
+def counted(count: int, what: str) -> str       # "1 byte", "2 bytes"
+def listed(parts: Sequence[str]) -> str         # joined by commas, the last by "and"
 class Apart           # said: each description and its words; accounts; symbol
 def fullest(variables: Sequence[Variable]) -> Variable
 class Comparison(*, enumerators: bool)          # one for a run: a pair of structures is walked once
 def described_apart(variables: Sequence[Variable], image: Image, comparison: Comparison) -> Apart | None
     # `variables`: the descriptions of one variable, one of them at least with an address
-Held.apart: Apart | None
 Held.link: str        # what SYMBOL_LINK names
+Placed.apart: dict[str, tuple[Variable, Apart]]     # by the name of each variable asked for whose
+                                                    # units do not agree, placed or not
 
 # ddd.image_types, Task 5
 def globals_of(external: Sequence[Variable]) -> list[list[Variable]]     # by the variable
@@ -151,21 +159,25 @@ Each is a choice this work made where neither the specification nor the maintain
 3. **Two `static`s at one address are one variable where they are described alike, and two otherwise.** The linker keeps equal constants once, whatever their types, and calling that a conflict would be untrue; described alike, it does not matter which is printed. Cost: two statics of two sizes at one address, which an overlay can make, are `elf-symbol-ambiguous` where they were `elf-type-conflict`.
 4. **The dot is what tells a renamed symbol**, not its binding: GNU ld leaves a `static` that thin link-time optimisation renamed global, gold and lld make it local. No C identifier holds a dot. The first writing of this ruling said that an external is never renamed, which is untrue: link-time optimisation reduces a global structure to its one member as well (`Box.0`), so both are looked for. A symbol of the variable's own name goes before a renamed one at the same address. Cost: none known.
 5. **`SYMBOL_LINK` names the symbol the image has**, `Count.5` and not `Count`, since it is there for a tool to find the variable in the image's symbol table again. Cost: the name changes with the build, as the address does.
-6. **The size of a renamed symbol is not held against the description.** `Box.0` is what is left of a structure, and smaller than it. Cost: a description of another size than such a symbol passes.
+6. **The size of a renamed symbol is held against the description, as any other's.** The first writing of this ruling excepted it, for fear that `Box.0` is what is left of a larger structure. In 280 images for seven targets each of the 1,372 renamed variables that have an address has a symbol of its own size, and none of the 1,960 reduced to a part of themselves has an address. Cost: none known.
 7. **The symbols of the statics are there where the table has both a local object symbol and a file symbol.** A local object symbol by itself may be the linker's own or a hidden variable's, which is what row 6 tripped over. Cost: an image whose file symbols were stripped and whose local ones were not is read by the addresses alone.
-8. **What one unit leaves out contradicts no other**, and is not quoted: the variable without a type of `-g1`, a structure declared and never defined. The first unit that leaves nothing out stands for the variable. Cost: none known.
-9. **A definition without a location beside one that has an address is that one's variable, where the optimiser dropped it, and is not where the linker discarded it.** The first is how link-time optimisation leaves the loser of two definitions. The second is a variable of its own: a tool can make the symbols of a module local before it is linked. Beside two addresses the first is of neither, since nothing says for which it was dropped. Cost: a definition an optimiser dropped for want of a reader, beside a global of the same name in another module, is taken for the other's, and named if their types differ.
+8. **What one unit leaves out contradicts no other**, and is not quoted: the variable without a type of `-g1`, a structure declared and never defined. The first unit that leaves nothing out stands for the variable, or, where each leaves something out, as the length of a structure's last array, the first that gives it a type. `_Atomic` is one of these: DWARF has a word for it from version 5 on, so a unit built at version 4 says nothing by leaving it out. Cost: an `_Atomic` definition over a plain one passes where the unit that stands for the variable is the plain one's.
+9. **A definition without a location beside one that has an address is that one's variable, where clang's link-time optimisation dropped it.** That is how it leaves the loser of two definitions, and the loser's unit describes the winner, by its prefix as well. It is not so where the linker discarded a definition, which is a variable of its own: a tool can make the symbols of a module local before it is linked. Nor where gcc removed one: gcc does so to a program it is given whole, where the variable was for no other, and its link-time optimisation is refused before this is asked. Beside two addresses the dropped one is of neither, since nothing says for which it was dropped. Cost: a definition clang dropped for want of a reader, beside a global of the same name in another module, is taken for the other's, and named if their types differ.
 10. **Sizes are told first, in today's words.** Where two units differ in size, whatever else differs, the finding says the sizes, and the one the symbol table states beside them. Cost: none known.
 11. **A member is quoted at its place in the structure that holds it**, as the warnings of the layout count it, and not from the start of the variable. Cost: a member deep in a variable takes its reader a sum.
+12. **A member of a variable with two types is placed where every unit that has it puts it at one place**, and nowhere where two put it at two. By the first unit alone, its address depends on the order of the link, and may be another member's. By the unit whose size is the symbol's, a stale header that is the larger one wins under `-fcommon`. Placing nothing of the variable loses the members nobody disputes. Cost: a header that swaps two members leaves both out of the A2L, each with its reason, until it is mended.
+13. **No member is placed past the end the symbol table states for its variable**, whichever unit has it there: what lies there is another variable. That was so before in one order of the link, and ruling 12 would have made it so in both. Cost: none known; a symbol that states no size, as one written in assembly, bounds nothing.
+14. **A symbol without a type is a variable's where it states a size.** gcc for Arm writes those of the statics that start at zero so, at `-O0`, and a label states none. Cost: none known.
 
 ## Left open
 
 - **An image linked with `-flto` and `-Wl,-x` holds no symbol of most of its external variables either**, and those are not placed: that optimisation makes them local before the linker drops the local ones. The build page says so.
 - **`elf-mismatch` is still one finding per member**, which the specification calls one per variable: a decision the review put to the maintainer.
-- **A consumer's `extern` is held to the qualifiers of its kind and to nothing else**, as before: a declaration of another type passes, which the page on adopting DDD says.
-- **DWARF states `_Atomic` from version 5 on**, so one `_Atomic` variable that a unit built at version 4 and one built at version 5 both define is told as two types. The toolbox refuses an `_Atomic` type in any case.
+- **A consumer's `extern` is held to the qualifiers of its kind and to nothing else**, as before: `extern float Gain;` beside `unsigned int Gain;` passes, in the toolbox without a word and beside an A2L too, which the page on adopting DDD says. Whether its type is to be compared is the maintainer's to say.
+- **Of two constants of one content clang keeps one**, and states the address of the kept one for the other as well, which has no symbol: `elf-no-storage` and `address-missing`, as before, for a reason that now names this beside the linker's discarding. Nothing in the image tells the two apart.
 - **A structure that ends in a flexible array member, with an initialiser for it**, is as large as its symbol and larger than its type: told as two sizes, as before.
-- **A definition link-time optimisation dropped for one of a unit built without `-g`** is said to have been removed by the compiler, which is so of that definition, and nothing says that the image holds the other. The variable is refused either way, as before.
+- **A definition link-time optimisation dropped for one of a unit built without `-g`** is said to have lost its storage to it, which is so of that definition, and nothing says that the image holds the other. The variable is refused either way, as before.
+- **Types that nest or chain about a thousand deep** end the reading of an image in python's own error, exit 2, as before: a chain of 3,000 typedefs does. No image met so far comes near it.
 
 ## Progress log
 

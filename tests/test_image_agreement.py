@@ -1214,7 +1214,7 @@ class TestUnitsThatDeclareWhatAnotherDefines:
         write_project(tmp_path, declare("local", "Extern_Gain", "uint32"))
         code, said = run_generate(capsys, tmp_path, EXTERNS, "--strict")
         assert (code, said.count("elf-mismatch")) == (EXIT_FINDINGS, 1), said
-        assert not (tmp_path / "gen" / "C.a2l").exists()
+        assert not (tmp_path / "gen" / "P.a2l").exists()
 
     def test_the_qualifiers_a_line_leaves_out_or_adds_are_said_as_before(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

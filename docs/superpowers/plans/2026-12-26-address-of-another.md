@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `ddd generate a2l --image` no longer writes the address of a library's own variable for a variable of the application that has the same name.
+**Goal:** `ddd generate a2l --image` no longer writes the address of a library's own variable for a variable of the application that has the same name, and writes the application's where the image describes it.
 
-**Architecture:** a linker leaves a program one global symbol of a name, and the reader knows already where every symbol is. It keeps one thing more, the address of the one global of each name (`Image.globals`). The function of `ddd.addresses` that finds the variable of an object asks it before it believes what the units describe.
+**Architecture:** a linker leaves a program one global symbol of a name, and the reader knows already where every symbol is. It keeps one thing more, where the one global of each name is (`Image.globals`). The function of `ddd.addresses` that finds the variable of an object asks it before it believes what the units describe, and the rule is one: the object is the global that the units describe at the address of that symbol, and where they describe none there it is not placed. Where the table has no such symbol, the object is the one global that the units describe, and where they describe two it is not placed.
 
-**Tech Stack:** Python 3.12+ (the venv is 3.14), pyelftools 0.32 or newer, pytest with the 100 % line and branch gate, ruff, mypy, Sphinx for the pages. No new image: `tests/fixtures/elf/module-localized.elf` holds the case.
+**Tech Stack:** Python 3.12+ (the venv is 3.14), pyelftools 0.32 or newer, pytest with the 100 % line and branch gate, ruff, mypy, Sphinx for the pages. `tests/fixtures/elf/module-localized.elf` holds the case, and a new image, `module-described.elf`, the same module beside an application that is built with `-g` throughout.
 
 **Spec:** [`SPEC.md`](../../../SPEC.md) sections 4 (`address-missing`) and 6.
 
@@ -32,6 +32,15 @@ The same cause gives two more answers that are not true, both without an address
 
 Measured on images of gcc 14.2 and clang 19, linked by GNU ld, gold and lld, with the application's variable plain, common, weak, hidden, in assembly and in a unit whose debug information is split.
 
+The independent review of these three found four more of the same cause, which Tasks 4 to 6 answer:
+
+| What the image holds of the name | After Task 3 | After Task 6 |
+| --- | --- | --- |
+| both described: the file is built with `-g`, as the note says to | refused, as "globals at 2 addresses" | the application's address |
+| both described, and the linker discarded the application's, which nothing uses | the library's address, without a word | `address-missing`: nothing says which of the two is the program's |
+| the global is a function, thread-local, or a shared library's | the library's address, without a word | `address-missing`: the global one is no variable at an address |
+| the global one is described as a `static`, whose symbol a tool made global | the library's address, without a word | `address-missing`: it is a `static` |
+
 ## Global Constraints
 
 - **The worktree** is `.claude/worktrees/unruffled-bose-7dd306`, on `fix/address-of-another`, cut from `48666733`. That is the merge of [#114](https://github.com/Sauci/ddd/pull/114) into the branch of [#113](https://github.com/Sauci/ddd/pull/113), which was merged into `master` 21 seconds before: #114 is not on `master` yet, and gets there with this branch.
@@ -39,9 +48,9 @@ Measured on images of gcc 14.2 and clang 19, linked by GNU ld, gold and lld, wit
 - **Gates:** `$PY/python -m pytest` at 100 % line and branch, `$PY/ruff check .`, `$PY/ruff format --check .`, bare `$PY/mypy`, and the Sphinx `dummy` builder under `-W`. Never add `-q` to pytest. One suite at a time, one agent at a time.
 - **No `pragma: no cover`, no skips, no xfails.** Every test is watched failing for its own reason before the code that answers it is written.
 - **A finding is asserted by its whole message.**
-- **Only a wrong address is taken away.** An object whose address is right today keeps it, byte for byte in the A2L.
+- **Only a wrong address is taken away.** An object whose address is right today keeps it, byte for byte in the A2L, but where nothing in the image tells the right one from a wrong one (ruling 5).
 - **`ddd tool from-elf` is not touched.**
-- **The images committed today stay what they are.**
+- **The images committed today stay what they are.** One joins them.
 - **Commits:** a lowercase imperative subject on one line, a body saying why, the trailer `Co-Authored-By: Claude Code <noreply@anthropic.com>`, through `git commit -F - <<'EOF'`.
 
 ## Review Focus
@@ -49,34 +58,38 @@ Measured on images of gcc 14.2 and clang 19, linked by GNU ld, gold and lld, wit
 What a user's image is likely to hold that the specification does not name. Each is pinned in the task that owns it.
 
 1. **A `static` of the object's name in a library without `-g`**, as every static C library has some (Task 2). The project's variable is placed as before.
-2. **A project whose own symbols are local**: linked by clang's link-time optimisation, by gold or lld with hidden visibility, or with a version script (Tasks 1 and 2). Its variables are placed as before.
-3. **A global that the table states twice, weak, common or without a type** (Task 1). It is one global.
+2. **A project whose own symbols are local**: linked by clang's link-time optimisation, by gold or lld with hidden visibility, or with a version script (Tasks 1, 2 and 6). Its variables are placed as before, but where a second global of the name is described.
+3. **A global that the table states twice, weak, common, without a type, or at address 0** (Tasks 1 and 5). It is one global.
 4. **A member of a structure, and a bitfield, of such an object** (Task 2). The reason of the object, once.
 5. **An object that states a condition** (Task 3). The image holds a variable of its name, so it is reported, and not left out as compiled out.
+6. **The build that follows the note**, the file built with `-g` now (Tasks 4 and 5). The object has its address, and is held to its own type and not to the library's.
 
 ## File Structure
 
 | File | Responsibility | Task |
 | --- | --- | --- |
-| `src/ddd/elf.py` | where the one global of each name is | 1 |
-| `src/ddd/addresses.py` | that no other variable stands for it, and the sentence that says so | 2 |
-| `src/ddd/image_types.py` | the units of a sentence, five of them and how many more, which two sentences need now | 2 |
-| `tests/test_elf.py`, `tests/test_addresses.py`, `tests/test_image_agreement.py` | the tests | 1 to 3 |
-| `SPEC.md`, `docs/`, `CHANGELOG.md` | what a user reads | 3 |
+| `src/ddd/elf.py` | where the one global of each name is | 1, 5 |
+| `src/ddd/addresses.py` | which variable is the object, and the sentences that say why none is | 2, 5, 6 |
+| `src/ddd/image_types.py` | the parts of a sentence, five of them and how many more | 2, 6 |
+| `docker/build_elf_fixtures.py`, `tests/fixtures/elf/` | the image that describes both | 4 |
+| `tests/test_elf.py`, `tests/test_addresses.py`, `tests/test_image_agreement.py`, `tests/test_elf_fixtures.py` | the tests | 1 to 6 |
+| `SPEC.md`, `docs/`, `CHANGELOG.md` | what a user reads | 3, 5, 6 |
 
 ## Interfaces Between Tasks
 
 ```python
-# ddd.elf, Task 1
+# ddd.elf, Tasks 1 and 5
 class Image:
-    globals: dict[str, int]
-        # the address of the one global of each name that may be a variable's: defined, of other
-        # than local binding, no function and not thread-local; no name whose global symbols are
-        # at two addresses
+    globals: dict[str, int | None]
+        # where the one global of each name is, by the symbols of other than local binding; None
+        # where that is no variable at an address: a function, a thread-local one, one that the
+        # image does not define; no name of which two symbols say two things
 
-# ddd.image_types, Task 2
+# ddd.image_types, Tasks 2 and 6
+def some(parts: Sequence[str]) -> str
+        # "this, that and 3 others": five of the parts, and how many more
 def some_units(names: Sequence[str]) -> str
-        # "'a.c', 'b.c' and 3 others": five of the units, and how many more
+        # the same of units, each in quotes
 ```
 
 The sentence of Task 2, whose ending is the one of a name that no unit describes at all, and says `.dwo` files where the debug information is split:
@@ -95,6 +108,14 @@ And the one of a variable that the symbol table does not hold where it is descri
 
 ```text
 the symbol table holds no object named 'Gain' at 0x18038, where the debug information of 'cal.c' puts it; it holds one at 0x28038
+```
+
+The sentences of Tasks 5 and 6, which replace the one of "globals at 2 addresses":
+
+```text
+the image's debug information describes only the 'Gain' of 'lib.c', and not the global one, which is a function, thread-local or not defined in the image
+what the symbol table holds as the global 'Gain', at 0x403004, is a static by the debug information of 'cal.c', and every object a dictionary describes is a global
+the image's debug information describes 2 globals named 'Gain', and the symbol table does not say which is the program's: the one of 'lib.c' at 0x403008 and the one of 'cal.c' without an address (the linker discarded its storage)
 ```
 
 ---
@@ -116,29 +137,50 @@ the symbol table holds no object named 'Gain' at 0x18038, where the debug inform
 - [ ] **Step 1: The failing tests:** `ddd generate a2l --image module-localized.elf` of a project with `Module_Undescribed` writes `ECU_ADDRESS 0x00000000`, says `address-missing` with the sentence, and no `elf-mismatch`; the same of an object that states a condition; exit code 1 under `--strict`, and nothing written.
 - [ ] **Step 2: The words**: section 6 of the specification, the page on the A2L, the one on the build, the changelog, each with its pin. Commit, with Task 2.
 
-### Task 4: Verification
+### Task 4: An image that describes both
 
-- [ ] **Step 1: The matrix** the fault was measured on, and the images of the plan before this one: what changes is a wrong address or a false reason, and nothing else.
-- [ ] **Step 2: Generated programs** with a module whose symbols were made local, for six targets, at DWARF 2 to 5, by gcc and clang: every address the A2L states is the one the program itself reads its variable at.
+- [ ] **Step 1: `module_described.c`**, an application of one unit with a variable of each of the module's three names, one of which nothing reads; a row of `NEGATIVES`, `module-described`, built with the flags of `module-localized` and linked with its module.
+- [ ] **Step 2: Rebuild** both sets of fixtures and commit what is new: every other image is byte for byte what it was, but the two of `-gsplit-dwarf`, which hold the name of a temporary folder and are left alone.
+- [ ] **Step 3: A test of what the image is there for**, by its symbols and its debug information; the page for developers names it. Commit.
+
+### Task 5: The one the table names
+
+- [ ] **Step 1: The failing tests:** the program's own beside a library's, a `static` and one the linker discarded, at `0x100` and at 0, is placed and held to its own type; a `static` at the global's address, alone and beside a library's; a global that is a function, thread-local or undefined, beside a library's and a `static`; a thread-local one that a unit describes, told as one; a label, of which nothing is said of `-g`. Over the new image, a strict run writes the application's address, and compares the description with the application's type.
+- [ ] **Step 2: `Image.globals`** has None for a global that is no variable at an address, and `_root` takes the global described at the address it has.
+- [ ] **Step 3: The words**, each with its pin. Commit.
+
+### Task 6: Two that nothing tells apart
+
+- [ ] **Step 1: The failing tests:** two at two addresses, and one at an address beside one without, for each reason but the one of clang's link-time optimisation, in either order, at 0 as well: none is placed, and the note names both; seven of a name; over the new image, a strict run stops at the variable nothing reads.
+- [ ] **Step 2: `_root`** asks how many globals the units describe, and no longer at how many addresses.
+- [ ] **Step 3: The words**, each with its pin, and what this costs in the changelog. Commit.
+
+### Task 7: Verification
+
+- [ ] **Step 1: The matrix** the fault was measured on, and the images of the plan before this one: what changes is a wrong address, a refusal or a false reason, and nothing else.
+- [ ] **Step 2: Generated programs** with a module whose symbols were made local, for six targets, at DWARF 2 to 5, by gcc and clang: every address the A2L states is held to a table of pointers in the program; and, where the linker discards what nothing uses, to the contents of the variables, each of which says whose it is.
 - [ ] **Step 3: Real programs**: the A2L before and after.
 - [ ] **Step 4: Each new branch ablated**: a test dies.
-- [ ] **Step 5: One independent reviewer** over the branch, given the specification and not this plan's conclusions.
+- [ ] **Step 5: One independent reviewer** over the branch, given the specification and not this plan's conclusions; and again over what its findings changed.
 - [ ] **Step 6: The gate**, whole.
 
 ## Rulings taken
 
 Each is a choice this work made where neither the specification nor the maintainer had settled it, with what it costs if it is the wrong one.
 
-1. **Only a global symbol tells.** A link has one global of a name, so a variable described at another address than its symbol's is certainly not the program's. Two local symbols of a name tell nothing, and one of them is enough to be right today: the project's variable, which gold and lld make local where it is hidden or a version script says so, and link-time optimisation of clang's in every case, beside a `static` of a library. Cost: the first item under *Left open*.
-2. **The object gets no address, rather than the one of the symbol.** The table says where the variable is and how large, and not what it is: whether it is the variable of the description at all cannot be held against anything. A name that no unit describes is told the same way today. Cost: an object whose address is known stays at 0, and the sentence gives the address.
-3. **It holds for a supplier's project too.** One that describes the library's own `Gain` got its address, by luck, where the application's `Gain` was not described, and none where it was. It gets none in both now, and is told. Cost: such a project reads the library's address elsewhere, or asks for the module before its symbols are made local.
+1. **The global symbol says which variable the object is.** A link has one global of a name, so what is described at its address is the program's, and what is described elsewhere is not. A local symbol tells nothing: gold and lld make the project's own local where it is hidden or a version script says so, and clang's link-time optimisation in every case. Cost: none known where the description is the application's; ruling 3 is the other case.
+2. **An object that no unit describes gets no address, rather than the one of the symbol.** The table says where the variable is and how large, and not what it is: whether it is the variable of the description at all cannot be held against anything. A name that no unit describes is told the same way today. Cost: an object whose address is known stays at 0, and the sentence gives the address.
+3. **It holds for a supplier's project too.** One that describes the library's own `Gain` got its address, by luck, where the application's `Gain` was not described, and none where it was. It gets none in the first case now, and the application's in the second, an object being a global of the program. Cost: in the second case nothing is said where the two are of one type, and such a project was refused there before. It reads its addresses out of an image in which its symbols are not local yet.
 4. **A variable described without an address, or where the symbol table holds nothing of its name, may be the program's own**, so nothing is said of `-g` there, and the sentence states what the image holds. Found while the sentence was tried on more images. lld folds a constant into another of its content (`--icf=safe` is enough for two equal tables that clang compiled) and leaves its debug information as that of a variable it discarded. gcc describes an alias of a variable without saying where it is. A tool that moves an image after the link (`objcopy --change-addresses`) moves its symbols and not its debug information. And GNU ld's `--wrap` leaves the program's own described at the address of the variable it replaces. The symbol of each is global all the same. Cost: where it is a library's own, which the linker discarded or whose symbol was dropped (`-Wl,-x`) or renamed, the sentence names its file and the address of the other, and leaves it to the reader that the other's file has no `-g`.
+5. **Where two globals are described and the table names neither, none is placed**, even where a single one has an address. The linker discards what nothing uses, and the one that is left may be the library's: an address that is wrong without a word is worse than one that is missing and told. Over 4,200 programs whose variables hold bytes that say whose they are, it takes away 4,405 wrong addresses and 769 right ones. Asking whether the symbol is hidden as well would keep 418 of the 769, and leave 1,326 more wrong ones. Cost: those 769, of programs whose own names the link made local.
+6. **A global that is a function, thread-local or undefined counts**: it is what the program means by the name. Cost: none known.
 
 ## Left open
 
-- **An application's variable that is local itself**, hidden and linked by gold or lld, made local by a version script, or by clang's link-time optimisation, still gets the address of a library's own where no unit describes it. The symbol table shows the very same of an image in which the variable described is the right one: a described one of local binding beside a hidden one of local binding is a library's with `-g` beside an application's in one image, and an application's with `-g` beside a library's in the next. Nor is one mended that is described and local, and that lld folded into another constant of its content: of the two described, the library's alone has an address.
-- **An object that the program does not have**, or has as a function or a thread-local, still gets the address of a library's variable of the name.
-- **Two described globals of a name** are placed nowhere, as before, though the symbol table could tell which of the two is the program's.
+- **An application's variable of which the image shows nothing**: its file has no `-g`, and the link made its name local or discarded it, or GNU ld dropped its whole unit. The library's is taken for it, as before, and the specification and the page say so. The symbol table does show the first, as a second local symbol of the name that no unit describes; it shows the very same of a project's own hidden variable beside a `static` of a library without `-g`, of which every static C library has some.
+- **What clang's link-time optimisation removed** is taken for a definition dropped in favour of the one that is kept, as a weak one is. Where the application's was removed because nothing uses it, the one that is kept may be a library's, and is placed for it. The image says the same of both.
+- **A name that a library alone has** is placed at the library's, where the project describes it and the program never defines it.
+- **The ending about `-g`** is also said of an object of a shared library that the program copies, of one that `-R` takes from another image, and of `extern "C"` in a namespace, which this tool does not read as a global. It is the ending of a name that no unit describes at all, and says it there today.
 - **`ddd tool from-elf Gain`** describes the library's variable, and does not say that the program's own is not described.
 
 ## Progress log

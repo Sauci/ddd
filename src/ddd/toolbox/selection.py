@@ -17,6 +17,7 @@ from ddd.image_types import (
     described_apart,
     fullest,
     globals_of,
+    listed,
 )
 from ddd.toolbox.findings import place, report
 
@@ -227,7 +228,7 @@ def _once_each(
         report(
             bag,
             "elf-symbol-ambiguous",
-            f"'{name}' is asked for {times}, {_listed(spelt)}: DDD names an object once, so two "
+            f"'{name}' is asked for {times}, {listed(spelt)}: DDD names an object once, so two "
             f"variables of one name cannot both be described",
             place(image, found[-1][0].declared_at),
             [
@@ -238,19 +239,12 @@ def _once_each(
     return [variable for variable, _ in chosen if variable.name not in twice]
 
 
-def _listed(parts: Sequence[str]) -> str:
-    """``parts`` as prose: joined by commas, the last by ``and``."""
-    if len(parts) == 1:
-        return parts[0]
-    return f"{', '.join(parts[:-1])} and {parts[-1]}"
-
-
 def _report_disagreement(
     variable: Variable, apart: Apart, image: Image, bag: DiagnosticBag
 ) -> None:
     assert variable.address is not None  # the units are held against each other at one address
-    accounts = [f"{words} by {_listed(units)}" for words, units in apart.accounts.items()]
-    message = f"'{variable.name}' at {variable.address:#x} is described {_listed(accounts)}"
+    accounts = [f"{words} by {listed(units)}" for words, units in apart.accounts.items()]
+    message = f"'{variable.name}' at {variable.address:#x} is described {listed(accounts)}"
     if apart.symbol is not None:
         message += f", and the symbol table holds it as {counted(apart.symbol, 'byte')}"
     message += ": one name at one address is one variable, so no one description of it is right"

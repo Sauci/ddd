@@ -716,10 +716,27 @@ class TestUnitsOfHandBuiltImages:
         ]
         assert notes == [()]
 
-    def test_a_structure_laid_out_in_two_ways_is_said_once_and_its_members_not(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("others", "theirs", "at"),
+        [
+            (
+                (Member("flag", S16, 0), Member("value", U16, 16)),
+                "'S.flag' as a signed integer",
+                {"S.flag": 0x100, "S.value": 0x102},
+            ),
+            (
+                (Member("value", U16, 0), Member("flag", U16, 16)),
+                "'S.value' as an unsigned integer",
+                {},
+            ),
+        ],
+        ids=["its members placed", "none of them placed"],
+    )
+    def test_a_structure_of_two_types_is_said_once_and_its_members_not(
+        self, tmp_path: Path, others: tuple[Member, ...], theirs: str, at: dict[str, int]
     ) -> None:
-        other = Struct("Sample_t", 4, (Member("value", U16, 0), Member("flag", U16, 16)))
+        """``value`` is no ``sint8`` in either. Two units that put a member at two places leave it
+        without an address, and what they say of the variable is said all the same."""
         dictionary = described(
             declare("local", "S", typename="Sample_t"),
             tmp_path=tmp_path,
@@ -732,12 +749,15 @@ class TestUnitsOfHandBuiltImages:
             },
         )
         first = Struct("Sample_t", 4, (Member("flag", U16, 0), Member("value", U16, 16)))
-        held = image(stored("S", first, unit="a.c"), stored("S", other, unit="b.c"))
-        assert judged(dictionary, held, "S.flag", "S.value")[0] == [
+        second = Struct("Sample_t", 4, others)
+        held = image(stored("S", first, unit="a.c"), stored("S", second, unit="b.c"))
+        placed = addresses_from_image(held, ["S.flag", "S.value"])
+        assert placed.addresses == at
+        assert [found.message for found in disagreements(dictionary, placed)] == [
             "'S' at 0x100 is described by the image with 'S.flag' as an unsigned integer of 2 "
-            "bytes at byte 0 of its structure by 'a.c' and with 'S.value' as an unsigned integer "
-            "of 2 bytes at byte 0 of its structure by 'b.c': one name at one address is one "
-            "variable, so the description is held to none of them"
+            f"bytes at byte 0 of its structure by 'a.c' and with {theirs} of 2 bytes at byte 0 "
+            "of its structure by 'b.c': one name at one address is one variable, so the "
+            "description is held to none of them"
         ]
 
     @pytest.mark.parametrize(
@@ -834,7 +854,7 @@ class TestUnitsThatDescribeOneVariableInTwoWays:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """An encoding, two members the other way round and a qualifier: each unit is quoted at
-        the first place where the two differ."""
+        the first place where the two differ. The two members have no address."""
         write_project(
             tmp_path,
             declare("local", "Disagree_Kind", "uint32"),
@@ -864,7 +884,15 @@ class TestUnitsThatDescribeOneVariableInTwoWays:
             f"with 'Disagree_Order.raw' as {integer} by 'disagree_a.c' and with "
             f"'Disagree_Order.age' as {integer} by 'disagree_b.c'{tail}",
         ]
-        assert "3 warnings" in said
+        assert re.findall(r"warning\[address-missing\]: .*\n((?:    note: .*\n)*)", said) == [
+            "".join(
+                "    note: the units of the image do not agree on where "
+                f"'Disagree_Order.{member}' lies in 'Disagree_Order': at byte {first} by "
+                f"'disagree_a.c' and at byte {second} by 'disagree_b.c'\n"
+                for member, first, second in (("age", 2, 0), ("raw", 0, 2))
+            )
+        ]
+        assert "4 warnings" in said
 
     def test_what_the_a2l_takes_from_the_description_is_not_theirs_to_dispute(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

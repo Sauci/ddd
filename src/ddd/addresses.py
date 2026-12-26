@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from ddd.elf import CType, Image, Member, Variable
+    from ddd.elf import CType, Image, Variable
     from ddd.image_types import Apart, Comparison
 
 ADDRESS_PATTERN: Final = re.compile(r"^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$")
@@ -182,6 +182,8 @@ _UNTYPED: Final = (
     "be followed"
 )
 
+_BITFIELD: Final = "the image holds '{}' as a bitfield, where the description states a value member"
+
 
 @dataclass(frozen=True, slots=True)
 class _Absent:
@@ -209,10 +211,6 @@ class Held:
     declarations: tuple[Variable, ...] = ()
     """The declarations of the variable other units make without defining it: a consumer's
     ``extern``, as its header spells it (:attr:`Image.declarations`)."""
-
-    apart: Apart | None = None
-    """What the units say of the variable where they do not agree on its type: the variable is
-    then one the image describes in two ways, and none of them stands for it."""
 
     offset: int = 0
     """Where the symbol lies from the variable's own address, in bytes: ``0`` for the variable
@@ -249,6 +247,11 @@ class Placed:
     """Every bitfield placed, with its bits in its word, read as an integer of the word's size
     in the image's byte order. :attr:`addresses` and :attr:`links` give the word."""
 
+    apart: dict[str, tuple[Variable, Apart]] = field(default_factory=dict, compare=False)
+    """The variables on whose type the units of the image do not agree, by their names, each with
+    the description that comes first and what the units say. They are here whether or not a symbol
+    of theirs is placed, and are left out of an equality as :attr:`held` is."""
+
     @property
     def links(self) -> dict[str, tuple[str, int]]:
         """Every symbol placed, with the linker symbol it lies in and its offset from it: the
@@ -269,7 +272,9 @@ def addresses_from_image(
     Each step of the path sees through typedefs and qualifiers first; ``.member`` adds the
     member's offset within its structure, and ``[index]``, one per dimension, the index times
     the size of the element, in C's row-major order. The type the path ends at comes back with
-    the address, in :attr:`Placed.held`, for the caller to hold to the description.
+    the address, in :attr:`Placed.held`, for the caller to hold to the description. Where the
+    units give the variable two types, the path is followed in each: a member is placed where the
+    ones that have it agree on its place, and nowhere otherwise.
 
     ``bitfields`` are the symbols the description states as bitfields, each with the size in
     bytes of its datatype, and are placed after ``symbols``, which are value members. A
@@ -294,6 +299,7 @@ def addresses_from_image(
     absent: set[str] = set()
     held: dict[str, Held] = {}
     masks: dict[str, int] = {}
+    apart: dict[str, tuple[Variable, Apart]] = {}
     # A variable is looked up once, however many of its members are asked for: what its units say
     # of it is compared member by member there.
     roots: dict[str, _Root | str | _Absent] = {}
@@ -310,6 +316,8 @@ def addresses_from_image(
                 name, image, named.get(name, ()), declared.get(name, ()), comparison
             )
         root = roots[name]
+        if isinstance(root, _Root) and root.apart is not None:
+            apart[name] = root.held.variable, root.apart
         placed = _placed(symbol, size, image, root) if isinstance(root, _Root) else root
         if isinstance(placed, tuple):
             addresses[symbol], held[symbol], mask = placed
@@ -320,7 +328,7 @@ def addresses_from_image(
             absent.add(symbol)
         else:
             reasons[symbol] = placed
-    return Placed(addresses, reasons, frozenset(absent), held, masks=masks)
+    return Placed(addresses, reasons, frozenset(absent), held, masks=masks, apart=apart)
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,6 +339,13 @@ class _Root:
     held: Held
     """What the image holds of the variable itself, which each of its members starts from."""
 
+    kinds: tuple[Variable, ...]
+    """One description of each type the units give the variable, the one that stands for it
+    first: that one alone where they agree."""
+
+    apart: Apart | None
+    """What the units say of the variable where they do not agree on its type."""
+
 
 def _placed(
     symbol: str, size: int | None, image: Image, root: _Root
@@ -338,39 +353,37 @@ def _placed(
     """The address of ``symbol`` and what the image holds there, with its mask where it is a
     bitfield of ``size`` bytes, or why it gives none."""
     from ddd.elf import size_of
+    from ddd.image_types import counted
 
-    address, variable = root.address, root.held.variable
-    at = len(variable.name)
-    reached = _walk(symbol, at, address, variable.type, bitfield=size is not None)
-    if isinstance(reached, str):
-        return reached
-    if isinstance(reached, _Field):
-        assert size is not None  # _walk stops at a field for a bitfield symbol alone
-        bound = size_of(variable.type)
-        # Every step reached a member through a structure, or an element whose size the index
-        # step checked, so the variable's own size is known.
-        assert bound is not None
-        member = reached.member
-        # _walk refuses a bitfield whose offset it lacks, and a bitfield has its width.
-        assert member.bit_offset is not None
-        assert member.bit_size is not None
-        bit = 8 * (reached.address - address) + member.bit_offset
-        width = member.bit_size
-        start = _word(bit, width, size, bound)
-        if start is None:
-            return (
-                f"no word of {_bytes(size)} inside '{variable.name}' holds the bits of '{symbol}'"
-            )
-        shift = bit - 8 * start
-        if image.byte_order == "big":
-            shift = 8 * size - width - shift
-        held = replace(root.held, ctype=member.type, offset=start, bits=width)
-        return address + start, held, ((1 << width) - 1) << shift
-    # The walk started at the variable's address and only ever added to it, so what it
-    # added is the symbol's offset from the variable: the one the walk found, not a second
-    # look in the image.
-    held = replace(root.held, ctype=reached[1], offset=reached[0] - address)
-    return reached[0], held, None
+    spot = _spot(symbol, root.kinds)
+    if isinstance(spot, str):
+        return spot
+    if size is None:
+        if spot.width is not None:
+            return _BITFIELD.format(symbol)
+        # What the walk added up is the symbol's offset from the variable: the one it found, not
+        # a second look in the image.
+        offset = spot.bit // 8
+        return root.address + offset, replace(root.held, ctype=spot.ctype, offset=offset), None
+    if spot.width is None:
+        return (
+            f"the image holds '{symbol}' as a value member, where the description states a bitfield"
+        )
+    bound = size_of(spot.by.type)
+    # Every step reached a member through a structure, or an element whose size the index step
+    # checked, so the variable's own size is known.
+    assert bound is not None
+    start = _word(spot.bit, spot.width, size, bound)
+    if start is None:
+        return (
+            f"no word of {counted(size, 'byte')} inside '{spot.by.name}' holds the bits of "
+            f"'{symbol}'"
+        )
+    shift = spot.bit - 8 * start
+    if image.byte_order == "big":
+        shift = 8 * size - spot.width - shift
+    held = replace(root.held, ctype=spot.ctype, offset=start, bits=spot.width)
+    return root.address + start, held, ((1 << spot.width) - 1) << shift
 
 
 def _root(
@@ -419,10 +432,17 @@ def _root(
         return without_symbol(name, address)
     if image.section_of(address) is None:
         return image.unheld(name, address)
-    variable = fullest([variable for variable in described if variable.address is not None])
+    # A description without the address is of a definition that was dropped for the one that has it.
+    stands = fullest(sorted(described, key=lambda each: each.address is None))
+    variable = replace(stands, address=address, missing="")
+    kinds = [variable]
     apart = described_apart(described, image, comparison)
-    link = image.symbol_of(name, address)
-    return _Root(address, Held(variable, variable.type, link, tuple(declared), apart))
+    if apart is not None:
+        for each in described:
+            if all(comparison.of(kind, each) is not None for kind in kinds):
+                kinds.append(each)
+    held = Held(variable, variable.type, image.symbol_of(name, address), tuple(declared))
+    return _Root(address, held, tuple(kinds), apart)
 
 
 def _ending(image: Image) -> str:
@@ -433,17 +453,16 @@ def _ending(image: Image) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class _Field:
-    """Where the walk of a bitfield symbol ended: the structure holding the field, at its
-    address, and the field."""
+class _Spot:
+    """Where a path into a variable ends, as one description of the variable has it."""
 
-    address: int
-    member: Member
+    by: Variable
+    bit: int
+    """How far from the variable's own address, in bits."""
 
-
-def _bytes(count: int) -> str:
-    """``1 byte``, ``2 bytes``."""
-    return f"{count} byte" if count == 1 else f"{count} bytes"
+    ctype: CType
+    width: int | None
+    """The width of the bitfield the path ends at; ``None`` for anything else."""
 
 
 def _word(bit: int, width: int, size: int, bound: int) -> int | None:
@@ -457,19 +476,43 @@ def _word(bit: int, width: int, size: int, bound: int) -> int | None:
     return max(range(first, last + 1), key=lambda k: size if k == 0 else min(k & -k, size))
 
 
-def _walk(
-    symbol: str, at: int, address: int, ctype: CType, *, bitfield: bool = False
-) -> tuple[int, CType] | _Field | str:
-    """``address`` moved along the steps of ``symbol`` from ``at``, with the type it ends at,
-    or why it cannot be.
+def _spot(symbol: str, kinds: Sequence[Variable]) -> _Spot | str:
+    """Where ``symbol`` lies in its variable, or why it cannot be said.
 
-    A step that reaches a bitfield gives the reason a value member's path has: the image holds
-    it as a bitfield. For a ``bitfield`` symbol the last step is the one that reaches the
-    field, and the walk ends there at the structure holding it (a :class:`_Field`); a last step
-    that reaches a member of any other kind gives the reverse reason.
+    ``kinds`` are the types the units give the variable. The ones that have no such member say
+    nothing of where it lies, and the others have to agree: the units share the variable, and no
+    one of them is right about the place because it comes first.
     """
+    from ddd.image_types import counted, listed
+
+    walked = [_walk(symbol, kind) for kind in kinds]
+    spots = [reached for reached in walked if not isinstance(reached, str)]
+    if not spots:
+        return walked[0]
+    units: dict[str, str] = {}
+    for spot in spots:
+        if spot.width is None:
+            place = f"at byte {spot.bit // 8}"
+        else:
+            place = f"as {counted(spot.width, 'bit')} at bit {spot.bit}"
+        units.setdefault(place, spot.by.unit)
+    if len(units) == 1:
+        return spots[0]
+    return (
+        f"the units of the image do not agree on where '{symbol}' lies in '{kinds[0].name}': "
+        + listed([f"{place} by '{unit}'" for place, unit in units.items()])
+    )
+
+
+def _walk(symbol: str, variable: Variable) -> _Spot | str:
+    """Where the steps of ``symbol`` lead in ``variable``, one description of it, or why they
+    lead nowhere. No step leads into a bitfield: where one does, the description states a value
+    member in its place."""
     from ddd.elf import UNTYPED, Array, Struct, Unsupported, core_of, size_of
 
+    at, bit = len(variable.name), 0
+    ctype: CType = variable.type
+    width: int | None = None
     while at < len(symbol):
         step = _STEP.match(symbol, at)
         # ddd.analysis writes a member's path as identifiers joined by dots, an index per
@@ -478,6 +521,8 @@ def _walk(
         reached = symbol[:at]
         at = step.end()
         core = core_of(ctype)
+        if width is not None:
+            return _BITFIELD.format(reached)
         if core == Unsupported(UNTYPED):
             return _UNTYPED.format(reached)
         member, index = step.groups()
@@ -487,23 +532,10 @@ def _walk(
             found = next((entry for entry in core.members if entry.name == member), None)
             if found is None:
                 return f"'{reached}' has no member named '{member}' in the image"
-            last = bitfield and at == len(symbol)
-            if found.bit_size is not None and not last:
-                return (
-                    f"the image holds '{symbol[:at]}' as a bitfield, where the description "
-                    "states a value member"
-                )
-            if found.bit_size is None and last:
-                return (
-                    f"the image holds '{symbol}' as a value member, where the description "
-                    "states a bitfield"
-                )
             if found.bit_offset is None:
                 return _UNKNOWN.format(symbol[:at])
-            if last:
-                return _Field(address, found)
-            address += found.bit_offset // 8
-            ctype = found.type
+            bit += found.bit_offset
+            ctype, width = found.type, found.bit_size
             continue
         position = int(index)
         if not isinstance(core, Array):
@@ -515,6 +547,6 @@ def _walk(
         size = size_of(element)
         if size is None:
             return _UNKNOWN.format(symbol[:at])
-        address += position * size
+        bit += 8 * position * size
         ctype = element
-    return address, ctype
+    return _Spot(variable, bit, ctype, width)

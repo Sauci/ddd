@@ -112,6 +112,13 @@ def counted(count: int, what: str) -> str:
     return f"{count} {what}" if count == 1 else f"{count} {what}s"
 
 
+def listed(parts: Sequence[str]) -> str:
+    """``parts`` as prose: joined by commas, the last by ``and``."""
+    if len(parts) == 1:
+        return parts[0]
+    return f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
 @dataclass(frozen=True, slots=True)
 class Apart:
     """What the units of an image say of one variable they do not agree on."""

@@ -21,7 +21,7 @@ from math import prod
 
 from ddd.addresses import Held, Placed
 from ddd.elf import UNTYPED, Base, CType, Enum, Struct, Unsupported, Variable
-from ddd.image_types import Apart, counted, kind_of, peeled
+from ddd.image_types import Apart, counted, kind_of, listed, peeled
 from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObject
 from ddd.models import Datatype, PointCounts, format_shape
 
@@ -160,12 +160,12 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
     for symbol, held in placed.held.items():
         by_variable.setdefault(held.variable.name, []).append((symbol, held))
     found: list[Mismatch] = []
-    for name in sorted(by_variable):
-        symbols = sorted(by_variable[name])
-        variable, apart = symbols[0][1].variable, symbols[0][1].apart
-        if apart is not None:
-            found.append(_apart(variable, apart))
+    for name in sorted({*by_variable, *placed.apart}):
+        if name in placed.apart:
+            found.append(_apart(*placed.apart[name]))
             continue
+        symbols = sorted(by_variable[name])
+        variable = symbols[0][1].variable
         problems: list[tuple[str, list[str]]] = []
         if name in objects:
             entry = objects[name]
@@ -317,13 +317,9 @@ def _apart(variable: Variable, apart: Apart) -> Mismatch:
     accounts = apart.accounts
     if apart.symbol is not None:
         accounts.setdefault(f"as {counted(apart.symbol, 'byte')}", []).append("the symbol table")
-    described = " and ".join(f"{words} by {_listed(by)}" for words, by in accounts.items())
+    described = " and ".join(f"{words} by {listed(by)}" for words, by in accounts.items())
     return Mismatch(
         f"'{variable.name}' at {variable.address:#x} is described by the image {described}: "
         "one name at one address is one variable, so the description is held to none of them",
         _declared(variable),
     )
-
-
-def _listed(parts: list[str]) -> str:
-    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"

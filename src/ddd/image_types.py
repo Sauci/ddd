@@ -275,8 +275,6 @@ class _Comparison:
             or (stated and self._words(ours) != self._words(theirs))
         ):
             return self._member_words(one, ours, path), self._member_words(other, theirs, path)
-        if not stated:
-            return None
         # C reaches the members of an unnamed structure as those of the one holding it.
         return self._inside(ours, theirs, path if one.name is None else f"{path}.{one.name}")
 

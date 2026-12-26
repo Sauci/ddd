@@ -880,7 +880,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
         objects=frozenset([*sizes, *renamed]),
         local_objects=frozenset([*local, *renamed] if of_files and local else ()),
         renamed=renamed,
-        sizes={key: _only(found - {0}) or 0 for key, found in sizes.items()},
+        sizes={key: _only(found) or 0 for key, found in sizes.items()},
         sections={
             key: index for key, found in sections.items() if (index := _only(found)) is not None
         },

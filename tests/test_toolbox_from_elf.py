@@ -341,13 +341,18 @@ class TestSelect:
         assert chosen(img, "Gain", bag=bag) == []
         assert [d.check for d in bag.sorted] == ["elf-symbol-ambiguous"]
 
-    def test_a_name_every_unit_left_without_storage_is_said_so_and_not_ambiguous(self) -> None:
+    @pytest.mark.parametrize("external", [False, True], ids=["statics", "globals"])
+    def test_a_name_every_unit_left_without_storage_is_said_so_and_not_ambiguous(
+        self, external: bool
+    ) -> None:
         """A header's static const each unit folded has no address anywhere: prefixing a unit
         only earns elf-no-storage, so the name is reported as what it is, once."""
         bag = DiagnosticBag()
         img = image(
-            stored("Limit", unit="unit_a.c", address=None, missing=FOLDED, line=3),
-            stored("Limit", unit="unit_b.c", address=None, missing=FOLDED, line=3),
+            *(
+                stored("Limit", unit=unit, address=None, missing=FOLDED, line=3, external=external)
+                for unit in ("unit_a.c", "unit_b.c")
+            )
         )
         assert chosen(img, "Limit", "unit_a.c:Limit", bag=bag) == []
         assert found(bag) == [
@@ -2055,6 +2060,14 @@ class TestTheDescriptionsOfOneVariable:
             stored("Map", Typedef("Map_t", U16), unit="a.c", external=False),
         )
         assert self.picked(img, "Map", "b.c:Map") == ([("a.c", Typedef("Map_t", U16))], [])
+
+    def test_a_static_at_the_address_of_a_global_described_alike_is_one_with_it(self) -> None:
+        """Whether or not one of the units that describe the global leaves its type out."""
+        whole = stored("Map", U16, unit="a.c")
+        untyped = stored("Map", Unsupported("void"), unit="b.c")
+        static = stored("Map", U16, unit="c.c", external=False)
+        for img in (image(whole, static), image(whole, untyped, static)):
+            assert self.picked(img, "Map", "c.c:Map") == ([("a.c", U16)], [])
 
     @pytest.mark.parametrize(
         ("first", "second"),

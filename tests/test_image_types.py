@@ -366,6 +366,17 @@ class TestWhatAUnitLeavesOut:
             ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
         ]
 
+    def test_two_that_both_leave_something_out_are_both_quoted(self) -> None:
+        left_out = Unsupported(UNDEFINED_STRUCT)
+        assert said(nested(left_out), nested(left_out, name="other")) == [
+            (
+                unit,
+                f"with 'V.{name}' as a structure declared but never defined at byte 4 of its "
+                "structure",
+            )
+            for unit, name in (("a.c", "inner"), ("b.c", "other"))
+        ]
+
     def test_the_first_that_leaves_nothing_out_stands_for_the_variable(self) -> None:
         untyped = at(Unsupported(UNTYPED), "a.c")
         partly = at(nested(Unsupported(UNDEFINED_STRUCT)), "b.c")
@@ -413,6 +424,16 @@ class TestSeveralUnits:
         assert apart is not None
         assert list(apart.accounts) == [f"as {NUMBER}", "as a floating point number of 4 bytes"]
 
+    def test_a_structure_met_twice_is_compared_with_each_that_stands_beside_it(self) -> None:
+        """What is compared once is a pair: the same structure beside another one is another."""
+        other = replace(PAIR, members=(PAIR.members[0], Member("old", U16, 16)))
+        twice = Struct("Both_s", 8, (Member("one", PAIR, 0), Member("two", PAIR, 32)))
+        mixed = Struct("Both_s", 8, (Member("one", PAIR, 0), Member("two", other, 32)))
+        words = "with 'V.two.{}' as an unsigned integer of 2 bytes at byte 2 of its structure"
+        age, old = words.format("age"), words.format("old")
+        assert said(twice, mixed) == [("a.c", age), ("b.c", old)]
+        assert said(mixed, twice) == [("a.c", old), ("b.c", age)]
+
     def test_structures_reached_by_many_ways_are_compared_once(self) -> None:
         """An untrusted image can nest a structure in the next twice, sixty times over: each pair
         is compared once, and the last one is found."""
@@ -455,6 +476,11 @@ class TestSizes:
     def test_a_symbol_of_the_size_or_of_none_agrees(self) -> None:
         for size in (0, 2):
             assert said(U16, size=size) == []
+
+    def test_a_symbol_of_no_size_is_not_told_beside_two(self) -> None:
+        apart = described_apart([at(U16), at(U32)], image({("V", 0x100): 0}), enumerators=True)
+        assert apart is not None
+        assert apart.symbol is None
 
     def test_a_symbol_is_not_told_where_the_types_differ(self) -> None:
         variables = [at(U32, "a.c"), at(F32, "b.c")]

@@ -5023,11 +5023,11 @@ class TestWhatThePagesSayOfBitfields:
 
 class TestWhatThePagesSayTheImageIsHeldTo:
     """``elf-mismatch`` holds the definition on every image and a consumer's declaration where the
-    compiler records it, which clang does not for an extern a unit only reads. The four pages that
+    compiler records it, which clang does not for an extern a unit only uses. The four pages that
     describe the run say so, since a page that promised the header half everywhere would be the
     claim the check exists to retire."""
 
-    CLAUSE = "which gcc does for a variable a unit reads and clang does not"
+    CLAUSE = "which gcc does for a variable a unit uses and clang does not"
 
     def test_the_concept_page_holds_the_definition_everywhere_and_the_header_where_recorded(
         self,
@@ -5036,8 +5036,13 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         assert (
             "it holds the definition of each variable it places - size, encoding, qualifiers "
             "and shape - to the declaration, on every image, and a consumer's ``extern`` to "
-            "the qualifiers of its kind where the compiler records it in the debug "
-            f"information, {self.CLAUSE}."
+            "the type of that definition and the qualifiers of its kind where the compiler "
+            f"records it in the debug information, {self.CLAUSE}."
+        ) in page
+        assert (
+            "A definition of another type, or a template that drops a ``const`` or ``volatile`` "
+            "there, is a warning, ``elf-mismatch``, and so is a header that gives another type or "
+            "drops them, on a gcc image."
         ) in page
         assert "so a template that drops a ``const`` or ``volatile`` the kind carries" not in page
 
@@ -5047,9 +5052,11 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         page = flattened(PAGES["docs/build_integration.rst"])
         assert "The definition is held on every image" in page
         assert (
-            "A consumer's declaration is held to the qualifiers of its kind where the compiler "
-            f"records it in the debug information, {self.CLAUSE}, so a component header that "
-            "leaves out ``volatile`` is caught on a gcc image and not on a clang one."
+            "A consumer's declaration is held to the qualifiers of its kind, and to the type of "
+            "the definition, where the compiler records it in the debug information, "
+            f"{self.CLAUSE}, so a component header that leaves out ``volatile``, or that still "
+            "gives the variable the type it had before, is caught on a gcc image and not on a "
+            "clang one."
         ) in page
         assert "are caught here, in the c that was compiled" not in page
 
@@ -5057,16 +5064,56 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         spec = flattened(SPEC)
         assert (
             "A unit's declaration of a variable it does not define, a consumer's `extern`, is "
-            "held to the qualifiers of its kind the same way where the image's debug "
-            "information records it, which gcc's does for a variable a unit reads and "
-            "clang's does not."
+            "held to the qualifiers of its kind the same way, and to the type the variable is "
+            "defined with, where the image's debug information records it, which gcc's does for "
+            "a variable a unit uses and clang's does not."
         ) in spec
         page = flattened(PAGES[A2L_PAGE])
         assert (
-            "A consumer's ``extern`` that leaves out a qualifier of its kind is a warning too, "
-            "where the compiler records the declaration in the debug information, "
-            f"{self.CLAUSE}."
+            "A consumer's ``extern`` that leaves out a qualifier of its kind, or gives the "
+            "variable another type than its definition has, is a warning too, where the compiler "
+            f"records the declaration in the debug information, {self.CLAUSE}."
         ) in page
+
+    def test_the_specification_and_the_checks_page_say_what_a_declaration_is_held_to(self) -> None:
+        """``TestAConsumersDeclaration`` and ``TestUnitsThatDeclareWhatAnotherDefines`` in
+        ``tests/test_image_agreement.py``."""
+        spec = flattened(SPEC)
+        for sentence in (
+            "every difference is judged as the definition's is. The type it declares is held to "
+            "the one the variable is defined with, by what [section 7.3](#73-toolbox) holds it to: "
+            "the linker compares no type, so a unit declaring `extern float Gain;` links with the "
+            "one that defines `unsigned int Gain;`, and reads its bytes as what they are not. The "
+            "description adds what an image does not say, whether an unsigned byte is a number or "
+            "a flag: a boolean is another type than one it states a number for, a bitfield aside, "
+            "for which it has no `boolean`.",
+            "That is a finding of its own, one for each line of the source that declares the "
+            "variable so, and for each type where a macro has the line declare several, naming "
+            "the units compiled with it, five by name and the rest counted, what each of the two "
+            "is where they first differ, and in notes the line and the definition's.",
+            "The declarations are those the image's debug information states at the top of a "
+            "unit, of which gcc writes one for a variable the unit uses and clang none, so the "
+            "images of clang say nothing of them, and one written inside a function is not read. "
+            "Nor is one held to anything, by its type or by its qualifiers, where it may be of "
+            "another variable of the name ([section 7.3](#73-toolbox)).",
+        ):
+            assert sentence in spec, sentence
+        assert "and only the qualifiers are compared" not in spec
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        for sentence in (
+            "An ``extern`` that gives the variable another type than its definition has is a "
+            "finding of its own, one for each line of the source that does, naming the units "
+            "compiled with it: the linker compares no type, so those units use the variable as "
+            "what it is not. An integer for an enum of its size and sign is no other type, nor is "
+            "an array declared without its length, nor a ``bool`` for an unsigned integer of one "
+            "byte, or that for it, unless the description states a number there.",
+            "Only declarations the image's debug information states are seen, which gcc writes "
+            "for a variable a unit uses and clang does not, and none written inside a function. "
+            "None is held to anything where it may be of another variable of the name: one of its "
+            "size that no unit describes, as a library or a boot loader has that is linked in "
+            "without ``-g``, or a second global that a unit does.",
+        ):
+            assert sentence in checks, sentence
 
 
 class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
@@ -5254,10 +5301,13 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "Two descriptions are of one type where DDD would make one declaration of either, the "
             "names of types aside: what counts is the size and the encoding of an element, the "
             "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
-            "structure its size and the name, the place, the width and the type of each member.",
-            "What a unit leaves out, as `-g1` leaves out every type, is held against none, and "
-            "neither is `_Atomic`, which DWARF states from version 5 on: `_Atomic uint32_t` is of "
-            "one type with `uint32_t`, and of another than `float`.",
+            "structure its size and the name, the place, the width and the type of each member. A "
+            "typedef, a tag and a member's own qualifiers do not, nor does what a union holds or a "
+            "pointer points to: two unions are of one type here, and so are two pointers.",
+            "What a unit leaves out, as `-g1` leaves out every type and `float Table[];` the "
+            "length, is held against none, and neither is `_Atomic`, which DWARF states from "
+            "version 5 on: `_Atomic uint32_t` is of one type with `uint32_t`, and of another than "
+            "`float`.",
             "The variable is described by the first unit, by name, that leaves nothing of its type "
             "out, the ones that state its address first, or, where each leaves something out, as "
             "the length of a structure's last array or how large an `_Atomic` type is, by the "
@@ -5276,7 +5326,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         for sentence in (
             "the types are judged over every unit that defines the variable",
             "Two names for one type do not make two, and neither does `_Atomic`, which DWARF "
-            "states from version 5 on.",
+            "states from version 5 on. What a union holds, or a pointer points to, is not "
+            "compared.",
             "One that calls it `_Atomic` gives way too, to a unit that does not.",
             "or for one variable that two units describe with two types",
         ):
@@ -5312,20 +5363,86 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         ) in flattened(PAGES[A2L_PAGE])
 
     def test_the_specification_and_the_page_say_that_an_extern_is_no_description(self) -> None:
-        """What a unit declares and does not define is held to the qualifiers of its kind, by
-        ``--image`` alone (``TestAConsumersDeclaration`` in ``tests/test_image_agreement.py``)."""
+        """``TestAnExternOfAnotherType`` in ``tests/test_toolbox_from_elf.py``."""
         spec, page = self.pages()
         assert "One name at one address is one variable, however many units define it" in spec
         assert "One name at one address is one variable, however many units define it" in page
-        assert (
-            "A unit that declares the variable and does not define it, as an `extern` does, is "
-            "none of them, and the type it declares is not compared."
-        ) in spec
-        assert (
-            "A unit that only declares it, with an `extern`, is none of them: the type it gives "
-            "the variable is not compared."
-        ) in page
         assert "an `unsigned int` that another unit defines as a `float`" in page
+        for sentence in (
+            "A unit that declares the variable and does not define it, as an `extern` does, is "
+            "none of them.",
+            "A variable is described as it is defined, and an `extern` that gives it another type "
+            "is `elf-extern-conflict`: the linker compares no type, so a unit declaring `extern "
+            "float Gain;` links with the one that defines `unsigned int Gain;`, and reads its "
+            "bytes as what they are not. It is one finding for each line of the source that "
+            "declares a variable so, and for each type where a macro has the line declare several, "
+            "naming the units compiled with it, five by name and the rest counted.",
+            "The two types are held to each other as those of two definitions are, but that a unit "
+            "may state in other words what the variable is. An enum and the integer of its size "
+            "and sign are one type here, whatever the enum lists, and so are a boolean and the "
+            "unsigned integer of one byte: AUTOSAR's `boolean` is one, and an image does not say "
+            "of such a byte whether it is a flag, so that an `extern bool` of a number is told by "
+            "`--image` alone, where the description states one ([section "
+            "4](#4-consistency-checks)).",
+            "Nothing is held against a type of C++ that the reader does not take apart, a class or "
+            "a structure with a base class or a static member, since one header may give a unit of "
+            "C the variable as a plain structure, or as the number that a `std::atomic` is of. A "
+            "`char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned integer it "
+            "is in C. The variable's `const` and `volatile` do not count either, which `--image` "
+            "holds to the description.",
+            "An array whose length one of them leaves out, as `extern float Table[];` does, is "
+            "compared by its elements and by the dimensions both state.",
+            "The declarations are those the debug information states at the top of a unit, of "
+            "which gcc writes one for a variable the unit uses and clang none. One that names "
+            "another symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a "
+            "definition where the definitions do not agree, no one of them being right, or where "
+            "it may be of another variable.",
+            "Two have one name where a tool made the symbols of a module local before the link, as "
+            "a library is delivered that keeps its names to itself, and nothing says which of the "
+            "two a unit was given. So none is compared whose name units define as two globals, "
+            "whether the linker kept both or one. Nor is one whose name has a second symbol that "
+            "may be of the variable the unit was given: at another address or undefined, described "
+            "by no unit, its variable being defined without `-g` or in assembly, and no "
+            "function's. Of the type such a symbol says the size, or nothing. One of another size "
+            "than the `extern`'s type does not count, since the `extern` would be wrong of that "
+            "variable too; an array without its length can be of any size, and so can a structure "
+            "that ends in one, and a type the reader does not take apart, as a pointer is. A "
+            "`static` that a unit describes is no such variable, since no other unit is given it.",
+            "An `extern` whose own variable left no trace in the image, the linker having dropped "
+            "it, or its symbol having been renamed or left out (`objcopy --redefine-sym`, "
+            "`-Wl,-x`), is held to the one of its name that a unit describes.",
+            "A finding about a variable is located at its declaration in the C source, as the "
+            "image recorded the path, and `elf-extern-conflict` at the `extern`, with a note at "
+            "the definition.",
+        ):
+            assert sentence in spec, sentence
+        for sentence in (
+            "A unit that only declares the variable, with an `extern`, is none of them. The "
+            "variable is described as it is defined, and an `extern` of another type is "
+            "`elf-extern-conflict`, a warning: `extern float Gain;` links with the `unsigned int "
+            "Gain;` of another unit, since a linker compares no type, and the code compiled with "
+            "it reads the integer as a float.",
+            "It is one finding for each line of the source that declares a variable so, shown at "
+            "that line, and it names the units compiled with it, five of them and how many more "
+            "there are. A structure that a header has out of date is told at each variable "
+            "declared with it.",
+            "The types are compared as those of two definitions are, but for `const` and "
+            "`volatile`, and an integer of the size and the sign of an enum may stand for it, as "
+            "an unsigned one of one byte may for a boolean: an image does not say whether that is "
+            "a flag, as AUTOSAR's `boolean` is, or a number, which a description does say beside "
+            "`--image`. A class of C++, or a structure with a "
+            "base class or a static member, is held to nothing, since the tool does not take it "
+            "apart. An array declared without its length, as `extern float Table[];`, is compared "
+            "by its elements.",
+            "Only gcc records what a unit declares of a variable it uses and does not define, and "
+            "an `extern` written inside a function is not read. Neither is one held to anything "
+            "where it may be of another variable of the name, since the image does not say which "
+            "of the two a unit was given. That is one that units define as a global as well, as a "
+            "library leaves it that keeps its names to itself, or one that the symbol table alone "
+            "holds, of the size of the `extern`'s type or of none: a library's or a boot loader's, "
+            "linked in without `-g`, or one of assembly.",
+        ):
+            assert sentence in page, sentence
 
     def test_the_specification_and_the_page_say_which_descriptions_are_of_one_variable(
         self,
@@ -23764,8 +23881,9 @@ class TestTheAdoptionPage:
 
     def test_each_check_it_names_is_the_registry_s_at_the_severity_it_states(self) -> None:
         named = set(re.findall(r"``([a-z0-9]+(?:-[a-z0-9]+)+)``", self.PAGE))
-        assert named - set(CHECKS) == {"elf-type-unsupported"}, named - set(CHECKS)
-        assert "elf-type-unsupported" in FINDINGS
+        of_the_tool = {"elf-extern-conflict", "elf-type-unsupported"}
+        assert named - set(CHECKS) == of_the_tool, named - set(CHECKS)
+        assert of_the_tool <= set(FINDINGS)
         stated = re.findall(r"``([a-z0-9-]+)``, an? (error|warning|info)\b", self.PAGE)
         assert stated == self.STATED
         assert [(name, CHECKS[name].default_severity.value) for name, _ in stated] == stated
@@ -24898,7 +25016,10 @@ class TestTheAdoptionPage:
             "'VehicleSpeed' is declared in 'cruise.c' otherwise than its description states: as "
             "its qualifiers, the description states volatile and the declaration holds none"
         ]
-        assert said(volatile(U32)) == []
+        assert said(volatile(U32)) == [
+            "'VehicleSpeed' is declared as an unsigned integer of 4 bytes by 'cruise.c', and "
+            "defined as an unsigned integer of 2 bytes by 'speed.c'"
+        ]
         assert said(volatile(U16)) == []
         refused = ("DW_TAG_pointer_type", "DW_TAG_union_type", "DW_TAG_atomic_type")
         assert [_UNSUPPORTED[tag] for tag in refused] == ["a pointer", "a union", "an _Atomic type"]
@@ -24909,9 +25030,10 @@ class TestTheAdoptionPage:
             "In a unit of its own, nothing at compile or link time compares it: a reader declaring "
             "``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, "
             "compiles and links, and so does one declaring it a ``uint32_t``.",
-            "names each unit whose declaration states other qualifiers than the description, "
-            "``elf-mismatch``, a warning; a declaration of another type with the same qualifiers "
-            "is not reported.",
+            "names the units whose declaration states other qualifiers than the description, or "
+            "another type than the definition, ``elf-mismatch``, a warning. ``ddd tool from-elf`` "
+            "names one of another type before there is any description, as "
+            "``elf-extern-conflict``.",
             "a pointer, a union or an ``_Atomic`` type, which ``ddd tool from-elf`` refuses as "
             "``elf-type-unsupported``",
             "An image states no unit, no description and no conversion but an enum's",

@@ -1239,6 +1239,18 @@ class TestWhatTheImageHoldsOfEachSymbol:
         held = placed(replace(image(variable), declarations=(declaration, other)), "Gain")
         assert held.held["Gain"].declarations == (declaration,)
 
+    def test_but_for_one_that_may_be_of_another_variable_of_the_name(self) -> None:
+        """Which the symbol table alone holds: here one of the size the declaration states."""
+        variable = stored("Gain", U16, unit="a.c", address=0x100)
+        declarations = tuple(
+            stored("Gain", ctype, unit=unit, address=None, missing=DECLARED_ONLY)
+            for unit, ctype in (("b.c", U16), ("c.c", U32))
+        )
+        img = replace(
+            image(variable), declarations=declarations, undescribed={"Gain": frozenset({2})}
+        )
+        assert placed(img, "Gain").held["Gain"].declarations == declarations[1:]
+
     def test_a_static_of_the_same_name_elsewhere_is_no_second_description(self) -> None:
         stray = stored("Gain", U32, unit="b.c", address=0x200, external=False)
         variable = stored("Gain", U16, unit="a.c", address=0x100)

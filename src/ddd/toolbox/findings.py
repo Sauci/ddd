@@ -24,6 +24,7 @@ FINDINGS: Final[dict[str, Severity]] = {
     "elf-type-unsupported": Severity.ERROR,
     "elf-type-conflict": Severity.ERROR,
     "elf-init-unsupported": Severity.ERROR,
+    "elf-extern-conflict": Severity.WARNING,
     "elf-init-dropped": Severity.WARNING,
     "elf-bitfield-gap": Severity.WARNING,
     "elf-alignment": Severity.WARNING,

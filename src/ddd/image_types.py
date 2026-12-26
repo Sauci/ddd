@@ -4,14 +4,17 @@ One name at one address is one variable, however many units describe it: ``-fcom
 tentative definitions of several units, and a strong definition takes the place of a weak one.
 Each unit's debug information describes it as that unit's source declares it, and nothing makes
 the sources agree - the linker looks at no type - so whoever describes the variable, or holds it
-to a description, asks here first (:func:`described_apart`).
+to a description, asks here first (:func:`described_apart`). Nor does anything make a unit that
+only declares the variable, with an ``extern``, agree with the one that defines it
+(:func:`declared_apart`).
 
 Two descriptions are of one type where DDD would state the same declaration from either, names
 aside. A typedef, a tag, the spelling of a base type, ``_Atomic``, how an array of arrays is nested
 and the qualifiers of a member are seen through; the encoding and the size of an element, the
 shape, ``const`` and ``volatile`` on the variable, and the name, the place, the width and the type
 of every member count. What a unit leaves out of its debug information, as ``-g1`` leaves every
-type, contradicts nobody.
+type and a header the length of a table, contradicts nobody. An ``extern`` may be right in more
+ways than another definition is (:class:`ExternComparison`).
 
 Reading the debug information (:mod:`ddd.elf`) is another module's; this one is imported where an
 image is read, as that one is.
@@ -19,9 +22,11 @@ image is read, as that one is.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Container, Iterator, Sequence
+from dataclasses import dataclass, replace
+from typing import Final
 
+from ddd.diagnostics import LISTED_LIMIT
 from ddd.elf import (
     DROPPED,
     DW_ATE_BOOLEAN,
@@ -30,6 +35,8 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    DW_ATE_UTF,
+    UNREAD,
     UNSTATED,
     Array,
     Base,
@@ -44,7 +51,6 @@ from ddd.elf import (
     Variable,
     size_of,
 )
-from ddd.models import format_shape
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 _UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
@@ -57,6 +63,8 @@ class Peeled:
 
     core: CType
     dimensions: tuple[int, ...]
+    """The extent of each dimension, 0 for a length the source leaves out."""
+
     const: bool
     volatile: bool
     typedef: str | None
@@ -68,9 +76,10 @@ class Peeled:
         return not (isinstance(self.core, Unsupported) and self.core.what in UNSTATED)
 
 
-def peeled(ctype: CType, *, atomic: bool = False) -> Peeled:
-    """``ctype``, taken apart. ``atomic`` peels ``_Atomic`` off as well, on either side of which gcc
-    may state a qualifier."""
+def peeled(ctype: CType, *, compared: bool = False) -> Peeled:
+    """``ctype``, taken apart. ``compared`` peels off as well what one unit may leave out of a type
+    that another states: ``_Atomic``, on either side of which gcc may state a qualifier, and the
+    dimensions of an array whose length the source does not give."""
     const = volatile = False
     dimensions: list[int] = []
     typedef: str | None = None
@@ -85,8 +94,11 @@ def peeled(ctype: CType, *, atomic: bool = False) -> Peeled:
         elif isinstance(ctype, Array):
             dimensions.extend(ctype.dimensions)
             ctype = ctype.element
-        elif atomic and isinstance(ctype, Unsupported) and ctype.of is not None:
+        elif compared and isinstance(ctype, Unsupported) and ctype.of is not None:
             ctype = ctype.of
+        elif compared and isinstance(ctype, Unsupported) and ctype.element is not None:
+            dimensions.append(0)
+            ctype = ctype.element
         else:
             return Peeled(ctype, tuple(dimensions), const, volatile, typedef)
 
@@ -261,6 +273,9 @@ class Comparison:
     globals under ``-fcommon``, all of the few structures of its headers.
     """
 
+    _qualified = True
+    """Whether the ``const`` and the ``volatile`` of the variable count."""
+
     def __init__(self, *, enumerators: bool) -> None:
         self._enumerators = enumerators
         self._walked: dict[tuple[int, int], tuple[Struct, Struct, int]] = {}
@@ -270,15 +285,17 @@ class Comparison:
 
     def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
         """What each says there; None where they agree."""
-        one, other = peeled(first.type, atomic=True), peeled(second.type, atomic=True)
-        if not (one.stated and other.stated):
+        one, other = peeled(first.type, compared=True), peeled(second.type, compared=True)
+        if not (self._stated(one) and self._stated(other)):
             return None
-        ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
-        if ours != theirs:
+        root: _Trail = (None, first.name)
+        apart = self._apart(one, other, root, qualified=self._qualified)
+        if apart is not None:
+            ours, theirs = apart
             return f"as {ours}", f"as {theirs}"
         # The walks under way, the innermost last, and no call within a call for them: an image
         # may nest its structures deeper than calls go.
-        walks = [self._inside(one, other, (None, first.name))]
+        walks = [self._inside(one, other, root)]
         while walks:
             found = next(walks[-1], None)
             if found is None:
@@ -307,17 +324,22 @@ class Comparison:
 
     def _member(self, one: Member, other: Member, trail: _Trail) -> tuple[str, str] | _Walk:
         """The place of a member where the two differ on it, else the walk within it."""
-        ours, theirs = peeled(one.type, atomic=True), peeled(other.type, atomic=True)
+        ours, theirs = peeled(one.type, compared=True), peeled(other.type, compared=True)
+        # C reaches the members of an unnamed structure as those of the one holding it.
+        within: _Trail = trail if one.name is None else (trail, f".{one.name}")
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
             one.name != other.name
             or one.bit_size != other.bit_size
             or (placed and one.bit_offset != other.bit_offset)
-            or (ours.stated and theirs.stated and self._words(ours) != self._words(theirs))
+            or (
+                self._stated(ours)
+                and self._stated(theirs)
+                and self._apart(ours, theirs, within) is not None
+            )
         ):
             return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
-        # C reaches the members of an unnamed structure as those of the one holding it.
-        return self._inside(ours, theirs, trail if one.name is None else (trail, f".{one.name}"))
+        return self._inside(ours, theirs, within)
 
     def _member_words(self, member: Member, found: Peeled, trail: _Trail) -> str:
         """A member of the structure at ``trail``: its name, its type and its place."""
@@ -337,8 +359,40 @@ class Comparison:
         )
         return f"{words} at {at} of its structure"
 
+    def _stated(self, found: Peeled) -> bool:
+        """Whether another type can contradict this one."""
+        return found.stated
+
+    def _apart(
+        self, one: Peeled, other: Peeled, trail: _Trail, *, qualified: bool = False
+    ) -> tuple[str, str] | None:
+        """The two types at ``trail`` in words, down to the members of a structure and the
+        enumerators of an enum, which are walked one by one; None where nothing tells them apart
+        so far."""
+        if (
+            self._one_kind(one.core, other.core, trail)
+            and _one_shape(one.dimensions, other.dimensions)
+            and not (qualified and (one.const, one.volatile) != (other.const, other.volatile))
+        ):
+            return None
+        return self._words(one, qualified=qualified), self._words(other, qualified=qualified)
+
+    def _one_kind(self, one: CType, other: CType, trail: _Trail) -> bool:
+        """Whether the two at ``trail`` are one thing, but for the parts of it."""
+        return self._kind(one) == self._kind(other)
+
+    def _kind(self, core: CType) -> tuple[str | None, int, int]:
+        """What tells ``core`` from another type: what it is, its size, and of how many parts."""
+        if isinstance(core, Struct):
+            return "a structure", core.size, len(core.members)
+        if isinstance(core, Enum) and self._enumerators:
+            return f"{kind_of(core)} enumeration", core.size, len(core.enumerators)
+        if isinstance(core, Base | Enum):
+            return kind_of(core), core.size, 0
+        assert isinstance(core, Unsupported)
+        return core.what, 0, 0
+
     def _words(self, found: Peeled, *, qualified: bool = False) -> str:
-        """A type in words, down to the members of a structure, which are walked one by one."""
         words = self._core(found.core)
         if qualified:
             stated = (("const", found.const), ("volatile", found.volatile))
@@ -346,7 +400,8 @@ class Comparison:
             if qualifiers:
                 words = f"a {qualifiers}{words.partition(' ')[2]}"
         if found.dimensions:
-            return f"an array {format_shape(found.dimensions)} whose element is {words}"
+            shape = "".join(f"[{extent or ''}]" for extent in found.dimensions)
+            return f"an array {shape} whose element is {words}"
         return words
 
     def _core(self, core: CType) -> str:
@@ -361,6 +416,53 @@ class Comparison:
             return f"{kind_of(core)} of {counted(core.size, 'byte')}"
         assert isinstance(core, Unsupported)
         return core.what
+
+
+_FLAG: Final = frozenset({("a boolean", 1, 0), ("an unsigned integer", 1, 0)})
+"""What a flag of one byte is, in the code of one project: C's own boolean, and AUTOSAR's."""
+
+
+class ExternComparison(Comparison):
+    """A definition and an ``extern`` of another unit, which is right wherever it reads the bytes as
+    what they are, and may say what that is in other words than a second definition could.
+
+    Its ``const`` and ``volatile`` are the unit's view of the variable, an enum is an integer in C,
+    and AUTOSAR's boolean an unsigned one of one byte. A unit of C++ may be given a class by the
+    header that gives one of C a plain structure, or a number, as ``std::atomic`` beside
+    ``_Atomic`` is written, and a ``char16_t`` where that has an unsigned integer.
+
+    An image does not say of an unsigned byte whether it is a flag, as AUTOSAR's boolean is, or a
+    number. A description does: ``numbers`` are the parts of the variables it states a number for,
+    each by the path that C reaches it by. It is taken to say one thing of a member in every
+    variable of a structure, whose members are walked once.
+    """
+
+    _qualified = False
+
+    def __init__(self, numbers: Container[str] = ()) -> None:
+        super().__init__(enumerators=False)
+        self._numbers = numbers
+
+    def _stated(self, found: Peeled) -> bool:
+        unread = isinstance(found.core, Unsupported) and found.core.what in UNREAD
+        return super()._stated(found) and not unread
+
+    def _one_kind(self, one: CType, other: CType, trail: _Trail) -> bool:
+        ours, theirs = self._kind(one), self._kind(other)
+        return ours == theirs or ({ours, theirs} == _FLAG and _spelled(trail) not in self._numbers)
+
+    def _kind(self, core: CType) -> tuple[str | None, int, int]:
+        if isinstance(core, Base) and core.encoding == DW_ATE_UTF:
+            core = replace(core, encoding=DW_ATE_UNSIGNED)
+        return super()._kind(core)
+
+
+def _one_shape(ours: tuple[int, ...], theirs: tuple[int, ...]) -> bool:
+    """Whether two shapes are of one array: as many dimensions, each of one extent, where neither
+    leaves it out."""
+    return len(ours) == len(theirs) and all(
+        one == other or 0 in (one, other) for one, other in zip(ours, theirs, strict=True)
+    )
 
 
 def _spelled(trail: _Trail) -> str:
@@ -386,3 +488,54 @@ def _enumerators(one: Enum, other: Enum, trail: _Trail) -> _Walk:
                 for value, name in pair
             )
             yield first, second
+
+
+UNCOMPARED: Final = (
+    "the linker does not compare the two, so code compiled with that declaration uses the variable "
+    "as what it is not"
+)
+"""What follows from a declaration of another type, as every command that names one says it."""
+
+
+@dataclass(frozen=True, slots=True)
+class DeclaredApart:
+    """A declaration that gives a variable another type than its definition has: one line of the
+    source, and the units that are compiled with it."""
+
+    definition: Variable
+    by: tuple[Variable, ...]
+    """The declaration as each of its units states it, in the order they are linked."""
+
+    declared: str
+    defined: str
+    """What each of the two is where they first differ, in words that follow "is declared" and
+    "defined"."""
+
+    @property
+    def message(self) -> str:
+        units = [f"'{variable.unit}'" for variable in self.by[:LISTED_LIMIT]]
+        if len(self.by) > LISTED_LIMIT:
+            units.append(counted(len(self.by) - LISTED_LIMIT, "other"))
+        return (
+            f"'{self.definition.name}' is declared {self.declared} by {listed(units)}, and "
+            f"defined {self.defined} by '{self.definition.unit}'"
+        )
+
+
+def declared_apart(
+    definition: Variable, declarations: Sequence[Variable], comparison: ExternComparison
+) -> list[DeclaredApart]:
+    """The declarations other units make of a variable (:attr:`Image.declarations`) that give it
+    another type than ``definition``, the description that stands for it, does: one for each line
+    of the source, in the order the units are linked."""
+    found: dict[tuple[str, str, tuple[str, int] | None], list[Variable]] = {}
+    for declaration in declarations:
+        words = comparison.of(definition, declaration)
+        if words is not None:
+            at = declaration.declared_at
+            line = None if at is None else at.place
+            found.setdefault((*words, line), []).append(declaration)
+    return [
+        DeclaredApart(definition, tuple(by), declared, defined)
+        for (defined, declared, _), by in found.items()
+    ]

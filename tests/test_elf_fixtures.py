@@ -202,6 +202,52 @@ def test_a_static_thin_link_time_optimisation_moved_is_hidden(image: str, bindin
     assert ("Lto_Apart" in held) == (image == "clang-thin")
 
 
+def test_two_units_are_compiled_with_a_header_that_is_out_of_date() -> None:
+    """What externs-disagree.elf is there for: gcc states at the top of each what it declares and
+    uses, neither ``Extern_Unread``, which nothing reads, nor ``Extern_Inner``, which a function
+    declares."""
+    declared: dict[str, list[str]] = {}
+    for unit, name, operations, _ in entries("externs-disagree"):
+        if not operations:
+            declared.setdefault(unit, []).append(name)
+    source = (OUTPUT / "src" / "externs.h").read_text(encoding="utf-8")
+    header = re.findall(r"^extern .*?(\w+)(?:\[\d*\])*;$", source, re.MULTILINE)
+    assert len(header) == 10
+    assert declared == {"externs_a.c": [*header, "Extern_Bound"], "externs_b.c": header}
+
+
+def test_the_variables_of_a_module_were_made_local_before_it_was_linked() -> None:
+    """What module-localized.elf is there for: the application has two of the module's names too,
+    one in a unit built without ``-g``, and one that the linker discarded of the module's."""
+    with (OUTPUT / "module-localized.elf").open("rb") as stream:
+        symbols = ELFFile(stream).get_section_by_name(".symtab")
+        assert symbols is not None
+        held = sorted(
+            (symbol.name, symbol["st_info"]["bind"])
+            for symbol in symbols.iter_symbols()
+            if symbol["st_info"]["type"] == "STT_OBJECT"
+        )
+    assert held == [
+        ("Module_Dropped", "STB_GLOBAL"),
+        ("Module_Own", "STB_LOCAL"),
+        ("Module_Undescribed", "STB_GLOBAL"),
+        ("Module_Undescribed", "STB_LOCAL"),
+    ]
+    found = entries("module-localized")
+    assert [(unit, name) for unit, name, operations, _ in found if operations] == [
+        ("module_app.c", "Module_Dropped"),
+        ("module_def.c", "Module_Undescribed"),
+        ("module_def.c", "Module_Dropped"),
+        ("module_def.c", "Module_Own"),
+    ]
+    assert [(unit, name) for unit, name, operations, _ in found if not operations] == [
+        ("module_app.c", "Module_Undescribed"),
+        ("module_use.c", "Module_Undescribed"),
+        ("module_use.c", "Module_Dropped"),
+        ("module_use.c", "Module_Own"),
+    ]
+
+
 LINKERS = (
     (re.compile(r"^GNU ld .* (\d+\.\d+)$"), "GNU ld"),
     (re.compile(r"^GNU gold \(GNU Binutils for Debian (\d+\.\d+)\)"), "gold"),

@@ -10,10 +10,13 @@ from typing import Final
 from ddd.diagnostics import DiagnosticBag, where
 from ddd.elf import DECLARED_ONLY, SPLIT, WITHOUT_G, Image, Variable, without_address
 from ddd.image_types import (
+    UNCOMPARED,
     Apart,
     Comparison,
+    ExternComparison,
     alike,
     counted,
+    declared_apart,
     described_apart,
     fullest,
     globals_of,
@@ -61,15 +64,16 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
     An argument naming nothing, a name several units define and a variable without storage
     are findings rather than usage errors, so that one run reports every one of them, and
     each name is reported once however many arguments reach it. Which descriptions of a name
-    are of one variable is :func:`_variables`'s to say.
+    are of one variable is :func:`_variables`'s to say. What other units declare of a variable
+    chosen, with an ``extern``, is held to its definition by :func:`_report_declarations`.
     """
     # Every unit's description of each name, gathered once: a variable is judged over all of
     # them, and a scan of the image for each name a glob matched cost the square of the names.
-    named: dict[str, list[Variable]] = {}
-    for variable in image.variables:
-        named.setdefault(variable.name, []).append(variable)
+    named = _by_name(image.variables)
+    declared = _by_name(image.declarations)
     names = sorted(named)
     comparison = Comparison(enumerators=True)
+    of_externs = ExternComparison()
     described: dict[str, list[_Described]] = {}
     chosen: list[tuple[Variable, str]] = []
     taken: set[_Described] = set()
@@ -100,6 +104,7 @@ def select(image: Image, arguments: Sequence[Wanted], bag: DiagnosticBag) -> lis
                 if one.apart is None and one not in taken:
                     taken.add(one)
                     chosen.append((variable, argument.text))
+                    _report_declarations(one, declared.get(name, ()), of_externs, image, bag)
                 continue
             if name in judged:
                 continue
@@ -130,6 +135,13 @@ class _Described:
 
     apart: Apart | None
     """What the units say of it where they do not agree, so that no one of them is right."""
+
+
+def _by_name(variables: Sequence[Variable]) -> dict[str, list[Variable]]:
+    named: dict[str, list[Variable]] = {}
+    for variable in variables:
+        named.setdefault(variable.name, []).append(variable)
+    return named
 
 
 def _described(by: list[Variable], image: Image, comparison: Comparison) -> _Described:
@@ -258,6 +270,32 @@ def _report_disagreement(
             for variable, words in apart.said
         ],
     )
+
+
+def _report_declarations(
+    one: _Described,
+    declarations: Sequence[Variable],
+    comparison: ExternComparison,
+    image: Image,
+    bag: DiagnosticBag,
+) -> None:
+    """Warn of each line of the source that declares a global with another type than its definition
+    has. The definition is right, so the variable is described as it is defined. A ``static`` is
+    no other unit's to declare, and a declaration may be of another global of the name
+    (:meth:`Image.may_be_of_another`)."""
+    definitions = [each for each in one.by if each.external]
+    if not definitions:
+        return
+    definition = fullest(sorted(definitions, key=lambda each: each.address is None))
+    of_it = [each for each in declarations if not image.may_be_of_another(each)]
+    for apart in declared_apart(definition, of_it, comparison):
+        report(
+            bag,
+            "elf-extern-conflict",
+            f"{apart.message}: {UNCOMPARED}",
+            place(image, apart.by[0].declared_at),
+            [("defined here", place(image, definition.declared_at))],
+        )
 
 
 def _in_unit(variable: Variable, unit: str | None) -> bool:

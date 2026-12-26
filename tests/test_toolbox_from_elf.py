@@ -9,7 +9,7 @@ import copy
 import json
 import math
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
@@ -32,6 +32,7 @@ from ddd.elf import (
     OTHER_SCOPE,
     REMOVED,
     THREAD_LOCAL,
+    UNSIZED,
     Array,
     Base,
     CType,
@@ -2260,6 +2261,18 @@ class TestUnitsThatDisagree:
             ),
         )
 
+    @pytest.mark.parametrize("first", ["a class", "a structure with a base class"])
+    def test_a_class_is_not_described_by_what_a_unit_of_c_says_of_it(self, first: str) -> None:
+        """What a class holds is not read, so nothing says whether the common definition of a unit
+        of C, which its header gives another type, is of the same bytes."""
+        description, bag = run(self.two_units(Unsupported(first), F32), "Cal", "Fine")
+        assert names(description) == ["Fine"]
+        assert [d.message for d in bag.sorted if d.check == "elf-type-conflict"] == [
+            f"'Cal' at 0x100 is described as {first} by 'unit_a.c' and as a floating point number "
+            "of 4 bytes by 'unit_b.c': one name at one address is one variable, so no one "
+            "description of it is right"
+        ]
+
     def test_two_structures_are_quoted_where_they_differ(self) -> None:
         other = replace(PAIR, members=(PAIR.members[0], Member("c", U8, 8)))
         _, bag = run(self.two_units(PAIR, other), "Cal")
@@ -2415,6 +2428,188 @@ class TestUnitsThatDisagree:
         checks = [d.check for d in bag.sorted]
         assert "elf-symbol-ambiguous" in checks
         assert "elf-type-conflict" not in checks
+
+
+class TestAnExternOfAnotherType:
+    """A unit's ``extern`` that gives a variable another type than its definition has is warned
+    about, and the variable is described as it is defined."""
+
+    WRONG = (
+        "'Gain' is declared as a floating point number of 4 bytes by '{}', and defined as an "
+        "unsigned integer of 4 bytes by '{}': the linker does not compare the two, so code "
+        "compiled with that declaration uses the variable as what it is not"
+    )
+
+    def declared(self, ctype: CType, unit: str = "use.c", line: int | None = 7) -> Variable:
+        return stored("Gain", ctype, unit=unit, address=None, line=line, missing=DECLARED_ONLY)
+
+    def with_declarations(self, variables: Sequence[Variable], *declarations: Variable) -> Image:
+        return replace(image(*variables), declarations=declarations)
+
+    def told(self, img: Image, *arguments: str) -> tuple[list[str], list[tuple[str, str]]]:
+        """The unit each variable described is taken from, and what is said."""
+        bag = DiagnosticBag()
+        picked = select(img, [wanted(argument) for argument in arguments], bag)
+        return [variable.unit for variable in picked], [(d.check, d.message) for d in bag.sorted]
+
+    def test_it_is_a_warning_at_the_extern_and_the_definition_is_described(self) -> None:
+        img = self.with_declarations(
+            [stored("Gain", U32, unit="def.c", line=3)], self.declared(F32)
+        )
+        description, bag = run(img, "Gain")
+        assert [entry["definition"]["datatype"] for entry in description.interface] == ["uint32"]
+        (warned,) = [d for d in bag.sorted if d.check != "elf-not-inferred"]
+        assert (warned.check, warned.severity) == ("elf-extern-conflict", Severity.WARNING)
+        assert warned.message == self.WRONG.format("use.c", "def.c")
+        assert warned.location == Location(Path("use.c"), line=7)
+        assert warned.notes == (("defined here", Location(Path("def.c"), line=3)),)
+
+    @pytest.mark.parametrize(("size", "told"), [(4, False), (0, False), (2, True)])
+    def test_one_that_may_be_of_another_variable_of_the_name_is_not_held_to_this_one(
+        self, size: int, told: bool
+    ) -> None:
+        """Which the symbol table alone holds, with the size of it or none."""
+        img = self.with_declarations([stored("Gain", U32, unit="def.c")], self.declared(F32))
+        img = replace(img, undescribed={"Gain": frozenset({size})})
+        assert self.told(img, "Gain") == (
+            ["def.c"],
+            [("elf-extern-conflict", self.WRONG.format("use.c", "def.c"))] if told else [],
+        )
+
+    def test_one_whose_line_the_image_does_not_state_is_shown_at_the_image(self) -> None:
+        img = self.with_declarations([stored("Gain", U32)], self.declared(F32, line=None))
+        _, bag = run(img, "Gain")
+        (warned,) = [d for d in bag.sorted if d.check == "elf-extern-conflict"]
+        assert warned.location == where(Path("hand.elf"))
+
+    @pytest.mark.parametrize(
+        ("defined", "seen"),
+        [
+            (U32, U32),
+            (U32, Typedef("Gain_t", U32)),
+            (U32, Qualified(U32, const=True)),
+            (Qualified(U32, volatile=True), U32),
+            (Enum("E", 4, False, (("ON", 1),)), U32),
+            (Enum("E", 4, False, (("ON", 1),)), Enum("E", 4, False, (("ON", 2),))),
+            (Array(U32, (2,)), Unsupported(UNSIZED, element=U32)),
+            (U32, Unsupported("void")),
+        ],
+        ids=[
+            "the same",
+            "another name",
+            "a view that only reads",
+            "volatile left out",
+            "an integer over an enum",
+            "other enumerators",
+            "a length left out",
+            "no type",
+        ],
+    )
+    def test_what_c_takes_for_the_type_of_the_definition_is_not_told(
+        self, defined: CType, seen: CType
+    ) -> None:
+        """The enumerators count between two definitions, since the tool prints them."""
+        img = self.with_declarations([stored("Gain", defined, unit="def.c")], self.declared(seen))
+        assert self.told(img, "Gain") == (["def.c"], [])
+
+    def test_each_line_that_is_wrong_is_told_once_however_often_the_variable_is_asked_for(
+        self,
+    ) -> None:
+        img = self.with_declarations(
+            [stored("Gain", U32, unit="def.c")],
+            self.declared(F32, "a.c", 3),
+            self.declared(F32, "b.c", 4),
+            self.declared(U32, "c.c", 5),
+        )
+        assert self.told(img, "Gain", "G*", "def.c:Gain") == (
+            ["def.c"],
+            [
+                ("elf-extern-conflict", self.WRONG.format("a.c", "def.c")),
+                ("elf-extern-conflict", self.WRONG.format("b.c", "def.c")),
+            ],
+        )
+
+    def test_nothing_is_said_of_a_variable_nobody_asked_for(self) -> None:
+        img = self.with_declarations(
+            [stored("Gain", U32), stored("Other", U32, address=0x104)], self.declared(F32)
+        )
+        assert self.told(img, "Other") == (["unit.c"], [])
+
+    def test_an_extern_is_of_the_global_and_not_of_a_static_of_its_name(self) -> None:
+        img = self.with_declarations(
+            [
+                stored("Gain", U32, unit="a.c", external=False),
+                stored("Gain", U32, unit="b.c", address=0x104),
+            ],
+            self.declared(F32),
+        )
+        assert self.told(img, "a.c:Gain") == (["a.c"], [])
+        assert self.told(img, "b.c:Gain") == (
+            ["b.c"],
+            [("elf-extern-conflict", self.WRONG.format("use.c", "b.c"))],
+        )
+
+    def test_the_definition_named_is_the_global_s_where_a_static_is_one_with_it(self) -> None:
+        """Which a linker makes of two constants of one content, and a prefix may take either."""
+        img = self.with_declarations(
+            [stored("Gain", U32, unit="b.c"), stored("Gain", U32, unit="a.c", external=False)],
+            self.declared(F32),
+        )
+        for argument, unit in (("Gain", "a.c"), ("a.c:Gain", "a.c"), ("b.c:Gain", "b.c")):
+            assert self.told(img, argument) == (
+                [unit],
+                [("elf-extern-conflict", self.WRONG.format("use.c", "b.c"))],
+            )
+
+    def test_a_static_that_is_one_with_a_global_is_not_what_an_extern_is_held_to(self) -> None:
+        """The unit that defines the global was built without types; the constant of another, which
+        the linker found to be of the same content, says more of itself and defines no global."""
+
+        def queue(count: CType) -> Struct:
+            item = Unsupported(UNSIZED, element=U16)
+            return Struct("Queue_s", 4, (Member("count", count, 0), Member("item", item, 32)))
+
+        img = self.with_declarations(
+            [
+                stored("Gain", Unsupported("void"), unit="b.c"),
+                stored("Gain", queue(U32), unit="a.c", external=False),
+            ],
+            self.declared(queue(F32)),
+        )
+        assert self.told(img, "Gain") == (["a.c"], [])
+
+    def test_the_definition_named_is_the_first_that_states_the_type(self) -> None:
+        """In the order of the link, as beside an a2l, and whichever unit a prefix takes. The one
+        whose address the image states goes first."""
+        img = self.with_declarations(
+            [
+                stored("Gain", U32, unit="d.c", address=None, missing=DROPPED),
+                stored("Gain", Unsupported("void"), unit="a.c"),
+                stored("Gain", U32, unit="c.c"),
+                stored("Gain", U32, unit="b.c"),
+            ],
+            self.declared(F32),
+        )
+        assert self.told(img, "Gain") == (
+            ["b.c"],
+            [("elf-extern-conflict", self.WRONG.format("use.c", "c.c"))],
+        )
+
+    def test_nothing_is_said_where_the_definitions_do_not_agree(self) -> None:
+        """No one of them is right, which is said, and the ``extern`` is held to none."""
+        img = self.with_declarations(
+            [stored("Gain", U32, unit="a.c"), stored("Gain", S32, unit="b.c")], self.declared(F32)
+        )
+        chosen_units, said = self.told(img, "Gain")
+        assert (chosen_units, [check for check, _ in said]) == ([], ["elf-type-conflict"])
+
+    def test_a_variable_ddd_cannot_state_is_warned_about_beside_its_refusal(self) -> None:
+        img = self.with_declarations(
+            [stored("Gain", Unsupported("a pointer"), unit="def.c")], self.declared(U32)
+        )
+        description, bag = run(img, "Gain")
+        assert description.interface == ()
+        assert [d.check for d in bag.sorted] == ["elf-type-unsupported", "elf-extern-conflict"]
 
 
 GOLD = Section(".data", 0x100, 4, 0, index=1)

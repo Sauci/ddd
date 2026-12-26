@@ -24,8 +24,9 @@ branches no C compiler produces are reached that way.
 from __future__ import annotations
 
 import io
+import posixpath
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final, Literal, Protocol, cast, overload
@@ -47,6 +48,7 @@ DW_ATE_SIGNED: Final = 0x05
 DW_ATE_SIGNED_CHAR: Final = 0x06
 DW_ATE_UNSIGNED: Final = 0x07
 DW_ATE_UNSIGNED_CHAR: Final = 0x08
+DW_ATE_UTF: Final = 0x10
 
 _SIGNED_ENCODINGS: Final = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 
@@ -58,6 +60,8 @@ DROPPED: Final = "link-time optimisation removed its storage"
 of one unit therefore keeps: clang's link-time optimisation removed it, or kept the definition of
 another unit in its place. gcc's is not read, and a global that gcc removed besides
 (``-fwhole-program``) is :data:`REMOVED`, no other unit's having taken its place."""
+_LEFT_OUT: Final = frozenset({FOLDED, REMOVED, DROPPED})
+"""The reasons that are a compiler's, before a linker gave the variable to any other unit."""
 THREAD_LOCAL: Final = "it is thread-local, with an address of its own in every thread"
 NOT_AN_ADDRESS: Final = "its location is not a fixed address"
 DISCARDED: Final = "the linker discarded its storage"
@@ -66,6 +70,8 @@ WITHOUT_G: Final = (
 )
 """The ending of a reason the symbol table answers: it holds a name whose definition the debug
 information does not describe, so the unit defining it was compiled without ``-g``."""
+_OF_VARIABLES: Final = frozenset({"STT_OBJECT", "STT_NOTYPE", "STT_TLS", "STT_COMMON"})
+"""The types of the symbols that may be of a variable: an assembler gives a label none."""
 SPLIT: Final = (
     "; the symbol table holds it, and the debug information of this image is in separate .dwo "
     "files (-gsplit-dwarf), which this tool does not read"
@@ -104,10 +110,14 @@ signed enum written in one of them is sign-extended from that width only where t
 enum's whole width (gcc writes a positive enumerator as the ``dataN`` that holds it, so a
 narrower one is positive)."""
 
+_CLASS: Final = "a class"
+_BASE_CLASS: Final = "a structure with a base class"
+_STATIC_MEMBER: Final = "a structure with a static member"
+
 _UNSUPPORTED: Final = {
     "DW_TAG_pointer_type": "a pointer",
     "DW_TAG_union_type": "a union",
-    "DW_TAG_class_type": "a class",
+    "DW_TAG_class_type": _CLASS,
     "DW_TAG_reference_type": "a reference",
     "DW_TAG_rvalue_reference_type": "a reference",
     "DW_TAG_subroutine_type": "a function",
@@ -115,10 +125,6 @@ _UNSUPPORTED: Final = {
     "DW_TAG_atomic_type": "an _Atomic type",
     "DW_TAG_unspecified_type": "an unspecified type",
 }
-
-
-_BASE_CLASS: Final = "a structure with a base class"
-_STATIC_MEMBER: Final = "a structure with a static member"
 
 UNTYPED: Final = "void"
 """What the reader says of a type no entry states: C's ``void``, which is what a variable of a unit
@@ -130,6 +136,9 @@ UNSTATED: Final = frozenset({UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM}
 """What an :class:`Unsupported` says of a type a unit leaves out, whole or in part: another unit
 that describes the same variable may state it. The other kinds are types stated in full, which
 this module does not describe."""
+UNREAD: Final = frozenset({_CLASS, _BASE_CLASS, _STATIC_MEMBER})
+"""What an :class:`Unsupported` says of a structure of C++, which this module does not take apart:
+one header may give a unit of C the same variable as a plain structure, or as a number."""
 
 
 class ElfReadError(ValueError):
@@ -192,6 +201,17 @@ class Declared:
 
     path: str
     line: int
+    directory: str = field(default="", compare=False)
+    """Where the unit that names the file was compiled, from which a relative path starts."""
+
+    @property
+    def place(self) -> tuple[str, int]:
+        """The line itself, whichever unit names it: units of two directories spell one header in
+        two ways, and a header each of them has in one."""
+        path = self.path
+        if not _absolute(path):
+            path = posixpath.join(self.directory.replace("\\", "/"), path)
+        return posixpath.normpath(path), self.line
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +297,11 @@ class Unsupported:
     of: CType | None = None
     """What an ``_Atomic`` type is of, which is all a unit of DWARF 4 or before states of it; None
     for any other."""
+
+    element: CType | None = None
+    """What an array is of whose source leaves out the length, as a header's ``extern`` does: an
+    array itself, where it has further dimensions. None for any other type, and for an array of
+    which more than the length is missing."""
 
 
 type CType = Base | Enum | Struct | Array | Qualified | Typedef | Unsupported
@@ -393,8 +418,14 @@ class Image:
 
     declarations: tuple[Variable, ...] = ()
     """What the units that only declare a variable some unit defines say of it, one entry per
-    declaration - a consumer's ``extern``, as its header spells it. Not among ``variables``,
-    which hold a name once, as its definition has it."""
+    declaration - a consumer's ``extern``, as its header spells it - where the units define the
+    name as one global (:func:`_single`). Not among ``variables``, which hold a name once, as its
+    definition has it. One may be of a variable no unit describes (:meth:`may_be_of_another`)."""
+
+    undescribed: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    """Of each name among ``declarations``, the sizes of its symbols that are of no variable a unit
+    describes, as one is that is defined without ``-g`` or in assembly; 0 for one that states
+    none."""
 
     split_dwarf: bool = False
     """Whether the debug information is split (``-gsplit-dwarf``): the image holds a skeleton of
@@ -436,6 +467,21 @@ class Image:
         if external:
             return self.has_object(name, address)
         return not self.local_objects or (name, address) in self.local_objects
+
+    def may_be_of_another(self, declaration: Variable) -> bool:
+        """Whether one of ``declarations`` may be of a variable that no unit describes, and not of
+        the one some unit defines, for all the image says.
+
+        A linker gives every unit that declares a name the one global of it. But a tool can make
+        the symbols of a module local before it is linked (``objcopy --localize-symbol``), as a
+        library is delivered that keeps its names to itself: its units were given the module's own
+        by then, and either of the two may be the one without debug information. Of that there is a
+        symbol alone, which says of its type the size, if anything.
+        """
+        sizes = self.undescribed.get(declaration.name)
+        if sizes is None:
+            return False
+        return 0 in sizes or (size := _fixed_size(declaration.type)) is None or size in sizes
 
     def section_of(self, address: int) -> Section | None:
         """The first section holding ``address``, or None where none does."""
@@ -534,6 +580,11 @@ class Unit(Protocol):
         """The path ``DW_AT_decl_file`` ``index`` names, or None where the table has none."""
         ...
 
+    @property
+    def directory(self) -> str:
+        """Where the unit was compiled, as it states; empty where it states nothing."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class FileTable:
@@ -567,12 +618,17 @@ def file_path(table: FileTable | None, index: int) -> str | None:
         return None
     name, directory_index = table.files[position]
     name = name.replace("\\", "/")
-    if name.startswith("/") or PureWindowsPath(name).is_absolute():
+    if _absolute(name):
         return name
     directory = ""
     if 0 <= directory_index < len(directories):
         directory = directories[directory_index].replace("\\", "/")
     return str(PurePosixPath(directory, name))
+
+
+def _absolute(path: str) -> bool:
+    """Whether a forward-slashed path names a file by itself, where the image was built."""
+    return path.startswith("/") or PureWindowsPath(path).is_absolute()
 
 
 def without_address(name: str, missing: str) -> str:
@@ -610,6 +666,18 @@ def size_of(ctype: CType) -> int | None:
     return None
 
 
+def _fixed_size(ctype: CType) -> int | None:
+    """How large every variable of ``ctype`` is; None where that is not known of the type alone, as
+    of a structure that ends in an array without its length: a variable has as much room for it as
+    its initial value asks."""
+    core = core_of(ctype)
+    if isinstance(core, Struct) and core.members:
+        last = core_of(core.members[-1].type)
+        if isinstance(last, Unsupported) and last.what == UNSIZED:
+            return None
+    return size_of(ctype)
+
+
 def read_variables(
     units: Iterable[Unit],
     *,
@@ -641,8 +709,11 @@ def read_variables(
     deferred build raises, since that build happens after :func:`open_image` has returned.
 
     ``declarations``, where a caller gives a list, receives every declaration a unit makes of
-    a name that some other unit defines - the ones dropped above - so that a caller holding a unit's
-    own spelling of a variable to what the definition says has them, which are not variables.
+    a global that some other unit defines - the ones dropped above - so that a caller holding a
+    unit's own spelling of a variable to what the definition says has them, which are not
+    variables. One bound to a symbol of another name (:func:`_of_another`) is of another variable,
+    and left out, as is every one of a name that the units define as two globals
+    (:func:`_single`).
     """
     types = _Types(big_endian=big_endian)
     symbols = _Symbols(thread_local, objects, frozenset({0, (1 << (8 * address_size)) - 1}))
@@ -655,28 +726,69 @@ def read_variables(
         # of the unit, as C writes one; gcc writes a C++ namespace's or a class's the same way,
         # with the declaration inside the scope, and that variable is not one a short name names.
         here = frozenset(entry.offset for entry in entries)
+        own: set[str] = set()
+        seen: list[Variable] = []
         for entry in entries:
             variable = _variable(entry, unit, types, symbols, shown, here)
             if variable is None:
                 continue
             if variable.missing in (DECLARED_ONLY, OTHER_SCOPE):
                 declared.setdefault(variable.name, variable)
-                if variable.missing == DECLARED_ONLY:
-                    every.append(variable)
+                if variable.missing == DECLARED_ONLY and not _of_another(entry, variable.name):
+                    seen.append(variable)
                 continue
             defined.append(variable)
-    names = {variable.name for variable in defined}
-    homes = {(variable.name, variable.unit) for variable in defined}
-    defined.extend(variable for name, variable in declared.items() if name not in names)
-    if declarations is not None:
+            own.add(variable.name)
         # A unit that defines a name states the declaration its definition completes as well,
-        # which is the unit's own header, and not another unit's reading of the variable.
-        declarations.extend(
-            variable
-            for variable in every
-            if variable.name in names and (variable.name, variable.unit) not in homes
-        )
+        # which is the unit's own header, and not another unit's reading of the variable. Asked
+        # of the unit and not of its name, which two units of two directories may share.
+        every.extend(variable for variable in seen if variable.name not in own)
+    if declarations is not None:
+        single = _single(defined)
+        declarations.extend(variable for variable in every if variable.name in single)
+    names = {variable.name for variable in defined}
+    defined.extend(variable for name, variable in declared.items() if name not in names)
     return tuple(defined)
+
+
+def _single(variables: Iterable[Variable]) -> set[str]:
+    """The names that the units define as one global each, whatever says where it is.
+
+    Two of one name are two variables where a tool made the symbols of a module local before it
+    was linked, which its debug information still calls globals; and the linker may have discarded
+    either since. What a compiler left out of its unit is no second one: no unit was given it.
+    """
+    places: dict[str, set[int | None]] = {}
+    for variable in variables:
+        if variable.external and variable.missing not in _LEFT_OUT:
+            places.setdefault(variable.name, set()).add(variable.address)
+    return {name for name, found in places.items() if len(found) == 1}
+
+
+def _undescribed(
+    variables: Iterable[Variable],
+    names: Container[str],
+    symbols: Iterable[tuple[str, int | None, int]],
+) -> dict[str, frozenset[int]]:
+    """The sizes of the ``symbols`` of ``names`` that are of none of ``variables``, which is what
+    the units describe, by their names (:attr:`Image.undescribed`)."""
+    described = {
+        (variable.name, variable.address) for variable in variables if variable.address is not None
+    }
+    found: dict[str, set[int]] = {}
+    for name, address, size in symbols:
+        if name in names and (name, address) not in described:
+            found.setdefault(name, set()).add(size)
+    return {name: frozenset(sizes) for name, sizes in found.items()}
+
+
+def _of_another(declaration: Entry, name: str) -> bool:
+    """Whether a declaration is of another symbol than the one of its ``name`` in C, as
+    ``__asm__`` binds one: it means a variable of its own then, whatever else has the name. gcc
+    states the symbol where it is not the name, below DWARF 4 by an attribute of its own."""
+    attributes = declaration.attributes
+    stated = attributes.get("DW_AT_linkage_name") or attributes.get("DW_AT_MIPS_linkage_name")
+    return stated is not None and _text(stated) != name
 
 
 def open_image(path: Path) -> Image:
@@ -836,6 +948,9 @@ def _image(path: Path, contents: bytes) -> Image:
         object_sizes=symbols.sizes,
         object_sections=symbols.sections,
         declarations=tuple(declarations),
+        undescribed=_undescribed(
+            variables, {variable.name for variable in declarations}, symbols.of_variables
+        ),
     )
 
 
@@ -873,6 +988,10 @@ class _SymbolTable:
     sizes: dict[tuple[str, int], int]
     sections: dict[tuple[str, int], int | str]
     thread_local: frozenset[str]
+    of_variables: frozenset[tuple[str, int | None, int]]
+    """The name, the address and the size of every symbol that may be of a variable
+    (:data:`_OF_VARIABLES`): a label of assembly as well, and one the image asks for and does not
+    define, which has no address."""
 
 
 def _symbol_table(elf: ELFFile) -> _SymbolTable:
@@ -898,6 +1017,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     sections: dict[tuple[str, int], set[int | str]] = {}
     dotted: dict[tuple[str, int], str] = {}
     local: set[tuple[str, int]] = set()
+    of_variables: set[tuple[str, int | None, int]] = set()
     thread_local: set[str] = set()
     of_files = False
     # Two statics of one name can share an address: one on each page a linker script overlays,
@@ -907,6 +1027,10 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
             continue
         for symbol in table.iter_symbols():
             kind = symbol["st_info"]["type"]
+            if kind in _OF_VARIABLES:
+                defined = symbol["st_shndx"] != "SHN_UNDEF"
+                address = symbol["st_value"] if defined else None
+                of_variables.add((symbol.name, address, symbol["st_size"]))
             if kind == "STT_FILE":
                 of_files = True
             elif kind == "STT_TLS":
@@ -931,6 +1055,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
             key: index for key, found in sections.items() if (index := _only(found)) is not None
         },
         thread_local=frozenset(thread_local),
+        of_variables=frozenset(of_variables),
     )
 
 
@@ -955,12 +1080,14 @@ class _PyelftoolsUnit:
         self.top: Entry = cu.get_top_DIE()
         self.name = _text(self.top.attributes.get("DW_AT_name")) or ""
         self.producer = _text(self.top.attributes.get("DW_AT_producer")) or ""
-        self._compilation_directory = _text(self.top.attributes.get("DW_AT_comp_dir")) or ""
+        self.directory = _text(self.top.attributes.get("DW_AT_comp_dir")) or ""
         # The line table is read only when a declaration a caller asks about needs a path, and
         # once per unit: pyelftools' own eager read of every unit's at open time is what let a
-        # crafted line header allocate before anyone looked.
+        # crafted line header allocate before anyone looked. A path is put together once: every
+        # member of a structure states the file it is written in.
         self._files: FileTable | None = None
         self._files_read = False
+        self._paths: dict[int, str | None] = {}
 
     def holding(self, entry: Any) -> Unit:
         return self._by_offset[entry.cu.cu_offset]
@@ -987,7 +1114,9 @@ class _PyelftoolsUnit:
         if not self._files_read:
             self._files = self._read_file_table()
             self._files_read = True
-        return file_path(self._files, index)
+        if index not in self._paths:
+            self._paths[index] = file_path(self._files, index)
+        return self._paths[index]
 
     def _read_file_table(self) -> FileTable | None:
         stmt_list = self.top.attributes.get("DW_AT_stmt_list")
@@ -996,7 +1125,7 @@ class _PyelftoolsUnit:
                 self._dwarf.debug_line_sec.stream, stmt_list.value, self._cu.structs, self._shown
             )
         program = self._dwarf.line_program_for_CU(self._cu)
-        return file_table(program, self._compilation_directory)
+        return file_table(program, self.directory)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1247,10 +1376,11 @@ def _declared(entry: Entry, named: Entry, unit: Unit) -> Declared | None:
     index = _value(stating, "DW_AT_decl_file")
     if not isinstance(line, int) or not isinstance(index, int):
         return None
-    path = unit.holding(stating).file(index)
+    holder = unit.holding(stating)
+    path = holder.file(index)
     if path is None:
         return None
-    return Declared(path, line)
+    return Declared(path, line, holder.directory)
 
 
 class _Types:
@@ -1301,21 +1431,17 @@ class _Types:
         return Unsupported(_UNSUPPORTED.get(str(tag), f"a type DWARF tags {tag}"), of)
 
     def _array(self, entry: Entry, unit: Unit) -> CType:
-        dimensions: list[int] = []
-        for child in unit.children(entry):
-            if child.tag != "DW_TAG_subrange_type":
-                continue
-            extent = _extent(child)
-            if extent is None or extent < 1:
-                return Unsupported(UNSIZED)
-            dimensions.append(extent)
-        if not dimensions:
+        extents = [
+            _extent(child) for child in unit.children(entry) if child.tag == "DW_TAG_subrange_type"
+        ]
+        further = tuple(extents[1:])
+        if not extents or 0 in further:
             return Unsupported(UNSIZED)
-        return Array(
-            self.inner(entry, unit),
-            tuple(dimensions),
-            vector=bool(_value(entry, "DW_AT_GNU_vector")),
-        )
+        inner = self.inner(entry, unit)
+        if extents[0]:
+            vector = bool(_value(entry, "DW_AT_GNU_vector"))
+            return Array(inner, tuple(extents), vector=vector)
+        return Unsupported(UNSIZED, element=Array(inner, further) if further else inner)
 
     def _enum(self, entry: Entry, unit: Unit) -> CType:
         if "DW_AT_declaration" in entry.attributes:
@@ -1433,17 +1559,18 @@ def _uleb128(data: Sequence[int]) -> int:
     return result
 
 
-def _extent(entry: Entry) -> int | None:
+def _extent(entry: Entry) -> int:
+    """How many elements a dimension has; 0 where its entry states no fixed number of them."""
     count = _value(entry, "DW_AT_count")
     if isinstance(count, int):
-        return count
+        return max(count, 0)
     upper = _value(entry, "DW_AT_upper_bound")
     lower = _value(entry, "DW_AT_lower_bound")
     if lower is None:
         lower = 0
     if not isinstance(upper, int) or not isinstance(lower, int):
-        return None
-    return upper - lower + 1
+        return 0
+    return max(upper - lower + 1, 0)
 
 
 def _enumerator(entry: Entry, *, signed: bool, size: int) -> tuple[str, int]:

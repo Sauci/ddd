@@ -7,7 +7,7 @@ of the toolbox read.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Container, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from ddd.elf import (
+    DECLARED_ONLY,
     DISCARDED,
     DROPPED,
     DW_ATE_BOOLEAN,
@@ -24,6 +25,7 @@ from ddd.elf import (
     DW_ATE_SIGNED_CHAR,
     DW_ATE_UNSIGNED,
     DW_ATE_UNSIGNED_CHAR,
+    DW_ATE_UTF,
     REMOVED,
     UNDEFINED_ENUM,
     UNDEFINED_STRUCT,
@@ -33,6 +35,7 @@ from ddd.elf import (
     Base,
     CType,
     Declared,
+    Deferred,
     Enum,
     Image,
     Member,
@@ -42,7 +45,15 @@ from ddd.elf import (
     Unsupported,
     Variable,
 )
-from ddd.image_types import Comparison, alike, described_apart, fullest, globals_of
+from ddd.image_types import (
+    Comparison,
+    ExternComparison,
+    alike,
+    declared_apart,
+    described_apart,
+    fullest,
+    globals_of,
+)
 
 U8 = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
 S8 = Base("signed char", DW_ATE_SIGNED_CHAR, 1)
@@ -56,6 +67,11 @@ ATOMIC = "an _Atomic type"
 
 PAIR = Struct("Pair_s", 4, (Member("raw", U16, 0), Member("age", U16, 16)))
 MODE = Enum("Mode_e", 4, False, (("OFF", 0), ("ON", 1)))
+
+
+def unsized(element: CType) -> CType:
+    """``element Table[];``, whose length the source leaves out."""
+    return Unsupported(UNSIZED, element=element)
 
 
 class Walked(tuple[Member, ...]):
@@ -130,6 +146,11 @@ SAME: dict[str, tuple[CType, CType]] = {
         Enum("Other_e", 4, False, (("ON", 1), ("OFF", 0))),
     ),
     "one structure twice": (nested(PAIR), nested(PAIR)),
+    "a length left out": (unsized(U16), Array(Typedef("UWORD", U16), (4,))),
+    "a length left out by both": (unsized(U16), unsized(U16)),
+    "a length left out before another": (unsized(Array(U16, (3,))), Array(U16, (2, 3))),
+    "a length left out of an array of structures": (unsized(PAIR), Array(PAIR, (2,))),
+    "a length left out at the end of a structure": (nested(unsized(U8)), nested(Array(U8, (4,)))),
 }
 
 
@@ -171,11 +192,31 @@ NUMBER = "an unsigned integer of 4 bytes"
 DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
     "the encoding": (U32, F32, f"as {NUMBER}", "as a floating point number of 4 bytes"),
     "the sign": (U32, S32, f"as {NUMBER}", "as a signed integer of 4 bytes"),
-    "a boolean and an integer": (
+    "a boolean and a signed integer": (
         BOOL,
-        U8,
+        S8,
         "as a boolean of 1 byte",
-        "as an unsigned integer of 1 byte",
+        "as a signed integer of 1 byte",
+    ),
+    "a boolean of four bytes and an integer": (
+        Base("bool", DW_ATE_BOOLEAN, 4),
+        U32,
+        "as a boolean of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "how many booleans or integers": (
+        nested(Array(BOOL, (2,))),
+        nested(Array(U8, (3,))),
+        "with 'V.inner' as an array [2] whose element is a boolean of 1 byte at byte 4 of its "
+        "structure",
+        "with 'V.inner' as an array [3] whose element is an unsigned integer of 1 byte at byte 4 "
+        "of its structure",
+    ),
+    "the width of a boolean bitfield": (
+        Struct("F", 1, (Member("on", BOOL, 0, 1),)),
+        Struct("F", 1, (Member("on", U8, 0, 2),)),
+        "with 'V.on' as 1 bit of a boolean of 1 byte at bit 0 of its structure",
+        "with 'V.on' as 2 bits of an unsigned integer of 1 byte at bit 0 of its structure",
     ),
     "an encoding C has no name for": (
         Base("complex half", DW_ATE_COMPLEX_FLOAT, 4),
@@ -184,6 +225,7 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         f"as {NUMBER}",
     ),
     "a pointer and an integer": (POINTER, U32, "as a pointer", f"as {NUMBER}"),
+    "a pointer and a union": (POINTER, Unsupported("a union"), "as a pointer", "as a union"),
     "a scalar and an array": (
         U32,
         Array(U8, (4,)),
@@ -196,23 +238,55 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         "as an array [2][3] whose element is an unsigned integer of 1 byte",
         "as an array [3][2] whose element is an unsigned integer of 1 byte",
     ),
-    "volatile": (
-        Qualified(U32, volatile=True),
+    "the elements of an array whose length is left out": (
+        unsized(F32),
+        Array(U16, (8,)),
+        "as an array [] whose element is a floating point number of 4 bytes",
+        "as an array [8] whose element is an unsigned integer of 2 bytes",
+    ),
+    "what follows a length that is left out": (
+        unsized(Array(U8, (3,))),
+        Array(U8, (2, 4)),
+        "as an array [][3] whose element is an unsigned integer of 1 byte",
+        "as an array [2][4] whose element is an unsigned integer of 1 byte",
+    ),
+    "an array whose length is left out and a scalar": (
+        unsized(U8),
         U32,
-        "as a volatile unsigned integer of 4 bytes",
+        "as an array [] whose element is an unsigned integer of 1 byte",
         f"as {NUMBER}",
     ),
-    "const, on an array": (
-        Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
-        Qualified(Array(U16, (2,)), const=True),
-        "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
-        "as an array [2] whose element is a const unsigned integer of 2 bytes",
+    "an array whose length is left out and one of more dimensions": (
+        unsized(U8),
+        Array(U8, (2, 3)),
+        "as an array [] whose element is an unsigned integer of 1 byte",
+        "as an array [2][3] whose element is an unsigned integer of 1 byte",
+    ),
+    "a member of an element of an array whose length is left out": (
+        unsized(PAIR),
+        Array(replace(PAIR, members=(PAIR.members[0], Member("old", U16, 16))), (2,)),
+        "with 'V[0].age' as an unsigned integer of 2 bytes at byte 2 of its structure",
+        "with 'V[0].old' as an unsigned integer of 2 bytes at byte 2 of its structure",
+    ),
+    "the elements at the end of a structure": (
+        nested(unsized(U8)),
+        nested(unsized(U16)),
+        "with 'V.inner' as an array [] whose element is an unsigned integer of 1 byte at byte 4 "
+        "of its structure",
+        "with 'V.inner' as an array [] whose element is an unsigned integer of 2 bytes at byte 4 "
+        "of its structure",
     ),
     "a structure and an array": (
         PAIR,
         Array(U16, (2,)),
         "as a structure of 4 bytes and 2 members",
         "as an array [2] whose element is an unsigned integer of 2 bytes",
+    ),
+    "the size of a structure of the same members": (
+        nested(PAIR),
+        nested(replace(PAIR, size=8)),
+        "with 'V.inner' as a structure of 4 bytes and 2 members at byte 4 of its structure",
+        "with 'V.inner' as a structure of 8 bytes and 2 members at byte 4 of its structure",
     ),
     "how many members": (
         PAIR,
@@ -285,9 +359,74 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
 }
 
 
+IN_OTHER_WORDS: dict[str, tuple[CType, CType, str, str]] = {
+    "volatile": (
+        Qualified(U32, volatile=True),
+        U32,
+        "as a volatile unsigned integer of 4 bytes",
+        f"as {NUMBER}",
+    ),
+    "const": (
+        U32,
+        Qualified(U32, const=True),
+        f"as {NUMBER}",
+        "as a const unsigned integer of 4 bytes",
+    ),
+    "volatile, on an array": (
+        Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
+        Qualified(Array(U16, (2,)), const=True),
+        "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
+        "as an array [2] whose element is a const unsigned integer of 2 bytes",
+    ),
+    "a boolean and an unsigned integer of one byte": (
+        BOOL,
+        U8,
+        "as a boolean of 1 byte",
+        "as an unsigned integer of 1 byte",
+    ),
+    "the elements of a member, booleans and unsigned integers of one byte": (
+        nested(Array(BOOL, (4,))),
+        nested(Array(U8, (4,))),
+        "with 'V.inner' as an array [4] whose element is a boolean of 1 byte at byte 4 of its "
+        "structure",
+        "with 'V.inner' as an array [4] whose element is an unsigned integer of 1 byte at byte 4 "
+        "of its structure",
+    ),
+    "a boolean bitfield and an unsigned one of one byte": (
+        Struct("F", 1, (Member("on", BOOL, 3, 1),)),
+        Struct("F", 1, (Member("on", U8, 3, 1),)),
+        "with 'V.on' as 1 bit of a boolean of 1 byte at bit 3 of its structure",
+        "with 'V.on' as 1 bit of an unsigned integer of 1 byte at bit 3 of its structure",
+    ),
+    "a character of C++ and the integer C has for it": (
+        Base("char16_t", DW_ATE_UTF, 2),
+        U16,
+        "as a base type of DWARF encoding 0x10 of 2 bytes",
+        "as an unsigned integer of 2 bytes",
+    ),
+    "a class of C++ and a number": (Unsupported("a class"), U32, "as a class", f"as {NUMBER}"),
+    "a structure with a base class and one without": (
+        Unsupported("a structure with a base class"),
+        PAIR,
+        "as a structure with a base class",
+        "as a structure of 4 bytes and 2 members",
+    ),
+    "a member with a static member and one without": (
+        nested(Unsupported("a structure with a static member")),
+        nested(PAIR),
+        "with 'V.inner' as a structure with a static member at byte 4 of its structure",
+        "with 'V.inner' as a structure of 4 bytes and 2 members at byte 4 of its structure",
+    ),
+}
+"""What tells two definitions of one variable apart, though one of the two may be a right
+``extern`` of the other: a view that only reads, and what AUTOSAR or C++ calls the same bytes."""
+
+
 class TestWhatCounts:
     @pytest.mark.parametrize(
-        ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
+        ("first", "second", "ours", "theirs"),
+        (DIFFERENT | IN_OTHER_WORDS).values(),
+        ids=DIFFERENT | IN_OTHER_WORDS,
     )
     @pytest.mark.parametrize("enumerators", [True, False])
     def test_each_unit_is_quoted_at_the_first_place_they_differ(
@@ -303,6 +442,12 @@ ENUMS: dict[str, tuple[CType, CType, str, str]] = {
         U32,
         "as an unsigned integer enumeration of 4 bytes and 2 enumerators",
         f"as {NUMBER}",
+    ),
+    "an enum that lists nothing and an integer": (
+        Enum("byte", 1, False, ()),
+        U8,
+        "as an unsigned integer enumeration of 1 byte and 0 enumerators",
+        "as an unsigned integer of 1 byte",
     ),
     "how many enumerators": (
         MODE,
@@ -343,6 +488,25 @@ class TestEnums:
         assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
 
     def test_the_size_and_the_sign_of_an_enum_count_either_way(self) -> None:
+        """``-fshort-enums``, which one unit is compiled with and another is not, changes the
+        size of a member that may be the last of its structure."""
+        short = nested(replace(MODE, size=1))
+        assert said(nested(MODE), short) == [
+            (
+                "a.c",
+                "with 'V.inner' as an unsigned integer enumeration of 4 bytes and 2 enumerators at "
+                "byte 4 of its structure",
+            ),
+            (
+                "b.c",
+                "with 'V.inner' as an unsigned integer enumeration of 1 byte and 2 enumerators at "
+                "byte 4 of its structure",
+            ),
+        ]
+        assert said(nested(MODE), short, enumerators=False) == [
+            ("a.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+            ("b.c", "with 'V.inner' as an unsigned integer of 1 byte at byte 4 of its structure"),
+        ]
         signed = replace(MODE, signed=True)
         assert said(MODE, signed) == [
             ("a.c", "as an unsigned integer enumeration of 4 bytes and 2 enumerators"),
@@ -354,10 +518,13 @@ class TestEnums:
         ]
 
 
+LEFT_OUT = [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM]
+
+
 class TestWhatAUnitLeavesOut:
     """Debug information that leaves a type out says nothing another unit can contradict."""
 
-    @pytest.mark.parametrize("what", [UNTYPED, UNSIZED, UNDEFINED_STRUCT, UNDEFINED_ENUM])
+    @pytest.mark.parametrize("what", LEFT_OUT)
     @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
     def test_a_type_left_out_agrees_with_any(self, what: str, wrap: object) -> None:
         assert callable(wrap)
@@ -491,6 +658,14 @@ class TestWhatAUnitLeavesOut:
         assert fullest([untyped, partly]) is partly
         assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
+
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_one_that_leaves_a_length_out_does_not_where_another_states_it(
+        self, wrap: Callable[[CType], CType]
+    ) -> None:
+        open_ended, whole = at(wrap(unsized(U16)), "a.c"), at(wrap(Array(U16, (4,))), "b.c")
+        assert fullest([open_ended, whole]) is whole
+        assert fullest([open_ended, at(Unsupported(UNTYPED), "c.c")]) is open_ended
 
     def test_one_that_says_atomic_leaves_out_how_large_the_type_is(self) -> None:
         """A compiler may make it larger than the type it is of, and DWARF does not say so."""
@@ -656,3 +831,252 @@ class TestSizes:
 
     def test_one_description_is_compared_with_nothing_but_the_symbol(self) -> None:
         assert said(PAIR, size=4) == []
+
+
+def declared(
+    ctype: CType, unit: str, line: int | None = None, source: str = "old.h", within: str = "/build"
+) -> Variable:
+    """``V`` as ``unit``, compiled in the directory ``within``, declares it at ``line`` of
+    ``source``."""
+    where = None if line is None else Declared(source, line, within)
+    return Variable("V", unit, ctype, where, None, DECLARED_ONLY)
+
+
+def told(definition: CType, *declarations: Variable, numbers: Container[str] = ()) -> list[str]:
+    """What is said of the units that declare ``V`` otherwise than ``def.c`` defines it, beside a
+    description that states a number for each of ``numbers``."""
+    found = declared_apart(at(definition, "def.c"), declarations, ExternComparison(numbers))
+    return [apart.message for apart in found]
+
+
+class TestADeclarationOfAnotherType:
+    """``declared_apart``: a unit's ``extern`` beside the definition another unit has."""
+
+    WRONG = (
+        "'V' is declared as a floating point number of 4 bytes by {}, and defined as an unsigned "
+        "integer of 4 bytes by 'def.c'"
+    )
+
+    def test_it_is_said_what_each_of_the_two_is(self) -> None:
+        assert told(U32, declared(F32, "use.c")) == [self.WRONG.format("'use.c'")]
+
+    def test_of_a_structure_the_first_place_they_differ_is_quoted(self) -> None:
+        old = replace(PAIR, members=(PAIR.members[0], Member("age", Array(U8, (2,)), 16)))
+        assert told(PAIR, declared(old, "use.c")) == [
+            "'V' is declared with 'V.age' as an array [2] whose element is an unsigned integer of "
+            "1 byte at byte 2 of its structure by 'use.c', and defined with 'V.age' as an unsigned "
+            "integer of 2 bytes at byte 2 of its structure by 'def.c'"
+        ]
+
+    @pytest.mark.parametrize(
+        ("first", "second", "ours", "theirs"), DIFFERENT.values(), ids=DIFFERENT
+    )
+    def test_what_tells_two_definitions_apart_tells_an_extern_from_one(
+        self, first: CType, second: CType, ours: str, theirs: str
+    ) -> None:
+        said = "'V' is declared {} by 'use.c', and defined {} by 'def.c'"
+        assert told(first, declared(second, "use.c")) == [said.format(theirs, ours)]
+        assert told(second, declared(first, "use.c")) == [said.format(ours, theirs)]
+
+    @pytest.mark.parametrize("pair", SAME.values(), ids=SAME)
+    def test_nothing_is_said_of_one_of_the_same_type(self, pair: tuple[CType, CType]) -> None:
+        for definition, seen in (pair, reversed(pair)):
+            assert told(definition, declared(seen, "use.c")) == []
+
+    @pytest.mark.parametrize("what", LEFT_OUT)
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_nor_of_one_that_leaves_the_type_out(
+        self, what: str, wrap: Callable[[CType], CType]
+    ) -> None:
+        left_out, whole = wrap(Unsupported(what)), wrap(PAIR)
+        assert told(whole, declared(left_out, "use.c")) == []
+        assert told(left_out, declared(whole, "use.c")) == []
+
+    @pytest.mark.parametrize(
+        ("first", "second", "_ours", "_theirs"),
+        (IN_OTHER_WORDS | ENUMS).values(),
+        ids=IN_OTHER_WORDS | ENUMS,
+    )
+    def test_nor_of_one_that_says_in_other_words_what_is_defined(
+        self, first: CType, second: CType, _ours: str, _theirs: str
+    ) -> None:
+        """An integer is right C for an enum, whose list may have grown since. And one header may
+        give a unit of C++ a class and one of C the number or the structure that it holds:
+        ``std::atomic<unsigned>`` has a base class beside an ``atomic_uint``."""
+        assert told(first, declared(second, "use.c")) == []
+        assert told(second, declared(first, "use.c")) == []
+
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            (Typedef("boolean", U8), BOOL),
+            (
+                Struct("status_t", 2, (Member("code", U8, 0), Member("on", BOOL, 8, 1))),
+                Struct("status_t", 2, (Member("code", U8, 0), Member("on", U8, 8, 1))),
+            ),
+        ],
+        ids=["AUTOSAR's boolean", "a boolean bitfield"],
+    )
+    def test_a_boolean_is_the_unsigned_byte_it_is_described_as(
+        self, old: CType, new: CType
+    ) -> None:
+        """DDD's own C beside the code it was described from, whichever of the two defines the
+        variable: a ``boolean`` of the description is AUTOSAR's ``unsigned char`` there and C's
+        ``bool`` here, and a ``_Bool`` bitfield there a ``uint8`` one here."""
+        assert told(old, declared(new, "use.c")) == []
+        assert told(new, declared(old, "use.c")) == []
+
+    def test_a_byte_that_is_described_as_a_number_is_no_boolean(self) -> None:
+        """A compiler takes what a ``bool`` holds for 0 or 1, so that a 5 may be found neither true
+        nor false through one."""
+        byte, flag = "an unsigned integer of 1 byte", "a boolean of 1 byte"
+        for definition, seen, defined, declares in (
+            (U8, BOOL, byte, flag),
+            (BOOL, U8, flag, byte),
+            (Enum("Gear_e", 1, False, (("PARK", 0), ("DRIVE", 5))), BOOL, byte, flag),
+        ):
+            assert told(definition, declared(seen, "use.c"), numbers={"V"}) == [
+                f"'V' is declared as {declares} by 'use.c', and defined as {defined} by 'def.c'"
+            ]
+            assert told(definition, declared(seen, "use.c")) == []
+
+    @pytest.mark.parametrize(
+        ("place", "holding"),
+        [
+            ("V", lambda byte: Array(byte, (4,))),
+            ("V.on", lambda byte: Struct("One_s", 1, (Member("on", byte, 0),))),
+            ("V[0].on", lambda byte: Array(Struct("One_s", 1, (Member("on", byte, 0),)), (2,))),
+            (
+                "V.cell[0][0].on",
+                lambda byte: Struct(
+                    "Cells_s",
+                    6,
+                    (Member("cell", Array(Struct(None, 1, (Member("on", byte, 0),)), (2, 3)), 0),),
+                ),
+            ),
+            (
+                "V.on",
+                lambda byte: Struct(
+                    "Outer_s", 1, (Member(None, Struct(None, 1, (Member("on", byte, 0),)), 0),)
+                ),
+            ),
+        ],
+        ids=["an array", "a member", "of an array", "of an array in one", "of an unnamed one"],
+    )
+    def test_that_goes_by_what_is_described_at_the_place(
+        self, place: str, holding: Callable[[CType], CType]
+    ) -> None:
+        """Written as the a2l names it."""
+        definition, seen = holding(U8), declared(holding(BOOL), "use.c")
+        assert len(told(definition, seen, numbers={place})) == 1
+        assert told(definition, seen, numbers={"W", "W.on", f"{place}.on"}) == []
+
+    def test_a_boolean_is_passed_by_on_the_way_to_a_number(self) -> None:
+        def order(byte: CType) -> Struct:
+            return Struct("Order_s", 2, (Member("on", byte, 0), Member("level", byte, 8)))
+
+        (message,) = told(order(U8), declared(order(BOOL), "use.c"), numbers={"V.level"})
+        assert message.startswith(
+            "'V' is declared with 'V.level' as a boolean of 1 byte at byte 1 of its structure by"
+        )
+
+    def test_each_variable_of_a_structure_is_held_to_what_is_described_of_it(self) -> None:
+        """The members of a pair of structures are walked once, and not past where they differ."""
+        old, new = (Struct("Order_s", 1, (Member("on", byte, 0),)) for byte in (BOOL, U8))
+        comparison = ExternComparison({"V.on", "W.on"})
+        for name in ("V", "W"):
+            definition = replace(at(new, "def.c"), name=name)
+            assert len(declared_apart(definition, [declared(old, "use.c")], comparison)) == 1
+
+    def test_the_qualifiers_of_the_variable_are_no_part_of_its_type(self) -> None:
+        """``extern const`` gives a unit a view that only reads, and is meant."""
+        definition = Qualified(U32, volatile=True)
+        assert told(definition, declared(Qualified(U32, const=True), "use.c")) == []
+        assert told(definition, declared(Qualified(F32, const=True), "use.c")) == [
+            self.WRONG.format("'use.c'")
+        ]
+
+    def test_nor_are_they_where_the_length_is_left_out_as_well(self) -> None:
+        """``extern const uint32_t Table[];``, the header's way to hand out a table to read."""
+        view = declared(unsized(Qualified(U32, const=True)), "use.c")
+        assert told(Array(U32, (4,)), view) == []
+
+    def test_the_units_one_line_is_compiled_into_are_told_at_once(self) -> None:
+        """One header is one mistake to mend, however many units include it."""
+        units = [declared(F32, unit, 3) for unit in ("a.c", "b.c")]
+        assert told(U32, *units) == [self.WRONG.format("'a.c' and 'b.c'")]
+        assert told(U32, *units, declared(F32, "c.c", 3)) == [
+            self.WRONG.format("'a.c', 'b.c' and 'c.c'")
+        ]
+
+    def test_each_line_is_told_on_its_own_in_the_order_the_units_are_linked(self) -> None:
+        found = declared_apart(
+            at(U32, "def.c"),
+            [
+                declared(F32, "a.c", 7, "a.c"),
+                declared(F32, "b.c", 3),
+                declared(U32, "c.c", 4),
+                declared(F32, "d.c", 3),
+                declared(F32, "e.c", 5),
+            ],
+            ExternComparison(),
+        )
+        assert [[variable.unit for variable in apart.by] for apart in found] == [
+            ["a.c"],
+            ["b.c", "d.c"],
+            ["e.c"],
+        ]
+        assert [apart.by[0].declared_at for apart in found] == [
+            Declared("a.c", 7),
+            Declared("old.h", 3),
+            Declared("old.h", 5),
+        ]
+
+    def test_one_line_that_two_units_are_compiled_with_differently_is_told_twice(self) -> None:
+        """As where a macro chooses the type."""
+        assert told(U32, declared(F32, "a.c", 3), declared(S32, "b.c", 3)) == [
+            self.WRONG.format("'a.c'"),
+            "'V' is declared as a signed integer of 4 bytes by 'b.c', and defined as an unsigned "
+            "integer of 4 bytes by 'def.c'",
+        ]
+
+    def test_one_line_is_one_however_the_directory_of_a_unit_makes_it_spell_the_file(self) -> None:
+        """As a make that compiles each directory from within it leaves them."""
+        found = declared_apart(
+            at(U32, "def.c"),
+            [
+                declared(F32, "a.c", 3, "../inc/old.h", "/build/a"),
+                declared(F32, "b.c", 3, "../../inc/old.h", "/build/b/c"),
+            ],
+            ExternComparison(),
+        )
+        assert [apart.message for apart in found] == [self.WRONG.format("'a.c' and 'b.c'")]
+
+    def test_two_files_are_two_however_alike_their_units_spell_them(self) -> None:
+        """Each of two directories with a header of its own of one name."""
+        assert told(
+            U32,
+            declared(F32, "a.c", 3, "decl.h", "/build/a"),
+            declared(F32, "b.c", 3, "decl.h", "/build/b"),
+        ) == [self.WRONG.format("'a.c'"), self.WRONG.format("'b.c'")]
+
+    def test_units_that_state_no_line_are_told_at_once(self) -> None:
+        assert told(U32, declared(F32, "a.c"), declared(F32, "b.c")) == [
+            self.WRONG.format("'a.c' and 'b.c'")
+        ]
+
+    @pytest.mark.parametrize(("more", "rest"), [(0, " and 'e.c'"), (1, ""), (2, "")])
+    def test_five_units_are_named_and_the_others_counted(self, more: int, rest: str) -> None:
+        units = [declared(F32, f"{unit}.c", 3) for unit in "abcdefg"[: 5 + more]]
+        named = "'a.c', 'b.c', 'c.c', 'd.c'" + (rest or ", 'e.c'")
+        others = {0: "", 1: " and 1 other", 2: " and 2 others"}[more]
+        assert told(U32, *units) == [self.WRONG.format(named + others)]
+
+    def test_where_a_line_is_is_read_of_what_is_told_alone(self) -> None:
+        """A line table may be damaged, and is read for a unit whose declaration is wrong."""
+
+        def unread() -> Declared:
+            raise AssertionError("the place of a declaration nothing is said of")
+
+        right = Variable("V", "a.c", U32, Deferred(unread), None, DECLARED_ONLY)
+        assert told(U32, right, declared(F32, "b.c", 3)) == [self.WRONG.format("'b.c'")]

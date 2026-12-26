@@ -240,11 +240,12 @@ tool. Format 10 lets a leaf's ``display_identifier`` be a path of identifiers, `
 which a member naming a structure composes for every leaf below it; a format 9 dictionary
 holds at most one identifier there, and reads back unchanged. Format 11 carries a
 :doc:`table conversion <file_formats/conversions>`, each number of it as the description wrote it;
-a format 10 dictionary holds none, and reads back unchanged. From format 11 on, an object or a leaf
-under an enumeration states the enumerators of that enumeration's entry in ``enums``. Before that it
-stated those of its own declaration, which are others where two declarations of the enumeration
-disagreed. The entry is what the types header of that delivery declared, whatever the format, so a
-comparison takes each object of an older dictionary by it.
+a format 10 dictionary holds none. From format 11 on, an object or a leaf under an enumeration
+states the enumerators of that enumeration's entry in ``enums``. Before that it stated those of its
+own declaration, which are others where two declarations of the enumeration disagreed. The entry is
+what the types header of that delivery declared, whatever the format, so a comparison takes each
+object of an older dictionary by it. The a2l of such a delivery could carry another list in its
+``COMPU_VTAB``, the one of the object written first, which the dictionary does not record.
 
 It is also what tells a dictionary from any other json file: every dump states it, and a file that
 states neither it, nor ``project``, nor ``component`` - a file holding only a ``name``, say - is no

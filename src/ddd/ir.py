@@ -679,11 +679,11 @@ Format 10 widened a leaf's ``display_identifier`` from one plain identifier to a
 ``V[1].J.b``, which a member naming a structure composes for the leaves below it. A format 9
 dictionary carries at most a plain identifier there, and reads back unchanged.
 
-Format 11 added the ``table`` conversion kind. A format 10 dictionary carries no table, and reads
-back unchanged. An object under an enum states the enumerators of the enum's entry in ``enums``
-since then: in a format 10 dictionary it states those of its own declaration, which are others where
-two declarations of the enum disagreed. :func:`ddd.deliveries.load_dictionary` reads such an object
-by the entry, which is what the types header of that delivery declared.
+Format 11 added the ``table`` conversion kind, of which a format 10 dictionary carries none. An
+object under an enum states the enumerators of the enum's entry in ``enums`` since then: in a format
+10 dictionary it states those of its own declaration, which are others where two declarations of the
+enum disagreed. :func:`ddd.deliveries.load_dictionary` reads such an object by the entry, which is
+what the types header of that delivery declared.
 """
 
 

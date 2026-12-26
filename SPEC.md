@@ -2643,10 +2643,13 @@ back unchanged: one at format 7 or older holds no `string` conversion, no `init`
 no constant that is not a whole number of at least 1, one at format 9 or older no leaf whose
 `display_identifier` is a path, and one at format 10 or older no `table` conversion. One at format
 10 or older records an object under an enum with the enumerators of the object's own declaration,
-which are another list than the enum's one ([section 3.4](#34-conversions)) where declarations
-disagreed. Its `enums` hold the list the types header of that delivery declared, and a reader was
-built with that header, so each object of such a dictionary **shall** be compared by the entry its
-enum has there. The limits it records are what that delivery's A2L offered, and stay as they are.
+which are another list than the enum's one ([section 3.4](#34-conversions)) where declarations of
+the enum disagreed. Its `enums` hold the list the types header of that delivery declared, and a
+reader was built with that header, so each object of such a dictionary **shall** be compared by the
+entry its enum has there; an enum without one, which that header did not declare either, is compared
+as each object records it. The limits such a dictionary records are what that delivery's A2L
+offered, and stay as they are. The `COMPU_VTAB` of that A2L held the list of whichever object was
+written first, which the dictionary does not record, so a table that differs is no finding.
 Adopting a scalar type is not a change of interface, because the dictionary records the datatype a
 type resolves to ([section 5.3](#53-data-dictionary)).
 

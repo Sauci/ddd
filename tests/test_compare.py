@@ -508,13 +508,42 @@ class TestAnArchiveRecordingAnObjectsOwnEnumerators:
     def test_an_enum_the_archive_does_not_list_is_the_objects_own(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Every version of DDD lists it. A dictionary another program wrote may not."""
-        archive = self.archive(tree, first=1, own=2)
-        archive["enums"] = []
-        self.delivery(tree, "new", first=2, own=2)
+        """An enum stated by a scalar type alone, and that type named by a member alone. Up to
+        0.8.0 the dictionary did not list it, nor did the header declare it."""
+
+        def deliver(name: str, on: int) -> None:
+            write_tree(
+                tree,
+                {
+                    f"{name}.ddd.json": project("P", f"{name}-t.ddd.json", f"{name}-b.ddd.json"),
+                    f"{name}-t.ddd.json": types(
+                        scalar_type("Mode_t", "uint8", conversion=self.mode(on)),
+                        struct_type("Zone_t", value_member("mode", typename="Mode_t")),
+                    ),
+                    f"{name}-b.ddd.json": component(
+                        "B", declare("local", "Zone", typename="Zone_t")
+                    ),
+                },
+            )
+
+        deliver("old", 1)
+        archive = json.loads(resolve(tree, "old.ddd.json").model_dump_json())
+        archive |= {"format": 7, "enums": []}
+        deliver("new", 1)
         assert self.compared(tree, archive, capsys) == (
             EXIT_OK,
             ["new.ddd.json can replace old.json"],
+        )
+        deliver("new", 2)
+        now, was = "enum(Mode_e: M_OFF=0, M_ON=2)", "enum(Mode_e: M_OFF=0, M_ON=1)"
+        assert self.compared(tree, archive, capsys) == (
+            EXIT_FINDINGS,
+            [
+                "new.ddd.json: error[changed-interface]: 'Zone.mode' is not the same object any "
+                f"more (conversion: {now} != {was})",
+                "1 error",
+                "new.ddd.json cannot replace old.json",
+            ],
         )
 
 

@@ -11708,13 +11708,25 @@ class TestWhatThePagesSayOfTheDictionarysFormats:
     def test_format_11_is_said_to_carry_a_table(self) -> None:
         assert (
             "Format 11 carries a :doc:`table conversion <file_formats/conversions>`, each number "
-            "of it as the description wrote it; a format 10 dictionary holds none, and reads back "
-            "unchanged"
+            "of it as the description wrote it; a format 10 dictionary holds none. From format 11 "
         ) in self.DICTIONARY
         assert (
             "`conversion` with its `kind` spelled out and each number of a conversion table as "
             "the declaration wrote it"
         ) in self.SPEC_TEXT
+
+    def test_an_object_of_an_older_dictionary_is_said_to_be_taken_by_its_enums_entry(self) -> None:
+        """And not by the enumerators recorded at the object, which a delivery's header did not
+        have to declare."""
+        assert (
+            "so each object of such a dictionary **shall** be compared by the entry its enum has "
+            "there; an enum without one, which that header did not declare either, is compared as "
+            "each object records it"
+        ) in self.SPEC_TEXT
+        assert (
+            "The entry is what the types header of that delivery declared, whatever the format, "
+            "so a comparison takes each object of an older dictionary by it."
+        ) in self.DICTIONARY
 
 
 def format_statements_of(text: str) -> tuple[list[tuple[int, str]], list[int]]:

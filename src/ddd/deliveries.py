@@ -247,8 +247,9 @@ def _under_the_enums_of_its_header(dictionary: DataDictionary) -> DataDictionary
     finding where the object's declaration had stated the new one all along, and a delivery that
     changed nothing was refused.
 
-    An enum that ``enums`` does not hold, which only another program can have left out, stays as
-    the object states it, and so do the limits, which are what that delivery's a2l offered.
+    An enum that ``enums`` does not hold stays as the object states it: up to 0.8.0, an enum stated
+    by a scalar type alone, and that type named by a member alone, was in neither ``enums`` nor the
+    header. The limits stay as well, which are what that delivery's a2l offered.
     """
     from ddd.models import EnumConversion
 

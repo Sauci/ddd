@@ -194,6 +194,11 @@ A description, a template and what the tool writes from them:
     outside its object's limits, or an enumeration's init no enumerator holds, is newly a warning
     that stops a `--strict` build: correct the init or the limits, or relax the check with `-W
     init-outside-limits=ignore`.
+  - "An enum has one list of enumerators in every output of a run": in a project that relaxes
+    `enum-conflict`, the a2l's `COMPU_VTAB` holds the enumerators of the enum's first copy, where it
+    held those of the object written first, and the limits nobody states are their span; a dataset
+    that keeps such a value by its name, saved with the old a2l, can load another raw value with
+    the new one.
   - "An object is held to the enumerators its enum is generated with": a project that relaxes
     `enum-conflict` can meet `init-invalid`, an error, `limits-out-of-range`, `init-outside-limits`
     or `enum-duplicate-value` at an object whose own copy of the enum is not the first: make the
@@ -276,10 +281,12 @@ A delivery comparison:
     `removed-object`, `removed-unused-object`, `renamed-read-object`, `renamed-object` or
     `reused-name`, where no finding was made.
   - "An enum has one list of enumerators in every output of a run": a project that relaxes
-    `enum-conflict` and reorders its includes meets `changed-interface` for every object of an enum
-    whose first copy changed; and against a baseline 0.11.0 archived, an object whose own copy was
-    not the first can meet `narrowed-limits`, `narrowed-read-limits` or `widened-limits` for limits
-    nobody states, until the baseline is dumped again with this version.
+    `enum-conflict` meets `changed-interface` for every object of an enum whose first copy changed,
+    be it by the order of the includes, by a component or a type added or dropped, or by making the
+    copies agree on another list; and against a baseline 0.11.0 archived, an object whose own copy
+    was not the first can meet `narrowed-limits`, `narrowed-read-limits` or `widened-limits` for
+    limits nobody states, the first and the last of which stop a `--strict` run of a project
+    unchanged since, until the baseline is dumped again with this version.
   - "A member is looked for in its own variable": a delivery that gave a deleted variable's name to
     a renamed one, and passed, stops on `reused-name`, and on `removed-object` where a component
     read the member that went; and a curve over an axis whose name passed to another one is
@@ -1481,8 +1488,12 @@ A build of DDD from its sources, and a release of it:
   header does.  A project whose copies agree migrates nothing, and its header and a2l are the same
   byte for byte.  A baseline 0.11.0 archived records the header's copy of an enum, and each object
   with its own: it is now read by the header's, so a value the header changed is told against it,
-  and a delivery that changed nothing is not refused.  Only limits nobody states can still differ
-  there, for an object whose copy was not the first.
+  and one it kept is not.  Limits nobody states can still differ there, for an object whose copy was
+  not the first.  `narrowed-limits` and `widened-limits` are warnings, so `ddd check --baseline
+  --strict` of a project unchanged since passes with 0.11.0 and exits 1 after the upgrade; dumping
+  the baseline again with this version clears them.  What the archive does not say is whose
+  enumerators the a2l's table held, so a table that changes with the upgrade is not told: a project
+  that relaxes `enum-conflict` compares the `COMPU_VTAB` of its old a2l with that of its new one.
 
 * **Every component has an include guard of its own, and a description that ends in a trigraph does
   not break the build.**  Two components `Valve` and `Valve_`, or `Valve` and `_valve`, were given

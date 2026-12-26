@@ -7,7 +7,7 @@ of the toolbox read.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -842,9 +842,10 @@ def declared(
     return Variable("V", unit, ctype, where, None, DECLARED_ONLY)
 
 
-def told(definition: CType, *declarations: Variable) -> list[str]:
-    """What is said of the units that declare ``V`` otherwise than ``def.c`` defines it."""
-    found = declared_apart(at(definition, "def.c"), declarations, ExternComparison())
+def told(definition: CType, *declarations: Variable, numbers: Container[str] = ()) -> list[str]:
+    """What is said of the units that declare ``V`` otherwise than ``def.c`` defines it, beside a
+    description that states a number for each of ``numbers``."""
+    found = declared_apart(at(definition, "def.c"), declarations, ExternComparison(numbers))
     return [apart.message for apart in found]
 
 
@@ -924,6 +925,68 @@ class TestADeclarationOfAnotherType:
         ``bool`` here, and a ``_Bool`` bitfield there a ``uint8`` one here."""
         assert told(old, declared(new, "use.c")) == []
         assert told(new, declared(old, "use.c")) == []
+
+    def test_a_byte_that_is_described_as_a_number_is_no_boolean(self) -> None:
+        """A compiler takes what a ``bool`` holds for 0 or 1, so that a 5 may be found neither true
+        nor false through one."""
+        byte, flag = "an unsigned integer of 1 byte", "a boolean of 1 byte"
+        for definition, seen, defined, declares in (
+            (U8, BOOL, byte, flag),
+            (BOOL, U8, flag, byte),
+            (Enum("Gear_e", 1, False, (("PARK", 0), ("DRIVE", 5))), BOOL, byte, flag),
+        ):
+            assert told(definition, declared(seen, "use.c"), numbers={"V"}) == [
+                f"'V' is declared as {declares} by 'use.c', and defined as {defined} by 'def.c'"
+            ]
+            assert told(definition, declared(seen, "use.c")) == []
+
+    @pytest.mark.parametrize(
+        ("place", "holding"),
+        [
+            ("V", lambda byte: Array(byte, (4,))),
+            ("V.on", lambda byte: Struct("One_s", 1, (Member("on", byte, 0),))),
+            ("V[0].on", lambda byte: Array(Struct("One_s", 1, (Member("on", byte, 0),)), (2,))),
+            (
+                "V.cell[0][0].on",
+                lambda byte: Struct(
+                    "Cells_s",
+                    6,
+                    (Member("cell", Array(Struct(None, 1, (Member("on", byte, 0),)), (2, 3)), 0),),
+                ),
+            ),
+            (
+                "V.on",
+                lambda byte: Struct(
+                    "Outer_s", 1, (Member(None, Struct(None, 1, (Member("on", byte, 0),)), 0),)
+                ),
+            ),
+        ],
+        ids=["an array", "a member", "of an array", "of an array in one", "of an unnamed one"],
+    )
+    def test_that_goes_by_what_is_described_at_the_place(
+        self, place: str, holding: Callable[[CType], CType]
+    ) -> None:
+        """Written as the a2l names it."""
+        definition, seen = holding(U8), declared(holding(BOOL), "use.c")
+        assert len(told(definition, seen, numbers={place})) == 1
+        assert told(definition, seen, numbers={"W", "W.on", f"{place}.on"}) == []
+
+    def test_a_boolean_is_passed_by_on_the_way_to_a_number(self) -> None:
+        def order(byte: CType) -> Struct:
+            return Struct("Order_s", 2, (Member("on", byte, 0), Member("level", byte, 8)))
+
+        (message,) = told(order(U8), declared(order(BOOL), "use.c"), numbers={"V.level"})
+        assert message.startswith(
+            "'V' is declared with 'V.level' as a boolean of 1 byte at byte 1 of its structure by"
+        )
+
+    def test_each_variable_of_a_structure_is_held_to_what_is_described_of_it(self) -> None:
+        """The members of a pair of structures are walked once, and not past where they differ."""
+        old, new = (Struct("Order_s", 1, (Member("on", byte, 0),)) for byte in (BOOL, U8))
+        comparison = ExternComparison({"V.on", "W.on"})
+        for name in ("V", "W"):
+            definition = replace(at(new, "def.c"), name=name)
+            assert len(declared_apart(definition, [declared(old, "use.c")], comparison)) == 1
 
     def test_the_qualifiers_of_the_variable_are_no_part_of_its_type(self) -> None:
         """``extern const`` gives a unit a view that only reads, and is meant."""

@@ -169,7 +169,7 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
     by_variable: dict[str, list[tuple[str, Held]]] = {}
     for symbol, held in placed.held.items():
         by_variable.setdefault(held.variable.name, []).append((symbol, held))
-    comparison = ExternComparison()
+    comparison = ExternComparison(_numbers(dictionary))
     found: list[Mismatch] = []
     for name in sorted({*by_variable, *placed.apart}):
         if name in placed.apart:
@@ -216,6 +216,19 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
         )
         found.extend(_declarations(name, symbols[0][1], objects.get(name) or instances[name]))
     return found
+
+
+def _numbers(dictionary: DataDictionary) -> set[str]:
+    """What the description states a number for, and not a flag, by the path C reaches it by. A
+    bitfield may be a flag, whose description is a ``uint8``: it refuses a ``boolean`` of a width
+    (``elf-boolean-bitfield``)."""
+    return {
+        entry.name for entry in dictionary.objects if entry.datatype is not Datatype.BOOLEAN
+    } | {
+        entry.name
+        for entry in dictionary.leaves
+        if entry.datatype is not Datatype.BOOLEAN and entry.bits is None
+    }
 
 
 def _declarations(

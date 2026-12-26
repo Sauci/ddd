@@ -5083,7 +5083,10 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "every difference is judged as the definition's is. The type it declares is held to "
             "the one the variable is defined with, by what [section 7.3](#73-toolbox) holds it to: "
             "the linker compares no type, so a unit declaring `extern float Gain;` links with the "
-            "one that defines `unsigned int Gain;`, and reads its bytes as what they are not.",
+            "one that defines `unsigned int Gain;`, and reads its bytes as what they are not. The "
+            "description adds what an image does not say, whether an unsigned byte is a number or "
+            "a flag: a boolean is another type than one it states a number for, a bitfield aside, "
+            "for which it has no `boolean`.",
             "That is a finding of its own, one for each line of the source that declares the "
             "variable so, and for each type where a macro has the line declare several, naming "
             "the units compiled with it, five by name and the rest counted, what each of the two "
@@ -5102,7 +5105,8 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "finding of its own, one for each line of the source that does, naming the units "
             "compiled with it: the linker compares no type, so those units use the variable as "
             "what it is not. An integer for an enum of its size and sign is no other type, nor is "
-            "an unsigned one of one byte for a boolean, nor an array declared without its length.",
+            "an array declared without its length, nor a ``bool`` for an unsigned integer of one "
+            "byte, or that for it, unless the description states a number there.",
             "Only declarations the image's debug information states are seen, which gcc writes "
             "for a variable a unit uses and clang does not, none written inside a function, and "
             "none of a name two globals had before the link, as a library leaves it that keeps its "
@@ -5375,13 +5379,16 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "The two types are held to each other as those of two definitions are, but that a unit "
             "may state in other words what the variable is. An enum and the integer of its size "
             "and sign are one type here, whatever the enum lists, and so are a boolean and the "
-            "unsigned integer of one byte, as AUTOSAR's `boolean` is one.",
+            "unsigned integer of one byte: AUTOSAR's `boolean` is one, and an image does not say "
+            "of such a byte whether it is a flag, so that an `extern bool` of a number is told by "
+            "`--image` alone, where the description states one ([section "
+            "4](#4-consistency-checks)).",
             "Nothing is held against a type of C++ that the reader does not take apart, a class or "
             "a structure with a base class or a static member, since one header may give a unit of "
             "C the variable as a plain structure, or as the number that a `std::atomic` is of. A "
             "`char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned integer it "
             "is in C. The variable's `const` and `volatile` do not count either, which `--image` "
-            "holds to the description ([section 4](#4-consistency-checks)).",
+            "holds to the description.",
             "An array whose length one of them leaves out, as `extern float Table[];` does, is "
             "compared by its elements and by the dimensions both state.",
             "The declarations are those the debug information states at the top of a unit, of "
@@ -5409,7 +5416,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "declared with it.",
             "The types are compared as those of two definitions are, but for `const` and "
             "`volatile`, and an integer of the size and the sign of an enum may stand for it, as "
-            "an unsigned one of one byte may for a boolean. A class of C++, or a structure with a "
+            "an unsigned one of one byte may for a boolean: an image does not say whether that is "
+            "a flag, as AUTOSAR's `boolean` is, or a number, which a description does say beside "
+            "`--image`. A class of C++, or a structure with a "
             "base class or a static member, is held to nothing, since the tool does not take it "
             "apart. An array declared without its length, as `extern float Table[];`, is compared "
             "by its elements.",

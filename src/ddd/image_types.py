@@ -22,7 +22,7 @@ image is read, as that one is.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Container, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -288,13 +288,14 @@ class Comparison:
         one, other = peeled(first.type, compared=True), peeled(second.type, compared=True)
         if not (self._stated(one) and self._stated(other)):
             return None
-        apart = self._apart(one, other, qualified=self._qualified)
+        root: _Trail = (None, first.name)
+        apart = self._apart(one, other, root, qualified=self._qualified)
         if apart is not None:
             ours, theirs = apart
             return f"as {ours}", f"as {theirs}"
         # The walks under way, the innermost last, and no call within a call for them: an image
         # may nest its structures deeper than calls go.
-        walks = [self._inside(one, other, (None, first.name))]
+        walks = [self._inside(one, other, root)]
         while walks:
             found = next(walks[-1], None)
             if found is None:
@@ -324,6 +325,8 @@ class Comparison:
     def _member(self, one: Member, other: Member, trail: _Trail) -> tuple[str, str] | _Walk:
         """The place of a member where the two differ on it, else the walk within it."""
         ours, theirs = peeled(one.type, compared=True), peeled(other.type, compared=True)
+        # C reaches the members of an unnamed structure as those of the one holding it.
+        within: _Trail = trail if one.name is None else (trail, f".{one.name}")
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
             one.name != other.name
@@ -332,12 +335,11 @@ class Comparison:
             or (
                 self._stated(ours)
                 and self._stated(theirs)
-                and self._apart(ours, theirs) is not None
+                and self._apart(ours, theirs, within) is not None
             )
         ):
             return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
-        # C reaches the members of an unnamed structure as those of the one holding it.
-        return self._inside(ours, theirs, trail if one.name is None else (trail, f".{one.name}"))
+        return self._inside(ours, theirs, within)
 
     def _member_words(self, member: Member, found: Peeled, trail: _Trail) -> str:
         """A member of the structure at ``trail``: its name, its type and its place."""
@@ -362,17 +364,22 @@ class Comparison:
         return found.stated
 
     def _apart(
-        self, one: Peeled, other: Peeled, *, qualified: bool = False
+        self, one: Peeled, other: Peeled, trail: _Trail, *, qualified: bool = False
     ) -> tuple[str, str] | None:
-        """Two types in words, down to the members of a structure and the enumerators of an enum,
-        which are walked one by one; None where nothing tells them apart so far."""
+        """The two types at ``trail`` in words, down to the members of a structure and the
+        enumerators of an enum, which are walked one by one; None where nothing tells them apart
+        so far."""
         if (
-            self._kind(one.core) == self._kind(other.core)
+            self._one_kind(one.core, other.core, trail)
             and _one_shape(one.dimensions, other.dimensions)
             and not (qualified and (one.const, one.volatile) != (other.const, other.volatile))
         ):
             return None
         return self._words(one, qualified=qualified), self._words(other, qualified=qualified)
+
+    def _one_kind(self, one: CType, other: CType, trail: _Trail) -> bool:
+        """Whether the two at ``trail`` are one thing, but for the parts of it."""
+        return self._kind(one) == self._kind(other)
 
     def _kind(self, core: CType) -> tuple[str | None, int, int]:
         """What tells ``core`` from another type: what it is, its size, and of how many parts."""
@@ -411,6 +418,10 @@ class Comparison:
         return core.what
 
 
+_FLAG: Final = frozenset({("a boolean", 1, 0), ("an unsigned integer", 1, 0)})
+"""What a flag of one byte is, in the code of one project: C's own boolean, and AUTOSAR's."""
+
+
 class ExternComparison(Comparison):
     """A definition and an ``extern`` of another unit, which is right wherever it reads the bytes as
     what they are, and says so in other words than another definition could.
@@ -419,21 +430,30 @@ class ExternComparison(Comparison):
     and AUTOSAR's boolean an unsigned one of one byte. A unit of C++ may be given a class by the
     header that gives one of C a plain structure, or a number, as ``std::atomic`` beside
     ``_Atomic`` is written, and a ``char16_t`` where that has an unsigned integer.
+
+    An image does not say of an unsigned byte whether it is a flag or a number, which a compiler
+    may not be told is a flag. A description does: ``numbers`` are the parts of the variables it
+    states a number for, each by the path that C reaches it by. It is taken to say one thing of a
+    member in every variable of a structure, whose members are walked once.
     """
 
     _qualified = False
 
-    def __init__(self) -> None:
+    def __init__(self, numbers: Container[str] = ()) -> None:
         super().__init__(enumerators=False)
+        self._numbers = numbers
 
     def _stated(self, found: Peeled) -> bool:
         unread = isinstance(found.core, Unsupported) and found.core.what in UNREAD
         return super()._stated(found) and not unread
 
+    def _one_kind(self, one: CType, other: CType, trail: _Trail) -> bool:
+        if {self._kind(one), self._kind(other)} == _FLAG:
+            return _spelled(trail) not in self._numbers
+        return super()._one_kind(one, other, trail)
+
     def _kind(self, core: CType) -> tuple[str | None, int, int]:
-        if isinstance(core, Base) and (
-            core.encoding == DW_ATE_UTF or (core.encoding == DW_ATE_BOOLEAN and core.size == 1)
-        ):
+        if isinstance(core, Base) and core.encoding == DW_ATE_UTF:
             core = replace(core, encoding=DW_ATE_UNSIGNED)
         return super()._kind(core)
 

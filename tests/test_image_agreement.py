@@ -1445,6 +1445,78 @@ class TestAConsumersDeclaration:
             self.WRONG,
         ]
 
+    @pytest.mark.parametrize(
+        ("datatype", "defined", "seen", "words"),
+        [
+            ("boolean", U8, BOOL, None),
+            ("boolean", BOOL, U8, None),
+            ("uint8", U8, BOOL, ("a boolean", "an unsigned integer")),
+        ],
+        ids=["AUTOSAR's boolean", "the generated c's", "a number"],
+    )
+    def test_the_description_tells_a_number_from_a_flag(
+        self,
+        tmp_path: Path,
+        datatype: str,
+        defined: CType,
+        seen: CType,
+        words: tuple[str, str] | None,
+    ) -> None:
+        dictionary = described(declare("local", "V", datatype), tmp_path=tmp_path)
+        declaration = Variable("V", "c.c", seen, None, None, DECLARED_ONLY, True)
+        held = replace(image(stored("V", defined)), declarations=(declaration,))
+        assert judged(dictionary, held, "V")[0] == [
+            f"'V' is declared as {declares} of 1 byte by 'c.c', and defined as {defines} of 1 byte "
+            "by 'unit.c'"
+            for declares, defines in ([] if words is None else [words])
+        ]
+
+    def test_and_of_a_structure_member_by_member(self, tmp_path: Path) -> None:
+        """A ``uint8`` bitfield may be a flag, since the description refuses a ``boolean`` one, and
+        of a member of an external type it says nothing."""
+        dictionary = described(
+            declare("local", "S", typename="Sample_t"),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Driver_t", "header": "driver.h"},
+                    struct_type(
+                        "Sample_t",
+                        member_of("on", "boolean"),
+                        bits_member("ready", "uint8", 1),
+                        member_of("driver", typename="Driver_t"),
+                        member_of("level", "uint8"),
+                    ),
+                )
+            },
+        )
+
+        def layout(byte: CType, level: CType) -> Struct:
+            driver = Struct("Driver_t", 1, (Member("up", byte, 0),))
+            return Struct(
+                "Sample_t",
+                4,
+                (
+                    Member("on", byte, 0),
+                    Member("ready", byte, 8, 1),
+                    Member("driver", driver, 16),
+                    Member("level", level, 24),
+                ),
+            )
+
+        def said(level: CType) -> list[str]:
+            seen = layout(BOOL, level)
+            declaration = Variable("S", "c.c", seen, None, None, DECLARED_ONLY, True)
+            held = replace(image(stored("S", layout(U8, U8))), declarations=(declaration,))
+            return judged(dictionary, held, "S.on", "S.level")[0]
+
+        assert said(U8) == []
+        assert said(BOOL) == [
+            "'S' is declared with 'S.level' as a boolean of 1 byte at byte 3 of its structure by "
+            "'c.c', and defined with 'S.level' as an unsigned integer of 1 byte at byte 3 of its "
+            "structure by 'unit.c'"
+        ]
+
     def test_what_an_enum_lists_is_the_description_s_to_say(self, tmp_path: Path) -> None:
         dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
         older = replace(ENUM_U16, enumerators=(("OFF", 0),))

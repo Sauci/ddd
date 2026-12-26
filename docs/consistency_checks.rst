@@ -941,12 +941,13 @@ it is either a smell or a decision somebody should have taken consciously.
        of an object c leaves undefined; every difference is judged as the definition's is. An
        ``extern`` that gives the variable another type than its definition has is a finding of
        its own, one for each line of the source that does, naming the units compiled with it: the
-       linker compares no type, so those units use the variable as what it is not. An integer for
-       an enum of its size and sign is no other type, nor is an unsigned one of one byte for a
-       boolean, nor an array declared without its length. Only declarations the image's debug
-       information states are seen, which gcc writes for a variable a unit uses and clang does not,
-       none written inside a function, and none of a name two globals had before the link, as a
-       library leaves it that keeps its names to itself.
+       linker compares no type, so those units use the variable as what it is not. An integer for an
+       enum of its size and sign is no other type, nor is an array declared without its length, nor
+       a ``bool`` for an unsigned integer of one byte, or that for it, unless the description states
+       a number there. Only declarations the image's debug information states are seen, which gcc
+       writes for a variable a unit uses and clang does not, none written inside a function, and
+       none of a name two globals had before the link, as a library leaves it that keeps its names
+       to itself.
 
 Information
 ~~~~~~~~~~~

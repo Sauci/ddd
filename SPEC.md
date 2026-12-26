@@ -2109,16 +2109,18 @@ Warnings:
   every difference is judged as the definition's is. The type it declares is held to the one the
   variable is defined with, by what [section 7.3](#73-toolbox) holds it to: the linker compares no
   type, so a unit declaring `extern float Gain;` links with the one that defines `unsigned int
-  Gain;`, and reads its bytes as what they are not. That is a finding of its own, one for each line
-  of the source that declares the variable so, and for each type where a macro has the line declare
-  several, naming the units compiled with it, five by name and the rest counted, what each of the
-  two is where they first differ, and in notes the line and the definition's. The declarations are
-  those the image's debug information states at the top of a unit, of which gcc writes one for a
-  variable the unit uses and clang none, so the images of clang say nothing of them, and one written
-  inside a function is not read. Nor is one held to anything where two globals had its name before
-  the link, since which of them it means is not known ([section 7.3](#73-toolbox)). It is a warning,
-  so a `--strict` build stops at it; the A2L is written from the description either way, and a
-  calibration tool reads the image by it.
+  Gain;`, and reads its bytes as what they are not. The description adds what an image does not say,
+  whether an unsigned byte is a number or a flag: a boolean is another type than one it states a
+  number for, a bitfield aside, for which it has no `boolean`. That is a finding of its own, one for
+  each line of the source that declares the variable so, and for each type where a macro has the
+  line declare several, naming the units compiled with it, five by name and the rest counted, what
+  each of the two is where they first differ, and in notes the line and the definition's. The
+  declarations are those the image's debug information states at the top of a unit, of which gcc
+  writes one for a variable the unit uses and clang none, so the images of clang say nothing of
+  them, and one written inside a function is not read. Nor is one held to anything where two globals
+  had its name before the link, since which of them it means is not known
+  ([section 7.3](#73-toolbox)). It is a warning, so a `--strict` build stops at it; the A2L is
+  written from the description either way, and a calibration tool reads the image by it.
 
 Information:
 
@@ -4154,21 +4156,22 @@ finding for each line of the source that declares a variable so, and for each ty
 the line declare several, naming the units compiled with it, five by name and the rest counted. The
 two types are held to each other as those of two definitions are, but that a unit may state in other
 words what the variable is. An enum and the integer of its size and sign are one type here, whatever
-the enum lists, and so are a boolean and the unsigned integer of one byte, as AUTOSAR's `boolean` is
-one. Nothing is held against a type of C++ that the reader does not take apart, a class or a
-structure with a base class or a static member, since one header may give a unit of C the variable
-as a plain structure, or as the number that a `std::atomic` is of. A `char16_t` or a `char32_t`,
-each a type of its own in C++, is the unsigned integer it is in C. The variable's `const` and
-`volatile` do not count either, which `--image` holds to the description
-([section 4](#4-consistency-checks)). An array whose length one of them leaves out, as `extern float
-Table[];` does, is compared by its elements and by the dimensions both state. The declarations are
-those the debug information states at the top of a unit, of which gcc writes one for a variable the
-unit uses and clang none. One that names another symbol, with `__asm__`, is not of the variable. Nor
-is an `extern` held to a definition where the definitions do not agree, no one of them being right,
-or where two globals had the name before the link, as a tool leaves them that makes the symbols of a
-module local first: nothing says which of the two a unit was given, though the debug information may
-describe only one of them, the other's unit being built without `-g`, and the linker may have kept
-only one.
+the enum lists, and so are a boolean and the unsigned integer of one byte: AUTOSAR's `boolean` is
+one, and an image does not say of such a byte whether it is a flag, so that an `extern bool` of a
+number is told by `--image` alone, where the description states one
+([section 4](#4-consistency-checks)). Nothing is held against a type of C++ that the reader does not
+take apart, a class or a structure with a base class or a static member, since one header may give a
+unit of C the variable as a plain structure, or as the number that a `std::atomic` is of. A
+`char16_t` or a `char32_t`, each a type of its own in C++, is the unsigned integer it is in C. The
+variable's `const` and `volatile` do not count either, which `--image` holds to the description. An
+array whose length one of them leaves out, as `extern float Table[];` does, is compared by its
+elements and by the dimensions both state. The declarations are those the debug information states
+at the top of a unit, of which gcc writes one for a variable the unit uses and clang none. One that
+names another symbol, with `__asm__`, is not of the variable. Nor is an `extern` held to a
+definition where the definitions do not agree, no one of them being right, or where two globals had
+the name before the link, as a tool leaves them that makes the symbols of a module local first:
+nothing says which of the two a unit was given, though the debug information may describe only one
+of them, the other's unit being built without `-g`, and the linker may have kept only one.
 
 What the image states, the declaration states:
 

@@ -1154,19 +1154,20 @@ A build of DDD from its sources, and a release of it:
   describes the variable as it is defined.  Either is one finding for each line of the source that
   declares a variable so, with the units compiled with it and what each of the two is.  The size and
   the encoding of an element, the shape and the members of a structure count.  An integer for an
-  enum of its size and sign, an unsigned one of one byte for a boolean, a table declared without its
-  length and the names of types do not, and neither does a class of C++, or a structure with a base
-  class, which DDD does not read.  The `const` and the `volatile` of an `extern` are held to the
-  description, with `--image` alone, as they were, but for two mistakes.  One that is wrong is no
-  longer missed where the unit has the file name of the one that defines the variable, as each of
-  two directories may have a `config.c`.  And three that are right are no longer named: one that
-  `__asm__` binds to another symbol, one that is `_Atomic` and `volatile` under DWARF 5, and a
-  `const` table that a unit of C++ declares without its length.  Only gcc records what a unit
-  declares and does not define, and one declared inside a function is not read.  Nor is one held to
-  anything where two globals had the name before the link, as a library leaves it that keeps its
-  names to itself.  Migrating costs a fix of the header: a `STRICT` build stops and writes no a2l,
-  unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through.  `from-elf` takes no
-  `--strict`, and exits as before.
+  enum of its size and sign, a table declared without its length and the names of types do not, and
+  neither does a class of C++, or a structure with a base class, which DDD does not read.  Nor does
+  an unsigned integer of one byte for a boolean, as AUTOSAR has it, but for `--image` where the
+  description states a number: an image does not say which of the two such a byte is.  The `const`
+  and the `volatile` of an `extern` are held to the description, with `--image` alone, as they were,
+  but for two mistakes.  One that is wrong is no longer missed where the unit has the file name of
+  the one that defines the variable, as each of two directories may have a `config.c`.  And three
+  that are right are no longer named: one that `__asm__` binds to another symbol, one that is
+  `_Atomic` and `volatile` under DWARF 5, and a `const` table that a unit of C++ declares without
+  its length.  Only gcc records what a unit declares and does not define, and one declared inside a
+  function is not read.  Nor is one held to anything where two globals had the name before the link,
+  as a library leaves it that keeps its names to itself.  Migrating costs a fix of the header: a
+  `STRICT` build stops and writes no a2l, unless `-W elf-mismatch=ignore`, or `SEVERITY` in cmake,
+  lets it through.  `from-elf` takes no `--strict`, and exits as before.
 
 * **`ddd tool from-elf` warns where a structure is laid out otherwise than the generated C would lay
   it out.**  The image states where each member sits and how large the structure is, and the tool

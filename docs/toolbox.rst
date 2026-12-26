@@ -283,13 +283,14 @@ each line of the source that declares a variable so, shown at that line, and it 
 compiled with it, five of them and how many more there are. A structure that a header has out of
 date is told at each variable declared with it. The types are compared as those of two definitions
 are, but for ``const`` and ``volatile``, and an integer of the size and the sign of an enum may
-stand for it, as an unsigned one of one byte may for a boolean. A class of C++, or a structure with
-a base class or a static member, is held to nothing, since the tool does not take it apart. An array
-declared without its length, as ``extern float Table[];``, is compared by its elements. Only gcc
-records what a unit declares of a variable it uses and does not define, and an ``extern`` written
-inside a function is not read. Neither is one held to anything whose name two globals had before the
-link, as a library leaves it that keeps its names to itself: the image does not say which of the two
-a unit was given.
+stand for it, as an unsigned one of one byte may for a boolean: an image does not say whether that
+is a flag, as AUTOSAR's ``boolean`` is, or a number, which a description does say beside
+``--image``. A class of C++, or a structure with a base class or a static member, is held to
+nothing, since the tool does not take it apart. An array declared without its length, as ``extern
+float Table[];``, is compared by its elements. Only gcc records what a unit declares of a variable
+it uses and does not define, and an ``extern`` written inside a function is not read. Neither is one
+held to anything whose name two globals had before the link, as a library leaves it that keeps its
+names to itself: the image does not say which of the two a unit was given.
 
 Where a linker script overlays two sections at one address, the variable's section is the one its
 symbol names; a variable that nothing places in either is ``elf-section-ambiguous``. A name two

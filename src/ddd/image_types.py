@@ -448,9 +448,8 @@ class ExternComparison(Comparison):
         return super()._stated(found) and not unread
 
     def _one_kind(self, one: CType, other: CType, trail: _Trail) -> bool:
-        if {self._kind(one), self._kind(other)} == _FLAG:
-            return _spelled(trail) not in self._numbers
-        return super()._one_kind(one, other, trail)
+        ours, theirs = self._kind(one), self._kind(other)
+        return ours == theirs or ({ours, theirs} == _FLAG and _spelled(trail) not in self._numbers)
 
     def _kind(self, core: CType) -> tuple[str | None, int, int]:
         if isinstance(core, Base) and core.encoding == DW_ATE_UTF:

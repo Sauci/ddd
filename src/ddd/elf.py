@@ -844,8 +844,8 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
 
     clang names the symbol of a variable it moved or reduced as the variable, a dot and more:
     under link-time optimisation a ``static`` whose name another unit has as well (``Count.5``) or
-    that another unit reads (``Count.llvm.123``), and at ``-O2`` already a ``static`` structure of
-    one member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
+    that another unit reads (``Count.llvm.123``), and from ``-O1`` on a ``static`` structure of one
+    member (``Box.0``), which that optimisation does to a global as well. No name of C holds a
     dot, so what stands before the first one is the variable's.
     """
     sizes: dict[tuple[str, int], set[int]] = {}

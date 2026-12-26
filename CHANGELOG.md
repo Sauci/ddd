@@ -1102,18 +1102,18 @@ A build of DDD from its sources, and a release of it:
   tested.  Migrating costs a build that has such a variable: its a2l record is at address 0 with a
   warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it.
 
-* **The images clang writes beyond `-O2` are read.**  `ddd generate a2l --image` and `ddd tool
-  from-elf` missed three things clang does there.  At `-O3` and `-Oz` for Arm it puts variables one
+* **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and `ddd tool
+  from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables one
   function uses into a block, and states each as the block's address and an offset: every one past
   the first was said to be at no fixed address, so the a2l had it at address 0, with a warning.
   Under `-flto` it writes a type two units use into one of them, and the image was refused as
-  damaged, or read, by which variable was asked for first.  And it renames what it moves, a `static`
-  to `Count.5` or `Count.llvm.7` and a structure of one member to `Box.0`, which was said to be
-  discarded by the linker.  Each now has its address, its type and its initial value, and the
-  `SYMBOL_LINK` of a renamed one names the symbol the image has.  A `static` of an image linked with
-  `-Wl,-x`, by gcc as well, is no longer said to be discarded because the linker wrote a local
-  symbol of its own.  What gcc's link-time optimisation writes is refused as before.  Nothing to
-  migrate.
+  damaged, or read, by which variable was asked for first.  And it renames a variable: under `-flto`
+  a `static` to `Count.5` or `Count.llvm.7`, and from `-O1` on a `static` structure of one member to
+  `Box.0`, which was said to be discarded by the linker.  Each now has its address, its type and its
+  initial value, and the `SYMBOL_LINK` of a renamed one names the symbol the image has.  A `static`
+  of an image linked with `-Wl,-x`, by gcc as well, is no longer said to be discarded because the
+  linker wrote a local symbol of its own.  What gcc's link-time optimisation writes is refused as
+  before.  Nothing to migrate.
 
 * **Units that give one variable two types are named, where only two sizes were.**  A linker looks
   at no type, so `unsigned int Gain` in one unit and `float Gain` in another are one variable under

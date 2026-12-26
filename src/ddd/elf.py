@@ -104,6 +104,9 @@ signed enum written in one of them is sign-extended from that width only where t
 enum's whole width (gcc writes a positive enumerator as the ``dataN`` that holds it, so a
 narrower one is positive)."""
 
+ATOMIC: Final = "an _Atomic type"
+"""What the reader says of a type a unit calls ``_Atomic``, which DWARF states from version 5 on: a
+unit of an earlier version states the same type without a word of it."""
 _UNSUPPORTED: Final = {
     "DW_TAG_pointer_type": "a pointer",
     "DW_TAG_union_type": "a union",
@@ -112,7 +115,7 @@ _UNSUPPORTED: Final = {
     "DW_TAG_rvalue_reference_type": "a reference",
     "DW_TAG_subroutine_type": "a function",
     "DW_TAG_ptr_to_member_type": "a pointer to member",
-    "DW_TAG_atomic_type": "an _Atomic type",
+    "DW_TAG_atomic_type": ATOMIC,
     "DW_TAG_unspecified_type": "an unspecified type",
 }
 

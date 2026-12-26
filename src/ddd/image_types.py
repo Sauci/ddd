@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ddd.elf import (
+    ATOMIC,
     DROPPED,
     DW_ATE_BOOLEAN,
     DW_ATE_FLOAT,
@@ -48,6 +49,7 @@ from ddd.models import format_shape
 
 _SIGNED = frozenset({DW_ATE_SIGNED, DW_ATE_SIGNED_CHAR})
 _UNSIGNED = frozenset({DW_ATE_UNSIGNED, DW_ATE_UNSIGNED_CHAR})
+_ATOMIC = Unsupported(ATOMIC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +250,7 @@ class Comparison:
     def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
         """What each says there; None where they agree."""
         one, other = peeled(first.type), peeled(second.type)
-        if not one.stated or not other.stated:
+        if not _comparable(one, other):
             return None
         ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
         if ours != theirs:
@@ -274,13 +276,12 @@ class Comparison:
 
     def _member(self, one: Member, other: Member, path: str) -> tuple[str, str] | None:
         ours, theirs = peeled(one.type), peeled(other.type)
-        stated = ours.stated and theirs.stated
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
             one.name != other.name
             or one.bit_size != other.bit_size
             or (placed and one.bit_offset != other.bit_offset)
-            or (stated and self._words(ours) != self._words(theirs))
+            or (_comparable(ours, theirs) and self._words(ours) != self._words(theirs))
         ):
             return self._member_words(one, ours, path), self._member_words(other, theirs, path)
         # C reaches the members of an unnamed structure as those of the one holding it.
@@ -328,6 +329,12 @@ class Comparison:
             return f"{kind_of(core)} of {counted(core.size, 'byte')}"
         assert isinstance(core, Unsupported)
         return core.what
+
+
+def _comparable(one: Peeled, other: Peeled) -> bool:
+    """Whether two units say of a type what can be held against each other: neither leaves it out,
+    and not one of them alone calls it ``_Atomic``, which the other may have no word for."""
+    return one.stated and other.stated and (one.core == _ATOMIC) == (other.core == _ATOMIC)
 
 
 def _enumerators(one: Enum, other: Enum, path: str) -> tuple[str, str] | None:

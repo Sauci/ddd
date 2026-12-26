@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from ddd.elf import (
+    ATOMIC,
     DISCARDED,
     DROPPED,
     DW_ATE_BOOLEAN,
@@ -358,6 +359,22 @@ class TestWhatAUnitLeavesOut:
         left_out, whole = wrap(Unsupported(what)), wrap(PAIR)
         assert said(left_out, whole) == []
         assert said(whole, left_out) == []
+
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_a_type_that_one_unit_alone_calls_atomic_agrees_with_any(self, wrap: object) -> None:
+        """DWARF states ``_Atomic`` from version 5 on, and a unit of an earlier one states the same
+        type without it."""
+        assert callable(wrap)
+        atomic, plain = wrap(Unsupported(ATOMIC)), wrap(U32)
+        assert said(atomic, plain) == []
+        assert said(plain, atomic) == []
+        assert said(atomic, atomic) == []
+
+    def test_a_member_that_one_unit_calls_atomic_is_held_to_its_name(self) -> None:
+        assert said(nested(Unsupported(ATOMIC), name="ticks"), nested(U32)) == [
+            ("a.c", "with 'V.ticks' as an _Atomic type at byte 4 of its structure"),
+            ("b.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+        ]
 
     def test_a_place_the_image_does_not_state_agrees_with_any(self) -> None:
         assert said(nested(U32, bit_offset=None), nested(U32)) == []

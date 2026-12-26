@@ -32,6 +32,7 @@ from ddd.elf import (
     OTHER_SCOPE,
     REMOVED,
     THREAD_LOCAL,
+    UNSIZED,
     Array,
     Base,
     CType,
@@ -2468,7 +2469,7 @@ class TestAnExternOfAnotherType:
             (Qualified(U32, volatile=True), U32),
             (Enum("E", 4, False, (("ON", 1),)), U32),
             (Enum("E", 4, False, (("ON", 1),)), Enum("E", 4, False, (("ON", 2),))),
-            (Array(U32, (2,)), Unsupported("an array without a length", element=U32)),
+            (Array(U32, (2,)), Unsupported(UNSIZED, element=U32)),
             (U32, Unsupported("void")),
         ],
         ids=[
@@ -2537,6 +2538,23 @@ class TestAnExternOfAnotherType:
                 [unit],
                 [("elf-extern-conflict", self.WRONG.format("use.c", "b.c"))],
             )
+
+    def test_a_static_that_is_one_with_a_global_is_not_what_an_extern_is_held_to(self) -> None:
+        """The unit that defines the global was built without types; the constant of another, which
+        the linker found to be of the same content, says more of itself and defines no global."""
+
+        def queue(count: CType) -> Struct:
+            item = Unsupported(UNSIZED, element=U16)
+            return Struct("Queue_s", 4, (Member("count", count, 0), Member("item", item, 32)))
+
+        img = self.with_declarations(
+            [
+                stored("Gain", Unsupported("void"), unit="b.c"),
+                stored("Gain", queue(U32), unit="a.c", external=False),
+            ],
+            self.declared(queue(F32)),
+        )
+        assert self.told(img, "Gain") == (["a.c"], [])
 
     def test_the_definition_named_is_the_first_that_states_the_type(self) -> None:
         """In the order of the link, as beside an a2l, and whichever unit a prefix takes. The one

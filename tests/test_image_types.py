@@ -7,7 +7,7 @@ of the toolbox read.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -549,6 +549,14 @@ class TestWhatAUnitLeavesOut:
         assert fullest([untyped, at(Unsupported(UNTYPED), "b.c")]) is untyped
         assert fullest([at(POINTER, "a.c"), whole]).unit == "a.c"
 
+    @pytest.mark.parametrize("wrap", [lambda ctype: ctype, nested], ids=["whole", "a member"])
+    def test_one_that_leaves_a_length_out_does_not_where_another_states_it(
+        self, wrap: Callable[[CType], CType]
+    ) -> None:
+        open_ended, whole = at(wrap(unsized(U16)), "a.c"), at(wrap(Array(U16, (4,))), "b.c")
+        assert fullest([open_ended, whole]) is whole
+        assert fullest([open_ended, at(Unsupported(UNTYPED), "c.c")]) is open_ended
+
     def test_one_that_says_atomic_leaves_out_how_large_the_type_is(self) -> None:
         """A compiler may make it larger than the type it is of, and DWARF does not say so."""
         atomic, plain = at(nested(Unsupported(ATOMIC, U32)), "a.c"), at(nested(U32), "b.c")
@@ -771,6 +779,11 @@ class TestADeclarationOfAnotherType:
         assert told(definition, declared(Qualified(F32, const=True), "use.c")) == [
             self.WRONG.format("'use.c'")
         ]
+
+    def test_nor_are_they_where_the_length_is_left_out_as_well(self) -> None:
+        """``extern const uint32_t Table[];``, the header's way to hand out a table to read."""
+        view = declared(unsized(Qualified(U32, const=True)), "use.c")
+        assert told(Array(U32, (4,)), view) == []
 
     def test_the_units_one_line_is_compiled_into_are_told_at_once(self) -> None:
         """One header is one mistake to mend, however many units include it."""

@@ -271,8 +271,17 @@ class TestTypes:
             {"DW_AT_upper_bound": Attr([0x91, 0x00], "DW_FORM_exprloc")},
             {"DW_AT_lower_bound": Attr([0x91, 0x00], "DW_FORM_exprloc"), "DW_AT_upper_bound": 3},
             {"DW_AT_count": 0},
+            {"DW_AT_count": -1},
+            {"DW_AT_lower_bound": 5, "DW_AT_upper_bound": 3},
         ],
-        ids=["flexible", "variable length", "variable lower bound", "zero length"],
+        ids=[
+            "flexible",
+            "variable length",
+            "variable lower bound",
+            "zero length",
+            "a count below zero",
+            "an end before the start",
+        ],
     )
     def test_an_array_without_a_fixed_positive_size_is_unsupported_and_says_what_it_is_of(
         self, bounds: dict[str, Any]
@@ -935,6 +944,21 @@ class TestVariables:
             ("Shared", "config.c", DECLARED_ONLY)
         ]
 
+    def test_a_variable_of_a_namespace_declares_none_of_its_short_name(self) -> None:
+        """``float Scope::Shared;``, which completes a declaration inside the namespace, beside the
+        ``Shared`` of a unit in C."""
+        inside = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        scoped = die(
+            "DW_TAG_variable", specification=inside, DW_AT_location=Attr(AT, "DW_FORM_exprloc")
+        )
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", variable(b"Shared")), "def.c"),
+            FakeUnit(die("DW_TAG_compile_unit", scoped), "scope.cc"),
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        assert found == []
+
     @pytest.mark.parametrize("attribute", ["DW_AT_linkage_name", "DW_AT_MIPS_linkage_name"])
     @pytest.mark.parametrize(("symbol", "listed"), [(b"Raw_Shared", []), (b"Shared", ["Shared"])])
     def test_a_declaration_of_another_symbol_is_none_of_the_variable_of_its_name(
@@ -1388,6 +1412,15 @@ class TestLaziness:
         assert (there.address, there.missing, read) == (0x10, "", [])
         assert (there.type, read) == (Base("float", DW_ATE_FLOAT, 4), ["type"])
         assert (there.declared_at, read) == (Declared("a.c", 3), ["type", "declaration"])
+
+    def test_a_unit_that_says_nothing_of_itself_has_empty_names(self) -> None:
+        with (FIXTURES / "externs-disagree.elf").open("rb") as stream:
+            dwarf = ELFFile(stream).get_dwarf_info()
+            unit = next(dwarf.iter_CUs())
+            for attribute in ("DW_AT_name", "DW_AT_producer", "DW_AT_comp_dir"):
+                del unit.get_top_DIE().attributes[attribute]
+            found = _PyelftoolsUnit(unit, dwarf, "img.elf", {})
+        assert (found.name, found.producer, found.directory) == ("", "", "")
 
     def test_a_unit_without_a_line_program_reads_no_file_table(self) -> None:
         unit = _PyelftoolsUnit.__new__(_PyelftoolsUnit)

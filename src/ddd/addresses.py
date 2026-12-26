@@ -249,7 +249,7 @@ class Placed:
 
     apart: dict[str, tuple[Variable, Apart]] = field(default_factory=dict, compare=False)
     """The variables on whose type the units of the image do not agree, by their names, each with
-    the description that comes first and what the units say. They are here whether or not a symbol
+    the description that stands for it and what the units say. They are here whether or not a symbol
     of theirs is placed, and are left out of an equality as :attr:`held` is."""
 
     @property

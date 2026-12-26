@@ -3189,8 +3189,9 @@ within its structure, and `[i]`, one per dimension, `i` times the size of what t
 so that an array of several dimensions is indexed row-major, as C lays it out. Where the units
 describe the variable with two types, the path is followed in each: the member is placed where every
 unit that has it puts it at one place, whichever is linked first, and is not placed where two put it
-at two. Nor is one that in every unit that has it reaches past the end of the variable, by the size
-the variable's symbol states: what lies there is another variable. A
+at two, nor where it reaches past the end of the variable, by the size the variable's symbol states,
+in every unit that has it: what lies there is another variable. One whose size this tool does not
+read, as a union's or a pointer's, only has to start before that end. A
 `bits` member is placed in the same walk, at its word ([section 5.2](#52-a2l)): the bits the image
 gives it, counted from the start of its variable, and the window of the member's datatype that holds
 them, the most aligned one of those that end inside the variable. The mask is that of the image's

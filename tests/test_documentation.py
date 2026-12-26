@@ -5294,16 +5294,17 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "them, seen through before each step:",
             "Where the units describe the variable with two types, the path is followed in each: "
             "the member is placed where every unit that has it puts it at one place, whichever is "
-            "linked first, and is not placed where two put it at two. Nor is one that in every "
-            "unit that has it reaches past the end of the variable, by the size the variable's "
-            "symbol states: what lies there is another variable.",
+            "linked first, and is not placed where two put it at two, nor where it reaches past "
+            "the end of the variable, by the size the variable's symbol states, in every unit that "
+            "has it: what lies there is another variable. One whose size this tool does not read, "
+            "as a union's or a pointer's, only has to start before that end.",
             "the units describe the variable with two types and put the member at two places, or "
             "it reaches past the end of the variable, by the size its symbol states;",
         ):
             assert sentence in spec, sentence
         assert (
-            "A member that two of them put at two places, or that reaches past the end of the "
-            "variable the linker kept, is not placed, and is ``address-missing``."
+            "A member that two of them put at two places, or past the end of the variable the "
+            "linker kept, is not placed, and is ``address-missing``."
         ) in flattened(PAGES["docs/consistency_checks.rst"])
         assert (
             "a member is placed where every unit that has it puts it at one place, and one they "

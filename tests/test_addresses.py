@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from elftools.elf.elffile import ELFFile
 
 import ddd.addresses
 from ddd.addresses import Placed, addresses_from_image, load_address_map
@@ -33,6 +34,9 @@ from ddd.elf import (
     Array,
     Base,
     CType,
+    Declared,
+    Deferred,
+    ElfReadError,
     Enum,
     Image,
     Member,
@@ -45,6 +49,7 @@ from ddd.elf import (
     open_image,
 )
 from ddd.image_types import Apart
+from test_elf import damaged
 from test_image_types import Walked
 
 FIXTURES = Path(__file__).parent / "fixtures" / "elf"
@@ -1175,6 +1180,28 @@ class TestWhatTheImageHoldsOfEachSymbol:
             found = placed(image(*units), "Cell.v")
             assert found == Placed({"Cell.v": 0x102}, {})
             assert found.held["Cell.v"].variable == replace(dropped, address=0x100, missing="")
+
+    def test_a_variable_is_placed_where_the_line_table_cannot_be_read(self, tmp_path: Path) -> None:
+        """To place a number, nothing asks where it is declared: an image whose line table was
+        stripped or is damaged still gives its address."""
+
+        def change(data: bytearray, elf: ELFFile) -> None:
+            lines = elf.get_section_by_name(".debug_line")
+            start, size = lines["sh_offset"], lines["sh_size"]
+            data[start : start + size] = b"\xff" * size
+
+        whole = placed(open_image(FIXTURES / "x86_64.elf"), "Type_Char")
+        assert list(whole.addresses) == ["Type_Char"]
+        found = placed(open_image(damaged(tmp_path, "x86_64", "damaged.elf", change)), "Type_Char")
+        assert found.addresses == whole.addresses
+
+    def test_so_is_one_that_a_dropped_definition_stands_for(self) -> None:
+        def unread() -> Declared | None:
+            raise ElfReadError("the line table was read")
+
+        dropped = Variable("Cell", "a.c", CELL, Deferred(unread), None, DROPPED)
+        kept = stored("Cell", Unsupported("void"), unit="b.c", address=0x100)
+        assert placed(image(dropped, kept), "Cell.v") == Placed({"Cell.v": 0x102}, {})
 
     def test_a_global_the_linker_discarded_is_no_description_of_the_one_it_kept(self) -> None:
         """A tool can make the symbols of a module local before it is linked, and the linker then

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import Final
 
@@ -186,7 +186,7 @@ def _reached(
         if within:
             stands = fullest(sorted(within, key=lambda each: (each.address is None, each.unit)))
             if one.address is not None:
-                stands = replace(stands, address=one.address, missing="")
+                stands = stands.at(one.address)
             reached.append((one, stands))
     return sorted(reached, key=lambda pair: pair[1].unit)
 

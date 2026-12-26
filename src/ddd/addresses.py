@@ -441,7 +441,7 @@ def _root(
         return image.unheld(name, address)
     # A description without the address is of a definition that was dropped for the one that has it.
     stands = fullest(sorted(described, key=lambda each: each.address is None))
-    variable = replace(stands, address=address, missing="")
+    variable = stands.at(address)
     kinds = [variable]
     apart = described_apart(described, image, comparison)
     if apart is not None:

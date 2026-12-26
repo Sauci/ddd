@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Final, Literal, Protocol, cast, overload
 
@@ -307,6 +307,17 @@ class Variable:
     alignment: int | None = None
     """The alignment in bytes the source states on the variable (``_Alignas``, as
     ``DW_AT_alignment`` writes it); None where DWARF states none."""
+
+    def at(self, address: int) -> Variable:
+        """This variable, at ``address``. What the reader deferred stays so: a plain
+        ``replace`` reads every field, and with them a line table that may be damaged."""
+        return replace(
+            self,
+            type=Deferred(lambda: self.type),
+            declared_at=Deferred(lambda: self.declared_at),
+            address=address,
+            missing="",
+        )
 
 
 @dataclass(frozen=True, slots=True)

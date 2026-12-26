@@ -38,6 +38,7 @@ from ddd.elf import (
     Base,
     CType,
     Declared,
+    Deferred,
     ElfReadError,
     Enum,
     FileTable,
@@ -1282,6 +1283,22 @@ class TestLaziness:
         assert reads == []
         assert by_name(image, "Cal_Gain").declared_at is not None
         assert len(reads) == 1
+
+    def test_a_variable_stated_at_another_address_is_read_no_sooner(self) -> None:
+        read: list[str] = []
+
+        def ctype() -> CType:
+            read.append("type")
+            return Base("float", DW_ATE_FLOAT, 4)
+
+        def declared() -> Declared:
+            read.append("declaration")
+            return Declared("a.c", 3)
+
+        there = Variable("Gain", "a.c", Deferred(ctype), Deferred(declared), None, DROPPED).at(0x10)
+        assert (there.address, there.missing, read) == (0x10, "", [])
+        assert (there.type, read) == (Base("float", DW_ATE_FLOAT, 4), ["type"])
+        assert (there.declared_at, read) == (Declared("a.c", 3), ["type", "declaration"])
 
     def test_a_unit_without_a_line_program_reads_no_file_table(self) -> None:
         unit = _PyelftoolsUnit.__new__(_PyelftoolsUnit)

@@ -304,9 +304,9 @@ that the difference does not have to be hunted for:
    1 error, 2 infos
 
 A project that relaxes the check still has one ``State_t``, the first one met: a declared type's
-before a component's, the types in the order of their names and the components in the order they
-are included. Here that is ``a.ddd.json``'s, so ``STATE_ON`` is 1 in the types header, in the a2l's
-table and in the dictionary, and ``ModeB`` is offered 0 to 1. Were it to start at 2, the
+before a component's, the types in the order of their names by code point and the components in the
+order they are included. Here that is ``a.ddd.json``'s, so ``STATE_ON`` is 1 in the types header, in
+the a2l's table and in the dictionary, and ``ModeB`` is offered 0 to 1. Were it to start at 2, the
 ``STATE_ON`` of its own file, that would be ``init-outside-limits``. The code of the component that
 wrote 2 is compiled against that header and gets the 1, which is why the check is an error.
 

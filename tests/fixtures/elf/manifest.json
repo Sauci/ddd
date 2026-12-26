@@ -8,6 +8,10 @@
     "tests/fixtures/elf/src/cpp.cc": "dc62c053089e9815fc000952bcd28c2ecf1eb6749f47b2179529f639f34c9bbe",
     "tests/fixtures/elf/src/disagree_a.c": "675ba5c72b59dfcb4d40be60e51e9e7ee5b8112bcf5ed4448806fe231182828e",
     "tests/fixtures/elf/src/disagree_b.c": "efb687fa5932a32940df77dbd00a2dbd9a9fe3af3055efca54ec0c04d2d02062",
+    "tests/fixtures/elf/src/externs.h": "12753b70f95f19d51ca235ad17b2dd6db74abe6d4cd17956e69349ec01e6c2c6",
+    "tests/fixtures/elf/src/externs_a.c": "348e4484734aa2319574dd8af23fd82fb36c2eda81cc8dddf36b2e2909fae0ad",
+    "tests/fixtures/elf/src/externs_b.c": "986db6e6033e969bbb904817ef31d45764b29bd8a089a6d48ce3d4296cd07c52",
+    "tests/fixtures/elf/src/externs_def.c": "18a67fed0750de49c68bec8cdc4d834bd926a3443a20f010afdb4854ee1064c6",
     "tests/fixtures/elf/src/gc_sections.c": "b21f09df1a69edf70fca8a540a4575d8f2dac669f586958794711c554e744241",
     "tests/fixtures/elf/src/gold_kept.c": "0018a4d99dd7556c080585a1f258607521dfec3bd78250c76ed03c5d7f111c92",
     "tests/fixtures/elf/src/gold_unused.c": "33d28690cef5712c8111cbb817d3e4295ab1dd241031d3351f7b28507925a5c1",
@@ -23,7 +27,7 @@
     "tests/fixtures/elf/src/unit_a.c": "2c1ad445a0e8436d8cfd4583f3c6ce7372509cdf4f9348c152d4aeb94d7cbd3a",
     "tests/fixtures/elf/src/unit_b.c": "d01310e13f21f7e58ddf908944b4cb003aba9bbbe5b4850f2e08d77251591d1c",
     "docker/elf-fixtures.Dockerfile": "2a1a95cd898e573af445df1683b4d531134794c14d2c38a1ce761d12c94ba521",
-    "docker/build_elf_fixtures.py": "c3cbfdf465823de20accf4a3b05da6222508ee5340fcf84c78a9a1f4968aff40"
+    "docker/build_elf_fixtures.py": "f59b30db4f542572293fc73c30da9b65602e7f13944d800ff68d87db7a9c66c8"
   },
   "rows": {
     "x86_64": {
@@ -5010,6 +5014,125 @@
           "name": "Undescribed_Weak",
           "section": ".data",
           "contents": true,
+          "size": 4
+        }
+      ]
+    },
+    "externs-disagree": {
+      "compiler": "x86_64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0",
+      "source": "externs_def.c",
+      "flags": [
+        "-O2",
+        "-std=gnu11",
+        "-ffreestanding",
+        "-fno-common",
+        "-gdwarf-5",
+        "-static",
+        "-no-pie"
+      ],
+      "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+      "image": {
+        "elf_type": "EXEC",
+        "machine": "Advanced Micro Devices X86-64",
+        "dwarf_versions": [
+          5
+        ],
+        "unit_types": [
+          "DW_UT_compile"
+        ],
+        "debug_sections": [
+          ".debug_abbrev",
+          ".debug_aranges",
+          ".debug_info",
+          ".debug_line",
+          ".debug_line_str",
+          ".debug_str"
+        ],
+        "compressed": false
+      },
+      "variables": [
+        {
+          "name": "Extern_Bound",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Gain",
+          "section": ".data",
+          "contents": true,
+          "size": 4
+        },
+        {
+          "name": "Extern_Grid",
+          "section": ".bss",
+          "contents": false,
+          "size": 16
+        },
+        {
+          "name": "Extern_Inner",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Mode",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Open",
+          "section": ".bss",
+          "contents": false,
+          "size": 16
+        },
+        {
+          "name": "Extern_Order",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Poll",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Raw",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_Row",
+          "section": ".bss",
+          "contents": false,
+          "size": 16
+        },
+        {
+          "name": "Extern_Spelt",
+          "section": ".bss",
+          "contents": false,
+          "size": 2
+        },
+        {
+          "name": "Extern_Table",
+          "section": ".bss",
+          "contents": false,
+          "size": 16
+        },
+        {
+          "name": "Extern_Unread",
+          "section": ".bss",
+          "contents": false,
+          "size": 4
+        },
+        {
+          "name": "Extern_View",
+          "section": ".bss",
+          "contents": false,
           "size": 4
         }
       ]

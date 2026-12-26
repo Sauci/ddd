@@ -202,6 +202,20 @@ def test_a_static_thin_link_time_optimisation_moved_is_hidden(image: str, bindin
     assert ("Lto_Apart" in held) == (image == "clang-thin")
 
 
+def test_two_units_are_compiled_with_a_header_that_is_out_of_date() -> None:
+    """What externs-disagree.elf is there for: gcc states at the top of each what it declares and
+    uses, neither ``Extern_Unread``, which nothing reads, nor ``Extern_Inner``, which a function
+    declares."""
+    declared: dict[str, list[str]] = {}
+    for unit, name, operations, _ in entries("externs-disagree"):
+        if not operations:
+            declared.setdefault(unit, []).append(name)
+    source = (OUTPUT / "src" / "externs.h").read_text(encoding="utf-8")
+    header = re.findall(r"^extern .*?(\w+)(?:\[\d*\])*;$", source, re.MULTILINE)
+    assert len(header) == 10
+    assert declared == {"externs_a.c": [*header, "Extern_Bound"], "externs_b.c": header}
+
+
 LINKERS = (
     (re.compile(r"^GNU ld .* (\d+\.\d+)$"), "GNU ld"),
     (re.compile(r"^GNU gold \(GNU Binutils for Debian (\d+\.\d+)\)"), "gold"),

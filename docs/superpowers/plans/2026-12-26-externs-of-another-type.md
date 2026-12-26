@@ -74,6 +74,14 @@ class Unsupported:
         # of an array without a stated length, what it is an array of: an array itself where the
         # source states further dimensions
 
+class Image:
+    declarations: tuple[Variable, ...]
+        # of every name that the units define as one global
+    undescribed: Mapping[str, frozenset[int]]
+        # of each of those names, the sizes of its symbols that no unit describes
+    def may_be_of_another(self, declaration: Variable) -> bool
+        # whether one of those symbols may be of the variable the declaration means
+
 # ddd.image_types, Task 2
 @dataclass(frozen=True, slots=True)
 class DeclaredApart:
@@ -86,13 +94,16 @@ class DeclaredApart:
 UNCOMPARED: Final[str]              # what follows from it, the same in both
 
 def declared_apart(definition: Variable, declarations: Sequence[Variable],
-                   comparison: Comparison) -> list[DeclaredApart]
+                   comparison: ExternComparison) -> list[DeclaredApart]
         # one for each line of the source that declares it otherwise
 
-class Comparison:
-    def __init__(self, *, read_alike: bool) -> None
-        # was enumerators, the other way round. True beside an A2L, and for an extern in either
-        # command: two types that read the same bytes alike are one
+class Comparison:               # of two definitions, as it was
+    def __init__(self, *, enumerators: bool) -> None
+
+class ExternComparison(Comparison):     # of a definition and an extern
+    def __init__(self, numbers: Container[str] = ()) -> None
+        # the parts of the variables that the description states a number for, V, V.on and
+        # V.cell[0].on, spelled as the A2L names them; none in the toolbox
 ```
 
 ---
@@ -136,22 +147,26 @@ Each is a choice this work made where neither the specification nor the maintain
 1. **An `extern` is held to the definition, and not to the description.** It is wrong C whatever a description says, and one sentence serves both commands. Held to the description, a wrong header that the definition and every consumer include would be told once for each unit, for one mistake. Where the definitions do not agree among themselves that is what is told, and no `extern` is held to either. Cost: where the definition is what is wrong, the reader gets two findings beside an A2L, the definition's and the `extern`'s, and has to see which of the two is the odd one.
 2. **The toolbox has a warning of its own for it, `elf-extern-conflict`.** `elf-type-conflict` is an error and leaves the variable out, since no one description of it is right. Here one is, the definition's, and it is described. Beside an A2L it is `elf-mismatch`, which names already a consumer's `extern` that leaves out `volatile`. Cost: a project that ignores `elf-mismatch` for one of the two hides the other, and a `STRICT` build that passed stops at a header nobody had looked at.
 3. **`const` and `volatile` are no part of this finding.** Beside an A2L a declaration is held to the qualifiers of the description as before, in a finding of its own. The toolbox says nothing of them, as before: code that gives a unit a read-only view with `extern const` means it. Cost: the toolbox does not say that an `extern` leaves out `volatile`.
-4. **Two types that read the same bytes alike are one, in either command:** an enum and the integer of its size and sign, whatever the enum lists, and a boolean and the unsigned integer of one byte. The generated C has `bool` for a `boolean`, which AUTOSAR's own code calls an unsigned byte, and an unsigned byte for a `_Bool` bitfield, and section 4 lets a description agree with both. The toolbox prints the definition's type all the same. Cost: a unit built against an older list of an enum is not named, nor one that writes a 2 to a boolean it takes for a number.
+4. **Two types that read the same bytes alike are one where one of them is an `extern`'s:** an enum and the integer of its size and sign, whatever the enum lists, and a boolean and the unsigned integer of one byte, which AUTOSAR's own code has for a boolean. An image does not say of such a byte whether it is a flag or a number, and a description does: beside an A2L an `extern bool` of what the description states a number for is named. Two definitions are compared as before. Cost: a unit built against an older list of an enum is not named, nor, in the toolbox, one that takes a number for a flag.
 5. **One finding for each line of the source that declares a variable so, and for each type where a macro has the line declare several**, naming the units it was compiled into, five of them and how many more there are: the line is what a reader has to mend. A header in two hundred units is one finding, and one wrong line pasted into three files is three. A line is told by its file and not by the path a unit gives it, which starts at the directory the unit was compiled in: `../inc/old.h` of one and `../../inc/old.h` of another may be one file, and `decl.h` of two directories is two. Cost: a structure that a header has out of date is told at each variable declared with it, forty times for forty; and a line that a unit's debug information does not state is told with the others that state none.
 6. **An array without a length is compared by its elements**, and by the dimensions that are stated. C calls `float Table[]` and `float Table[8]` one type, so its missing length is no difference. The definitions of a variable are compared the same way, where a unit leaves the length out: `int Table[];` beside `float Table[8];`, which `-fcommon` links, is `elf-type-conflict` now, where it was passed over. Cost: `extern uint8_t Block[];` over a structure is named, which some code writes to read the structure as bytes; C leaves it undefined.
 7. **A declaration that states another linkage name is left out.** `__asm__("Raw_Gain")` makes it one of the symbol `Raw_Gain`, whatever its name in C. Cost: it is held to no variable at all, `Raw_Gain` included.
-8. **The reader hands out a declaration only where one global can be meant**, so that both commands follow the rule, and the qualifiers of an `extern` with its type. A tool can make the symbols of a module local before it is linked, as a library is delivered that keeps its names to itself, and the application may have a global of the same name. Nothing in the image says which of the two a unit was given. So the address of the one described global and that of every global symbol of the name have to be one: a label of assembly or a variable of a unit without `-g` counts, though no unit describes it, and so does a definition the linker discarded, though it has no address. What a compiler left out of its unit does not count, no other unit having been given it. Cost: a wrong `extern` of such a name is not told.
-9. **A type of C++ that the reader does not take apart contradicts nobody:** a class, and a structure with a base class or a static member, which one header may give a unit of C as a plain structure, or as the number a `std::atomic` is of. A `char16_t` or a `char32_t` is the unsigned integer it is in C. Cost: a unit of C that gives such a variable another type or size is not named.
+8. **An `extern` is held to a definition only where it can be of no other variable**, by its type and by its qualifiers. A tool can make the symbols of a module local before it is linked, as a library is delivered that keeps its names to itself, and the application may have a global of the same name. Nothing in the image says which of the two a unit was given. So nothing is held against an `extern` whose name the units define as two globals, whether the linker kept both or one. What a compiler left out of its unit is no second one, no other unit having been given it. Often one of the two alone is described, the other's unit being built without `-g` or written in assembly, and of that one there is a symbol, which says of its type the size, if anything. So a symbol of the name that no unit describes counts as well, at another address or undefined, a local one as a global one, unless it is a function's or its size is another than that of the `extern`'s type, which would be wrong of that variable too. The reader notes the sizes, and a type is asked for only where there is one to hold it to, so that opening an image still builds none. Cost: a wrong `extern` of such a name is not told. A symbol that silences one is far more often of a `static` in a library without `-g`, which no unit was given, and that costs little: of 26 wrong ones in a program linked with a static glibc one is not told. An image that holds a boot loader built without `-g` with the same 40 variables costs all 40.
+9. **A type of C++ that the reader does not take apart contradicts nothing where one of the two is an `extern`'s:** a class, and a structure with a base class or a static member, which one header may give a unit of C as a plain structure, or as the number a `std::atomic` is of. A `char16_t` or a `char32_t` is the unsigned integer it is in C. Between two definitions both count, as before. Cost: a unit of C that gives such a variable another type or size is not named.
 
 ## Left open
 
 - **clang does not record an `extern`**, so its images say nothing of one, right or wrong. gcc records those a unit uses.
 - **Two pointers count as one type, whatever they point to, and so do two unions**, whatever they hold and however large they are, here as between two definitions. DDD describes neither, and the reader does not look into them.
 - **An `extern` written inside a function is not read.** gcc puts it inside the function's entry, and the reader looks at the top of a unit, for the variables as for these. Reading every function of an image for it would cost most of the time a large image takes.
-- **One false alarm is left, in an image of two modules whose symbols were both made local** and that both have a `Gain`, one of them in a unit without `-g`. The `extern` of that module is held to the `Gain` of the other, the only one described. The second symbol `Gain` is a local one, and silence wherever there is one would hide more than it saves: it is a `static` of a unit without `-g` far more often.
+- **An `extern` whose own variable left no trace in the image is held to the other one of its name**, a false alarm where the two differ. The variable is in a unit without `-g`, and the linker dropped it with all the code that used it, or its symbol was renamed (`objcopy --redefine-sym`, `ld --wrap`) or left out (`-Wl,-x`); or the `extern` is weak and nothing defines it.
+- **Nothing says that an `extern` was passed over**, as all of those are whose names a boot loader has as well that is linked in without `-g`. The toolbox and `--image` could say how many.
+- **An `extern` that fits neither of two variables of its name is not told where units describe both**, though it is wrong of either. Where they describe one alone it is held to that one, its qualifiers as well, whichever it is of.
+- **One structure of C to which the description gives two types**, with a flag in one and a number in the other for the same member, is judged by the first of its variables, since the members of a pair of structures are walked once.
+- **A thread-local `static` silences an `extern` of its name and size**, though a unit describes it: it has no address by which its symbol is known to be of it.
 - **A unit whose code the linker dropped is told as well.** Its line of the source is wrong, and no code compiled with it is in the program.
-- **An older mistake about the same images, not touched here:** `ddd generate a2l --image` takes the address of a variable from the unit that describes it. Where a module's `Gain` was made local and the application's own is in a unit without `-g`, the A2L gets the module's address for the application's `Gain`, and nothing is said. `tests/fixtures/elf/module-localized.elf` holds the case, `Module_Undescribed`.
-- **The time a large image takes in the toolbox.** `from-elf` reads what every unit says of a variable now, as `generate a2l --image` did before: an image of 900 units and 7 MB takes 8.4 s in either, where `from-elf` took 2.5, and 960 MB of memory, where it took 450. One structure of 200 members, defined in 100 units and used in 200 others, takes 10.7 s, where it took 1.3.
+- **An older mistake about the same images, not touched here:** `ddd generate a2l --image` takes the address of a variable from the unit that describes it. Where a module's `Gain` was made local and the application's own is in a unit without `-g`, the A2L gets the module's address for the application's `Gain`, and nothing is said where the two are of one type. `tests/fixtures/elf/module-localized.elf` holds the case, `Module_Undescribed`.
+- **The time a large image takes in the toolbox.** `from-elf` reads what every unit says of a variable now, as `generate a2l --image` did before: an image of 900 units and 7 MB takes it 9.4 s, where it took 2.8, and 960 MB of memory, where it took 440. One structure of 200 members, defined in 100 units and used in 200 others, takes either command 13 s, where they took 1.4 and 2.4.
 
 ## Progress log
 
@@ -165,4 +180,10 @@ Each is a choice this work made where neither the specification nor the maintain
 | 5 | 5960813a, f7dc744d, 209d0224 | What the checks of real programs brought up: one line named by two paths was told twice, seven lines no test held, and row 6 of the table above |
 | review | 29bee61d, 9aa65c1e, 1e5b4b3f | An independent reviewer found false alarms of four kinds, each measured on images: AUTOSAR's `boolean` beside C's own, a class of C++ beside its view in C, a `char16_t`, and a name two globals had before the link. The last has an image of its own, `module-localized.elf`, and moved the rule from the toolbox into the reader, so that both commands follow it |
 | review | c1b74dd5 | What the pages said and the tool does not do: which lines are one finding, and what is not compared. The place of the definition is a note of its own beside an A2L |
-| review | 7783ca52, 35076ccb | A mutation no test held, and the path of a file, which was put together again for every member of a structure |
+| review | 7783ca52, e3c14cc7, 35076ccb | Five mutations no test held, and the path of a file, which was put together again for every member of a structure |
+| review | fa456cc9 | The reviewer's second look. The first fixes had changed as well how two definitions are compared, so that a class of C++ beside a `float`, which `-fcommon` links, was described as the `float`. An `extern` has a comparison of its own now |
+| review | 34d2eee4 | An `extern bool` of a number was passed over beside an A2L too, where the description says which of the two it is |
+| review | 0c5a9dd5 | A `static` of a library without `-g` silenced every `extern` of its name, and a symbol that is only asked for did not. A symbol counts by its size now (ruling 8) |
+| 5 | 62a058dd | The kind of a type was asked for twice in each comparison: 17 s, where it takes 13, for the structure of 200 members under *Left open* |
+| 5 | c99cb866, d1a91c99 | A sentence of section 7.3 that said what does not count and not why, and a mutation no test held |
+| 5 | d1a91c99 | The checks again, over 0c5a9dd5, and a shorter round over 62a058dd. Generated programs, 1,380 images of gcc for six targets, at DWARF 2 to 5 and three levels of optimisation, and of clang: the 50,490 wrong lines are told and no other, and beside an A2L the 9,360 as well that take a number for a flag. Such programs linked with a module whose symbols were made local, 450 images: all 14,660 wrong lines are told of the names that one side has alone, 4,294 of the 16,780 of names that both have, and 15 right ones, each of an `extern` whose own variable left no trace. 38,000 damaged images: each is answered or refused. Real programs of 9, 19, 59 and 113 units: one has four wrong lines, which are told, and the description and the A2L of each are what they were. 4,201 images are read as before this branch. Of 234 mutations of the lines it changes five live, none of which changes an answer. The gate: 15797 passed, 100 % |

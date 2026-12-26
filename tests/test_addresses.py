@@ -1198,7 +1198,7 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
     ) -> Placed:
         """``Cell`` at 0x100, of the first of ``types`` in ``a.c``, the second in ``b.c``..., its
         symbol of ``holds`` bytes, or of none stated."""
-        units = zip(("a.c", "b.c", "c.c"), types, strict=False)
+        units = zip(("a.c", "b.c", "c.c", "d.c"), types, strict=False)
         img = image(*(stored("Cell", ctype, unit=unit, address=0x100) for unit, ctype in units))
         img = replace(img, object_sizes={("Cell", 0x100): holds})
         return addresses_from_image(
@@ -1255,6 +1255,18 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
             },
         )
 
+    def test_a_path_is_followed_once_in_each_type_however_many_units_state_it(self) -> None:
+        """Hundreds of units include one header, and one stale object another."""
+
+        def reached(asked: tuple[str, ...]) -> int:
+            ours, theirs = Walked(self.AGE_RAW.members), Walked(self.LONGER.members)
+            types = [Struct("Cell_s", 4, ours), Struct("Cell_s", 8, theirs)]
+            found = self.found(*types, *reversed(types), symbols=asked)
+            assert set(found.addresses) == set(asked)
+            return ours.reached + theirs.reached
+
+        assert reached(("Cell.age", "Cell.raw")) - reached(("Cell.raw",)) == 2
+
     def test_a_bitfield_is_at_the_bits_the_units_agree_on(self) -> None:
         first = Struct("Cell_s", 4, (Member("a", U32, 0, 3), Member("b", U32, 3, 5)))
         second = Struct("Cell_s", 4, (Member("a", U32, 0, 3), Member("b", U32, 4, 5)))
@@ -1310,6 +1322,16 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
             "as 5 bytes"
         }
 
+    def test_a_member_of_two_sizes_ends_where_the_shorter_does(self) -> None:
+        """The two put it at one place, and by the shorter one, which is the variable the linker
+        kept, it is inside that: in either order."""
+        short, longer = (
+            Struct("Cell_s", ctype.size, (Member("raw", ctype, 0),)) for ctype in (U16, U32)
+        )
+        for types in ((short, longer), (longer, short)):
+            found = self.found(*types, symbols=("Cell", "Cell.raw"), holds=2)
+            assert found == Placed({"Cell": 0x100, "Cell.raw": 0x100}, {})
+
     def test_an_element_past_the_end_of_the_symbol_is_at_no_address(self) -> None:
         asked = ("Cell[1].raw", "Cell[2].age")
         found = self.found(
@@ -1333,6 +1355,13 @@ class TestUnitsThatLayTheVariableOutInTwoWays:
         for holds, address, mask in ((8, 0x104, 0b111 << 4), (6, 0x102, 0b111 << 20)):
             found = self.found(field, symbols=(), holds=holds, f=4)
             assert (found.addresses, found.masks) == ({"Cell.f": address}, {"Cell.f": mask})
+
+    def test_the_word_of_a_bitfield_does_not_depend_on_which_unit_is_first(self) -> None:
+        """One packs the structure into 5 bytes: its last word starts at byte 1."""
+        packed, padded = (Struct("Cell_s", size, (Member("f", U32, 36, 3),)) for size in (5, 8))
+        for types in ((packed, padded), (padded, packed)):
+            found = self.found(*types, symbols=(), holds=8, f=4)
+            assert (found.addresses, found.masks) == ({"Cell.f": 0x104}, {"Cell.f": 0b111 << 4})
 
 
 class TestWithoutPyelftools:

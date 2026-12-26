@@ -5289,9 +5289,9 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
         for sentence in (
             "Where the units describe the variable with two types, the path is followed in each: "
             "the member is placed where every unit that has it puts it at one place, whichever is "
-            "linked first, and is not placed where two put it at two. Nor is a member that reaches "
-            "past the end of the variable, by the size its symbol states: what lies there is "
-            "another variable.",
+            "linked first, and is not placed where two put it at two. Nor is one that in every "
+            "unit that has it reaches past the end of the variable, by the size the variable's "
+            "symbol states: what lies there is another variable.",
             "the units describe the variable with two types and put the member at two places, or "
             "it reaches past the end of the variable, by the size its symbol states;",
         ):

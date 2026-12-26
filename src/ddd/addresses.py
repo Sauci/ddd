@@ -359,15 +359,12 @@ def _placed(
     from ddd.elf import size_of
     from ddd.image_types import counted
 
-    spot = _spot(symbol, root.kinds)
+    variable = root.held.variable.name
+    if symbol == variable:
+        return root.address, root.held, None
+    spot = _spot(symbol, root)
     if isinstance(spot, str):
         return spot
-    variable = spot.by.name
-    if root.size is not None and symbol != variable and spot.end > 8 * root.size:
-        return (
-            f"'{symbol}' reaches past the end of '{variable}', which the symbol table holds as "
-            f"{counted(root.size, 'byte')}"
-        )
     if size is None:
         if spot.width is not None:
             return _BITFIELD.format(symbol)
@@ -379,12 +376,10 @@ def _placed(
         return (
             f"the image holds '{symbol}' as a value member, where the description states a bitfield"
         )
-    bound = size_of(spot.by.type)
+    bound = root.size or size_of(spot.by.type)
     # Every step reached a member through a structure, or an element whose size the index step
-    # checked, so the variable's own size is known.
+    # checked, so the size of the variable's type is known where its symbol states none.
     assert bound is not None
-    if root.size is not None:
-        bound = min(bound, root.size)
     start = _word(spot.bit, spot.width, size, bound)
     if start is None:
         return (
@@ -476,6 +471,15 @@ class _Spot:
     """The width of the bitfield the path ends at; ``None`` for anything else."""
 
     @property
+    def place(self) -> str:
+        """In words, which are the same for two that a tool would read at the same place."""
+        from ddd.image_types import counted
+
+        if self.width is None:
+            return f"at byte {self.bit // 8}"
+        return f"as {counted(self.width, 'bit')} at bit {self.bit}"
+
+    @property
     def end(self) -> int:
         """Where it ends, counted as ``bit`` is; where it starts, for a type of no stated size."""
         from ddd.elf import size_of
@@ -494,31 +498,34 @@ def _word(bit: int, width: int, size: int, bound: int) -> int | None:
     return max(range(first, last + 1), key=lambda k: size if k == 0 else min(k & -k, size))
 
 
-def _spot(symbol: str, kinds: Sequence[Variable]) -> _Spot | str:
-    """Where ``symbol`` lies in its variable, or why it cannot be said.
+def _spot(symbol: str, root: _Root) -> _Spot | str:
+    """Where the member ``symbol`` lies in its variable, or why it cannot be said.
 
-    ``kinds`` are the types the units give the variable. The ones that have no such member say
-    nothing of where it lies, and the others have to agree: the units share the variable, and no
-    one of them is right about the place because it comes first.
+    The types that have no such member say nothing of where it lies, and the others have to agree:
+    the units share the variable, and no one of them is right about the place because it comes
+    first. By one of those it has to end inside the variable the linker kept, which may be shorter
+    than another unit has it: what lies past that is the next variable.
     """
     from ddd.image_types import counted, listed
 
-    walked = [_walk(symbol, kind) for kind in kinds]
+    walked = [_walk(symbol, kind) for kind in root.kinds]
     spots = [reached for reached in walked if not isinstance(reached, str)]
     if not spots:
         return walked[0]
+    variable = root.held.variable.name
     units: dict[str, str] = {}
     for spot in spots:
-        if spot.width is None:
-            place = f"at byte {spot.bit // 8}"
-        else:
-            place = f"as {counted(spot.width, 'bit')} at bit {spot.bit}"
-        units.setdefault(place, spot.by.unit)
-    if len(units) == 1:
+        units.setdefault(spot.place, spot.by.unit)
+    if len(units) > 1:
+        return (
+            f"the units of the image do not agree on where '{symbol}' lies in '{variable}': "
+            + listed([f"{place} by '{unit}'" for place, unit in units.items()])
+        )
+    if root.size is None:
         return spots[0]
-    return (
-        f"the units of the image do not agree on where '{symbol}' lies in '{kinds[0].name}': "
-        + listed([f"{place} by '{unit}'" for place, unit in units.items()])
+    return next((spot for spot in spots if spot.end <= 8 * root.size), None) or (
+        f"'{symbol}' reaches past the end of '{variable}', which the symbol table holds as "
+        f"{counted(root.size, 'byte')}"
     )
 
 

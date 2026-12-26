@@ -375,6 +375,13 @@ class TestWhatAUnitLeavesOut:
         assert said(plain, atomic) == []
         assert said(atomic, atomic) == []
 
+    def test_two_atomic_types_are_held_to_what_dwarf_says_beside_that(self) -> None:
+        two, three = (Array(Unsupported(ATOMIC), (extent,)) for extent in (2, 3))
+        assert said(two, three) == [
+            ("a.c", "as an array [2] whose element is an _Atomic type"),
+            ("b.c", "as an array [3] whose element is an _Atomic type"),
+        ]
+
     def test_a_member_that_one_unit_calls_atomic_is_held_to_its_name(self) -> None:
         assert said(nested(Unsupported(ATOMIC), name="ticks"), nested(U32)) == [
             ("a.c", "with 'V.ticks' as an _Atomic type at byte 4 of its structure"),

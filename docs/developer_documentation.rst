@@ -714,7 +714,8 @@ than the description beside it; two sections a linker script overlays at one add
 unit, built by arm-none-eabi-g++, whose base class, static member and namespace the reader
 refuses. In another, two units declare what a third defines, by a header that is out of date, and in
 one more the variables of a module were made local before it was linked, beside an application that
-has two of their names as well. One is linked with ``-Wl,-x`` by i686 gcc, whose linker drops the
+has two of their names as well, and in one more beside an application that has all three and is
+built with ``-g`` throughout. One is linked with ``-Wl,-x`` by i686 gcc, whose linker drops the
 symbols of the statics and leaves a local one of its own. The last four are clang's, from beyond
 ``-O2``: the blocks of variables it makes for Arm at ``-Oz``, one of which the linker discards, and
 link-time optimisation, whole and thin, which writes a type two units use into one of them and

@@ -216,18 +216,22 @@ def test_two_units_are_compiled_with_a_header_that_is_out_of_date() -> None:
     assert declared == {"externs_a.c": [*header, "Extern_Bound"], "externs_b.c": header}
 
 
-def test_the_variables_of_a_module_were_made_local_before_it_was_linked() -> None:
-    """What module-localized.elf is there for: the application has two of the module's names too,
-    one in a unit built without ``-g``, and one that the linker discarded of the module's."""
-    with (OUTPUT / "module-localized.elf").open("rb") as stream:
+def each_binding(image: str) -> list[tuple[str, str]]:
+    """The binding of every object symbol of an image with its name, which two may have."""
+    with (OUTPUT / f"{image}.elf").open("rb") as stream:
         symbols = ELFFile(stream).get_section_by_name(".symtab")
         assert symbols is not None
-        held = sorted(
+        return sorted(
             (symbol.name, symbol["st_info"]["bind"])
             for symbol in symbols.iter_symbols()
             if symbol["st_info"]["type"] == "STT_OBJECT"
         )
-    assert held == [
+
+
+def test_the_variables_of_a_module_were_made_local_before_it_was_linked() -> None:
+    """What module-localized.elf is there for: the application has two of the module's names too,
+    one in a unit built without ``-g``, and one that the linker discarded of the module's."""
+    assert each_binding("module-localized") == [
         ("Module_Dropped", "STB_GLOBAL"),
         ("Module_Own", "STB_LOCAL"),
         ("Module_Undescribed", "STB_GLOBAL"),
@@ -245,6 +249,24 @@ def test_the_variables_of_a_module_were_made_local_before_it_was_linked() -> Non
         ("module_use.c", "Module_Undescribed"),
         ("module_use.c", "Module_Dropped"),
         ("module_use.c", "Module_Own"),
+    ]
+
+
+def test_the_application_beside_a_module_of_the_same_names_is_described_as_well() -> None:
+    """What module-described.elf is there for: the debug information has two globals of each name,
+    and the symbol table one, which is the application's; or none, of the one that nothing in the
+    application reads."""
+    assert each_binding("module-described") == [
+        ("Module_Dropped", "STB_GLOBAL"),
+        ("Module_Own", "STB_LOCAL"),
+        ("Module_Undescribed", "STB_GLOBAL"),
+        ("Module_Undescribed", "STB_LOCAL"),
+    ]
+    found = entries("module-described")
+    assert [(unit, name) for unit, name, operations, _ in found if operations] == [
+        (unit, name)
+        for unit in ("module_described.c", "module_def.c")
+        for name in ("Module_Undescribed", "Module_Dropped", "Module_Own")
     ]
 
 

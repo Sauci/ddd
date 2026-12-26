@@ -225,6 +225,7 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         f"as {NUMBER}",
     ),
     "a pointer and an integer": (POINTER, U32, "as a pointer", f"as {NUMBER}"),
+    "a pointer and a union": (POINTER, Unsupported("a union"), "as a pointer", "as a union"),
     "a scalar and an array": (
         U32,
         Array(U8, (4,)),
@@ -281,7 +282,13 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         "as a volatile unsigned integer of 4 bytes",
         f"as {NUMBER}",
     ),
-    "const, on an array": (
+    "const": (
+        U32,
+        Qualified(U32, const=True),
+        f"as {NUMBER}",
+        "as a const unsigned integer of 4 bytes",
+    ),
+    "volatile, on an array": (
         Qualified(Array(Qualified(U16, volatile=True), (2,)), const=True),
         Qualified(Array(U16, (2,)), const=True),
         "as an array [2] whose element is a const volatile unsigned integer of 2 bytes",
@@ -292,6 +299,12 @@ DIFFERENT: dict[str, tuple[CType, CType, str, str]] = {
         Array(U16, (2,)),
         "as a structure of 4 bytes and 2 members",
         "as an array [2] whose element is an unsigned integer of 2 bytes",
+    ),
+    "the size of a structure of the same members": (
+        nested(PAIR),
+        nested(replace(PAIR, size=8)),
+        "with 'V.inner' as a structure of 4 bytes and 2 members at byte 4 of its structure",
+        "with 'V.inner' as a structure of 8 bytes and 2 members at byte 4 of its structure",
     ),
     "how many members": (
         PAIR,
@@ -446,6 +459,25 @@ class TestWhatReadsAlike:
         assert not alike(at(MODE), at(renumbered, "b.c"), comparison)
 
     def test_the_size_and_the_sign_of_an_enum_count_either_way(self) -> None:
+        """``-fshort-enums``, which one unit is compiled with and another is not, changes the
+        size of a member that may be the last of its structure."""
+        short = nested(replace(MODE, size=1))
+        assert said(nested(MODE), short) == [
+            (
+                "a.c",
+                "with 'V.inner' as an unsigned integer enumeration of 4 bytes and 2 enumerators at "
+                "byte 4 of its structure",
+            ),
+            (
+                "b.c",
+                "with 'V.inner' as an unsigned integer enumeration of 1 byte and 2 enumerators at "
+                "byte 4 of its structure",
+            ),
+        ]
+        assert said(nested(MODE), short, read_alike=True) == [
+            ("a.c", f"with 'V.inner' as {NUMBER} at byte 4 of its structure"),
+            ("b.c", "with 'V.inner' as an unsigned integer of 1 byte at byte 4 of its structure"),
+        ]
         signed = replace(MODE, signed=True)
         assert said(MODE, signed) == [
             ("a.c", "as an unsigned integer enumeration of 4 bytes and 2 enumerators"),

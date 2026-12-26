@@ -1172,6 +1172,23 @@ class TestUnitsThatDeclareWhatAnotherDefines:
             )
         ]
 
+    def test_a_line_that_two_units_spell_in_two_ways_is_shown_as_the_first_spells_it(
+        self, tmp_path: Path
+    ) -> None:
+        dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)
+        definition = stored("V", U16)
+        declarations = tuple(
+            Variable("V", unit, F32, Declared(path, 3, directory), None, DECLARED_ONLY, True)
+            for unit, path, directory in (
+                ("a.c", "../inc/old.h", "/build/a"),
+                ("b.c", "../../inc/old.h", "/build/b/c"),
+            )
+        )
+        _, notes = judged(dictionary, replace(image(definition), declarations=declarations), "V")
+        assert notes == [
+            (UNCOMPARED, "the image's debug information declares it at ../inc/old.h:3")
+        ]
+
     def test_what_the_image_places_nowhere_is_left_out_of_the_notes(self, tmp_path: Path) -> None:
         """A unit without a line table names the variable, and no line of a source."""
         dictionary = described(declare("local", "V", "uint16"), tmp_path=tmp_path)

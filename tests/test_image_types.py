@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -66,6 +67,10 @@ class Walked(tuple[Member, ...]):
         for member in super().__iter__():
             self.reached += 1
             yield member
+
+    def __getitem__(self, index: Any) -> Any:
+        self.reached += 1
+        return super().__getitem__(index)
 
 
 def at(ctype: CType, unit: str = "a.c", address: int | None = 0x100) -> Variable:
@@ -518,6 +523,38 @@ class TestSeveralUnits:
         deepest = f"with 'V{'.a' * 60}' as"
         assert ours == f"{deepest} {NUMBER} at byte 0 of its structure"
         assert theirs == f"{deepest} a floating point number of 4 bytes at byte 0 of its structure"
+
+    def test_structures_nested_deeper_than_calls_go_are_compared(self) -> None:
+        """Those of an untrusted image may be."""
+
+        def deep(last: CType) -> CType:
+            for _ in range(5000):
+                last = Struct(None, 4, (Member("a", last, 0),))
+            return last
+
+        assert said(deep(U32), deep(U32)) == []
+        ((_, ours), (_, theirs)) = said(deep(U32), deep(F32))
+        deepest = f"with 'V{'.a' * 5000}' as"
+        assert ours == f"{deepest} {NUMBER} at byte 0 of its structure"
+        assert theirs == f"{deepest} a floating point number of 4 bytes at byte 0 of its structure"
+
+    @pytest.mark.parametrize("last", [Member("last", F32, 64), Member("other", U32, 64)])
+    def test_two_structures_that_differ_are_walked_to_that_place_once(self, last: Member) -> None:
+        """Whatever variables are of them, and whatever members come before the difference: each
+        variable is said to differ there, by its own name."""
+        members = Walked((Member("one", PAIR, 0), Member("two", U32, 32), Member("last", U32, 64)))
+        ours = Struct("S", 12, members)
+        theirs = Struct("S", 12, (*tuple(members)[:2], last))
+        comparison = Comparison(enumerators=True)
+        before = members.reached
+        for index in range(50):
+            one, other = (
+                Variable(f"V{index}", "a.c", ctype, None, 0x100) for ctype in (ours, theirs)
+            )
+            apart = comparison.of(one, other)
+            assert apart is not None
+            assert apart[0] == f"with 'V{index}.last' as {NUMBER} at byte 8 of its structure"
+        assert members.reached - before == 3 + 49
 
 
 class TestSizes:

@@ -19,7 +19,7 @@ image is read, as that one is.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from ddd.elf import (
@@ -230,6 +230,15 @@ def alike(first: Variable, second: Variable, comparison: Comparison) -> bool:
     return _whole(first.type) == _whole(second.type) and comparison.of(first, second) is None
 
 
+type _Trail = tuple[_Trail | None, str]
+"""The way to a part of a variable, read up from it: the trail to what holds the part, and the
+step from there as C writes it. A step down costs one pair, however deep it is."""
+
+type _Walk = Iterator[tuple[str, str] | _Walk]
+"""A walk over two parts of a variable side by side: the places where they differ, in their order
+and each in the words of the two, and the walks over the parts within them."""
+
+
 class Comparison:
     """Descriptions of one variable, two at a time, walked side by side to the first place where
     they differ.
@@ -237,16 +246,17 @@ class Comparison:
     ``enumerators`` says whether an enum's count, as they do for whoever takes them from the
     image: an enum beside an integer of its size is two types then, and one otherwise.
 
-    One serves a whole image, and walks a pair of structures it found alike once, however many
+    One serves a whole image, and walks the members of a pair of structures once, however many
     variables and members lead to it: the units of a large program describe each of its many
     globals under ``-fcommon``, all of the few structures of its headers.
     """
 
     def __init__(self, *, enumerators: bool) -> None:
         self._enumerators = enumerators
-        self._alike: dict[tuple[int, int], tuple[Struct, Struct]] = {}
-        """The pairs found alike, by the ids of the two. They are held here so that no other type
-        is ever given the id of one."""
+        self._walked: dict[tuple[int, int], tuple[Struct, Struct, int]] = {}
+        """The pairs of structures walked, by the ids of the two, each with how many of their
+        members are alike, from the first on: where the next walk of the pair starts. The two are
+        held here so that no other type is ever given the id of one."""
 
     def of(self, first: Variable, second: Variable) -> tuple[str, str] | None:
         """What each says there; None where they agree."""
@@ -256,26 +266,37 @@ class Comparison:
         ours, theirs = self._words(one, qualified=True), self._words(other, qualified=True)
         if ours != theirs:
             return f"as {ours}", f"as {theirs}"
-        return self._inside(one, other, first.name)
-
-    def _inside(self, one: Peeled, other: Peeled, path: str) -> tuple[str, str] | None:
-        """The first difference within two parts of the variable that are said in the same words,
-        at ``path`` as C reaches them."""
-        path += "[0]" * len(one.dimensions)
-        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and self._enumerators:
-            return _enumerators(one.core, other.core, path)
-        if isinstance(one.core, Struct) and isinstance(other.core, Struct):
-            pair = id(one.core), id(other.core)
-            if pair not in self._alike:
-                # Each has as many members: their count is in the words the two are said in.
-                for ours, theirs in zip(one.core.members, other.core.members, strict=True):
-                    found = self._member(ours, theirs, path)
-                    if found is not None:
-                        return found
-                self._alike[pair] = one.core, other.core
+        # The walks under way, the innermost last, and no call within a call for them: an image
+        # may nest its structures deeper than calls go.
+        walks = [self._inside(one, other, (None, first.name))]
+        while walks:
+            found = next(walks[-1], None)
+            if found is None:
+                walks.pop()
+            elif isinstance(found, tuple):
+                return found
+            else:
+                walks.append(found)
         return None
 
-    def _member(self, one: Member, other: Member, path: str) -> tuple[str, str] | None:
+    def _inside(self, one: Peeled, other: Peeled, trail: _Trail) -> _Walk:
+        """The walk over two parts of the variable that are said in the same words."""
+        if one.dimensions:
+            trail = trail, "[0]" * len(one.dimensions)
+        if isinstance(one.core, Enum) and isinstance(other.core, Enum) and self._enumerators:
+            yield from _enumerators(one.core, other.core, trail)
+        if isinstance(one.core, Struct) and isinstance(other.core, Struct):
+            ours, theirs = one.core, other.core
+            pair = id(ours), id(theirs)
+            *_, first = self._walked.get(pair, (ours, theirs, 0))
+            # Each has as many members: their count is in the words the two are said in.
+            for index in range(first, len(ours.members)):
+                self._walked[pair] = ours, theirs, index
+                yield self._member(ours.members[index], theirs.members[index], trail)
+            self._walked[pair] = ours, theirs, len(ours.members)
+
+    def _member(self, one: Member, other: Member, trail: _Trail) -> tuple[str, str] | _Walk:
+        """The place of a member where the two differ on it, else the walk within it."""
         ours, theirs = peeled(one.type), peeled(other.type)
         placed = one.bit_offset is not None and other.bit_offset is not None
         if (
@@ -284,16 +305,16 @@ class Comparison:
             or (placed and one.bit_offset != other.bit_offset)
             or (_comparable(ours, theirs) and self._words(ours) != self._words(theirs))
         ):
-            return self._member_words(one, ours, path), self._member_words(other, theirs, path)
+            return self._member_words(one, ours, trail), self._member_words(other, theirs, trail)
         # C reaches the members of an unnamed structure as those of the one holding it.
-        return self._inside(ours, theirs, path if one.name is None else f"{path}.{one.name}")
+        return self._inside(ours, theirs, trail if one.name is None else (trail, f".{one.name}"))
 
-    def _member_words(self, member: Member, found: Peeled, path: str) -> str:
-        """A member of the structure at ``path``: its name, its type and its place."""
+    def _member_words(self, member: Member, found: Peeled, trail: _Trail) -> str:
+        """A member of the structure at ``trail``: its name, its type and its place."""
         if member.name is None:
-            words = f"with an unnamed member of '{path}' as "
+            words = f"with an unnamed member of '{_spelled(trail)}' as "
         else:
-            words = f"with '{path}.{member.name}' as "
+            words = f"with '{_spelled(trail)}.{member.name}' as "
         if member.bit_size is not None:
             words += f"{counted(member.bit_size, 'bit')} of "
         words += self._words(found)
@@ -338,8 +359,18 @@ def _comparable(one: Peeled, other: Peeled) -> bool:
     return one.stated and other.stated and (one.core == _ATOMIC) == (other.core == _ATOMIC)
 
 
-def _enumerators(one: Enum, other: Enum, path: str) -> tuple[str, str] | None:
-    """The first enumerator that two enums of as many do not share, in whichever order each lists
+def _spelled(trail: _Trail) -> str:
+    """The way to a part of a variable, as C writes it."""
+    steps: list[str] = []
+    above: _Trail | None = trail
+    while above is not None:
+        above, step = above
+        steps.append(step)
+    return "".join(reversed(steps))
+
+
+def _enumerators(one: Enum, other: Enum, trail: _Trail) -> _Walk:
+    """The enumerators that two enums of as many do not share, in whichever order each lists
     them."""
     ours, theirs = (
         sorted((value, name) for name, value in enum.enumerators) for enum in (one, other)
@@ -347,7 +378,7 @@ def _enumerators(one: Enum, other: Enum, path: str) -> tuple[str, str] | None:
     for pair in zip(ours, theirs, strict=True):
         if pair[0] != pair[1]:
             first, second = (
-                f"with the enumerator '{name}' of '{path}' as {value}" for value, name in pair
+                f"with the enumerator '{name}' of '{_spelled(trail)}' as {value}"
+                for value, name in pair
             )
-            return first, second
-    return None
+            yield first, second

@@ -1303,6 +1303,45 @@ class TestAnotherVariableOfTheName:
         assert not (tmp_path / "gen" / "P.a2l").exists()
 
 
+class TestTwoGlobalsOfAName:
+    """``module-described.elf``: the same module, beside an application that is built with ``-g``
+    throughout, so that the debug information describes two globals of each name."""
+
+    IMAGE = FIXTURES / "module-described.elf"
+
+    def run(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, name: str, datatype: str
+    ) -> tuple[int, str, list[str]]:
+        """What a strict run says of a measurement of ``name``, and the addresses its a2l states;
+        none where it writes none."""
+        write_project(tmp_path, declare("local", name, datatype))
+        code, said = run_generate(capsys, tmp_path, self.IMAGE, "--strict")
+        a2l = tmp_path / "gen" / "P.a2l"
+        text = a2l.read_text(encoding="utf-8") if a2l.is_file() else ""
+        return code, said, re.findall(r"ECU_ADDRESS (\w+)", text)
+
+    def test_building_the_unit_with_g_gives_the_object_its_address(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What the note of module-localized.elf asks for."""
+        code, said, stated = self.run(capsys, tmp_path, "Module_Undescribed", "float32")
+        assert (code, stated) == (EXIT_OK, ["0x00403004"]), said
+
+    def test_the_object_is_compared_with_the_application_s_variable(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The module's is a ``uint32_t``, and declared elsewhere."""
+        code, said, stated = self.run(capsys, tmp_path, "Module_Undescribed", "uint32")
+        assert (code, stated) == (EXIT_FINDINGS, [])
+        assert said.startswith(
+            f"{where_of(self.IMAGE)}: error[elf-mismatch]: 'Module_Undescribed' is not held by the "
+            "image as its description states: as its encoding, the description states an unsigned "
+            "integer and the image holds a floating point number\n"
+        )
+        line = extern_line("Module_Undescribed = 1;", "module_described.c")
+        assert f"debug information declares it at module_described.c:{line}\n" in said
+
+
 def extern_line(text: str, source: str = "externs.h") -> int:
     """The line of ``source`` that ends in ``text``."""
     lines = (FIXTURES / "src" / source).read_text(encoding="utf-8").splitlines()

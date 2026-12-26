@@ -437,12 +437,13 @@ class Image:
     and the address: ``Count.5`` for ``Count``. None whose variable has a symbol of its own name
     there as well."""
 
-    globals: dict[str, int] = field(default_factory=dict)
-    """Where the one global of each name is, by the symbols of other than local binding that may
-    be of a variable with an address: a linker gives every unit the same one, so it is what the
-    program means by the name, whatever units describe of that name elsewhere. A name with two, as
-    a tool may leave them that puts two programs into one file, has none here; nor has one whose
-    global the link made local, as gold and lld make a hidden one and link-time optimisation any."""
+    globals: dict[str, int | None] = field(default_factory=dict)
+    """Where the one global of each name is, by the symbols of other than local binding: a linker
+    gives every unit the same one, so it is what the program means by the name, whatever units
+    describe of that name elsewhere. None is where that is no variable at an address: a function, a
+    thread-local one, or one that another image defines. A name with two, as a tool may leave them
+    that puts two programs into one file, is not here; nor is one whose global the link made local,
+    as gold and lld make a hidden one and link-time optimisation any."""
 
     @property
     def without_contents(self) -> bool:
@@ -1001,7 +1002,7 @@ class _SymbolTable:
     (:data:`_OF_VARIABLES`): a label of assembly as well, and one the image asks for and does not
     define, which has no address."""
 
-    globals: dict[str, int]
+    globals: dict[str, int | None]
 
 
 def _symbol_table(elf: ELFFile) -> _SymbolTable:
@@ -1028,7 +1029,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     dotted: dict[tuple[str, int], str] = {}
     local: set[tuple[str, int]] = set()
     of_variables: set[tuple[str, int | None, int]] = set()
-    of_globals: dict[str, set[int]] = {}
+    of_globals: dict[str, set[int | None]] = {}
     thread_local: set[str] = set()
     of_files = False
     # Two statics of one name can share an address: one on each page a linker script overlays,
@@ -1038,12 +1039,12 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
             continue
         for symbol in table.iter_symbols():
             kind, bind = symbol["st_info"]["type"], symbol["st_info"]["bind"]
+            address = symbol["st_value"] if symbol["st_shndx"] != "SHN_UNDEF" else None
             if kind in _OF_VARIABLES:
-                defined = symbol["st_shndx"] != "SHN_UNDEF"
-                address = symbol["st_value"] if defined else None
                 of_variables.add((symbol.name, address, symbol["st_size"]))
-                if defined and kind != "STT_TLS" and bind != "STB_LOCAL":
-                    of_globals.setdefault(symbol.name, set()).add(symbol["st_value"])
+            if bind != "STB_LOCAL":
+                at = address if kind in _OF_VARIABLES - {"STT_TLS"} else None
+                of_globals.setdefault(symbol.name, set()).add(at)
             if kind == "STT_FILE":
                 of_files = True
             elif kind == "STT_TLS":
@@ -1069,11 +1070,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
         },
         thread_local=frozenset(thread_local),
         of_variables=frozenset(of_variables),
-        globals={
-            name: address
-            for name, found in of_globals.items()
-            if (address := _only(found)) is not None
-        },
+        globals={name: at for name, found in of_globals.items() if len(found) == 1 for at in found},
     )
 
 

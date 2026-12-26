@@ -4867,13 +4867,13 @@ class TestTheFivePagesTheImageReaches:
         """``TestAnotherVariableOfTheName`` in ``tests/test_addresses.py``."""
         spec = flattened(SPEC)
         for sentence in (
-            "every object a dictionary describes being a global. Nor does a variable of which the "
-            "symbol table says that it is not the program's. A link has one global of a name, but "
-            "a library may have had its symbols made local before that (`objcopy "
-            "--localize-symbol`), so that its names clash with nobody's, and its debug information "
-            "calls its variables globals all the same. So where the symbol table holds a symbol "
-            "of the name that is not local, neither a function's nor a thread-local variable's, "
-            "and no unit describes a variable of the name at its address, the object is not "
+            "every object a dictionary describes being a global. Which global of the name it is, "
+            "the symbol table says. A link has one, but a library may have had its symbols made "
+            "local before that (`objcopy --localize-symbol`), so that its names clash with "
+            "nobody's, and its debug information calls its variables globals all the same. So "
+            "where the symbol table holds a symbol of the name that is not local, the object is "
+            "the global the units describe at its address, and where they describe none there, or "
+            "the symbol is a function's, a thread-local variable's or undefined, the object is not "
             "placed, whatever units describe of the name elsewhere.",
             "A local symbol tells nothing: a link can make the program's own local, as gold and "
             "lld do with a hidden one and link-time optimisation with any. Where the table holds "
@@ -4881,7 +4881,8 @@ class TestTheFivePagesTheImageReaches:
             "the image's debug information only declares it, or describes only another variable of "
             "the name, while the symbol table holds it, the unit defining it built without `-g`, "
             "or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader "
-            "does not read;",
+            "does not read; it describes only another variable of the name, and the symbol table "
+            "holds the name as a function's, a thread-local variable's or an undefined one;",
         ):
             assert sentence in spec, sentence
         assert (

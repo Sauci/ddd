@@ -3138,11 +3138,13 @@ class TestTheOneGlobalOfAName:
     leaves one. Read off module-localized.elf, whose application has a ``Module_Undescribed`` at
     0x403004 and whose module has one of its own, made local, at 0x40300c."""
 
-    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> int | None:
-        """Where the global ``Module_Undescribed`` is, the symbol of binding ``bind`` edited."""
+    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> list[int | None]:
+        """Where the global ``Module_Undescribed`` is, the symbol of binding ``bind`` edited; empty
+        where the image has none."""
         change = restated("Module_Undescribed", bind, stated)
         path = with_symbols(tmp_path, "module-localized", change)
-        return open_image(Path(f"{path}.elf")).globals.get("Module_Undescribed")
+        found = open_image(Path(f"{path}.elf")).globals
+        return [at for name, at in found.items() if name == "Module_Undescribed"]
 
     def test_it_is_the_application_s_and_no_local_one(self) -> None:
         found = open_image(FIXTURES / "module-localized.elf").globals
@@ -3171,33 +3173,42 @@ class TestTheOneGlobalOfAName:
     def test_every_global_symbol_that_may_be_of_a_variable_is_one(
         self, tmp_path: Path, stated: dict[str, Any]
     ) -> None:
-        assert self.edited(tmp_path, "STB_GLOBAL", stated) == 0x403004
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == [0x403004]
+
+    def test_one_at_address_0_is_one(self, tmp_path: Path) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", {"value": 0}) == [0]
 
     @pytest.mark.parametrize(
         "stated",
         [
-            {"bind": "STB_LOCAL"},
-            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"},
             {"type": "STT_TLS"},
             {"type": "STT_FUNC"},
             {"shndx": "SHN_UNDEF", "value": 0, "size": 0},
         ],
-        ids=[
-            "local",
-            "local and hidden",
-            "of each thread",
-            "a function",
-            "undefined, as of another image",
-        ],
+        ids=["of each thread", "a function", "undefined, as of another image"],
     )
-    def test_no_other_symbol_is(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+    def test_one_that_is_no_variable_at_an_address_is_at_none(
+        self, tmp_path: Path, stated: dict[str, Any]
+    ) -> None:
+        """It is what the program means by the name all the same."""
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == [None]
+
+    @pytest.mark.parametrize(
+        "stated",
+        [{"bind": "STB_LOCAL"}, {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"}],
+        ids=["local", "local and hidden"],
+    )
+    def test_a_local_symbol_is_of_none(self, tmp_path: Path, stated: dict[str, Any]) -> None:
         """gold and lld make a hidden global local, and so are the hidden ones of a module that a
         tool made local before: which of the two it is of, its symbol does not say."""
-        assert self.edited(tmp_path, "STB_GLOBAL", stated) is None
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == []
 
-    def test_two_at_two_addresses_are_not_one(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "stated", [{}, {"type": "STT_FUNC"}], ids=["two variables", "a function beside one"]
+    )
+    def test_two_of_one_name_are_not_one(self, tmp_path: Path, stated: dict[str, Any]) -> None:
         """No linker writes them, and a tool that puts two programs into one file may."""
-        assert self.edited(tmp_path, "STB_LOCAL", {"bind": "STB_GLOBAL"}) is None
+        assert self.edited(tmp_path, "STB_LOCAL", {"bind": "STB_GLOBAL", **stated}) == []
 
     def test_one_that_two_tables_hold_is_one(self) -> None:
         """A program linked dynamically has a table of what it exports beside the whole one."""

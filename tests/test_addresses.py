@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
@@ -304,16 +305,22 @@ def image(
     sections: tuple[Section, ...] = (EVERYWHERE,),
     split_dwarf: bool = False,
     byte_order: Literal["little", "big"] = "little",
-    global_at: dict[str, int] | None = None,
+    global_at: Mapping[str, int | None] | None = None,
 ) -> Image:
     """An image holding ``variables``. Unless ``objects`` says otherwise its symbol table holds
     each global at its address, as a linker that kept the variable leaves it. ``global_at`` is
-    where the table has the one global of a name; it says it of none where a test does not."""
+    where the table has the one global of a name, and None where that is no variable at an address;
+    it says it of none where a test does not."""
     if objects is None:
         objects = frozenset(
-            (variable.name, variable.address)
-            for variable in variables
-            if variable.external and variable.address is not None
+            [
+                *(
+                    (variable.name, variable.address)
+                    for variable in variables
+                    if variable.external and variable.address is not None
+                ),
+                *((name, at) for name, at in (global_at or {}).items() if at is not None),
+            ]
         )
     return Image(
         Path("hand.elf"),
@@ -324,7 +331,7 @@ def image(
         b"",
         objects,
         split_dwarf=split_dwarf,
-        globals=global_at or {},
+        globals=dict(global_at or {}),
     )
 
 
@@ -632,34 +639,96 @@ class TestAnotherVariableOfTheName:
         "others",
         [
             [],
+            [stored("Gain", unit="lib.c", address=0x200)],
             [stored("Gain", unit="lib.c", address=0x200, external=False)],
             [stored("Gain", unit="lib.c", address=None, missing=DISCARDED)],
         ],
-        ids=["alone", "beside a static", "beside one the linker discarded"],
+        ids=[
+            "alone",
+            "beside a library's own",
+            "beside a static",
+            "beside one the linker discarded",
+        ],
     )
+    @pytest.mark.parametrize("address", [0x100, 0], ids=["at 0x100", "at 0"])
     def test_the_program_s_own_is_placed_where_a_unit_describes_it(
-        self, others: list[Variable]
+        self, others: list[Variable], address: int
     ) -> None:
-        img = image(*others, stored("Gain", address=0x100), global_at={"Gain": 0x100})
-        assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
+        img = image(*others, stored("Gain", address=address), global_at={"Gain": address})
+        assert placed(img, "Gain") == Placed({"Gain": address}, {})
 
-    def test_a_static_whose_symbol_was_made_global_is_told_as_a_static(self) -> None:
-        """``objcopy --globalize-symbol``: a unit does describe what the symbol is of."""
-        img = image(stored("Gain", address=0x100, external=False), global_at={"Gain": 0x100})
-        assert reason(img, "Gain") == (
-            "the image holds 'Gain' only as a static, and every object a dictionary describes is "
-            "a global"
-        )
-
-    def test_two_that_units_describe_are_told_as_two(self) -> None:
+    def test_what_is_held_of_it_is_the_program_s_own(self) -> None:
+        """The description is compared with that one: a library's own may be of another type."""
         img = image(
-            stored("Gain", unit="lib.c", address=0x200),
-            stored("Gain", address=0x100),
+            stored("Gain", PAIR, unit="lib.c", address=0x200),
+            stored("Gain", U32, unit="cal.c", address=0x100),
             global_at={"Gain": 0x100},
         )
-        assert reason(img, "Gain") == (
-            "'Gain' names globals at 2 addresses of the image, 0x100, 0x200"
+        found = placed(img, "Gain")
+        held = found.held["Gain"]
+        assert (held.variable.unit, held.ctype, found.apart) == ("cal.c", U32, {})
+
+    @pytest.mark.parametrize(
+        "others", [[], [stored("Gain", unit="lib.c", address=0x200)]], ids=["alone", "beside one"]
+    )
+    def test_a_static_whose_symbol_is_the_global_one_is_told_as_a_static(
+        self, others: list[Variable]
+    ) -> None:
+        """``objcopy --globalize-symbol`` makes it that. A unit does describe what the symbol is
+        of, so none is said to be without ``-g``."""
+        img = image(
+            *others,
+            stored("Gain", unit="cal.c", address=0x100, external=False),
+            global_at={"Gain": 0x100},
         )
+        assert placed(img, "Gain") == Placed(
+            {},
+            {
+                "Gain": "what the symbol table holds as the global 'Gain', at 0x100, is a static "
+                "by the debug information of 'cal.c', and every object a dictionary describes is a "
+                "global"
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            stored("Gain", unit="lib.c", address=0x200),
+            stored("Gain", unit="lib.c", address=0x200, external=False),
+        ],
+        ids=["a library's own", "a static"],
+    )
+    def test_no_other_one_stands_for_a_global_that_is_no_variable_at_an_address(
+        self, other: Variable
+    ) -> None:
+        """The program's ``Gain`` may be a function, thread-local, or a shared library's."""
+        assert placed(image(other, global_at={"Gain": None}), "Gain") == Placed(
+            {},
+            {
+                "Gain": "the image's debug information describes only the 'Gain' of 'lib.c', and "
+                "not the global one, which is a function, thread-local or not defined in the image"
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "others", [[], [stored("Gain", unit="lib.c", address=0x200)]], ids=["alone", "beside one"]
+    )
+    def test_a_thread_local_one_that_a_unit_describes_is_told_as_one(
+        self, others: list[Variable]
+    ) -> None:
+        own = stored("Gain", unit="cal.c", address=None, missing=THREAD_LOCAL)
+        img = image(*others, own, global_at={"Gain": None})
+        assert reason(img, "Gain") == f"'Gain' has no address in the image: {THREAD_LOCAL}"
+
+    def test_a_label_is_not_said_to_be_of_a_unit_built_without_g(self) -> None:
+        """An assembler or a linker script gives a name an address, and no size: that the debug
+        information has nothing of it says nothing of how a unit was built."""
+        img = image(
+            stored("Gain", unit="lib.c", address=0x200),
+            objects=frozenset({("Gain", 0x200)}),
+            global_at={"Gain": 0x100},
+        )
+        assert reason(img, "Gain") == self.only("'lib.c'", ending="")
 
     @pytest.mark.parametrize(
         "missing", [DISCARDED, REMOVED, FOLDED, DROPPED, THREAD_LOCAL, NOT_AN_ADDRESS]
@@ -684,6 +753,17 @@ class TestAnotherVariableOfTheName:
                 "Gain": "the image's debug information has no address for the 'Gain' of 'cal.c': "
                 f"{missing}; the symbol table holds one at 0x100"
             },
+        )
+
+    def test_of_two_without_an_address_the_first_is_told(self) -> None:
+        img = image(
+            stored("Gain", unit="cal.c", address=None, missing=FOLDED),
+            stored("Gain", unit="lib.c", address=None, missing=DISCARDED),
+            global_at={"Gain": 0x100},
+        )
+        assert reason(img, "Gain") == (
+            "the image's debug information has no address for the 'Gain' of 'cal.c': "
+            f"{FOLDED}; the symbol table holds one at 0x100"
         )
 
     @pytest.mark.parametrize(
@@ -721,13 +801,14 @@ class TestAnotherVariableOfTheName:
             (OTHER_SCOPE, f"'Gain' is {OTHER_SCOPE}"),
         ],
     )
+    @pytest.mark.parametrize("at", [0x100, None], ids=["at an address", "at none"])
     def test_what_no_unit_defines_as_a_variable_of_c_is_told_as_before(
-        self, missing: str, said: str
+        self, missing: str, said: str, at: int | None
     ) -> None:
         img = image(
             stored("Gain", address=None, missing=missing),
             symbols=frozenset({"Gain"}),
-            global_at={"Gain": 0x100},
+            global_at={"Gain": at},
         )
         assert reason(img, "Gain") == said
 
@@ -750,6 +831,15 @@ class TestAnotherVariableOfTheName:
                 + self.WITHOUT_G
             },
         )
+
+    def test_the_application_s_variable_is_placed_beside_the_module_s_where_both_are_described(
+        self,
+    ) -> None:
+        """module-described.elf: the application is built with ``-g`` throughout, and the module's
+        ``Module_Undescribed`` is at 0x40300c."""
+        found = placed(open_image(FIXTURES / "module-described.elf"), "Module_Undescribed")
+        assert found == Placed({"Module_Undescribed": 0x403004}, {})
+        assert found.held["Module_Undescribed"].variable.unit == "module_described.c"
 
 
 class TestWhereTheImageKeepsAVariable:

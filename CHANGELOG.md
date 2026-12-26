@@ -1115,17 +1115,18 @@ A build of DDD from its sources, and a release of it:
 * **A library's own variable no longer stands for an object of its name.**  A library may be
   delivered with its symbols made local (`objcopy --localize-symbol`), so that its names clash with
   nobody's, and its debug information calls its variables globals all the same.  Where the
-  application defines a variable of one of those names in a file built without `-g`,
-  `ddd generate a2l --image` wrote the address of the library's for it, without a word where the two
-  are of one type, and a calibration tool wrote the library's variable.  The symbol table says which
-  of the two is the program's, so the object is `address-missing` now, and the note names the file
-  of the variable that is described and the address of the one that is not.  It was also said of
+  application defines a variable of one of those names in a file built without `-g`, `ddd generate
+  a2l --image` wrote the address of the library's for it, without a word where the two are of one
+  type, and a calibration tool wrote the library's variable.  The symbol table says which of the two
+  is the program's, so the object is `address-missing` now, and the note names the file of the
+  variable that is described and the address of the one that is not.  Built with `-g`, that one is
+  placed at its own address, where an object with two such variables had none.  It was also said of
   such an object that the linker had discarded it, or that it was a `static`, where that was true of
-  the library's alone.  A project that describes the library's own variable loses its address as
-  well, where the application has one of the name, since an object is a global of the program.
-  Migrating costs a build that has such a variable: its a2l record is at address 0 with a warning
-  where it had a wrong address, and a `--strict` or `STRICT` build now stops at it, until the file
-  is built with `-g`.
+  the library's alone.  A project that describes the library's own variable has the application's
+  address instead, or none, where the application has one of the name, since an object is a global
+  of the program.  Migrating costs a build that has such a variable: its a2l record is at address 0
+  with a warning where it had a wrong address, and a `--strict` or `STRICT` build now stops at it,
+  until the file is built with `-g`.
 
 * **What clang's optimiser does to a variable is read.**  `ddd generate a2l --image` and
   `ddd tool from-elf` missed three things clang does.  At `-O3` and `-Oz` for Arm it puts variables

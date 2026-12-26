@@ -4086,10 +4086,10 @@ shape, the variable's `const` and `volatile`, the enumerators of an enum, and of
 size and the name, the place, the width and the type of each member. A typedef, a tag and a
 member's own qualifiers do not. Each unit is quoted at the first place where they differ. What a
 unit leaves out, as `-g1` leaves out every type, is held against none, and the variable is
-described by the first unit, by name, that leaves nothing of it out. A `static` is its unit's own,
-but for one that a linker put at the address of another variable of its name, as it may two
-constants of one content: where the two are described with one type they are one variable, and
-otherwise two, for a unit prefix to choose from. The
+described by the first unit, by name, that states its address and leaves nothing of its type out. A
+`static` is its unit's own, but for one that a linker put at the address of another variable of its
+name, as it may two constants of one content: where the two are described with one type they are one
+variable, and otherwise two, for a unit prefix to choose from. The
 reader is for the C that gcc and clang write, and C++ is refused rather than described
 wrongly, each in a sentence of its own: a structure with a base class (`elf-type-unsupported`),
 a structure with a static member, where DWARF writes the static as a member of the structure, as

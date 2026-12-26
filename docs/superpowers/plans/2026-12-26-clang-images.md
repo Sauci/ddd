@@ -4,7 +4,7 @@
 
 **Goal:** `ddd generate a2l --image` and `ddd tool from-elf` give every variable of an image clang built with `-Oz`, `-O3` or `-flto` its address and its type, and say so where two units of any image give one variable two types.
 
-**Architecture:** three things clang writes are read where the reader meets them, in `ddd.elf`: a type that lies in another unit, a location that is a block's address and an offset, and a `static` whose symbol was renamed. What a variable's types come to moves into a module of its own, `ddd.image_types`, which puts a type into words: two descriptions are of one type where their words are the same, and a finding quotes the first words that differ.
+**Architecture:** three things clang writes are read where the reader meets them, in `ddd.elf`: a type that lies in another unit, a location that is a block's address and an offset, and a variable whose symbol was renamed. Which descriptions are of one variable, and whether they agree on its type, moves into a module of its own, `ddd.image_types`: it walks two types side by side to the first place where they differ, and a finding quotes each unit there.
 
 **Tech Stack:** Python 3.12+ (the venv is 3.14), pyelftools 0.32 or newer, pytest with the 100 % line and branch gate, ruff, mypy, Sphinx for the pages, Docker for the images (clang 19.1.7, lld 19, gcc 14.2, GNU ld and gold 2.44).
 
@@ -24,10 +24,12 @@ Building the first two with real clang showed what else stands in the way of the
 
 | | Today |
 | --- | --- |
-| 4 | Link-time optimisation renames a `static`: its symbol is `Count.5` or `Count.llvm.7`, and its debug information says `Count`. The tool says that the linker discarded it |
+| 4 | Link-time optimisation renames a `static`: its symbol is `Count.5` or `Count.llvm.7`, and its debug information says `Count`. A structure reduced to its one member becomes `Box.0`, a `static` one without that optimisation too. The tool says that the linker discarded it |
 | 5 | A block the linker dropped sits at 0, and its second variable at 4: read by the variable's address, it is one the linker kept |
 | 6 | Linked with `-Wl,-x`, gold and lld drop the symbols of the statics and keep those of hidden variables as local ones: one hidden variable, and every `static` counts as discarded. gcc's images do the same |
 | 7 | A variable whose first unit was built with `-g1` is refused for want of a type that the second unit states |
+| 8 | Link-time optimisation keeps one definition of two, and the unit of the other still describes the variable, without an address: the tool asks for a unit prefix, though there is one variable |
+| 9 | Two variables of one name at one address, one on each page of an overlay, are told apart by nothing the tool keeps of the symbol table: the first is printed with the second's initial value |
 
 ## Global Constraints
 
@@ -76,20 +78,28 @@ def _address(value: Any, unit: Unit) -> tuple[int | None, int, str]
     # the address of the block a location names, the offset in it, and why there is neither
 
 # ddd.elf, Task 3
-Image.local_objects   # also a renamed static, under the name before the dot, whatever its binding;
-                      # empty where the link dropped the symbols of the statics
-Image.object_sections # the same
+Image.renamed: dict[tuple[str, int], str]       # the symbol of a variable clang renamed, by the
+                                                # name in C and the address
+def Image.symbol_of(name: str, address: int) -> str
+Image.objects, Image.local_objects              # a renamed one is here under its name in C too;
+                                                # local_objects is empty where the link dropped the
+                                                # symbols of the statics
 
 # ddd.image_types, Task 4
-class Peeled          # core, dimensions, const, volatile, typedefs
+class Peeled          # core, dimensions, const, volatile, typedef; stated: whether a unit says what
+                      # the type is
 def peeled(ctype: CType) -> Peeled
 def kind_of(core: CType) -> str | None          # moved from ddd.agreement
-def stated(ctype: CType) -> bool                # whether a unit states the type at all
-def outline(name: str, ctype: CType, *, enumerators: bool) -> tuple[str, ...] | None
-class Apart           # variables, accounts, symbol
+class Apart           # said: each description and its words; accounts; symbol
+def fullest(variables: Sequence[Variable]) -> Variable
 def described_apart(variables: Sequence[Variable], image: Image, *, enumerators: bool) -> Apart | None
-    # `variables`: the descriptions of one external name at one address
+    # `variables`: the descriptions of one variable, one of them at least with an address
 Held.apart: Apart | None
+Held.link: str        # what SYMBOL_LINK names
+
+# ddd.image_types, Task 5
+def globals_of(external: Sequence[Variable]) -> list[list[Variable]]     # by the variable
+def alike(first: Variable, second: Variable) -> bool                     # one declaration for both
 ```
 
 ---
@@ -137,16 +147,36 @@ Each is a choice this work made where neither the specification nor the maintain
 
 1. **Two descriptions are of one type where DDD would state one declaration from either, names aside.** Typedefs, tags, the spelling of a base type, a member's own qualifiers and the nesting of arrays are seen through; the encoding and the size of an element, the shape, `const` and `volatile` on the variable, and the name, place, width and type of each member count. C asks for more in places, a structure's tag say, and nothing DDD writes would tell. Cost: the names in a description still depend on the unit, and a prefix chooses them.
 2. **An enum beside an integer of its size is two types in the toolbox and one beside an A2L.** C calls the two compatible, but only one of them states the enumerators the toolbox prints; the A2L has its enumerators from the description. The same goes for two lists of enumerators. Cost: a weak default written as a plain integer, over an enum, has to be written as the enum before the tool describes it.
-3. **Two `static`s are two variables at one address as well.** The linker keeps equal constants once, whatever their types, and calling that a conflict would be untrue. Described alike they are described once, as today. Cost: two statics of two sizes at one address, which an overlay can make, are `elf-symbol-ambiguous` where they were `elf-type-conflict`.
-4. **The dot is what tells a renamed `static`**, not the binding of its symbol: GNU ld leaves the ones thin link-time optimisation renamed global, gold and lld make them local. No C identifier holds a dot, and an external is never renamed. Cost: none known.
+3. **Two `static`s at one address are one variable where they are described alike, and two otherwise.** The linker keeps equal constants once, whatever their types, and calling that a conflict would be untrue; described alike, it does not matter which is printed. Cost: two statics of two sizes at one address, which an overlay can make, are `elf-symbol-ambiguous` where they were `elf-type-conflict`.
+4. **The dot is what tells a renamed symbol**, not its binding: GNU ld leaves a `static` that thin link-time optimisation renamed global, gold and lld make it local. No C identifier holds a dot. The first writing of this ruling said that an external is never renamed, which is untrue: link-time optimisation reduces a global structure to its one member as well (`Box.0`), so both are looked for. A symbol of the variable's own name goes before a renamed one at the same address. Cost: none known.
+5. **`SYMBOL_LINK` names the symbol the image has**, `Count.5` and not `Count`, since it is there for a tool to find the variable in the image's symbol table again. Cost: the name changes with the build, as the address does.
+6. **The size of a renamed symbol is not held against the description.** `Box.0` is what is left of a structure, and smaller than it. Cost: a description of another size than such a symbol passes.
+7. **The symbols of the statics are there where the table has both a local object symbol and a file symbol.** A local object symbol by itself may be the linker's own or a hidden variable's, which is what row 6 tripped over. Cost: an image whose file symbols were stripped and whose local ones were not is read by the addresses alone.
+8. **What one unit leaves out contradicts no other**, and is not quoted: the variable without a type of `-g1`, a structure declared and never defined. The first unit that leaves nothing out stands for the variable. Cost: none known.
+9. **A definition without a location beside one that has an address is that one's variable, where the optimiser dropped it, and is not where the linker discarded it.** The first is how link-time optimisation leaves the loser of two definitions. The second is a variable of its own: a tool can make the symbols of a module local before it is linked. Beside two addresses the first is of neither, since nothing says for which it was dropped. Cost: a definition an optimiser dropped for want of a reader, beside a global of the same name in another module, is taken for the other's, and named if their types differ.
+10. **Sizes are told first, in today's words.** Where two units differ in size, whatever else differs, the finding says the sizes, and the one the symbol table states beside them. Cost: none known.
+11. **A member is quoted at its place in the structure that holds it**, as the warnings of the layout count it, and not from the start of the variable. Cost: a member deep in a variable takes its reader a sum.
 
 ## Left open
 
-- **An image linked with `-flto` and `-Wl,-x` holds no symbol of its external variables either**, and none is placed: the tool says that the symbol table holds no object of the name, which is so, and that a linker leaves a discarded variable like that, which is not what happened.
+- **An image linked with `-flto` and `-Wl,-x` holds no symbol of most of its external variables either**, and those are not placed: that optimisation makes them local before the linker drops the local ones. The build page says so.
 - **`elf-mismatch` is still one finding per member**, which the specification calls one per variable: a decision the review put to the maintainer.
+- **A consumer's `extern` is held to the qualifiers of its kind and to nothing else**, as before: a declaration of another type passes, which the page on adopting DDD says.
+- **DWARF states `_Atomic` from version 5 on**, so one `_Atomic` variable that a unit built at version 4 and one built at version 5 both define is told as two types. The toolbox refuses an `_Atomic` type in any case.
+- **A structure that ends in a flexible array member, with an initialiser for it**, is as large as its symbol and larger than its type: told as two sizes, as before.
+- **A definition link-time optimisation dropped for one of a unit built without `-g`** is said to have been removed by the compiler, which is so of that definition, and nothing says that the image holds the other. The variable is refused either way, as before.
 
 ## Progress log
 
 | Task | Commit | State |
 | --- | --- | --- |
 | baseline | e2d16fb3 | The head of [the plan before this one](2026-12-25-one-enum-one-list.md), whose gate is in it: 15258 passed, 100 % |
+| the images | 47e333c9 | Done. Four of clang's, at `-Oz` for Arm and under `-flto` whole, thin and thin with `-Wl,-x`; one of gcc's without the symbols of its statics; six more names in `units-disagree`. Rebuilt, the images of before are byte for byte what they were, but for the two of `-gsplit-dwarf`, which hold the name of a temporary folder and were left alone |
+| 1 | d985365d | Done. Five tests with doubles failed first, in the words a real image is refused with; those over the real image came after |
+| 2 | e7b06625 | Done. Fourteen tests failed first; the controls, a location with a piece and one of a pointer, held before |
+| 3 | fbe6fc09 | Done. Twelve tests failed first, and one for `SYMBOL_LINK`. Two of the twelve are not about renaming: a local symbol of the linker's own made every `static` of an image linked with `-Wl,-x` count as discarded, gcc's too. One program built by clang in 72 ways, for Arm and x86-64, at every level, with link-time optimisation whole, thin and off, then had every variable with storage at its symbol's address |
+| 4 | a974682c | Done. The tests of the module were written before the module; 21 of the placement and the comparison failed first. A type is not put into words whole, as the first writing of this plan had it, but walked beside the other: a finding has to say where two structures differ |
+| 5 | 0e93ffc9 | Done. 29 tests failed first. Which descriptions are of one variable had to be settled before their types, and both commands ask it now; five tests of that came after the code, and five mutations of it die of them |
+| 4 and 5, the words | e648d644 | Done. Section 7.3 says what one type is, and the others refer to it. Three tests of the words failed first |
+| 6, pairs of definitions | e648d644 | 18 pairs of units that define one name, by gcc and by clang in four ways, linked in both orders: the 12 that differ in what counts are named with what differs (11 by gcc, which gives an array without a length the length of the other), the two statics of two types ask for a prefix, and the other 5 are described. Under link-time optimisation the order of the link chooses the definition that is kept, and the name of a structure goes with it: the specification now says that the unit that describes a variable is one that states its address |
+| 6, one header in many builds | e648d644 | 54 variables of as many types, each defined in 21 units: gcc and clang, DWARF 2 to 5, strict and not, C17 and C23, at three levels of optimisation, linked with `-fcommon` for x86-64, Arm and PowerPC. One is told as two types, `_Atomic`, as said above |

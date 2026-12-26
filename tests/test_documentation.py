@@ -5256,7 +5256,8 @@ class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
             "shape, the variable's `const` and `volatile`, the enumerators of an enum, and of a "
             "structure its size and the name, the place, the width and the type of each member.",
             "What a unit leaves out, as `-g1` leaves out every type, is held against none, and the "
-            "variable is described by the first unit, by name, that leaves nothing of it out.",
+            "variable is described by the first unit, by name, that states its address and leaves "
+            "nothing of its type out.",
             "the types are judged over every unit of the image that describes the variable",
             "Where the units of the image describe one name at one address with two types, by the "
             "comparison [section 7.3](#73-toolbox) states but for the enumerators of an enum, "

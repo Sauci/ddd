@@ -141,13 +141,11 @@ named after the image without its extension, so ``firmware.elf`` gives
 so the generation does not declare them: a target reading one has to come after the
 generation, as a component linking ``<stem>_ddd_headers`` does, and under Ninja that is not
 enough, a change of the file reaching a component compiling it a build late (see *The targets
-it creates* below). It has to be called in the ``CMakeLists.txt`` that defines the image, and
-after the components have been added, because it hands ``<stem>_ddd_headers`` to the
-components registered up to that point - which settles both which components get the
-generated headers and whose compile usage travels with them.
-In the collected mode the image also has to be linked to its components by the time that
-directory is done: a component it reaches only through a link made, or a library defined,
-later is a configure error naming the component, and so is one registered with
+it creates* below). It has to be called in the ``CMakeLists.txt`` that defines the image. The
+components may be registered before the call or after it (see *Before the call or after it* below).
+In the collected mode the image has to be linked to its components, and they have to be registered,
+by the time that directory is done: a component it reaches only through a link made, or a library
+defined, later is a configure error naming the component, and so is one registered with
 ``ddd_add_component()`` later (see *The targets it creates* below).
 The a2l is the one artefact that cannot be complete before the link, which decides every
 address it carries: with ``ADDRESSES_FROM_IMAGE`` or ``ADDRESS_MAP`` the module writes it after
@@ -235,7 +233,7 @@ sources, and starts them off as a copy of that set.
 The project description that ties the collected components together is written into the output
 directory as ``<NAME>.ddd.json``. It is an ordinary project file, so what an image was
 generated from can be read afterwards, and checked, dumped or compared like any other. Each
-configure writes it again, over the one collected before and over no other file. Where
+configure writes it again, over the one collected before or an empty file, and over no other. Where
 ``OUTPUT_DIRECTORY`` is a directory of the source tree and a file somebody wrote has that name, the
 configure stops, naming the file, and leaves it as it is. So it does where somebody added a key to a
 collected one, ``point_counts`` for one, while an include changed in it by hand is written over: a
@@ -482,7 +480,7 @@ else a build sees is there, and so is every edge between them:
    headers ..> generation : build order
    image ..> generation : the descriptions of the\nlink closure are collected
 
-   components --> headers : propagated by default:\nevery component links it
+   components --> headers : propagated by default:\nthe components link it
    headers ..> components : and reads back each one's\ninterface include directories,\ncompile definitions and\ncompile options
 
    legend bottom
@@ -494,8 +492,8 @@ The two arrows between the components and ``firmware_ddd_headers`` are what redu
 integration to two lines per component, and they are not a cycle. The components link the
 interface library; the interface library names their usage through ``$<TARGET_PROPERTY:...>``,
 which is read at generate time and visits each target once. It is also the picture of what the
-propagation costs: the usage collected on the right reaches every component on the left,
-including the ones this image happens not to link.
+propagation costs: the usage collected on the right reaches every component on the left, including
+any that was registered before the call and that this image happens not to link.
 
 .. list-table::
    :header-rows: 1
@@ -512,20 +510,25 @@ including the ones this image happens not to link.
        the c code the image is otherwise built from does not enter into it.
    * - ``<stem>_ddd_headers``
      - interface library carrying the include directory of the generated headers, and
-       depending on the generation. Every registered component links it, so a component
+       depending on the generation. The registered components link it (see below), so a component
        includes its interface header without knowing where the image put it. In the collected
-       mode it carries the *interface compile usage* of every registered component as well -
+       mode it carries their *interface compile usage* as well -
        include directories, compile definitions and compile options, but never link edges - so
        that a header an :doc:`external type <file_formats/types>` names is found *and read the
        way the component declaring it reads it*. The flags matter as much as the paths: a hand
        written header may change its layout under the component's interface defines, and a
        file compiled without them finds every header, compiles cleanly, and lays the variables
        out differently than the image using them. Carrying it here is what keeps the
-       integration a two-liner, since linking this one target is then enough; the price is
-       that every registered component compiles under the union of those flags, including
-       components it does not link itself. ``ddd_types.h`` holds the external includes of the
+       integration a two-liner, since linking this one target is then enough; the price is that
+       every component linking it compiles under the union of those flags, those of components it
+       does not link itself included. ``ddd_types.h`` holds the external includes of the
        whole project and every component header includes it, so they all have to read those
        headers alike.
+   * - ``<stem>_ddd_late_headers``
+     - interface library, made where a component that compiles sources is registered after the call,
+       that hands what ``<stem>_ddd_headers`` gives to each of those that the image links (see
+       below), and nothing to any other. The module links it into them, and a project has no use for
+       it.
    * - ``<stem>_ddd_globals``
      - object library compiling every generated ``.c`` file, linked into the image. It is an
        object library on purpose: a static library would drop the members whose symbols
@@ -570,13 +573,13 @@ a Release image does not link ``trace``, and declares no header of it. A link be
 generator expression - one inside that ``$<CONFIG:...>`` among them - cannot be evaluated
 when the names are read, so every component it names
 is declared, whatever the expression comes to; under Ninja one whose header the generation
-then never writes makes the generation run at every build. The image may be linked after the
-call, in that directory or in one it adds, and not later: a component it reaches only through
-a link made, or a library defined, once that directory is done would have a header the
-generation does not declare, so the configure stops at it, once the top directory is done,
-naming the component - and so it does at a component registered with ``ddd_add_component()``
-once that directory is done, on a target the image linked in time, naming it as registered
-late.
+then never writes makes the generation run at every build. The image may be linked after the call,
+in that directory, in one it adds or in a call it defers with ``cmake_language(DEFER)``, and not
+later: a component it reaches only through a link made, or a library defined, once that directory is
+done would have a header the generation does not declare, so the configure stops at it, once the top
+directory is done, naming the component - and so it does at a component registered with
+``ddd_add_component()`` once that directory is done, on a target the image linked in time, naming it
+as registered late.
 
 Declaring the headers is what makes the build after a change right under Ninja, which looks at
 the files a build reads before it runs anything. It would look at a header no step declares
@@ -685,6 +688,93 @@ a rule of its own there (above) - and ``NO_DICTIONARY`` leaves the file and the 
    generated sources are written to configuration-agnostic paths, which the configurations
    would fight over. Use a single-config generator: Ninja, or a Makefile generator.
 
+Before the call or after it
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CMakeLists.txt`` may register its components before it generates its image or after it. What is
+registered before the call is handed ``<stem>_ddd_headers`` and has its compile usage carried
+whether or not the image links it. What is registered after it is served alike where the image links
+it, and only there: what the image does not link is left alone, which is settled once the top
+directory is done. The double of a unit test written below the product, registered with a
+description of its own, gives the product none of its flags and is handed none of the product's
+headers. With ``PROJECT`` the headers reach the same components, and the usage of none is carried,
+in either order.
+
+Two images may link one component. It is compiled once, against the headers of one of them, and what
+is generated for the other has to lay out the types it reads as the component does. So the compile
+definitions and options that came to those headers after their call go on to the other image, one
+given a ``PROJECT`` included, options behind those which that image has of its own. Where
+``product`` and ``bench`` both link ``motor``, which is compiled against ``product_ddd_headers``,
+and ``product`` alone links ``options``, registered after both calls, a flag of ``options`` that
+widens a block of ``motor`` widens it in what is generated for either, and for ``motor`` itself
+where that is an image too, a library with a dictionary of its own. ``motor`` is a static or object
+library there, or one that is handed the headers after the call: any other shared library does not
+say what it was compiled against.
+
+The include directories stay with their image: a unit test that is generated before the rest of the
+product is registered finds its own fake of a header of that rest, and not the header. What the
+headers carried from their call on stays too: where the product is generated after that rest, such a
+test is compiled under none of its flags for the component that it links. Where the product is
+generated before it, they go on to the test, and an ``NDEBUG`` among them silences its asserts: a
+flag that is nobody else's is given as ``PRIVATE``.
+
+A flag that ``bench`` alone carries does not reach ``motor``. So a type that it changes, or that a
+flag or a header which stayed with ``product`` does, has one layout in ``motor`` and another in one
+of the images, with nothing to show for it. And a flag of ``options`` that names a header of its own
+stops the compiler of ``bench``, which is not given the directory. The owner of a flag or a header
+that changes a type which several images read is best registered before the first of their calls,
+which has the headers of each carry it from the start. Those of an image given a ``PROJECT`` do not:
+such an image links the owner and names it in ``LINK_LIBRARIES``, and a component compiled against
+its headers links the owner too.
+
+Some kinds of component can only come after the call, since CMake refuses to link the headers into
+one that came before it: an ``IMPORTED`` library that is no interface library; an imported interface
+library of another directory than the one of the call, unless it is ``GLOBAL``; one whose own
+``target_link_libraries()`` names no ``PUBLIC``, ``PRIVATE`` or ``INTERFACE``; and, where the module
+is included under a policy level below 3.13, one of another directory that compiles sources. With
+``NO_PROPAGATE_HEADERS`` each may come before it, except, in the collected mode, an imported library
+that the directory of the call does not see: its usage cannot be read there.
+
+An interface library registered after the call has its usage carried and is handed no headers, since
+it would pass them on to whatever links it, such a double included. Where a library that is not
+registered compiles its sources, that library links ``<stem>_ddd_headers`` by hand, or the interface
+library is registered before the call. And a target registered after the call that links the
+``<stem>_ddd_headers`` of an image by hand has said which it compiles against, and is handed no
+others.
+
+The module finds the components to hand the headers to by the names in the link lists, and CMake
+says which of them the image links. One that is named there and that the image does not link -
+behind a generator expression that comes to nothing, or by the path of an archive - is given
+nothing, and only waits for the generation; another image that links it takes it for one compiled
+against these headers, as above. One that the image links and that the module does not
+find there in time has its usage carried and is handed no headers, so its build stops at its own:
+the link comes through ``$<TARGET_PROPERTY:...>``, through a target imported where the image's
+directory does not see it, or in a call that a deferred call defers; or, in the collected mode, the
+component is of a later directory and linked through a target imported in the image's. A link of the
+image that names it, made once the component is defined and before the directory of the call is
+done, has it handed them.
+
+A component that is handed the headers waits for the generation, and so does one that a link of the
+image only names. One that the generation waits for in turn closes a circle. A library linked into a
+tool whose output ``DEPENDS`` names is one, and CMake refuses the project, naming the targets on it:
+give ``NO_PROPAGATE_HEADERS``, and link ``<stem>_ddd_headers`` by hand into the components that
+include a generated header. A component of another directory whose own step writes its description
+is one too, and Ninja stops the build at a dependency cycle: give the step a target of its own,
+which the component depends on and ``DEPENDS`` names. A Makefile generator needs that target in any
+case, make having no rule for a file that another directory writes.
+
+.. code-block:: cmake
+
+   # where the component is: its c file and its description come out of one step
+   add_custom_command(OUTPUT motor_gen.c motor.ddd.json COMMAND ...)
+   add_custom_target(motor_model DEPENDS motor_gen.c motor.ddd.json)
+   add_library(motor STATIC motor_gen.c)
+   add_dependencies(motor motor_model)
+   ddd_add_component(motor JSON "${CMAKE_CURRENT_BINARY_DIR}/motor.ddd.json")
+
+   # where the image is
+   ddd_generate(firmware.elf ... DEPENDS motor_model)
+
 Options
 ~~~~~~~
 
@@ -764,9 +854,9 @@ Options
        generation and the check target.
    * - ``LINK_LIBRARIES <target>...``
      - usage requirements for compiling the generated definition file, stated by hand. The
-       manual fallback: in the collected mode ``<stem>_ddd_headers`` already carries the
-       interface compile usage of every registered component - include directories, compile
-       definitions and compile options, resolved through each component's public link
+       manual fallback: in the collected mode ``<stem>_ddd_headers`` already carries the interface
+       compile usage of the registered components - include directories, compile definitions and
+       compile options, resolved through each component's public link
        closure - and the definition file links it, so this remains for the hand written
        ``PROJECT`` mode and for what no description implies, such as a header the project's
        own c templates include. These libraries reach the definition file alone, so a
@@ -809,7 +899,9 @@ than letting an include order settle that, the second ``ddd_generate()`` stops t
 step with a fatal error. Such a project gives ``NO_PROPAGATE_HEADERS`` to **both** calls and links
 the wanted ``<stem>_ddd_headers`` into each component explicitly - opting out of only one of
 the two would leave the same ambiguity in place, because the automatic set still reaches every
-registered component rather than only the ones that image links.
+component registered before the call rather than only the ones that image links. What the two carry
+of each other's flags, and what to do where a type depends on one, *Before the call or after it*
+says above.
 
 .. _build-a2l-addresses:
 

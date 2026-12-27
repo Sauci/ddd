@@ -6044,10 +6044,10 @@ class TestWhatTheCollectedDescriptionReplaces:
         "docs/build_integration.rst": (
             PAGES["docs/build_integration.rst"],
             (
-                "Each configure writes it again, over the one collected before and over no other "
-                "file. Where ``OUTPUT_DIRECTORY`` is a directory of the source tree and a file "
-                "somebody wrote has that name, the configure stops, naming the file, and leaves it "
-                "as it is",
+                "Each configure writes it again, over the one collected before or an empty file, "
+                "and over no other. Where ``OUTPUT_DIRECTORY`` is a directory of the source tree "
+                "and a file somebody wrote has that name, the configure stops, naming the file, "
+                "and leaves it as it is",
                 "So it does where somebody added a key to a collected one, ``point_counts`` for "
                 "one, while an include changed in it by hand is written over: a project completed "
                 "by hand is a file of its own, given with ``PROJECT``",
@@ -6067,6 +6067,197 @@ class TestWhatTheCollectedDescriptionReplaces:
         said = flattened(text)
         for phrase in phrases:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
+    """Which registered targets are handed ``<stem>_ddd_headers`` and have their compile usage
+    carried by it, on both pages: every one registered by the call, and of those registered after it
+    the ones the image links; and that the order of the two is a project's own."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "In the collected mode the interface library carries the compile usage of the "
+                "registered targets",
+                "Where a target that compiles sources is registered after the call, and "
+                "`NO_PROPAGATE_HEADERS` is not given, a third, the interface library "
+                "`<stem>_ddd_late_headers`, hands it what the first gives, as described there too",
+                "`ddd_generate` follows the image's link graph to the components it links once the "
+                "directory calling it is done, its deferred calls included, so that an image may "
+                "be linked after the call, in that directory or one it adds",
+                "What is registered when `ddd_generate` is called counts whether or not the image "
+                "links it: its usage is carried, and the library is linked into it",
+                "A target registered later counts where the image links it, as CMake evaluates the "
+                "links, so that the double of a unit test written below the product gives the "
+                "product no flag and is handed none of its headers",
+                "Its usage is carried whenever it was registered, a target that registers "
+                "vocabulary files alone being free to come once the directory of the call is done",
+                "it is handed what the library gives where it compiles sources of its own and "
+                "links the headers of no image itself, and so not where it is an interface "
+                "library, which would pass the headers on to whatever links it",
+                "The module finds whom to hand them by the names in the link lists, as it finds "
+                "the headers to declare",
+                "a registered target named there that the image does not link, behind an "
+                "expression that comes to nothing say, is given nothing and waits for the "
+                "generation, and another image takes it for one compiled against the library, be "
+                "it one that links the target or the target itself (below)",
+                "one that the image links and that the module does not find there in time, the "
+                "link coming from a property of a target or from a call that a deferred call "
+                "defers, is handed nothing, so that its build stops at its own header, until a "
+                "link made in time names it",
+                "With `PROJECT` the library carries the usage of none of them, and is handed to "
+                "the same targets",
+                "Two images may link one target, which is compiled once, against the library of "
+                "one of them. The compile definitions and compile options that came to that "
+                "library after its call, be they those of a target registered later or what this "
+                "rule brought it, come to the library of the other image as well, with `PROJECT` "
+                "too, options behind those which that image has of its own: what is generated for "
+                "either lays out a type that such a flag changes as the target does, unless that "
+                "image gives the same macro another value. An image that is such a target itself, "
+                "being a component of another, has them likewise",
+                "The include directories stay with their image: a unit test would find a header of "
+                "the product in place of its own fake of it, with nothing to show for it",
+                "A static or object library passes the flags on, and so does a shared one that the "
+                "module handed the library after the call; any other does not say what it was "
+                "compiled against",
+                "What the library carried from its call on stays with its image, so that a unit "
+                "test whose call comes before the rest of the product is registered, the "
+                "product's coming after, is compiled under none of the flags of that rest for the "
+                "component that it links; and a flag that the other image alone carries does not "
+                "reach the target",
+                "Where such a flag, or a header in a directory that stayed, changes a type that "
+                "the target reads, the project registers its owner before the first of the calls. "
+                "An image given a `PROJECT` links the owner and names it in `LINK_LIBRARIES` "
+                "besides, and a target compiled against the library of such an image links the "
+                "owner too",
+                "`NO_PROPAGATE_HEADERS` to stop that interface library being linked into the "
+                "registered targets",
+            ),
+            (
+                "the compile usage of every registered target",
+                "linked into every registered",
+                "the library carries no usage",
+                "compiles the target against the library of that image",
+                "What came to that library after its call",
+            ),
+        ),
+        "docs/build_integration.rst": (
+            PAGES["docs/build_integration.rst"],
+            (
+                "The components may be registered before the call or after it (see *Before the "
+                "call or after it* below)",
+                "In the collected mode the image has to be linked to its components, and they "
+                "have to be registered, by the time that directory is done",
+                "What is registered before the call is handed ``<stem>_ddd_headers`` and has its "
+                "compile usage carried whether or not the image links it. What is registered after "
+                "it is served alike where the image links it, and only there: what the image does "
+                "not link is left alone",
+                "The double of a unit test written below the product, registered with a "
+                "description of its own, gives the product none of its flags and is handed none of "
+                "the product's headers",
+                "With ``PROJECT`` the headers reach the same components, and the usage of none is "
+                "carried, in either order",
+                "It is compiled once, against the headers of one of them, and what is generated "
+                "for the other has to lay out the types it reads as the component does. So the "
+                "compile definitions and options that came to those headers after their call go on "
+                "to the other image, one given a ``PROJECT`` included, options behind those which "
+                "that image has of its own",
+                "Where ``product`` and ``bench`` both link ``motor``, which is compiled against "
+                "``product_ddd_headers``, and ``product`` alone links ``options``, registered "
+                "after both calls, a flag of ``options`` that widens a block of ``motor`` widens "
+                "it in what is generated for either, and for ``motor`` itself where that is an "
+                "image too, a library with a dictionary of its own",
+                "``motor`` is a static or object library there, or one that is handed the headers "
+                "after the call: any other shared library does not say what it was compiled "
+                "against",
+                "The include directories stay with their image: a unit test that is generated "
+                "before the rest of the product is registered finds its own fake of a header of "
+                "that rest, and not the header. What the headers carried from their call on stays "
+                "too: where the product is generated after that rest, such a test is compiled "
+                "under none of its flags for the component that it links. Where the product is "
+                "generated before it, they go on to the test, and an ``NDEBUG`` among them "
+                "silences its asserts: a flag that is nobody else's is given as ``PRIVATE``",
+                "A flag that ``bench`` alone carries does not reach ``motor``. So a type that it "
+                "changes, or that a flag or a header which stayed with ``product`` does, has one "
+                "layout in ``motor`` and another in one of the images, with nothing to show for "
+                "it. And a flag of ``options`` that names a header of its own stops the compiler "
+                "of ``bench``, which is not given the directory",
+                "The owner of a flag or a header that changes a type which several images read is "
+                "best registered before the first of their calls, which has the headers of each "
+                "carry it from the start. Those of an image given a ``PROJECT`` do not: such an "
+                "image links the owner and names it in ``LINK_LIBRARIES``, and a component "
+                "compiled against its headers links the owner too",
+                "Some kinds of component can only come after the call, since CMake refuses to link "
+                "the headers into one that came before it: an ``IMPORTED`` library that is no "
+                "interface library; an imported interface library of another directory than the "
+                "one of the call, unless it is ``GLOBAL``; one whose own "
+                "``target_link_libraries()`` names no ``PUBLIC``, ``PRIVATE`` or ``INTERFACE``; "
+                "and, where the module is included under a policy level below 3.13, one of another "
+                "directory that compiles sources",
+                "With ``NO_PROPAGATE_HEADERS`` each may come before it, except, in the collected "
+                "mode, an imported library that the directory of the call does not see: its usage "
+                "cannot be read there",
+                "An interface library registered after the call has its usage carried and is "
+                "handed no headers, since it would pass them on to whatever links it, such a "
+                "double included. Where a library that is not registered compiles its sources, "
+                "that library links ``<stem>_ddd_headers`` by hand, or the interface library is "
+                "registered before the call",
+                "a target registered after the call that links the ``<stem>_ddd_headers`` of an "
+                "image by hand has said which it compiles against, and is handed no others",
+                "The module finds the components to hand the headers to by the names in the link "
+                "lists, and CMake says which of them the image links",
+                "One that is named there and that the image does not link - behind a generator "
+                "expression that comes to nothing, or by the path of an archive - is given "
+                "nothing, and only waits for the generation; another image that links it takes "
+                "it for one compiled against these headers, as above",
+                "One that the image links and that the module does not find there in time has its "
+                "usage carried and is handed no headers, so its build stops at its own: the link "
+                "comes through ``$<TARGET_PROPERTY:...>``, through a target imported where the "
+                "image's directory does not see it, or in a call that a deferred call defers; or, "
+                "in the collected mode, the component is of a later directory and linked through a "
+                "target imported in the image's. A link of the image that names it, made once the "
+                "component is defined and before the directory of the call is done, has it handed "
+                "them",
+                "The image may be linked after the call, in that directory, in one it adds or in a "
+                "call it defers with ``cmake_language(DEFER)``, and not later",
+                "A component that is handed the headers waits for the generation, and so does one "
+                "that a link of the image only names",
+                "One that the generation waits for in turn closes a circle. A library linked into "
+                "a tool whose output ``DEPENDS`` names is one, and CMake refuses the project, "
+                "naming the targets on it: give ``NO_PROPAGATE_HEADERS``, and link "
+                "``<stem>_ddd_headers`` by hand into the components that include a generated "
+                "header",
+                "A component of another directory whose own step writes its description is one "
+                "too, and Ninja stops the build at a dependency cycle: give the step a target of "
+                "its own, which the component depends on and ``DEPENDS`` names",
+                "interface library, made where a component that compiles sources is registered "
+                "after the call, that hands what ``<stem>_ddd_headers`` gives to each of those "
+                "that the image links (see below), and nothing to any other",
+                "because the automatic set still reaches every component registered before the "
+                "call rather than only the ones that image links",
+                "the usage collected on the right reaches every component on the left, including "
+                "any that was registered before the call and that this image happens not to link",
+            ),
+            (
+                "after the components have been added",
+                "registered up to that point",
+                "Every registered component links it",
+                "every component links it",
+                "``motor`` has to be compiled against",
+                "So what came to those headers after their call goes on",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
 
 
 class Undocumented(StrEnum):

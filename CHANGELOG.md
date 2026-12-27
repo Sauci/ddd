@@ -72,8 +72,8 @@ A project built with CMake:
     naming it: link it, define it or register it before the end of that directory; in the collected
     mode a renamed component needs a reconfigure, until then every build runs the generation and a
     change of that component's header reaches the components reading it a build late; and nothing in
-    the calling directory can `APPEND` to the generation's command earlier, it being added at the
-    end of that directory.
+    the calling directory can `APPEND` to the generation's command but a call deferred twice, below
+    the one of `ddd_generate()`, it being added once the calls that the directory defers are made.
   - "With `ADDRESS_MAP`, the a2l carries the addresses of the image just linked": a project
     following the build page's recipe, whose extractor is a `POST_BUILD` command of the image,
     migrates nothing; a map written by any other step is written before `<stem>_ddd_a2l` runs; a
@@ -96,6 +96,22 @@ A project built with CMake:
     the file is given with `PROJECT`, the image has another `OUTPUT_DIRECTORY`, or the file is
     deleted; and of two builds with one `OUTPUT_DIRECTORY`, the one given the description that the
     other collects takes a directory of its own.
+  - "A component registered after `ddd_generate()` is served as one registered before it": a
+    component registered late to keep its flags from the others gives what is nobody else's as
+    `PRIVATE`, and what is for C alone as `$<$<COMPILE_LANGUAGE:C>:...>`; a library registered
+    nowhere that reads a type laid out by a flag of a component links `<stem>_ddd_headers`; one that
+    a library links on behalf of its user, through `INTERFACE_LINK_LIBRARIES_DIRECT`, or that a call
+    deferred to the end of the top directory links or registers, is linked and registered before the
+    end of the directory calling `ddd_generate()`; and where a component does not compile under the
+    flags of the others, or the generation waits for a late one, linked into a tool whose output
+    `DEPENDS` names, so that CMake stops on the cycle, give `NO_PROPAGATE_HEADERS`, and link
+    `<stem>_ddd_headers` by hand into the components that include a generated header; a component of
+    another directory whose own step writes its description gives the step a target of its own,
+    named in `DEPENDS`; and where two images link one component, the owner of a flag or a header
+    that changes a type it reads is registered before the first of the calls.
+  - "Each of two images finds what is behind static libraries that link each other": an image that
+    had lost a component behind such a circle has its variables, and the findings about it, which
+    may stop the build, and a definition that the project wrote by hand in its place goes.
   - "The configure follows the tool and the templates it renders with": a step that recovered a
     deleted output directory by hand can go, the configure reconfiguring by itself where a Ninja
     build stopped on the missing description; and `DDD_VERSION_HANDSHAKE` is no longer cached, the
@@ -860,9 +876,12 @@ A build of DDD from its sources, and a release of it:
   that directory.  In the collected mode a renamed component needs a reconfigure: until then every
   build runs the generation, and a change of that component's header reaches the components
   reading it a build late.  And the generation's command is now added at the end of the
-  calling directory, so nothing there can `APPEND` to it earlier.  A generator expression in a link
-  list counts whatever it comes to, except `$<CONFIG:...>` around plain names, which is read for
-  `CMAKE_BUILD_TYPE`.  Under Makefile generators the generation is built as the entry on them below
+  calling directory, once the calls that this directory defers are made, so nothing there can
+  `APPEND` to it but a call deferred twice, below the one of `ddd_generate()`:
+  `cmake_language(DEFER CALL cmake_language DEFER CALL ...)`; a file it has to wait for is named in
+  `DEPENDS`.  A generator expression in a link list counts whatever it comes to, except
+  `$<CONFIG:...>` around plain names, which is read for `CMAKE_BUILD_TYPE`.  Under Makefile
+  generators the generation is built as the entry on them below
   says.  No file format changes.
 
 * **With `ADDRESS_MAP`, the a2l carries the addresses of the image just linked.**  The generation
@@ -942,6 +961,65 @@ A build of DDD from its sources, and a release of it:
   one `OUTPUT_DIRECTORY`, of which one collects the description and the other is given it with
   `PROJECT`: give the second a directory of its own, and delete the `ddd-build.json` it left in the
   first.
+
+* **A component registered after `ddd_generate()` is served as one registered before it.**  A
+  component the image links is in the collected project wherever the calling directory registers it,
+  but only one registered before the call had its compile usage carried by `<stem>_ddd_headers`, and
+  only that one was handed the generated headers.  The definitions of a late one were compiled
+  without the flags it publishes: a buffer whose type a flag widens took 4 bytes in the image where
+  the component fills 64, and no step said so.  And a late component that includes its own header
+  did not find it.  Where the image links it, a component registered after the call now has its
+  include directories, compile definitions and compile options carried like the others, and is
+  handed the headers when it compiles sources of its own, with `PROJECT` too.  A link of it into
+  `<stem>_ddd_headers`, made by hand for want of this, may stay, and should where a step of the
+  build writes a header that the component publishes, since what is carried does not wait for that
+  step.  One the image does not link gives nothing and is handed nothing, as before: the double of a
+  unit test written below the product, say.  And where two images link one component, which is
+  compiled once, against the headers of one of them, the definitions and options that came to these
+  headers since their call come to those of the other as well, so that a type which one of them
+  changes has one layout in both images and in the component, which may be an image itself.
+  Migrating costs something in seven cases.  A component registered late to keep its flags from the
+  others finds them carried, and a unit test that shares a component with the product is compiled
+  under them too, an `NDEBUG` say, which silences its asserts: give what is nobody else's as
+  `PRIVATE`.  A library that is registered nowhere, and reads a type that a component's flag lays
+  out, has to read it as the image and the late components do now, in each image the flag comes to:
+  link `<stem>_ddd_headers` into it, as beside a component registered before the call.  A component
+  linked on behalf of a library, through its `INTERFACE_LINK_LIBRARIES_DIRECT`, and one linked or
+  registered by a call deferred to the end of the top directory, are found like any other now: each
+  has to be linked and registered by the time the directory of the call is done, the calls deferred
+  there included, and the configure stops at it otherwise, naming it.  What is compiled against an
+  image's headers, a source of the image and a component registered before the call included, is
+  compiled under the include directories, definitions and options of the late ones as well now, and
+  a late one under those of all the others and whatever the project set on the headers itself, as
+  one registered before the call always was.  It may not compile under them, or find a header of the
+  same name in another's directory: publish what is for C alone, `-std=c99` beside a C++ source say,
+  as `$<$<COMPILE_LANGUAGE:C>:-std=c99>`.  A custom command that reads the options of any of these,
+  to check the sources say, meets such an expression now too, and CMake stops, since it evaluates
+  one for sources alone.  And a late component that the image links, or that a link of the image
+  only names, closes a circle where the generation waits for it, linked into a tool whose output
+  `DEPENDS` names: CMake stops, naming the targets on it, as it always did for one registered before
+  the call.  `NO_PROPAGATE_HEADERS` spares a component both, with `<stem>_ddd_headers` linked by
+  hand into the components that include a generated header.  One of another directory whose own step
+  writes its description closes a circle too, as one registered before the call did, and Ninja stops
+  the build at it: give the step a target of its own, which the component depends on and `DEPENDS`
+  names.  And where two images link one component, a flag or a header that changes a type it reads
+  may reach one of them and not the component, which is compiled against the headers of the other,
+  where that other does not link the owner or is given a `PROJECT`; and it may reach the component
+  and not the other image, where the component is a shared library, where the headers carried the
+  flag from their call on, or where a header does it and no flag.  Nothing reports either, but a
+  compiler that misses a header which a flag leads to: register the owner before the first of the
+  calls; the build page says what else an image given a `PROJECT` takes.  Following the links takes
+  time at each configure: 300 components that link five others each, all registered after the call,
+  were configured in 0.8 seconds and now in 2.3, where 300 registered before it take 1.4; 1000 of
+  them in 2.2 and now in 20, where 1000 registered before it take 11.
+
+* **Each of two images finds what is behind static libraries that link each other.**  Two such
+  libraries form a circle, which CMake allows, and two images may reach it at either side.  The one
+  that CMake evaluated second found no description behind it: the variables of the components there
+  were in neither its definitions nor its a2l, and nothing said so but a link that needed one of
+  them.  Migrating costs something where a project had come to terms with it: the checks run over
+  that component too, so an input of it that nothing writes stops the build, and what the project
+  defined by hand in place of its variables goes, or the link stops at a second definition.
 
 * **Makefile generators leave a build that changed nothing with nothing to do, and `make clean`
   cleans it.**  Under a Makefile generator a generation that changed nothing ran again at every

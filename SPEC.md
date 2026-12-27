@@ -3658,7 +3658,9 @@ two libraries, named after the image without its extension: an interface library
 collected mode, the compile usage described at the end of this section; and an object
 library `<stem>_ddd_globals` compiling the definition files, which links the first and is
 linked into the image, so that an object no compiled code references is not dropped
-([section 5.1](#51-c-code)).
+([section 5.1](#51-c-code)). Where a target that compiles sources is registered after the call, and
+`NO_PROPAGATE_HEADERS` is not given, a third, the interface library `<stem>_ddd_late_headers`, hands
+it what the first gives, as described there too.
 
 `ddd_generate` knows two modes. In the collected mode, which is the default, the registered
 descriptions travel the link graph as a transitive target property, and the project
@@ -3708,9 +3710,9 @@ the dictionary, and as its byproducts the files of each `{component}` template, 
 component of the image - in the collected mode every component it links, with `PROJECT` every
 component the project names, whatever the image links - named when the build is configured:
 `ddd_add_component` reads the component name of each file it registers, and `ddd_generate`
-follows the image's link graph to the components it links once the directory calling it is
-done, so that an image may be linked after the call, in that directory or one it adds; with
-`PROJECT` the names are read off the files `ddd sources` lists. A link behind
+follows the image's link graph to the components it links once the directory calling it is done, its
+deferred calls included, so that an image may be linked after the call, in that directory or one it
+adds; with `PROJECT` the names are read off the files `ddd sources` lists. A link behind
 `$<CONFIG:...>` alone is read for the `CMAKE_BUILD_TYPE` configured, as CMake reads it for the
 one configuration of a single-config generator; a link behind any other generator expression,
 one nested in that `$<CONFIG:...>` among them, cannot be evaluated when the names are read,
@@ -3797,8 +3799,8 @@ build record, plus `LINK_LIBRARIES` for compiling the generated definitions, `DE
 extra generation dependencies, `PLUGINS <spec>...` for the plugins of a collected project -
 a `.py` spec resolved against the calling directory and depended on, any other passed
 through as a module name; refused beside `PROJECT`, whose file names its own - and
-`NO_PROPAGATE_HEADERS` to stop that interface library being linked into every registered
-component. `SCHEMA_DIRECTORY <dir>` writes the JSON schemas of
+`NO_PROPAGATE_HEADERS` to stop that interface library being linked into the registered targets.
+`SCHEMA_DIRECTORY <dir>` writes the JSON schemas of
 [section 3](#3-file-formats) into that directory at configure time, so that they describe
 the installed DDD rather than a version that is no longer there, closed over the project's
 plugins - from `PLUGINS`, or, beside `PROJECT`, from the plugins that one file names and
@@ -3835,8 +3837,8 @@ running. The answer is kept for one configure run alone, however many directorie
 module: the next configure asks again, so that a tool upgraded where it stands - another
 release installed at the same path - is refused too.
 
-In the collected mode the interface library carries the compile usage of every registered
-target - include directories, compile definitions and compile options, never link edges - so
+In the collected mode the interface library carries the compile usage of the registered targets -
+include directories, compile definitions and compile options, never link edges - so
 that a header an external type names ([section 3.7](#37-type-description)) is found *and read
 the way the target declaring it reads it* without further wiring. The generated definition
 sources receive that usage by linking the library, and so does every component the library is
@@ -3846,6 +3848,40 @@ external type or not, and all of them have to read them alike. The price is that
 also compiles under compile definitions and compile options of components it does not link.
 `LINK_LIBRARIES` remains for the hand written project mode and for headers the link graph
 does not carry.
+
+What is registered when `ddd_generate` is called counts whether or not the image links it: its usage
+is carried, and the library is linked into it. A target registered later counts where the image
+links it, as CMake evaluates the links, so that the double of a unit test written below the product
+gives the product no flag and is handed none of its headers. Its usage is carried whenever it was
+registered, a target that registers vocabulary files alone being free to come once the directory of
+the call is done; and it is handed what the library gives where it compiles sources of its own and
+links the headers of no image itself, and so not where it is an interface library, which would pass
+the headers on to whatever links it. The module finds whom to hand them by the names in the link
+lists, as it finds the headers to declare: a registered target named there that the image does not
+link, behind an expression that comes to nothing say, is given nothing and waits for the generation,
+and another image takes it for one compiled against the library, be it one that links the target or
+the target itself (below); one that the image links and that the module does not find there in time,
+the link coming from a property of a target or from a call that a deferred call defers, is handed
+nothing, so that its build stops at its own header, until a link made in time names it. With
+`PROJECT` the library carries the usage of none of them, and is handed to the same targets.
+
+Two images may link one target, which is compiled once, against the library of one of them. The
+compile definitions and compile options that came to that library after its call, be they those of a
+target registered later or what this rule brought it, come to the library of the other image as
+well, with `PROJECT` too, options behind those which that image has of its own: what is generated
+for either lays out a type that such a flag changes as the target does, unless that image gives the
+same macro another value. An image that is such a target itself, being a component of another, has
+them likewise. The include directories stay with their image: a unit test would find a header of the
+product in place of its own fake of it, with nothing to show for it. A static or object library
+passes the flags on, and so does a shared one that the module handed the library after the call; any
+other does not say what it was compiled against. What the library carried from its call on stays
+with its image, so that a unit test whose call comes before the rest of the product is registered,
+the product's coming after, is compiled under none of the flags of that rest for the component that
+it links; and a flag that the other image alone carries does not reach the target. Where such a
+flag, or a header in a directory that stayed, changes a type that the target reads, the project
+registers its owner before the first of the calls. An image given a `PROJECT` links the owner and
+names it in `LINK_LIBRARIES` besides, and a target compiled against the library of such an image
+links the owner too.
 
 ### 7.2 Editor integration
 

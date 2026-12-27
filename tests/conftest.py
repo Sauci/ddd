@@ -718,12 +718,12 @@ def importable(tree: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """The directory of the test, where python finds the modules in it for as long as the test
     lasts, as it finds those beside a plugin under ``PYTHONPATH``, or under ``python -m ddd`` run
     from there. A module is imported once per process, so what was imported from it is forgotten
-    with it: the next test may have another module of the same name."""
+    with it, by a relative path as well: the next test may have another module of the same name."""
     monkeypatch.syspath_prepend(str(tree))
     yield tree
     for name, module in list(sys.modules.items()):
         file = getattr(module, "__file__", None)
-        if file is not None and Path(file).is_relative_to(tree):
+        if file is not None and (tree / file).is_relative_to(tree):
             del sys.modules[name]
 
 

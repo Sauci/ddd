@@ -2911,13 +2911,19 @@ def _files_read(*read: Path) -> Files:
     hook - and no description names any of that. So it is asked once the run has read what it
     reads, and before it writes. What the run writes with is code as well, which a command imports
     as late as it can: it is imported here, so that the answer has it.
+
+    A relative path is that of an archive a plugin put on python's path as it knew it. It is read
+    against the directory the run started in as well as the working directory, which a plugin may
+    have changed before or since.
     """
     import ddd.backends
     import ddd.loading  # noqa: F401 - these two are imported to be asked for, not to be used
     from ddd.paths import Files, resolve_path
     from ddd.plugins import imported_files
 
-    return Files([*read, *(resolve_path(file) for file in imported_files())])
+    imported = imported_files()
+    imported += [_started_in() / file for file in imported if not file.is_absolute()]
+    return Files([*read, *(resolve_path(file) for file in imported)])
 
 
 def _refuse_a_description_name(path: Path) -> None:

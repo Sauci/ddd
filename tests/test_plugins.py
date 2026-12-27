@@ -1854,6 +1854,14 @@ PLUGIN = Plugin(name="mover", check=check)
 """
 """A plugin whose check hook moves the working directory into ``elsewhere``."""
 
+OUT_OF_AN_ARCHIVE = """
+import sys
+
+sys.path.insert(0, "{archive}")
+import rows
+"""
+"""What a plugin does to import ``rows`` out of an archive it knows by a relative path."""
+
 
 class TestAPluginsChdirMovesNoPathOfTheRun:
     """A plugin's own code may change the working directory, at its import or in a hook, so every
@@ -1926,6 +1934,44 @@ class TestAPluginsChdirMovesNoPathOfTheRun:
         assert main(arguments) == EXIT_OK
         assert capsys.readouterr().err == "wrote       dictionary.json (created)\n"
         assert (tree / "dictionary.json").is_file()
+
+    @pytest.mark.parametrize(
+        ("source", "archive"),
+        [
+            pytest.param(
+                OUT_OF_AN_ARCHIVE.format(archive="near.zip") + MOVING_AT_IMPORT,
+                "near.zip",
+                id="before-it-moves",
+            ),
+            pytest.param(
+                MOVING_AT_IMPORT + OUT_OF_AN_ARCHIVE.format(archive="far.zip"),
+                "elsewhere/far.zip",
+                id="after-it-moved",
+            ),
+        ],
+    )
+    def test_an_archive_a_plugin_imports_from_is_refused_where_it_lies(
+        self,
+        importable: Path,
+        source: str,
+        archive: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Python makes the path of a folder it imports from absolute, and keeps that of an archive
+        as it was put on its path, so what it says of one is said against the working directory of
+        that moment: the one the run started in, or the one a plugin moved it to."""
+        self.moving(importable, monkeypatch, source)
+        with zipfile.ZipFile(importable / archive, "w") as packed:
+            packed.writestr("rows.py", "ROWS = 1\n")
+        held = (importable / archive).read_bytes()
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", archive]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            f"ddd: -o would write over '{archive}', which this run reads; "
+            "give it a file of its own\n"
+        )
+        assert (importable / archive).read_bytes() == held
 
     def test_compare_reads_both_sides_and_writes_its_renames_where_they_were_typed(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

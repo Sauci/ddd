@@ -35,6 +35,7 @@ from jinja2 import (
 )
 
 from ddd.ir import DataDictionary
+from ddd.paths import Files
 
 STAGING_SUFFIX: Final = ".ddd-staging"
 """What :func:`write` appends to a target's name to stage that target's bytes beside it.
@@ -202,21 +203,6 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _identities(paths: Iterable[Path]) -> set[tuple[int, int]]:
-    """What each of ``paths`` that can be looked at is on the disk: its device and its file number,
-    which two names of one file share, as :func:`os.path.samefile` compares them. A file number
-    of 0 is none, which a system reports where it has no number to give: such a file is told
-    apart from no other, so that every recorded file would otherwise pass for one the run
-    writes, and none would be taken back."""
-    found: set[tuple[int, int]] = set()
-    for path in paths:
-        with contextlib.suppress(OSError):
-            status = path.stat()
-            if status.st_ino:
-                found.add((status.st_dev, status.st_ino))
-    return found
-
-
 @dataclass(frozen=True, slots=True)
 class Manifest:
     """The output directory a ``generate`` run owns, and the artefacts it produced into it.
@@ -303,24 +289,24 @@ class Manifest:
         neither removed nor named. Only a regular file is weighed, and read: whatever else stands
         at a recorded path - a fifo a run wrote through, a directory - is neither.
 
-        A recorded file is weighed by what it is on the disk, not by its spelling alone: one that
-        is a file this run writes or finds unchanged, under another name - as
-        :func:`os.path.samefile` tells two paths apart - is no file this run no longer writes. A
-        disk that does not tell case apart, read through posix paths, spells one file ``Sensor.h``
-        and ``SENSOR.h``, so that a component whose name changed only in its case had the run
-        take back the header it had just written."""
+        A recorded file is weighed by what it is on the disk, not by its spelling alone
+        (:class:`~ddd.paths.Files`): one that is a file this run writes or finds unchanged, under
+        another name, is no file this run no longer writes. A disk that does not tell case apart,
+        read through posix paths, spells one file ``Sensor.h`` and ``SENSOR.h``, so that a
+        component whose name changed only in its case had the run take back the header it had just
+        written."""
         removed: list[Path] = []
         kept: list[Path] = []
-        same = _identities(written)
+        current = Files(written)
         for name, entry in sorted(previous.items()):
             if entry.artefact not in self.artefacts:
                 continue
             path = resolve_from_existing(self.directory / name)
             # A name that climbs out of the directory, or an absolute one, comes from a hand
             # edit of the record rather than from a run: the directory is what this owns.
-            if not path.is_relative_to(self.directory) or path in written or not path.is_file():
+            if not path.is_relative_to(self.directory) or current.find(path) is not None:
                 continue
-            if _identities([path]) & same:
+            if not path.is_file():
                 continue
             if entry.digest is None:
                 continue

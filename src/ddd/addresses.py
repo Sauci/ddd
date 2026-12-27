@@ -530,7 +530,7 @@ def _hidden(name: str, image: Image, named: Sequence[Variable]) -> str | None:
     hidden = sorted(image.hidden.get(name, frozenset()) - described)
     if not defined or not hidden:
         return None
-    if external:
+    if external or len(hidden) > 1:
         return _several(name, image, globals_of(external), hidden)
     return _only(name, defined, f"the hidden one, {_undescribed(name, image, hidden[0])}")
 

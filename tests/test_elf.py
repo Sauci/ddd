@@ -3225,6 +3225,20 @@ class TestTheOneGlobalOfAName:
         assert once == twice
         assert once["Module_Undescribed"] == 0x403004
 
+    @pytest.mark.parametrize("turned", [False, True], ids=["first", "last"])
+    def test_one_that_a_single_table_holds_is_one(self, turned: bool) -> None:
+        """Be it the one of what a program exports, or the whole one, which alone has the hidden
+        ones."""
+        paths = FIXTURES / "module-localized.elf", FIXTURES / "module-hidden.elf"
+        with paths[0].open("rb") as first, paths[1].open("rb") as second:
+            tables = [ELFFile(stream).get_section_by_name(".symtab") for stream in (first, second)]
+            tables[0].name = ".dynsym"
+            if turned:
+                tables.reverse()
+            found = _symbol_table(SimpleNamespace(iter_sections=lambda: tables))
+        assert found.globals["Module_Undescribed"] == 0x403004
+        assert found.hidden == open_image(paths[1]).hidden
+
 
 class TestTheHiddenSymbolsThatAreLocal:
     """``Image.hidden``: where a global of some unit is whose symbol was made local since. gold and
@@ -3280,6 +3294,11 @@ class TestTheHiddenSymbolsThatAreLocal:
     )
     def test_no_other_symbol_is_one(self, tmp_path: Path, stated: dict[str, Any]) -> None:
         assert self.edited(tmp_path, "STB_GLOBAL", stated) == {}
+
+    def test_one_beside_the_global_of_its_name_is_one(self, tmp_path: Path) -> None:
+        """The module's own, hidden, beside the application's."""
+        found = self.edited(tmp_path, "STB_LOCAL", {"visibility": "STV_HIDDEN"})
+        assert found == {"Module_Undescribed": [0x40300C]}
 
     def test_two_of_one_name_are_both(self, tmp_path: Path) -> None:
         """The program's own and a module's, both hidden."""

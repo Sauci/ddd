@@ -815,14 +815,27 @@ class TestAnotherVariableOfTheName:
             },
         )
 
+    def test_nor_for_either_of_two(self) -> None:
+        img = image(
+            stored("Gain", unit="lib.c", address=0x200, external=False),
+            hidden_at={"Gain": [0x300, 0x100]},
+        )
+        assert reason(img, "Gain") == self.several(
+            "a hidden one at 0x100 (which no unit describes) and a hidden one at 0x300 (which no "
+            "unit describes)"
+        )
+
     @pytest.mark.parametrize(
         "others",
         [[], [stored("Gain", unit="lib.c", address=0x200, external=False)]],
         ids=["alone", "beside a static"],
     )
-    def test_a_hidden_one_is_placed_where_a_unit_describes_it(self, others: list[Variable]) -> None:
-        img = image(*others, stored("Gain", address=0x100), hidden_at={"Gain": [0x100]})
-        assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
+    @pytest.mark.parametrize("address", [0x100, 0], ids=["at 0x100", "at 0"])
+    def test_a_hidden_one_is_placed_where_a_unit_describes_it(
+        self, address: int, others: list[Variable]
+    ) -> None:
+        img = image(*others, stored("Gain", address=address), hidden_at={"Gain": [address]})
+        assert placed(img, "Gain") == Placed({"Gain": address}, {})
 
     def test_a_static_at_its_address_is_not_the_hidden_one(self) -> None:
         """lld folds a constant into another of its content: what lies there is both."""

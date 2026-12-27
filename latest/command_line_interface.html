@@ -64,6 +64,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#the-commands">The commands</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#severity-options">Severity options</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#the-sources-of-a-project">The sources of a project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-a-run-never-writes-over">What a run never writes over</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#reference">Reference</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#ddd">ddd</a></li>
 </ul>
@@ -203,9 +204,9 @@ json they name the file written, with its status, under the same <code class="do
 </div>
 <p>A <code class="docutils literal notranslate"><span class="pre">path</span></code> is spelled as the run was asked for it - relative when <code class="docutils literal notranslate"><span class="pre">-o</span></code> was relative - and a
 <code class="docutils literal notranslate"><span class="pre">status</span></code> is <code class="docutils literal notranslate"><span class="pre">created</span></code>, <code class="docutils literal notranslate"><span class="pre">updated</span></code>, <code class="docutils literal notranslate"><span class="pre">unchanged</span></code> or, for a file an earlier <code class="docutils literal notranslate"><span class="pre">generate</span></code>
-wrote into its output directory and this run no longer writes, <code class="docutils literal notranslate"><span class="pre">removed</span></code> - or <code class="docutils literal notranslate"><span class="pre">kept</span></code>, where
-that file no longer holds the bytes recorded for it, or cannot be read, and the run leaves it in
-place, which the text report says in a note (see <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>).</p>
+wrote into its output directory and this run no longer writes, <code class="docutils literal notranslate"><span class="pre">removed</span></code> - or <code class="docutils literal notranslate"><span class="pre">kept</span></code>, where the
+run leaves that file in place because it read it, or because it no longer holds the bytes recorded
+for it or cannot be read, which the text report says in a note (see <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span> <span class="pre">--format</span> <span class="pre">json</span></code> answers with the project, its components and one row per variable
 beside the diagnostics. A row is the record the <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>
 carries for that object, so the rows come in two shapes: a member of a structured variable
@@ -305,12 +306,8 @@ by a step that follows the analysis instead - a
 plugin hook that raises, an override naming a plugin check no loaded plugin
 registers or one its plugin registers as fixed, a <code class="docutils literal notranslate"><span class="pre">--renames</span></code> file, a dumped
 dictionary or an artefact that cannot be
-written, an output path naming a file the run itself read (<code class="docutils literal notranslate"><span class="pre">dump</span> <span class="pre">-o</span></code>,
-<code class="docutils literal notranslate"><span class="pre">compare</span> <span class="pre">--renames</span></code>, <code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">--dictionary</span></code> and an artefact of <code class="docutils literal notranslate"><span class="pre">generate</span></code> each
-refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
-a plugin, the image, the address map, the a2l module fragment, any template under <code class="docutils literal notranslate"><span class="pre">-t</span></code>
-at any depth, on a dry run as well; <code class="docutils literal notranslate"><span class="pre">build-info</span> <span class="pre">-o</span></code> refuses the description it names,
-and it and <code class="docutils literal notranslate"><span class="pre">schema</span> <span class="pre">-o</span></code> any path named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>), an address map that cannot be read,
+written, an output path naming a file the run itself read, which every command that writes a
+file refuses, naming it (see <a class="reference internal" href="#what-a-run-reads"><span class="std std-ref">What a run never writes over</span></a>), an address map that cannot be read,
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--plugin</span></code> refused beside a project description on the <em>candidate</em>
 side, which names its own plugins, or a run that would write nothing - reports the
 findings of the run
@@ -704,6 +701,46 @@ passes it the <code class="docutils literal notranslate"><span class="pre">SEVER
 the configure.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> the same list arrives as the <code class="docutils literal notranslate"><span class="pre">sources</span></code> array of a json document, next
 to the diagnostics and their summary, exactly as the other commands report them.</p>
+</section>
+<section id="what-a-run-never-writes-over">
+<span id="what-a-run-reads"></span><h2>What a run never writes over<a class="headerlink" href="#what-a-run-never-writes-over" title="Link to this heading"></a></h2>
+<p>A run writes over no file that DDD knows it read. The easy way to get an output path wrong is to
+complete the name of a description that lies beside the file one meant, and what stands there was
+written by hand. So every command that writes a file refuses an output path that names one, before
+anything is written, and a dry run of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> refuses it as the run would:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd dump examples/demo/demo.ddd.json -o examples/demo/components/controller.ddd.json
+ddd: -o would write over 'examples/demo/components/controller.ddd.json', which this run reads; give it a file of its own
+$ echo $?
+2
+</pre></div>
+</div>
+<p>A run reads what its command line names - a description, a dictionary, an image, an address map, an
+a2l module fragment, a plugin - and what those lead to: the descriptions a project includes and the
+plugins it names; the modules python imports for them, a helper beside a plugin or a package several
+share; and, where the run renders the c sources, every template under <code class="docutils literal notranslate"><span class="pre">-t</span></code>, at any depth though
+not through a symbolic link to a directory, and every file a template imports, includes or extends,
+whatever it is called and wherever a link under <code class="docutils literal notranslate"><span class="pre">-t</span></code> leads. What an earlier run wrote is no such
+file, so <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> writes into its own template directory as often as it is asked, for as
+long as no template takes what it wrote there.</p>
+<p>A file is told by what it is on the disk rather than by its spelling alone. A hard link to a
+description is that description, and so, on a disk that does not tell case apart, is
+<code class="docutils literal notranslate"><span class="pre">pump.ddd.json</span></code> where the project includes <code class="docutils literal notranslate"><span class="pre">Pump.ddd.json</span></code>. Where the file goes by another name
+than the path that leads to it, as behind a link to the file itself, the refusal names it as well:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ddd: -o would write over 'pump.ddd.json', which this run reads as 'Pump.ddd.json'; give it a file of its own
+</pre></div>
+</div>
+<p>So a tool that links equal files together to save space, as <code class="docutils literal notranslate"><span class="pre">hardlink</span></code> does, makes one file of a
+template with nothing to fill in and of what it was rendered to, and the next run is refused: delete
+the rendered one, and the run writes it afresh, as a file of its own.</p>
+<p>What a plugin opens by itself DDD does not see: an output path that names a table a plugin reads is
+written, and what the table held is gone. So it is with code whose file <code class="docutils literal notranslate"><span class="pre">sys.modules</span></code> does not
+name: a file the plugin runs without entering it there, a module whose import failed, or one that
+put something else in its place (see <a class="reference internal" href="plugins.html#a-well-behaved-plugin"><span class="std std-ref">Writing a well-behaved plugin</span></a>). Such a file is also taken back,
+where an earlier run of DDD wrote it and this one no longer does (see <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>).
+<code class="docutils literal notranslate"><span class="pre">&lt;target&gt;.ddd-staging</span></code> and <code class="docutils literal notranslate"><span class="pre">.ddd-manifest.json</span></code> are names DDD gives its own files, and a project
+keeps none of its own under them: what stands there is taken away or written over, read or not.</p>
+<p><code class="docutils literal notranslate"><span class="pre">build-info</span> <span class="pre">-o</span></code> and <code class="docutils literal notranslate"><span class="pre">schema</span> <span class="pre">-o</span></code> refuse any path named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> besides, whether or not the
+run read it.</p>
 </section>
 <section id="reference">
 <h2>Reference<a class="headerlink" href="#reference" title="Link to this heading"></a></h2>

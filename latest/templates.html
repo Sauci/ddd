@@ -594,6 +594,10 @@ template a context of its own, in which those names do not exist.</p>
 be imported and included. Only the top level is scanned, so a project is free to keep
 fragments, per-target variants or a vendor’s original copies below the directory without
 each of them turning into a generated file it has to explain.</p>
+<p>Whatever a template imports, includes or extends is a file the run read, whether or not it is named
+<code class="docutils literal notranslate"><span class="pre">*.jinja2</span></code>, and no output of the run may be one (see <a class="reference internal" href="command_line_interface.html#what-a-run-reads"><span class="std std-ref">What a run never writes over</span></a>). A run into its own
+template directory that would render a file over a helper of that name is refused, and the helper
+kept.</p>
 </section>
 <section id="the-example-templates">
 <h2>The example templates<a class="headerlink" href="#the-example-templates" title="Link to this heading"></a></h2>

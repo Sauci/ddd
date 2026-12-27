@@ -738,7 +738,7 @@ interface of a component the project no longer contains. The build cannot take i
 module declares the per-component files of the components an image links, under the names it
 reads when the build is configured, and the file of a component that has left is one nothing
 declares any more (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
-<p>Two rules bound what a run can remove. <strong>Only files DDD itself wrote are ever removed</strong>: a file
+<p>Three rules bound what a run can remove. <strong>Only files DDD itself wrote are ever removed</strong>: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD’s, and stays however stale it looks. The manifest also
 records a digest of the bytes each file was written with, and a file it names that no longer
@@ -753,6 +753,14 @@ note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or 
 <p>A recorded file is weighed by what it is on the disk rather than by its spelling alone: a disk
 that does not tell case apart names one file both <code class="docutils literal notranslate"><span class="pre">Sensor.h</span></code> and <code class="docutils literal notranslate"><span class="pre">SENSOR.h</span></code>, and a run that
 writes it under one name does not take it back under the other.</p>
+<p><strong>Nothing that DDD knows the run read is removed</strong>, though DDD wrote it: a header that a template
+now includes, or a module that a plugin now imports, has become one of the project’s sources (see
+<a class="reference internal" href="command_line_interface.html#what-a-run-reads"><span class="std std-ref">What a run never writes over</span></a>). The run leaves it in place and records it no longer, and the note says so:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate c project.ddd.json -o templates -t templates  # after limits.h.jinja2 was taken away, and a template included limits.h
+...
+note: 'templates/limits.h' is a file this run read: it is left in place, and no longer recorded
+</pre></div>
+</div>
 <p>And <strong>only the artefacts the run produced</strong> are weighed: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span></code> into the directory
 a <code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">all</span></code> filled regenerates the a2l without touching the c sources the image was built
 from, which is the whole point of the two-run flow (<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>), and the same

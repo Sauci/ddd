@@ -4876,16 +4876,17 @@ class TestTheFivePagesTheImageReaches:
             "the symbol is a function's, a thread-local variable's or undefined, the object is not "
             "placed, whatever units describe of the name elsewhere.",
             "A local symbol does not say whose it is: a link can make the program's own local, as "
-            "gold and lld do with a hidden one and link-time optimisation with any. Where the "
-            "table holds no other, the object is therefore the one global of the name that the "
-            "image shows, and is not placed where it shows several.",
+            "gold and lld do with a hidden one and link-time optimisation or a version script with "
+            "any. Where the table holds no other, the object is therefore the one global of the "
+            "name that the image shows, and is not placed where it shows several.",
             "It shows each one the units describe, even without an address: a linker that discards "
             "what nothing uses can leave its debug information, and the one it kept may be the "
             "library's. And a hidden symbol at an address where they describe no global is one "
             "more, no `static` being hidden.",
-            "Where it shows nothing of the program's own, the library's is taken for it: GNU ld "
-            "drops the debug information of a unit it discards, and link-time optimisation leaves "
-            "a variable built without `-g` with the symbol of a `static`. So it is where clang's "
+            "Where it shows nothing of the program's own, the library's is taken for it: a "
+            "variable built without `-g` leaves nothing where the linker discards it, and the "
+            "symbol of a `static` where link-time optimisation or a version script makes it local, "
+            "and GNU ld drops the debug information of a unit it discards. So it is where clang's "
             "link-time optimisation removed the program's own, a description it leaves without an "
             "address being read as one of the variable it kept.",
             "the image's debug information only declares it, or describes only another variable of "
@@ -4913,8 +4914,8 @@ class TestTheFivePagesTheImageReaches:
             "Build each file that defines an object with ``-g``, and without "
             "``-fvisibility=hidden`` and ``-flto``.",
             "Where the image shows nothing of the project's, the library's is still taken for the "
-            "object: one GNU ld discarded with the rest of its unit, say, or one built without "
-            "``-g`` that link-time optimisation made local.",
+            "object: one built without ``-g`` that the linker discarded or link-time optimisation "
+            "made local, say, or one GNU ld discarded with the rest of its unit.",
             "An image that holds the variable and cannot place it - as a ``static``, from a unit "
             "built without ``-g``, as one of several of its name, with a member the C lacks, or "
             "discarded by the linker - has a defect to show",

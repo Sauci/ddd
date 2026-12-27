@@ -3202,14 +3202,15 @@ is not local, the object is the global the units describe at its address, and wh
 describe none there, or the symbol is a function's, a thread-local variable's or undefined,
 the object is not placed, whatever units describe of the name elsewhere. A local symbol does
 not say whose it is: a link can make the program's own local, as gold and lld do with a hidden
-one and link-time optimisation with any. Where the table holds no other, the object is
-therefore the one global of the name that the image shows, and is not placed where it shows
-several. It shows each one the units describe, even without an address: a linker that discards
-what nothing uses can leave its debug information, and the one it kept may be the library's.
-And a hidden symbol at an address where they describe no global is one more, no `static` being
-hidden. Where it shows nothing of the program's own, the library's is taken for it: GNU ld
-drops the debug information of a unit it discards, and link-time optimisation leaves a variable
-built without `-g` with the symbol of a `static`. So it is where clang's link-time optimisation
+one and link-time optimisation or a version script with any. Where the table holds no other,
+the object is therefore the one global of the name that the image shows, and is not placed
+where it shows several. It shows each one the units describe, even without an address: a linker
+that discards what nothing uses can leave its debug information, and the one it kept may be the
+library's. And a hidden symbol at an address where they describe no global is one more, no
+`static` being hidden. Where it shows nothing of the program's own, the library's is taken for
+it: a variable built without `-g` leaves nothing where the linker discards it, and the symbol
+of a `static` where link-time optimisation or a version script makes it local, and GNU ld drops
+the debug information of a unit it discards. So it is where clang's link-time optimisation
 removed the program's own, a description it leaves without an address being read as one of the
 variable it kept. A member is found along its access path, typedefs and qualifiers, `_Atomic`
 among them, seen through before each step: `.name` adds the member's offset within its

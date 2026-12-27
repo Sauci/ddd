@@ -660,12 +660,12 @@ where the table holds none as the global and the image shows several of the name
 may have discarded the project's, which nothing used, or made it local as well, as gold and
 lld do under ``-fvisibility=hidden`` and link-time optimisation does in any case. Build each
 file that defines an object with ``-g``, and without ``-fvisibility=hidden`` and ``-flto``.
-Where the image shows nothing of the project's, the library's is still taken for the object:
-one GNU ld discarded with the rest of its unit, say, or one built without ``-g`` that link-time
-optimisation made local. An image linked position independent (``-pie``, or ``-static-pie``,
-which a hosted toolchain's default often is) holds offsets from where it loads, not the
-addresses of a run: the a2l states them as they are, which is right for a project that adds its
-load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
+Where the image shows nothing of the project's, the library's is still taken for the object: one
+built without ``-g`` that the linker discarded or link-time optimisation made local, say, or one
+GNU ld discarded with the rest of its unit. An image linked position independent (``-pie``, or
+``-static-pie``, which a hosted toolchain's default often is) holds offsets from where it loads,
+not the addresses of a run: the a2l states them as they are, which is right for a project that
+adds its load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
 also held to the description: each variable it places is compared with its object on the size
 and encoding of an element, its shape and the qualifiers its kind carries (``const`` on
 everything but a measurement, ``volatile`` where the description says so), and a variable that

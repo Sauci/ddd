@@ -375,14 +375,32 @@ declared at two sizes, an array declared with two lengths, a weak definition ove
 another type, an <code class="docutils literal notranslate"><span class="pre">unsigned</span> <span class="pre">int</span></code> that another unit defines as a <code class="docutils literal notranslate"><span class="pre">float</span></code>, and a description whose
 size is not the size its symbol states, as a unit built without <code class="docutils literal notranslate"><span class="pre">-g</span></code> leaves it. The variable is
 left out, since no one of the descriptions is right, and a unit prefix does not change that: the
-types are judged over every unit that defines the variable. A unit that only declares it, with an
-<code class="docutils literal notranslate"><span class="pre">extern</span></code>, is none of them: the type it gives the variable is not compared. The types are compared
-by what DDD would declare: the size and the encoding of an element, the shape, <code class="docutils literal notranslate"><span class="pre">const</span></code> and
-<code class="docutils literal notranslate"><span class="pre">volatile</span></code>, the enumerators of an enum, and each member of a structure by its name, its place, its
-width and its type. Two names for one type do not make two, and neither does <code class="docutils literal notranslate"><span class="pre">_Atomic</span></code>, which
-DWARF states from version 5 on. A unit built with <code class="docutils literal notranslate"><span class="pre">-g1</span></code> gives a variable no type, and nothing is
-held against it: the variable is described by a unit that does. One that calls it <code class="docutils literal notranslate"><span class="pre">_Atomic</span></code> gives
-way too, to a unit that does not.</p>
+types are judged over every unit that defines the variable. The types are compared by what DDD would
+declare: the size and the encoding of an element, the shape, <code class="docutils literal notranslate"><span class="pre">const</span></code> and <code class="docutils literal notranslate"><span class="pre">volatile</span></code>, the
+enumerators of an enum, and each member of a structure by its name, its place, its width and its
+type. Two names for one type do not make two, and neither does <code class="docutils literal notranslate"><span class="pre">_Atomic</span></code>, which DWARF states from
+version 5 on. What a union holds, or a pointer points to, is not compared. A unit built with <code class="docutils literal notranslate"><span class="pre">-g1</span></code>
+gives a variable no type, and nothing is held against it: the variable is described by a unit that
+does. One that calls it <code class="docutils literal notranslate"><span class="pre">_Atomic</span></code> gives way too, to a unit that does not.</p>
+<p>A unit that only declares the variable, with an <code class="docutils literal notranslate"><span class="pre">extern</span></code>, is none of them. The variable is
+described as it is defined, and an <code class="docutils literal notranslate"><span class="pre">extern</span></code> of another type is <code class="docutils literal notranslate"><span class="pre">elf-extern-conflict</span></code>, a warning:
+<code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">float</span> <span class="pre">Gain;</span></code> links with the <code class="docutils literal notranslate"><span class="pre">unsigned</span> <span class="pre">int</span> <span class="pre">Gain;</span></code> of another unit, since a linker
+compares no type, and the code compiled with it reads the integer as a float. It is one finding for
+each line of the source that declares a variable so, shown at that line, and it names the units
+compiled with it, five of them and how many more there are. A structure that a header has out of
+date is told at each variable declared with it. The types are compared as those of two definitions
+are, but for <code class="docutils literal notranslate"><span class="pre">const</span></code> and <code class="docutils literal notranslate"><span class="pre">volatile</span></code>, and an integer of the size and the sign of an enum may
+stand for it, as an unsigned one of one byte may for a boolean: an image does not say whether that
+is a flag, as AUTOSAR’s <code class="docutils literal notranslate"><span class="pre">boolean</span></code> is, or a number, which a description does say beside
+<code class="docutils literal notranslate"><span class="pre">--image</span></code>. A class of C++, or a structure with a base class or a static member, is held to
+nothing, since the tool does not take it apart. An array declared without its length, as <code class="docutils literal notranslate"><span class="pre">extern</span>
+<span class="pre">float</span> <span class="pre">Table[];</span></code>, is compared by its elements. Only gcc records what a unit declares of a variable
+it uses and does not define, and an <code class="docutils literal notranslate"><span class="pre">extern</span></code> written inside a function is not read. Neither is one
+held to anything where it may be of another variable of the name, since the image does not say which
+of the two a unit was given. That is one that units define as a global as well, as a library leaves
+it that keeps its names to itself, or one that the symbol table alone holds, of the size of the
+<code class="docutils literal notranslate"><span class="pre">extern</span></code>’s type or of none: a library’s or a boot loader’s, linked in without <code class="docutils literal notranslate"><span class="pre">-g</span></code>, or one of
+assembly.</p>
 <p>Where a linker script overlays two sections at one address, the variable’s section is the one its
 symbol names; a variable that nothing places in either is <code class="docutils literal notranslate"><span class="pre">elf-section-ambiguous</span></code>. A name two
 arguments reach by their two unit prefixes, as <code class="docutils literal notranslate"><span class="pre">cal.c:Gain</span></code> and <code class="docutils literal notranslate"><span class="pre">io.c:Gain</span></code> do, is refused as
@@ -470,51 +488,56 @@ describe with two types, or that a unit gives another size than the symbol table
 <td><p>an initial value DDD has no spelling for, such as NaN, or one whose bytes run past
 the end of the section holding it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-init-dropped</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-extern-conflict</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">extern</span></code> gives the variable another type than its definition has, which is what is
+described: one for each such line of the source, naming the units compiled with it</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-init-dropped</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a structured object whose values the image holds</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-bitfield-gap</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-bitfield-gap</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>bits skipped where the next bitfield would have fit</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-alignment</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-alignment</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an alignment the source states, on a variable or a member, and a GNU vector, which the
 target aligns as a whole, as a variable or a member; none where the producer writes
 no alignment (<code class="docutils literal notranslate"><span class="pre">-gstrict-dwarf</span></code> at DWARF 4 and before)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-layout</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-layout</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a member at another offset, or a structure of another size, than the structure DDD
 generates has: packing, an alignment, an unnamed or a zero width bitfield</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-qualifier-dropped</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-qualifier-dropped</span></code></p></td>
 <td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">const</span></code> or <code class="docutils literal notranslate"><span class="pre">volatile</span></code> on a structure member</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-section</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-section</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a section the output states, once per name</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-name-synthesized</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-name-synthesized</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an anonymous structure or enum given a name</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-types-omitted</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-types-omitted</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the list output holds a structured object, whose type only <code class="docutils literal notranslate"><span class="pre">--component</span></code> prints</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-boolean-bitfield</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-boolean-bitfield</span></code></p></td>
 <td><p>info</p></td>
 <td><p>a <code class="docutils literal notranslate"><span class="pre">_Bool</span></code> bitfield described as a <code class="docutils literal notranslate"><span class="pre">uint8</span></code> one</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-layout-unchecked</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-layout-unchecked</span></code></p></td>
 <td><p>info</p></td>
 <td><p>an image of a machine whose alignment rules the tool does not hold, so no structure of it
 is checked for <code class="docutils literal notranslate"><span class="pre">elf-layout</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-not-inferred</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-not-inferred</span></code></p></td>
 <td><p>info</p></td>
 <td><p>once per run: what an image never states</p></td>
 </tr>

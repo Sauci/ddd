@@ -229,10 +229,10 @@ unit of its own, nothing at compile or link time compares it: a reader declaring
 <code class="docutils literal notranslate"><span class="pre">extern</span> <span class="pre">uint16_t</span> <span class="pre">VehicleSpeed;</span></code>, without the <code class="docutils literal notranslate"><span class="pre">volatile</span></code> the description states, compiles and
 links, and so does one declaring it a <code class="docutils literal notranslate"><span class="pre">uint32_t</span></code>. Where gcc built the image with <code class="docutils literal notranslate"><span class="pre">-g</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">a2l</span> <span class="pre">--image</span></code> reads the declarations its debug information records, and names
-each unit whose declaration states other qualifiers than the description, <code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>, a
-warning; a declaration of another type with the same qualifiers is not reported. A unit that
-includes the generated header in place of its <code class="docutils literal notranslate"><span class="pre">extern</span></code> is left with the declaration the
-description states.</p>
+the units whose declaration states other qualifiers than the description, or another type than
+the definition, <code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code>, a warning. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span></code> names one of another type
+before there is any description, as <code class="docutils literal notranslate"><span class="pre">elf-extern-conflict</span></code>. A unit that includes the generated
+header in place of its <code class="docutils literal notranslate"><span class="pre">extern</span></code> is left with the declaration the description states.</p>
 </section>
 <section id="one-component-at-a-time">
 <h2>One component at a time<a class="headerlink" href="#one-component-at-a-time" title="Link to this heading"></a></h2>

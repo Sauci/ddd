@@ -1093,9 +1093,17 @@ description. A unit that declares the variable without defining it, as a
 consumer does through a component header, is held to the qualifiers of the kind too,
 and the finding names the unit: a header that leaves out <code class="docutils literal notranslate"><span class="pre">volatile</span></code> lets that unit’s
 compiler read the variable once, and one that adds <code class="docutils literal notranslate"><span class="pre">const</span></code> leaves two declarations
-of an object c leaves undefined; every difference is judged as the definition’s is.
-Only declarations the image’s debug information states are seen, which gcc writes for a
-variable a unit reads and clang does not.</p></td>
+of an object c leaves undefined; every difference is judged as the definition’s is. An
+<code class="docutils literal notranslate"><span class="pre">extern</span></code> that gives the variable another type than its definition has is a finding of
+its own, one for each line of the source that does, naming the units compiled with it: the
+linker compares no type, so those units use the variable as what it is not. An integer for an
+enum of its size and sign is no other type, nor is an array declared without its length, nor
+a <code class="docutils literal notranslate"><span class="pre">bool</span></code> for an unsigned integer of one byte, or that for it, unless the description states
+a number there. Only declarations the image’s debug information states are seen, which gcc
+writes for a variable a unit uses and clang does not, and none written inside a function.
+None is held to anything where it may be of another variable of the name: one of its size
+that no unit describes, as a library or a boot loader has that is linked in without <code class="docutils literal notranslate"><span class="pre">-g</span></code>,
+or a second global that a unit does.</p></td>
 </tr>
 </tbody>
 </table>

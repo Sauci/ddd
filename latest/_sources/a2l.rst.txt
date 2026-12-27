@@ -652,10 +652,20 @@ name and every structure member by its access path, at the offset the compiler g
 takes the byte order the image states, and an object the image does not place keeps address 0
 and is reported, as ``address-missing``, with why: no variable of that name, or a member the
 image's type does not have, though a bitfield it does not place is left out of the a2l
-instead (`Bitfields`_). An image linked position independent (``-pie``, or ``-static-pie``,
-which a hosted toolchain's default often is) holds offsets from where it loads, not the
-addresses of a run: the a2l states them as they are, which is right for a project that adds its
-load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
+instead (`Bitfields`_). A library linked in may have a variable of its own with the name of an
+object, its symbols made local before the link (``objcopy --localize-symbol``). The object is
+then the one the symbol table holds as the global, and where the unit that defines that one was
+built without ``-g``, the object has no address, rather than the library's. Nor has it one
+where the table holds none as the global and the image shows several of the name: the linker
+may have discarded the project's, which nothing used, or made it local as well, as gold and
+lld do under ``-fvisibility=hidden`` and link-time optimisation does in any case. Build each
+file that defines an object with ``-g``, and without ``-fvisibility=hidden`` and ``-flto``.
+Where the image shows nothing of the project's, the library's is still taken for the object: one
+built without ``-g`` that the linker discarded or link-time optimisation made local, say, or one
+GNU ld discarded with the rest of its unit. An image linked position independent (``-pie``, or
+``-static-pie``, which a hosted toolchain's default often is) holds offsets from where it loads,
+not the addresses of a run: the a2l states them as they are, which is right for a project that
+adds its load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is
 also held to the description: each variable it places is compared with its object on the size
 and encoding of an element, its shape and the qualifiers its kind carries (``const`` on
 everything but a measurement, ``volatile`` where the description says so), and a variable that
@@ -665,14 +675,14 @@ with a ``uint16`` and a ``uint32_t`` does not. Where two units of the image desc
 with two types, which a linker lets through, the warning says that instead, and the variable is
 held to neither; a member is placed where every unit that has it puts it at one place, and one
 they put at two, or past the end of the variable the linker kept, has no address. A consumer's
-``extern`` that leaves out a qualifier of its kind is a warning too, where the compiler records
-the declaration in the debug information, which gcc does for a variable a unit reads and clang
-does not. An image whose debug information is split into ``.dwo`` files (``-gsplit-dwarf``)
-places nothing, the files being the ones the reader does not read, and one built with ``-g1``,
-which keeps the variables and no types, places the objects and not a member. An object that
-states a condition is the exception, and is left out of the a2l (`Conditional objects`_).
-Nothing has to be extracted,
-and no member offset worked out by hand.
+``extern`` that leaves out a qualifier of its kind, or gives the variable another type than its
+definition has, is a warning too, where the compiler records the declaration in the debug
+information, which gcc does for a variable a unit uses and clang does not. An image whose debug
+information is split into ``.dwo`` files (``-gsplit-dwarf``) places nothing, the files being the
+ones the reader does not read, and one built with ``-g1``, which keeps the variables and no
+types, places the objects and not a member. An object that states a condition is the exception,
+and is left out of the a2l (`Conditional objects`_). Nothing has to be extracted, and no member
+offset worked out by hand.
 
 The third is ``--address-map``, for an image without debug information: DDD does the
 substitution itself, out of a file the build writes. It takes a flat json object mapping
@@ -865,8 +875,8 @@ a calibration tool would read and write at 0. Nothing is lost by leaving it out,
 a2l is generated again, after the link, for each build; and the finding keeps the omission
 visible, so that a record missing from the file is never mistaken for one that was not
 declared. Only absence counts. An image that holds the variable and cannot place it - as a
-``static``, from a unit built without ``-g``, at several addresses, with a member the C
-lacks, or discarded by the linker - has a defect to show, and a map that names a structure
+``static``, from a unit built without ``-g``, as one of several of its name, with a member the
+C lacks, or discarded by the linker - has a defect to show, and a map that names a structure
 by its own name, as a symbol lister writes it, holds it: those stay ``address-missing`` for
 what they do not place. So does an object that states no condition, a hole in the map being a
 hole, so that ``--strict`` still stops a build for it.

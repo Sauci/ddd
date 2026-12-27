@@ -127,10 +127,10 @@ unit of its own, nothing at compile or link time compares it: a reader declaring
 ``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, compiles and
 links, and so does one declaring it a ``uint32_t``. Where gcc built the image with ``-g``,
 ``ddd generate a2l --image`` reads the declarations its debug information records, and names
-each unit whose declaration states other qualifiers than the description, ``elf-mismatch``, a
-warning; a declaration of another type with the same qualifiers is not reported. A unit that
-includes the generated header in place of its ``extern`` is left with the declaration the
-description states.
+the units whose declaration states other qualifiers than the description, or another type than
+the definition, ``elf-mismatch``, a warning. ``ddd tool from-elf`` names one of another type
+before there is any description, as ``elf-extern-conflict``. A unit that includes the generated
+header in place of its ``extern`` is left with the declaration the description states.
 
 One component at a time
 -----------------------

@@ -3200,14 +3200,19 @@ A link has one, but a library may have had its symbols made local before that (`
 its variables globals all the same. So where the symbol table holds a symbol of the name that
 is not local, the object is the global the units describe at its address, and where they
 describe none there, or the symbol is a function's, a thread-local variable's or undefined,
-the object is not placed, whatever units describe of the name elsewhere. A local symbol tells
-nothing: a link can make the program's own local, as gold and lld do with a hidden one and
-link-time optimisation with any. Where the table holds no other, the object is the one global
-the units describe, and it is not placed where they describe several, even if only one has an
-address: a linker that discards what nothing uses can leave its debug information, and the one
-it kept may be the library's. Where the units describe nothing of the program's either, the
-library's is taken for it. A member is found along its access path, typedefs and qualifiers,
-`_Atomic` among them, seen through before each step: `.name` adds the member's offset within its
+the object is not placed, whatever units describe of the name elsewhere. A local symbol does
+not say whose it is: a link can make the program's own local, as gold and lld do with a hidden
+one and link-time optimisation with any. Where the table holds no other, the object is
+therefore the one global of the name that the image shows, and is not placed where it shows
+several. It shows each one the units describe, even without an address: a linker that discards
+what nothing uses can leave its debug information, and the one it kept may be the library's.
+And a hidden symbol at an address where they describe no global is one more, no `static` being
+hidden. Where it shows nothing of the program's own, the library's is taken for it: GNU ld
+drops the debug information of a unit it discards, and link-time optimisation leaves a variable
+built without `-g` with the symbol of a `static`. So it is where clang's link-time optimisation
+removed the program's own, a description it leaves without an address being read as one of the
+variable it kept. A member is found along its access path, typedefs and qualifiers, `_Atomic`
+among them, seen through before each step: `.name` adds the member's offset within its
 structure, and `[i]`, one per dimension, `i` times the size of what the index steps over, so
 that an array of several dimensions is indexed row-major, as C lays it out. Where the units
 describe the variable with two types, the path is followed in each: the member is
@@ -3250,12 +3255,12 @@ clang one of two constants of one content, or no section of the image holds that
 of a C++ namespace or class, which DDD does not read; the image's debug information only declares
 it, or describes only another variable of the name, while the symbol table holds it, the
 unit defining it built without `-g`, or the debug information split into `.dwo` files
-(`-gsplit-dwarf`), which the reader does not read; it describes only another variable of
-the name, and the symbol table holds the name as a function's, a thread-local variable's or an
-undefined one; it describes several globals of the name, and the symbol table does not say which
-is the program's; the units describe the variable with two types and put the member at two places,
-or it reaches past the end of the variable, by the size its symbol states; its type has no member of
-that name, the C code and the declaration disagreeing; a step indexes what is not an array, or names
+(`-gsplit-dwarf`), which the reader does not read; it describes only another variable of the name,
+and the symbol table holds the name as a function's, a thread-local variable's or an undefined one;
+more than one global of the name may be the program's, and the symbol table does not say which is;
+the units describe the variable with two types and put the member at two places, or it reaches past
+the end of the variable, by the size its symbol states; its type has no member of that name, the C
+code and the declaration disagreeing; a step indexes what is not an array, or names
 a member of what is not a structure; the variable has no type, which `-g1` leaves; an index is out
 of range; where a step lies cannot be worked out from the image's debug information; a path reaches
 a bitfield of the image where the description states a value member, or a value member of the image

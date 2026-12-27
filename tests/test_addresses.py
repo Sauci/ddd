@@ -6,7 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
@@ -306,11 +306,15 @@ def image(
     split_dwarf: bool = False,
     byte_order: Literal["little", "big"] = "little",
     global_at: Mapping[str, int | None] | None = None,
+    hidden_at: Mapping[str, Collection[int]] | None = None,
 ) -> Image:
     """An image holding ``variables``. Unless ``objects`` says otherwise its symbol table holds
     each global at its address, as a linker that kept the variable leaves it. ``global_at`` is
     where the table has the one global of a name, of a size where ``objects`` holds it there, and
-    None where that is no variable at an address; it says it of none where a test does not."""
+    None where that is no variable at an address; it says it of none where a test does not.
+    ``hidden_at`` is where it has a name as a hidden symbol that is local, of a size as well."""
+    stated = [(name, at) for name, at in (global_at or {}).items() if at is not None]
+    stated += [(name, at) for name, found in (hidden_at or {}).items() for at in found]
     if objects is None:
         objects = frozenset(
             [
@@ -319,7 +323,7 @@ def image(
                     for variable in variables
                     if variable.external and variable.address is not None
                 ),
-                *((name, at) for name, at in (global_at or {}).items() if at is not None),
+                *stated,
             ]
         )
     return Image(
@@ -332,11 +336,8 @@ def image(
         objects,
         split_dwarf=split_dwarf,
         globals=dict(global_at or {}),
-        object_sizes={
-            (name, at): 4
-            for name, at in (global_at or {}).items()
-            if at is not None and (name, at) in objects
-        },
+        hidden={name: frozenset(found) for name, found in (hidden_at or {}).items()},
+        object_sizes=dict.fromkeys((key for key in stated if key in objects), 4),
     )
 
 
@@ -760,6 +761,98 @@ class TestAnotherVariableOfTheName:
         said = ", ".join(f"the one of '{at}.c' at {0x100 * at:#x}" for at in range(1, 6))
         assert reason(img, "Gain") == self.several(f"{said} and 2 others")
 
+    @pytest.mark.parametrize("own", [0x100, 0], ids=["at 0x100", "at 0"])
+    @pytest.mark.parametrize("other", [0x200, 0x300], ids=["beside 0x200", "beside 0x300"])
+    def test_none_is_placed_beside_a_hidden_one_that_no_unit_describes(
+        self, own: int, other: int
+    ) -> None:
+        """The program's own may be the one no unit describes: gold and lld make a hidden one local,
+        and no ``static`` is hidden. Or it is a library's, made local before the link."""
+        img = image(stored("Gain", unit="lib.c", address=other), hidden_at={"Gain": [own]})
+        assert placed(img, "Gain") == Placed(
+            {},
+            {
+                "Gain": self.several(
+                    f"the one of 'lib.c' at {other:#x} and a hidden one at {own:#x} (which no unit "
+                    "describes)"
+                )
+            },
+        )
+
+    def test_nor_is_one_the_linker_discarded_told_as_the_program_s(self) -> None:
+        img = image(
+            stored("Gain", unit="lib.c", address=None, missing=DISCARDED),
+            hidden_at={"Gain": [0x100]},
+        )
+        assert reason(img, "Gain") == self.several(
+            f"the one of 'lib.c' without an address ({DISCARDED}) and a hidden one at 0x100 (which "
+            "no unit describes)"
+        )
+
+    def test_each_hidden_one_that_no_unit_describes_is_told(self) -> None:
+        img = image(
+            stored("Gain", unit="a.c", address=0x500),
+            stored("Gain", unit="b.c", address=0x200),
+            hidden_at={"Gain": [0x500, 0x400, 0x100]},
+        )
+        assert reason(img, "Gain") == self.several(
+            "the one of 'a.c' at 0x500, the one of 'b.c' at 0x200, a hidden one at 0x100 (which no "
+            "unit describes) and a hidden one at 0x400 (which no unit describes)"
+        )
+
+    def test_a_static_does_not_stand_for_a_hidden_one_either(self) -> None:
+        """It is of no other variable than a global's, so this one is the program's, if it has
+        one: with ``-g`` it is described, and placed."""
+        img = image(
+            stored("Gain", unit="lib.c", address=0x200, external=False),
+            hidden_at={"Gain": [0x100]},
+        )
+        assert placed(img, "Gain") == Placed(
+            {},
+            {
+                "Gain": "the image's debug information describes only the 'Gain' of 'lib.c', and "
+                "not the hidden one, at 0x100" + self.WITHOUT_G
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "others",
+        [[], [stored("Gain", unit="lib.c", address=0x200, external=False)]],
+        ids=["alone", "beside a static"],
+    )
+    def test_a_hidden_one_is_placed_where_a_unit_describes_it(self, others: list[Variable]) -> None:
+        img = image(*others, stored("Gain", address=0x100), hidden_at={"Gain": [0x100]})
+        assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
+
+    def test_a_static_at_its_address_is_not_the_hidden_one(self) -> None:
+        """lld folds a constant into another of its content: what lies there is both."""
+        img = image(
+            stored("Gain", unit="lib.c", address=0x200),
+            stored("Gain", unit="own.c", address=0x100, external=False),
+            hidden_at={"Gain": [0x100]},
+        )
+        assert reason(img, "Gain") == self.several(
+            "the one of 'lib.c' at 0x200 and a hidden one at 0x100 (which no unit describes)"
+        )
+
+    def test_that_one_of_two_is_hidden_does_not_say_whose_it_is(self) -> None:
+        img = image(
+            stored("Gain", unit="cal.c", address=0x100),
+            stored("Gain", unit="lib.c", address=0x200),
+            hidden_at={"Gain": [0x100]},
+        )
+        assert reason(img, "Gain") == self.several(
+            "the one of 'cal.c' at 0x100 and the one of 'lib.c' at 0x200"
+        )
+
+    def test_the_global_of_the_symbol_table_is_the_program_s_whatever_is_hidden(self) -> None:
+        img = image(
+            stored("Gain", unit="cal.c", address=0x100),
+            global_at={"Gain": 0x100},
+            hidden_at={"Gain": [0x300]},
+        )
+        assert placed(img, "Gain") == Placed({"Gain": 0x100}, {})
+
     def test_what_is_held_of_it_is_the_program_s_own(self) -> None:
         """The description is compared with that one: a library's own may be of another type."""
         img = image(
@@ -944,16 +1037,22 @@ class TestAnotherVariableOfTheName:
             (OTHER_SCOPE, f"'Gain' is {OTHER_SCOPE}"),
         ],
     )
-    @pytest.mark.parametrize("at", [0x100, None], ids=["at an address", "at none"])
+    @pytest.mark.parametrize(
+        "table",
+        [
+            {"global_at": {"Gain": 0x100}},
+            {"global_at": {"Gain": None}},
+            {"hidden_at": {"Gain": [0x100]}},
+        ],
+        ids=["the global at an address", "the global at none", "a hidden one"],
+    )
     def test_what_no_unit_defines_as_a_variable_of_c_is_told_as_before(
-        self, missing: str, said: str, at: int | None
+        self, missing: str, said: str, table: dict[str, Any]
     ) -> None:
         img = image(
-            stored("Gain", address=None, missing=missing),
-            symbols=frozenset({"Gain"}),
-            global_at={"Gain": at},
+            stored("Gain", address=None, missing=missing), symbols=frozenset({"Gain"}), **table
         )
-        assert reason(img, "Gain") == said
+        assert placed(img, "Gain") == Placed({}, {"Gain": said})
 
     def test_a_project_whose_own_symbols_are_local_is_placed(self) -> None:
         """clang's link-time optimisation makes every symbol of it local: that one is local says
@@ -994,6 +1093,20 @@ class TestAnotherVariableOfTheName:
             f"an address ({DISCARDED})"
         ).replace("Gain", "Module_Own")
         assert found == Placed({}, {"Module_Own": said})
+
+    def test_the_application_s_is_not_given_the_module_s_address_where_lld_made_both_local(
+        self,
+    ) -> None:
+        """module-hidden.elf: the application's variables are hidden, and module_cal.c defines its
+        Module_Undescribed and was built without ``-g``. The module's is at 0x202268."""
+        found = placed(
+            open_image(FIXTURES / "module-hidden.elf"), "Module_Undescribed", "Module_Alone"
+        )
+        said = self.several(
+            "the one of 'module_def.c' at 0x202268 and a hidden one at 0x202260 (which no unit "
+            "describes)"
+        ).replace("Gain", "Module_Undescribed")
+        assert found == Placed({"Module_Alone": 0x202258}, {"Module_Undescribed": said})
 
 
 class TestWhereTheImageKeepsAVariable:

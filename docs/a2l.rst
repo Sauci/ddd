@@ -656,11 +656,13 @@ instead (`Bitfields`_). A library linked in may have a variable of its own with 
 object, its symbols made local before the link (``objcopy --localize-symbol``). The object is
 then the one the symbol table holds as the global, and where the unit that defines that one was
 built without ``-g``, the object has no address, rather than the library's. Nor has it one
-where the debug information describes both and the symbol table holds neither as the global:
-the linker may have discarded the project's, which nothing used, and kept the library's. Build
-each file that defines an object with ``-g``: where nothing describes the project's variable,
-and the link made its name local too, as gold and lld do under ``-fvisibility=hidden``, the
-library's is taken for it. An image linked position independent (``-pie``, or ``-static-pie``,
+where the table holds none as the global and the image shows several of the name: the linker
+may have discarded the project's, which nothing used, or made it local as well, as gold and
+lld do under ``-fvisibility=hidden`` and link-time optimisation does in any case. Build each
+file that defines an object with ``-g`` and without ``-fvisibility=hidden``. Where the image
+shows nothing of the project's, the library's is still taken for the object: one GNU ld
+discarded with the rest of its unit, say, or one built without ``-g`` that link-time
+optimisation made local. An image linked position independent (``-pie``, or ``-static-pie``,
 which a hosted toolchain's default often is) holds offsets from where it loads, not the
 addresses of a run: the a2l states them as they are, which is right for a project that adds its
 load base itself, and the run says so at ``info``, as ``image-load-relative``. The image is

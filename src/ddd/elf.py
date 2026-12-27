@@ -72,6 +72,9 @@ WITHOUT_G: Final = (
 information does not describe, so the unit defining it was compiled without ``-g``."""
 _OF_VARIABLES: Final = frozenset({"STT_OBJECT", "STT_NOTYPE", "STT_TLS", "STT_COMMON"})
 """The types of the symbols that may be of a variable: an assembler gives a label none."""
+_HIDDEN: Final = frozenset({"STV_HIDDEN", "STV_INTERNAL"})
+"""The visibilities of a global that no other image sees, which a compiler gives a ``static``
+neither of."""
 SPLIT: Final = (
     "; the symbol table holds it, and the debug information of this image is in separate .dwo "
     "files (-gsplit-dwarf), which this tool does not read"
@@ -444,6 +447,11 @@ class Image:
     thread-local one, or one that another image defines. A name with two, as a tool may leave them
     that puts two programs into one file, is not here; nor is one whose global the link made local,
     as gold and lld make a hidden one and link-time optimisation any."""
+
+    hidden: dict[str, frozenset[int]] = field(default_factory=dict)
+    """Where each name has a symbol of local binding that is hidden: a global of some unit, no
+    ``static`` being hidden, that gold or lld made local, or a tool before the link (``objcopy
+    --localize-hidden``). Whose it is, the program's or a library's, it does not say."""
 
     @property
     def without_contents(self) -> bool:
@@ -952,6 +960,7 @@ def _image(path: Path, contents: bytes) -> Image:
         local_objects=symbols.local_objects,
         renamed=symbols.renamed,
         globals=symbols.globals,
+        hidden=symbols.hidden,
         machine=_machine(elf.header["e_machine"]),
         flags=int(elf.header["e_flags"]),
         object_sizes=symbols.sizes,
@@ -1003,6 +1012,7 @@ class _SymbolTable:
     define, which has no address."""
 
     globals: dict[str, int | None]
+    hidden: dict[str, frozenset[int]]
 
 
 def _symbol_table(elf: ELFFile) -> _SymbolTable:
@@ -1030,6 +1040,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
     local: set[tuple[str, int]] = set()
     of_variables: set[tuple[str, int | None, int]] = set()
     of_globals: dict[str, set[int | None]] = {}
+    hidden: dict[str, set[int]] = {}
     thread_local: set[str] = set()
     of_files = False
     # Two statics of one name can share an address: one on each page a linker script overlays,
@@ -1042,9 +1053,11 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
             address = symbol["st_value"] if symbol["st_shndx"] != "SHN_UNDEF" else None
             if kind in _OF_VARIABLES:
                 of_variables.add((symbol.name, address, symbol["st_size"]))
+            at = address if kind in _OF_VARIABLES - {"STT_TLS"} else None
             if bind != "STB_LOCAL":
-                at = address if kind in _OF_VARIABLES - {"STT_TLS"} else None
                 of_globals.setdefault(symbol.name, set()).add(at)
+            elif at is not None and symbol["st_other"]["visibility"] in _HIDDEN:
+                hidden.setdefault(symbol.name, set()).add(at)
             if kind == "STT_FILE":
                 of_files = True
             elif kind == "STT_TLS":
@@ -1071,6 +1084,7 @@ def _symbol_table(elf: ELFFile) -> _SymbolTable:
         thread_local=frozenset(thread_local),
         of_variables=frozenset(of_variables),
         globals={name: at for name, found in of_globals.items() if len(found) == 1 for at in found},
+        hidden={name: frozenset(found) for name, found in hidden.items()},
     )
 
 

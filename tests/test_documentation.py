@@ -4875,20 +4875,26 @@ class TestTheFivePagesTheImageReaches:
             "the global the units describe at its address, and where they describe none there, or "
             "the symbol is a function's, a thread-local variable's or undefined, the object is not "
             "placed, whatever units describe of the name elsewhere.",
-            "A local symbol tells nothing: a link can make the program's own local, as gold and "
-            "lld do with a hidden one and link-time optimisation with any. Where the table holds "
-            "no other, the object is the one global the units describe, and it is not placed where "
-            "they describe several, even if only one has an address: a linker that discards what "
-            "nothing uses can leave its debug information, and the one it kept may be the "
-            "library's. Where the units describe nothing of the program's either, the library's is "
-            "taken for it.",
+            "A local symbol does not say whose it is: a link can make the program's own local, as "
+            "gold and lld do with a hidden one and link-time optimisation with any. Where the "
+            "table holds no other, the object is therefore the one global of the name that the "
+            "image shows, and is not placed where it shows several.",
+            "It shows each one the units describe, even without an address: a linker that discards "
+            "what nothing uses can leave its debug information, and the one it kept may be the "
+            "library's. And a hidden symbol at an address where they describe no global is one "
+            "more, no `static` being hidden.",
+            "Where it shows nothing of the program's own, the library's is taken for it: GNU ld "
+            "drops the debug information of a unit it discards, and link-time optimisation leaves "
+            "a variable built without `-g` with the symbol of a `static`. So it is where clang's "
+            "link-time optimisation removed the program's own, a description it leaves without an "
+            "address being read as one of the variable it kept.",
             "the image's debug information only declares it, or describes only another variable of "
             "the name, while the symbol table holds it, the unit defining it built without `-g`, "
             "or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader "
             "does not read; it describes only another variable of the name, and the symbol table "
-            "holds the name as a function's, a thread-local variable's or an undefined one; it "
-            "describes several globals of the name, and the symbol table does not say which is the "
-            "program's;",
+            "holds the name as a function's, a thread-local variable's or an undefined one; more "
+            "than one global of the name may be the program's, and the symbol table does not say "
+            "which is;",
             "the variable is only a `static`, its unit built without `-g`, it is one of several of "
             "the name, the image not saying which, its type lacks a member the declaration names",
         ):
@@ -4900,12 +4906,15 @@ class TestTheFivePagesTheImageReaches:
             "then the one the symbol table holds as the global, and where the unit that defines "
             "that one was built without ``-g``, the object has no address, rather than the "
             "library's.",
-            "Nor has it one where the debug information describes both and the symbol table holds "
-            "neither as the global: the linker may have discarded the project's, which nothing "
-            "used, and kept the library's.",
-            "Build each file that defines an object with ``-g``: where nothing describes the "
-            "project's variable, and the link made its name local too, as gold and lld do under "
-            "``-fvisibility=hidden``, the library's is taken for it.",
+            "Nor has it one where the table holds none as the global and the image shows several "
+            "of the name: the linker may have discarded the project's, which nothing used, or made "
+            "it local as well, as gold and lld do under ``-fvisibility=hidden`` and link-time "
+            "optimisation does in any case.",
+            "Build each file that defines an object with ``-g`` and without "
+            "``-fvisibility=hidden``.",
+            "Where the image shows nothing of the project's, the library's is still taken for the "
+            "object: one GNU ld discarded with the rest of its unit, say, or one built without "
+            "``-g`` that link-time optimisation made local.",
             "An image that holds the variable and cannot place it - as a ``static``, from a unit "
             "built without ``-g``, as one of several of its name, with a member the C lacks, or "
             "discarded by the linker - has a defect to show",

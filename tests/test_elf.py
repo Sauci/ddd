@@ -3205,8 +3205,6 @@ class TestTheOneGlobalOfAName:
         ids=["local", "local and hidden"],
     )
     def test_a_local_symbol_is_of_none(self, tmp_path: Path, stated: dict[str, Any]) -> None:
-        """gold and lld make a hidden global local, and so are the hidden ones of a module that a
-        tool made local before: which of the two it is of, its symbol does not say."""
         assert self.edited(tmp_path, "STB_GLOBAL", stated) == []
 
     @pytest.mark.parametrize(
@@ -3226,6 +3224,77 @@ class TestTheOneGlobalOfAName:
             )
         assert once == twice
         assert once["Module_Undescribed"] == 0x403004
+
+
+class TestTheHiddenSymbolsThatAreLocal:
+    """``Image.hidden``: where a global of some unit is whose symbol was made local since. gold and
+    lld do it with each hidden one of a program, and ``objcopy --localize-hidden`` with those of a
+    module before the link: of which of the two a symbol is, it does not say."""
+
+    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> dict[str, list[int]]:
+        change = restated("Module_Undescribed", bind, stated)
+        path = with_symbols(tmp_path, "module-localized", change)
+        found = open_image(Path(f"{path}.elf")).hidden
+        return {name: sorted(at) for name, at in found.items()}
+
+    def test_lld_leaves_every_hidden_one_of_the_program_so(self) -> None:
+        """module-hidden.elf: the ones of the module, made local before, were not hidden."""
+        assert open_image(FIXTURES / "module-hidden.elf").hidden == {
+            "Module_Dropped": {0x20225C},
+            "Module_Alone": {0x202258},
+            "Module_Undescribed": {0x202260},
+        }
+
+    @pytest.mark.parametrize("visibility", ["STV_HIDDEN", "STV_INTERNAL"])
+    @pytest.mark.parametrize(
+        "stated",
+        [{}, {"type": "STT_NOTYPE", "size": 0}, {"shndx": "SHN_ABS"}],
+        ids=["a variable", "a label", "absolute, as a linker script states one"],
+    )
+    def test_every_one_that_may_be_of_a_variable_is_one(
+        self, tmp_path: Path, stated: dict[str, Any], visibility: str
+    ) -> None:
+        given = {"bind": "STB_LOCAL", "visibility": visibility, **stated}
+        assert self.edited(tmp_path, "STB_GLOBAL", given) == {"Module_Undescribed": [0x403004]}
+
+    def test_one_at_address_0_is_one(self, tmp_path: Path) -> None:
+        given = {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "value": 0}
+        assert self.edited(tmp_path, "STB_GLOBAL", given) == {"Module_Undescribed": [0]}
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"bind": "STB_LOCAL"},
+            {"bind": "STB_LOCAL", "visibility": "STV_PROTECTED"},
+            {"visibility": "STV_HIDDEN"},
+            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "type": "STT_FUNC"},
+            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "type": "STT_TLS"},
+        ],
+        ids=[
+            "local alone, as a static's",
+            "protected, which no linker makes local",
+            "still the global, as GNU ld leaves one in a program",
+            "a function's",
+            "of each thread",
+        ],
+    )
+    def test_no_other_symbol_is_one(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == {}
+
+    def test_two_of_one_name_are_both(self, tmp_path: Path) -> None:
+        """The program's own and a module's, both hidden."""
+        made = {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"}
+        own = restated("Module_Undescribed", "STB_GLOBAL", made)
+        module = restated("Module_Undescribed", "STB_LOCAL", made)
+
+        def change(symbol: Any, entry: bytearray) -> None:
+            own(symbol, entry)
+            module(symbol, entry)
+
+        path = with_symbols(tmp_path, "module-localized", change)
+        assert open_image(Path(f"{path}.elf")).hidden == {
+            "Module_Undescribed": {0x403004, 0x40300C}
+        }
 
 
 class TestTypesClangLeavesInAnotherUnit:

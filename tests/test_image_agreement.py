@@ -1310,12 +1310,17 @@ class TestTwoGlobalsOfAName:
     IMAGE = FIXTURES / "module-described.elf"
 
     def run(
-        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, name: str, datatype: str
+        self,
+        capsys: pytest.CaptureFixture[str],
+        tmp_path: Path,
+        name: str,
+        datatype: str,
+        image_path: Path = IMAGE,
     ) -> tuple[int, str, list[str]]:
         """What a strict run says of a measurement of ``name``, and the addresses its a2l states;
         none where it writes none."""
         write_project(tmp_path, declare("local", name, datatype))
-        code, said = run_generate(capsys, tmp_path, self.IMAGE, "--strict")
+        code, said = run_generate(capsys, tmp_path, image_path, "--strict")
         a2l = tmp_path / "gen" / "P.a2l"
         text = a2l.read_text(encoding="utf-8") if a2l.is_file() else ""
         return code, said, re.findall(r"ECU_ADDRESS (\w+)", text)
@@ -1354,6 +1359,22 @@ class TestTwoGlobalsOfAName:
             "    note: more than one 'Module_Own' may be the program's, and the symbol table does "
             "not say which is: the one of 'module_def.c' at 0x403008 and the one of "
             "'module_described.c' without an address (the linker discarded its storage)\n"
+        )
+
+    def test_nor_for_a_hidden_one_that_was_built_without_g(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``module-hidden.elf``: lld made the application's local too. The type described here is
+        the module's, so nothing else says that this address is not the application's."""
+        image_path = FIXTURES / "module-hidden.elf"
+        code, said, stated = self.run(capsys, tmp_path, "Module_Undescribed", "uint32", image_path)
+        assert (code, stated) == (EXIT_FINDINGS, [])
+        assert said.startswith(
+            f"{where_of(image_path)}: error[address-missing]: the image has no address for "
+            "'Module_Undescribed'; it reaches the a2l at address 0\n"
+            "    note: more than one 'Module_Undescribed' may be the program's, and the symbol "
+            "table does not say which is: the one of 'module_def.c' at 0x202268 and a hidden one "
+            "at 0x202260 (which no unit describes)\n"
         )
 
 

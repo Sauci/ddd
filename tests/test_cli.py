@@ -5076,7 +5076,7 @@ class TestAnArtefactThatIsAFileTheRunRead:
         "A.ddd.json": component("A", declare("local", "X")),
     }
 
-    ARTEFACT_ADVICE = "give -o a directory of its own"
+    ARTEFACT_ADVICE = "give -o another directory"
 
     def made(self, tree: Path) -> Path:
         write_tree(tree, self.FILES)
@@ -5234,7 +5234,7 @@ class TestAnOutputReadBehindTheCommandLine:
     """
 
     OWN_FILE: ClassVar[str] = "give it a file of its own"
-    OWN_DIRECTORY: ClassVar[str] = "give -o a directory of its own"
+    ANOTHER_DIRECTORY: ClassVar[str] = "give -o another directory"
     MACROS: ClassVar[str] = "{% macro banner() %}/* kept by hand */{% endmacro %}\n"
     TAKES: ClassVar[str] = "{{% import '{name}' as m %}}{{{{ m.banner() }}}}\n"
 
@@ -5380,7 +5380,7 @@ class TestAnOutputReadBehindTheCommandLine:
         write_tree(Path(), {"tpl/helper.py.jinja2": "x\n"})
         said = (
             f"the c artefact would write over '{Path('helper.py').resolve().as_posix()}', which "
-            f"this run reads; {self.OWN_DIRECTORY}"
+            f"this run reads; {self.ANOTHER_DIRECTORY}"
         )
         self.refused(["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "."], said, capsys)
 
@@ -5420,12 +5420,14 @@ class TestAnOutputReadBehindTheCommandLine:
     def test_an_artefact_over_a_file_a_template_takes_is_refused(
         self, dry_run: list[str], capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A run into its own template directory, whose output is named as the helper is."""
+        """A run into its own template directory, whose output is named as the helper is. Each
+        artefact is asked for, and this one is the second."""
         takes = self.TAKES.format(name="A.h")
-        write_tree(Path("tpl"), {"A.h": self.MACROS, "{component}.h.jinja2": takes})
+        files = {"0.h.jinja2": "first\n", "A.h": self.MACROS, "{component}.h.jinja2": takes}
+        write_tree(Path("tpl"), files)
         said = (
             f"the c artefact would write over '{Path('tpl/A.h').resolve().as_posix()}', which "
-            f"this run reads; {self.OWN_DIRECTORY}"
+            f"this run reads; {self.ANOTHER_DIRECTORY}"
         )
         arguments = ["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "tpl", *dry_run]
         self.refused(arguments, said, capsys, "tpl/A.h")
@@ -5573,7 +5575,7 @@ class TestAnOutputThatIsASecondNameOfAFileTheRunRead:
         assert main(["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "gen"]) == EXIT_USAGE
         assert capsys.readouterr().err.splitlines()[-1] == (
             f"ddd: the c artefact would write over '{Path('gen/A.h').resolve().as_posix()}', "
-            f"which this run reads as '{read}'; give -o a directory of its own"
+            f"which this run reads as '{read}'; give -o another directory"
         )
         assert Path(read).read_bytes() == before
         assert Path("gen/A.h").read_bytes() == before
@@ -5593,6 +5595,24 @@ class TestAnOutputThatIsASecondNameOfAFileTheRunRead:
         )
         assert list(Path("schemas").iterdir()) == [last]
         assert Path("plug.py").read_text(encoding="utf-8") == self.FILES["plug.py"]
+
+    @pytest.mark.parametrize("link", ["second", "kept/A.ddd.json"])
+    def test_the_file_a_link_leads_to_is_named(
+        self, link: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The writer follows a link at its target, and the name of this one, or the folder it is
+        in, says nothing of the file it would write. Made with ``symlink_to``, as the other file
+        links of this suite are."""
+        Path("kept").mkdir()
+        Path(link).symlink_to(Path("A.ddd.json").resolve())
+        before = Path("A.ddd.json").read_bytes()
+        assert main(["dump", "p.ddd.json", "-o", link]) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            f"ddd: -o would write over '{link}', which this run reads as 'A.ddd.json'; "
+            f"give it a file of its own"
+        )
+        assert Path("A.ddd.json").read_bytes() == before
+        assert Path(link).is_symlink()
 
     def test_a_file_out_of_the_directory_is_named_in_full(
         self, tmp_path_factory: pytest.TempPathFactory, capsys: pytest.CaptureFixture[str]

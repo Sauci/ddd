@@ -1996,7 +1996,7 @@ def _command_generate(args: argparse.Namespace) -> int:
                 file.path,
                 f"the {file.artefact} artefact",
                 reads,
-                advice="give -o a directory of its own",
+                advice="give -o another directory",
             )
         if args.dictionary is not None:
             _refuse_a_directory(args.dictionary, "--dictionary")
@@ -2952,14 +2952,15 @@ def _refuse_a_file_read(
     obvious way to get one wrong is to complete the name of a description sitting in the same
     directory: the run then replaced a hand-written source with the dictionary or with a list
     of renames, reported `wrote ...` and exited 0, and the next command over the project read
-    whatever had landed there. Nothing DDD writes is ever a file it read, so the pair is
+    whatever had landed there. No output of a run is ever a file it read, so the pair is
     always a mistake rather than a request, and it is refused before anything is written.
 
     Resolved, as what was read is, so that an alias, a relative spelling or a junction cannot
     slip past, and told by what it is on the disk where that still leaves two paths to one file
-    (:class:`~ddd.paths.Files`). The message then says under which of them the run read it: a
-    reader who typed the other one would look for it among what the run reads in vain. ``typed``
-    is ``path`` as the command line spelled it, for one made of what it spelled.
+    (:class:`~ddd.paths.Files`). Where the file goes by another name than the one that leads to
+    it, through a link, a hard link or a disk that does not tell case apart, the message names it
+    too: its reader would look for the name they typed among what the run reads in vain.
+    ``typed`` is ``path`` as the command line spelled it, for one made of what it spelled.
     """
     from ddd.paths import resolve_path
 
@@ -2968,9 +2969,11 @@ def _refuse_a_file_read(
     if read is None:
         return
     shown = (typed or _as_typed(path)).as_posix()
-    known_as = (
-        "" if resolve_path(read) == resolved else f" as '{where(read).render(_started_in())}'"
-    )
+    # Where the path stands, a link at its end not followed. Its name apart from the rest: Windows
+    # takes two paths for equal whatever the case of their letters.
+    stands = resolve_path(path.parent) / path.name
+    same = stands == read and stands.name == read.name
+    known_as = "" if same else f" as '{where(read).render(_started_in())}'"
     msg = f"{option} would write over '{shown}', which this run reads{known_as}; {advice}"
     raise ValueError(msg)
 

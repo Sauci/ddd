@@ -175,9 +175,11 @@ A description, a template and what the tool writes from them:
     where it read `max_key`, computes a `@computed_field` itself, and reads a `Json[...]` field as
     json text; a baseline archived before keeps the old spelling, so a plugin's compare hook
     comparing blocks raw sees each aliased or computed block change once.
-  - "A run never writes over a file it read": an artefact, a `--dictionary` or a `build-info -o`
-    target that was a description, a plugin, the image, the address map, the a2l module fragment or
-    a template under `-t` is given another name or directory.
+  - "A run never writes over a file it read": an artefact, a `--dictionary`, a `--renames`, a
+    `schema -o` or a `build-info -o` target that was a description, a plugin or a module one
+    imports, the image, the address map, the a2l module fragment, a template under `-t` or a file
+    one takes is given another name or directory; and a plugin that imports a module it generates
+    itself opens the file and reads it instead.
   - "A file `ddd generate` recorded is taken back only while it holds the bytes recorded for it": a
     manifest of format 1 has none of its files taken back, so the files the first run of each
     artefact after the upgrade no longer writes stay until they are removed by hand; and a json
@@ -2958,16 +2960,22 @@ A build of DDD from its sources, and a release of it:
 
 * **A run never writes over a file it read.**  `ddd generate` wrote an artefact, or the
   `--dictionary`, over a file the run had read - a description, a plugin, the image, the address
-  map, the a2l module fragment or a template - when `-o` or `--dictionary` led there, and `ddd
-  build-info -o` over the description it was given.  `ddd generate` now refuses, as a usage error
-  and on a dry run too, an artefact or a `--dictionary` that would overwrite a file the run read: a
-  description or a plugin, `--image`, `--address-map`, `--a2l-module-fragment`, or a `*.jinja2`
-  template under `-t` at any depth.  What a run wrote under `-t` is not read, so a run into its own
-  template directory writes as before.  `ddd build-info -o` refuses the description it names, and it
-  and `ddd schema -o` refuse any path named `*.ddd.json`, in any case of letters, since nothing DDD
-  writes is a file it read.  `ddd build-info -o` is also written as `dump -o` is, staged, left
-  untouched when it holds what is to be written and reported as `dump -o` reports its file.
-  Migrating costs a new name or directory for a target that was one of those files.
+  map, the a2l module fragment or a template - when `-o` or `--dictionary` led there, `ddd compare
+  --renames` and `ddd schema -o` over the plugin of a `--plugin`, and `ddd build-info -o` over the
+  description it was given.  Every command that writes a file now refuses, as a usage error and on a
+  dry run too, an output path that names a file the run read: a file its command line names, a
+  description a project includes, a plugin and every module python imported for it, a `*.jinja2`
+  template under `-t` at any depth, and every file a template imports, includes or extends, whatever
+  it is called and wherever a link under `-t` leads.  A file is told by what it is on the disk, so
+  that a hard link to a description, or another spelling of its name on a disk that does not tell
+  case apart, is refused as well, the message naming the file it is.  What a run wrote under `-t` is
+  not read, so a run into its own template directory writes as before, for as long as no template
+  takes what stands there.  `ddd schema -o` and `ddd build-info -o` refuse any path named
+  `*.ddd.json` besides, in any case of letters.  `ddd build-info -o` is also written as `dump -o`
+  is, staged, left untouched when it holds what is to be written and reported as `dump -o` reports
+  its file.  Migrating costs a new name or directory for a target that was one of those files; and a
+  plugin that imports a module it generates itself, to go on from its last run, opens the file and
+  reads it instead.
 
 * **A path option names a path, and `ddd gui` refuses what it cannot serve before it starts.**  A
   path option given the empty string, `-o ""` from a variable that was never set, named the working

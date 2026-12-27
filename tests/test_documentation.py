@@ -15722,31 +15722,78 @@ class TestWhatIsRedirectedAndWhatIsNot:
 
 
 class TestWhatTheRunReadIsNeverWrittenOver:
-    """What a run's reads hold, and the commands that refuse to write over them, is on both
-    pages: the files a run read, the artefacts held to them, a dry run included, and the two
-    commands that read no description and refuse the name of one."""
+    """What a run read, which is more than its command line names, and that no output of it may be
+    one of those files, on every page that says something of it: what the files are, how one is
+    told from another, what every command does with an output path that names one, a dry run
+    included, and which file DDD does not see it read."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
             SPEC,
             (
-                "a path an artefact of the run is written to is refused, as is one the run read "
-                "- a description or a plugin, the image, the address map, the A2L module "
-                "fragment or any template under the template directory, at any depth - a dry run "
-                "refusing it as a run does",
-                "`ddd generate --dictionary` and an artefact of `ddd generate` each refuse one, "
-                "as `ddd build-info -o` refuses the description it names, and `ddd schema -o` "
-                "and `ddd build-info -o` refuse any path named `*.ddd.json`",
+                "a path an artefact of the run is written to is refused, as is a file the run "
+                "read, a dry run refusing either as a run does",
+                "`ddd dump -o`, `ddd compare --renames`, `ddd generate --dictionary`, an artefact "
+                "of `ddd generate`, `ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf "
+                "-o` each refuse one, naming it, since no output of a run is ever a file it read, "
+                "and `ddd schema -o` and `ddd build-info -o` refuse any path named `*.ddd.json` "
+                "besides",
+                "A run **shall** write no output over a file it read. It reads the files its "
+                "command line names - a description, a dictionary, an image, an address map, an "
+                "A2L module fragment, a plugin - and those they lead to: the descriptions a "
+                "project includes and the plugins it names; the file of every module Python has "
+                "imported by the time the run writes, a module that a plugin imports among them; "
+                "and, where the run renders C, every template under the template directory, at "
+                "any depth, and every file a template imports, includes or extends, whatever it "
+                "is called and wherever a link in the directory leads",
+                "A file is told by what it is on the disk, not by its spelling alone: a hard link "
+                "to it is that file, and so is another spelling of its name on a disk that does "
+                "not tell case apart",
+                "An output path that names one is refused before anything is written, a usage "
+                "error naming the path and, where the run read the file under another one, that "
+                "one as well",
+                "What a plugin opens by itself DDD does not see, and an output path that names "
+                "it is written",
             ),
         ),
         "docs/command_line_interface.rst": (
             COMMAND_LINE_INTERFACE,
             (
-                "``generate --dictionary`` and an artefact of ``generate`` each refuse one, "
-                "naming it, since nothing DDD writes is ever a file it read: a description or a "
-                "plugin, the image, the address map, the a2l module fragment, any template under "
-                "``-t`` at any depth, on a dry run as well; ``build-info -o`` refuses the "
-                "description it names, and it and ``schema -o`` any path named ``*.ddd.json``",
+                "an output path naming a file the run itself read, which every command that "
+                "writes a file refuses, naming it (see :ref:`what-a-run-reads`)",
+                "No output of a run is ever a file the run read",
+                "every command that writes a file refuses an output path that names one, before "
+                "anything is written, and a dry run of ``ddd generate`` refuses it as the run "
+                "would",
+                "A run reads what its command line names - a description, a dictionary, an "
+                "image, an address map, an a2l module fragment, a plugin - and what those lead "
+                "to: the descriptions a project includes and the plugins it names; the modules "
+                "python imports for them, a helper beside a plugin or a package several share; "
+                "and, where the run renders the c sources, every template under ``-t`` at any "
+                "depth and every file a template imports, includes or extends, whatever it is "
+                "called and wherever a link under ``-t`` leads",
+                "A file is told by what it is on the disk rather than by its spelling alone",
+                "the refusal then says under which name the run read it",
+                "What a plugin opens by itself DDD does not see",
+                "``build-info -o`` and ``schema -o`` refuse any path named ``*.ddd.json`` besides",
+            ),
+        ),
+        "docs/templates.rst": (
+            PAGES["docs/templates.rst"],
+            (
+                "Whatever a template imports, includes or extends is a file the run read, whether "
+                "or not it is named ``*.jinja2``, and no output of the run may be one (see "
+                ":ref:`what-a-run-reads`)",
+            ),
+        ),
+        "docs/plugins.rst": (
+            PAGES["docs/plugins.rst"],
+            (
+                "What a plugin imports is a file the run read, and no output of the run may be "
+                "one (see :ref:`what-a-run-reads`)",
+                "a plugin that imports a module it generates itself, to go on from its last run, "
+                "has that run refused",
+                "it opens the file and reads it instead, which DDD does not see",
             ),
         ),
     }
@@ -20445,7 +20492,7 @@ class TestSpecKeepsToItsTerms:
                     stale.append(number)
         assert stale == []
         assert "the name of its A2L file being its own" in flattened(SPEC)
-        assert "the address map, the A2L module fragment or any template" in flattened(SPEC)
+        assert "an address map, an A2L module fragment, a plugin" in flattened(SPEC)
 
     def test_a_leaf_is_a_value_member_or_a_bits_one(self) -> None:
         assert (
@@ -21804,7 +21851,7 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
             ),
             pytest.param(
                 "generate",
-                "a path an artefact of the run is written to is refused, as is one the run read",
+                "a path an artefact of the run is written to is refused, as is a file the run read",
                 id="generate-dictionary-refused",
             ),
             pytest.param(

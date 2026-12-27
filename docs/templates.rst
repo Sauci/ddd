@@ -451,6 +451,11 @@ be imported and included. Only the top level is scanned, so a project is free to
 fragments, per-target variants or a vendor's original copies below the directory without
 each of them turning into a generated file it has to explain.
 
+Whatever a template imports, includes or extends is a file the run read, whether or not it is named
+``*.jinja2``, and no output of the run may be one (see :ref:`what-a-run-reads`). A run into its own
+template directory that would render a file over a helper of that name is refused, and the helper
+kept.
+
 The example templates
 ---------------------
 

@@ -203,12 +203,8 @@ system treat DDD like a compiler. The two commands that keep running, ``ddd gui`
        plugin hook that raises, an override naming a plugin check no loaded plugin
        registers or one its plugin registers as fixed, a ``--renames`` file, a dumped
        dictionary or an artefact that cannot be
-       written, an output path naming a file the run itself read (``dump -o``,
-       ``compare --renames``, ``generate --dictionary`` and an artefact of ``generate`` each
-       refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
-       a plugin, the image, the address map, the a2l module fragment, any template under ``-t``
-       at any depth, on a dry run as well; ``build-info -o`` refuses the description it names,
-       and it and ``schema -o`` any path named ``*.ddd.json``), an address map that cannot be read,
+       written, an output path naming a file the run itself read, which every command that writes a
+       file refuses, naming it (see :ref:`what-a-run-reads`), an address map that cannot be read,
        ``ddd compare --plugin`` refused beside a project description on the *candidate*
        side, which names its own plugins, or a run that would write nothing - reports the
        findings of the run
@@ -603,6 +599,44 @@ the configure.
 
 With ``--format json`` the same list arrives as the ``sources`` array of a json document, next
 to the diagnostics and their summary, exactly as the other commands report them.
+
+.. _what-a-run-reads:
+
+What a run never writes over
+----------------------------
+
+No output of a run is ever a file the run read. The easy way to get an output path wrong is to
+complete the name of a description that lies beside the file one meant, and what stands there was
+written by hand. So every command that writes a file refuses an output path that names one, before
+anything is written, and a dry run of ``ddd generate`` refuses it as the run would:
+
+.. code-block:: text
+
+   $ ddd dump examples/demo/demo.ddd.json -o examples/demo/components/controller.ddd.json
+   ddd: -o would write over 'examples/demo/components/controller.ddd.json', which this run reads; give it a file of its own
+   $ echo $?
+   2
+
+A run reads what its command line names - a description, a dictionary, an image, an address map, an
+a2l module fragment, a plugin - and what those lead to: the descriptions a project includes and the
+plugins it names; the modules python imports for them, a helper beside a plugin or a package several
+share; and, where the run renders the c sources, every template under ``-t`` at any depth and every
+file a template imports, includes or extends, whatever it is called and wherever a link under ``-t``
+leads. What an earlier run wrote is no such file, so ``ddd generate`` writes into its own template
+directory as often as it is asked, for as long as no template takes what it wrote there.
+
+A file is told by what it is on the disk rather than by its spelling alone. A hard link to a
+description is that description, and so, on a disk that does not tell case apart, is
+``pump.ddd.json`` where the project includes ``Pump.ddd.json``; the refusal then says under which
+name the run read it:
+
+.. code-block:: text
+
+   ddd: -o would write over 'pump.ddd.json', which this run reads as 'Pump.ddd.json'; give it a file of its own
+
+What a plugin opens by itself DDD does not see: an output path that names a table a plugin reads is
+written, and what the table held is gone. ``build-info -o`` and ``schema -o`` refuse any path named
+``*.ddd.json`` besides, whether or not the run read it.
 
 Reference
 ---------

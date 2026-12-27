@@ -361,8 +361,11 @@ location the project names rather than imported as part of a package: it has no 
 its own, so ``from . import helper`` is "attempted relative import with no known parent
 package", and a plain ``import helper`` is resolved against ``sys.path`` like any other
 import, finding the file next to the plugin only where the environment would have found it
-from anywhere else too. Code shared between plugins belongs in a package the environment can
-import, which a project names by its dotted spelling. ``GeneratedFile``, what a ``backend``
+from anywhere else too. Code shared between plugins belongs in a package the environment can import,
+which a project names by its dotted spelling. What a plugin imports is a file the run read, and no
+output of the run may be one (see :ref:`what-a-run-reads`): a plugin that imports a module it
+generates itself, to go on from its last run, has that run refused, so it opens the file and reads
+it instead, which DDD does not see. ``GeneratedFile``, what a ``backend``
 hook returns from ``generate``, is imported from ``ddd.backends``. A block read back from an
 older dump may predate a field the plugin added since - ``model_validate`` fills it from the
 model's default if there is one, and raises otherwise - and what to do about that gap is the

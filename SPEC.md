@@ -3351,8 +3351,7 @@ least:
   `--dictionary FILE`, a path relative to the working directory, which writes the resolved
   dictionary - the text `ddd dump` prints - in the same write as the artefacts, all of them or none;
   it counts as something to write, and a path an artefact of the run is written to is refused, as is
-  one the run read - a description or a plugin, the image, the address map, the A2L module fragment
-  or any template under the template directory, at any depth - a dry run refusing it as a run does.
+  a file the run read, a dry run refusing either as a run does.
   The path the run keeps its manifest under ([section 5](#5-generated-artefacts)) is refused as
   well, there being a manifest yet or not.
 - `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
@@ -3558,12 +3557,12 @@ until the project is read ([section 3.11](#311-plugins)) and not held at all by 
 `ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to, an
 address map or an image that cannot be read, a `--renames` file, a dumped dictionary or an artefact
 that cannot be written, an output path naming a file the run itself read - `ddd dump -o`,
-`ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each refuse
-one, as `ddd build-info -o` refuses the description it names, and `ddd schema -o` and
-`ddd build-info -o` refuse any path named `*.ddd.json`, naming it, since nothing DDD writes is ever
-a file it read - a `ddd compare --plugin` refused beside a *candidate* given as a project
-description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would write
-nothing - is printed after the findings gathered so far - a comparison's own findings and a
+`ddd compare --renames`, `ddd generate --dictionary`, an artefact of `ddd generate`,
+`ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf -o` each refuse one, naming it, since no
+output of a run is ever a file it read, and `ddd schema -o` and `ddd build-info -o` refuse any path
+named `*.ddd.json` besides - a `ddd compare --plugin` refused beside a *candidate* given as a
+project description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would
+write nothing - is printed after the findings gathered so far - a comparison's own findings and a
 baseline's carried errors included - are reported in the requested format first, because a failed
 run is exactly the run whose findings its reader needs; the exit code is still 2. `dump` reports
 them on stderr, as it reports everything. A findings exit is reserved for findings reported *as
@@ -3596,6 +3595,18 @@ no stage and no rename, and reported `updated`. A directory where a file is to g
 write through: the write is refused at once, and the run stops there with an error naming it.
 These rules hold of every file written the way `generate` writes an artefact: its
 `--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`.
+
+A run **shall** write no output over a file it read. It reads the files its command line names - a
+description, a dictionary, an image, an address map, an A2L module fragment, a plugin - and those
+they lead to: the descriptions a project includes and the plugins it names; the file of every module
+Python has imported by the time the run writes, a module that a plugin imports among them; and,
+where the run renders C, every template under the template directory, at any depth, and every file a
+template imports, includes or extends, whatever it is called and wherever a link in the directory
+leads. A file is told by what it is on the disk, not by its spelling alone: a hard link to it is
+that file, and so is another spelling of its name on a disk that does not tell case apart. An output
+path that names one is refused before anything is written, a usage error naming the path and, where
+the run read the file under another one, that one as well. What a plugin opens by itself DDD does
+not see, and an output path that names it is written.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from ddd.elf import Image
     from ddd.identity import Skipped
     from ddd.ir import Comparable, DataDictionary
+    from ddd.paths import Files
     from ddd.plugins import Plugin
 
 # Everything else this module needs is imported by the function that needs it, and the
@@ -1406,7 +1407,9 @@ def _command_compare(args: argparse.Namespace) -> int:
             plugins=plugins,
         )
         if args.renames is not None:
-            _refuse_a_source(args.renames, "--renames", *candidate.sources, *baseline.sources)
+            _refuse_a_file_read(
+                args.renames, "--renames", _files_read(*candidate.sources, *baseline.sources)
+            )
             # Written whether or not the comparison found errors: a delivery that cannot be
             # accepted still needs its renames listed, so that whoever fixes it knows what
             # moved.
@@ -1760,6 +1763,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         weigh_addresses,
         write,
     )
+    from ddd.backends.base import templates_opened
     from ddd.plugins import backend_of
 
     _selected(args)
@@ -1965,7 +1969,9 @@ def _command_generate(args: argparse.Namespace) -> int:
                 )
                 raise ValueError(msg)
             backends.append(backend_of(plugin, resolved.settings(plugin), GENERATOR))
-        files = render(dictionary, backends, args.output_dir)
+        opened: list[Path] = []
+        with templates_opened(opened):
+            files = render(dictionary, backends, args.output_dir)
         # What this run produced into the directory it writes to, which is what decides the
         # files of earlier runs it may take back: the artefacts it did not produce - the a2l
         # of a `--without a2l`, the c of a post-link `generate a2l`, a plugin the project
@@ -1973,23 +1979,26 @@ def _command_generate(args: argparse.Namespace) -> int:
         produced = {backend.name for backend in backends}
         # Weighed on a dry run as well, which would otherwise say it would write over a file
         # the run read: the guard is on what the run names, not on what it goes on to do.
-        reads = _files_the_run_read(
-            resolved,
-            image_path,
-            args.address_map if wants_addresses else None,
-            fragment_path,
-            args.template_dir if args.render_c else None,
+        reads = _files_read(
+            *_read_by_generate(
+                resolved,
+                image_path,
+                args.address_map if wants_addresses else None,
+                fragment_path,
+                args.template_dir if args.render_c else None,
+                opened,
+            )
         )
         for file in files:
-            _refuse_a_source(
+            _refuse_a_file_read(
                 file.path,
                 f"the {file.artefact} artefact",
-                *reads,
+                reads,
                 advice="give -o a directory of its own",
             )
         if args.dictionary is not None:
             _refuse_a_directory(args.dictionary, "--dictionary")
-            _refuse_a_source(args.dictionary, "--dictionary", *reads)
+            _refuse_a_file_read(args.dictionary, "--dictionary", reads)
             files.append(_dictionary_file(dictionary, args.dictionary, files, args.output_dir))
             produced.add(DICTIONARY_ARTEFACT)
         try:
@@ -2153,9 +2162,10 @@ def _command_tool_from_elf(args: argparse.Namespace) -> int:
         raise ValueError(msg)
     for text in args.symbols:
         wanted(text)
+    image_path = resolve_path(args.image)
     if args.output is not None:
         _refuse_a_directory(args.output, "-o")
-        _refuse_a_source(args.output, "-o", resolve_path(args.image))
+        _refuse_a_file_read(args.output, "-o", _files_read(image_path))
     image = open_image(args.image)
     bag = DiagnosticBag()
     description = describe(
@@ -2177,7 +2187,7 @@ def _command_tool_from_elf(args: argparse.Namespace) -> int:
         sys.stdout.flush()
         _report(bag, args.format, on_stderr=True)
     else:
-        _write_output(args.output, lambda: text, bag, args.format, resolve_path(args.image))
+        _write_output(args.output, lambda: text, bag, args.format, _files_read(image_path))
     return code
 
 
@@ -2201,7 +2211,7 @@ def _write_dictionary(
         lambda: _dictionary_text(resolved.dictionary),
         bag,
         output_format,
-        *resolved.sources,
+        _files_read(*resolved.sources),
     )
 
 
@@ -2210,20 +2220,20 @@ def _write_output(
     text: Callable[[], str],
     bag: DiagnosticBag,
     output_format: str,
-    *sources: Path,
+    reads: Files,
 ) -> None:
     """One text into ``path``, reported the way ``generate`` reports a file: what ``dump -o``
     and ``tool from-elf -o`` write through.
 
     ``text`` is made inside the reported block, as the dictionary always was, so that a failure
     to make it is reported after the findings of the run exactly as a failure to write it is.
-    A path naming a directory, or a file the run read - ``sources`` - is refused.
+    A path naming a directory, or a file the run read - one of ``reads`` - is refused.
     """
     from ddd.backends import GeneratedFile, describe_write_failure, write
 
     with _reported_on_failure(bag, output_format, on_stderr=True):
         _refuse_a_directory(path, "-o")
-        _refuse_a_source(path, "-o", *sources)
+        _refuse_a_file_read(path, "-o", reads)
         content = text()
         try:
             (result,) = write([GeneratedFile(path, content)])
@@ -2511,7 +2521,7 @@ def _command_build_info(args: argparse.Namespace) -> int:
     # the target is where it is compared and where the writer follows a link at it: spelled
     # through `..` or a linked directory, the description slipped past a link naming it.
     _refuse_a_directory(args.output, "-o")
-    _refuse_a_source(args.output, "-o", resolve_path(args.project))
+    _refuse_a_file_read(args.output, "-o", _files_read(resolve_path(args.project)))
     _refuse_a_description_name(args.output)
     try:
         # The writer a dumped dictionary goes through: staged beside the target, the same bytes
@@ -2524,20 +2534,19 @@ def _command_build_info(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _write_schema(path: Path, typed: Path, kind: str, plugins: Sequence[Plugin] = ()) -> None:
+def _write_schema(path: Path, typed: Path, text: str) -> None:
     # Guarded like every other file this tool writes: `ddd schema all -o afile.txt` answered
     # `[WinError 183] Cannot create a file when that file already exists: 'afile.txt'`, which
     # is the mkdir talking about a file the caller named as a directory, and says neither.
     # `typed` is `path` as the command line spelled it, which is what is printed.
     from ddd.backends import describe_write_failure
 
-    _refuse_a_description_name(typed)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         # newline="" keeps the line endings as written on every platform, the same discipline
         # the generated sources follow: a schema committed from Windows must not differ from
         # the same schema committed from linux.
-        path.write_text(schema_text(kind, plugins), encoding="utf-8", newline="")
+        path.write_text(text, encoding="utf-8", newline="")
     except OSError as error:
         raise OSError(describe_write_failure(error, typed.as_posix())) from None
     _to_stderr(f"wrote {typed.as_posix()}\n")
@@ -2552,16 +2561,28 @@ def _command_schema(args: argparse.Namespace) -> int:
                 f"ddd schema {SCHEMA_ALL} -o schemas"
             )
             raise ValueError(msg)
-        for kind in SCHEMA_KINDS:
-            name = SCHEMA_FILENAME.format(kind=kind)
-            _write_schema(args.output / name, _as_typed(args.output) / name, kind, plugins)
-        return EXIT_OK
-
-    if args.output:
+        names = {kind: SCHEMA_FILENAME.format(kind=kind) for kind in SCHEMA_KINDS}
+        targets = {
+            kind: (args.output / name, _as_typed(args.output) / name)
+            for kind, name in names.items()
+        }
+    elif args.output:
         _refuse_a_directory(args.output, "-o")
-        _write_schema(args.output, _as_typed(args.output), args.kind, plugins)
+        targets = {args.kind: (args.output, _as_typed(args.output))}
     else:
         print(schema_text(args.kind, plugins), end="")
+        return EXIT_OK
+
+    for _, typed in targets.values():
+        _refuse_a_description_name(typed)
+    # Made before it is asked what was read, since a model may import something to describe itself,
+    # and every file asked for before the first is written, as the files of a `generate` are.
+    texts = {kind: schema_text(kind, plugins) for kind in targets}
+    reads = _files_read()
+    for path, typed in targets.values():
+        _refuse_a_file_read(path, "-o", reads, typed=typed)
+    for kind, (path, typed) in targets.items():
+        _write_schema(path, typed, texts[kind])
     return EXIT_OK
 
 
@@ -2841,34 +2862,45 @@ def _refuse_a_directory(path: Path, option: str) -> None:
         raise ValueError(msg)
 
 
-def _files_the_run_read(
+def _read_by_generate(
     resolved: Resolved,
     image: Path | None,
     address_map: Path | None,
     fragment: Path | None,
     template_dir: Path | None,
-) -> frozenset[Path]:
-    """Every file ``generate`` read, which nothing it writes may be.
+    opened: Sequence[Path],
+) -> list[Path]:
+    """Every file ``generate`` was given and read, and every template, each resolved.
 
     The descriptions and the plugins - what the project is made of - and with them what the
-    artefacts are made from: the image, the address map, the a2l module fragment and every
-    template under the template directory, at any depth, a helper included, since a template
-    reaches any of them by name. Nothing else there is read: a run that writes into its own
-    template directory finds its earlier output beside the templates, and writes it again.
-    Resolved as the sources are, to be compared with a path resolved the same way.
+    artefacts are made from: the image, the address map, the a2l module fragment and the
+    templates. Those are every ``*.jinja2`` under the template directory, at any depth, a helper
+    that no template took this time included, and the files the templates did take, ``opened``,
+    whatever they are called and wherever a linked folder leads. Nothing else there is read: a run
+    that writes into its own template directory finds its earlier output beside the templates, and
+    writes it again.
     """
     from ddd.backends.c.backend import TEMPLATE_SUFFIX
     from ddd.paths import resolve_path
 
-    reads = set(resolved.sources)
-    reads.update(resolve_path(path) for path in (image, address_map, fragment) if path is not None)
+    found = [path for path in (image, address_map, fragment) if path is not None]
     if template_dir is not None:
-        reads.update(
-            resolve_path(path)
-            for path in template_dir.rglob(f"*{TEMPLATE_SUFFIX}")
-            if path.is_file()
-        )
-    return frozenset(reads)
+        found += [path for path in template_dir.rglob(f"*{TEMPLATE_SUFFIX}") if path.is_file()]
+    return [*resolved.sources, *(resolve_path(path) for path in (*found, *opened))]
+
+
+def _files_read(*read: Path) -> Files:
+    """What this run read, for :func:`_refuse_a_file_read`: the files its command knows of, each
+    resolved, and the file of every module python imported, which none knows of.
+
+    A plugin imports what it likes - a helper beside it, a package several share, some of it in a
+    hook - and no description names any of that. So it is asked once the run has read what it
+    reads, and before it writes.
+    """
+    from ddd.paths import Files
+    from ddd.plugins import imported_files
+
+    return Files([*read, *imported_files()])
 
 
 def _refuse_a_description_name(path: Path) -> None:
@@ -2889,8 +2921,13 @@ def _refuse_a_description_name(path: Path) -> None:
         raise ValueError(msg)
 
 
-def _refuse_a_source(
-    path: Path, option: str, *sources: Path, advice: str = "give it a file of its own"
+def _refuse_a_file_read(
+    path: Path,
+    option: str,
+    reads: Files,
+    *,
+    advice: str = "give it a file of its own",
+    typed: Path | None = None,
 ) -> None:
     """Refuse an output path that names a file this run read; a usage error naming it.
 
@@ -2901,17 +2938,24 @@ def _refuse_a_source(
     whatever had landed there. Nothing DDD writes is ever a file it read, so the pair is
     always a mistake rather than a request, and it is refused before anything is written.
 
-    Compared on the resolved path, as the sources themselves are, so that an alias, a
-    relative spelling or a junction cannot slip past the comparison.
+    Resolved, as what was read is, so that an alias, a relative spelling or a junction cannot
+    slip past, and told by what it is on the disk where that still leaves two paths to one file
+    (:class:`~ddd.paths.Files`). The message then says under which of them the run read it: a
+    reader who typed the other one would look for it among what the run reads in vain. ``typed``
+    is ``path`` as the command line spelled it, for one made of what it spelled.
     """
     from ddd.paths import resolve_path
 
-    if resolve_path(path) in set(sources):
-        msg = (
-            f"{option} would write over '{_as_typed(path).as_posix()}', which this run reads; "
-            f"{advice}"
-        )
-        raise ValueError(msg)
+    resolved = resolve_path(path)
+    read = reads.find(resolved)
+    if read is None:
+        return
+    shown = (typed or _as_typed(path)).as_posix()
+    known_as = (
+        "" if resolve_path(read) == resolved else f" as '{where(read).render(_started_in())}'"
+    )
+    msg = f"{option} would write over '{shown}', which this run reads{known_as}; {advice}"
+    raise ValueError(msg)
 
 
 def _diagnostics_payload(bag: DiagnosticBag) -> dict[str, Any]:

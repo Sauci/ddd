@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, cast
+from zipimport import zipimporter
 
 from pydantic import BaseModel, ValidationError
 
@@ -232,13 +233,18 @@ def imported_files() -> list[Path]:
     nobody may import, an object of any type, and a module that imports what it stands for as soon
     as an attribute of it is read. So each is taken for a module by its type, and its namespace read
     as the type of every module keeps it, past what a subclass makes of an attribute.
+
+    A module out of a zip file on python's path names a file in it, by a path that nothing stands at
+    on the disk. What was read is the archive.
     """
     files: list[Path] = []
     for module in sys.modules.copy().values():
         if issubclass(type(module), types.ModuleType):
-            file = _NAMESPACE.__get__(module).get("__file__")
+            namespace = _NAMESPACE.__get__(module)
+            file = namespace.get("__file__")
             if isinstance(file, str):
-                files.append(Path(file))
+                loader = getattr(namespace.get("__spec__"), "loader", None)
+                files.append(Path(loader.archive if isinstance(loader, zipimporter) else file))
     return files
 
 

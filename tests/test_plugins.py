@@ -15,6 +15,7 @@ import shutil
 import sys
 import threading
 import types
+import zipfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -556,6 +557,20 @@ class TestTheFilesPythonImported:
         before = imported_files()
         load_plugin("plug.py", importable)
         assert set(imported_files()) - set(before) == {plugin, helper, package, table}
+
+    def test_a_module_out_of_an_archive_is_there_by_the_archive(
+        self, importable: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Python runs a module out of a zip file on its path as it does out of a folder, and names
+        its file by a path that leads into the archive, where the disk has none."""
+        archive = importable / "house.zip"
+        with zipfile.ZipFile(archive, "w") as packed:
+            packed.writestr("rows.py", "ROWS = 1\n")
+        monkeypatch.syspath_prepend(str(archive))
+        before = imported_files()
+        rows = importlib.import_module("rows")
+        assert rows.__file__ == str(archive / "rows.py")
+        assert set(imported_files()) - set(before) == {archive}
 
     def test_what_is_no_module_of_a_file_is_passed_over(
         self, monkeypatch: pytest.MonkeyPatch

@@ -3033,13 +3033,14 @@ A build of DDD from its sources, and a release of it:
   a file it no longer writes only while that file still holds those bytes.  A file that no longer
   holds them, or cannot be read, is left in place: the text report names it in a note, json reports
   it `kept` under `generated`, and the manifest records it no longer, so that no later run takes it
-  back.  A recorded file that is, under another spelling, one the run writes is no longer taken
-  back.  A stage is made afresh, and nothing is written through a link at its name; once a run that
-  writes is whole, it takes away the stage a killed run left beside a recorded file or beside the
-  manifest.  Migrating costs a json reader of `generate`'s report a fifth status, `kept`, to meet;
-  and a manifest of format 1, which an earlier DDD wrote, has none of its files taken back, so that
-  the files the first run of each artefact after the upgrade no longer writes stay where they are,
-  no record naming them after that run, until they are removed by hand.
+  back.  So is a file that the run read, a header that a template now includes or a module that a
+  plugin now imports.  A recorded file that is, under another spelling, one the run writes is no
+  longer taken back.  A stage is made afresh, and nothing is written through a link at its name;
+  once a run that writes is whole, it takes away the stage a killed run left beside a recorded file
+  or beside the manifest.  Migrating costs a json reader of `generate`'s report a fifth status,
+  `kept`, to meet; and a manifest of format 1, which an earlier DDD wrote, has none of its files
+  taken back, so that the files the first run of each artefact after the upgrade no longer writes
+  stay where they are, no record naming them after that run, until they are removed by hand.
 
 * **`ddd id --assign` takes a pattern, and says why it skipped a file.**  An argument naming no file
   was reported as a file that could not be read, so a pattern that a shell leaves for the command,

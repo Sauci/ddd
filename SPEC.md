@@ -2674,7 +2674,7 @@ named `.ddd-manifest.json` beside them, and on a later run it removes the record
 longer writes: a component dropped from a project stops being rendered, and its header - which
 no build system can declare, its name coming out of a description file rather than out of the
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
-component's include path. Two rules bound this. Only files the tool itself wrote are ever
+component's include path. Three rules bound this. Only files the tool itself wrote are ever
 removed: a file the manifest does not name is left alone, whatever it looks like - but for the
 stage of a run, a file DDD itself wrote under a name only DDD gives a file
 ([section 7](#7-tool-interface)) - and so is a file it names that no longer holds the bytes
@@ -2683,7 +2683,10 @@ or that cannot be read, which the run leaves in place, names in a note, and reco
 so that no later run takes it back. A recorded
 file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
 name, a file the run writes - a disk that does not tell case apart names one file both
-`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. And only the
+`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. A file the run read
+([section 7](#7-tool-interface)) is not removed either, though the tool wrote it: a header that a
+template now includes, or a module that a plugin now imports, has become one of the project's
+sources, and is left in place, named in a note and recorded no longer in the same way. And only the
 artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
@@ -3500,8 +3503,9 @@ whether the candidate file can replace the baseline file
 ([section 4.1](#41-comparing-two-deliveries)). `generate` adds the files it wrote under `generated`,
 one `{path, status}` per file with `status` one of `created`, `updated`, `unchanged`, `removed` and
 `kept` - the last two being files an earlier run wrote that this one no longer writes, `removed`
-taken away and `kept` left in place because it no longer holds the bytes recorded for it, or cannot
-be read, which the text report names in a note ([section 5](#5-generated-artefacts)) - and `path`
+taken away and `kept` left in place because the run read it, or because it no longer holds the bytes
+recorded for it or cannot be read, which the text report names in a note
+([section 5](#5-generated-artefacts)) - and `path`
 spelled as the run was asked for it, and `dump` and `tool from-elf` keep their stdout for their
 payload, the dictionary and the declarations, reporting findings on stderr - with `--format json`
 the findings document goes there too, so stdout carries the payload alone in both formats; given

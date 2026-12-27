@@ -1672,16 +1672,16 @@ def _displayed_path(path: Path, output_dir: Path) -> str:
     return _as_typed(path).as_posix()
 
 
-def _written(status: WriteStatus, shown: str, prefix: str = "wrote") -> str:
+def _written(status: WriteStatus, shown: str, prefix: str = "wrote", *, read: bool = False) -> str:
     """One line of the text report of a written file, as ``generate`` and ``dump -o`` print it.
 
     ``prefix`` is what the run did to a file it did not leave alone - ``would write`` on a dry
     run - padded so that the paths line up under ``unchanged``. A file the run took back
     carries no status in parentheses: ``removed`` is the whole of what happened to it. A file
-    it would have taken back, but that does not hold the bytes recorded for it or cannot be read,
-    is named in a note instead: nothing happened to it, and what the reader needs is why.
-    The note says what is known, and not why the bytes differ: edited by hand, or renamed into
-    place by a run that then failed, the file reads the same.
+    it would have taken back, but that the run ``read``, or that does not hold the bytes recorded
+    for it or cannot be read, is named in a note instead: nothing happened to it, and what the
+    reader needs is why. The note says what is known, and not why the bytes differ: edited by
+    hand, or renamed into place by a run that then failed, the file reads the same.
     """
     from ddd.backends import WriteStatus
 
@@ -1691,11 +1691,13 @@ def _written(status: WriteStatus, shown: str, prefix: str = "wrote") -> str:
     if status is WriteStatus.REMOVED:
         return f"{'would remove' if would else 'removed':<11} {shown}"
     if status is WriteStatus.KEPT:
-        left = "it would be left" if would else "it is left"
-        return (
-            f"note: '{shown}' does not hold the bytes ddd recorded for it, or cannot be read: "
-            f"{left} in place, and no longer recorded"
+        why = (
+            "is a file this run read"
+            if read
+            else "does not hold the bytes ddd recorded for it, or cannot be read"
         )
+        left = "it would be left" if would else "it is left"
+        return f"note: '{shown}' {why}: {left} in place, and no longer recorded"
     return f"{prefix:<11} {shown} ({status.value})"
 
 
@@ -2003,7 +2005,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             produced.add(DICTIONARY_ARTEFACT)
         try:
             results = write(
-                files, dry_run=args.dry_run, manifest=Manifest(args.output_dir, produced)
+                files, dry_run=args.dry_run, manifest=Manifest(args.output_dir, produced, reads)
             )
         except RemovalError as error:
             # Said as a removal rather than as a write: the file exists, this run was deleting
@@ -2024,20 +2026,26 @@ def _command_generate(args: argparse.Namespace) -> int:
             raise OSError(describe_write_failure(error, target)) from None
 
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
-    _report_generated(bag, args, results)
+    _report_generated(bag, args, results, reads)
     return code
 
 
 def _report_generated(
-    bag: DiagnosticBag, args: argparse.Namespace, results: Sequence[WriteResult] = ()
+    bag: DiagnosticBag,
+    args: argparse.Namespace,
+    results: Sequence[WriteResult] = (),
+    reads: Files | None = None,
 ) -> None:
     """The report of a ``generate`` run: its findings, and each file it wrote.
 
     In json the files are ``generated``, which a run stopped before it wrote - by a project it
     could not resolve, or by the errors that keep it from writing - carries empty, so that a
     script reading the key finds it on such a run too; in text each is a line on stderr,
-    after the findings.
+    after the findings, and a file that was left in place is said to be one the run read where it
+    is one of ``reads``.
     """
+    from ddd.backends import WriteStatus
+
     if args.format == "json":
         payload = _diagnostics_payload(bag)
         payload["generated"] = [
@@ -2050,7 +2058,13 @@ def _report_generated(
     prefix = "would write" if args.dry_run else "wrote"
     for result in results:
         shown = _displayed_path(result.path, args.output_dir)
-        _to_stderr(f"{_written(result.status, shown, prefix)}\n")
+        # Only of a file left in place: the others may be thousands, each a look at the disk.
+        read = (
+            reads is not None
+            and result.status is WriteStatus.KEPT
+            and reads.find(result.path) is not None
+        )
+        _to_stderr(f"{_written(result.status, shown, prefix, read=read)}\n")
 
 
 def _command_list(args: argparse.Namespace) -> int:

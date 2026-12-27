@@ -49,6 +49,7 @@ from ddd.backends import (
 from ddd.backends.c.literals import component_guard
 from ddd.ir import DataDictionary
 from ddd.models.reserved import is_reserved_identifier
+from ddd.paths import Files
 
 
 def generate(tree: Path, files: dict[str, Any], **options: Any) -> dict[str, str]:
@@ -1979,6 +1980,33 @@ class TestTheManifest:
         results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert header.is_file()
         assert WriteResult(header, WriteStatus.KEPT) in results
+
+    @pytest.mark.parametrize("read_as", ["gen/defs.h", "second"])
+    def test_a_recorded_file_the_run_read_is_left_in_place(self, tree: Path, read_as: str) -> None:
+        """A header DDD generated once and a template takes since is one of the project's sources:
+        taken back, it was gone for the next run, which failed for want of it. The run leaves it, a
+        dry run first saying it would, reports it kept, and records it no longer, so that no
+        later run takes it back either, one that does not read it included. It is told as any
+        file is, by what it is on the disk, so that a second name for it - a hard link, here -
+        does as well. What the run did not read goes as before."""
+        out = tree / "gen"
+        files = [GeneratedFile(out / name, f"{name}\n", "c") for name in ("a.h", "defs.h", "old.h")]
+        write(files, manifest=Manifest(out, ["c"]))
+        os.link(out / "defs.h", tree / "second")
+        for dry_run in (True, False):
+            manifest = Manifest(out, ["c"], Files([tree / read_as]))
+            assert write(files[:1], manifest=manifest, dry_run=dry_run) == [
+                WriteResult(out / "a.h", WriteStatus.UNCHANGED),
+                WriteResult(out / "old.h", WriteStatus.REMOVED),
+                WriteResult(out / "defs.h", WriteStatus.KEPT),
+            ]
+            assert (out / "defs.h").read_text(encoding="utf-8") == "defs.h\n"
+            assert (out / "old.h").exists() is dry_run
+        assert self.entries(tree) == {"a.h": "c"}
+        assert write(files[:1], manifest=Manifest(out, ["c"])) == [
+            WriteResult(out / "a.h", WriteStatus.UNCHANGED)
+        ]
+        assert (out / "defs.h").is_file()
 
     def test_a_record_of_the_first_format_removes_nothing(self, tree: Path) -> None:
         """A record a DDD before format 2 kept names each file with no digest, so a run reading

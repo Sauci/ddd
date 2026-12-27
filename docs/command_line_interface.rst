@@ -100,9 +100,9 @@ json they name the file written, with its status, under the same ``generated`` k
 
 A ``path`` is spelled as the run was asked for it - relative when ``-o`` was relative - and a
 ``status`` is ``created``, ``updated``, ``unchanged`` or, for a file an earlier ``generate``
-wrote into its output directory and this run no longer writes, ``removed`` - or ``kept``, where
-that file no longer holds the bytes recorded for it, or cannot be read, and the run leaves it in
-place, which the text report says in a note (see :ref:`what-a-run-owns`).
+wrote into its output directory and this run no longer writes, ``removed`` - or ``kept``, where the
+run leaves that file in place because it read it, or because it no longer holds the bytes recorded
+for it or cannot be read, which the text report says in a note (see :ref:`what-a-run-owns`).
 
 ``ddd list --format json`` answers with the project, its components and one row per variable
 beside the diagnostics. A row is the record the :doc:`data dictionary <data_dictionary>`

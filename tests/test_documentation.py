@@ -16755,10 +16755,14 @@ class TestWhatTheRecordHoldsIsSaid:
             "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
             "files the run has no bytes to weigh against: it removes none of them either, and "
             "records what it wrote",
+            "A file the run read ([section 7](#7-tool-interface)) is not removed either, though "
+            "the tool wrote it: a header that a template now includes, or a module that a plugin "
+            "now imports, has become one of the project's sources, and is left in place, named in "
+            "a note and recorded no longer in the same way",
             "`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last "
             "two being files an earlier run wrote that this one no longer writes, `removed` taken "
-            "away and `kept` left in place because it no longer holds the bytes recorded for it, "
-            "or cannot be read, which the text report names in a note",
+            "away and `kept` left in place because the run read it, or because it no longer holds "
+            "the bytes recorded for it or cannot be read, which the text report names in a note",
         ),
         "docs/generated_artefacts.rst": (
             "The manifest also records a digest of the bytes each file was written with, and a "
@@ -16768,6 +16772,11 @@ class TestWhatTheRecordHoldsIsSaid:
             "so that no later run takes it back",
             "note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or "
             "cannot be read: it is left in place, and no longer recorded",
+            "**Nothing the run read is removed**, though DDD wrote it: a header that a template "
+            "now includes, or a module that a plugin now imports, has become one of the project's "
+            "sources (see :ref:`what-a-run-reads`)",
+            "note: 'templates/limits.h' is a file this run read: it is left in place, and no "
+            "longer recorded",
             "one entry per file, naming the artefact that wrote it and the SHA-256 of the bytes "
             "written, or found there unchanged",
             "A manifest of ``format`` 1, which a DDD before this one kept without digests, is read "
@@ -16775,9 +16784,9 @@ class TestWhatTheRecordHoldsIsSaid:
             "weigh them against, and records what it wrote",
         ),
         "docs/command_line_interface.rst": (
-            "``removed`` - or ``kept``, where that file no longer holds the bytes recorded for it, "
-            "or cannot be read, and the run leaves it in place, which the text report says in a "
-            "note",
+            "``removed`` - or ``kept``, where the run leaves that file in place because it read "
+            "it, or because it no longer holds the bytes recorded for it or cannot be read, which "
+            "the text report says in a note",
         ),
     }
 

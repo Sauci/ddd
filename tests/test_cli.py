@@ -667,6 +667,93 @@ class TestGenerateOwnsItsOutputDirectory:
         assert generated[-1] == {"path": header.as_posix(), "status": "kept"}
         assert header.read_text(encoding="utf-8") == "mine\n"
 
+    def taken_since(self, base: Path) -> list[str]:
+        """The arguments of a ``generate c`` into its own template directory, which holds a header
+        an earlier run rendered there, ``defs.h``, and a template that takes it. The template of
+        ``defs.h`` is gone since, as when somebody goes on by hand from what DDD made once."""
+        self.project(base, "A")
+        write_tree(base, {"t/defs.h.jinja2": "#define ROWS 4\n"})
+        project_path, templates = (base / "project.ddd.json").as_posix(), (base / "t").as_posix()
+        arguments = ["generate", "c", project_path, "-t", templates, "-o", templates]
+        assert main(arguments) == EXIT_OK
+        (base / "t/defs.h.jinja2").unlink()
+        write_tree(base, {"t/{component}.h.jinja2": "{% include 'defs.h' %}\n"})
+        return arguments
+
+    @pytest.mark.parametrize("edited", [False, True], ids=["as-generated", "edited-since"])
+    @pytest.mark.parametrize(
+        ("options", "left"),
+        [
+            pytest.param([], "it is left", id="a run"),
+            pytest.param(["--dry-run"], "it would be left", id="a dry run"),
+        ],
+    )
+    def test_a_header_a_template_takes_is_left_and_named_in_a_note(
+        self,
+        tree: Path,
+        options: list[str],
+        left: str,
+        edited: bool,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """What a run read is a source of the project's, whoever wrote it: taken back, it made the
+        next run fail for want of it. It is left in place, a note says why, and the next run,
+        which reads it again, says nothing of it. The note is the same for one edited since."""
+        monkeypatch.chdir(tree)
+        arguments = self.taken_since(Path())
+        if edited:
+            Path("t/defs.h").write_text("#define ROWS 5\n", encoding="utf-8")
+        held = Path("t/defs.h").read_bytes()
+        capsys.readouterr()
+        assert main([*arguments, *options]) == EXIT_OK
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == (
+            f"note: 't/defs.h' is a file this run read: {left} in place, and no longer recorded"
+        )
+        assert not any(line.startswith(("removed", "would remove")) for line in said)
+        assert Path("t/defs.h").read_bytes() == held
+        if not options:
+            assert main(arguments) == EXIT_OK
+            assert "defs.h" not in capsys.readouterr().err
+            assert Path("t/defs.h").read_bytes() == held
+
+    def test_json_reports_a_header_a_template_takes_as_kept(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = self.taken_since(tree)
+        capsys.readouterr()
+        assert main([*arguments, "--format", "json"]) == EXIT_OK
+        generated = json.loads(capsys.readouterr().out)["generated"]
+        assert generated[-1] == {"path": (tree / "t/defs.h").as_posix(), "status": "kept"}
+        assert (tree / "t/defs.h").is_file()
+
+    def test_a_module_a_plugin_imports_is_left(
+        self, importable: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A table a run rendered as python once, and a plugin of the project imports since."""
+        self.project(importable, "A")
+        write_tree(importable, {"t/table.py.jinja2": "ROWS = 4\n", "t/unused.py.jinja2": "X = 1\n"})
+        base = importable.as_posix()
+        arguments = ["generate", "c", f"{base}/project.ddd.json", "-t", f"{base}/t", "-o", base]
+        assert main(arguments) == EXIT_OK
+        plugin = "import table\nfrom ddd.plugins import Plugin\nPLUGIN = Plugin(name='plug')\n"
+        named = project("P", "a.ddd.json", plugins=["plug.py"])
+        write_tree(importable, {"plug.py": plugin, "project.ddd.json": named})
+        for template in ("table.py.jinja2", "unused.py.jinja2"):
+            (importable / "t" / template).unlink()
+        write_tree(importable, {"t/{component}.h.jinja2": "x\n"})
+        capsys.readouterr()
+        assert main(arguments) == EXIT_OK
+        said = capsys.readouterr().err.splitlines()
+        assert said[-2:] == [
+            f"removed     {base}/unused.py",
+            f"note: '{base}/table.py' is a file this run read: it is left in place, and no longer "
+            f"recorded",
+        ]
+        assert (importable / "table.py").is_file()
+        assert not (importable / "unused.py").exists()
+
     def test_a_file_the_run_never_wrote_is_left_where_it_is(self, tree: Path) -> None:
         """Only the files this tool wrote are ever removed: whatever else a project keeps
         beside them - a checked-in header, a note, an object file - is not ours to delete."""

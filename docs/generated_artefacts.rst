@@ -656,7 +656,7 @@ module declares the per-component files of the components an image links, under 
 reads when the build is configured, and the file of a component that has left is one nothing
 declares any more (see :doc:`build_integration`).
 
-Two rules bound what a run can remove. **Only files DDD itself wrote are ever removed**: a file
+Three rules bound what a run can remove. **Only files DDD itself wrote are ever removed**: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD's, and stays however stale it looks. The manifest also
 records a digest of the bytes each file was written with, and a file it names that no longer
@@ -673,6 +673,16 @@ in a note, and records it no longer, so that no later run takes it back:
 A recorded file is weighed by what it is on the disk rather than by its spelling alone: a disk
 that does not tell case apart names one file both ``Sensor.h`` and ``SENSOR.h``, and a run that
 writes it under one name does not take it back under the other.
+
+**Nothing the run read is removed**, though DDD wrote it: a header that a template now includes, or
+a module that a plugin now imports, has become one of the project's sources (see
+:ref:`what-a-run-reads`). The run leaves it in place and records it no longer, and the note says so:
+
+.. code-block:: text
+
+   $ ddd generate c project.ddd.json -o templates -t templates  # after limits.h.jinja2 was taken away, and a template included limits.h
+   ...
+   note: 'templates/limits.h' is a file this run read: it is left in place, and no longer recorded
 
 And **only the artefacts the run produced** are weighed: ``ddd generate a2l`` into the directory
 a ``generate all`` filled regenerates the a2l without touching the c sources the image was built

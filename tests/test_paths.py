@@ -77,19 +77,25 @@ class TestFiles:
         (a,) = made(tree, "a.json")
         assert Files().find(a) is None
 
-    def test_a_file_number_of_none_makes_no_two_files_one(
+    def test_two_files_of_one_number_on_two_disks_are_two(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Each disk numbers its own files, and starts low: two of them hold a file of number 7."""
+        a, b = made(tree, "a.json", "b.json")
+        real = Path.stat
+
+        def numbered(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            return os.stat_result((found.st_mode, 7, ord(path.name[0]), *found[3:]))
+
+        monkeypatch.setattr(Path, "stat", numbered)
+        assert Files([a]).find(b) is None
+
+    @pytest.mark.usefixtures("no_file_numbers")
+    def test_a_file_number_of_none_makes_no_two_files_one(self, tree: Path) -> None:
         """A file number of 0 is none at all, which a system reports where it has no number to
         give: files reading so are told by their paths, and no two of them are taken for one."""
         a, b, c = made(tree, "a.json", "b.json", "c.json")
-        real = Path.stat
-
-        def numberless(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
-            found = real(path, follow_symlinks=follow_symlinks)
-            return os.stat_result((found.st_mode, 0, *found[2:]))
-
-        monkeypatch.setattr(Path, "stat", numberless)
         files = Files([a, b])
         assert files.find(b) == b
         assert files.find(c) is None

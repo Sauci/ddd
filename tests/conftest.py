@@ -727,6 +727,18 @@ def importable(tree: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
             del sys.modules[name]
 
 
+@pytest.fixture
+def no_file_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A system that numbers no file, and reports 0 for each, as some network disks have it."""
+    real = Path.stat
+
+    def numberless(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        found = real(path, follow_symlinks=follow_symlinks)
+        return os.stat_result((found.st_mode, 0, *found[2:]))
+
+    monkeypatch.setattr(Path, "stat", numberless)
+
+
 @pytest.fixture(autouse=True)
 def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test runs with ``DDD_TRACEBACK`` unset, whatever the shell that started the suite

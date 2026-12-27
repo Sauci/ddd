@@ -5203,6 +5203,27 @@ class TestAnArtefactThatIsAFileTheRunRead:
         assert target.exists()
 
 
+IMPORTED_AFTERWARDS = """
+import sys
+
+import ddd.plugins
+from ddd.cli import main
+
+imported_files, asked = ddd.plugins.imported_files, []
+
+
+def noted():
+    asked.append(set(sys.modules))
+    return imported_files()
+
+
+ddd.plugins.imported_files = noted
+code = main(sys.argv[1:])
+late = set(sys.modules) - asked[-1]
+print(code, sorted(name for name in late if getattr(sys.modules[name], "__file__", None)))
+"""
+
+
 class TestAnOutputReadBehindTheCommandLine:
     """What a run read is more than its command line and its descriptions name.
 
@@ -5311,6 +5332,48 @@ class TestAnOutputReadBehindTheCommandLine:
         said = f"-o would write over 'late.py', which this run reads; {self.OWN_FILE}"
         self.refused([*self.SCHEMA, "late.py"], said, capsys, "late.py")
 
+    @pytest.mark.parametrize(
+        "command",
+        [
+            pytest.param(DUMP, id="dump"),
+            pytest.param(COMPARE, id="compare"),
+            pytest.param(SCHEMA, id="schema"),
+            pytest.param(
+                [*GENERATE[:1], "all", *GENERATE[2:], "out.json", "-t", "tpl"], id="generate"
+            ),
+            pytest.param(["build-info", "p.ddd.json", "-o"], id="build-info"),
+            pytest.param(["tool", "from-elf", "fw.elf", "Cal_Gain", "-o"], id="from-elf"),
+        ],
+    )
+    def test_nothing_is_imported_once_it_was_asked(self, command: list[str]) -> None:
+        """What writes the file is a module too, and a command imports it as late as it can: one
+        imported after the question would be missing from the answer. In a process of its own,
+        since this one has imported them all."""
+        write_tree(Path(), {"tpl/{component}.h.jinja2": "/* made */\n"})
+        shutil.copy(X86, "fw.elf")
+        arguments = command if "out.json" in command else [*command, "out.json"]
+        ran = subprocess.run(
+            [sys.executable, "-c", IMPORTED_AFTERWARDS, *arguments],
+            env=child_environment(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ran.stdout.splitlines()[-1:] == ["0 []"], ran.stderr
+        assert Path("out.json").is_file()
+
+    def test_a_module_imported_through_a_linked_folder_is_given_one_name(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Python keeps the path it found a module under, whatever links it leads through. The one
+        that is typed leads to the same place, so the message sets no second name against it."""
+        Path("lib").mkdir()
+        directory_link(Path("linked"), Path("lib").resolve())
+        monkeypatch.syspath_prepend(str(Path("linked").absolute()))
+        write_tree(Path(), {"lib/rows.py": "ROWS = 1\n", "helper.py": "import rows\n"})
+        said = f"-o would write over 'lib/rows.py', which this run reads; {self.OWN_FILE}"
+        self.refused([*self.DUMP, "lib/rows.py"], said, capsys, "lib/rows.py")
+
     def test_an_artefact_over_a_module_that_was_imported_is_refused(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -5366,6 +5429,73 @@ class TestAnOutputReadBehindTheCommandLine:
         )
         arguments = ["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "tpl", *dry_run]
         self.refused(arguments, said, capsys, "tpl/A.h")
+
+
+@pytest.mark.usefixtures("no_file_numbers")
+class TestAnOutputWhereNoFileHasANumber:
+    """On a disk that numbers no file, as some network disks do, a file is told by its path alone.
+
+    That is the path a link leads to, for what was read as for the output: a file read through a
+    linked folder is refused where it lies, whatever read it.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _made(self, importable: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Every file in a folder that the run reaches through a link, python's path included."""
+        monkeypatch.chdir(importable)
+        Path("lies").mkdir()
+        directory_link(Path("linked"), Path("lies").resolve())
+        monkeypatch.syspath_prepend(str(Path("linked").absolute()))
+        write_tree(
+            Path("lies"),
+            {
+                "p.ddd.json": project("P", "A.ddd.json"),
+                "A.ddd.json": component("A", declare("local", "X")),
+                "record.json": project("P", "A.ddd.json"),
+                "plug.py": (
+                    "import helper\nfrom ddd.plugins import Plugin\nPLUGIN = Plugin(name='plug')\n"
+                ),
+                "helper.py": "ROWS = 1\n",
+                "map.json": '{"X": "0x20001000"}',
+                "tpl/{component}.h.jinja2": "{% include 'taken.txt' %}\n",
+                "tpl/taken.txt": "/* kept by hand */",
+                "tpl/_not_taken.jinja2": "/* kept by hand */",
+            },
+        )
+        shutil.copy(X86, "lies/fw.elf")
+
+    held = staticmethod(TestAnOutputReadBehindTheCommandLine.held)
+    refused = TestAnOutputReadBehindTheCommandLine.refused
+
+    GENERATE: ClassVar[list[str]] = ["linked/p.ddd.json", "-o", "gen"]
+    RENDER: ClassVar[list[str]] = ["generate", "c", *GENERATE, "-t", "linked/tpl", "--dictionary"]
+
+    @pytest.mark.parametrize(
+        ("arguments", "name"),
+        [
+            (["dump", "linked/p.ddd.json", "-o"], "A.ddd.json"),
+            (["compare", "linked/A.ddd.json", "linked/p.ddd.json", "--renames"], "A.ddd.json"),
+            (["schema", "units", "--plugin", "linked/plug.py", "-o"], "plug.py"),
+            (["schema", "units", "--plugin", "linked/plug.py", "-o"], "helper.py"),
+            (["build-info", "linked/record.json", "-o"], "record.json"),
+            (["tool", "from-elf", "linked/fw.elf", "Cal_Gain", "-o"], "fw.elf"),
+            (
+                ["generate", "a2l", *GENERATE, "--address-map", "linked/map.json", "--dictionary"],
+                "map.json",
+            ),
+            (RENDER, "tpl/taken.txt"),
+            (RENDER, "tpl/_not_taken.jinja2"),
+        ],
+        ids=lambda value: value if isinstance(value, str) else value[0],
+    )
+    def test_what_was_read_through_a_link_is_refused_where_it_lies(
+        self, arguments: list[str], name: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        said = (
+            f"{arguments[-1]} would write over 'lies/{name}', which this run reads; "
+            f"give it a file of its own"
+        )
+        self.refused([*arguments, f"lies/{name}"], said, capsys, f"lies/{name}")
 
 
 class TestAnOutputThatIsASecondNameOfAFileTheRunRead:

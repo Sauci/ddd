@@ -2909,12 +2909,15 @@ def _files_read(*read: Path) -> Files:
 
     A plugin imports what it likes - a helper beside it, a package several share, some of it in a
     hook - and no description names any of that. So it is asked once the run has read what it
-    reads, and before it writes.
+    reads, and before it writes. What the run writes with is code as well, which a command imports
+    as late as it can: it is imported here, so that the answer has it.
     """
-    from ddd.paths import Files
+    import ddd.backends
+    import ddd.loading  # noqa: F401 - these two are imported to be asked for, not to be used
+    from ddd.paths import Files, resolve_path
     from ddd.plugins import imported_files
 
-    return Files([*read, *imported_files()])
+    return Files([*read, *(resolve_path(file) for file in imported_files())])
 
 
 def _refuse_a_description_name(path: Path) -> None:

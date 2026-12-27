@@ -27,7 +27,8 @@ $ echo $?; cat plug.py
 | the plugin of `ddd compare --plugin` or `ddd schema --plugin` | written over, exit code 0 | refused, exit code 2 |
 | a module that a plugin imports | the same, of every command | the same |
 | a file that a template imports or includes, where it is not named `*.jinja2`, or lies behind a linked folder | the same | the same |
-| a description or any other file the run read, under a second name: another case of its letters on a disk that does not tell case apart, or a hard link | the same | the same, and the message says which file it is |
+| a description or any other file the run read, in another case of its letters on a disk that does not tell case apart | the same | the same, and the message says which file it is |
+| a hard link to one | written into by `ddd schema -o`; replaced by a file of its own by the others, the file the run read staying as it was | the same as the row above |
 
 A file that a run read and that an earlier run of it had written is lost another way. It is recorded in the output directory, and a run takes back what it recorded and no longer writes:
 
@@ -57,7 +58,7 @@ Whoever is told that a run reads the file it would write, and keeps that file by
 What a user is likely to have that the specification does not name. Each is pinned in the task that owns it.
 
 1. **A run into its own template directory, the second time** (Task 3). What it wrote there is not read, and is written again.
-2. **A first run**, into a directory that is not there (Tasks 1 and 3). No file of the run is looked at.
+2. **A first run**, into a directory that is not there (Tasks 1 and 3). No file that was read is looked at again.
 3. **A system that gives no file numbers**, as some network disks do (Task 1). A file is told by its path, as before, and no two are taken for one.
 4. **What python calls a module and is none** (Task 2): `sys.modules` may hold `None`, any object, or one that loads something as soon as it is looked at.
 5. **A template that names a file it does not take** (Task 2): `ignore missing`, or an `include` in a branch that is not rendered. It is not read.
@@ -98,11 +99,12 @@ class Manifest:
         # the files the run read, none of which it takes back
 
 # ddd.cli, Task 3
-def _files_read(*known: Path, opened: Iterable[Path] = ()) -> Files
-def _refuse_a_file_read(path: Path, option: str, reads: Files, *, advice: str = ...) -> None
+def _files_read(*read: Path) -> Files
+    # what a command knows it read, each resolved, and the file of every module python holds
+def _refuse_a_file_read(path: Path, option: str, reads: Files, *, advice: str = ..., typed: Path | None = None) -> None
 ```
 
-The sentence stays what it is, and says under which name the run read the file where it is another one than the output's:
+The sentence stays what it is, and names the file as well where it goes by another name than the path that leads to it:
 
 ```text
 ddd: --renames would write over 'plug.py', which this run reads; give it a file of its own
@@ -159,16 +161,17 @@ note: 't/defs.h' is a file this run read: it is left in place, and no longer rec
 
 Each is a choice this work made where neither the specification nor the maintainer had settled it, with what it costs if it is the wrong one.
 
-1. **A hard link counts as the file it is a second name of**, though the writer, which makes a new file and renames it into place, would leave the other name as it was. The disk does not say whether two names are a hard link or two spellings, the record of an output directory reads them alike, and `ddd schema -o` writes into the file that is there. Cost: a template without any jinja in it, which a tool that links equal files (`jdupes -L`, `hardlink`) made one with its own output, is refused until the output goes elsewhere; the message names both.
+1. **A hard link counts as the file it is a second name of**, though the writer, which makes a new file and renames it into place, would leave the other name as it was. The record of an output directory reads the two alike, `ddd schema -o` writes into the file that is there, and to tell a hard link from another spelling of one name takes a look through the directory of each. Cost: a template with nothing to fill in, which a tool that links equal files (`hardlink`) made one with the file it was rendered to, is refused where it went through before; the message names both, and deleting the rendered one ends it, which the page on the command line says.
 2. **A module is read whatever imported it, and though DDD wrote it**, as is a file that a template takes out of the output directory. Cost: a plugin that imports a module it writes itself, to go on from its last run, is refused; it reads that file by itself, or as json.
-3. **What a plugin opens by itself is not seen.** Python can report every file that is opened (`sys.addaudithook`), and that was left out: it cannot be taken off again, and it would refuse a plugin that reads its last output to keep what was edited in it, which is a good reason to read it. Cost: a table that a plugin reads can still be written over, and the specification says so.
-4. **Every `*.jinja2` under the template directory stays refused**, whether or not the run opened it, and every `.py` file of a package that the project names as its plugin. Cost: none known, it is what holds today.
-5. **A file the run read is the project's from then on**: the run leaves it and records it no longer, as it does one that was edited. Cost: none known.
+3. **What a plugin opens or runs by itself is not seen.** Python can report every file that is opened or run (`sys.addaudithook`), and that was left out: it cannot be taken off again, and it would refuse a plugin that reads its last output to keep what was edited in it, which is a good reason to read it. So DDD knows the modules python holds when the run writes. It holds none whose import failed, and none that a plugin ran from its file without entering it in `sys.modules`. Cost: such a file, or a table that a plugin reads, can still be written over. The specification and the pages say so, and the page on plugins says how a helper loaded by its path is entered.
+4. **Every `*.jinja2` under the template directory stays refused**, whether or not the run opened it, but for one behind a link to a folder that no template took, and every `.py` file of a package that the project names as its plugin. Cost: none known, it is what holds today.
+5. **A file the run read is the project's from then on**: the run leaves it and records it no longer, as it does one that was edited. Cost: a header that a template takes for one run, and no longer for the next, stays for good, and only the note of the first run names it.
+6. **The names DDD keeps for itself are not asked for**: a file of the project named as the stage of an output, `<target>.ddd-staging`, or as the manifest of the output directory, is lost though the run read it. The specification calls these names that only DDD gives a file. Cost: it is lost unsaid; the specification and the page say now that a project keeps none of its files under them.
 
 ## Left open
 
 - **A module that a plugin imports is in no list of `ddd sources`**, so a build does not run again when it changes. The specification says which files the list holds, and these are not among them.
-- **A module that a plugin runs without python's import** (`spec_from_file_location` and `exec_module`, without an entry in `sys.modules`, or `runpy`) leaves no trace to ask for. It falls under ruling 3.
+- **`ddd generate --dictionary` tells an artefact of its own run by its spelling alone**, so that on a disk that does not tell case apart `-o gen --dictionary gen/p.A2L` leaves the dictionary in the place of `gen/P.a2l`, at exit code 0, from the second run on. That is an output over another output rather than over a file that was read, it was so before, and a first run, where neither is there yet, needs an answer of its own.
 
 ## Progress log
 

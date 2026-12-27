@@ -44,7 +44,7 @@ import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
 from a2l_reader import read_a2l, read_every_a2l
-from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
+from conftest import DESCRIPTION_NAMES, EXAMPLES, declare, directory_link
 from ddd import __version__
 from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
@@ -2746,6 +2746,304 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
             f'ddd_generate: cannot list the sources of "{project.as_posix()}" using '
             f"\"{DDD.as_posix()}\" (2): ddd: unknown check 'nosuch'"
         ) in said
+
+
+COLLECTED = """{
+  "project": {
+    "name": "Kept",
+    "description": "Collected from the link closure of %s by ddd_generate()",
+    "plugins": [],
+    "includes": [
+      "%s"
+    ]
+  }
+}
+"""
+"""A collected description as the module writes it, of an image that links one component."""
+
+
+class TestAFileInThePlaceOfTheCollectedDescription:
+    """In the collected mode the module writes the project description at every configure, over the
+    one an earlier configure collected there, and over nothing else.
+
+    ``OUTPUT_DIRECTORY`` may be a directory of the source tree, where ``<NAME>.ddd.json`` may be a
+    file somebody wrote - the project given with ``PROJECT`` until the keyword was dropped, say. It
+    was written over without a word: what it said beside its includes was gone, and nothing told.
+    One tree for the class, configured once, and each test puts its own file there.
+    """
+
+    @pytest.fixture(scope="class")
+    @staticmethod
+    def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        """The tree, configured once: a component in the source tree, and an image linking it. Its
+        directory is spelled like a pattern, the place being looked at with a glob."""
+        root = tmp_path_factory.mktemp("in_the_way") / "pr[1]"
+        root.mkdir()
+        described = {"component": {"name": "Store", "interface": [declare("local", "Level")]}}
+        (root / "store.ddd.json").write_text(json.dumps(described), encoding="utf-8")
+        (root / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (root / "CMakeLists.txt").write_text(
+            f"""cmake_minimum_required(VERSION 3.30)
+project(InTheWay LANGUAGES C)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+add_library(store INTERFACE)
+ddd_add_component(store JSON store.ddd.json)
+add_executable(img main.c)
+target_link_libraries(img PRIVATE store)
+ddd_generate(img ${{CALL}} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
+""",
+            encoding="utf-8",
+        )
+        configure(root, root / "build")
+        return root
+
+    @staticmethod
+    def call(out: Path, *options: str) -> str:
+        """The keywords of the call: those given, or else the ones that collect into ``out``."""
+        return "-DCALL=" + ";".join(options or ("NAME", "Kept", "OUTPUT_DIRECTORY", out.as_posix()))
+
+    @staticmethod
+    def refusal(place: Path) -> str:
+        return (
+            f'ddd_generate: the project description collected for "img" goes into '
+            f'"{place.as_posix()}", and the file there does not read as one that this module '
+            "collected: writing the description would lose it. Name the file with PROJECT if the "
+            "image is generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete "
+            "the file if nobody needs it."
+        )
+
+    @staticmethod
+    def given_refusal(place: Path) -> str:
+        record = place.with_name("ddd-build.json").as_posix()
+        return (
+            f'ddd_generate: the project description collected for "img" goes into '
+            f'"{place.as_posix()}", and "{record}" says that a build with this OUTPUT_DIRECTORY '
+            "was given that file with PROJECT: writing the description could lose what somebody "
+            "changed in it. Name the file with PROJECT here too, give the image an "
+            "OUTPUT_DIRECTORY of its own, or, if no build with this one is given the file any "
+            f'more, delete "{record}".'
+        )
+
+    def stops(self, tree: Path, call: str, refusal: str) -> None:
+        """The configure stops on the whole refusal, and says nothing else against it."""
+        run = attempt(tree, tree / "build", call)
+        said = " ".join((run.stdout + run.stderr).split())
+        assert run.returncode != 0, said
+        assert refusal in said, said
+        assert said.count("CMake Error") == 1, said
+
+    def test_the_module_writes_what_these_tests_take_for_its_own(self, tree: Path) -> None:
+        place = tree / "Kept.ddd.json"
+        place.unlink(missing_ok=True)
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            pytest.param(
+                '{"project": {"name": "Kept", "point_counts": "leading", "includes": []}}',
+                id="a project written by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace('"plugins": []', '"point_counts": "leading"') % ("img", "a"),
+                id="a collected one completed by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace("Collected from", "Edited. Collected from") % ("img", "a"),
+                id="a collected one described by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace("ddd_generate()", "ddd_generate(), then edited") % ("img", "a"),
+                id="a collected one whose description goes on",
+            ),
+            pytest.param('{"component": {"name": "Store"}}', id="a component"),
+            pytest.param(
+                '{"units": [], ' + COLLECTED[1:] % ("img", "a"), id="two documents in one"
+            ),
+            pytest.param('{"project": {"name": "Kept",', id="no json"),
+            pytest.param(
+                COLLECTED.replace('      "%s"\n', '<<<<<<< ours\n      "%s"\n') % ("img", "a"),
+                id="a collected one that a merge left in conflict",
+            ),
+        ],
+    )
+    def test_a_file_somebody_wrote_stops_the_configure_and_is_kept(
+        self, tree: Path, written: str
+    ) -> None:
+        place = tree / "Kept.ddd.json"
+        place.write_text(written, encoding="utf-8")
+        self.stops(tree, self.call(tree), self.refusal(place))
+        assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize("closed", ["the file", "its directory"])
+    def test_a_file_that_cannot_be_read_or_listed_is_kept(
+        self, tree: Path, tmp_path: Path, closed: str
+    ) -> None:
+        """CMake's ``EXISTS`` is false of a file nobody may read, and its glob finds none in a
+        directory nobody may list: looking with one of the two alone finds no file there. Where a
+        mode stops neither, the file is refused for what it holds."""
+        place = tmp_path / "Kept.ddd.json"
+        place.write_text("mine", encoding="utf-8")
+        shut, mode = (place, 0) if closed == "the file" else (tmp_path, 0o300)
+        before = shut.stat().st_mode
+        shut.chmod(mode)
+        try:
+            self.stops(tree, self.call(tmp_path), self.refusal(place))
+        finally:
+            shut.chmod(before)
+        assert place.read_text(encoding="utf-8") == "mine"
+
+    def test_a_link_is_kept_whether_it_leads_to_a_directory_or_nowhere(self, tree: Path) -> None:
+        """The module makes none, so somebody did, and wants it back, also once what it leads to is
+        there again. Nothing is read of either, the second being no file at all."""
+        place = tree / "Kept.ddd.json"
+        place.unlink(missing_ok=True)
+        led_to = tree / "led-to"
+        led_to.mkdir()
+        directory_link(place, led_to)
+        try:
+            self.stops(tree, self.call(tree), self.refusal(place))
+            led_to.rmdir()
+            self.stops(tree, self.call(tree), self.refusal(place))
+            led_to.mkdir()
+            assert place.is_dir()
+        finally:
+            place.unlink()
+
+    @pytest.mark.parametrize("way", ["PROJECT", "OUTPUT_DIRECTORY", "delete it"])
+    def test_each_way_out_that_the_refusal_names_configures(self, tree: Path, way: str) -> None:
+        place = tree / "Kept.ddd.json"
+        written = '{"project": {"name": "Kept", "includes": ["store.ddd.json"]}}'
+        place.write_text(written, encoding="utf-8")
+        assert attempt(tree, tree / "build", self.call(tree)).returncode != 0
+        mended = {
+            "PROJECT": self.call(
+                tree, "OUTPUT_DIRECTORY", tree.as_posix(), "PROJECT", place.as_posix()
+            ),
+            "OUTPUT_DIRECTORY": self.call(
+                tree, "NAME", "Kept", "OUTPUT_DIRECTORY", (tree / "own").as_posix()
+            ),
+            "delete it": self.call(tree),
+        }
+        if way == "delete it":
+            place.unlink()
+        configure(tree, tree / "build", mended[way])
+        if way != "delete it":
+            assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            pytest.param(
+                COLLECTED % ("img", "/another/tree/a.ddd.json"), id="another build tree's"
+            ),
+            pytest.param(COLLECTED % ("firmware.elf", "a.ddd.json"), id="another image's"),
+            pytest.param(
+                COLLECTED.replace('    "plugins": [],\n', "") % ("img", "a.ddd.json"),
+                id="that of a release up to 0.8.0, which names no plugins",
+            ),
+        ],
+    )
+    def test_a_collected_description_is_written_again(self, tree: Path, written: str) -> None:
+        """One under version control, or left by the image before it was renamed or by the release
+        before an upgrade: the module wrote it, and writes it again. A record that says a file was
+        given to the build, and names another, says nothing of this one."""
+        place, other = tree / "Kept.ddd.json", tree / "Other.ddd.json"
+        other.write_text('{"project": {"name": "Kept", "includes": []}}', encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", tree.as_posix(), "PROJECT", other.as_posix())
+        configure(tree, tree / "build", given)
+        place.write_text(written, encoding="utf-8")
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    def test_an_empty_file_is_written_over(self, tree: Path) -> None:
+        """A configure that finds the disk full leaves one, and says nothing: it holds nothing that
+        the next one could lose."""
+        place = tree / "Kept.ddd.json"
+        place.write_bytes(b"")
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize("mistyped", ["house\\layout", 'house"layout'])
+    def test_one_naming_a_plugin_that_was_mistyped_is_written_again(
+        self, tree: Path, tmp_path: Path, mistyped: str
+    ) -> None:
+        """The description names the plugin as it was typed, a character of json's own among it, so
+        that it reads as the module's once the name is mended."""
+        place = tmp_path / "Kept.ddd.json"
+        call = ("NAME", "Kept", "OUTPUT_DIRECTORY", tmp_path.as_posix(), "PLUGINS")
+        for plugin in (mistyped, "house.layout"):
+            configure(tree, tree / "build", self.call(tree, *call, plugin))
+            written = json.loads(place.read_text(encoding="utf-8"))
+            assert written["project"]["plugins"] == [plugin]
+
+    def test_one_with_no_record_beside_it_is_written_again(
+        self, tree: Path, tmp_path: Path
+    ) -> None:
+        """As a clone has it, where the descriptions are under version control and the record of a
+        build is not."""
+        place = tmp_path / "Kept.ddd.json"
+        place.write_text(COLLECTED % ("img", "/another/tree/a.ddd.json"), encoding="utf-8")
+        configure(tree, tree / "build", self.call(tmp_path))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize("linked", ["never", "all along", "since"])
+    def test_a_collected_description_given_to_the_build_is_kept(
+        self, tree: Path, tmp_path: Path, linked: str
+    ) -> None:
+        """Copied from a collected one and given with ``PROJECT``, it is somebody's from then on,
+        though it still says what it was: the record beside it says it was given to the build,
+        which is what lets ``ddd gui`` edit it. The record spells it as the tool resolved it, and
+        the call as somebody typed it, so the two differ where its directory is a link, and where it
+        has become one, the directory being elsewhere now."""
+        out, elsewhere = tmp_path / "out", tmp_path / "elsewhere"
+        if linked == "all along":
+            elsewhere.mkdir()
+            directory_link(out, elsewhere)
+        else:
+            out.mkdir()
+        place = out / "Kept.ddd.json"
+        written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        place.write_text(written, encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", out.as_posix(), "PROJECT", place.as_posix())
+        configure(tree, tree / "build", given)
+        if linked == "since":
+            out.rename(elsewhere)
+            directory_link(out, elsewhere)
+        self.stops(tree, self.call(out), self.given_refusal(place))
+        assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize("way", ["PROJECT", "OUTPUT_DIRECTORY", "delete the record"])
+    def test_each_way_out_that_this_refusal_names_configures(
+        self, tree: Path, tmp_path: Path, way: str
+    ) -> None:
+        """One build collects into a directory, and another with the same is given what the first
+        collected, as a release build may be. The first writes the description again once the other
+        has a directory of its own and the record that it left is gone, configured after it too."""
+        place, own = tmp_path / "Kept.ddd.json", (tmp_path / "own").as_posix()
+
+        def given(out: str) -> str:
+            return self.call(tree, "PROJECT", place.as_posix(), "OUTPUT_DIRECTORY", out)
+
+        collects = self.call(tmp_path)
+        configure(tree, tree / "build", collects)
+        configure(tree, tree / "other", given(tmp_path.as_posix()))
+        self.stops(tree, collects, self.given_refusal(place))
+        if way == "PROJECT":
+            configure(tree, tree / "build", given(tmp_path.as_posix()))
+        elif way == "OUTPUT_DIRECTORY":
+            configure(tree, tree / "build", self.call(tmp_path / "own"))
+        else:
+            place.with_name("ddd-build.json").unlink()
+            for _ in range(2):
+                configure(tree, tree / "build", collects)
+                configure(tree, tree / "other", given(own))
 
 
 class TestTheDictionary:

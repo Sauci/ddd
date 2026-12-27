@@ -93,20 +93,25 @@ _ddd_carry_late_usage(<image> <headers>)
     # once the top directory is done, in the collected mode
 ```
 
-The refusal:
+The two refusals:
 
 ```text
 ddd_generate: the project description collected for "firmware.elf" goes into "/work/firmware.ddd.json", and the file
-there is not one that this module collected: writing the description would lose it. Name the file with PROJECT if the
-image is generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete the file if nobody needs it.
+there does not read as one that this module collected: writing the description would lose it. Name the file with PROJECT
+if the image is generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete the file if nobody needs it.
+
+ddd_generate: the project description collected for "firmware.elf" goes into "/work/firmware.ddd.json", and
+"/work/ddd-build.json" says that a build with this OUTPUT_DIRECTORY was given that file with PROJECT: writing the
+description could lose what somebody changed in it. Name the file with PROJECT here too, give the image an
+OUTPUT_DIRECTORY of its own, or, if no build with this one is given the file any more, delete "/work/ddd-build.json".
 ```
 
 ---
 
 ### Task 1: The collected description replaces only a collected description
 
-- [ ] **Step 1: The failing tests.** A project whose `OUTPUT_DIRECTORY` holds, at `<NAME>.ddd.json`, in turn: a project written by hand, a registered component's own description, a vocabulary, no json, an empty file, a collected description completed by hand with a key the module does not write, and a collected description that the record beside it says was given to the build. Each stops the configure with the whole message, and the bytes are what they were. Each way out, taken alone, configures: the project named with `PROJECT`, another `OUTPUT_DIRECTORY`, the file deleted.
-- [ ] **Step 2: The controls.** Written over as before: the module's own file at the next configure, after its record was deleted, under another image's name, with the includes of another build tree, and without the `plugins` key, which releases up to 0.8.0 did not write.
+- [ ] **Step 1: The failing tests.** A project whose `OUTPUT_DIRECTORY` holds, at `<NAME>.ddd.json`, in turn: a project written by hand, a registered component's own description, a vocabulary, no json, a collected description that a merge left in conflict, one completed by hand with a key the module does not write, a file that cannot be read, one in a directory that cannot be listed, a link to a directory and one to nothing, and a collected description that the record beside it says was given to the build, through a link too, and where a link has since taken the place of the directory. Each stops the configure with the whole message, and the bytes are what they were. Each way out of either message, taken alone, configures: the project named with `PROJECT`, another `OUTPUT_DIRECTORY`, the file deleted, the record deleted.
+- [ ] **Step 2: The controls.** Written over as before: the module's own file at the next configure, after its record was deleted, under another image's name, with the includes of another build tree, without the `plugins` key, which releases up to 0.8.0 did not write, and with the plugin the call named by mistake, a backslash or a quote in it. An empty file, which a full disk leaves, is written over too.
 - [ ] **Step 3: `_ddd_refuse_a_file_in_the_way`.** Commit, with the sentence of the specification, that of the build page, the changelog entry and their pins.
 
 ### Task 2: What is registered after the call
@@ -136,7 +141,7 @@ Each is a choice this work made where neither the specification nor the maintain
 4. **The headers are handed to what compiles sources of its own.** An interface library registered after the call would pass them on to whoever links it, the other image's components among them, and change which header those read. Cost: a library that DDD does not know, linking only such an interface library, does not find the headers, as today; it links `<stem>_ddd_headers`.
 5. **They are handed through the `LINK_LIBRARIES` property**, where `target_link_libraries()` refuses a target that used it without a keyword, or one of another directory under a policy level below 3.13. Both configure today. Cost: none known. Before the call the command stays, and refuses both as it did.
 6. **Whoever registered a component after the call to keep its flags from the others** finds them compiled under those flags now. The page said that the call comes last; a flag that is nobody else's is `PRIVATE`. The changelog says so.
-7. **A collected description is told by what it holds**: the `description` that the module writes, the same since 0.5.0, and no key that it does not write. A record that says the file was given to the build overrules that. Cost: a copy of a collected description, edited in nothing but its `includes` and never given with `PROJECT`, is written over. It says of itself that it is collected.
+7. **A collected description is told by what it holds**: the `description` that the module writes, the same since 0.5.0, and no key that it does not write. An empty file holds nothing and is written over. A record that says a build was given the file overrules what it holds, and has a message of its own, since two builds may share the directory. Cost: a copy of a collected description, edited in nothing but its `includes` and never given with `PROJECT`, is written over. It says of itself that it is collected. So is one with an addition that CMake's reader of json passes over, a comment, a key given twice or text after the last brace, none of which DDD reads as a project either. A collected description that a merge left in conflict is kept, and was mended by the next configure until now. And a link to a collected description elsewhere is replaced by the file, as before, what it leads to staying as it was.
 
 ## Left open
 

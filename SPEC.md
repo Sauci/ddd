@@ -3685,10 +3685,14 @@ root failing its schema otherwise, is warned of, and the generation then depends
 file alone, as does the configure step.
 The output directory holds what the configure step writes there - the build record and, in
 the collected mode, the project description - which no step of the build writes again, so
-the configure step watches the record: a build that finds it gone configures again first,
-and writes both back. An `ADDRESS_MAP <file>` names the address map of
-[section 6](#6-address-information), which a step of the project's extracts from the image
-after the link: the A2L is written after the link out of the map, as `ADDRESSES_FROM_IMAGE`
+the configure step watches the record: a build that finds it gone configures again first, and writes
+both back. Each configure writes that description, as `<NAME>.ddd.json`, over the one an earlier
+configure collected there or an empty file, and over nothing else: anything else at that path is a
+configure error, which names it and leaves it as it is. A collected description is told by what it
+holds, the `description` the module gives it and no key that the module does not write, unless the
+record beside it says that a build was given this very file. An `ADDRESS_MAP <file>` names the
+address map of [section 6](#6-address-information), which a step of the project's extracts from the
+image after the link: the A2L is written after the link out of the map, as `ADDRESSES_FROM_IMAGE`
 below writes it out of the image, so that the A2L of a build holds the addresses of the
 image that build linked ([section 1.6](#16-position-in-the-build-process)). A map named
 inside the build tree that does not exist yet is seeded empty at configure time, a build

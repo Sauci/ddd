@@ -90,6 +90,12 @@ A project built with CMake:
     value, or the keyword and its value wrapped in `if()`; the `PROJECT` file is written before
     configuring; and C is enabled where `ddd_generate()` is called, by `project(<name> LANGUAGES C
     CXX)` or `enable_language(C)`.
+  - "The collected project description replaces no file somebody wrote": where the image's
+    `OUTPUT_DIRECTORY` holds a file of the collected description's name that somebody wrote, or
+    completed by hand, or a collected one that a merge left in conflict, the configure stops until
+    the file is given with `PROJECT`, the image has another `OUTPUT_DIRECTORY`, or the file is
+    deleted; and of two builds with one `OUTPUT_DIRECTORY`, the one given the description that the
+    other collects takes a directory of its own.
   - "The configure follows the tool and the templates it renders with": a step that recovered a
     deleted output directory by hand can go, the configure reconfiguring by itself where a Ninja
     build stopped on the missing description; and `DDD_VERSION_HANDSHAKE` is no longer cached, the
@@ -920,6 +926,22 @@ A build of DDD from its sources, and a release of it:
   Declare `project(<name> LANGUAGES C CXX)`, or call `enable_language(C)` there or above.  The
   advice of the refusal of a late link and the reason of the one for `PROJECT` are reworded.
   `ddd sources` is read as UTF-8, so a Windows checkout under a non-ASCII path builds.
+
+* **The collected project description replaces no file somebody wrote.**  In the collected mode
+  `ddd_generate()` writes the project description into its `OUTPUT_DIRECTORY`, as `<NAME>.ddd.json`,
+  at every configure, and wrote it over whatever file was there.  Where that directory is one of the
+  source tree, a project written by hand - the one given with `PROJECT` until the keyword was
+  dropped, say - or a component of that name was gone without a word, and with it what no collected
+  description says, `point_counts` for one.  The configure now stops, naming the file and leaving it
+  as it is, unless it is empty or a collected description: it has the `description` the module gives
+  one, the same since 0.5.0, and no key the module does not write, and the build record beside it
+  does not say that a build was given it.  Migrating costs something in three cases.  A file that
+  somebody wrote or completed by hand: name it with `PROJECT`, give the image another
+  `OUTPUT_DIRECTORY`, or delete the file.  A collected description under version control that a
+  merge left in conflict, which the next configure mended until now: delete it.  And two builds with
+  one `OUTPUT_DIRECTORY`, of which one collects the description and the other is given it with
+  `PROJECT`: give the second a directory of its own, and delete the `ddd-build.json` it left in the
+  first.
 
 * **Makefile generators leave a build that changed nothing with nothing to do, and `make clean`
   cleans it.**  Under a Makefile generator a generation that changed nothing ran again at every

@@ -6024,6 +6024,51 @@ class TestTheBuildIntegrationPage:
         assert shown == expected
 
 
+class TestWhatTheCollectedDescriptionReplaces:
+    """That a configure writes the collected description over the one collected before and over no
+    other file, on both pages: how the module tells one, and what becomes of any other."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "Each configure writes that description, as `<NAME>.ddd.json`, over the one an "
+                "earlier configure collected there or an empty file, and over nothing else: "
+                "anything else at that path is a configure error, which names it and leaves it as "
+                "it is",
+                "A collected description is told by what it holds, the `description` the module "
+                "gives it and no key that the module does not write, unless the record beside it "
+                "says that a build was given this very file",
+            ),
+        ),
+        "docs/build_integration.rst": (
+            PAGES["docs/build_integration.rst"],
+            (
+                "Each configure writes it again, over the one collected before and over no other "
+                "file. Where ``OUTPUT_DIRECTORY`` is a directory of the source tree and a file "
+                "somebody wrote has that name, the configure stops, naming the file, and leaves it "
+                "as it is",
+                "So it does where somebody added a key to a collected one, ``point_counts`` for "
+                "one, while an include changed in it by hand is written over: a project completed "
+                "by hand is a file of its own, given with ``PROJECT``",
+                "A build that is given a collected description with ``PROJECT`` takes an "
+                "``OUTPUT_DIRECTORY`` of its own: in the one of the build that collects it, the "
+                "``ddd-build.json`` would say that a build was given the file, and the configure "
+                "that collects it would stop there too",
+                "No step of the build reads it, and the configure reads it only to tell a "
+                "description given with ``PROJECT`` from one that it collected",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        text, phrases = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
 class Undocumented(StrEnum):
     """A set of values whose members say nothing about themselves.
 

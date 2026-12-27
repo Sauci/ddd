@@ -357,7 +357,7 @@ endfunction()
 # files: without PROJECT the project description is written into the build directory out of the link closure, so which
 # components belong together is a property of this build and nothing in the source tree names it at all.
 #
-# The same bargain as SCHEMA_DIRECTORY above: nothing in the build consumes this file, it exists so that a tool
+# The same bargain as SCHEMA_DIRECTORY above: no step of the build consumes this file, it exists so that a tool
 # outside the build can see what the build sees. "options" is the very list handed to "check" and "generate", so those
 # three apply one severity policy. The <target>.ddd check of a component is not one of them: it applies the default.
 #
@@ -582,8 +582,11 @@ function(_ddd_write_project_file output name description components plugins)
     set(entries "$<$<BOOL:${components}>:\n      \"$<JOIN:${components},\"$<COMMA>\n      \">\"\n    >")
     # The plugins are known at configure time, so they need no generator expression: a plain json list of strings,
     # in the order the call gave them, which is the order the tool runs their hooks in.
+    # A backslash and a quote, which a spec mistyped may hold, are json's own in a string.
     set(plugin_entries "")
     if(plugins)
+        string(REPLACE "\\" "\\\\" plugins "${plugins}")
+        string(REPLACE "\"" "\\\"" plugins "${plugins}")
         list(JOIN plugins "\", \"" joined)
         set(plugin_entries "\"${joined}\"")
     endif()
@@ -598,6 +601,76 @@ function(_ddd_write_project_file output name description components plugins)
   }
 }
 ")
+endfunction()
+
+# Stops the configure where the collected project description would be written over a file that this module did not
+# write. OUTPUT_DIRECTORY may be a directory of the source tree, where <NAME>.ddd.json may be the project somebody wrote
+# by hand - given with PROJECT until the keyword was dropped, say - or a registered component: file(GENERATE) replaced
+# it without a word, and what it said beside its includes was gone.
+#
+# A collected description is told by what it holds, since it may be under version control, or left there by another
+# build tree, by the image under the name it had before, or by an older release: the "description" that ddd_generate()
+# gives it, which has read the same since 0.5.0, and no key that _ddd_write_project_file does not write. A copy of one
+# may be somebody's all the same once it was given with PROJECT, which the build record beside it says of it.
+function(_ddd_refuse_a_file_in_the_way project_file image)
+    # EXISTS is false of a file that cannot be read and of a link that leads nowhere, both of which would be replaced.
+    # The glob sees both, but no file of a directory that cannot be listed, nor one whose name differs in case alone, on
+    # a disk that does not tell case apart.
+    _ddd_literal_pattern(pattern "${project_file}")
+    file(GLOB listed "${pattern}")
+    if(NOT EXISTS "${project_file}" AND listed STREQUAL "")
+        return()
+    endif()
+    # A directory is not read, which only some systems allow: it is no collected description, nor is what is not read.
+    # An empty file holds nothing to lose: a configure that finds the disk full leaves one.
+    set(content "")
+    if(EXISTS "${project_file}" AND NOT IS_DIRECTORY "${project_file}")
+        file(SIZE "${project_file}" size)
+        if(size EQUAL 0)
+            return()
+        endif()
+        file(READ "${project_file}" content)
+    endif()
+    string(JSON description ERROR_VARIABLE unread GET "${content}" "project" "description")
+    set(rest "")
+    if(description MATCHES "^Collected from the link closure of .+ by ddd_generate\\(\\)$")
+        # Each key taken away that the module writes, nothing of a collected description is left.
+        set(rest "${content}")
+        foreach(key IN ITEMS "name" "description" "plugins" "includes")
+            string(JSON rest REMOVE "${rest}" "project" "${key}")
+        endforeach()
+        string(REGEX REPLACE "[ \t\r\n]" "" rest "${rest}")
+    endif()
+    set(goes_into "ddd_generate: the project description collected for \"${image}\" goes into \"${project_file}\"")
+    if(NOT rest STREQUAL "{\"project\":{}}")
+        message(FATAL_ERROR "${goes_into}, and the file there does not read as one that this module collected: "
+                            "writing the description would lose it. Name the file with PROJECT if the image is "
+                            "generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete the file if "
+                            "nobody needs it.")
+    endif()
+    cmake_path(REPLACE_FILENAME project_file "ddd-build.json" OUTPUT_VARIABLE record)
+    if(NOT EXISTS "${record}")
+        return()
+    endif()
+    file(READ "${record}" recorded)
+    string(JSON origin ERROR_VARIABLE unread GET "${recorded}" "origin")
+    string(JSON recorded_file ERROR_VARIABLE unread GET "${recorded}" "project")
+    if(NOT origin STREQUAL "given")
+        return()
+    endif()
+    # The record spells the file as the tool resolved it, and the call as somebody typed it.
+    file(REAL_PATH "${recorded_file}" recorded_file)
+    file(REAL_PATH "${project_file}" this_file)
+    if(CMAKE_HOST_WIN32)
+        string(TOLOWER "${recorded_file}" recorded_file)
+        string(TOLOWER "${this_file}" this_file)
+    endif()
+    if(recorded_file STREQUAL this_file)
+        message(FATAL_ERROR "${goes_into}, and \"${record}\" says that a build with this OUTPUT_DIRECTORY was given "
+                            "that file with PROJECT: writing the description could lose what somebody changed in it. "
+                            "Name the file with PROJECT here too, give the image an OUTPUT_DIRECTORY of its own, or, "
+                            "if no build with this one is given the file any more, delete \"${record}\".")
+    endif()
 endfunction()
 
 # Resolves the PLUGINS of a ddd_generate() call: a spec ending in .py is a path, made absolute against the calling
@@ -1096,6 +1169,7 @@ function(ddd_generate image)
         set_property(TARGET ${image} APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES DDD_JSON)
         set(descriptions "$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${image},DDD_JSON>>")
         set(project_file "${arg_OUTPUT_DIRECTORY}/${arg_NAME}.ddd.json")
+        _ddd_refuse_a_file_in_the_way("${project_file}" "${image}")
         _ddd_write_project_file("${project_file}" "${arg_NAME}"
                                 "Collected from the link closure of ${image} by ddd_generate()" "${descriptions}"
                                 "${plugin_specs}")

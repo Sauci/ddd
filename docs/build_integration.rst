@@ -234,7 +234,15 @@ sources, and starts them off as a copy of that set.
 
 The project description that ties the collected components together is written into the output
 directory as ``<NAME>.ddd.json``. It is an ordinary project file, so what an image was
-generated from can be read afterwards, and checked, dumped or compared like any other.
+generated from can be read afterwards, and checked, dumped or compared like any other. Each
+configure writes it again, over the one collected before and over no other file. Where
+``OUTPUT_DIRECTORY`` is a directory of the source tree and a file somebody wrote has that name, the
+configure stops, naming the file, and leaves it as it is. So it does where somebody added a key to a
+collected one, ``point_counts`` for one, while an include changed in it by hand is written over: a
+project completed by hand is a file of its own, given with ``PROJECT``. A build that is given a
+collected description with ``PROJECT`` takes an ``OUTPUT_DIRECTORY`` of its own: in the one of the
+build that collects it, the ``ddd-build.json`` would say that a build was given the file, and the
+configure that collects it would stop there too.
 
 .. _build-example-c:
 
@@ -389,8 +397,9 @@ time, with ``ddd build-info``:
      "severity": ["unused-output=info"]
    }
 
-Nothing in the build reads it. It is written for the same reason ``SCHEMA_DIRECTORY`` writes
-the json schemas at configure time - so that a tool outside the build can see what the build
+No step of the build reads it, and the configure reads it only to tell a description given with
+``PROJECT`` from one that it collected. It is written for the same reason ``SCHEMA_DIRECTORY``
+writes the json schemas at configure time - so that a tool outside the build can see what the build
 sees - and it carries the two things no description file can state.
 
 The first is **which project description this image is generated from**. In the collected mode

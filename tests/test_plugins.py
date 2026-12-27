@@ -7,6 +7,7 @@ the api it is written against, with a plugin small enough to live in this file.
 from __future__ import annotations
 
 import errno
+import importlib.util
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import shutil
 import sys
 import threading
 import types
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import jsonschema
@@ -68,6 +70,7 @@ from ddd.plugins import (
     PluginNotFoundError,
     backend_of,
     changed_since_imported,
+    imported_files,
     load_plugin,
     settings_of,
 )
@@ -534,6 +537,79 @@ class TestWhatAProcessImported:
         assert info.overridable
         assert not info.needs_every_component
         assert not info.comparison
+
+
+class TestTheFilesPythonImported:
+    """The files a run read as code: :func:`ddd.plugins.imported_files`.
+
+    A project names its plugins, and not the modules those import, which python finds and runs
+    behind DDD's back. ``sys.modules`` has them all, and what else somebody put there.
+    """
+
+    def test_a_plugin_and_what_it_imports_are_among_them(self, importable: Path) -> None:
+        """A file beside the plugin, and one of a package, whose other files nobody imported."""
+        plugin = write_plugin(importable, "plug.py", "import helper\n" + saying("WORDS"))
+        helper = write_plugin(importable, "helper.py", "from house import table\n")
+        package = write_plugin(importable / "house", "__init__.py", "")
+        table = write_plugin(importable / "house", "table.py", "X = 1\n")
+        write_plugin(importable / "house", "unused.py", "Y = 1\n")
+        before = imported_files()
+        load_plugin("plug.py", importable)
+        assert set(imported_files()) - set(before) == {plugin, helper, package, table}
+
+    def test_what_is_no_module_of_a_file_is_passed_over(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``None`` stands for a module nobody may import, and any object may stand for one that
+        is made by hand, one that answers nothing it is asked among them. A module has no file
+        where it was made, and what it says its file is may be no text."""
+
+        class Mute:
+            def __getattribute__(self, name: str) -> object:
+                raise RuntimeError(f"asked for {name}")
+
+        before = imported_files()
+        for name, stands in {
+            "a_none": None,
+            "a_mute": Mute(),
+            "a_made": types.ModuleType("a_made"),
+            "a_fileless": types.ModuleType("a_fileless"),
+            "a_nameless": types.ModuleType("a_nameless"),
+        }.items():
+            monkeypatch.setitem(sys.modules, name, stands)
+        monkeypatch.setattr(sys.modules["a_fileless"], "__file__", None, raising=False)
+        monkeypatch.setattr(sys.modules["a_nameless"], "__file__", b"a.py", raising=False)
+        assert imported_files() == before
+
+    def test_none_is_loaded_by_being_looked_at(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A module may load what it stands for as soon as an attribute of it is asked for, as
+        python's own ``LazyLoader`` has one do, or all of it when its namespace is: each is found
+        by the file it names, and none of it runs."""
+        lazy = write_plugin(tmp_path, "a_lazy.py", "raise RuntimeError('loaded')\n")
+        spec = importlib.util.spec_from_file_location(
+            "a_lazy",
+            lazy,
+            loader=importlib.util.LazyLoader(SourceFileLoader("a_lazy", str(lazy))),
+        )
+        assert spec is not None
+        assert spec.loader is not None
+        waiting = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, "a_lazy", waiting)
+        spec.loader.exec_module(waiting)
+
+        class Facade(types.ModuleType):
+            @property
+            def __dict__(self) -> dict[str, object]:
+                raise RuntimeError("loaded")
+
+        facade = Facade("a_facade")
+        facade.__file__ = str(tmp_path / "a_facade.py")
+        monkeypatch.setitem(sys.modules, "a_facade", facade)
+        assert imported_files()[-2:] == [lazy, tmp_path / "a_facade.py"]
+        with pytest.raises(RuntimeError, match="loaded"):
+            _ = waiting.anything
 
 
 class TestTheSourcesOfAProject:

@@ -30,6 +30,7 @@ import re
 import sys
 import threading
 import traceback
+import types
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -211,6 +212,34 @@ def plugin_files(spelling: str, base: Path, *, run_plugins: bool = True) -> tupl
     if source.name != "__init__.py":
         return (source,)
     return tuple(sorted(path.resolve() for path in source.parent.rglob("*.py")))
+
+
+_NAMESPACE: Final = vars(types.ModuleType)["__dict__"]
+"""What reads the namespace of a module without asking the module (:func:`imported_files`)."""
+
+
+def imported_files() -> list[Path]:
+    """The file of every module imported into this process so far: what a run read as code, which
+    it writes over none of (``SPEC.md`` section 7).
+
+    A project names its plugins and not what those import - a helper beside one, a package several
+    share, imported with the plugin or in a hook - and python finds those without DDD. So python is
+    asked, whose ``sys.modules`` holds each module that was imported, and those that a plugin was
+    loaded from by its path with them (:func:`_load_from_path`). What a build has to watch is
+    another question (:func:`plugin_files`).
+
+    Nothing is run to ask. ``sys.modules`` holds whatever somebody put there: ``None`` for a module
+    nobody may import, an object of any type, and a module that imports what it stands for as soon
+    as an attribute of it is read. So each is taken for a module by its type, and its namespace read
+    as the type of every module keeps it, past what a subclass makes of an attribute.
+    """
+    files: list[Path] = []
+    for module in sys.modules.copy().values():
+        if issubclass(type(module), types.ModuleType):
+            file = _NAMESPACE.__get__(module).get("__file__")
+            if isinstance(file, str):
+                files.append(Path(file))
+    return files
 
 
 _RUN_FROM: Final[dict[str, str]] = {}

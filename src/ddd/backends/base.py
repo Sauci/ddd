@@ -19,7 +19,8 @@ import os
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
@@ -818,10 +819,48 @@ def describe_write_failure(error: OSError, shown: str) -> str:
     return f"cannot write '{shown}': {detail}"
 
 
+_OPENED: Final[ContextVar[list[Path] | None]] = ContextVar("opened", default=None)
+"""Where the files opened as templates are kept while a run asks for them
+(:func:`templates_opened`); ``None``, keeping none, everywhere else."""
+
+
+@contextlib.contextmanager
+def templates_opened(into: list[Path]) -> Iterator[None]:
+    """Keep in ``into`` every file that an environment of :func:`make_environment` opens while the
+    block lasts, in the order they are opened: what a run read as templates, which a run asks for
+    so that it writes over none of them (``SPEC.md`` section 7).
+
+    A template reaches another by a name in its own text - ``{% import "macros.txt" as m %}`` -
+    whatever the file is called, and through a folder that is a link wherever that leads. So what
+    a run reads does not follow from the names in the template directory, and is noted by the
+    loader, which finds and opens each."""
+    token = _OPENED.set(into)
+    try:
+        yield
+    finally:
+        _OPENED.reset(token)
+
+
+class _TemplateLoader(FileSystemLoader):
+    """The templates of one directory, each noted as it is opened (:func:`templates_opened`)."""
+
+    def get_source(
+        self, environment: Environment, template: str
+    ) -> tuple[str, str, Callable[[], bool]]:
+        found = super().get_source(environment, template)
+        opened = _OPENED.get()
+        if opened is not None:
+            # Joined as jinja joined it to open it. The path it hands back is that one shortened
+            # as text, which names another file where the directory is spelled through `..` after
+            # a link. A name that starts with a slash is looked for in the directory all the same.
+            opened.append(Path(self.searchpath[0], *template.split("/")))
+        return found
+
+
 def make_environment(template_dir: Path) -> Environment:
     """A jinja environment configured the way generated source files want it."""
     return Environment(
-        loader=FileSystemLoader(template_dir),
+        loader=_TemplateLoader(template_dir),
         autoescape=False,
         trim_blocks=True,
         lstrip_blocks=True,

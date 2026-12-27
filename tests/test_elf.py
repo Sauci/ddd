@@ -7,7 +7,7 @@ import itertools
 import json
 import re
 import struct
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,8 +17,15 @@ import elftools
 import pytest
 from build_elf_fixtures import UNITS
 from elftools.elf.elffile import ELFFile
+from elftools.elf.enums import (
+    ENUM_ST_INFO_BIND,
+    ENUM_ST_INFO_TYPE,
+    ENUM_ST_SHNDX,
+    ENUM_ST_VISIBILITY,
+)
 
 import ddd.elf as ddd_elf
+from ddd.cli import EXIT_OK, main
 from ddd.diagnostics import DiagnosticBag
 from ddd.elf import (
     DECLARED_ONLY,
@@ -34,6 +41,7 @@ from ddd.elf import (
     OTHER_SCOPE,
     REMOVED,
     THREAD_LOCAL,
+    UNSIZED,
     Array,
     Base,
     CType,
@@ -56,6 +64,7 @@ from ddd.elf import (
     _require_line_entries_fit,
     _symbol_table,
     _Types,
+    _undescribed,
     core_of,
     file_path,
     file_table,
@@ -107,6 +116,7 @@ class FakeUnit:
     producer: str = "GNU C17 14.2.0"
     files: dict[int, str] = field(default_factory=lambda: {1: "unit.c"})
     addresses: dict[int, int] = field(default_factory=dict)
+    directory: str = "/build"
     elsewhere: dict[int, FakeUnit] = field(default_factory=dict)
     """The entries that lie in another unit, by offset, each with the unit that holds it. This
     one cannot walk them, as a pyelftools unit finds no entry outside its own range."""
@@ -158,6 +168,9 @@ U8 = die(
     DW_AT_byte_size=1,
 )
 U8_TYPE = Base("unsigned char", DW_ATE_UNSIGNED_CHAR, 1)
+U16_TYPE = Base("unsigned short", DW_ATE_UNSIGNED, 2)
+UNKNOWN_LENGTH = Unsupported(UNSIZED, element=U16_TYPE)
+"""``uint16_t Table[];``"""
 AT = [("DW_OP_addr", [0x100])]
 DECLARATION = Attr(True, "DW_FORM_flag_present")
 EXTERNAL = Attr(True, "DW_FORM_flag_present")
@@ -269,13 +282,42 @@ class TestTypes:
             {"DW_AT_upper_bound": Attr([0x91, 0x00], "DW_FORM_exprloc")},
             {"DW_AT_lower_bound": Attr([0x91, 0x00], "DW_FORM_exprloc"), "DW_AT_upper_bound": 3},
             {"DW_AT_count": 0},
+            {"DW_AT_count": -1},
+            {"DW_AT_lower_bound": 5, "DW_AT_upper_bound": 3},
         ],
-        ids=["flexible", "variable length", "variable lower bound", "zero length"],
+        ids=[
+            "flexible",
+            "variable length",
+            "variable lower bound",
+            "zero length",
+            "a count below zero",
+            "an end before the start",
+        ],
     )
-    def test_an_array_without_a_fixed_positive_size_is_unsupported(
+    def test_an_array_without_a_fixed_positive_size_is_unsupported_and_says_what_it_is_of(
         self, bounds: dict[str, Any]
     ) -> None:
+        """Which is what an ``extern uint8_t Table[];`` states of the table another unit defines."""
         assert type_of(die("DW_TAG_array_type", subrange(**bounds), of=U8)) == Unsupported(
+            "an array without a fixed size of at least one element", element=U8_TYPE
+        )
+
+    def test_with_further_dimensions_it_is_one_of_arrays(self) -> None:
+        """``extern uint8_t Table[][3][4];``: C lets a declaration leave out the first alone."""
+        entry = die(
+            "DW_TAG_array_type",
+            subrange(),
+            subrange(DW_AT_upper_bound=2),
+            subrange(DW_AT_count=4),
+            of=U8,
+        )
+        assert type_of(entry) == Unsupported(
+            "an array without a fixed size of at least one element", element=Array(U8_TYPE, (3, 4))
+        )
+
+    def test_an_array_that_leaves_out_another_dimension_says_nothing_of_its_elements(self) -> None:
+        entry = die("DW_TAG_array_type", subrange(DW_AT_count=2), subrange(), of=U8)
+        assert type_of(entry) == Unsupported(
             "an array without a fixed size of at least one element"
         )
 
@@ -647,15 +689,48 @@ class TestTypesOfAnotherUnit:
     def test_a_declaration_of_another_unit_names_a_file_of_that_unit(self) -> None:
         """The declaration a definition completes, where the definition states the line alone."""
         declaration = variable(located=False, DW_AT_declaration=DECLARATION, DW_AT_decl_file=7)
-        first = FakeUnit(die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER})
+        first = FakeUnit(
+            die("DW_TAG_compile_unit"), "first.c", files={7: self.HEADER}, directory="/first"
+        )
         definition = die("DW_TAG_variable", specification=declaration, DW_AT_decl_line=9)
         second = FakeUnit(
             die("DW_TAG_compile_unit", definition),
             files={7: "another.h"},
+            directory="/second",
             elsewhere={declaration.offset: first},
         )
         (found,) = read_variables([first, second], big_endian=False)
         assert found.declared_at == Declared(self.HEADER, 9)
+        assert found.declared_at.place == (f"/first/{self.HEADER}", 9)
+
+
+class TestDeclared:
+    """The line a unit names, which another unit may name by another path."""
+
+    @pytest.mark.parametrize(
+        ("path", "directory", "file"),
+        [
+            ("old.h", "/build", "/build/old.h"),
+            ("./old.h", "/build", "/build/old.h"),
+            ("../inc/old.h", "/build/a", "/build/inc/old.h"),
+            ("../../inc/old.h", "/build/a/b", "/build/inc/old.h"),
+            ("/inc/old.h", "/build", "/inc/old.h"),
+            ("/build/a/../old.h", "", "/build/old.h"),
+            ("../inc/old.h", "C:\\build\\a", "C:/build/inc/old.h"),
+            ("D:/inc/old.h", "C:/build", "D:/inc/old.h"),
+            ("../old.h", "./a", "old.h"),
+            ("old.h", ".", "old.h"),
+            ("old.h", "", "old.h"),
+        ],
+    )
+    def test_its_place_is_the_file_from_the_directory_of_the_unit(
+        self, path: str, directory: str, file: str
+    ) -> None:
+        assert Declared(path, 3, directory).place == (file, 3)
+
+    def test_the_directory_is_no_part_of_what_it_is_compared_by(self) -> None:
+        """What a finding shows is the path the image recorded."""
+        assert Declared("old.h", 3, "/build") == Declared("old.h", 3)
 
 
 class TestVariables:
@@ -855,7 +930,14 @@ class TestVariables:
             return variable(name, located=False, DW_AT_declaration=DECLARATION)
 
         units = [
-            FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared"), variable(b"Shared")), "def.c"),
+            FakeUnit(
+                die(
+                    "DW_TAG_compile_unit",
+                    declared(b"Shared"),
+                    variable(b"Shared", DW_AT_external=EXTERNAL),
+                ),
+                "def.c",
+            ),
             FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared"), declared(b"Nowhere")), "a.c"),
             FakeUnit(die("DW_TAG_compile_unit", declared(b"Shared")), "b.c"),
         ]
@@ -865,6 +947,64 @@ class TestVariables:
             ("Shared", "a.c", DECLARED_ONLY),
             ("Shared", "b.c", DECLARED_ONLY),
         ]
+
+    def test_two_units_of_one_name_are_two(self) -> None:
+        """``config.c`` of two directories, each compiled in its own: what one defines the other
+        declares, and the unit's name says nothing of which is which."""
+        declared = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", defined), "config.c"),
+            FakeUnit(die("DW_TAG_compile_unit", declared), "config.c"),
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        assert [(entry.name, entry.unit, entry.missing) for entry in found] == [
+            ("Shared", "config.c", DECLARED_ONLY)
+        ]
+
+    def test_a_variable_of_a_namespace_declares_none_of_its_short_name(self) -> None:
+        """``float Scope::Shared;``, which completes a declaration inside the namespace, beside the
+        ``Shared`` of a unit in C: it is no declaration of that one, and the unit of C++ does not
+        define that one with it, so an ``extern`` of that one in the unit is handed out."""
+        inside = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        scoped = die(
+            "DW_TAG_variable", specification=inside, DW_AT_location=Attr(AT, "DW_FORM_exprloc")
+        )
+        outside = variable(b"Shared", located=False, DW_AT_declaration=DECLARATION)
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
+
+        def of_other_units(*entries: Die) -> list[str]:
+            units = [
+                FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
+                FakeUnit(die("DW_TAG_compile_unit", *entries), "scope.cc"),
+            ]
+            found: list[Variable] = []
+            read_variables(units, big_endian=False, declarations=found)
+            return [entry.missing for entry in found]
+
+        assert of_other_units(scoped) == []
+        assert of_other_units(scoped, outside) == [DECLARED_ONLY]
+
+    @pytest.mark.parametrize("attribute", ["DW_AT_linkage_name", "DW_AT_MIPS_linkage_name"])
+    @pytest.mark.parametrize(("symbol", "listed"), [(b"Raw_Shared", []), (b"Shared", ["Shared"])])
+    def test_a_declaration_of_another_symbol_is_none_of_the_variable_of_its_name(
+        self, attribute: str, symbol: bytes, listed: list[str]
+    ) -> None:
+        """``extern float Shared __asm__("Raw_Shared");`` names a variable of its own, which has
+        nothing but its name in C in common with the ``Shared`` another unit defines. gcc states
+        the symbol by the second attribute below DWARF 4 (measured)."""
+        entry = variable(
+            b"Shared", located=False, DW_AT_declaration=DECLARATION, **{attribute: symbol}
+        )
+        defined = variable(b"Shared", DW_AT_external=EXTERNAL)
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", defined), "def.c"),
+            FakeUnit(die("DW_TAG_compile_unit", entry), "use.c"),
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        assert [entry.name for entry in found] == listed
 
     def test_a_name_declared_by_two_units_is_kept_once(self) -> None:
         units = [
@@ -940,6 +1080,179 @@ class TestVariables:
     def test_a_name_may_arrive_as_text(self) -> None:
         (found,) = read(variable("Text"))
         assert found.name == "Text"
+
+
+class TestWhichVariableADeclarationMeans:
+    """A linker gives every unit that declares a name the one global of it. A tool that makes the
+    symbols of a module local before it is linked leaves the module's units the module's own, and
+    nothing in the image says which of the two a unit was given. So a declaration is handed out
+    where the units define the name as one global."""
+
+    THERE = Attr([("DW_OP_addr", [0x104])], "DW_FORM_exprloc")
+
+    def stated(self, **attributes: Any) -> Die:
+        return variable(b"Gain", DW_AT_external=EXTERNAL, **attributes)
+
+    def handed(self, *defined: Die, producer: str = "GNU C17 14.2.0") -> list[str]:
+        """The units whose declaration of ``Gain`` is handed out, each of ``defined`` being in a
+        unit of its own."""
+        declared = self.stated(located=False, DW_AT_declaration=DECLARATION)
+        units = [
+            FakeUnit(die("DW_TAG_compile_unit", entry), unit, producer)
+            for entry, unit in ((declared, "use.c"), *zip(defined, ("a.c", "b.c"), strict=False))
+        ]
+        found: list[Variable] = []
+        read_variables(units, big_endian=False, declarations=found)
+        return [entry.unit for entry in found]
+
+    def test_the_one_global_of_the_name(self) -> None:
+        assert self.handed(self.stated()) == ["use.c"]
+
+    def test_the_one_that_two_units_describe(self) -> None:
+        """As ``-fcommon`` makes one of the tentative definitions of several."""
+        assert self.handed(self.stated(), self.stated()) == ["use.c"]
+
+    @pytest.mark.parametrize(
+        ("producer", "value"),
+        [
+            ("clang version 19.1.7", {}),
+            ("GNU C17 14.2.0 -O2", {}),
+            ("GNU C17 14.2.0 -O2 -fwhole-program", {"DW_AT_const_value": 3}),
+        ],
+        ids=["dropped for this one", "a weak alias", "folded into its value"],
+    )
+    def test_the_one_beside_what_a_compiler_left_out_of_its_unit(
+        self, producer: str, value: dict[str, int]
+    ) -> None:
+        """No other unit was given that one. gcc describes an alias as a variable without a
+        location, and a strong definition elsewhere takes the place of a weak one (measured)."""
+        left_out = self.stated(located=False, **value)
+        for entries in ((self.stated(), left_out), (left_out, self.stated())):
+            assert self.handed(*entries, producer=producer) == ["use.c"]
+
+    def test_not_a_static(self) -> None:
+        assert self.handed(variable(b"Gain")) == []
+        assert self.handed(variable(b"Gain"), self.stated(DW_AT_location=self.THERE)) == ["use.c"]
+
+    def test_neither_of_two_globals(self) -> None:
+        assert self.handed(self.stated(), self.stated(DW_AT_location=self.THERE)) == []
+
+    @pytest.mark.parametrize(
+        "location",
+        [
+            Attr([("DW_OP_addr", [0])], "DW_FORM_exprloc"),
+            Attr([("DW_OP_const4u", [0]), ("DW_OP_form_tls_address", [])], "DW_FORM_exprloc"),
+            Attr(0x40, "DW_FORM_sec_offset"),
+        ],
+        ids=["discarded by the linker", "of each thread", "of no fixed address"],
+    )
+    def test_nor_the_one_at_an_address_where_the_other_has_none(self, location: Attr) -> None:
+        """What nothing of a module uses, the linker drops, and a declaration of it is still
+        there."""
+        assert self.handed(self.stated(), self.stated(DW_AT_location=location)) == []
+
+    def test_nor_one_that_no_unit_defines(self) -> None:
+        assert self.handed() == []
+
+
+class TestAnotherVariableOfTheName:
+    """``Image.may_be_of_another``: a unit's ``extern`` where the image has a symbol of the name
+    that no unit describes, its variable being defined without ``-g`` or in assembly. It says
+    nothing of the type of that one but the size."""
+
+    LOG = Struct("Log_s", 4, (Member("count", U16_TYPE, 0), Member("held", UNKNOWN_LENGTH, 32)))
+
+    def may(self, ctype: CType | Deferred[CType], *sizes: int, name: str = "Gain") -> bool:
+        """Whether a declaration of ``Gain`` as ``ctype`` may be of another variable, where the
+        image has undescribed symbols of ``name``, each of one of ``sizes``."""
+        undescribed = {name: frozenset(sizes)} if sizes else {}
+        held = Image(Path("hand.elf"), "little", (), (), frozenset(), b"", undescribed=undescribed)
+        return held.may_be_of_another(Variable("Gain", "use.c", ctype, None, None, DECLARED_ONLY))
+
+    @pytest.mark.parametrize(
+        ("ctype", "size", "may"),
+        [
+            (U16_TYPE, 2, True),
+            (U16_TYPE, 4, False),
+            (Array(U16_TYPE, (4,)), 8, True),
+            (Array(U16_TYPE, (4,)), 2, False),
+            (Struct("Pair_s", 2, (Member("a", U8_TYPE, 0), Member("b", U8_TYPE, 8))), 2, True),
+            (Struct("Pair_s", 2, (Member("a", U8_TYPE, 0), Member("b", U8_TYPE, 8))), 4, False),
+            (Struct("Empty_s", 0, ()), 4, False),
+            (Struct("At_s", 8, (Member("at", Unsupported("a pointer"), 0),)), 8, True),
+            (Struct("At_s", 8, (Member("at", Unsupported("a pointer"), 0),)), 4, False),
+        ],
+        ids=[
+            "a number",
+            "a number of another size",
+            "an array",
+            "an array of another size",
+            "a structure",
+            "a structure of another size",
+            "a structure of no member",
+            "a structure that ends in a pointer",
+            "a structure that ends in a pointer, of another size",
+        ],
+    )
+    def test_the_symbol_may_be_of_a_variable_of_its_size(
+        self, ctype: CType, size: int, may: bool
+    ) -> None:
+        assert self.may(ctype, size) is may
+
+    def test_one_that_states_no_size_may_be_of_any(self) -> None:
+        """A label of assembly, whose source states none, and a symbol the image only asks for."""
+        assert self.may(U16_TYPE, 0) is True
+
+    @pytest.mark.parametrize(
+        "ctype",
+        [
+            UNKNOWN_LENGTH,
+            Unsupported("a pointer"),
+            Unsupported("an _Atomic type", U16_TYPE),
+            LOG,
+            Typedef("Log_t", Qualified(LOG, const=True)),
+            Struct("Row_s", 2, (Member("row", Typedef("Row_t", UNKNOWN_LENGTH), 0),)),
+        ],
+        ids=[
+            "an array without its length",
+            "a type the reader does not describe",
+            "an _Atomic one",
+            "a structure that ends in an array without its length",
+            "another name of that",
+            "a structure that ends in another name of such an array",
+        ],
+    )
+    def test_one_of_any_size_may_be_of_a_type_that_leaves_it_open(self, ctype: CType) -> None:
+        """A structure's last array has as much room as the initial value of the variable asks."""
+        assert self.may(ctype, 20) is True
+
+    def test_one_of_several_is_enough(self) -> None:
+        assert self.may(U16_TYPE, 4, 2) is True
+        assert self.may(U16_TYPE, 4, 8) is False
+
+    def test_the_type_is_built_only_where_the_image_has_another(self) -> None:
+        """A type that cannot be read refuses the image where it is asked for."""
+
+        def damaged() -> CType:
+            raise ElfReadError("damaged")
+
+        assert self.may(Deferred(damaged)) is False
+        assert self.may(Deferred(damaged), 2, name="Loss") is False
+        with pytest.raises(ElfReadError, match="damaged"):
+            self.may(Deferred(damaged), 2)
+
+    def test_what_a_unit_describes_is_no_other(self) -> None:
+        """A ``static`` has a symbol of its own, and is never what another unit declares."""
+        described = (
+            Variable("Gain", "def.c", U16_TYPE, None, 0x100),
+            Variable("Gain", "own.c", U16_TYPE, None, 0x104, external=False),
+            Variable("Loss", "own.c", U16_TYPE, None, None, FOLDED, external=False),
+            Variable("Other", "own.c", U16_TYPE, None, 0x108),
+        )
+        symbols = {("Gain", 0x100, 2), ("Gain", 0x104, 2)}
+        assert _undescribed(described, {"Gain", "Loss"}, symbols) == {}
+        symbols |= {("Gain", 0x108, 4), ("Gain", None, 0), ("Loss", None, 0), ("Other", 0x10C, 2)}
+        assert _undescribed(described, {"Gain", "Loss"}, symbols) == {"Gain": {4, 0}, "Loss": {0}}
 
 
 class TestLinkage:
@@ -1059,8 +1372,11 @@ class TestFileTable:
     def test_a_directory_index_past_the_table_is_left_out(self) -> None:
         assert file_path(FileTable(5, (("main.c", 7),), (".",), "."), 0) == "main.c"
 
-    @pytest.mark.parametrize("name", ["/abs/main.c", "C:/proj/main.c", "C:\\proj\\main.c"])
+    @pytest.mark.parametrize(
+        "name", ["/abs/main.c", "/abs//main.c", "C:/proj/main.c", "C:\\proj\\main.c"]
+    )
     def test_an_absolute_name_ignores_its_directory(self, name: str) -> None:
+        """And is given as the unit states it."""
         table = FileTable(5, ((name, 0),), ("/elsewhere",), ".")
         assert file_path(table, 0) == name.replace("\\", "/")
 
@@ -1285,6 +1601,43 @@ class TestLaziness:
         assert by_name(image, "Cal_Gain").declared_at is not None
         assert len(reads) == 1
 
+    def test_a_unit_reads_its_line_table_once_and_puts_each_path_together_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Every member of a structure states the header it is written in, in every unit that
+        reads the header. The units of this image count their files from 0, as clang does."""
+        read: list[str] = []
+        table, path = ddd_elf.file_table, ddd_elf.file_path
+
+        def reading(program: Any, directory: str) -> FileTable | None:
+            read.append("the table")
+            return table(program, directory)
+
+        def putting(files: FileTable | None, index: int) -> str | None:
+            found = path(files, index)
+            read.append(str(found))
+            return found
+
+        monkeypatch.setattr(ddd_elf, "file_table", reading)
+        monkeypatch.setattr(ddd_elf, "file_path", putting)
+        shared = by_name(open_image(FIXTURES / "riscv32.elf"), "Shared_A")
+        assert isinstance(shared.type, Typedef)
+        assert isinstance(shared.type.inner, Struct)
+        one, other = (member.declared_at for member in shared.type.inner.members)
+        for declared, file in ((one, "shared.h"), (other, "shared.h"), (shared, "unit_a.c")):
+            place = declared.declared_at if isinstance(declared, Variable) else declared
+            assert place is not None
+            assert place.path == file
+        assert read == ["the table", "shared.h", "unit_a.c"]
+
+    def test_the_files_a_unit_counts_are_its_own(self) -> None:
+        """Each unit's first is its source."""
+        image = open_image(FIXTURES / "x86_64.elf")
+        declared = [
+            by_name(image, name).declared_at for name in ("Cal_Gain", "Shared_A", "Shared_B")
+        ]
+        assert [place and place.path for place in declared] == ["main.c", "unit_a.c", "unit_b.c"]
+
     def test_a_variable_stated_at_another_address_is_read_no_sooner(self) -> None:
         read: list[str] = []
 
@@ -1301,15 +1654,25 @@ class TestLaziness:
         assert (there.type, read) == (Base("float", DW_ATE_FLOAT, 4), ["type"])
         assert (there.declared_at, read) == (Declared("a.c", 3), ["type", "declaration"])
 
+    def test_a_unit_that_says_nothing_of_itself_has_empty_names(self) -> None:
+        with (FIXTURES / "externs-disagree.elf").open("rb") as stream:
+            dwarf = ELFFile(stream).get_dwarf_info()
+            unit = next(dwarf.iter_CUs())
+            for attribute in ("DW_AT_name", "DW_AT_producer", "DW_AT_comp_dir"):
+                del unit.get_top_DIE().attributes[attribute]
+            found = _PyelftoolsUnit(unit, dwarf, "img.elf", {})
+        assert (found.name, found.producer, found.directory) == ("", "", "")
+
     def test_a_unit_without_a_line_program_reads_no_file_table(self) -> None:
         unit = _PyelftoolsUnit.__new__(_PyelftoolsUnit)
         unit.top = SimpleNamespace(attributes={})
         unit._dwarf = SimpleNamespace(line_program_for_CU=lambda cu: None)
         unit._cu = None
-        unit._compilation_directory = "."
+        unit.directory = "."
         unit._shown = "img.elf"
         unit._files = None
         unit._files_read = False
+        unit._paths = {}
         assert unit.file(3) is None
 
 
@@ -1829,7 +2192,9 @@ class TestTheMatrix:
         assert isinstance(structure, Struct)
         count, array = structure.members
         assert (count.name, array.name) == ("count", member)
-        assert array.type == Unsupported("an array without a fixed size of at least one element")
+        assert isinstance(array.type, Unsupported)
+        assert array.type.what == "an array without a fixed size of at least one element"
+        assert array.type.element == count.type  # both are uint8_t
 
     def test_an_anonymous_structure_member_is_a_member_without_a_name(
         self, row: tuple[Image, dict[str, Any]]
@@ -2597,6 +2962,360 @@ def declared_in(source: str, text: str) -> Declared:
     return Declared(source, line)
 
 
+EXTERNS_H = {
+    "Extern_Gain": "",
+    "Extern_Row": "[4]",
+    "Extern_Table": "[]",
+    "Extern_Grid": "[][3]",
+    "Extern_Order": "",
+    "Extern_Mode": "",
+    "Extern_Open": "[]",
+    "Extern_Spelt": "",
+    "Extern_View": "",
+    "Extern_Poll": "",
+}
+"""What tests/fixtures/elf/src/externs.h declares, each with the dimensions it states."""
+
+
+class TestUnitsThatDeclareOtherwiseInTheImage:
+    """externs-disagree.elf: externs_a.c and externs_b.c declare what externs_def.c defines, by the
+    header externs.h, which is out of date."""
+
+    def test_each_declaration_says_which_directory_its_unit_was_compiled_in(self) -> None:
+        """Which the fixture's build maps to the current one, as ``-ffile-prefix-map`` does."""
+        image = open_image(FIXTURES / "externs-disagree.elf")
+        assert {entry.declared_at.directory for entry in image.declarations} == {"."}
+
+    def test_what_the_header_declares_is_of_each_unit_that_reads_it(self) -> None:
+        """``Extern_Bound`` is not among it, which externs_a.c gives the symbol ``Extern_Raw``."""
+        image = open_image(FIXTURES / "externs-disagree.elf")
+        assert [(entry.name, entry.unit, entry.declared_at) for entry in image.declarations] == [
+            (name, unit, declared_in("externs.h", f" {name}{dimensions};"))
+            for unit in ("externs_a.c", "externs_b.c")
+            for name, dimensions in EXTERNS_H.items()
+        ]
+
+    def test_each_line_that_is_out_of_date_is_warned_about_and_the_definitions_described(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Every variable of the image is asked for, the ones it holds beside the header's
+        among them, and the command finds no error."""
+        image = FIXTURES / "externs-disagree.elf"
+        assert main(["tool", "from-elf", str(image), "Extern_*", "--component", "C"]) == EXIT_OK
+        captured = capsys.readouterr()
+        described = {
+            entry["definition"]["name"]: entry["definition"]
+            for entry in json.loads(captured.out)["component"]["interface"]
+        }
+        assert {name: found.get("datatype") for name, found in described.items()} == {
+            "Extern_Bound": "uint32",
+            "Extern_Gain": "uint32",
+            "Extern_Grid": "sint16",
+            "Extern_Inner": "uint32",
+            "Extern_Mode": "uint32",
+            "Extern_Open": "uint16",
+            "Extern_Order": None,
+            "Extern_Poll": "uint32",
+            "Extern_Raw": "uint32",
+            "Extern_Row": "uint16",
+            "Extern_Spelt": "uint16",
+            "Extern_Table": "uint16",
+            "Extern_Unread": "uint32",
+            "Extern_View": "uint32",
+        }
+        array = "as an array {} whose element is {}"
+        member = "with 'Extern_Order.age' as {} integer of 2 bytes at byte 2 of its structure"
+        short, signed = "an unsigned integer of 2 bytes", "a signed integer of 2 bytes"
+        number = "a floating point number of 4 bytes"
+        warned = "".join(
+            f"externs.h:{declared_in('externs.h', f' {name}{EXTERNS_H[name]};').line}: "
+            f"warning[elf-extern-conflict]: '{name}' is declared {declared} by 'externs_a.c' and "
+            f"'externs_b.c', and defined {defined} by 'externs_def.c': the linker does not compare "
+            f"the two, so code compiled with that declaration uses the variable as what it is not\n"
+            f"    note: externs_def.c:{declared_in('externs_def.c', f'{name}{text}').line}: "
+            f"defined here\n"
+            for name, declared, defined, text in (
+                ("Extern_Gain", f"as {number}", "as an unsigned integer of 4 bytes", " = 1;"),
+                (
+                    "Extern_Grid",
+                    array.format("[][3]", signed),
+                    array.format("[2][4]", signed),
+                    "[2][4];",
+                ),
+                ("Extern_Order", member.format("a signed"), member.format("an unsigned"), ";"),
+                ("Extern_Row", array.format("[4]", short), array.format("[8]", short), "[8];"),
+                ("Extern_Table", array.format("[]", number), array.format("[8]", short), "[8];"),
+            )
+        )
+        assert captured.err.startswith(warned)
+        assert "5 warnings, 1 info\n" in captured.err
+
+
+class TestAModuleThatKeepsItsNamesInTheImage:
+    """module-localized.elf: a module whose variables were made local before it was linked, beside
+    an application that has two of their names as well. What module_use.c declares is right for
+    those two, and of another type than the application's."""
+
+    def declared(self, path: str = "module-localized") -> list[tuple[str, str]]:
+        """Each declaration that can be of no other variable than the one described."""
+        image = open_image(FIXTURES / f"{path}.elf")
+        return [
+            (entry.name, entry.unit)
+            for entry in image.declarations
+            if not image.may_be_of_another(entry)
+        ]
+
+    def test_only_the_one_whose_name_nothing_else_has_is_known_to_be_meant(self) -> None:
+        assert self.declared() == [("Module_Own", "module_use.c")]
+
+    @pytest.mark.parametrize(
+        ("stated", "may"),
+        [
+            ({"type": "STT_NOTYPE", "size": 0}, True),
+            ({"bind": "STB_LOCAL"}, True),
+            ({"type": "STT_TLS"}, True),
+            ({"type": "STT_COMMON"}, True),
+            ({"shndx": "SHN_ABS"}, True),
+            ({"shndx": "SHN_UNDEF", "value": 0, "size": 0}, True),
+            ({"size": 2}, False),
+            ({"type": "STT_FUNC"}, False),
+            ({"type": "STT_FILE", "bind": "STB_LOCAL"}, False),
+            ({"value": 0x40300C}, False),
+        ],
+        ids=[
+            "a label",
+            "made local",
+            "of each thread",
+            "common to several units",
+            "absolute, as a linker script states one",
+            "undefined, as of another image",
+            "of another size than the declarations",
+            "a function",
+            "a source file",
+            "at the variable described",
+        ],
+    )
+    def test_the_symbol_of_a_variable_no_unit_describes_may_be_what_a_unit_was_given(
+        self, tmp_path: Path, stated: dict[str, Any], may: bool
+    ) -> None:
+        """An assembler gives a label neither a type nor a size, and the module's own may be the
+        one that no unit describes, whose symbol is local as a ``static``'s is. A function is no
+        variable, though it may have the name of one."""
+        held = [("Module_Undescribed", "module_app.c"), ("Module_Undescribed", "module_use.c")]
+        edited = restated("Module_Undescribed", "STB_GLOBAL", stated)
+        image = with_symbols(tmp_path, "module-localized", edited)
+        assert self.declared(image) == [*([] if may else held), ("Module_Own", "module_use.c")]
+
+    def test_a_symbol_the_image_only_asks_for_has_no_address(self, tmp_path: Path) -> None:
+        """Its entry states 0, where a variable may be on a target whose memory starts there."""
+
+        def undefined(symbol: Any, entry: bytearray) -> None:
+            if symbol.name == "Module_Own":
+                entry[6:24] = bytes(18)  # st_shndx, st_value and st_size
+
+        path = FIXTURES / f"{with_symbols(tmp_path, 'module-localized', undefined)}.elf"
+        with path.open("rb") as stream:
+            found = _symbol_table(ELFFile(stream)).of_variables
+        assert {each for each in found if each[0] == "Module_Own"} == {("Module_Own", None, 0)}
+
+    def test_only_that_one_is_warned_about(self) -> None:
+        _, said = from_elf(
+            "module-localized", "module_app.c:Module_Dropped", "Module_Undescribed", "Module_Own"
+        )
+        assert said == [
+            (
+                "elf-extern-conflict",
+                "'Module_Own' is declared as a floating point number of 4 bytes by "
+                "'module_use.c', and defined as an unsigned integer of 4 bytes by "
+                "'module_def.c': the linker does not compare the two, so code compiled with that "
+                "declaration uses the variable as what it is not",
+            )
+        ]
+
+
+class TestTheOneGlobalOfAName:
+    """``Image.globals``: where the program's own variable of each name is, of which a linker
+    leaves one. Read off module-localized.elf, whose application has a ``Module_Undescribed`` at
+    0x403004 and whose module has one of its own, made local, at 0x40300c."""
+
+    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> list[int | None]:
+        """Where the global ``Module_Undescribed`` is, the symbol of binding ``bind`` edited; empty
+        where the image has none."""
+        change = restated("Module_Undescribed", bind, stated)
+        path = with_symbols(tmp_path, "module-localized", change)
+        found = open_image(Path(f"{path}.elf")).globals
+        return [at for name, at in found.items() if name == "Module_Undescribed"]
+
+    def test_it_is_the_application_s_and_no_local_one(self) -> None:
+        found = open_image(FIXTURES / "module-localized.elf").globals
+        assert {name: at for name, at in found.items() if name.startswith("Module_")} == {
+            "Module_Dropped": 0x403000,
+            "Module_Undescribed": 0x403004,
+        }
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"bind": "STB_WEAK"},
+            {"type": "STT_NOTYPE", "size": 0},
+            {"type": "STT_COMMON"},
+            {"shndx": "SHN_ABS"},
+            {"visibility": "STV_HIDDEN"},
+        ],
+        ids=[
+            "weak",
+            "a label",
+            "common to several units",
+            "absolute, as a linker script states one",
+            "hidden, as GNU ld leaves it in a program",
+        ],
+    )
+    def test_every_global_symbol_that_may_be_of_a_variable_is_one(
+        self, tmp_path: Path, stated: dict[str, Any]
+    ) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == [0x403004]
+
+    def test_one_at_address_0_is_one(self, tmp_path: Path) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", {"value": 0}) == [0]
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"type": "STT_TLS"},
+            {"type": "STT_FUNC"},
+            {"shndx": "SHN_UNDEF", "value": 0, "size": 0},
+            {"bind": "STB_WEAK", "shndx": "SHN_UNDEF", "value": 0, "size": 0},
+        ],
+        ids=[
+            "of each thread",
+            "a function",
+            "undefined, as of another image",
+            "weak and undefined, as of none",
+        ],
+    )
+    def test_one_that_is_no_variable_at_an_address_is_at_none(
+        self, tmp_path: Path, stated: dict[str, Any]
+    ) -> None:
+        """It is what the program means by the name all the same."""
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == [None]
+
+    @pytest.mark.parametrize(
+        "stated",
+        [{"bind": "STB_LOCAL"}, {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"}],
+        ids=["local", "local and hidden"],
+    )
+    def test_a_local_symbol_is_of_none(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == []
+
+    @pytest.mark.parametrize(
+        "stated", [{}, {"type": "STT_FUNC"}], ids=["two variables", "a function beside one"]
+    )
+    def test_two_of_one_name_are_not_one(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+        """No linker writes them, and a tool that puts two programs into one file may."""
+        assert self.edited(tmp_path, "STB_LOCAL", {"bind": "STB_GLOBAL", **stated}) == []
+
+    def test_one_that_two_tables_hold_is_one(self) -> None:
+        """A program linked dynamically has a table of what it exports beside the whole one."""
+        with (FIXTURES / "module-localized.elf").open("rb") as stream:
+            table = ELFFile(stream).get_section_by_name(".symtab")
+            once, twice = (
+                _symbol_table(SimpleNamespace(iter_sections=lambda tables=tables: tables)).globals
+                for tables in ([table], [table, table])
+            )
+        assert once == twice
+        assert once["Module_Undescribed"] == 0x403004
+
+    @pytest.mark.parametrize("turned", [False, True], ids=["first", "last"])
+    def test_one_that_a_single_table_holds_is_one(self, turned: bool) -> None:
+        """Be it the one of what a program exports, or the whole one, which alone has the hidden
+        ones."""
+        paths = FIXTURES / "module-localized.elf", FIXTURES / "module-hidden.elf"
+        with paths[0].open("rb") as first, paths[1].open("rb") as second:
+            tables = [ELFFile(stream).get_section_by_name(".symtab") for stream in (first, second)]
+            tables[0].name = ".dynsym"
+            if turned:
+                tables.reverse()
+            found = _symbol_table(SimpleNamespace(iter_sections=lambda: tables))
+        assert found.globals["Module_Undescribed"] == 0x403004
+        assert found.hidden == open_image(paths[1]).hidden
+
+
+class TestTheHiddenSymbolsThatAreLocal:
+    """``Image.hidden``: where a global of some unit is whose symbol was made local since. gold and
+    lld do it with each hidden one of a program, and ``objcopy --localize-hidden`` with those of a
+    module before the link: of which of the two a symbol is, it does not say."""
+
+    def edited(self, tmp_path: Path, bind: str, stated: Mapping[str, Any]) -> dict[str, list[int]]:
+        change = restated("Module_Undescribed", bind, stated)
+        path = with_symbols(tmp_path, "module-localized", change)
+        found = open_image(Path(f"{path}.elf")).hidden
+        return {name: sorted(at) for name, at in found.items()}
+
+    def test_lld_leaves_every_hidden_one_of_the_program_so(self) -> None:
+        """module-hidden.elf: the ones of the module, made local before, were not hidden."""
+        assert open_image(FIXTURES / "module-hidden.elf").hidden == {
+            "Module_Dropped": {0x20225C},
+            "Module_Alone": {0x202258},
+            "Module_Undescribed": {0x202260},
+        }
+
+    @pytest.mark.parametrize("visibility", ["STV_HIDDEN", "STV_INTERNAL"])
+    @pytest.mark.parametrize(
+        "stated",
+        [{}, {"type": "STT_NOTYPE", "size": 0}, {"shndx": "SHN_ABS"}],
+        ids=["a variable", "a label", "absolute, as a linker script states one"],
+    )
+    def test_every_one_that_may_be_of_a_variable_is_one(
+        self, tmp_path: Path, stated: dict[str, Any], visibility: str
+    ) -> None:
+        given = {"bind": "STB_LOCAL", "visibility": visibility, **stated}
+        assert self.edited(tmp_path, "STB_GLOBAL", given) == {"Module_Undescribed": [0x403004]}
+
+    def test_one_at_address_0_is_one(self, tmp_path: Path) -> None:
+        given = {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "value": 0}
+        assert self.edited(tmp_path, "STB_GLOBAL", given) == {"Module_Undescribed": [0]}
+
+    @pytest.mark.parametrize(
+        "stated",
+        [
+            {"bind": "STB_LOCAL"},
+            {"bind": "STB_LOCAL", "visibility": "STV_PROTECTED"},
+            {"visibility": "STV_HIDDEN"},
+            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "type": "STT_FUNC"},
+            {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN", "type": "STT_TLS"},
+        ],
+        ids=[
+            "local alone, as a static's",
+            "protected, which no linker makes local",
+            "still the global, as GNU ld leaves one in a program",
+            "a function's",
+            "of each thread",
+        ],
+    )
+    def test_no_other_symbol_is_one(self, tmp_path: Path, stated: dict[str, Any]) -> None:
+        assert self.edited(tmp_path, "STB_GLOBAL", stated) == {}
+
+    def test_one_beside_the_global_of_its_name_is_one(self, tmp_path: Path) -> None:
+        """The module's own, hidden, beside the application's."""
+        found = self.edited(tmp_path, "STB_LOCAL", {"visibility": "STV_HIDDEN"})
+        assert found == {"Module_Undescribed": [0x40300C]}
+
+    def test_two_of_one_name_are_both(self, tmp_path: Path) -> None:
+        """The program's own and a module's, both hidden."""
+        made = {"bind": "STB_LOCAL", "visibility": "STV_HIDDEN"}
+        own = restated("Module_Undescribed", "STB_GLOBAL", made)
+        module = restated("Module_Undescribed", "STB_LOCAL", made)
+
+        def change(symbol: Any, entry: bytearray) -> None:
+            own(symbol, entry)
+            module(symbol, entry)
+
+        path = with_symbols(tmp_path, "module-localized", change)
+        assert open_image(Path(f"{path}.elf")).hidden == {
+            "Module_Undescribed": {0x403004, 0x40300C}
+        }
+
+
 class TestTypesClangLeavesInAnotherUnit:
     """clang-lto.elf: clang_lto_b.c refers to the enum and the array type of clang_lto_a.c."""
 
@@ -2689,6 +3408,25 @@ def with_symbols(tmp_path: Path, image: str, change: Callable[[Any, bytearray], 
     path = tmp_path / f"{image}.elf"
     path.write_bytes(bytes(data))
     return str(path.with_suffix(""))
+
+
+def restated(name: str, bind: str, stated: Mapping[str, Any]) -> Callable[[Any, bytearray], None]:
+    """A change for :func:`with_symbols`, of a little endian image of 64 bits: the symbol ``name``
+    of binding ``bind`` states what ``stated`` has, and what it stated of the rest."""
+
+    def change(symbol: Any, entry: bytearray) -> None:
+        if (symbol.name, symbol["st_info"]["bind"]) != (name, bind):
+            return
+        info = {**symbol["st_info"], **stated}
+        entry[4] = ENUM_ST_INFO_BIND[info["bind"]] << 4 | ENUM_ST_INFO_TYPE[info["type"]]
+        if "visibility" in stated:
+            entry[5] = ENUM_ST_VISIBILITY[stated["visibility"]]
+        if "shndx" in stated:
+            entry[6:8] = ENUM_ST_SHNDX[stated["shndx"]].to_bytes(2, "little")
+        entry[8:16] = stated.get("value", symbol["st_value"]).to_bytes(8, "little")
+        entry[16:24] = stated.get("size", symbol["st_size"]).to_bytes(8, "little")
+
+    return change
 
 
 class TestVariablesAnOptimisationRenames:

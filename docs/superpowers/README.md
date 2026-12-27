@@ -75,5 +75,7 @@ Each answers a review, named here by its date.
 | 2026-11-10 | 2026-11-03 | [Fixing the complete review of 2026-11-03](plans/2026-11-10-review-fixes.md) | [#84](https://github.com/Sauci/ddd/pull/84) to [#106](https://github.com/Sauci/ddd/pull/106), merged from 2026-11-15 on |
 | 2026-12-25 | 2026-12-24 | [Correcting the specification after its review of 2026-12-24](plans/2026-12-25-spec-review-fixes.md) | [#110](https://github.com/Sauci/ddd/pull/110), merged 2026-12-25 |
 | 2026-12-25 | 2026-12-25 | [Pairing the variables of two deliveries](plans/2026-12-25-compare-pairs-variables.md) | [#111](https://github.com/Sauci/ddd/pull/111), merged 2026-12-25 |
-| 2026-12-25 | 2026-12-25 | [One enum, one list of enumerators](plans/2026-12-25-one-enum-one-list.md) | [#112](https://github.com/Sauci/ddd/pull/112) |
-| 2026-12-26 | 2026-12-25 | [Reading the images clang writes](plans/2026-12-26-clang-images.md) |  |
+| 2026-12-25 | 2026-12-25 | [One enum, one list of enumerators](plans/2026-12-25-one-enum-one-list.md) | [#112](https://github.com/Sauci/ddd/pull/112), merged 2026-12-26 |
+| 2026-12-26 | 2026-12-25 | [Reading the images clang writes](plans/2026-12-26-clang-images.md) | [#113](https://github.com/Sauci/ddd/pull/113), merged 2026-12-26 |
+| 2026-12-26 | 2026-12-25 | [Warning of an `extern` of another type](plans/2026-12-26-externs-of-another-type.md) | [#114](https://github.com/Sauci/ddd/pull/114), merged 2026-12-26 into the branch of [#113](https://github.com/Sauci/ddd/pull/113); on `master` with the plan below |
+| 2026-12-26 | 2026-12-25 | [Giving no address of another variable](plans/2026-12-26-address-of-another.md) |  |

@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -210,7 +210,8 @@ class Held:
 
     declarations: tuple[Variable, ...] = ()
     """The declarations of the variable other units make without defining it: a consumer's
-    ``extern``, as its header spells it (:attr:`Image.declarations`)."""
+    ``extern``, as its header spells it (:attr:`Image.declarations`), where it can be of no other
+    one of its name (:meth:`Image.may_be_of_another`)."""
 
     offset: int = 0
     """Where the symbol lies from the variable's own address, in bytes: ``0`` for the variable
@@ -267,8 +268,10 @@ def addresses_from_image(
     """Place each symbol in ``image``: an object by its name, a member by its access path.
 
     The variable is the one of that name with external linkage, since every object a dictionary
-    describes is a global: a ``static`` of the name never stands for it, and the units that
-    describe one variable at one address, as ``-fcommon`` makes them, describe one variable.
+    describes is a global: a ``static`` of the name never stands for it, nor does one that a
+    library keeps to itself, where the image shows that there is another (:func:`_elsewhere`,
+    :func:`_hidden`), and the units that describe one variable at one address, as ``-fcommon``
+    makes them, describe one variable.
     Each step of the path sees through typedefs and qualifiers first; ``.member`` adds the
     member's offset within its structure, and ``[index]``, one per dimension, the index times
     the size of the element, in C's row-major order. The type the path ends at comes back with
@@ -405,6 +408,12 @@ def _root(
     from ddd.elf import DECLARED_ONLY, without_address, without_symbol
     from ddd.image_types import described_apart, fullest, globals_of
 
+    if name in image.globals:
+        elsewhere = _elsewhere(name, image, named, image.globals[name])
+    else:
+        elsewhere = _hidden(name, image, named)
+    if elsewhere is not None:
+        return elsewhere
     external = [variable for variable in named if variable.external]
     if not external:
         if named:
@@ -416,9 +425,10 @@ def _root(
         if name in image.symbols:
             return missing + _ending(image)
         return _Absent(missing)
+    each_global = globals_of(external)
     located = {
         variable.address: described
-        for described in globals_of(external)
+        for described in each_global
         for variable in described
         if variable.address is not None
     }
@@ -431,10 +441,12 @@ def _root(
         # Declared and not defined, with no symbol of the name either: the unit that defines
         # it is not in the image.
         return _Absent(reason) if external[0].missing == DECLARED_ONLY else reason
-    if len(located) > 1:
-        listed = ", ".join(f"0x{address:X}" for address in sorted(located))
-        return f"'{name}' names globals at {len(located)} addresses of the image, {listed}"
-    ((address, described),) = located.items()
+    address = image.globals.get(name)
+    if address not in located:
+        if len(each_global) > 1:
+            return _several(name, image, each_global)
+        (address,) = located
+    described = located[address]
     if not image.has_object(name, address):
         return without_symbol(name, address)
     if image.section_of(address) is None:
@@ -448,9 +460,146 @@ def _root(
         for each in described:
             if all(comparison.of(kind, each) is not None for kind in kinds):
                 kinds.append(each)
-    held = Held(variable, variable.type, image.symbol_of(name, address), tuple(declared))
+    of_it = tuple(each for each in declared if not image.may_be_of_another(each))
+    held = Held(variable, variable.type, image.symbol_of(name, address), of_it)
     size = None if apart is None else image.symbol_size(name, address)
     return _Root(address, size, held, tuple(kinds), apart)
+
+
+def _elsewhere(
+    name: str, image: Image, named: Sequence[Variable], address: int | None
+) -> str | None:
+    """Why the global ``name``, which the symbol table has at ``address``, or has as no variable at
+    one, is none of the variables ``named`` so; None where a unit describes it there, or no unit
+    defines a variable of the name.
+
+    A library may be delivered with its symbols made local (``objcopy --localize-symbol``), so that
+    its names clash with nobody's, and its debug information calls its variables globals all the
+    same. Only one that the table holds where a unit describes it, or a ``static``, is certainly not
+    the global. lld folds a constant into another of its content, and leaves the debug information
+    of it as that of a variable it discarded. gcc describes an alias of a variable without saying
+    where it is. And a tool that moves an image after the link (``objcopy --change-addresses``)
+    moves its symbols alone.
+    """
+    from ddd.elf import THREAD_LOCAL, without_address
+
+    defined = _defined(named)
+    external = [each for each in defined if each.external]
+    if not defined or (address is not None and any(each.address == address for each in external)):
+        return None
+    if address is None:
+        if any(each.missing == THREAD_LOCAL for each in external):
+            return without_address(name, THREAD_LOCAL)
+        where = "which is a function, thread-local or not defined in the image"
+        return _only(name, defined, f"the global one, {where}")
+    for each in external:
+        if each.address is None:
+            return (
+                f"the image's debug information has no address for the '{name}' of "
+                f"'{each.unit}': {each.missing}; the symbol table holds one at {address:#x}"
+            )
+        if not image.has_object(name, each.address):
+            return (
+                f"the symbol table holds no object named '{name}' at {each.address:#x}, where "
+                f"the debug information of '{each.unit}' puts it; it holds one at {address:#x}"
+            )
+    there = [each for each in defined if each.address == address]
+    if there:
+        return (
+            f"at {address:#x}, where the symbol table holds the global '{name}', the image's "
+            f"debug information describes only the static one of {_units(there)}, and every "
+            "object a dictionary describes is a global"
+        )
+    return _only(name, defined, f"the global one, {_undescribed(name, image, address)}")
+
+
+def _hidden(name: str, image: Image, named: Sequence[Variable]) -> str | None:
+    """Why the object ``name``, of which the symbol table has no global, is none of the variables
+    ``named`` so: a hidden symbol of the name that no unit describes may be the program's. None
+    where there is none, or no unit defines a variable of the name.
+
+    A compiler makes no ``static`` hidden, so that one was a global of some unit. gold and lld make
+    each hidden one of a program local, and a tool may have done it to a library's before the link
+    (``objcopy --localize-hidden``): of which of the two it is, nothing says.
+    """
+    from ddd.image_types import globals_of
+
+    defined = _defined(named)
+    external = [each for each in defined if each.external]
+    described = {each.address for each in external if each.address is not None}
+    hidden = sorted(image.hidden.get(name, frozenset()) - described)
+    if not defined or not hidden:
+        return None
+    if external or len(hidden) > 1:
+        return _several(name, image, globals_of(external), hidden)
+    return _only(name, defined, f"the hidden one, {_undescribed(name, image, hidden[0])}")
+
+
+def _several(
+    name: str,
+    image: Image,
+    each_global: Sequence[Sequence[Variable]],
+    hidden: Iterable[int] = (),
+) -> str:
+    """Why the object ``name`` is placed at none of ``each_global``, the globals of the name by what
+    the units describe of each, nor where the symbol table has the ``hidden`` ones that no unit
+    describes: it does not say which is the program's.
+
+    That a single one has an address says nothing: the linker can leave the debug information of one
+    that nothing uses and that it discards, and the one it keeps may be a library's own. Nor is each
+    a variable of the program or of a library: one may be a weak definition, or a weak alias, that
+    another replaced.
+    """
+    from ddd.image_types import some
+
+    said = []
+    for described in each_global:
+        at = next((each.address for each in described if each.address is not None), None)
+        if at is None:
+            where = f"without an address ({described[0].missing})"
+        elif image.has_object(name, at):
+            where = f"at {at:#x}"
+        else:
+            where = f"at {at:#x} (where the symbol table holds none)"
+        said.append(f"the one of {_units(described)} {where}")
+    said += [f"a hidden one at {at:#x} (which no unit describes)" for at in hidden]
+    return (
+        f"more than one '{name}' may be the program's, and the symbol table does not say which is: "
+        f"{some(said)}"
+    )
+
+
+def _defined(named: Iterable[Variable]) -> list[Variable]:
+    """Those of ``named`` that a unit defines, as a variable of C."""
+    from ddd.elf import DECLARED_ONLY, OTHER_SCOPE
+
+    return [each for each in named if each.missing not in (DECLARED_ONLY, OTHER_SCOPE)]
+
+
+def _only(name: str, defined: Iterable[Variable], other: str) -> str:
+    """The sentence for the ``other`` variable ``name``, the program's, where the units describe
+    none but ``defined``."""
+    return (
+        f"the image's debug information describes only the '{name}' of {_units(defined)}, and not "
+        f"{other}"
+    )
+
+
+def _undescribed(name: str, image: Image, address: int) -> str:
+    """Where the symbol table holds a ``name`` that no unit describes, and why none does.
+
+    A label has no size, nor has a name the linker was given for another (``--defsym``): neither is
+    of a unit that the debug information left out.
+    """
+    ending = "" if image.symbol_size(name, address) is None else _ending(image)
+    return f"at {address:#x}{ending}"
+
+
+def _units(variables: Iterable[Variable]) -> str:
+    """The units that describe ``variables`` as prose, each once."""
+    from ddd.image_types import some_units
+
+    return some_units(list(dict.fromkeys(variable.unit for variable in variables)))
 
 
 def _ending(image: Image) -> str:

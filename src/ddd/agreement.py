@@ -21,7 +21,16 @@ from math import prod
 
 from ddd.addresses import Held, Placed
 from ddd.elf import UNTYPED, Base, CType, Enum, Struct, Unsupported, Variable
-from ddd.image_types import Apart, counted, kind_of, listed, peeled
+from ddd.image_types import (
+    UNCOMPARED,
+    Apart,
+    ExternComparison,
+    counted,
+    declared_apart,
+    kind_of,
+    listed,
+    peeled,
+)
 from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObject
 from ddd.models import Datatype, PointCounts, format_shape
 
@@ -146,8 +155,9 @@ def _flat(entry: ResolvedObject) -> tuple[int, ...]:
 
 
 def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
-    """Every placed variable the image holds otherwise than the description states, and every
-    variable the image describes in two ways, in the order of the variables' names.
+    """Every placed variable the image holds otherwise than the description states, every
+    declaration of one that gives it another type than its definition has, and every variable the
+    image describes in two ways, in the order of the variables' names.
 
     A variable the units of the image disagree on is reported as that and compared with
     nothing: its type is two types, and the description cannot be held to the first unit's
@@ -159,6 +169,7 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
     by_variable: dict[str, list[tuple[str, Held]]] = {}
     for symbol, held in placed.held.items():
         by_variable.setdefault(held.variable.name, []).append((symbol, held))
+    comparison = ExternComparison(_numbers(dictionary))
     found: list[Mismatch] = []
     for name in sorted({*by_variable, *placed.apart}):
         if name in placed.apart:
@@ -196,14 +207,35 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
             problems.extend(_members(symbols, leaves))
         bitfields = frozenset(symbol for symbol, held in symbols if held.bits is not None)
         found.extend(_reported(variable, problems, bitfields))
+        found.extend(
+            Mismatch(
+                apart.message,
+                (UNCOMPARED, *_declared(apart.by[0]), *_declared(variable, "defines")),
+            )
+            for apart in declared_apart(variable, symbols[0][1].declarations, comparison)
+        )
         found.extend(_declarations(name, symbols[0][1], objects.get(name) or instances[name]))
     return found
+
+
+def _numbers(dictionary: DataDictionary) -> set[str]:
+    """What the description states a number for, and not a flag, by the path C reaches it by. A
+    bitfield may be a flag, whose description is a ``uint8``: it refuses a ``boolean`` of a width
+    (``elf-boolean-bitfield``)."""
+    return {
+        entry.name for entry in dictionary.objects if entry.datatype is not Datatype.BOOLEAN
+    } | {
+        entry.name
+        for entry in dictionary.leaves
+        if entry.datatype is not Datatype.BOOLEAN and entry.bits is None
+    }
 
 
 def _declarations(
     name: str, held: Held, entry: ResolvedObject | ResolvedInstance
 ) -> list[Mismatch]:
-    """The units whose declaration of ``name`` states other qualifiers than its kind carries.
+    """The units whose declaration of ``name`` states other qualifiers than its kind carries. The
+    type it states is held to the definition's (:func:`ddd.image_types.declared_apart`).
 
     A consumer's ``extern`` that leaves out ``volatile`` lets its compiler read the variable once
     where the description says something else writes it, and one that leaves out ``const`` lets
@@ -215,7 +247,7 @@ def _declarations(
     stated = (entry.is_calibration, entry.volatile)
     found: list[Mismatch] = []
     for declaration in held.declarations:
-        there = peeled(declaration.type)
+        there = peeled(declaration.type, compared=True)
         if there.core == _NO_TYPE or (there.const, there.volatile) == stated:
             continue
         holds = _qualifiers(there.const, there.volatile)
@@ -305,11 +337,11 @@ def _notes(variable: Variable, *, qualifiers_only: bool, bits_only: bool) -> tup
     return (consequence, *_declared(variable))
 
 
-def _declared(variable: Variable) -> tuple[str, ...]:
+def _declared(variable: Variable, states: str = "declares") -> tuple[str, ...]:
     declared = variable.declared_at
     if declared is None:
         return ()
-    return (f"the image's debug information declares it at {declared.path}:{declared.line}",)
+    return (f"the image's debug information {states} it at {declared.path}:{declared.line}",)
 
 
 def _apart(variable: Variable, apart: Apart) -> Mismatch:

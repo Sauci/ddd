@@ -5614,6 +5614,21 @@ class TestAnOutputThatIsASecondNameOfAFileTheRunRead:
         assert Path("A.ddd.json").read_bytes() == before
         assert Path(link).is_symlink()
 
+    def test_another_case_is_named_as_the_disk_spells_it(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Windows takes the two spellings for one path and has the one file; elsewhere the second
+        is linked to the first. The message is the same."""
+        if not Path("a.ddd.json").exists():
+            os.link("A.ddd.json", "a.ddd.json")
+        before = Path("A.ddd.json").read_bytes()
+        assert main(["dump", "p.ddd.json", "-o", "a.ddd.json"]) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            "ddd: -o would write over 'a.ddd.json', which this run reads as 'A.ddd.json'; "
+            "give it a file of its own"
+        )
+        assert Path("A.ddd.json").read_bytes() == before
+
     def test_a_file_out_of_the_directory_is_named_in_full(
         self, tmp_path_factory: pytest.TempPathFactory, capsys: pytest.CaptureFixture[str]
     ) -> None:

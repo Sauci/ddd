@@ -441,7 +441,7 @@ def _root(
     address = image.globals.get(name)
     if address not in located:
         if len(each_global) > 1:
-            return _several(name, each_global)
+            return _several(name, image, each_global)
         (address,) = located
     described = located[address]
     if not image.has_object(name, address):
@@ -478,16 +478,15 @@ def _elsewhere(
     where it is. And a tool that moves an image after the link (``objcopy --change-addresses``)
     moves its symbols alone.
     """
-    from ddd.elf import DECLARED_ONLY, OTHER_SCOPE, without_address
+    from ddd.elf import DECLARED_ONLY, OTHER_SCOPE, THREAD_LOCAL, without_address
 
     defined = [each for each in named if each.missing not in (DECLARED_ONLY, OTHER_SCOPE)]
     external = [each for each in defined if each.external]
     if not defined or (address is not None and any(each.address == address for each in external)):
         return None
     if address is None:
-        for each in external:
-            if each.address is None:
-                return without_address(name, each.missing)
+        if any(each.missing == THREAD_LOCAL for each in external):
+            return without_address(name, THREAD_LOCAL)
         where = "which is a function, thread-local or not defined in the image"
     else:
         for each in external:
@@ -504,13 +503,14 @@ def _elsewhere(
         there = [each for each in defined if each.address == address]
         if there:
             return (
-                f"what the symbol table holds as the global '{name}', at {address:#x}, is a static "
-                f"by the debug information of {_units(there)}, and every object a dictionary "
-                "describes is a global"
+                f"at {address:#x}, where the symbol table holds the global '{name}', the image's "
+                f"debug information describes only the static one of {_units(there)}, and every "
+                "object a dictionary describes is a global"
             )
         where = f"at {address:#x}"
-        # A label has no size, and is of no unit that the debug information left out.
-        if image.has_object(name, address):
+        # A label has no size, nor has a name the linker was given for another (--defsym): neither
+        # is of a unit that the debug information left out.
+        if image.symbol_size(name, address) is not None:
             where += _ending(image)
     return (
         f"the image's debug information describes only the '{name}' of {_units(defined)}, and not "
@@ -518,23 +518,30 @@ def _elsewhere(
     )
 
 
-def _several(name: str, each_global: Sequence[Sequence[Variable]]) -> str:
+def _several(name: str, image: Image, each_global: Sequence[Sequence[Variable]]) -> str:
     """Why the object ``name`` is placed at none of ``each_global``, the globals of the name by what
     the units describe of each: the symbol table does not say which is the program's.
 
     That a single one has an address says nothing: the linker can leave the debug information of one
-    that nothing uses and that it discards, and the one it keeps may be a library's own.
+    that nothing uses and that it discards, and the one it keeps may be a library's own. Nor is each
+    a variable of the program or of a library: one may be a weak definition, or a weak alias, that
+    another replaced.
     """
     from ddd.image_types import some
 
     said = []
     for described in each_global:
         at = next((each.address for each in described if each.address is not None), None)
-        where = f"without an address ({described[0].missing})" if at is None else f"at {at:#x}"
+        if at is None:
+            where = f"without an address ({described[0].missing})"
+        elif image.has_object(name, at):
+            where = f"at {at:#x}"
+        else:
+            where = f"at {at:#x} (where the symbol table holds none)"
         said.append(f"the one of {_units(described)} {where}")
     return (
-        f"the image's debug information describes {len(said)} globals named '{name}', and the "
-        f"symbol table does not say which is the program's: {some(said)}"
+        f"more than one '{name}' may be the program's, and the symbol table does not say which is: "
+        f"{some(said)}"
     )
 
 

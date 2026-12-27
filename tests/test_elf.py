@@ -3184,8 +3184,14 @@ class TestTheOneGlobalOfAName:
             {"type": "STT_TLS"},
             {"type": "STT_FUNC"},
             {"shndx": "SHN_UNDEF", "value": 0, "size": 0},
+            {"bind": "STB_WEAK", "shndx": "SHN_UNDEF", "value": 0, "size": 0},
         ],
-        ids=["of each thread", "a function", "undefined, as of another image"],
+        ids=[
+            "of each thread",
+            "a function",
+            "undefined, as of another image",
+            "weak and undefined, as of none",
+        ],
     )
     def test_one_that_is_no_variable_at_an_address_is_at_none(
         self, tmp_path: Path, stated: dict[str, Any]

@@ -1351,10 +1351,9 @@ class TestTwoGlobalsOfAName:
         assert said.startswith(
             f"{where_of(self.IMAGE)}: error[address-missing]: the image has no address for "
             "'Module_Own'; it reaches the a2l at address 0\n"
-            "    note: the image's debug information describes 2 globals named 'Module_Own', and "
-            "the symbol table does not say which is the program's: the one of 'module_def.c' at "
-            "0x403008 and the one of 'module_described.c' without an address (the linker discarded "
-            "its storage)\n"
+            "    note: more than one 'Module_Own' may be the program's, and the symbol table does "
+            "not say which is: the one of 'module_def.c' at 0x403008 and the one of "
+            "'module_described.c' without an address (the linker discarded its storage)\n"
         )
 
 

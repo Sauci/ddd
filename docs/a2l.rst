@@ -659,9 +659,9 @@ built without ``-g``, the object has no address, rather than the library's. Nor 
 where the table holds none as the global and the image shows several of the name: the linker
 may have discarded the project's, which nothing used, or made it local as well, as gold and
 lld do under ``-fvisibility=hidden`` and link-time optimisation does in any case. Build each
-file that defines an object with ``-g`` and without ``-fvisibility=hidden``. Where the image
-shows nothing of the project's, the library's is still taken for the object: one GNU ld
-discarded with the rest of its unit, say, or one built without ``-g`` that link-time
+file that defines an object with ``-g``, and without ``-fvisibility=hidden`` and ``-flto``.
+Where the image shows nothing of the project's, the library's is still taken for the object:
+one GNU ld discarded with the rest of its unit, say, or one built without ``-g`` that link-time
 optimisation made local. An image linked position independent (``-pie``, or ``-static-pie``,
 which a hosted toolchain's default often is) holds offsets from where it loads, not the
 addresses of a run: the a2l states them as they are, which is right for a project that adds its

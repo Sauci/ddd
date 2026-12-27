@@ -33,6 +33,7 @@ import traceback
 import types
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, cast
 from zipimport import zipimporter
@@ -215,8 +216,13 @@ def plugin_files(spelling: str, base: Path, *, run_plugins: bool = True) -> tupl
     return tuple(sorted(path.resolve() for path in source.parent.rglob("*.py")))
 
 
-_NAMESPACE: Final = vars(types.ModuleType)["__dict__"]
-"""What reads the namespace of a module without asking the module (:func:`imported_files`)."""
+def _unasked(thing: object, kind: type, name: str) -> Any:
+    """What ``thing`` holds under ``name`` where it is a ``kind``, and ``None`` where it holds
+    nothing there or is none. Told by its type, and read as every ``kind`` keeps it, past what a
+    subclass makes of an attribute: nothing of ``thing`` is run (:func:`imported_files`)."""
+    if not issubclass(type(thing), kind):
+        return None
+    return vars(kind)["__dict__"].__get__(thing).get(name)
 
 
 def imported_files() -> list[Path]:
@@ -226,26 +232,29 @@ def imported_files() -> list[Path]:
     A project names its plugins and not what those import - a helper beside one, a package several
     share, imported with the plugin or in a hook - and python finds those without DDD. So python is
     asked, whose ``sys.modules`` holds what it imported, and what a plugin was loaded from by its
-    path with it (:func:`_load_from_path`). Code that is not in there was read unseen, as a table a
-    plugin opens is: a module whose import failed, and a file that a plugin runs without entering
-    it. What a build has to watch is another question (:func:`plugin_files`).
+    path with it (:func:`_load_from_path`). Code whose file it does not name was read unseen, as a
+    table a plugin opens is: a file that a plugin runs without entering it there, a module whose
+    import failed, one that put something else in its place. What a build has to watch is another
+    question (:func:`plugin_files`).
 
     Nothing is run to ask. ``sys.modules`` holds whatever somebody put there: ``None`` for a module
     nobody may import, an object of any type, and a module that imports what it stands for as soon
-    as an attribute of it is read. So each is taken for a module by its type, and its namespace read
-    as the type of every module keeps it, past what a subclass makes of an attribute.
+    as an attribute of it is read. A module made by hand may say anything of its file and of what
+    loaded it. So each is read past what it would answer (:func:`_unasked`).
 
     A module out of a zip file on python's path names a file in it, by a path that nothing stands at
-    on the disk. What was read is the archive.
+    on the disk. What was read is the archive, which python names as it was put on its path:
+    relative to the working directory of that moment, where a plugin put it there so.
     """
     files: list[Path] = []
     for module in sys.modules.copy().values():
-        if issubclass(type(module), types.ModuleType):
-            namespace = _NAMESPACE.__get__(module)
-            file = namespace.get("__file__")
-            if isinstance(file, str):
-                loader = getattr(namespace.get("__spec__"), "loader", None)
-                files.append(Path(loader.archive if isinstance(loader, zipimporter) else file))
+        file = _unasked(module, types.ModuleType, "__file__")
+        spec = _unasked(module, types.ModuleType, "__spec__")
+        loader = _unasked(spec, ModuleSpec, "loader")
+        if issubclass(type(loader), zipimporter):
+            file = loader.archive
+        if issubclass(type(file), str):
+            files.append(Path(file))
     return files
 
 

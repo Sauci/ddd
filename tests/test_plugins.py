@@ -16,7 +16,7 @@ import sys
 import threading
 import types
 import zipfile
-from importlib.machinery import SourceFileLoader
+from importlib.machinery import ModuleSpec, SourceFileLoader
 from pathlib import Path
 
 import jsonschema
@@ -540,11 +540,18 @@ class TestWhatAProcessImported:
         assert not info.comparison
 
 
+class Mute:
+    """An object that answers nothing it is asked, not what its class is."""
+
+    def __getattribute__(self, name: str) -> object:
+        raise RuntimeError(f"asked for {name}")
+
+
 class TestTheFilesPythonImported:
     """The files a run read as code: :func:`ddd.plugins.imported_files`.
 
     A project names its plugins, and not the modules those import, which python finds and runs
-    behind DDD's back. ``sys.modules`` has them all, and what else somebody put there.
+    behind DDD's back. ``sys.modules`` has those it holds, and what else somebody put there.
     """
 
     def test_a_plugin_and_what_it_imports_are_among_them(self, importable: Path) -> None:
@@ -578,11 +585,6 @@ class TestTheFilesPythonImported:
         """``None`` stands for a module nobody may import, and any object may stand for one that
         is made by hand, one that answers nothing it is asked among them. A module has no file
         where it was made, and what it says its file is may be no text."""
-
-        class Mute:
-            def __getattribute__(self, name: str) -> object:
-                raise RuntimeError(f"asked for {name}")
-
         before = imported_files()
         for name, stands in {
             "a_none": None,
@@ -590,11 +592,31 @@ class TestTheFilesPythonImported:
             "a_made": types.ModuleType("a_made"),
             "a_fileless": types.ModuleType("a_fileless"),
             "a_nameless": types.ModuleType("a_nameless"),
+            "a_muted": types.ModuleType("a_muted"),
         }.items():
             monkeypatch.setitem(sys.modules, name, stands)
         monkeypatch.setattr(sys.modules["a_fileless"], "__file__", None, raising=False)
         monkeypatch.setattr(sys.modules["a_nameless"], "__file__", b"a.py", raising=False)
+        monkeypatch.setattr(sys.modules["a_muted"], "__file__", Mute(), raising=False)
         assert imported_files() == before
+
+    def test_a_module_is_there_by_its_file_whatever_loaded_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Python keeps with a module what it was loaded by, which tells one out of an archive.
+        With one made by hand there may be any object, or a record of python's own that names any
+        for its loader, and neither is asked."""
+        made = {
+            "a_specless": None,
+            "a_mute_spec": Mute(),
+            "a_mute_loader": ModuleSpec("a_mute_loader", Mute()),  # type: ignore[arg-type]
+        }
+        for name, spec in made.items():
+            module = types.ModuleType(name)
+            module.__file__ = str(tmp_path / f"{name}.py")
+            module.__spec__ = spec  # type: ignore[assignment]
+            monkeypatch.setitem(sys.modules, name, module)
+        assert imported_files()[-3:] == [tmp_path / f"{name}.py" for name in made]
 
     def test_none_is_loaded_by_being_looked_at(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

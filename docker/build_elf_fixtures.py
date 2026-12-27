@@ -208,6 +208,14 @@ NEGATIVES = (
         ("-gdwarf-5", "-fdata-sections", "-ffunction-sections", "-Wl,--gc-sections"),
         module=("module_def", "module_use"),
     ),
+    Negative(
+        "module-hidden",
+        "module_hidden",
+        ("-gdwarf-5", "-fdata-sections", "-ffunction-sections", "-Wl,--gc-sections"),
+        plain=("module_cal",),
+        module=("module_def", "module_use"),
+        link=("-fuse-ld=lld",),
+    ),
     Negative("sections-overlaid", "overlay", ("-gdwarf-5", "-Wl,-T,overlay.ld")),
     Negative("split-dwarf", "type_units", ("-gdwarf-5", "-gsplit-dwarf")),
     Negative("split-dwarf-4", "type_units", ("-gdwarf-4", "-gsplit-dwarf")),
@@ -266,13 +274,14 @@ sizes, an array of two lengths, a weak definition over a strong one, and pairs o
 one unit built without ``-g`` whose symbols are larger than the description of the unit that has
 it; two units that declare what a third defines, by one header that is out of date; a module whose
 variables were made local before it was linked, beside an application that has two of their names as
-well, one of them in a unit without ``-g``, and beside one that has all three, built with ``-g``;
-two sections a linker script overlays at one address; images whose debug information is less than
-the reader looks for: one split into ``.dwo`` files by ``-gsplit-dwarf`` at DWARF 5, one at DWARF 4,
-where GNU's extension names the skeleton's file another way, and one that ``-g1`` leaves without
-types; a C++ unit, which the reader refuses in part; and what clang makes of variables beyond
-``-O2``: blocks of them, one of which the linker discards, link-time optimisation, and the thin kind
-of it, linked by GNU ld, and by lld with ``-Wl,-x``."""
+well, one of them in a unit without ``-g``, beside one that has all three, built with ``-g``, and
+beside one whose own variables are hidden, which lld makes local too; two sections a linker script
+overlays at one address; images whose debug information is less than the reader looks for: one split
+into ``.dwo`` files by ``-gsplit-dwarf`` at DWARF 5, one at DWARF 4, where GNU's extension names the
+skeleton's file another way, and one that ``-g1`` leaves without types; a C++ unit, which the reader
+refuses in part; and what clang makes of variables beyond ``-O2``: blocks of them, one of which the
+linker discards, link-time optimisation, and the thin kind of it, linked by GNU ld, and by lld with
+``-Wl,-x``."""
 
 _SYMBOL = re.compile(
     r"^\s*\d+:\s+[0-9a-f]+\s+(?P<size>0x[0-9a-f]+|\d+)\s+(?P<type>\w+)\s+\w+\s+\w+\s+"

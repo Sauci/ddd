@@ -216,13 +216,14 @@ def test_two_units_are_compiled_with_a_header_that_is_out_of_date() -> None:
     assert declared == {"externs_a.c": [*header, "Extern_Bound"], "externs_b.c": header}
 
 
-def each_binding(image: str) -> list[tuple[str, str]]:
-    """The binding of every object symbol of an image with its name, which two may have."""
+def each_symbol(image: str) -> list[tuple[str, str, str]]:
+    """The binding and the visibility of every object symbol of an image with its name, which two
+    may have."""
     with (OUTPUT / f"{image}.elf").open("rb") as stream:
         symbols = ELFFile(stream).get_section_by_name(".symtab")
         assert symbols is not None
         return sorted(
-            (symbol.name, symbol["st_info"]["bind"])
+            (symbol.name, symbol["st_info"]["bind"], symbol["st_other"]["visibility"])
             for symbol in symbols.iter_symbols()
             if symbol["st_info"]["type"] == "STT_OBJECT"
         )
@@ -231,11 +232,11 @@ def each_binding(image: str) -> list[tuple[str, str]]:
 def test_the_variables_of_a_module_were_made_local_before_it_was_linked() -> None:
     """What module-localized.elf is there for: the application has two of the module's names too,
     one in a unit built without ``-g``, and one that the linker discarded of the module's."""
-    assert each_binding("module-localized") == [
-        ("Module_Dropped", "STB_GLOBAL"),
-        ("Module_Own", "STB_LOCAL"),
-        ("Module_Undescribed", "STB_GLOBAL"),
-        ("Module_Undescribed", "STB_LOCAL"),
+    assert each_symbol("module-localized") == [
+        ("Module_Dropped", "STB_GLOBAL", "STV_DEFAULT"),
+        ("Module_Own", "STB_LOCAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_GLOBAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_LOCAL", "STV_DEFAULT"),
     ]
     found = entries("module-localized")
     assert [(unit, name) for unit, name, operations, _ in found if operations] == [
@@ -256,17 +257,37 @@ def test_the_application_beside_a_module_of_the_same_names_is_described_as_well(
     """What module-described.elf is there for: the debug information has two globals of each name,
     and the symbol table one, which is the application's; or none, of the one that nothing in the
     application reads."""
-    assert each_binding("module-described") == [
-        ("Module_Dropped", "STB_GLOBAL"),
-        ("Module_Own", "STB_LOCAL"),
-        ("Module_Undescribed", "STB_GLOBAL"),
-        ("Module_Undescribed", "STB_LOCAL"),
+    assert each_symbol("module-described") == [
+        ("Module_Dropped", "STB_GLOBAL", "STV_DEFAULT"),
+        ("Module_Own", "STB_LOCAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_GLOBAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_LOCAL", "STV_DEFAULT"),
     ]
     found = entries("module-described")
     assert [(unit, name) for unit, name, operations, _ in found if operations] == [
         (unit, name)
         for unit in ("module_described.c", "module_def.c")
         for name in ("Module_Undescribed", "Module_Dropped", "Module_Own")
+    ]
+
+
+def test_the_application_beside_a_module_of_the_same_names_hides_its_own() -> None:
+    """What module-hidden.elf is there for: lld made the application's variables local, and what is
+    left of their having been global is that their symbols are hidden."""
+    assert each_symbol("module-hidden") == [
+        ("Module_Alone", "STB_LOCAL", "STV_HIDDEN"),
+        ("Module_Dropped", "STB_LOCAL", "STV_HIDDEN"),
+        ("Module_Own", "STB_LOCAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_LOCAL", "STV_DEFAULT"),
+        ("Module_Undescribed", "STB_LOCAL", "STV_HIDDEN"),
+    ]
+    found = entries("module-hidden")
+    assert [(unit, name) for unit, name, operations, _ in found if operations] == [
+        ("module_hidden.c", "Module_Dropped"),
+        ("module_hidden.c", "Module_Alone"),
+        ("module_def.c", "Module_Undescribed"),
+        ("module_def.c", "Module_Dropped"),
+        ("module_def.c", "Module_Own"),
     ]
 
 

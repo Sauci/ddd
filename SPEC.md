@@ -2674,7 +2674,7 @@ named `.ddd-manifest.json` beside them, and on a later run it removes the record
 longer writes: a component dropped from a project stops being rendered, and its header - which
 no build system can declare, its name coming out of a description file rather than out of the
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
-component's include path. Two rules bound this. Only files the tool itself wrote are ever
+component's include path. Three rules bound this. Only files the tool itself wrote are ever
 removed: a file the manifest does not name is left alone, whatever it looks like - but for the
 stage of a run, a file DDD itself wrote under a name only DDD gives a file
 ([section 7](#7-tool-interface)) - and so is a file it names that no longer holds the bytes
@@ -2683,8 +2683,11 @@ or that cannot be read, which the run leaves in place, names in a note, and reco
 so that no later run takes it back. A recorded
 file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
 name, a file the run writes - a disk that does not tell case apart names one file both
-`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. And only the
-artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
+`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. A file that DDD knows
+the run read ([section 7](#7-tool-interface)) is not removed either, though the tool wrote it: a
+header that a template now includes, or a module that a plugin now imports, has become one of the
+project's sources, and is left in place, named in a note and recorded no longer in the same way. And
+only the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
 `--without` or stops naming a plugin. A dictionary a run writes into that directory, at any
@@ -3351,8 +3354,7 @@ least:
   `--dictionary FILE`, a path relative to the working directory, which writes the resolved
   dictionary - the text `ddd dump` prints - in the same write as the artefacts, all of them or none;
   it counts as something to write, and a path an artefact of the run is written to is refused, as is
-  one the run read - a description or a plugin, the image, the address map, the A2L module fragment
-  or any template under the template directory, at any depth - a dry run refusing it as a run does.
+  a file the run read, a dry run refusing either as a run does.
   The path the run keeps its manifest under ([section 5](#5-generated-artefacts)) is refused as
   well, there being a manifest yet or not.
 - `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
@@ -3501,8 +3503,9 @@ whether the candidate file can replace the baseline file
 ([section 4.1](#41-comparing-two-deliveries)). `generate` adds the files it wrote under `generated`,
 one `{path, status}` per file with `status` one of `created`, `updated`, `unchanged`, `removed` and
 `kept` - the last two being files an earlier run wrote that this one no longer writes, `removed`
-taken away and `kept` left in place because it no longer holds the bytes recorded for it, or cannot
-be read, which the text report names in a note ([section 5](#5-generated-artefacts)) - and `path`
+taken away and `kept` left in place because the run read it, or because it no longer holds the bytes
+recorded for it or cannot be read, which the text report names in a note
+([section 5](#5-generated-artefacts)) - and `path`
 spelled as the run was asked for it, and `dump` and `tool from-elf` keep their stdout for their
 payload, the dictionary and the declarations, reporting findings on stderr - with `--format json`
 the findings document goes there too, so stdout carries the payload alone in both formats; given
@@ -3557,13 +3560,13 @@ plugin check that no loaded plugin registers, or one its plugin registers as fix
 until the project is read ([section 3.11](#311-plugins)) and not held at all by a
 `ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to, an
 address map or an image that cannot be read, a `--renames` file, a dumped dictionary or an artefact
-that cannot be written, an output path naming a file the run itself read - `ddd dump -o`,
-`ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each refuse
-one, as `ddd build-info -o` refuses the description it names, and `ddd schema -o` and
-`ddd build-info -o` refuse any path named `*.ddd.json`, naming it, since nothing DDD writes is ever
-a file it read - a `ddd compare --plugin` refused beside a *candidate* given as a project
-description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would write
-nothing - is printed after the findings gathered so far - a comparison's own findings and a
+that cannot be written, an output path naming a file the run itself read, by the rule stated below -
+`ddd dump -o`, `ddd compare --renames`, `ddd generate --dictionary`, an artefact of `ddd generate`,
+`ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf -o` each refuse one, naming it, and
+`ddd schema -o` and `ddd build-info -o`, neither of which writes a description, refuse any path
+named `*.ddd.json` besides - a `ddd compare --plugin` refused beside a *candidate* given as a
+project description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would
+write nothing - is printed after the findings gathered so far - a comparison's own findings and a
 baseline's carried errors included - are reported in the requested format first, because a failed
 run is exactly the run whose findings its reader needs; the exit code is still 2. `dump` reports
 them on stderr, as it reports everything. A findings exit is reserved for findings reported *as
@@ -3596,6 +3599,24 @@ no stage and no rename, and reported `updated`. A directory where a file is to g
 write through: the write is refused at once, and the run stops there with an error naming it.
 These rules hold of every file written the way `generate` writes an artefact: its
 `--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`.
+
+A run **shall** write no output over a file it read. It reads the files its command line names - a
+description, a dictionary, an image, an address map, an A2L module fragment, a plugin - and those
+they lead to: the descriptions a project includes and the plugins it names; the file of every module
+that Python holds as imported when the run writes, one that a plugin imports among them, or the
+archive it came out of; and, where the run renders C, every template under the template directory,
+at any depth though not through a symbolic link to a directory, and every file a template imports,
+includes or extends, whatever it is called and wherever a link in the directory leads. A file is
+told by what it is on the disk, not by its spelling alone: a hard link to it is that file, and so is
+another spelling of its name on a disk that does not tell case apart. An output path that leads to
+one is refused before anything is written, a usage error naming the path and, where the file goes by
+another name, that one as well. DDD does not see what a plugin opens by itself, nor code whose file
+`sys.modules` does not name: what a plugin runs without entering it there, a module whose import
+failed, one that put something else in its place. Such a file is written over where an output path
+names it, and taken back as any other where an earlier run wrote it and this one no longer does
+([section 5](#5-generated-artefacts)). A stage, named as stated above, and the manifest
+([section 5](#5-generated-artefacts)) have names only DDD gives a file, and a project keeps no file
+of its own under one: what stands there is taken away or written over, read or not.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

@@ -16,6 +16,7 @@ from conftest import (
     TEMPLATES,
     component,
     declare,
+    directory_link,
     project,
     render_files,
     run_analysis,
@@ -32,6 +33,7 @@ from ddd.backends import (
     render,
 )
 from ddd.backends.a2l.types import A2L_TYPE
+from ddd.backends.base import make_environment, render_template, templates_opened
 from ddd.backends.c.types import C_TYPE, LITERAL_SUFFIX
 from ddd.ir import DataDictionary
 from ddd.models import Datatype, ObjectKind
@@ -737,6 +739,93 @@ class TestTemplateErrorReporting:
         assert str(caught.value) == (
             "cannot render template 'main.c.jinja2', line 2: 'None' has no attribute 'x'"
         )
+
+
+class TestTheTemplatesARunOpens:
+    """Which files a run reads as templates: :func:`ddd.backends.base.templates_opened`.
+
+    A template reaches another by a name written in it, whatever the file is called and wherever
+    a linked folder leads, so nothing but the loader can say which files a run read, and it says
+    so as it opens them.
+    """
+
+    def made(self, tree: Path, files: dict[str, str]) -> Path:
+        """A template directory holding these files, and a shared one it reaches by a link."""
+        templates = tree / "tpl"
+        shared = tree / "shared"
+        for directory in (templates / "parts", shared):
+            directory.mkdir(parents=True)
+        directory_link(templates / "linked", shared)
+        for name, text in files.items():
+            (templates / name).write_text(text, encoding="utf-8")
+        return templates
+
+    def opened(self, templates: Path, name: str = "a.c.jinja2") -> tuple[str, list[Path]]:
+        """What ``name`` renders, and the files opened meanwhile."""
+        opened: list[Path] = []
+        with templates_opened(opened):
+            made = render_template(make_environment(templates), name, templates / "out.c")
+        return made.content, opened
+
+    @pytest.mark.parametrize(
+        ("helper", "names"),
+        [
+            pytest.param("macros.txt", "{% import 'macros.txt' as m %}{{ m.hi() }}", id="import"),
+            pytest.param("m", "{% from 'm' import hi %}{{ hi() }}", id="from-import"),
+            pytest.param("parts/x.h", "{% include 'parts/x.h' %}", id="include"),
+            pytest.param("x.h", "{% include '/x.h' %}", id="a-leading-slash"),
+            pytest.param("x.h", "{% include ['gone.h', 'x.h'] %}", id="the-one-there-of-two"),
+            pytest.param("base.inc", "{% extends 'base.inc' %}", id="extends"),
+            pytest.param("linked/x.h", "{% include 'linked/x.h' %}", id="a-linked-folder"),
+        ],
+    )
+    def test_a_file_a_template_reaches_is_opened(self, helper: str, names: str, tree: Path) -> None:
+        """Whatever it is called, and by its path as the disk has it once it is resolved."""
+        text = "{% macro hi() %}hi{% endmacro %}\n"
+        templates = self.made(tree, {"a.c.jinja2": names, helper: text, "unnamed.txt": text})
+        read = [templates / "a.c.jinja2", templates / helper]
+        assert self.opened(templates)[1] == read
+        assert (templates / helper).resolve().parent.name == (
+            "shared" if helper.startswith("linked/") else (templates / helper).parent.name
+        )
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            pytest.param("{% include 'gone.h' ignore missing %}", id="one-that-is-not-there"),
+            pytest.param("{% if false %}{% include 'x.h' %}{% endif %}", id="a-branch-not-taken"),
+            pytest.param("{# {% include 'x.h' %} #}", id="a-comment"),
+        ],
+    )
+    def test_a_file_a_template_only_names_is_not_opened(self, names: str, tree: Path) -> None:
+        templates = self.made(tree, {"a.c.jinja2": names, "x.h": "x\n"})
+        assert self.opened(templates)[1] == [templates / "a.c.jinja2"]
+
+    def test_the_file_is_the_one_that_was_opened(self, tree: Path) -> None:
+        """A directory spelled through ``..`` after a link is the linked folder's parent where the
+        system walks the path, and the link's own where it shortens the text first, as Windows
+        does. Either way the file named is the one whose text was rendered."""
+        for directory in ("tpl", "far/tpl", "far/deep"):
+            (tree / directory).mkdir(parents=True)
+        for directory in ("tpl", "far/tpl"):
+            (tree / directory / "a.c.jinja2").write_text(f"{directory}\n", encoding="utf-8")
+        directory_link(tree / "link", tree / "far" / "deep")
+        content, opened = self.opened(tree / "link" / ".." / "tpl")
+        assert [path.read_text(encoding="utf-8") for path in opened] == [content]
+
+    def test_what_is_opened_outside_the_block_is_not_kept(self, tree: Path) -> None:
+        """Before it, after it, and after one that ended in an error: a run asks for its own."""
+        templates = self.made(tree, {"a.c.jinja2": "x\n", "b.c.jinja2": "{{ none.x }}\n"})
+        opened: list[Path] = []
+        environment = make_environment(templates)
+        environment.get_template("a.c.jinja2")
+        with (
+            pytest.raises(ValueError, match="'None' has no attribute 'x'"),
+            templates_opened(opened),
+        ):
+            render_template(environment, "b.c.jinja2", tree / "out.c")
+        make_environment(templates).get_template("a.c.jinja2")
+        assert opened == [templates / "b.c.jinja2"]
 
 
 class TestObjectViewComposition:

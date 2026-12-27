@@ -19,8 +19,9 @@ import os
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -35,6 +36,7 @@ from jinja2 import (
 )
 
 from ddd.ir import DataDictionary
+from ddd.paths import Files
 
 STAGING_SUFFIX: Final = ".ddd-staging"
 """What :func:`write` appends to a target's name to stage that target's bytes beside it.
@@ -125,8 +127,9 @@ class WriteStatus(StrEnum):
     UNCHANGED = "unchanged"
     REMOVED = "removed"
     KEPT = "kept"
-    """A file an earlier run wrote and this one no longer writes, left in place because it does not
-    hold the bytes recorded for it, or cannot be read (:meth:`Manifest.stale`)."""
+    """A file an earlier run wrote and this one no longer writes, left in place because this run
+    read it, or because it does not hold the bytes recorded for it, or cannot be read
+    (:meth:`Manifest.stale`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,21 +205,6 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _identities(paths: Iterable[Path]) -> set[tuple[int, int]]:
-    """What each of ``paths`` that can be looked at is on the disk: its device and its file number,
-    which two names of one file share, as :func:`os.path.samefile` compares them. A file number
-    of 0 is none, which a system reports where it has no number to give: such a file is told
-    apart from no other, so that every recorded file would otherwise pass for one the run
-    writes, and none would be taken back."""
-    found: set[tuple[int, int]] = set()
-    for path in paths:
-        with contextlib.suppress(OSError):
-            status = path.stat()
-            if status.st_ino:
-                found.add((status.st_dev, status.st_ino))
-    return found
-
-
 @dataclass(frozen=True, slots=True)
 class Manifest:
     """The output directory a ``generate`` run owns, and the artefacts it produced into it.
@@ -228,13 +216,15 @@ class Manifest:
     exactly the ones it cannot know at configure time. So a run records the files it wrote
     here, and the next one removes those it no longer writes.
 
-    Two rules bound that. **Only what this tool wrote is ever removed**: a file the manifest
+    Three rules bound that. **Only what this tool wrote is ever removed**: a file the manifest
     does not name - a hand-written header beside the artefacts, an object file, a note - is
     not ours, and is left alone however stale it looks. A file it names is ours only while it
     holds the bytes this tool recorded writing there, whose digest the manifest keeps beside its
     name: one that holds others - edited or replaced by hand, or renamed into place by a run that
     then failed - or that cannot be read is left where it is and named, and the record names it no
-    longer. And **only the artefacts this run
+    longer. **Nothing this run read is removed**, though this tool wrote it: a header a template
+    takes since, or a module a plugin imports, is one of the project's sources by now, and is left
+    and named the same way; ``read`` is what the run read. And **only the artefacts this run
     produced** are weighed: ``ddd generate a2l`` into the directory a ``generate all`` filled
     regenerates the A2L "without touching the sources the image was built from"
     (``SPEC.md`` section 6), so the c entries of the manifest are carried over untouched
@@ -244,6 +234,7 @@ class Manifest:
 
     directory: Path
     artefacts: Iterable[str]
+    read: Files = field(default_factory=Files)
 
     def __post_init__(self) -> None:
         # Resolved once, here: the paths a run writes are resolved (:func:`render` resolves
@@ -292,35 +283,36 @@ class Manifest:
         """The recorded files this run no longer writes: those it removes, in the order it
         removes them, and those it leaves in place.
 
-        A file is removed while it holds the bytes recorded for it, which are this tool's. One
-        that holds others - edited or replaced by hand, or renamed into place by a run that then
-        failed, its record left as it stood - is no longer this tool's to take back: it is left in
-        place for the caller to name, and the record this run writes no longer names it
-        (:meth:`record`), so that no later run takes it back either. One that cannot be
-        read is left so too, since nothing shows that it still holds what was recorded. Which of
-        the two a file is, and why its bytes differ, is not said: the note says what is known.
-        A file a record of format 1 names, with no digest, is
-        neither removed nor named. Only a regular file is weighed, and read: whatever else stands
-        at a recorded path - a fifo a run wrote through, a directory - is neither.
+        A file is removed while it holds the bytes recorded for it, which are this tool's, unless
+        this run read it: the run was made from it, whoever wrote it, and the next one would fail
+        for want of it. One that holds others - edited or replaced by hand, or renamed into place
+        by a run that then failed, its record left as it stood - is no longer this tool's to take
+        back. Either is left in place for the caller to name, and the record this run writes no
+        longer names it (:meth:`record`), so that no later run takes it back either. One that
+        cannot be read is left so too, since nothing shows that it still holds what was recorded.
+        Which of these a file is, and why its bytes differ, is not said here. A file a record of
+        format 1 names, with no digest, is neither removed nor named. Only a regular file is
+        weighed, and read: whatever else stands at a recorded path - a fifo a run wrote through, a
+        directory - is neither.
 
-        A recorded file is weighed by what it is on the disk, not by its spelling alone: one that
-        is a file this run writes or finds unchanged, under another name - as
-        :func:`os.path.samefile` tells two paths apart - is no file this run no longer writes. A
-        disk that does not tell case apart, read through posix paths, spells one file ``Sensor.h``
-        and ``SENSOR.h``, so that a component whose name changed only in its case had the run
-        take back the header it had just written."""
+        A recorded file is weighed by what it is on the disk, not by its spelling alone
+        (:class:`~ddd.paths.Files`): one that is a file this run writes or finds unchanged, under
+        another name, is no file this run no longer writes. A disk that does not tell case apart,
+        read through posix paths, spells one file ``Sensor.h`` and ``SENSOR.h``, so that a
+        component whose name changed only in its case had the run take back the header it had just
+        written."""
         removed: list[Path] = []
         kept: list[Path] = []
-        same = _identities(written)
+        current = Files(written)
         for name, entry in sorted(previous.items()):
             if entry.artefact not in self.artefacts:
                 continue
             path = resolve_from_existing(self.directory / name)
             # A name that climbs out of the directory, or an absolute one, comes from a hand
             # edit of the record rather than from a run: the directory is what this owns.
-            if not path.is_relative_to(self.directory) or path in written or not path.is_file():
+            if not path.is_relative_to(self.directory) or current.find(path) is not None:
                 continue
-            if _identities([path]) & same:
+            if not path.is_file():
                 continue
             if entry.digest is None:
                 continue
@@ -328,7 +320,7 @@ class Manifest:
                 holds = _digest(path.read_bytes()) == entry.digest
             except OSError:
                 holds = False
-            if holds:
+            if holds and self.read.find(path) is None:
                 removed.append(path)
             else:
                 kept.append(path)
@@ -543,7 +535,8 @@ def write(
     named in it, so the next run tries again instead of losing sight of it. The record is not
     a result: what a run reports is what it generated, and this is the bookkeeping underneath.
     A file it names that the run no longer writes is reported ``removed`` while it holds the
-    bytes recorded for it, and ``kept``, left in place, where it holds others or cannot be read.
+    bytes recorded for it, and ``kept``, left in place, where it holds others or cannot be read,
+    and where the run read it.
     Once the record is in place, the run takes away what a run killed before it was done left at
     the name of a stage beside each file the last record or this run names, and beside the record
     (:meth:`Manifest.stages`), as the stage's own rule takes away what stands at its name
@@ -832,10 +825,48 @@ def describe_write_failure(error: OSError, shown: str) -> str:
     return f"cannot write '{shown}': {detail}"
 
 
+_OPENED: Final[ContextVar[list[Path] | None]] = ContextVar("opened", default=None)
+"""Where the files opened as templates are kept while a run asks for them
+(:func:`templates_opened`); ``None``, keeping none, everywhere else."""
+
+
+@contextlib.contextmanager
+def templates_opened(into: list[Path]) -> Iterator[None]:
+    """Keep in ``into`` every file that an environment of :func:`make_environment` opens while the
+    block lasts, in the order they are opened: what a run read as templates, which a run asks for
+    so that it writes over none of them (``SPEC.md`` section 7).
+
+    A template reaches another by a name in its own text - ``{% import "macros.txt" as m %}`` -
+    whatever the file is called, and through a folder that is a link wherever that leads. So what
+    a run reads does not follow from the names in the template directory, and is noted by the
+    loader, which finds and opens each."""
+    token = _OPENED.set(into)
+    try:
+        yield
+    finally:
+        _OPENED.reset(token)
+
+
+class _TemplateLoader(FileSystemLoader):
+    """The templates of one directory, each noted as it is opened (:func:`templates_opened`)."""
+
+    def get_source(
+        self, environment: Environment, template: str
+    ) -> tuple[str, str, Callable[[], bool]]:
+        found = super().get_source(environment, template)
+        opened = _OPENED.get()
+        if opened is not None:
+            # Joined as jinja joined it to open it. The path it hands back is that one shortened
+            # as text, which names another file where the directory is spelled through `..` after
+            # a link. A name that starts with a slash is looked for in the directory all the same.
+            opened.append(Path(self.searchpath[0], *template.split("/")))
+        return found
+
+
 def make_environment(template_dir: Path) -> Environment:
     """A jinja environment configured the way generated source files want it."""
     return Environment(
-        loader=FileSystemLoader(template_dir),
+        loader=_TemplateLoader(template_dir),
         autoescape=False,
         trim_blocks=True,
         lstrip_blocks=True,

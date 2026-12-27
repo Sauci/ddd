@@ -379,8 +379,8 @@ a reformatted document, and writes a file as ``ddd gui`` does. Nothing in the la
 protocol or answers a request; that is what ``lsp`` and ``gui`` add above it. What it shares
 with the rest is below it: ``ranges.py`` locates a json pointer in the bytes of a document, and
 is read by the edit engine, ``identity.py`` and the plans as well, which reuse it rather than
-growing a second scanner; ``paths.py`` is how a path is resolved, and ``deliveries.py`` reads a
-dumped dictionary, which the language server's diagnostics take from it.
+growing a second scanner; ``paths.py`` is how a path is resolved and one file told from another, and
+``deliveries.py`` reads a dumped dictionary, which the language server's diagnostics take from it.
 
 ``ddd.lsp`` is two halves in one package, and only one of them speaks to an editor.
 ``ddd.lsp.server``, ``ddd.lsp.protocol`` and ``ddd.lsp.hover`` speak the language server

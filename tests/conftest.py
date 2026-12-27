@@ -713,6 +713,32 @@ def tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.fixture
+def importable(tree: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The directory of the test, where python finds the modules in it for as long as the test
+    lasts, as it finds those beside a plugin under ``PYTHONPATH``, or under ``python -m ddd`` run
+    from there. A module is imported once per process, so what was imported from it is forgotten
+    with it, by a relative path as well: the next test may have another module of the same name."""
+    monkeypatch.syspath_prepend(str(tree))
+    yield tree
+    for name, module in list(sys.modules.items()):
+        file = getattr(module, "__file__", None)
+        if file is not None and (tree / file).is_relative_to(tree):
+            del sys.modules[name]
+
+
+@pytest.fixture
+def no_file_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A system that numbers no file, and reports 0 for each, as some network disks have it."""
+    real = Path.stat
+
+    def numberless(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        found = real(path, follow_symlinks=follow_symlinks)
+        return os.stat_result((found.st_mode, 0, *found[2:]))
+
+    monkeypatch.setattr(Path, "stat", numberless)
+
+
 @pytest.fixture(autouse=True)
 def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test runs with ``DDD_TRACEBACK`` unset, whatever the shell that started the suite

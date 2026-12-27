@@ -76,6 +76,7 @@ from ddd.diagnostics import (
 from ddd.ir import DICTIONARY_FORMAT
 from ddd.loading import parse_json_text
 from ddd.models.common import OBJECT_ID_PATTERN
+from ddd.names import SCHEMA_KINDS
 
 
 class TestStandalone:
@@ -665,6 +666,93 @@ class TestGenerateOwnsItsOutputDirectory:
         generated = json.loads(capsys.readouterr().out)["generated"]
         assert generated[-1] == {"path": header.as_posix(), "status": "kept"}
         assert header.read_text(encoding="utf-8") == "mine\n"
+
+    def taken_since(self, base: Path) -> list[str]:
+        """The arguments of a ``generate c`` into its own template directory, which holds a header
+        an earlier run rendered there, ``defs.h``, and a template that takes it. The template of
+        ``defs.h`` is gone since, as when somebody goes on by hand from what DDD made once."""
+        self.project(base, "A")
+        write_tree(base, {"t/defs.h.jinja2": "#define ROWS 4\n"})
+        project_path, templates = (base / "project.ddd.json").as_posix(), (base / "t").as_posix()
+        arguments = ["generate", "c", project_path, "-t", templates, "-o", templates]
+        assert main(arguments) == EXIT_OK
+        (base / "t/defs.h.jinja2").unlink()
+        write_tree(base, {"t/{component}.h.jinja2": "{% include 'defs.h' %}\n"})
+        return arguments
+
+    @pytest.mark.parametrize("edited", [False, True], ids=["as-generated", "edited-since"])
+    @pytest.mark.parametrize(
+        ("options", "left"),
+        [
+            pytest.param([], "it is left", id="a run"),
+            pytest.param(["--dry-run"], "it would be left", id="a dry run"),
+        ],
+    )
+    def test_a_header_a_template_takes_is_left_and_named_in_a_note(
+        self,
+        tree: Path,
+        options: list[str],
+        left: str,
+        edited: bool,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """What a run read is a source of the project's, whoever wrote it: taken back, it made the
+        next run fail for want of it. It is left in place, a note says why, and the next run,
+        which reads it again, says nothing of it. The note is the same for one edited since."""
+        monkeypatch.chdir(tree)
+        arguments = self.taken_since(Path())
+        if edited:
+            Path("t/defs.h").write_text("#define ROWS 5\n", encoding="utf-8")
+        held = Path("t/defs.h").read_bytes()
+        capsys.readouterr()
+        assert main([*arguments, *options]) == EXIT_OK
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == (
+            f"note: 't/defs.h' is a file this run read: {left} in place, and no longer recorded"
+        )
+        assert not any(line.startswith(("removed", "would remove")) for line in said)
+        assert Path("t/defs.h").read_bytes() == held
+        if not options:
+            assert main(arguments) == EXIT_OK
+            assert "defs.h" not in capsys.readouterr().err
+            assert Path("t/defs.h").read_bytes() == held
+
+    def test_json_reports_a_header_a_template_takes_as_kept(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = self.taken_since(tree)
+        capsys.readouterr()
+        assert main([*arguments, "--format", "json"]) == EXIT_OK
+        generated = json.loads(capsys.readouterr().out)["generated"]
+        assert generated[-1] == {"path": (tree / "t/defs.h").as_posix(), "status": "kept"}
+        assert (tree / "t/defs.h").is_file()
+
+    def test_a_module_a_plugin_imports_is_left(
+        self, importable: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A table a run rendered as python once, and a plugin of the project imports since."""
+        self.project(importable, "A")
+        write_tree(importable, {"t/table.py.jinja2": "ROWS = 4\n", "t/unused.py.jinja2": "X = 1\n"})
+        base = importable.as_posix()
+        arguments = ["generate", "c", f"{base}/project.ddd.json", "-t", f"{base}/t", "-o", base]
+        assert main(arguments) == EXIT_OK
+        plugin = "import table\nfrom ddd.plugins import Plugin\nPLUGIN = Plugin(name='plug')\n"
+        named = project("P", "a.ddd.json", plugins=["plug.py"])
+        write_tree(importable, {"plug.py": plugin, "project.ddd.json": named})
+        for template in ("table.py.jinja2", "unused.py.jinja2"):
+            (importable / "t" / template).unlink()
+        write_tree(importable, {"t/{component}.h.jinja2": "x\n"})
+        capsys.readouterr()
+        assert main(arguments) == EXIT_OK
+        said = capsys.readouterr().err.splitlines()
+        assert said[-2:] == [
+            f"removed     {base}/unused.py",
+            f"note: '{base}/table.py' is a file this run read: it is left in place, and no longer "
+            f"recorded",
+        ]
+        assert (importable / "table.py").is_file()
+        assert not (importable / "unused.py").exists()
 
     def test_a_file_the_run_never_wrote_is_left_where_it_is(self, tree: Path) -> None:
         """Only the files this tool wrote are ever removed: whatever else a project keeps
@@ -4988,7 +5076,7 @@ class TestAnArtefactThatIsAFileTheRunRead:
         "A.ddd.json": component("A", declare("local", "X")),
     }
 
-    ARTEFACT_ADVICE = "give -o a directory of its own"
+    ARTEFACT_ADVICE = "give -o another directory"
 
     def made(self, tree: Path) -> Path:
         write_tree(tree, self.FILES)
@@ -5106,6 +5194,23 @@ class TestAnArtefactThatIsAFileTheRunRead:
         assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
         assert target.read_text(encoding="utf-8").startswith("{")
 
+    def test_a_dictionary_over_a_template_behind_a_link_that_none_takes_is_written(
+        self, tree: Path
+    ) -> None:
+        """The templates of a run are those that lie in its template directory. One behind a link
+        to a directory is read where a template takes it, and is none of the run's where none does.
+        Made with ``symlink_to``, as the file links of this suite are: python walks through a
+        junction as through a directory that lies there."""
+        root = self.made(tree)
+        for name in ("tpl/a.c.jinja2", "shared/_helper.jinja2"):
+            (tree / name).parent.mkdir()
+            (tree / name).write_text("{# one #}\n", encoding="utf-8")
+        (tree / "tpl" / "linked").symlink_to(tree / "shared", target_is_directory=True)
+        target = tree / "shared" / "_helper.jinja2"
+        arguments = ["generate", "c", str(root), "-o", str(tree / "gen"), "-t", str(tree / "tpl")]
+        assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
+        assert target.read_text(encoding="utf-8").startswith("{")
+
     def test_a_dictionary_over_a_file_the_run_did_not_read_is_written(self, tree: Path) -> None:
         """The control: the image of a run that writes no a2l is never read."""
         root = self.made(tree)
@@ -5113,6 +5218,453 @@ class TestAnArtefactThatIsAFileTheRunRead:
         arguments = ["generate", "a2l", str(root), "-o", str(tree / "gen")]
         assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
         assert target.exists()
+
+
+IMPORTED_AFTERWARDS = """
+import sys
+
+import ddd.plugins
+from ddd.cli import main
+
+imported_files, asked = ddd.plugins.imported_files, []
+
+
+def noted():
+    asked.append(set(sys.modules))
+    return imported_files()
+
+
+ddd.plugins.imported_files = noted
+code = main(sys.argv[1:])
+late = set(sys.modules) - asked[-1]
+print(code, sorted(name for name in late if getattr(sys.modules[name], "__file__", None)))
+"""
+
+
+class TestAnOutputReadBehindTheCommandLine:
+    """What a run read is more than its command line and its descriptions name.
+
+    Python imports what a plugin imports, and jinja opens what a template takes, by a name
+    written in the plugin or in the template. Such a file was written over, and so was the plugin
+    of ``--plugin``: the run said `wrote`, exited 0, and the next one failed at what it had left
+    there. Each is refused as a file the command line names is, before anything is written.
+    """
+
+    OWN_FILE: ClassVar[str] = "give it a file of its own"
+    ANOTHER_DIRECTORY: ClassVar[str] = "give -o another directory"
+    MACROS: ClassVar[str] = "{% macro banner() %}/* kept by hand */{% endmacro %}\n"
+    TAKES: ClassVar[str] = "{{% import '{name}' as m %}}{{{{ m.banner() }}}}\n"
+
+    @pytest.fixture(autouse=True)
+    def _made(self, importable: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A project with a plugin that imports a file beside it, which imports one of a package,
+        and one more in its check; the run is started there, so that every path is typed as its
+        user types it."""
+        monkeypatch.chdir(importable)
+        write_tree(
+            importable,
+            {
+                "p.ddd.json": project("P", "A.ddd.json", plugins=["plug.py"]),
+                "A.ddd.json": component("A", declare("local", "X")),
+                "plug.py": (
+                    "import helper\n"
+                    "from ddd.plugins import Plugin\n\n\n"
+                    "def check(context):\n"
+                    "    import late\n\n\n"
+                    "PLUGIN = Plugin(name='plug', check=check)\n"
+                ),
+                "helper.py": "from house import table\n",
+                "house/__init__.py": "",
+                "house/table.py": "ROWS = 1\n",
+                "house/unused.py": "ROWS = 2\n",
+                "late.py": "ROWS = 3\n",
+            },
+        )
+
+    def refused(
+        self, arguments: list[str], said: str, capsys: pytest.CaptureFixture[str], *read: str
+    ) -> None:
+        """The run ends in ``said``, a usage error, and every file is what it was."""
+        before = self.held()
+        assert before.keys() >= set(read)
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == f"ddd: {said}"
+        assert self.held() == before
+
+    @staticmethod
+    def held() -> dict[str, bytes]:
+        """What every file under the directory holds, but for what python compiled."""
+        return {
+            path.as_posix(): path.read_bytes()
+            for path in sorted(Path().rglob("*"))
+            if path.is_file() and "__pycache__" not in path.parts
+        }
+
+    DUMP: ClassVar[list[str]] = ["dump", "p.ddd.json", "-o"]
+    COMPARE: ClassVar[list[str]] = ["compare", "p.ddd.json", "p.ddd.json", "--renames"]
+    SCHEMA: ClassVar[list[str]] = ["schema", "component", "--plugin", "plug.py", "-o"]
+    GENERATE: ClassVar[list[str]] = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary"]
+
+    @pytest.mark.parametrize("name", ["plug.py", "helper.py", "house/__init__.py"])
+    @pytest.mark.parametrize("command", [DUMP, COMPARE, SCHEMA, GENERATE], ids=lambda c: c[0])
+    def test_a_module_that_was_imported_is_refused(
+        self, command: list[str], name: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The plugin itself, a file beside it, and one of the package that imports."""
+        said = f"{command[-1]} would write over '{name}', which this run reads; {self.OWN_FILE}"
+        self.refused([*command, name], said, capsys, name)
+
+    def test_the_plugin_of_an_archived_delivery_is_refused(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd compare --plugin`` runs the plugin of two dictionaries, which name none."""
+        assert main([*self.DUMP, "old.json"]) == EXIT_OK
+        arguments = ["compare", "old.json", "old.json", "--plugin", "plug.py", "--renames"]
+        said = f"--renames would write over 'plug.py', which this run reads; {self.OWN_FILE}"
+        self.refused([*arguments, "plug.py"], said, capsys)
+
+    @pytest.mark.parametrize("command", [DUMP, COMPARE, GENERATE], ids=lambda c: c[0])
+    def test_a_module_imported_in_a_hook_is_refused(
+        self, command: list[str], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What was imported is asked when the run has read all it reads."""
+        said = f"{command[-1]} would write over 'late.py', which this run reads; {self.OWN_FILE}"
+        self.refused([*command, "late.py"], said, capsys)
+
+    def test_a_module_imported_while_a_schema_is_made_is_refused(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A plugin's model may make part of its schema when it is asked for it, and import what it
+        makes that from. The text is made before it is asked what was read."""
+        model = (
+            "from pydantic import BaseModel, ConfigDict\n"
+            "from ddd.plugins import Plugin\n\n\n"
+            "def extra(schema):\n"
+            "    import late\n\n\n"
+            "class Block(BaseModel):\n"
+            "    model_config = ConfigDict(json_schema_extra=extra)\n\n\n"
+            "PLUGIN = Plugin(name='plug', object_model=Block)\n"
+        )
+        write_tree(Path(), {"plug.py": model})
+        said = f"-o would write over 'late.py', which this run reads; {self.OWN_FILE}"
+        self.refused([*self.SCHEMA, "late.py"], said, capsys, "late.py")
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            pytest.param(DUMP, id="dump"),
+            pytest.param(COMPARE, id="compare"),
+            pytest.param(SCHEMA, id="schema"),
+            pytest.param(
+                [*GENERATE[:1], "all", *GENERATE[2:], "out.json", "-t", "tpl"], id="generate"
+            ),
+            pytest.param(["build-info", "p.ddd.json", "-o"], id="build-info"),
+            pytest.param(["tool", "from-elf", "fw.elf", "Cal_Gain", "-o"], id="from-elf"),
+        ],
+    )
+    def test_nothing_is_imported_once_it_was_asked(self, command: list[str]) -> None:
+        """What writes the file is a module too, and a command imports it as late as it can: one
+        imported after the question would be missing from the answer. In a process of its own,
+        since this one has imported them all."""
+        write_tree(Path(), {"tpl/{component}.h.jinja2": "/* made */\n"})
+        shutil.copy(X86, "fw.elf")
+        arguments = command if "out.json" in command else [*command, "out.json"]
+        ran = subprocess.run(
+            [sys.executable, "-c", IMPORTED_AFTERWARDS, *arguments],
+            env=child_environment(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ran.stdout.splitlines()[-1:] == ["0 []"], ran.stderr
+        assert Path("out.json").is_file()
+
+    def test_a_module_imported_through_a_linked_folder_is_given_one_name(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Python keeps the path it found a module under, whatever links it leads through. The one
+        that is typed leads to the same place, so the message sets no second name against it."""
+        Path("lib").mkdir()
+        directory_link(Path("linked"), Path("lib").resolve())
+        monkeypatch.syspath_prepend(str(Path("linked").absolute()))
+        write_tree(Path(), {"lib/rows.py": "ROWS = 1\n", "helper.py": "import rows\n"})
+        said = f"-o would write over 'lib/rows.py', which this run reads; {self.OWN_FILE}"
+        self.refused([*self.DUMP, "lib/rows.py"], said, capsys, "lib/rows.py")
+
+    def test_an_artefact_over_a_module_that_was_imported_is_refused(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(Path(), {"tpl/helper.py.jinja2": "x\n"})
+        said = (
+            f"the c artefact would write over '{Path('helper.py').resolve().as_posix()}', which "
+            f"this run reads; {self.ANOTHER_DIRECTORY}"
+        )
+        self.refused(["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "."], said, capsys)
+
+    @pytest.mark.parametrize(
+        ("command", "name"),
+        [
+            pytest.param(DUMP, "house/unused.py", id="a-package-has-it-and-nobody-asked"),
+            pytest.param([*DUMP[:-1], "--no-plugins", "-o"], "helper.py", id="no-plugin-ran"),
+            pytest.param(SCHEMA, "late.py", id="no-hook-ran"),
+        ],
+    )
+    def test_a_module_that_was_not_imported_is_written(self, command: list[str], name: str) -> None:
+        """The control. The plugin is named by its path: of one named as a package every file is
+        held to be read, as ``ddd sources`` lists it."""
+        assert main([*command, name]) == EXIT_OK
+        assert Path(name).read_text(encoding="utf-8").startswith("{")
+
+    @pytest.mark.parametrize("dry_run", [[], ["--dry-run"]], ids=["written", "dry-run"])
+    @pytest.mark.parametrize("name", ["macros.txt", "parts/_macros", "linked/macros.jinja2"])
+    def test_a_dictionary_over_a_file_a_template_takes_is_refused(
+        self, name: str, dry_run: list[str], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Of any name, in the template directory or behind a folder of it that is a link, where
+        the file is refused as it is reached and as it lies."""
+        for directory in ("tpl/parts", "shared"):
+            Path(directory).mkdir(parents=True)
+        directory_link(Path("tpl/linked"), Path("shared").resolve())
+        takes = self.TAKES.format(name=name)
+        write_tree(Path("tpl"), {name: self.MACROS, "{component}.h.jinja2": takes})
+        arguments = ["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "gen", *dry_run]
+        lies = Path("tpl", name).resolve().relative_to(Path().resolve()).as_posix()
+        for typed in (f"tpl/{name}", lies):
+            said = f"--dictionary would write over '{typed}', which this run reads; {self.OWN_FILE}"
+            self.refused([*arguments, "--dictionary", typed], said, capsys, lies)
+
+    @pytest.mark.parametrize("dry_run", [[], ["--dry-run"]], ids=["written", "dry-run"])
+    def test_an_artefact_over_a_file_a_template_takes_is_refused(
+        self, dry_run: list[str], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A run into its own template directory, whose output is named as the helper is. Each
+        artefact is asked for, and this one is the second."""
+        takes = self.TAKES.format(name="A.h")
+        files = {"0.h.jinja2": "first\n", "A.h": self.MACROS, "{component}.h.jinja2": takes}
+        write_tree(Path("tpl"), files)
+        said = (
+            f"the c artefact would write over '{Path('tpl/A.h').resolve().as_posix()}', which "
+            f"this run reads; {self.ANOTHER_DIRECTORY}"
+        )
+        arguments = ["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "tpl", *dry_run]
+        self.refused(arguments, said, capsys, "tpl/A.h")
+
+
+@pytest.mark.usefixtures("no_file_numbers")
+class TestAnOutputWhereNoFileHasANumber:
+    """On a disk that numbers no file, as some network disks do, a file is told by its path alone.
+
+    That is the path a link leads to, for what was read as for the output: a file read through a
+    linked folder is refused where it lies, whatever read it.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _made(self, importable: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Every file in a folder that the run reaches through a link, python's path included."""
+        monkeypatch.chdir(importable)
+        Path("lies").mkdir()
+        directory_link(Path("linked"), Path("lies").resolve())
+        monkeypatch.syspath_prepend(str(Path("linked").absolute()))
+        write_tree(
+            Path("lies"),
+            {
+                "p.ddd.json": project("P", "A.ddd.json"),
+                "A.ddd.json": component("A", declare("local", "X")),
+                "record.json": project("P", "A.ddd.json"),
+                "plug.py": (
+                    "import helper\nfrom ddd.plugins import Plugin\nPLUGIN = Plugin(name='plug')\n"
+                ),
+                "helper.py": "ROWS = 1\n",
+                "map.json": '{"X": "0x20001000"}',
+                "tpl/{component}.h.jinja2": "{% include 'taken.txt' %}\n",
+                "tpl/taken.txt": "/* kept by hand */",
+                "tpl/_not_taken.jinja2": "/* kept by hand */",
+            },
+        )
+        shutil.copy(X86, "lies/fw.elf")
+
+    held = staticmethod(TestAnOutputReadBehindTheCommandLine.held)
+    refused = TestAnOutputReadBehindTheCommandLine.refused
+
+    GENERATE: ClassVar[list[str]] = ["linked/p.ddd.json", "-o", "gen"]
+    RENDER: ClassVar[list[str]] = ["generate", "c", *GENERATE, "-t", "linked/tpl", "--dictionary"]
+
+    @pytest.mark.parametrize(
+        ("arguments", "name"),
+        [
+            (["dump", "linked/p.ddd.json", "-o"], "A.ddd.json"),
+            (["compare", "linked/A.ddd.json", "linked/p.ddd.json", "--renames"], "A.ddd.json"),
+            (["schema", "units", "--plugin", "linked/plug.py", "-o"], "plug.py"),
+            (["schema", "units", "--plugin", "linked/plug.py", "-o"], "helper.py"),
+            (["build-info", "linked/record.json", "-o"], "record.json"),
+            (["tool", "from-elf", "linked/fw.elf", "Cal_Gain", "-o"], "fw.elf"),
+            (
+                ["generate", "a2l", *GENERATE, "--address-map", "linked/map.json", "--dictionary"],
+                "map.json",
+            ),
+            (RENDER, "tpl/taken.txt"),
+            (RENDER, "tpl/_not_taken.jinja2"),
+        ],
+        ids=lambda value: value if isinstance(value, str) else value[0],
+    )
+    def test_what_was_read_through_a_link_is_refused_where_it_lies(
+        self, arguments: list[str], name: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        said = (
+            f"{arguments[-1]} would write over 'lies/{name}', which this run reads; "
+            f"give it a file of its own"
+        )
+        self.refused([*arguments, f"lies/{name}"], said, capsys, f"lies/{name}")
+
+
+class TestAnOutputThatIsASecondNameOfAFileTheRunRead:
+    """A file is told by what it is on the disk, not by its path alone.
+
+    A disk that does not tell case apart, read through posix paths, gives ``Pump.ddd.json`` and
+    ``pump.ddd.json`` two resolved paths and one file: ``ddd dump -o pump.ddd.json`` wrote the
+    dictionary over the description it had read. No system of the matrix has such a disk, so a
+    hard link stands here for the second spelling, two names of one file. The message says which
+    file it is, since the name that was typed does not.
+    """
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "A.ddd.json"),
+        "A.ddd.json": component("A", declare("local", "X")),
+        "plug.py": "from ddd.plugins import Plugin\nPLUGIN = Plugin(name='plug')\n",
+        "tpl/{component}.h.jinja2": "/* made */\n",
+        "map.json": '{"X": "0x20001000"}',
+    }
+
+    @pytest.fixture(autouse=True)
+    def _made(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(tree)
+        write_tree(tree, self.FILES)
+        shutil.copy(X86, "fw.elf")
+
+    def refused(self, arguments: list[str], said: str, capsys: pytest.CaptureFixture[str]) -> None:
+        """The run ends in ``said``, a usage error, and both names hold what they held."""
+        before = Path("second").read_bytes()
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == f"ddd: {said}"
+        assert Path("second").read_bytes() == before
+        assert Path("second").stat().st_nlink == 2
+
+    DICTIONARY: ClassVar[list[str]] = ["generate", "a2l", "p.ddd.json", "-o", "gen"]
+
+    @pytest.mark.parametrize("second", ["second", "gone/../second"])
+    @pytest.mark.parametrize(
+        ("arguments", "read"),
+        [
+            pytest.param(["dump", "p.ddd.json", "-o"], "A.ddd.json", id="dump"),
+            pytest.param(
+                ["compare", "A.ddd.json", "p.ddd.json", "--renames"], "p.ddd.json", id="candidate"
+            ),
+            pytest.param(
+                ["compare", "A.ddd.json", "p.ddd.json", "--renames"], "A.ddd.json", id="baseline"
+            ),
+            pytest.param(["schema", "units", "--plugin", "plug.py", "-o"], "plug.py", id="schema"),
+            pytest.param(["build-info", "p.ddd.json", "-o"], "p.ddd.json", id="build-info"),
+            pytest.param(["tool", "from-elf", "fw.elf", "Cal_Gain", "-o"], "fw.elf", id="from-elf"),
+            pytest.param([*DICTIONARY, "--dictionary"], "A.ddd.json", id="generate"),
+            pytest.param(
+                [*DICTIONARY, "--address-map", "map.json", "--dictionary"], "map.json", id="map"
+            ),
+        ],
+    )
+    def test_it_is_refused(
+        self, arguments: list[str], read: str, second: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """By every command that writes a file, through a folder that is not there as well, which
+        the writer would make."""
+        os.link(read, "second")
+        said = (
+            f"{arguments[-1]} would write over '{second}', which this run reads as '{read}'; "
+            f"give it a file of its own"
+        )
+        self.refused([*arguments, second], said, capsys)
+
+    def test_an_artefact_is_refused(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """The template itself, here: it is refused whatever it renders."""
+        read = "tpl/{component}.h.jinja2"
+        Path("gen").mkdir()
+        os.link(read, "gen/A.h")
+        before = Path(read).read_bytes()
+        assert main(["generate", "c", "p.ddd.json", "-t", "tpl", "-o", "gen"]) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            f"ddd: the c artefact would write over '{Path('gen/A.h').resolve().as_posix()}', "
+            f"which this run reads as '{read}'; give -o another directory"
+        )
+        assert Path(read).read_bytes() == before
+        assert Path("gen/A.h").read_bytes() == before
+
+    def test_each_file_of_every_schema_is_asked_for_before_one_is_written(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd schema all`` writes eight files, and the last is the one refused here."""
+        Path("schemas").mkdir()
+        last = Path("schemas", f"ddd_{SCHEMA_KINDS[-1]}.schema.json")
+        os.link("plug.py", last)
+        arguments = ["schema", "all", "--plugin", "plug.py", "-o", "schemas"]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            f"ddd: -o would write over '{last.as_posix()}', which this run reads as 'plug.py'; "
+            f"give it a file of its own\n"
+        )
+        assert list(Path("schemas").iterdir()) == [last]
+        assert Path("plug.py").read_text(encoding="utf-8") == self.FILES["plug.py"]
+
+    @pytest.mark.parametrize("link", ["second", "kept/A.ddd.json"])
+    def test_the_file_a_link_leads_to_is_named(
+        self, link: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The writer follows a link at its target, and the name of this one, or the folder it is
+        in, says nothing of the file it would write. Made with ``symlink_to``, as the other file
+        links of this suite are."""
+        Path("kept").mkdir()
+        Path(link).symlink_to(Path("A.ddd.json").resolve())
+        before = Path("A.ddd.json").read_bytes()
+        assert main(["dump", "p.ddd.json", "-o", link]) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            f"ddd: -o would write over '{link}', which this run reads as 'A.ddd.json'; "
+            f"give it a file of its own"
+        )
+        assert Path("A.ddd.json").read_bytes() == before
+        assert Path(link).is_symlink()
+
+    def test_another_case_is_named_as_the_disk_spells_it(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Windows takes the two spellings for one path and has the one file; elsewhere the second
+        is linked to the first. The message is the same."""
+        if not Path("a.ddd.json").exists():
+            os.link("A.ddd.json", "a.ddd.json")
+        before = Path("A.ddd.json").read_bytes()
+        assert main(["dump", "p.ddd.json", "-o", "a.ddd.json"]) == EXIT_USAGE
+        assert capsys.readouterr().err.splitlines()[-1] == (
+            "ddd: -o would write over 'a.ddd.json', which this run reads as 'A.ddd.json'; "
+            "give it a file of its own"
+        )
+        assert Path("A.ddd.json").read_bytes() == before
+
+    def test_a_file_out_of_the_directory_is_named_in_full(
+        self, tmp_path_factory: pytest.TempPathFactory, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """As a finding names one: by its path from the directory the run started in, or whole."""
+        elsewhere = tmp_path_factory.mktemp("elsewhere") / "A.ddd.json"
+        Path("A.ddd.json").rename(elsewhere)
+        write_tree(Path(), {"p.ddd.json": project("P", elsewhere.as_posix())})
+        os.link(elsewhere, "second")
+        said = (
+            f"-o would write over 'second', which this run reads as '{elsewhere.as_posix()}'; "
+            f"give it a file of its own"
+        )
+        self.refused(["dump", "p.ddd.json", "-o", "second"], said, capsys)
+
+    def test_a_copy_is_no_second_name(self) -> None:
+        """The control: another file, though it holds the same."""
+        shutil.copy("A.ddd.json", "second")
+        assert main(["dump", "p.ddd.json", "-o", "second"]) == EXIT_OK
+        assert json.loads(Path("second").read_text(encoding="utf-8"))["format"] == DICTIONARY_FORMAT
 
 
 class TestARecordOrASchemaThatIsADescription:
@@ -6261,7 +6813,6 @@ class TestTheNamesTheParserIsBuiltFrom:
 
     def test_the_schema_kinds_are_the_kinds_that_have_a_model(self) -> None:
         from ddd.cli import schema_models
-        from ddd.names import SCHEMA_KINDS
 
         assert sorted(schema_models()) == sorted(SCHEMA_KINDS)
 

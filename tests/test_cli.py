@@ -5194,6 +5194,23 @@ class TestAnArtefactThatIsAFileTheRunRead:
         assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
         assert target.read_text(encoding="utf-8").startswith("{")
 
+    def test_a_dictionary_over_a_template_behind_a_link_that_none_takes_is_written(
+        self, tree: Path
+    ) -> None:
+        """The templates of a run are those that lie in its template directory. One behind a link
+        to a directory is read where a template takes it, and is none of the run's where none does.
+        Made with ``symlink_to``, as the file links of this suite are: python walks through a
+        junction as through a directory that lies there."""
+        root = self.made(tree)
+        for name in ("tpl/a.c.jinja2", "shared/_helper.jinja2"):
+            (tree / name).parent.mkdir()
+            (tree / name).write_text("{# one #}\n", encoding="utf-8")
+        (tree / "tpl" / "linked").symlink_to(tree / "shared", target_is_directory=True)
+        target = tree / "shared" / "_helper.jinja2"
+        arguments = ["generate", "c", str(root), "-o", str(tree / "gen"), "-t", str(tree / "tpl")]
+        assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
+        assert target.read_text(encoding="utf-8").startswith("{")
+
     def test_a_dictionary_over_a_file_the_run_did_not_read_is_written(self, tree: Path) -> None:
         """The control: the image of a run that writes no a2l is never read."""
         root = self.made(tree)

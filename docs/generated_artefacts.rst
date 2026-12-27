@@ -674,8 +674,8 @@ A recorded file is weighed by what it is on the disk rather than by its spelling
 that does not tell case apart names one file both ``Sensor.h`` and ``SENSOR.h``, and a run that
 writes it under one name does not take it back under the other.
 
-**Nothing the run read is removed**, though DDD wrote it: a header that a template now includes, or
-a module that a plugin now imports, has become one of the project's sources (see
+**Nothing that DDD knows the run read is removed**, though DDD wrote it: a header that a template
+now includes, or a module that a plugin now imports, has become one of the project's sources (see
 :ref:`what-a-run-reads`). The run leaves it in place and records it no longer, and the note says so:
 
 .. code-block:: text

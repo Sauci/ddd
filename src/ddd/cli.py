@@ -2888,11 +2888,11 @@ def _read_by_generate(
 
     The descriptions and the plugins - what the project is made of - and with them what the
     artefacts are made from: the image, the address map, the a2l module fragment and the
-    templates. Those are every ``*.jinja2`` under the template directory, at any depth, a helper
-    that no template took this time included, and the files the templates did take, ``opened``,
-    whatever they are called and wherever a linked folder leads. Nothing else there is read: a run
-    that writes into its own template directory finds its earlier output beside the templates, and
-    writes it again.
+    templates. Those are every ``*.jinja2`` that lies under the template directory, at any depth, a
+    helper that no template took this time included, but one behind a symbolic link to a directory,
+    which the search does not follow; and the files the templates did take, ``opened``, whatever
+    they are called and wherever a link leads. Nothing else there is read: a run that writes into
+    its own template directory finds its earlier output beside the templates, and writes it again.
     """
     from ddd.backends.c.backend import TEMPLATE_SUFFIX
     from ddd.paths import resolve_path
@@ -2958,8 +2958,8 @@ def _refuse_a_file_read(
     obvious way to get one wrong is to complete the name of a description sitting in the same
     directory: the run then replaced a hand-written source with the dictionary or with a list
     of renames, reported `wrote ...` and exited 0, and the next command over the project read
-    whatever had landed there. No output of a run is ever a file it read, so the pair is
-    always a mistake rather than a request, and it is refused before anything is written.
+    whatever had landed there. Nobody asks for that, so the pair is always a mistake rather than a
+    request, and it is refused before anything is written.
 
     Resolved, as what was read is, so that an alias, a relative spelling or a junction cannot
     slip past, and told by what it is on the disk where that still leaves two paths to one file

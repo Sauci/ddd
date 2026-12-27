@@ -370,11 +370,10 @@ generates itself, to go on from its last run, has the next one refused, so it op
 reads it instead, which DDD does not see. A helper loaded by its path, with
 ``importlib.util.spec_from_file_location``, is entered in ``sys.modules`` before it runs, as
 python's own documentation does it and under a name nothing else has, or DDD does not know that the
-run read it. ``GeneratedFile``, what a ``backend``
-hook returns from ``generate``, is imported from ``ddd.backends``. A block read back from an
-older dump may predate a field the plugin added since - ``model_validate`` fills it from the
-model's default if there is one, and raises otherwise - and what to do about that gap is the
-plugin's own decision, not one the api makes for it.
+run read it. ``GeneratedFile``, what a ``backend`` hook returns from ``generate``, is imported from
+``ddd.backends``. A block read back from an older dump may predate a field the plugin added since -
+``model_validate`` fills it from the model's default if there is one, and raises otherwise - and
+what to do about that gap is the plugin's own decision, not one the api makes for it.
 
 Naming a plugin runs it. ``--plugin`` names one too, and the commands that take it,
 ``ddd compare``, ``ddd schema``, ``ddd checks`` and ``ddd artefacts``, run that plugin.

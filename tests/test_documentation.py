@@ -15733,31 +15733,34 @@ class TestWhatTheRunReadIsNeverWrittenOver:
             (
                 "a path an artefact of the run is written to is refused, as is a file the run "
                 "read, a dry run refusing either as a run does",
+                "an output path naming a file the run itself read, by the rule stated below - "
                 "`ddd dump -o`, `ddd compare --renames`, `ddd generate --dictionary`, an artefact "
                 "of `ddd generate`, `ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf "
-                "-o` each refuse one, naming it, since no output of a run is ever a file it read, "
-                "and `ddd schema -o` and `ddd build-info -o` refuse any path named `*.ddd.json` "
-                "besides",
+                "-o` each refuse one, naming it, and `ddd schema -o` and `ddd build-info -o`, "
+                "neither of which writes a description, refuse any path named `*.ddd.json` besides",
                 "A run **shall** write no output over a file it read. It reads the files its "
                 "command line names - a description, a dictionary, an image, an address map, an "
                 "A2L module fragment, a plugin - and those they lead to: the descriptions a "
                 "project includes and the plugins it names; the file of every module that Python "
                 "holds as imported when the run writes, one that a plugin imports among them, or "
                 "the archive it came out of; and, where the run renders C, every template under "
-                "the template directory, at any depth though not through a link to a folder, and "
-                "every file a template imports, includes or extends, whatever it is called and "
-                "wherever a link in the directory leads",
+                "the template directory, at any depth though not through a symbolic link to a "
+                "directory, and every file a template imports, includes or extends, whatever it is "
+                "called and wherever a link in the directory leads",
                 "A file is told by what it is on the disk, not by its spelling alone: a hard link "
                 "to it is that file, and so is another spelling of its name on a disk that does "
                 "not tell case apart",
                 "An output path that leads to one is refused before anything is written, a usage "
                 "error naming the path and, where the file goes by another name, that one as well",
-                "DDD does not see what a plugin opens by itself, nor what it runs without entering "
-                "it in `sys.modules`, nor a module whose import failed, and an output path that "
-                "names such a file is written",
-                "A stage and the manifest have names only DDD gives a file ([section 5]"
-                "(#5-generated-artefacts)), and a project keeps no file of its own under one: what "
-                "stands there is taken away or written over, read or not",
+                "DDD does not see what a plugin opens by itself, nor code whose file `sys.modules` "
+                "does not name: what a plugin runs without entering it there, a module whose "
+                "import failed, one that put something else in its place. Such a file is written "
+                "over where an output path names it, and taken back as any other where an earlier "
+                "run wrote it and this one no longer does ([section 5](#5-generated-artefacts))",
+                "A stage, named as stated above, and the manifest ([section 5]"
+                "(#5-generated-artefacts)) have names only DDD gives a file, and a project keeps "
+                "no file of its own under one: what stands there is taken away or written over, "
+                "read or not",
             ),
         ),
         "docs/command_line_interface.rst": (
@@ -15765,7 +15768,7 @@ class TestWhatTheRunReadIsNeverWrittenOver:
             (
                 "an output path naming a file the run itself read, which every command that "
                 "writes a file refuses, naming it (see :ref:`what-a-run-reads`)",
-                "No output of a run is ever a file the run read",
+                "A run writes over no file that DDD knows it read",
                 "every command that writes a file refuses an output path that names one, before "
                 "anything is written, and a dry run of ``ddd generate`` refuses it as the run "
                 "would",
@@ -15774,19 +15777,23 @@ class TestWhatTheRunReadIsNeverWrittenOver:
                 "to: the descriptions a project includes and the plugins it names; the modules "
                 "python imports for them, a helper beside a plugin or a package several share; "
                 "and, where the run renders the c sources, every template under ``-t``, at any "
-                "depth though not through a link to a folder, and every file a template imports, "
-                "includes or extends, whatever it is called and wherever a link under ``-t`` leads",
+                "depth though not through a symbolic link to a directory, and every file a "
+                "template imports, includes or extends, whatever it is called and wherever a link "
+                "under ``-t`` leads",
                 "A file is told by what it is on the disk rather than by its spelling alone",
                 "Where the file goes by another name than the path that leads to it, as behind a "
-                "link, the refusal names it as well",
+                "link to the file itself, the refusal names it as well",
                 "a tool that links equal files together to save space, as ``hardlink`` does, makes "
                 "one file of a template with nothing to fill in and of what it was rendered to, "
                 "and the next run is refused: delete the rendered one, and the run writes it "
                 "afresh, as a file of its own",
                 "What a plugin opens by itself DDD does not see: an output path that names a table "
-                "a plugin reads is written, and what the table held is gone. So it is with a "
-                "module whose import failed, and with a file the plugin runs without entering it "
-                "in ``sys.modules`` (see :ref:`a-well-behaved-plugin`)",
+                "a plugin reads is written, and what the table held is gone. So it is with code "
+                "whose file ``sys.modules`` does not name: a file the plugin runs without entering "
+                "it there, a module whose import failed, or one that put something else in its "
+                "place (see :ref:`a-well-behaved-plugin`). Such a file is also taken back, where "
+                "an earlier run of DDD wrote it and this one no longer does (see "
+                ":ref:`what-a-run-owns`)",
                 "``<target>.ddd-staging`` and ``.ddd-manifest.json`` are names DDD gives its own "
                 "files, and a project keeps none of its own under them: what stands there is taken "
                 "away or written over, read or not",
@@ -16773,10 +16780,10 @@ class TestWhatTheRecordHoldsIsSaid:
             "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
             "files the run has no bytes to weigh against: it removes none of them either, and "
             "records what it wrote",
-            "A file the run read ([section 7](#7-tool-interface)) is not removed either, though "
-            "the tool wrote it: a header that a template now includes, or a module that a plugin "
-            "now imports, has become one of the project's sources, and is left in place, named in "
-            "a note and recorded no longer in the same way",
+            "A file that DDD knows the run read ([section 7](#7-tool-interface)) is not removed "
+            "either, though the tool wrote it: a header that a template now includes, or a module "
+            "that a plugin now imports, has become one of the project's sources, and is left in "
+            "place, named in a note and recorded no longer in the same way",
             "`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last "
             "two being files an earlier run wrote that this one no longer writes, `removed` taken "
             "away and `kept` left in place because the run read it, or because it no longer holds "
@@ -16790,9 +16797,9 @@ class TestWhatTheRecordHoldsIsSaid:
             "so that no later run takes it back",
             "note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or "
             "cannot be read: it is left in place, and no longer recorded",
-            "**Nothing the run read is removed**, though DDD wrote it: a header that a template "
-            "now includes, or a module that a plugin now imports, has become one of the project's "
-            "sources (see :ref:`what-a-run-reads`)",
+            "**Nothing that DDD knows the run read is removed**, though DDD wrote it: a header "
+            "that a template now includes, or a module that a plugin now imports, has become one "
+            "of the project's sources (see :ref:`what-a-run-reads`)",
             "note: 'templates/limits.h' is a file this run read: it is left in place, and no "
             "longer recorded",
             "one entry per file, naming the artefact that wrote it and the SHA-256 of the bytes "

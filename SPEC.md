@@ -2683,11 +2683,11 @@ or that cannot be read, which the run leaves in place, names in a note, and reco
 so that no later run takes it back. A recorded
 file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
 name, a file the run writes - a disk that does not tell case apart names one file both
-`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. A file the run read
-([section 7](#7-tool-interface)) is not removed either, though the tool wrote it: a header that a
-template now includes, or a module that a plugin now imports, has become one of the project's
-sources, and is left in place, named in a note and recorded no longer in the same way. And only the
-artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
+`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. A file that DDD knows
+the run read ([section 7](#7-tool-interface)) is not removed either, though the tool wrote it: a
+header that a template now includes, or a module that a plugin now imports, has become one of the
+project's sources, and is left in place, named in a note and recorded no longer in the same way. And
+only the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
 `--without` or stops naming a plugin. A dictionary a run writes into that directory, at any
@@ -3560,10 +3560,10 @@ plugin check that no loaded plugin registers, or one its plugin registers as fix
 until the project is read ([section 3.11](#311-plugins)) and not held at all by a
 `ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to, an
 address map or an image that cannot be read, a `--renames` file, a dumped dictionary or an artefact
-that cannot be written, an output path naming a file the run itself read - `ddd dump -o`,
-`ddd compare --renames`, `ddd generate --dictionary`, an artefact of `ddd generate`,
-`ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf -o` each refuse one, naming it, since no
-output of a run is ever a file it read, and `ddd schema -o` and `ddd build-info -o` refuse any path
+that cannot be written, an output path naming a file the run itself read, by the rule stated below -
+`ddd dump -o`, `ddd compare --renames`, `ddd generate --dictionary`, an artefact of `ddd generate`,
+`ddd schema -o`, `ddd build-info -o` and `ddd tool from-elf -o` each refuse one, naming it, and
+`ddd schema -o` and `ddd build-info -o`, neither of which writes a description, refuse any path
 named `*.ddd.json` besides - a `ddd compare --plugin` refused beside a *candidate* given as a
 project description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would
 write nothing - is printed after the findings gathered so far - a comparison's own findings and a
@@ -3605,16 +3605,18 @@ description, a dictionary, an image, an address map, an A2L module fragment, a p
 they lead to: the descriptions a project includes and the plugins it names; the file of every module
 that Python holds as imported when the run writes, one that a plugin imports among them, or the
 archive it came out of; and, where the run renders C, every template under the template directory,
-at any depth though not through a link to a folder, and every file a template imports, includes or
-extends, whatever it is called and wherever a link in the directory leads. A file is told by what it
-is on the disk, not by its spelling alone: a hard link to it is
-that file, and so is another spelling of its name on a disk that does not tell case apart. An output
-path that leads to one is refused before anything is written, a usage error naming the path and,
-where the file goes by another name, that one as well. DDD does not see what a plugin opens by
-itself, nor what it runs without entering it in `sys.modules`, nor a module whose import failed, and
-an output path that names such a file is written. A stage and the manifest have names only DDD gives
-a file ([section 5](#5-generated-artefacts)), and a project keeps no file of its own under one: what
-stands there is taken away or written over, read or not.
+at any depth though not through a symbolic link to a directory, and every file a template imports,
+includes or extends, whatever it is called and wherever a link in the directory leads. A file is
+told by what it is on the disk, not by its spelling alone: a hard link to it is that file, and so is
+another spelling of its name on a disk that does not tell case apart. An output path that leads to
+one is refused before anything is written, a usage error naming the path and, where the file goes by
+another name, that one as well. DDD does not see what a plugin opens by itself, nor code whose file
+`sys.modules` does not name: what a plugin runs without entering it there, a module whose import
+failed, one that put something else in its place. Such a file is written over where an output path
+names it, and taken back as any other where an earlier run wrote it and this one no longer does
+([section 5](#5-generated-artefacts)). A stage, named as stated above, and the manifest
+([section 5](#5-generated-artefacts)) have names only DDD gives a file, and a project keeps no file
+of its own under one: what stands there is taken away or written over, read or not.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

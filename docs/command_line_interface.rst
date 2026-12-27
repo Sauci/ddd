@@ -605,7 +605,7 @@ to the diagnostics and their summary, exactly as the other commands report them.
 What a run never writes over
 ----------------------------
 
-No output of a run is ever a file the run read. The easy way to get an output path wrong is to
+A run writes over no file that DDD knows it read. The easy way to get an output path wrong is to
 complete the name of a description that lies beside the file one meant, and what stands there was
 written by hand. So every command that writes a file refuses an output path that names one, before
 anything is written, and a dry run of ``ddd generate`` refuses it as the run would:
@@ -621,15 +621,15 @@ A run reads what its command line names - a description, a dictionary, an image,
 a2l module fragment, a plugin - and what those lead to: the descriptions a project includes and the
 plugins it names; the modules python imports for them, a helper beside a plugin or a package several
 share; and, where the run renders the c sources, every template under ``-t``, at any depth though
-not through a link to a folder, and every file a template imports, includes or extends, whatever it
-is called and wherever a link under ``-t`` leads. What an earlier run wrote is no such file, so
-``ddd generate`` writes into its own template
-directory as often as it is asked, for as long as no template takes what it wrote there.
+not through a symbolic link to a directory, and every file a template imports, includes or extends,
+whatever it is called and wherever a link under ``-t`` leads. What an earlier run wrote is no such
+file, so ``ddd generate`` writes into its own template directory as often as it is asked, for as
+long as no template takes what it wrote there.
 
 A file is told by what it is on the disk rather than by its spelling alone. A hard link to a
 description is that description, and so, on a disk that does not tell case apart, is
 ``pump.ddd.json`` where the project includes ``Pump.ddd.json``. Where the file goes by another name
-than the path that leads to it, as behind a link, the refusal names it as well:
+than the path that leads to it, as behind a link to the file itself, the refusal names it as well:
 
 .. code-block:: text
 
@@ -640,8 +640,10 @@ template with nothing to fill in and of what it was rendered to, and the next ru
 the rendered one, and the run writes it afresh, as a file of its own.
 
 What a plugin opens by itself DDD does not see: an output path that names a table a plugin reads is
-written, and what the table held is gone. So it is with a module whose import failed, and with a
-file the plugin runs without entering it in ``sys.modules`` (see :ref:`a-well-behaved-plugin`).
+written, and what the table held is gone. So it is with code whose file ``sys.modules`` does not
+name: a file the plugin runs without entering it there, a module whose import failed, or one that
+put something else in its place (see :ref:`a-well-behaved-plugin`). Such a file is also taken back,
+where an earlier run of DDD wrote it and this one no longer does (see :ref:`what-a-run-owns`).
 ``<target>.ddd-staging`` and ``.ddd-manifest.json`` are names DDD gives its own files, and a project
 keeps none of its own under them: what stands there is taken away or written over, read or not.
 

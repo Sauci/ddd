@@ -2965,17 +2965,18 @@ A build of DDD from its sources, and a release of it:
   description it was given.  Every command that writes a file now refuses, as a usage error and on a
   dry run too, an output path that names a file the run read: a file its command line names, a
   description a project includes, a plugin and every module python imported for it, a `*.jinja2`
-  template under `-t` at any depth, and every file a template imports, includes or extends, whatever
-  it is called and wherever a link under `-t` leads.  A file is told by what it is on the disk, so
-  that a hard link to a description, or another spelling of its name on a disk that does not tell
-  case apart, is refused as well, the message naming the file it is.  What a run wrote under `-t` is
-  not read, so a run into its own template directory writes as before, for as long as no template
-  takes what stands there.  `ddd schema -o` and `ddd build-info -o` refuse any path named
-  `*.ddd.json` besides, in any case of letters.  `ddd build-info -o` is also written as `dump -o`
-  is, staged, left untouched when it holds what is to be written and reported as `dump -o` reports
-  its file.  Migrating costs a new name or directory for a target that was one of those files; and a
-  plugin that imports a module it generates itself, to go on from its last run, opens the file and
-  reads it instead.
+  template that lies under `-t`, at any depth, and every file a template imports, includes or
+  extends, whatever it is called and wherever a link under `-t` leads.  A file is told by what it is
+  on the disk, so that a hard link to a description, or another spelling of its name on a disk that
+  does not tell case apart, is refused as well, the message naming the file it is.  What a plugin
+  opens by itself, or runs without entering it in `sys.modules`, DDD does not see, and an output
+  path that names it is written as before.  What a run wrote under `-t` is not read, so a run into
+  its own template directory writes as before, for as long as no template takes what stands there.
+  `ddd schema -o` and `ddd build-info -o` refuse any path named `*.ddd.json` besides, in any case of
+  letters.  `ddd build-info -o` is also written as `dump -o` is, staged, left untouched when it
+  holds what is to be written and reported as `dump -o` reports its file.  Migrating costs a new
+  name or directory for a target that was one of those files; and a plugin that imports a module it
+  generates itself, to go on from its last run, opens the file and reads it instead.
 
 * **A path option names a path, and `ddd gui` refuses what it cannot serve before it starts.**  A
   path option given the empty string, `-o ""` from a variable that was never set, named the working

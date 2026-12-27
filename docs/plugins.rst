@@ -343,6 +343,8 @@ failing key. Anything else the model raises is the plugin's own defect and is re
 a hook's is - one line naming the plugin, exit 2, ``plugin-invalid`` in the language server and
 beside the listing of ``ddd sources`` and ``ddd artefacts``, which exit 0.
 
+.. _a-well-behaved-plugin:
+
 Writing a well-behaved plugin
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -364,8 +366,11 @@ import, finding the file next to the plugin only where the environment would hav
 from anywhere else too. Code shared between plugins belongs in a package the environment can import,
 which a project names by its dotted spelling. What a plugin imports is a file the run read, and no
 output of the run may be one (see :ref:`what-a-run-reads`): a plugin that imports a module it
-generates itself, to go on from its last run, has that run refused, so it opens the file and reads
-it instead, which DDD does not see. ``GeneratedFile``, what a ``backend``
+generates itself, to go on from its last run, has the next one refused, so it opens the file and
+reads it instead, which DDD does not see. A helper loaded by its path, with
+``importlib.util.spec_from_file_location``, is entered in ``sys.modules`` before it runs, as
+python's own documentation does it and under a name nothing else has, or DDD does not know that the
+run read it. ``GeneratedFile``, what a ``backend``
 hook returns from ``generate``, is imported from ``ddd.backends``. A block read back from an
 older dump may predate a field the plugin added since - ``model_validate`` fills it from the
 model's default if there is one, and raises otherwise - and what to do about that gap is the

@@ -620,23 +620,33 @@ anything is written, and a dry run of ``ddd generate`` refuses it as the run wou
 A run reads what its command line names - a description, a dictionary, an image, an address map, an
 a2l module fragment, a plugin - and what those lead to: the descriptions a project includes and the
 plugins it names; the modules python imports for them, a helper beside a plugin or a package several
-share; and, where the run renders the c sources, every template under ``-t`` at any depth and every
-file a template imports, includes or extends, whatever it is called and wherever a link under ``-t``
-leads. What an earlier run wrote is no such file, so ``ddd generate`` writes into its own template
+share; and, where the run renders the c sources, every template under ``-t``, at any depth though
+not through a link to a folder, and every file a template imports, includes or extends, whatever it
+is called and wherever a link under ``-t`` leads. What an earlier run wrote is no such file, so
+``ddd generate`` writes into its own template
 directory as often as it is asked, for as long as no template takes what it wrote there.
 
 A file is told by what it is on the disk rather than by its spelling alone. A hard link to a
 description is that description, and so, on a disk that does not tell case apart, is
-``pump.ddd.json`` where the project includes ``Pump.ddd.json``; the refusal then says under which
-name the run read it:
+``pump.ddd.json`` where the project includes ``Pump.ddd.json``. Where the file goes by another name
+than the path that leads to it, as behind a link, the refusal names it as well:
 
 .. code-block:: text
 
    ddd: -o would write over 'pump.ddd.json', which this run reads as 'Pump.ddd.json'; give it a file of its own
 
+So a tool that links equal files together to save space, as ``hardlink`` does, makes one file of a
+template with nothing to fill in and of what it was rendered to, and the next run is refused: delete
+the rendered one, and the run writes it afresh, as a file of its own.
+
 What a plugin opens by itself DDD does not see: an output path that names a table a plugin reads is
-written, and what the table held is gone. ``build-info -o`` and ``schema -o`` refuse any path named
-``*.ddd.json`` besides, whether or not the run read it.
+written, and what the table held is gone. So it is with a module whose import failed, and with a
+file the plugin runs without entering it in ``sys.modules`` (see :ref:`a-well-behaved-plugin`).
+``<target>.ddd-staging`` and ``.ddd-manifest.json`` are names DDD gives its own files, and a project
+keeps none of its own under them: what stands there is taken away or written over, read or not.
+
+``build-info -o`` and ``schema -o`` refuse any path named ``*.ddd.json`` besides, whether or not the
+run read it.
 
 Reference
 ---------

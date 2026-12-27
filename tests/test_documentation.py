@@ -15725,7 +15725,7 @@ class TestWhatTheRunReadIsNeverWrittenOver:
     """What a run read, which is more than its command line names, and that no output of it may be
     one of those files, on every page that says something of it: what the files are, how one is
     told from another, what every command does with an output path that names one, a dry run
-    included, and which file DDD does not see it read."""
+    included, and which file is not held back though the run read it."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -15741,19 +15741,23 @@ class TestWhatTheRunReadIsNeverWrittenOver:
                 "A run **shall** write no output over a file it read. It reads the files its "
                 "command line names - a description, a dictionary, an image, an address map, an "
                 "A2L module fragment, a plugin - and those they lead to: the descriptions a "
-                "project includes and the plugins it names; the file of every module Python has "
-                "imported by the time the run writes, a module that a plugin imports among them; "
-                "and, where the run renders C, every template under the template directory, at "
-                "any depth, and every file a template imports, includes or extends, whatever it "
-                "is called and wherever a link in the directory leads",
+                "project includes and the plugins it names; the file of every module that Python "
+                "holds as imported when the run writes, one that a plugin imports among them, or "
+                "the archive it came out of; and, where the run renders C, every template under "
+                "the template directory, at any depth though not through a link to a folder, and "
+                "every file a template imports, includes or extends, whatever it is called and "
+                "wherever a link in the directory leads",
                 "A file is told by what it is on the disk, not by its spelling alone: a hard link "
                 "to it is that file, and so is another spelling of its name on a disk that does "
                 "not tell case apart",
-                "An output path that names one is refused before anything is written, a usage "
-                "error naming the path and, where the run read the file under another one, that "
-                "one as well",
-                "What a plugin opens by itself DDD does not see, and an output path that names "
-                "it is written",
+                "An output path that leads to one is refused before anything is written, a usage "
+                "error naming the path and, where the file goes by another name, that one as well",
+                "DDD does not see what a plugin opens by itself, nor what it runs without entering "
+                "it in `sys.modules`, nor a module whose import failed, and an output path that "
+                "names such a file is written",
+                "A stage and the manifest have names only DDD gives a file ([section 5]"
+                "(#5-generated-artefacts)), and a project keeps no file of its own under one: what "
+                "stands there is taken away or written over, read or not",
             ),
         ),
         "docs/command_line_interface.rst": (
@@ -15769,12 +15773,23 @@ class TestWhatTheRunReadIsNeverWrittenOver:
                 "image, an address map, an a2l module fragment, a plugin - and what those lead "
                 "to: the descriptions a project includes and the plugins it names; the modules "
                 "python imports for them, a helper beside a plugin or a package several share; "
-                "and, where the run renders the c sources, every template under ``-t`` at any "
-                "depth and every file a template imports, includes or extends, whatever it is "
-                "called and wherever a link under ``-t`` leads",
+                "and, where the run renders the c sources, every template under ``-t``, at any "
+                "depth though not through a link to a folder, and every file a template imports, "
+                "includes or extends, whatever it is called and wherever a link under ``-t`` leads",
                 "A file is told by what it is on the disk rather than by its spelling alone",
-                "the refusal then says under which name the run read it",
-                "What a plugin opens by itself DDD does not see",
+                "Where the file goes by another name than the path that leads to it, as behind a "
+                "link, the refusal names it as well",
+                "a tool that links equal files together to save space, as ``hardlink`` does, makes "
+                "one file of a template with nothing to fill in and of what it was rendered to, "
+                "and the next run is refused: delete the rendered one, and the run writes it "
+                "afresh, as a file of its own",
+                "What a plugin opens by itself DDD does not see: an output path that names a table "
+                "a plugin reads is written, and what the table held is gone. So it is with a "
+                "module whose import failed, and with a file the plugin runs without entering it "
+                "in ``sys.modules`` (see :ref:`a-well-behaved-plugin`)",
+                "``<target>.ddd-staging`` and ``.ddd-manifest.json`` are names DDD gives its own "
+                "files, and a project keeps none of its own under them: what stands there is taken "
+                "away or written over, read or not",
                 "``build-info -o`` and ``schema -o`` refuse any path named ``*.ddd.json`` besides",
             ),
         ),
@@ -15792,7 +15807,10 @@ class TestWhatTheRunReadIsNeverWrittenOver:
                 "What a plugin imports is a file the run read, and no output of the run may be "
                 "one (see :ref:`what-a-run-reads`)",
                 "a plugin that imports a module it generates itself, to go on from its last run, "
-                "has that run refused",
+                "has the next one refused",
+                "A helper loaded by its path, with ``importlib.util.spec_from_file_location``, is "
+                "entered in ``sys.modules`` before it runs, as python's own documentation does it "
+                "and under a name nothing else has, or DDD does not know that the run read it",
                 "it opens the file and reads it instead, which DDD does not see",
             ),
         ),

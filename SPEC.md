@@ -3603,14 +3603,18 @@ These rules hold of every file written the way `generate` writes an artefact: it
 A run **shall** write no output over a file it read. It reads the files its command line names - a
 description, a dictionary, an image, an address map, an A2L module fragment, a plugin - and those
 they lead to: the descriptions a project includes and the plugins it names; the file of every module
-Python has imported by the time the run writes, a module that a plugin imports among them; and,
-where the run renders C, every template under the template directory, at any depth, and every file a
-template imports, includes or extends, whatever it is called and wherever a link in the directory
-leads. A file is told by what it is on the disk, not by its spelling alone: a hard link to it is
+that Python holds as imported when the run writes, one that a plugin imports among them, or the
+archive it came out of; and, where the run renders C, every template under the template directory,
+at any depth though not through a link to a folder, and every file a template imports, includes or
+extends, whatever it is called and wherever a link in the directory leads. A file is told by what it
+is on the disk, not by its spelling alone: a hard link to it is
 that file, and so is another spelling of its name on a disk that does not tell case apart. An output
-path that names one is refused before anything is written, a usage error naming the path and, where
-the run read the file under another one, that one as well. What a plugin opens by itself DDD does
-not see, and an output path that names it is written.
+path that leads to one is refused before anything is written, a usage error naming the path and,
+where the file goes by another name, that one as well. DDD does not see what a plugin opens by
+itself, nor what it runs without entering it in `sys.modules`, nor a module whose import failed, and
+an output path that names such a file is written. A stage and the manifest have names only DDD gives
+a file ([section 5](#5-generated-artefacts)), and a project keeps no file of its own under one: what
+stands there is taken away or written over, read or not.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

@@ -220,14 +220,15 @@ _NAMESPACE: Final = vars(types.ModuleType)["__dict__"]
 
 
 def imported_files() -> list[Path]:
-    """The file of every module imported into this process so far: what a run read as code, which
-    it writes over none of (``SPEC.md`` section 7).
+    """The file of every module this process holds as imported: what a run read as code, which it
+    writes over none of (``SPEC.md`` section 7).
 
     A project names its plugins and not what those import - a helper beside one, a package several
     share, imported with the plugin or in a hook - and python finds those without DDD. So python is
-    asked, whose ``sys.modules`` holds each module that was imported, and those that a plugin was
-    loaded from by its path with them (:func:`_load_from_path`). What a build has to watch is
-    another question (:func:`plugin_files`).
+    asked, whose ``sys.modules`` holds what it imported, and what a plugin was loaded from by its
+    path with it (:func:`_load_from_path`). Code that is not in there was read unseen, as a table a
+    plugin opens is: a module whose import failed, and a file that a plugin runs without entering
+    it. What a build has to watch is another question (:func:`plugin_files`).
 
     Nothing is run to ask. ``sys.modules`` holds whatever somebody put there: ``None`` for a module
     nobody may import, an object of any type, and a module that imports what it stands for as soon

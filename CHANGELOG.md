@@ -175,11 +175,11 @@ A description, a template and what the tool writes from them:
     where it read `max_key`, computes a `@computed_field` itself, and reads a `Json[...]` field as
     json text; a baseline archived before keeps the old spelling, so a plugin's compare hook
     comparing blocks raw sees each aliased or computed block change once.
-  - "A run never writes over a file it read": an artefact, a `--dictionary`, a `--renames`, a
-    `schema -o` or a `build-info -o` target that was a description, a plugin or a module one
-    imports, the image, the address map, the a2l module fragment, a template under `-t` or a file
-    one takes is given another name or directory; and a plugin that imports a module it generates
-    itself opens the file and reads it instead.
+  - "A run never writes over a file it read": an artefact, a `--dictionary`, a `--renames`, or a
+    `dump -o`, `schema -o` or `build-info -o` target that was a description, a plugin or a module
+    one imports, the image, the address map, the a2l module fragment, a template under `-t` or a
+    file one takes is given another name or directory; and a plugin that imports a module it
+    generates itself opens the file and reads it instead.
   - "A file `ddd generate` recorded is taken back only while it holds the bytes recorded for it": a
     manifest of format 1 has none of its files taken back, so the files the first run of each
     artefact after the upgrade no longer writes stay until they are removed by hand; and a json

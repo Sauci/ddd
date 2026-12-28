@@ -72,6 +72,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#a-hand-written-project-description">A hand written project description</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#what-the-build-tells-an-editor">What the build tells an editor</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#the-targets-it-creates">The targets it creates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#before-the-call-or-after-it">Before the call or after it</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#options">Options</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#the-a2l-s-addresses">The a2l’s addresses</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#where-the-address-map-comes-from">Where the address map comes from</a></li>
@@ -243,13 +244,11 @@ named after the image without its extension, so <code class="docutils literal no
 so the generation does not declare them: a target reading one has to come after the
 generation, as a component linking <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> does, and under Ninja that is not
 enough, a change of the file reaching a component compiling it a build late (see <em>The targets
-it creates</em> below). It has to be called in the <code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> that defines the image, and
-after the components have been added, because it hands <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> to the
-components registered up to that point - which settles both which components get the
-generated headers and whose compile usage travels with them.
-In the collected mode the image also has to be linked to its components by the time that
-directory is done: a component it reaches only through a link made, or a library defined,
-later is a configure error naming the component, and so is one registered with
+it creates</em> below). It has to be called in the <code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> that defines the image. The
+components may be registered before the call or after it (see <em>Before the call or after it</em> below).
+In the collected mode the image has to be linked to its components, and they have to be registered,
+by the time that directory is done: a component it reaches only through a link made, or a library
+defined, later is a configure error naming the component, and so is one registered with
 <code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code> later (see <em>The targets it creates</em> below).
 The a2l is the one artefact that cannot be complete before the link, which decides every
 address it carries: with <code class="docutils literal notranslate"><span class="pre">ADDRESSES_FROM_IMAGE</span></code> or <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code> the module writes it after
@@ -329,7 +328,15 @@ them in the source tree. A real project keeps its own under version control, nex
 sources, and starts them off as a copy of that set.</p>
 <p>The project description that ties the collected components together is written into the output
 directory as <code class="docutils literal notranslate"><span class="pre">&lt;NAME&gt;.ddd.json</span></code>. It is an ordinary project file, so what an image was
-generated from can be read afterwards, and checked, dumped or compared like any other.</p>
+generated from can be read afterwards, and checked, dumped or compared like any other. Each
+configure writes it again, over the one collected before or an empty file, and over no other. Where
+<code class="docutils literal notranslate"><span class="pre">OUTPUT_DIRECTORY</span></code> is a directory of the source tree and a file somebody wrote has that name, the
+configure stops, naming the file, and leaves it as it is. So it does where somebody added a key to a
+collected one, <code class="docutils literal notranslate"><span class="pre">point_counts</span></code> for one, while an include changed in it by hand is written over: a
+project completed by hand is a file of its own, given with <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>. A build that is given a
+collected description with <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> takes an <code class="docutils literal notranslate"><span class="pre">OUTPUT_DIRECTORY</span></code> of its own: in the one of the
+build that collects it, the <code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> would say that a build was given the file, and the
+configure that collects it would stop there too.</p>
 </section>
 <section id="the-c-beside-the-generated-files">
 <span id="build-example-c"></span><h3>The c beside the generated files<a class="headerlink" href="#the-c-beside-the-generated-files" title="Link to this heading"></a></h3>
@@ -480,8 +487,9 @@ time, with <code class="docutils literal notranslate"><span class="pre">ddd</spa
 <span class="p">}</span>
 </pre></div>
 </div>
-<p>Nothing in the build reads it. It is written for the same reason <code class="docutils literal notranslate"><span class="pre">SCHEMA_DIRECTORY</span></code> writes
-the json schemas at configure time - so that a tool outside the build can see what the build
+<p>No step of the build reads it, and the configure reads it only to tell a description given with
+<code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> from one that it collected. It is written for the same reason <code class="docutils literal notranslate"><span class="pre">SCHEMA_DIRECTORY</span></code>
+writes the json schemas at configure time - so that a tool outside the build can see what the build
 sees - and it carries the two things no description file can state.</p>
 <p>The first is <strong>which project description this image is generated from</strong>. In the collected mode
 that file is written into the build tree out of the link graph, so the source tree does not
@@ -527,7 +535,7 @@ usually named like its artefact: <code class="docutils literal notranslate"><spa
 <p>The example above builds the graph below. The check and list targets are left out of it; everything
 else a build sees is there, and so is every edge between them:</p>
 <p class="plantuml">
-<img src="_images/plantuml-73af9b8a9f39f1fb39b70a82455958a9cd814310.svg" alt="top to bottom direction
+<img src="_images/plantuml-ac5417750d77122afd1c7bf0fdc87ead3895f3f9.svg" alt="top to bottom direction
 
 rectangle &quot;firmware.elf&quot; as image
 
@@ -554,7 +562,7 @@ globals --&gt; headers : PUBLIC
 headers ..&gt; generation : build order
 image ..&gt; generation : the descriptions of the\nlink closure are collected
 
-components --&gt; headers : propagated by default:\nevery component links it
+components --&gt; headers : propagated by default:\nthe components link it
 headers ..&gt; components : and reads back each one's\ninterface include directories,\ncompile definitions and\ncompile options
 
 legend bottom
@@ -565,8 +573,8 @@ endlegend"/></p>
 integration to two lines per component, and they are not a cycle. The components link the
 interface library; the interface library names their usage through <code class="docutils literal notranslate"><span class="pre">$&lt;TARGET_PROPERTY:...&gt;</span></code>,
 which is read at generate time and visits each target once. It is also the picture of what the
-propagation costs: the usage collected on the right reaches every component on the left,
-including the ones this image happens not to link.</p>
+propagation costs: the usage collected on the right reaches every component on the left, including
+any that was registered before the call and that this image happens not to link.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -588,40 +596,46 @@ the c code the image is otherwise built from does not enter into it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code></p></td>
 <td><p>interface library carrying the include directory of the generated headers, and
-depending on the generation. Every registered component links it, so a component
+depending on the generation. The registered components link it (see below), so a component
 includes its interface header without knowing where the image put it. In the collected
-mode it carries the <em>interface compile usage</em> of every registered component as well -
+mode it carries their <em>interface compile usage</em> as well -
 include directories, compile definitions and compile options, but never link edges - so
 that a header an <a class="reference internal" href="file_formats/types.html"><span class="doc">external type</span></a> names is found <em>and read the
 way the component declaring it reads it</em>. The flags matter as much as the paths: a hand
 written header may change its layout under the component’s interface defines, and a
 file compiled without them finds every header, compiles cleanly, and lays the variables
 out differently than the image using them. Carrying it here is what keeps the
-integration a two-liner, since linking this one target is then enough; the price is
-that every registered component compiles under the union of those flags, including
-components it does not link itself. <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code> holds the external includes of the
+integration a two-liner, since linking this one target is then enough; the price is that
+every component linking it compiles under the union of those flags, those of components it
+does not link itself included. <code class="docutils literal notranslate"><span class="pre">ddd_types.h</span></code> holds the external includes of the
 whole project and every component header includes it, so they all have to read those
 headers alike.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_globals</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_late_headers</span></code></p></td>
+<td><p>interface library, made where a component that compiles sources is registered after the call,
+that hands what <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> gives to each of those that the image links (see
+below), and nothing to any other. The module links it into them, and a project has no use for
+it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_globals</span></code></p></td>
 <td><p>object library compiling every generated <code class="docutils literal notranslate"><span class="pre">.c</span></code> file, linked into the image. It is an
 object library on purpose: a static library would drop the members whose symbols
 nobody references, and a measurement that only the calibration tool ever reads has no
 referencing code at all. It links <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> publicly, which is where the
 compile usage it needs to read the external type headers comes from.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_check</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_check</span></code></p></td>
 <td><p>runs <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> on the collected project on its own, for a ci job that wants the
 verdict without producing artefacts. Checking is part of generating anyway - the
 generator refuses to write anything when the interfaces disagree.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_list</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_list</span></code></p></td>
 <td><p>runs <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> on the image’s project under the same severity policy and prints the
 table straight to the console: the project names the plugins its components’ blocks
 belong to and knows every producer and consumer, which a component listed on its own
 with <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span> <span class="pre">--standalone</span></code> cannot.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_a2l</span></code></p></td>
 <td><p>with <code class="docutils literal notranslate"><span class="pre">ADDRESSES_FROM_IMAGE</span></code> or <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code>, built by default: writes the a2l once
 the image is linked, every address it carries read out of the image or out of the map
 (see below). It depends on the image, on the map with <code class="docutils literal notranslate"><span class="pre">ADDRESS_MAP</span></code>, on the
@@ -631,7 +645,7 @@ tool, and on nothing the c alone is rendered from. A build that names its target
 <code class="docutils literal notranslate"><span class="pre">cmake</span> <span class="pre">--build</span> <span class="pre">--target</span> <span class="pre">firmware.elf</span></code>, say, or <code class="docutils literal notranslate"><span class="pre">firmware_ddd_generation</span></code> - does not
 build it, so it leaves the a2l of the last build that did, or none on a first build.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;component&gt;.ddd</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;component&gt;.ddd</span></code></p></td>
 <td><p>one per registered component, checking that component alone (see above).</p></td>
 </tr>
 </tbody>
@@ -653,13 +667,13 @@ a Release image does not link <code class="docutils literal notranslate"><span c
 generator expression - one inside that <code class="docutils literal notranslate"><span class="pre">$&lt;CONFIG:...&gt;</span></code> among them - cannot be evaluated
 when the names are read, so every component it names
 is declared, whatever the expression comes to; under Ninja one whose header the generation
-then never writes makes the generation run at every build. The image may be linked after the
-call, in that directory or in one it adds, and not later: a component it reaches only through
-a link made, or a library defined, once that directory is done would have a header the
-generation does not declare, so the configure stops at it, once the top directory is done,
-naming the component - and so it does at a component registered with <code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code>
-once that directory is done, on a target the image linked in time, naming it as registered
-late.</p>
+then never writes makes the generation run at every build. The image may be linked after the call,
+in that directory, in one it adds or in a call it defers with <code class="docutils literal notranslate"><span class="pre">cmake_language(DEFER)</span></code>, and not
+later: a component it reaches only through a link made, or a library defined, once that directory is
+done would have a header the generation does not declare, so the configure stops at it, once the top
+directory is done, naming the component - and so it does at a component registered with
+<code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code> once that directory is done, on a target the image linked in time, naming it
+as registered late.</p>
 <p>Declaring the headers is what makes the build after a change right under Ninja, which looks at
 the files a build reads before it runs anything. It would look at a header no step declares
 before the generation rewrites it, so the build after a datatype change would keep the components
@@ -758,6 +772,84 @@ generated sources are written to configuration-agnostic paths, which the configu
 would fight over. Use a single-config generator: Ninja, or a Makefile generator.</p>
 </div>
 </section>
+<section id="before-the-call-or-after-it">
+<h3>Before the call or after it<a class="headerlink" href="#before-the-call-or-after-it" title="Link to this heading"></a></h3>
+<p>A <code class="docutils literal notranslate"><span class="pre">CMakeLists.txt</span></code> may register its components before it generates its image or after it. What is
+registered before the call is handed <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> and has its compile usage carried
+whether or not the image links it. What is registered after it is served alike where the image links
+it, and only there: what the image does not link is left alone, which is settled once the top
+directory is done. The double of a unit test written below the product, registered with a
+description of its own, gives the product none of its flags and is handed none of the product’s
+headers. With <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> the headers reach the same components, and the usage of none is carried,
+in either order.</p>
+<p>Two images may link one component. It is compiled once, against the headers of one of them, and what
+is generated for the other has to lay out the types it reads as the component does. So the compile
+definitions and options that came to those headers after their call go on to the other image, one
+given a <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> included, options behind those which that image has of its own. Where
+<code class="docutils literal notranslate"><span class="pre">product</span></code> and <code class="docutils literal notranslate"><span class="pre">bench</span></code> both link <code class="docutils literal notranslate"><span class="pre">motor</span></code>, which is compiled against <code class="docutils literal notranslate"><span class="pre">product_ddd_headers</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">product</span></code> alone links <code class="docutils literal notranslate"><span class="pre">options</span></code>, registered after both calls, a flag of <code class="docutils literal notranslate"><span class="pre">options</span></code> that
+widens a block of <code class="docutils literal notranslate"><span class="pre">motor</span></code> widens it in what is generated for either, and for <code class="docutils literal notranslate"><span class="pre">motor</span></code> itself
+where that is an image too, a library with a dictionary of its own. <code class="docutils literal notranslate"><span class="pre">motor</span></code> is a static or object
+library there, or one that is handed the headers after the call: any other shared library does not
+say what it was compiled against.</p>
+<p>The include directories stay with their image: a unit test that is generated before the rest of the
+product is registered finds its own fake of a header of that rest, and not the header. What the
+headers carried from their call on stays too: where the product is generated after that rest, such a
+test is compiled under none of its flags for the component that it links. Where the product is
+generated before it, they go on to the test, and an <code class="docutils literal notranslate"><span class="pre">NDEBUG</span></code> among them silences its asserts: a
+flag that is nobody else’s is given as <code class="docutils literal notranslate"><span class="pre">PRIVATE</span></code>.</p>
+<p>A flag that <code class="docutils literal notranslate"><span class="pre">bench</span></code> alone carries does not reach <code class="docutils literal notranslate"><span class="pre">motor</span></code>. So a type that it changes, or that a
+flag or a header which stayed with <code class="docutils literal notranslate"><span class="pre">product</span></code> does, has one layout in <code class="docutils literal notranslate"><span class="pre">motor</span></code> and another in one
+of the images, with nothing to show for it. And a flag of <code class="docutils literal notranslate"><span class="pre">options</span></code> that names a header of its own
+stops the compiler of <code class="docutils literal notranslate"><span class="pre">bench</span></code>, which is not given the directory. The owner of a flag or a header
+that changes a type which several images read is best registered before the first of their calls,
+which has the headers of each carry it from the start. Those of an image given a <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> do not:
+such an image links the owner and names it in <code class="docutils literal notranslate"><span class="pre">LINK_LIBRARIES</span></code>, and a component compiled against
+its headers links the owner too.</p>
+<p>Some kinds of component can only come after the call, since CMake refuses to link the headers into
+one that came before it: an <code class="docutils literal notranslate"><span class="pre">IMPORTED</span></code> library that is no interface library; an imported interface
+library of another directory than the one of the call, unless it is <code class="docutils literal notranslate"><span class="pre">GLOBAL</span></code>; one whose own
+<code class="docutils literal notranslate"><span class="pre">target_link_libraries()</span></code> names no <code class="docutils literal notranslate"><span class="pre">PUBLIC</span></code>, <code class="docutils literal notranslate"><span class="pre">PRIVATE</span></code> or <code class="docutils literal notranslate"><span class="pre">INTERFACE</span></code>; and, where the module
+is included under a policy level below 3.13, one of another directory that compiles sources. With
+<code class="docutils literal notranslate"><span class="pre">NO_PROPAGATE_HEADERS</span></code> each may come before it, except, in the collected mode, an imported library
+that the directory of the call does not see: its usage cannot be read there.</p>
+<p>An interface library registered after the call has its usage carried and is handed no headers, since
+it would pass them on to whatever links it, such a double included. Where a library that is not
+registered compiles its sources, that library links <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> by hand, or the interface
+library is registered before the call. And a target registered after the call that links the
+<code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> of an image by hand has said which it compiles against, and is handed no
+others.</p>
+<p>The module finds the components to hand the headers to by the names in the link lists, and CMake
+says which of them the image links. One that is named there and that the image does not link -
+behind a generator expression that comes to nothing, or by the path of an archive - is given
+nothing, and only waits for the generation; another image that links it takes it for one compiled
+against these headers, as above. One that the image links and that the module does not
+find there in time has its usage carried and is handed no headers, so its build stops at its own:
+the link comes through <code class="docutils literal notranslate"><span class="pre">$&lt;TARGET_PROPERTY:...&gt;</span></code>, through a target imported where the image’s
+directory does not see it, or in a call that a deferred call defers; or, in the collected mode, the
+component is of a later directory and linked through a target imported in the image’s. A link of the
+image that names it, made once the component is defined and before the directory of the call is
+done, has it handed them.</p>
+<p>A component that is handed the headers waits for the generation, and so does one that a link of the
+image only names. One that the generation waits for in turn closes a circle. A library linked into a
+tool whose output <code class="docutils literal notranslate"><span class="pre">DEPENDS</span></code> names is one, and CMake refuses the project, naming the targets on it:
+give <code class="docutils literal notranslate"><span class="pre">NO_PROPAGATE_HEADERS</span></code>, and link <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> by hand into the components that
+include a generated header. A component of another directory whose own step writes its description
+is one too, and Ninja stops the build at a dependency cycle: give the step a target of its own,
+which the component depends on and <code class="docutils literal notranslate"><span class="pre">DEPENDS</span></code> names. A Makefile generator needs that target in any
+case, make having no rule for a file that another directory writes.</p>
+<div class="highlight-cmake notranslate"><div class="highlight"><pre><span></span><span class="c"># where the component is: its c file and its description come out of one step</span>
+<span class="nb">add_custom_command</span><span class="p">(</span><span class="s">OUTPUT</span><span class="w"> </span><span class="s">motor_gen.c</span><span class="w"> </span><span class="s">motor.ddd.json</span><span class="w"> </span><span class="s">COMMAND</span><span class="w"> </span><span class="s">...</span><span class="p">)</span>
+<span class="nb">add_custom_target</span><span class="p">(</span><span class="s">motor_model</span><span class="w"> </span><span class="s">DEPENDS</span><span class="w"> </span><span class="s">motor_gen.c</span><span class="w"> </span><span class="s">motor.ddd.json</span><span class="p">)</span>
+<span class="nb">add_library</span><span class="p">(</span><span class="s">motor</span><span class="w"> </span><span class="s">STATIC</span><span class="w"> </span><span class="s">motor_gen.c</span><span class="p">)</span>
+<span class="nb">add_dependencies</span><span class="p">(</span><span class="s">motor</span><span class="w"> </span><span class="s">motor_model</span><span class="p">)</span>
+<span class="nb">ddd_add_component</span><span class="p">(</span><span class="s">motor</span><span class="w"> </span><span class="s">JSON</span><span class="w"> </span><span class="s2">"${CMAKE_CURRENT_BINARY_DIR}/motor.ddd.json"</span><span class="p">)</span>
+
+<span class="c"># where the image is</span>
+<span class="nb">ddd_generate</span><span class="p">(</span><span class="s">firmware.elf</span><span class="w"> </span><span class="s">...</span><span class="w"> </span><span class="s">DEPENDS</span><span class="w"> </span><span class="s">motor_model</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
 <section id="options">
 <h3>Options<a class="headerlink" href="#options" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
@@ -852,9 +944,9 @@ generation and the check target.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LINK_LIBRARIES</span> <span class="pre">&lt;target&gt;...</span></code></p></td>
 <td><p>usage requirements for compiling the generated definition file, stated by hand. The
-manual fallback: in the collected mode <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> already carries the
-interface compile usage of every registered component - include directories, compile
-definitions and compile options, resolved through each component’s public link
+manual fallback: in the collected mode <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> already carries the interface
+compile usage of the registered components - include directories, compile definitions and
+compile options, resolved through each component’s public link
 closure - and the definition file links it, so this remains for the hand written
 <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> mode and for what no description implies, such as a header the project’s
 own c templates include. These libraries reach the definition file alone, so a
@@ -902,7 +994,9 @@ than letting an include order settle that, the second <code class="docutils lite
 step with a fatal error. Such a project gives <code class="docutils literal notranslate"><span class="pre">NO_PROPAGATE_HEADERS</span></code> to <strong>both</strong> calls and links
 the wanted <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_headers</span></code> into each component explicitly - opting out of only one of
 the two would leave the same ambiguity in place, because the automatic set still reaches every
-registered component rather than only the ones that image links.</p>
+component registered before the call rather than only the ones that image links. What the two carry
+of each other’s flags, and what to do where a type depends on one, <em>Before the call or after it</em>
+says above.</p>
 </section>
 <section id="the-a2l-s-addresses">
 <span id="build-a2l-addresses"></span><h3>The a2l’s addresses<a class="headerlink" href="#the-a2l-s-addresses" title="Link to this heading"></a></h3>

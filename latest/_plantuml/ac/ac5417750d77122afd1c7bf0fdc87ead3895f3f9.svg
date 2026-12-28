@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentScriptType="application/ecmascript" contentStyleType="text/css" height="585px" preserveAspectRatio="none" style="width:1074px;height:585px;" version="1.1" viewBox="0 0 1074 585" width="1074px" zoomAndPan="magnify"><defs><filter height="300%" id="f2fcfum8ibr4u" width="300%" x="-1" y="-1"><feGaussianBlur result="blurOut" stdDeviation="2.0"/><feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/><feOffset dx="4.0" dy="4.0" in="blurOut2" result="blurOut3"/><feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/></filter></defs><g><!--MD5=[67a6735b2a5707e03290b64fb931c9ce]
+cluster components--><polygon fill="#FFFFFF" filter="url(#f2fcfum8ibr4u)" points="30,115.11,445,115.11,452,137.4069,455,137.4069,455,490,30,490,30,115.11" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="30" x2="452" y1="137.4069" y2="137.4069"/><text fill="#000000" font-family="sans-serif" font-size="14" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="409" x="34" y="130.1051">components, registered with ddd_add_component()</text><!--MD5=[f35b00b815861318141505187a0222d3]
+cluster generated--><polygon fill="#FFFFFF" filter="url(#f2fcfum8ibr4u)" points="612,123.11,925,123.11,932,145.4069,935,145.4069,935,482,612,482,612,123.11" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="612" x2="932" y1="145.4069" y2="145.4069"/><text fill="#000000" font-family="sans-serif" font-size="14" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="307" x="616" y="138.1051">created by ddd_generate(firmware.elf)</text><!--MD5=[6bb542b58011e44fc5bec0219497e249]
+entity user_interface--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="118" x="89" y="158.11"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="98" x="99" y="181.1051">user_interface</text><!--MD5=[c05fcadc036a699206cfdfa4a4fdb889]
+entity controller--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="85" x="105.5" y="316.41"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="65" x="115.5" y="339.4051">controller</text><!--MD5=[69c0820ef94d451ffbc7f0400b784ada]
+entity sensor_hub--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="102" x="97" y="429.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="82" x="107" y="452.6951">sensor_hub</text><!--MD5=[b55ff1cdd52ae8dd919d4fc5489bb367]
+entity event_logger--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="110" x="242" y="158.11"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="90" x="252" y="181.1051">event_logger</text><!--MD5=[4153f88db833cf5a3912c706c3d7fd73]
+entity globals--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="168" x="683" y="158.11"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="148" x="693" y="181.1051">firmware_ddd_globals</text><!--MD5=[f223be40ea48a5427c8043c1d55519e9]
+entity headers--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="176" x="678" y="316.41"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="156" x="688" y="339.4051">firmware_ddd_headers</text><!--MD5=[b66830e0b7d88bb50a6249086913f8dd]
+entity generation--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="194" x="676" y="429.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="174" x="686" y="452.6951">firmware_ddd_generation</text><!--MD5=[edc5ac89098b4c99541bc21d84646db1]
+entity image--><rect fill="#FEFECE" filter="url(#f2fcfum8ibr4u)" height="36.2969" style="stroke: #000000; stroke-width: 1.5;" width="98" x="542" y="7.81"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="78" x="552" y="30.8051">firmware.elf</text><!--MD5=[bb8079678f36c7393217bd94cf63290e]
+link image to user_interface--><path d="M541.66,27.66 C468.22,30.62 327.69,43.77 224,99.11 C199.6,112.13 178,135.57 164.12,153.01 " fill="none" id="image-&gt;user_interface" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="161.35,156.57,170.0445,151.9434,164.4296,152.631,163.7421,147.016,161.35,156.57" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[734ab4a7a7955f12472b41bd8af2b66a]
+link image to event_logger--><path d="M541.75,33.18 C491.39,41.46 412.7,59.92 356,99.11 C336.1,112.86 319.85,135.39 309.48,152.38 " fill="none" id="image-&gt;event_logger" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="306.97,156.61,315.0082,150.919,309.5257,152.3125,308.1322,146.83,306.97,156.61" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[c76516ce69a9c0a5a735577fcea4b1d4]
+link user_interface to controller--><path d="M148,194.88 C148,223.06 148,278.27 148,309.87 " fill="none" id="user_interface-&gt;controller" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="148,314.72,152,305.72,148,309.72,144,305.72,148,314.72" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[a68c0985e845043cba332f66fbb0d3f4]
+link controller to sensor_hub--><path d="M148,352.94 C148,371.7 148,401.7 148,422.73 " fill="none" id="controller-&gt;sensor_hub" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="148,427.7,152,418.7,148,422.7,144,418.7,148,427.7" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[d9d08a25d461fbbf8fae70e1b63eee65]
+link image to globals--><path d="M611.88,44.55 C644.17,71.76 706.13,123.96 741.18,153.5 " fill="none" id="image-&gt;globals" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="744.99,156.71,740.6691,147.8596,741.1606,153.495,735.5252,153.9866,744.99,156.71" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="52" x="664.24" y="87.1769">PRIVATE</text><!--MD5=[6d8b059bf8f3547edb7432549cd422d6]
+link globals to headers--><path d="M773.56,194.9 C776.46,203.64 779.55,214.44 781,224.41 C784.96,251.68 785.23,259.18 781,286.41 C779.79,294.23 777.5,302.53 775.07,309.96 " fill="none" id="globals-&gt;headers" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="773.51,314.52,780.1966,307.2888,775.121,309.7867,772.6232,304.7111,773.51,314.52" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="46" x="785.07" y="259.9769">PUBLIC</text><!--MD5=[ffd3e790a9d0755437cee27caf2d9d3e]
+link headers to generation--><path d="M767.09,352.94 C768.27,371.7 770.16,401.7 771.48,422.73 " fill="none" id="headers-&gt;generation" style="stroke: #A80036; stroke-width: 1.0; stroke-dasharray: 7.0,7.0;"/><polygon fill="#A80036" points="771.8,427.71,775.2259,418.4762,771.4854,422.7199,767.2417,418.9795,771.8,427.71" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="68" x="770.92" y="395.7669">build order</text><!--MD5=[73b571b9879ed4a1f50b4f4687a575a3]
+link image to generation--><path d="M640.36,32.68 C712.22,42.13 840.14,63.57 868,99.11 C937.54,187.81 896.43,242.89 871,352.7 C865.75,375.36 863.55,382.41 848,399.7 C838.73,410.02 826.68,418.92 814.96,426.12 " fill="none" id="image-&gt;generation" style="stroke: #A80036; stroke-width: 1.0; stroke-dasharray: 7.0,7.0;"/><polygon fill="#A80036" points="810.91,428.53,820.6883,427.3535,815.2038,425.9681,816.5892,420.4835,810.91,428.53" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="143" x="912.1" y="252.4769">the descriptions of the</text><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="157" x="905.1" y="267.6097">link closure are collected</text><!--MD5=[8c9d2bbb60cd609265c5b4bae91d18c8]
+link components to headers--><path d="M455.6587,302.9491 C455.9719,303.0119 456.2863,303.0746 456.6018,303.1372 C461.65,304.1392 466.9885,305.118 472.5746,306.0736 C483.7469,307.9847 495.9094,309.8025 508.72,311.525 C559.9625,318.415 621.575,323.78 671.66,327.49 " fill="none" id="components-&gt;headers" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="676.38,327.84,667.702,323.1824,671.3938,327.4685,667.1077,331.1603,676.38,327.84" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="145" x="409" y="252.4769">propagated by default:</text><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="142" x="410.5" y="267.6097">the components link it</text><!--MD5=[0d3587ebb84ef96362729ff9aa8683fb]
+link headers to components--><path d="M677.53,324.38 C647.55,317.68 615.49,306.16 591,286.41 C566.86,266.94 582.29,244.88 559,224.41 C536.28,204.435 504.4325,192.7 477.9463,185.9325 C471.3247,184.2406 465.0382,182.8592 459.3132,181.7371 C457.8819,181.4566 456.4858,181.1923 455.1282,180.9434 " fill="none" id="headers-&gt;components" style="stroke: #A80036; stroke-width: 1.0; stroke-dasharray: 7.0,7.0;"/><polygon fill="#A80036" points="455.1282,180.9434,463.2593,186.5009,460.0463,181.8451,464.702,178.6321,455.1282,180.9434" style="stroke: #A80036; stroke-width: 1.0;"/><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="171" x="596.5" y="237.4769">and reads back each one's</text><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="180" x="592" y="252.6097">interface include directories,</text><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="147" x="608.5" y="267.7425">compile definitions and</text><text fill="#000000" font-family="sans-serif" font-size="13" lengthAdjust="spacingAndGlyphs" textLength="101" x="631.5" y="282.8753">compile options</text><rect fill="#DDDDDD" height="42.5938" rx="5" ry="5" style="stroke: #000000; stroke-width: 1.0;" width="381" x="349.5" y="532"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="306" x="355.5" y="549.9951">solid arrow = link edge, target_link_libraries()</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="369" x="355.5" y="566.292">dashed arrow = a reference that creates no link edge</text><!--MD5=[8ee786d397cb29f452d4ebb2c7c619d0]
+@startuml
+top to bottom direction
+
+rectangle "firmware.elf" as image
+
+package "components, registered with ddd_add_component()" as components {
+    rectangle "user_interface" as user_interface
+    rectangle "controller" as controller
+    rectangle "sensor_hub" as sensor_hub
+    rectangle "event_logger" as event_logger
+}
+
+package "created by ddd_generate(firmware.elf)" as generated {
+    rectangle "firmware_ddd_globals" as globals
+    rectangle "firmware_ddd_headers" as headers
+    rectangle "firmware_ddd_generation" as generation
+}
+
+image - -> user_interface
+image - -> event_logger
+user_interface - -> controller
+controller - -> sensor_hub
+image - -> globals : PRIVATE
+
+globals - -> headers : PUBLIC
+headers ..> generation : build order
+image ..> generation : the descriptions of the\nlink closure are collected
+
+components - -> headers : propagated by default:\nthe components link it
+headers ..> components : and reads back each one's\ninterface include directories,\ncompile definitions and\ncompile options
+
+legend bottom
+  solid arrow = link edge, target_link_libraries()
+  dashed arrow = a reference that creates no link edge
+endlegend
+
+@enduml
+
+PlantUML version 1.2020.02(Sun Mar 01 10:22:07 UTC 2020)
+(GPL source distribution)
+Java Runtime: OpenJDK Runtime Environment
+JVM: OpenJDK 64-Bit Server VM
+Java Version: 25.0.5.1+2-LTS
+Operating System: Linux
+Default Encoding: UTF-8
+Language: en
+Country: null
+--></g></svg>

@@ -357,7 +357,7 @@ endfunction()
 # files: without PROJECT the project description is written into the build directory out of the link closure, so which
 # components belong together is a property of this build and nothing in the source tree names it at all.
 #
-# The same bargain as SCHEMA_DIRECTORY above: nothing in the build consumes this file, it exists so that a tool
+# The same bargain as SCHEMA_DIRECTORY above: no step of the build consumes this file, it exists so that a tool
 # outside the build can see what the build sees. "options" is the very list handed to "check" and "generate", so those
 # three apply one severity policy. The <target>.ddd check of a component is not one of them: it applies the default.
 #
@@ -493,6 +493,9 @@ function(ddd_add_component target)
         message(FATAL_ERROR "ddd_add_component: \"${target}\" is not a target.")
     endif()
     _ddd_require_transitive_properties("ddd_add_component")
+    # The target says itself whether it was registered before, and not its name, which two targets may have where one of
+    # them is imported: a supplier's archive in the product, and the double of it in the unit tests.
+    get_property(registered_before TARGET ${target} PROPERTY DDD_OWN_JSON SET)
 
     foreach(description IN LISTS arg_JSON)
         _ddd_absolute_input(description "${CMAKE_CURRENT_SOURCE_DIR}" "ddd_add_component")
@@ -533,6 +536,9 @@ function(ddd_add_component target)
         endif()
     endforeach()
     set_property(TARGET ${target} APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES DDD_JSON)
+    if(NOT registered_before)
+        _ddd_serve_late_component(${target})
+    endif()
 
     # Remembered so that ddd_generate() can hand the generated interface headers to every component (see
     # PROPAGATE_HEADERS). A target registered twice is listed once.
@@ -582,8 +588,11 @@ function(_ddd_write_project_file output name description components plugins)
     set(entries "$<$<BOOL:${components}>:\n      \"$<JOIN:${components},\"$<COMMA>\n      \">\"\n    >")
     # The plugins are known at configure time, so they need no generator expression: a plain json list of strings,
     # in the order the call gave them, which is the order the tool runs their hooks in.
+    # A backslash and a quote, which a spec mistyped may hold, are json's own in a string.
     set(plugin_entries "")
     if(plugins)
+        string(REPLACE "\\" "\\\\" plugins "${plugins}")
+        string(REPLACE "\"" "\\\"" plugins "${plugins}")
         list(JOIN plugins "\", \"" joined)
         set(plugin_entries "\"${joined}\"")
     endif()
@@ -598,6 +607,76 @@ function(_ddd_write_project_file output name description components plugins)
   }
 }
 ")
+endfunction()
+
+# Stops the configure where the collected project description would be written over a file that this module did not
+# write. OUTPUT_DIRECTORY may be a directory of the source tree, where <NAME>.ddd.json may be the project somebody wrote
+# by hand - given with PROJECT until the keyword was dropped, say - or a registered component: file(GENERATE) replaced
+# it without a word, and what it said beside its includes was gone.
+#
+# A collected description is told by what it holds, since it may be under version control, or left there by another
+# build tree, by the image under the name it had before, or by an older release: the "description" that ddd_generate()
+# gives it, which has read the same since 0.5.0, and no key that _ddd_write_project_file does not write. A copy of one
+# may be somebody's all the same once it was given with PROJECT, which the build record beside it says of it.
+function(_ddd_refuse_a_file_in_the_way project_file image)
+    # EXISTS is false of a file that cannot be read and of a link that leads nowhere, both of which would be replaced.
+    # The glob sees both, but no file of a directory that cannot be listed, nor one whose name differs in case alone, on
+    # a disk that does not tell case apart.
+    _ddd_literal_pattern(pattern "${project_file}")
+    file(GLOB listed "${pattern}")
+    if(NOT EXISTS "${project_file}" AND listed STREQUAL "")
+        return()
+    endif()
+    # A directory is not read, which only some systems allow: it is no collected description, nor is what is not read.
+    # An empty file holds nothing to lose: a configure that finds the disk full leaves one.
+    set(content "")
+    if(EXISTS "${project_file}" AND NOT IS_DIRECTORY "${project_file}")
+        file(SIZE "${project_file}" size)
+        if(size EQUAL 0)
+            return()
+        endif()
+        file(READ "${project_file}" content)
+    endif()
+    string(JSON description ERROR_VARIABLE unread GET "${content}" "project" "description")
+    set(rest "")
+    if(description MATCHES "^Collected from the link closure of .+ by ddd_generate\\(\\)$")
+        # Each key taken away that the module writes, nothing of a collected description is left.
+        set(rest "${content}")
+        foreach(key IN ITEMS "name" "description" "plugins" "includes")
+            string(JSON rest REMOVE "${rest}" "project" "${key}")
+        endforeach()
+        string(REGEX REPLACE "[ \t\r\n]" "" rest "${rest}")
+    endif()
+    set(goes_into "ddd_generate: the project description collected for \"${image}\" goes into \"${project_file}\"")
+    if(NOT rest STREQUAL "{\"project\":{}}")
+        message(FATAL_ERROR "${goes_into}, and the file there does not read as one that this module collected: "
+                            "writing the description would lose it. Name the file with PROJECT if the image is "
+                            "generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete the file if "
+                            "nobody needs it.")
+    endif()
+    cmake_path(REPLACE_FILENAME project_file "ddd-build.json" OUTPUT_VARIABLE record)
+    if(NOT EXISTS "${record}")
+        return()
+    endif()
+    file(READ "${record}" recorded)
+    string(JSON origin ERROR_VARIABLE unread GET "${recorded}" "origin")
+    string(JSON recorded_file ERROR_VARIABLE unread GET "${recorded}" "project")
+    if(NOT origin STREQUAL "given")
+        return()
+    endif()
+    # The record spells the file as the tool resolved it, and the call as somebody typed it.
+    file(REAL_PATH "${recorded_file}" recorded_file)
+    file(REAL_PATH "${project_file}" this_file)
+    if(CMAKE_HOST_WIN32)
+        string(TOLOWER "${recorded_file}" recorded_file)
+        string(TOLOWER "${this_file}" this_file)
+    endif()
+    if(recorded_file STREQUAL this_file)
+        message(FATAL_ERROR "${goes_into}, and \"${record}\" says that a build with this OUTPUT_DIRECTORY was given "
+                            "that file with PROJECT: writing the description could lose what somebody changed in it. "
+                            "Name the file with PROJECT here too, give the image an OUTPUT_DIRECTORY of its own, or, "
+                            "if no build with this one is given the file any more, delete \"${record}\".")
+    endif()
 endfunction()
 
 # Resolves the PLUGINS of a ddd_generate() call: a spec ending in .py is a path, made absolute against the calling
@@ -676,20 +755,36 @@ function(_ddd_for_this_configuration variable text)
     set(${variable} "${text}" PARENT_SCOPE)
 endfunction()
 
+# The targets a link list spells, each by its own name where the list has an alias: an entry is a target's name, a path,
+# a flag or an expression, and whatever in it spells a target, a namespaced one included, is one it may link.
+function(_ddd_targets_spelled variable links)
+    set(targets "")
+    string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" candidates "${links}")
+    foreach(candidate IN LISTS candidates)
+        if(TARGET "${candidate}")
+            get_property(name TARGET "${candidate}" PROPERTY NAME)
+            list(APPEND targets "${name}")
+        endif()
+    endforeach()
+    set(${variable} "${targets}" PARENT_SCOPE)
+endfunction()
+
 # The components an image links, by name: the image's own registrations and those of every target in its link
 # closure - its LINK_LIBRARIES and, from each target found there, that target's INTERFACE_LINK_LIBRARIES, where a static
-# library's private links appear as $<LINK_ONLY:...>. That is the closure DDD_JSON is collected over, walked here by
+# library's private links appear as $<LINK_ONLY:...>, and INTERFACE_LINK_LIBRARIES_DIRECT, which whatever links it
+# links as if it had named them itself. That is the closure DDD_JSON is collected over, walked here by
 # hand because BYPRODUCTS cannot take the generator expression that collects it: CMake evaluates an output before it
 # knows any target, and refuses an expression naming one. Nor can an expression in a link list be evaluated here, but
 # for a $<CONFIG:...> around names alone, which is read for the build type (_ddd_for_this_configuration), so every
 # target any other one names is taken: a header declared and never written costs a generation at every build under
 # Ninja, which the build log shows, where a header written and never declared is a reader compiled against the old
-# one, with nothing to show for it. Each target is visited once, since two static libraries may link each other; one
-# met under an alias and under its own name is visited twice, and names its components twice. A third argument, where
-# given, is the variable the visited targets are returned in.
-function(_ddd_linked_component_names variable image)
+# one, with nothing to show for it. Each target is visited once, since two static libraries may link each other.
+#
+# The targets visited are returned as well. The walk starts from the image and from the targets given after it, if any,
+# and keeps every link list it read in the image's DDD_LINKS_READ: a later walk may start from what they name by then.
+function(_ddd_linked_component_names names_variable targets_variable image)
     set(visited "")
-    set(pending "${image}")
+    set(pending "${image}" ${ARGN})
     set(names "")
     while(NOT "${pending}" STREQUAL "")
         list(POP_FRONT pending target)
@@ -703,21 +798,16 @@ function(_ddd_linked_component_names variable image)
             get_property(linked TARGET "${target}" PROPERTY LINK_LIBRARIES)
         else()
             get_property(linked TARGET "${target}" PROPERTY INTERFACE_LINK_LIBRARIES)
+            get_property(direct TARGET "${target}" PROPERTY INTERFACE_LINK_LIBRARIES_DIRECT)
+            list(APPEND linked "${direct}")
         endif()
         _ddd_for_this_configuration(linked "${linked}")
-        # Whatever in the list spells a target - a namespaced one included - is a target it may link: an entry is a
-        # target's name, a path, a flag or an expression.
-        string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" candidates "${linked}")
-        foreach(candidate IN LISTS candidates)
-            if(TARGET "${candidate}")
-                list(APPEND pending "${candidate}")
-            endif()
-        endforeach()
+        set_property(TARGET "${image}" APPEND PROPERTY DDD_LINKS_READ "${linked}")
+        _ddd_targets_spelled(spelled "${linked}")
+        list(APPEND pending ${spelled})
     endwhile()
-    set(${variable} "${names}" PARENT_SCOPE)
-    if(ARGC GREATER 2)
-        set(${ARGV2} "${visited}" PARENT_SCOPE)
-    endif()
+    set(${names_variable} "${names}" PARENT_SCOPE)
+    set(${targets_variable} "${visited}" PARENT_SCOPE)
 endfunction()
 
 # Under a Makefile generator, a rule for each file a stamped step writes and a step of the project's may read by its
@@ -767,16 +857,15 @@ function(_ddd_add_generation image)
     get_property(depends TARGET ${image} PROPERTY DDD_GENERATION_DEPENDS)
     get_property(component_files TARGET ${image} PROPERTY DDD_COMPONENT_FILES)
     get_property(rendered_by_templates TARGET ${image} PROPERTY DDD_TEMPLATE_OUTPUTS)
+    _ddd_linked_component_names(names reached "${image}")
+    # Kept for _ddd_refuse_late_links, which tells a target reached too late from one reached in time.
+    set_property(TARGET ${image} PROPERTY DDD_REACHED_TARGETS "${reached}")
     get_property(listed TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS SET)
     if(listed)
         get_property(names TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS)
-    else()
-        _ddd_linked_component_names(names "${image}" reached)
-        # Kept for _ddd_refuse_late_links, which tells a target reached too late from one reached in time.
-        set_property(TARGET ${image} PROPERTY DDD_REACHED_TARGETS "${reached}")
     endif()
-    # A name met twice - a component reached under two names of its target, or two files naming one component, which
-    # the generation reports - is one file: ninja refuses to load a build that declares an output twice.
+    # A name met twice - two files naming one component, which the generation reports - is one file: ninja refuses to
+    # load a build that declares an output twice.
     list(REMOVE_DUPLICATES names)
     # Kept for _ddd_refuse_late_links, which walks the graph again once every directory is done.
     set_property(TARGET ${image} PROPERTY DDD_DECLARED_COMPONENTS "${names}")
@@ -807,32 +896,67 @@ function(_ddd_add_generation image)
                        VERBATIM)
 endfunction()
 
+# The components registered on a target whose headers the generation of an image does not declare. With PROJECT the
+# components are the project's, and one that it does not name has no header.
+function(_ddd_undeclared_components variable image target)
+    set(undeclared "")
+    get_property(given TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS SET)
+    if(NOT given)
+        get_property(declared TARGET ${image} PROPERTY DDD_DECLARED_COMPONENTS)
+        get_property(names TARGET "${target}" PROPERTY DDD_COMPONENT_NAMES)
+        foreach(name IN LISTS names)
+            if(NOT "${name}" IN_LIST declared)
+                list(APPEND undeclared "${name}")
+            endif()
+        endforeach()
+    endif()
+    set(${variable} "${undeclared}" PARENT_SCOPE)
+endfunction()
+
+# Has each target that an image reaches say something of every property that several images ask their links for, be it
+# nothing. CMake asks one that says nothing whether the property may come through it, settles that once for the whole
+# build, and takes a target that it meets again on its way for one with nothing behind it. So where two static libraries
+# link each other, an image linking the one could find nothing behind it once another image had asked the other: the
+# description of a component was missing in its project, with nothing to show for it. A target that says something
+# itself is not asked. What is said here comes to nothing, and stands in no export. One image alone finds what it links
+# however CMake settled it, and is left as it is.
+function(_ddd_open_the_links)
+    get_property(images GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    list(LENGTH images count)
+    if(count EQUAL 1)
+        return()
+    endif()
+    foreach(target IN LISTS ARGV)
+        foreach(property IN ITEMS DDD_JSON DDD_HEADERS_USAGE)
+            get_property(says TARGET "${target}" PROPERTY INTERFACE_${property} SET)
+            if(NOT says)
+                set_property(TARGET "${target}" PROPERTY INTERFACE_${property} "$<BUILD_LOCAL_INTERFACE:$<0:>>")
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
 # Stops the configure, once the top directory is done, at a component the image links that the generation does not
-# declare: one reached only through a link made after the directory calling ddd_generate() was done - from a
-# directory processed later, or through a library defined later - or registered on a target it reached in time only
-# once that directory was done, either of which the walk of _ddd_add_generation could not see. The generation cannot
-# be told about it any more: its command belongs to that directory, and BYPRODUCTS cannot be added to a command once
-# it exists. Left alone, the build after the component's header changed would compile the components reading it
-# against the old one, with nothing to show for it.
+# declare: one reached only through a link made after the directory calling ddd_generate() was done - from a directory
+# processed later, by a call that the top directory defers, or through a library defined later - or registered on a
+# target it reached in time only once that directory was done, either of which the walk of _ddd_add_generation could not
+# see. The generation cannot be told about it any more: its command belongs to that directory, and BYPRODUCTS cannot be
+# added to a command once it exists. Left alone, the build after the component's header changed would compile the
+# components reading it against the old one, with nothing to show for it.
 function(_ddd_refuse_late_links image)
-    get_property(declared TARGET ${image} PROPERTY DDD_DECLARED_COMPONENTS)
     get_property(reached TARGET ${image} PROPERTY DDD_REACHED_TARGETS)
     get_property(directory TARGET ${image} PROPERTY DDD_GENERATION_DIRECTORY)
-    _ddd_linked_component_names(ignored "${image}" visited)
+    _ddd_linked_component_names(ignored visited "${image}")
+    _ddd_open_the_links(${visited})
     set(linked_late "")
     set(registered_late "")
     foreach(target IN LISTS visited)
-        get_property(own TARGET "${target}" PROPERTY DDD_COMPONENT_NAMES)
-        foreach(name IN LISTS own)
-            if("${name}" IN_LIST declared)
-                continue()
-            endif()
-            if("${target}" IN_LIST reached)
-                list(APPEND registered_late "${name}")
-            else()
-                list(APPEND linked_late "${name}")
-            endif()
-        endforeach()
+        _ddd_undeclared_components(undeclared "${image}" "${target}")
+        if("${target}" IN_LIST reached)
+            list(APPEND registered_late ${undeclared})
+        else()
+            list(APPEND linked_late ${undeclared})
+        endif()
     endforeach()
     set(refusals "")
     if(NOT "${linked_late}" STREQUAL "")
@@ -858,18 +982,208 @@ function(_ddd_refuse_late_links image)
                "ddd_generate: the component(s) \"${spelled}\" of \"${image}\" were registered after \"${directory}\" "
                "- where ddd_generate() is called - was done, on targets the image links in time. Their headers are "
                "not declared as outputs of the generation, so the build after one of them changed would compile the "
-               "components reading it against the old one. Register the image's components before ddd_generate() "
-               "is called, which is also what hands them its headers.\n")
+               "components reading it against the old one. Register the image's components before that directory "
+               "is done.\n")
     endif()
     if(NOT "${refusals}" STREQUAL "")
         message(FATAL_ERROR "${refusals}")
     endif()
 endfunction()
 
-# Generates the data dictionary of an image out of the component descriptions collected from its link closure, and
-# links the result into the image. Must be called in the CMakeLists.txt which defines the image target, and after the
-# components have been added (add_subdirectory), so that PROPAGATE_HEADERS reaches all of them; in the collected mode,
-# the image has to be linked to its components by the time that directory is done (_ddd_refuse_late_links).
+# Does for a target registered with ddd_add_component() after the call that generates an image what the call did for
+# those registered by then: in the collected mode <stem>_ddd_headers carries the compile usage it publishes; and in
+# either mode it is handed the headers, unless NO_PROPAGATE_HEADERS was given. The description of such a target travels
+# the links into the project all the same, so what is generated from it was compiled without the flags its target
+# publishes: a header that changes a type's layout under one of them gave the image less storage than the component
+# writes, with nothing to show for it. So the usage is settled here and now, however late the registration comes.
+#
+# Such a target counts where the image links it, and only there: the double of a unit test written below the product
+# gives the product no flag, and is compiled against the headers of the image it belongs to. CMake says which ones the
+# image links: what a target says of itself travels its links, as its descriptions do. The names in the link lists do
+# not say it, which is all the module can read (_ddd_targets_spelled): an expression may come to nothing, and a path
+# spell a target. Nothing of it is said in an export, whose reader has none of the targets it names.
+function(_ddd_serve_late_component target)
+    get_property(images GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    if("${images}" STREQUAL "")
+        return()
+    endif()
+    # What travels is a name to read the usage under, and not the usage: a requirement may ask who reads it, and each
+    # reader has its own answer (_ddd_ask_the_links).
+    #
+    # CMake looks that name up from the directory of the image. An imported target may be known in this directory and
+    # below it alone, and one that the image's directory imports may have the name of a target compiled here. So the
+    # name is one that no other target has and every directory knows: an alias, or, for an imported target, whose alias
+    # would be known no further than itself, a library that links it, imported too so that no project finds it among the
+    # targets of this directory. What is no library, the image itself say, is read by its own name.
+    get_property(registered GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
+    list(LENGTH registered count)
+    set(read_as ${target}_ddd_usage_${count})
+    get_property(imported TARGET ${target} PROPERTY IMPORTED)
+    get_property(type TARGET ${target} PROPERTY TYPE)
+    if(imported)
+        add_library(${read_as} INTERFACE IMPORTED GLOBAL)
+        set_property(TARGET ${read_as} PROPERTY INTERFACE_LINK_LIBRARIES ${target})
+    elseif(type MATCHES "_LIBRARY$")
+        add_library(${read_as} ALIAS ${target})
+    else()
+        set(read_as ${target})
+    endif()
+    # Each image asks its links under a number of its own: a target that is late for one of them may have come in time
+    # for another, whose headers carry its usage already.
+    foreach(image IN LISTS images)
+        get_property(number TARGET ${image} PROPERTY DDD_NUMBER)
+        # With and without the prefix, the image being a target that may be registered: no link brings it its own.
+        set_property(TARGET ${target} PROPERTY DDD_LATE_USAGE_${number} ${read_as})
+        set_property(TARGET ${target} PROPERTY INTERFACE_DDD_LATE_USAGE_${number} "$<BUILD_LOCAL_INTERFACE:${read_as}>")
+        _ddd_ask_the_links(${image})
+    endforeach()
+    set_property(GLOBAL PROPERTY DDD_REGISTERED_LATE TRUE)
+
+    # The headers are handed once the links are known. What compiles nothing of its own is handed nothing: an interface
+    # library would pass the headers on to whatever links it, the double of a unit test included. Nor is a target whose
+    # name may be another's, which an imported one's may.
+    get_property(propagated_by GLOBAL PROPERTY DDD_HEADERS_PROPAGATED)
+    if("${propagated_by}" STREQUAL "" OR imported OR type STREQUAL "INTERFACE_LIBRARY")
+        return()
+    endif()
+    set_property(TARGET ${target} PROPERTY INTERFACE_DDD_LINKED_TARGETS "$<BUILD_LOCAL_INTERFACE:${target}>")
+    set_property(TARGET ${target} PROPERTY DDD_AWAITS_HEADERS TRUE)
+    # Once for all that are registered by then, and deferred once more when its turn comes: it follows the calls that
+    # the project defers itself, which may link the component.
+    get_property(awaited GLOBAL PROPERTY DDD_HEADERS_AWAITED)
+    if(NOT awaited)
+        set_property(GLOBAL PROPERTY DDD_HEADERS_AWAITED TRUE)
+        cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cmake_language DEFER CALL _ddd_hand_late_headers)
+    endif()
+endfunction()
+
+# Has the links of an image bring what the targets registered after its call say of themselves, and its headers carry
+# the usage among it. The links are asked only once something was registered so: CMake follows every link of the image
+# for each target reading the headers, which a large project waits for at each configure.
+#
+# What is compiled against these headers is compiled under that usage from then on, and once, whichever images link it,
+# and what is generated for each of them has to lay out a type as it does. So the headers say in turn what came to them
+# since the call, and the links of another image bring it, one given a PROJECT included, whose headers carry nothing
+# else. It brings the flags, and they come after what that image has of its own: of two options that contradict each
+# other a compiler takes the last. The include directories stay: a unit test has a fake of a header that the product has
+# too, and would find the product's instead of it, with nothing to show for it. Nor is it said what the headers carried
+# from the call on: a unit test is not to be compiled under every flag of the product for linking one of its components.
+function(_ddd_ask_the_links image)
+    get_property(asked TARGET ${image} PROPERTY DDD_LINKS_ASKED)
+    if(asked)
+        return()
+    endif()
+    set_property(TARGET ${image} PROPERTY DDD_LINKS_ASKED TRUE)
+    get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+    get_property(given TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS SET)
+    set(asked_for DDD_LINKED_TARGETS DDD_HEADERS_USAGE)
+    set(linked "")
+    if(NOT given)
+        get_property(number TARGET ${image} PROPERTY DDD_NUMBER)
+        list(APPEND asked_for DDD_LATE_USAGE_${number})
+        set(linked "$<TARGET_PROPERTY:${image},DDD_LATE_USAGE_${number}>")
+    endif()
+    set(since ${linked} "$<TARGET_PROPERTY:${image},DDD_HEADERS_USAGE>")
+    # The object library, which the image links, says that these properties travel the links, and not the image: a
+    # project may export that one, and CMake writes what an exported target lists into the export.
+    set_property(TARGET ${stem}_ddd_globals APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES ${asked_for})
+    set_property(TARGET ${stem}_ddd_headers PROPERTY INTERFACE_DDD_HEADERS_USAGE "${since}")
+    # The links bring names, and each becomes the expression that reads the usage under it, which $<GENEX_EVAL:...>
+    # evaluates for whatever reads the headers. "$<1:$>" is a "$" that begins no expression until then. Before them
+    # stands one that names the image and comes to nothing: where a target passes the headers of one image on to
+    # another, CMake evaluates what the one carries within what the other does, and takes the same text within itself
+    # for a loop. All of it names the image, which an export of the headers may lack, so it is kept out of one.
+    set(whose "$<1:$><0:${image}$<ANGLE-R>")
+    foreach(usage IN ITEMS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+        set(names "${since}")
+        if(usage STREQUAL "INCLUDE_DIRECTORIES")
+            set(names "${linked}")
+        endif()
+        set(read "$<1:$><TARGET_PROPERTY:\\1$<COMMA>INTERFACE_${usage}$<ANGLE-R>")
+        set_property(TARGET ${stem}_ddd_headers APPEND PROPERTY INTERFACE_${usage}
+                     "$<BUILD_LOCAL_INTERFACE:$<GENEX_EVAL:${whose}$<LIST:TRANSFORM,${names},REPLACE,(.+),${read}>>>")
+    endforeach()
+    # The check of an image in the collected mode opens its links. It refuses nothing of one given a PROJECT, for which
+    # it runs for this alone.
+    if(given)
+        cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [==[${CMAKE_SOURCE_DIR}]==] CALL "
+                                 "cmake_language DEFER CALL _ddd_refuse_late_links [==[${image}]==])")
+    endif()
+endfunction()
+
+# Hands the headers of the image that propagates them to the targets registered after its call, once the top directory
+# is done and every link known.
+#
+# They reach these targets through a library of their own, which gives its reader what <stem>_ddd_headers gives where
+# the image links the reader, and nothing where it does not. A link cannot depend on that by itself: CMake follows a
+# property of the project's along the links for whatever reads them, and not while evaluating them.
+#
+# The library says as well, as the headers do, what came to them since the call (_ddd_ask_the_links): to another image
+# that links one of these targets, and to a target that is an image itself. It does not link the headers for that. What
+# the project linked into them by hand would come along, and a component among it wait for itself, or stand beside its
+# own double in a unit test.
+#
+# Whatever links that library waits for the generation, so it is linked into the targets that the links of the image
+# name and into no other: the double of a unit test is built without the product's descriptions, and may be part of a
+# tool that the generation waits for.
+function(_ddd_hand_late_headers)
+    set_property(GLOBAL PROPERTY DDD_HEADERS_AWAITED FALSE)
+    get_property(image GLOBAL PROPERTY DDD_HEADERS_PROPAGATED)
+    get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+    if(NOT TARGET ${stem}_ddd_late_headers)
+        add_library(${stem}_ddd_late_headers INTERFACE)
+        add_dependencies(${stem}_ddd_late_headers ${stem}_ddd_generation)
+        set(is_linked "$<IN_LIST:$<TARGET_PROPERTY:NAME>,$<TARGET_PROPERTY:${image},DDD_LINKED_TARGETS>>")
+        foreach(usage IN ITEMS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+            set_property(TARGET ${stem}_ddd_late_headers PROPERTY INTERFACE_${usage}
+                         "$<${is_linked}:$<TARGET_PROPERTY:${stem}_ddd_headers,INTERFACE_${usage}>>")
+        endforeach()
+        get_property(since TARGET ${stem}_ddd_headers PROPERTY INTERFACE_DDD_HEADERS_USAGE)
+        set_property(TARGET ${stem}_ddd_late_headers PROPERTY INTERFACE_DDD_HEADERS_USAGE "${since}")
+    endif()
+    # The links are read once more, from whatever the walks before this one read: a target imported in the calling
+    # directory is not seen here, and what it links, if defined since, was no target there. Each is taken once: the walk
+    # takes them off its list one by one, and CMake copies the list each time.
+    get_property(links_read TARGET ${image} PROPERTY DDD_LINKS_READ)
+    _ddd_targets_spelled(spelled "${links_read}")
+    list(REMOVE_DUPLICATES spelled)
+    _ddd_linked_component_names(ignored linked "${image}" ${spelled})
+    foreach(target IN LISTS linked)
+        get_property(awaits TARGET "${target}" PROPERTY DDD_AWAITS_HEADERS)
+        if(NOT awaits)
+            continue()
+        endif()
+        # A target that links the headers of an image itself has said which it is compiled against.
+        get_property(links TARGET "${target}" PROPERTY LINK_LIBRARIES)
+        _ddd_targets_spelled(spelled "${links}")
+        if("${spelled}" MATCHES "_ddd_headers(;|$)")
+            continue()
+        endif()
+        # One whose header the generation does not declare is handed none, since a change of that header would reach it
+        # a build late: its build stops at the header. Most such stop the configure (_ddd_refuse_late_links), but not
+        # one of a later directory linked through a target imported in the calling one, whose name in that list may be
+        # no link, nor one registered and linked by a call that a deferred call defers.
+        _ddd_undeclared_components(undeclared "${image}" "${target}")
+        if(NOT "${undeclared}" STREQUAL "")
+            continue()
+        endif()
+        # The property, and not target_link_libraries(), which refuses a target whose own calls name no keyword, and
+        # one of another directory where the module is included under a policy level below 3.13 (CMP0079), and which
+        # puts what it links on the interface of a static library, so that CMake refuses an export of that library.
+        set_property(TARGET "${target}" APPEND PROPERTY LINK_LIBRARIES ${stem}_ddd_late_headers)
+        # Its interface names the library too, for what that says to another image linking the target, and in this build
+        # alone.
+        set_property(TARGET "${target}" APPEND PROPERTY INTERFACE_LINK_LIBRARIES
+                     "$<BUILD_LOCAL_INTERFACE:$<LINK_ONLY:${stem}_ddd_late_headers>>")
+        set_property(TARGET "${target}" PROPERTY DDD_AWAITS_HEADERS FALSE)
+    endforeach()
+endfunction()
+
+# Generates the data dictionary of an image out of the component descriptions collected from its link closure, and links
+# the result into the image. Must be called in the CMakeLists.txt which defines the image target. A component may be
+# registered after the call: what the call hands to those registered by then, it is handed where the image links it
+# (_ddd_serve_late_component). In the collected mode, the image has to be linked to its components, and they registered,
+# by the time that directory is done (_ddd_refuse_late_links).
 #
 # ddd_generate(<image>
 #              [PROJECT <file>]              # use this project description instead of collecting the link closure
@@ -894,8 +1208,13 @@ endfunction()
 #
 # * <stem>_ddd_generation  custom target running the generator
 # * <stem>_ddd_headers     interface library exposing the generated headers, and in the collected mode the compile
-#                          usage - include directories, compile definitions and compile options - of every
-#                          registered component; linked into every registered component unless
+#                          usage - include directories, compile definitions and compile options - of every target
+#                          registered by the call and of every one registered later that the image links; in either
+#                          mode, what came after their call to the headers of another image that something it links
+#                          is compiled against; linked into every target registered by the call, unless
+#                          NO_PROPAGATE_HEADERS is given
+# * <stem>_ddd_late_headers  where something is registered after the call, interface library handing the same to those
+#                          of them that the image links and that compile sources of their own, unless
 #                          NO_PROPAGATE_HEADERS is given
 # * <stem>_ddd_globals     object library compiling the single definition file, linked into the image; links
 #                          <stem>_ddd_headers, which is where its compile usage comes from
@@ -1096,6 +1415,7 @@ function(ddd_generate image)
         set_property(TARGET ${image} APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES DDD_JSON)
         set(descriptions "$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${image},DDD_JSON>>")
         set(project_file "${arg_OUTPUT_DIRECTORY}/${arg_NAME}.ddd.json")
+        _ddd_refuse_a_file_in_the_way("${project_file}" "${image}")
         _ddd_write_project_file("${project_file}" "${arg_NAME}"
                                 "Collected from the link closure of ${image} by ddd_generate()" "${descriptions}"
                                 "${plugin_specs}")
@@ -1259,12 +1579,15 @@ function(ddd_generate image)
                  "${project_file}" ${source_list} ${descriptions} ${plugin_files} ${arg_DEPENDS}
                  ${fragment_dependency} ${every_template} "${template_list}" "${DDD_EXECUTABLE}")
     set_property(TARGET ${image} PROPERTY DDD_COMPONENT_FILES "${component_files}")
-    cmake_language(EVAL CODE "cmake_language(DEFER CALL _ddd_add_generation [==[${image}]==])")
+    # Deferred, and deferred once more when its turn comes: it follows the calls that the project defers itself, which
+    # may register a component or link it.
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL cmake_language DEFER CALL "
+                             "_ddd_add_generation [==[${image}]==])")
     # And once the top directory is done, every link of the image known, the collected mode checks that the image
     # reaches no component the generation was added without.
     if(NOT arg_PROJECT)
         cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [==[${CMAKE_SOURCE_DIR}]==] CALL "
-                                 "_ddd_refuse_late_links [==[${image}]==])")
+                                 "cmake_language DEFER CALL _ddd_refuse_late_links [==[${image}]==])")
     endif()
     add_custom_target(${image_stem}_ddd_generation DEPENDS ${generation_outputs})
     if(stamped)
@@ -1352,10 +1675,17 @@ function(ddd_generate image)
     # ways; that is not a cycle, because the transitive evaluation visits each target once. LINK_LIBRARIES remains
     # for the hand written PROJECT mode and for what no description implies, such as a header the project's own
     # templates include.
+    #
+    # What is registered after this call is carried as well, where the image links it: _ddd_serve_late_component.
+    get_property(registered GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
+    list(REMOVE_DUPLICATES registered)
+    set_property(TARGET ${image} PROPERTY DDD_STEM ${image_stem})
+    get_property(images GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    list(LENGTH images number)
+    set_property(TARGET ${image} PROPERTY DDD_NUMBER ${number})
+    set_property(GLOBAL APPEND PROPERTY DDD_GENERATED_IMAGES ${image})
     if(NOT arg_PROJECT)
-        get_property(ddd_registered_components GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
-        list(REMOVE_DUPLICATES ddd_registered_components)
-        foreach(component IN LISTS ddd_registered_components)
+        foreach(component IN LISTS registered)
             target_include_directories(${image_stem}_ddd_headers INTERFACE
                                        "$<TARGET_PROPERTY:${component},INTERFACE_INCLUDE_DIRECTORIES>")
             target_compile_definitions(${image_stem}_ddd_headers INTERFACE
@@ -1379,10 +1709,17 @@ function(ddd_generate image)
     target_link_libraries(${image_stem}_ddd_globals PUBLIC ${image_stem}_ddd_headers)
     target_link_libraries(${image} PRIVATE ${image_stem}_ddd_globals)
 
-    # Every component registered so far gets the generated headers, and the compile usage they need to be read,
-    # which is what makes the integration a two-liner on the component side: add the library, register its
-    # description, include "<Component>.h". Components registered after this call are not reached - call
-    # ddd_generate() last.
+    # What was registered between the call of an earlier image and this one was late for that image alone: the headers
+    # generated here carry its usage from now on. With PROJECT they do not, and the links are asked for what the headers
+    # of that image say of it, as they are whenever something is registered later.
+    get_property(registered_late GLOBAL PROPERTY DDD_REGISTERED_LATE)
+    if(arg_PROJECT AND registered_late)
+        _ddd_ask_the_links(${image})
+    endif()
+
+    # Every component registered so far gets the generated headers, and the compile usage they need to be read, which is
+    # what makes the integration a two-liner on the component side: add the library, register its description, include
+    # "<Component>.h". One registered after this call gets them where the image links it: _ddd_serve_late_component.
     #
     # "Registered so far" is wider than the link closure of this image: a component that this image does not link
     # still receives <stem>_ddd_headers, and with it the compile usage collected above. That is deliberate rather
@@ -1404,13 +1741,11 @@ function(ddd_generate image)
                     "\"${propagated_by}\"; \"${image}\" cannot hand them a second set without making their include "
                     "order ambiguous. Give NO_PROPAGATE_HEADERS to *both* \"${propagated_by}\" and \"${image}\", and "
                     "link the wanted <stem>_ddd_headers into each component explicitly - propagating from only one "
-                    "of the two leaves that same ambiguity in place, because the automatic set still reaches every "
-                    "registered component rather than the ones this image links.")
+                    "of the two leaves that same ambiguity in place, because the call that propagates hands its "
+                    "headers to every component registered before it rather than to the ones its image links.")
         endif()
         set_property(GLOBAL PROPERTY DDD_HEADERS_PROPAGATED "${image}")
-        get_property(component_targets GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
-        list(REMOVE_DUPLICATES component_targets)
-        foreach(component IN LISTS component_targets)
+        foreach(component IN LISTS registered)
             get_target_property(component_type ${component} TYPE)
             if(component_type STREQUAL "INTERFACE_LIBRARY")
                 target_link_libraries(${component} INTERFACE ${image_stem}_ddd_headers)

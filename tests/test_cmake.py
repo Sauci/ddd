@@ -44,7 +44,7 @@ import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
 from a2l_reader import read_a2l, read_every_a2l
-from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
+from conftest import DESCRIPTION_NAMES, EXAMPLES, declare, directory_link
 from ddd import __version__
 from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
@@ -404,7 +404,12 @@ module reads a call alike under every generator, and a configure is what a case 
 several times over on a Windows leg."""
 
 Linked = Literal[
-    "before the call", "after the call", "from the parent", "through a library defined later"
+    "before the call",
+    "after the call",
+    "in a call it defers",
+    "from the parent",
+    "in a call the parent defers",
+    "through a library defined later",
 ]
 """Where the image of a :class:`Story` is linked to its components (``Shape.linked``)."""
 
@@ -435,9 +440,10 @@ class Shape:
 
     linked: Linked = "before the call"
     """Where the image is linked to ``bundle``: before or after the call, in the directory
-    calling ``ddd_generate``; from the parent, the top directory linking it once ``app/`` is
-    done; or through a library defined later, the image linking in ``app/`` a ``platform`` the
-    top directory defines afterwards."""
+    calling ``ddd_generate``, or in a call that this directory defers, which registers the
+    components as well; from the parent, the top directory linking it once ``app/`` is done, or
+    in a call it defers; or through a library defined later, the image linking in ``app/`` a
+    ``platform`` the top directory defines afterwards."""
 
     described_by_the_build: bool = False
     """The logger's description is copied into the build tree by the build, so it is not there
@@ -498,6 +504,7 @@ class Shape:
         """Whether the image is defined and generated in ``app/`` rather than at the top."""
         return self.subdirectory or self.linked in (
             "from the parent",
+            "in a call the parent defers",
             "through a library defined later",
         )
 
@@ -505,6 +512,7 @@ class Shape:
 STORY_SHAPES = {
     "collected": Shape(),
     "linked after the call": Shape(linked="after the call"),
+    "registered and linked in a call it defers": Shape(linked="in a call it defers"),
     "in a subdirectory": Shape(subdirectory=True),
     "project": Shape(project=True, registered=False),
 }
@@ -539,6 +547,7 @@ UNITS_BY_THE_BUILD = Shape(units_by_the_build=True)
 
 LINKED_LATE = {
     "from the parent": Shape(linked="from the parent"),
+    "in a call the parent defers": Shape(linked="in a call the parent defers"),
     "through a library defined later": Shape(linked="through a library defined later"),
 }
 """The shapes whose image reaches its components only once the directory generating it is done."""
@@ -754,10 +763,14 @@ class Story:
         spare = " spare" if self.shape.spare_linked else ""
         link = {
             "from the parent": "",
+            "in a call the parent defers": "",
             "through a library defined later": "target_link_libraries(img PRIVATE platform)\n",
         }.get(linked, f"target_link_libraries(img PRIVATE bundle{spare})\n")
         if self.shape.traced:
             link += 'target_link_libraries(img PRIVATE "$<$<CONFIG:Debug,RelWithDebInfo>:trace>")\n'
+        if linked == "in a call it defers":
+            deferred = self.registrations() + link
+            link = f"function(finish)\n{deferred}endfunction()\ncmake_language(DEFER CALL finish)\n"
         calls = [link, self.generation()]
         before, after = "", ""
         if self.shape.address_map:
@@ -777,7 +790,9 @@ class Story:
         return (
             "add_executable(img main.c)\n"
             + before
-            + "".join(reversed(calls) if linked == "after the call" else calls)
+            + "".join(
+                reversed(calls) if linked in ("after the call", "in a call it defers") else calls
+            )
             + after
         )
 
@@ -789,12 +804,15 @@ class Story:
         if self.shape.in_a_subdirectory():
             image = "add_subdirectory(app)\n" + {
                 "from the parent": "target_link_libraries(img PRIVATE bundle)\n",
+                "in a call the parent defers": (
+                    "cmake_language(DEFER CALL target_link_libraries img PRIVATE bundle)\n"
+                ),
                 "through a library defined later": (
                     "add_library(platform INTERFACE)\n"
                     "target_link_libraries(platform INTERFACE bundle)\n"
                 ),
             }.get(self.shape.linked, "")
-        registrations = self.registrations()
+        registrations = self.registrations() if self.shape.linked != "in a call it defers" else ""
         if self.shape.registered_late:
             image, registrations = image + registrations, ""
         trace = (
@@ -1077,8 +1095,8 @@ class TestTheBuildAfterAnEdit:
             f'"{(tmp_path / "app").as_posix()}" - where ddd_generate() is called - was done, on '
             "targets the image links in time. Their headers are not declared as outputs of the "
             "generation, so the build after one of them changed would compile the components "
-            "reading it against the old one. Register the image's components before "
-            "ddd_generate() is called, which is also what hands them its headers."
+            "reading it against the old one. Register the image's components before that "
+            "directory is done."
         ) in said
 
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
@@ -2175,6 +2193,1248 @@ ddd_generate(img
         assert '#include "vendor_types.h"' in types
 
 
+class TestWhatIsRegisteredAfterTheCall:
+    """A target registered after ``ddd_generate()`` that the image links gives its compile usage and
+    is handed the headers as one registered before is, and one the image does not link neither.
+
+    The call used to settle both with what was registered by then. A description registered further
+    down was in the image all the same, so the flags of its component reached no generated file: a
+    vendor's structure had one layout where DDD defined a variable and another where the component
+    wrote it, with nothing to show for it. ``Owner`` publishes the flag its header refuses to
+    compile without, as in :class:`TestTheCompileUsageReachesEveryComponent`, and ``Stranger``,
+    registered before the call, links nothing of it.
+    """
+
+    OWNER = """add_library(owner STATIC "${CMAKE_SOURCE_DIR}/owner.c")
+target_include_directories(owner PUBLIC "${CMAKE_SOURCE_DIR}/vendor")
+target_compile_definitions(owner PUBLIC VENDOR_PROFILE=1)
+ddd_add_component(owner JSON "${CMAKE_SOURCE_DIR}/owner.ddd.json")
+"""
+    OWNER_BY_OPTION = OWNER.replace("target_compile_definitions", "target_compile_options").replace(
+        " VENDOR_PROFILE", " -DVENDOR_PROFILE"
+    )
+    STRANGER = """add_library(stranger STATIC stranger.c)
+ddd_add_component(stranger JSON stranger.ddd.json)
+"""
+    IMAGE = """add_executable(img "${CMAKE_SOURCE_DIR}/main.c")
+target_link_libraries(img PRIVATE stranger)
+"""
+    CALL = f"""ddd_generate(img TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
+"""
+    LINKED = "target_link_libraries(img PRIVATE owner)\n"
+    ONCE_DONE = "cmake_language(DEFER CALL cmake_language DEFER CALL look)\n"
+    """Has the function ``look`` of a test see what the module did, which it does after the calls
+    that the project defers."""
+
+    def write(self, tmp_path: Path, *pieces: str, level: str = "3.30", **directories: str) -> Path:
+        """The tree: its ``CMakeLists.txt`` made of the pieces, and one of a directory's name each
+        for the others, beside the sources and descriptions of whatever a test registers. The
+        module is included under the policies of the ``level``."""
+        head = f"""cmake_minimum_required(VERSION {level})
+project(Late LANGUAGES C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+"""
+        (tmp_path / "CMakeLists.txt").write_text(head + "".join(pieces), encoding="utf-8")
+        for name, text in directories.items():
+            (tmp_path / name).mkdir()
+            (tmp_path / name / "CMakeLists.txt").write_text(text, encoding="utf-8")
+        (tmp_path / "vendor").mkdir(exist_ok=True)
+        (tmp_path / "vendor" / "vendor_types.h").write_text(VENDOR_HEADER, encoding="utf-8")
+        for name in ("owner", "stranger", "double", "shared"):
+            described = component(name.capitalize(), owns_the_type=name == "owner")
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(described), encoding="utf-8")
+        for name in ("owner", "stranger"):
+            include = f'#include "{name.capitalize()}.h"\n'
+            (tmp_path / f"{name}.c").write_text(include, encoding="utf-8")
+        for name in ("double", "group"):
+            (tmp_path / f"{name}.c").write_text(f"int {name};\n", encoding="utf-8")
+        for name in ("main", "test"):
+            (tmp_path / f"{name}.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        return tmp_path
+
+    @staticmethod
+    def commands(build_dir: Path) -> dict[str, str]:
+        """What each source is compiled with, by the name of the source."""
+        listed = json.loads((build_dir / "compile_commands.json").read_text(encoding="utf-8"))
+        return {
+            PurePosixPath(entry["file"].replace("\\", "/")).name: entry["command"].replace(
+                "\\", "/"
+            )
+            for entry in listed
+        }
+
+    @pytest.mark.parametrize(
+        ("after", "directories"),
+        [
+            pytest.param(OWNER + LINKED, {}, id="in the directory of the call"),
+            pytest.param(
+                "add_subdirectory(below)\n" + LINKED, {"below": OWNER}, id="in one that it adds"
+            ),
+            pytest.param(OWNER_BY_OPTION + LINKED, {}, id="publishing an option"),
+            pytest.param(
+                OWNER
+                + "add_library(Vendor::owner ALIAS owner)\n"
+                + "target_link_libraries(img PRIVATE Vendor::owner)\n",
+                {},
+                id="linked under an alias",
+            ),
+            pytest.param(
+                OWNER
+                + "add_library(group STATIC group.c)\n"
+                + "target_link_libraries(group PRIVATE owner)\n"
+                + "target_link_libraries(img PRIVATE group)\n",
+                {},
+                id="linked by a library registered nowhere",
+            ),
+            pytest.param(
+                OWNER
+                + "add_library(parts INTERFACE)\n"
+                + "set_property(TARGET parts PROPERTY INTERFACE_LINK_LIBRARIES_DIRECT owner)\n"
+                + "target_link_libraries(img PRIVATE parts)\n",
+                {},
+                id="linked directly on behalf of another library",
+            ),
+            pytest.param(
+                OWNER + "target_link_libraries(owner group)\nadd_library(group group.c)\n" + LINKED,
+                {},
+                id="linking a library without a keyword",
+            ),
+            pytest.param(
+                OWNER + "target_link_libraries(owner PUBLIC img_ddd_headers)\n" + LINKED,
+                {},
+                id="linking the headers by hand and passing them on",
+            ),
+            pytest.param(
+                'target_include_directories(img PUBLIC "${CMAKE_SOURCE_DIR}/vendor")\n'
+                "target_compile_definitions(img PUBLIC VENDOR_PROFILE=1)\n"
+                "ddd_add_component(img JSON owner.ddd.json)\n",
+                {},
+                id="being the image itself",
+            ),
+            pytest.param(
+                "function(finish)\n"
+                + OWNER
+                + LINKED
+                + "endfunction()\ncmake_language(DEFER CALL finish)\n",
+                {},
+                id="in a call that the project defers",
+            ),
+        ],
+    )
+    def test_its_usage_is_carried_and_it_is_handed_the_headers(
+        self, tmp_path: Path, after: str, directories: dict[str, str]
+    ) -> None:
+        """The build passes only if ``Stranger`` and the definition file, which read the vendor's
+        header through ``ddd_types.h``, are given the flag, and ``Owner`` finds ``Owner.h``."""
+        before = self.STRANGER + self.IMAGE + self.CALL
+        self.write(tmp_path, before, after, **directories)
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+        types = (tmp_path / "build" / "ddd" / "img" / "ddd_types.h").read_text(encoding="utf-8")
+        assert '#include "vendor_types.h"' in types
+
+    @pytest.mark.parametrize("owner", [OWNER, OWNER_BY_OPTION], ids=["defined", "an option"])
+    @pytest.mark.parametrize("before", [True, False], ids=["registered before", "late too"])
+    def test_it_is_compiled_under_what_the_headers_carry(
+        self, tmp_path: Path, owner: str, before: bool
+    ) -> None:
+        """``Stranger`` is the one registered after the call, and reads the vendor's header in its
+        turn, which takes the directory and the flag of ``Owner``, wherever that one is."""
+        image = self.IMAGE.replace("stranger", "owner")
+        linked = "target_link_libraries(img PRIVATE stranger)\n"
+        call = owner + image + self.CALL if before else image + self.CALL + owner
+        self.write(tmp_path, call, self.STRANGER, linked)
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+
+    ASKS = """target_compile_definitions(asking PUBLIC "READ_BY=$<TARGET_PROPERTY:NAME>")
+ddd_add_component(asking JSON shared.ddd.json)
+target_link_libraries(img PRIVATE asking)
+"""
+
+    @pytest.mark.parametrize(
+        ("asking", "compiled"),
+        [
+            pytest.param("add_library(asking STATIC group.c)\n" + ASKS, True, id="compiled here"),
+            pytest.param(
+                "add_library(asking INTERFACE IMPORTED)\n"
+                + ASKS.replace("PUBLIC", "INTERFACE")
+                + "target_link_libraries(stranger PRIVATE asking)\n",
+                False,
+                id="imported, and linked by a reader too",
+            ),
+        ],
+    )
+    def test_a_requirement_that_asks_for_its_reader_is_answered_for_each(
+        self, tmp_path: Path, asking: str, compiled: bool
+    ) -> None:
+        """As it is where the component is registered before the call: a definition that spells
+        the name of whatever is compiled under it has one value for each, and not the image's for
+        all of them. Beside its own, a compiler warns of that one; where the reader links the
+        component itself, behind the headers, it is the only one, CMake reading each target once."""
+        self.write(tmp_path, self.STRANGER, self.IMAGE, self.CALL, asking)
+        configure(tmp_path, tmp_path / "build")
+        said = {
+            name: re.findall(r"READ_BY=(\w+)", command)
+            for name, command in self.commands(tmp_path / "build").items()
+        }
+        readers = {"stranger.c": "stranger", "main.c": "img", "ddd_globals.c": "img_ddd_globals"}
+        if compiled:
+            readers["group.c"] = "asking"
+        assert said == {name: [reader] for name, reader in readers.items()}
+
+    def test_one_of_another_directory_is_handed_them_under_an_old_policy_level(
+        self, tmp_path: Path
+    ) -> None:
+        """Where a project includes the module under a level below 3.13, the module's functions
+        have it, and ``target_link_libraries()`` refuses a target of another directory (CMP0079)."""
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE + self.CALL,
+            "add_subdirectory(below)\n" + self.LINKED,
+            level="3.12",
+            below=self.OWNER,
+        )
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+
+    @pytest.mark.parametrize("library", ["INTERFACE", "STATIC ../group.c"])
+    @pytest.mark.parametrize(
+        ("linked", "app"),
+        [
+            pytest.param("", "target_link_libraries(stranger PRIVATE words)\n", id="by its name"),
+            pytest.param(
+                "target_link_libraries(stranger PRIVATE words)\n",
+                "add_library(words INTERFACE IMPORTED)\n",
+                id="by a name that means another target where the call is",
+            ),
+            pytest.param(
+                "target_link_libraries(stranger PRIVATE words)\n",
+                "add_library(words INTERFACE IMPORTED)\n"
+                "ddd_add_component(words JSON ../shared.ddd.json)\n",
+                id="by a name that the call has served",
+            ),
+        ],
+    )
+    def test_a_vocabulary_registered_in_a_later_directory_has_its_usage_carried(
+        self, tmp_path: Path, linked: str, app: str, library: str
+    ) -> None:
+        """A vocabulary declares no component, so it may be registered once the directory of the
+        call is done, on a target that the image reaches through a private link alone. CMake takes
+        its name twice where the other is imported, which is seen in its own directory only, and
+        looks up what the headers name from the directory of the call."""
+        published = library.split()[0].replace("STATIC", "PUBLIC")
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            linked,
+            "add_subdirectory(app)\nadd_subdirectory(words)\n",
+            app=app + self.IMAGE + self.CALL,
+            words=f"add_library(words {library})\n"
+            f'target_include_directories(words {published} "${{CMAKE_SOURCE_DIR}}/vendor")\n'
+            f"target_compile_definitions(words {published} VENDOR_PROFILE=1)\n"
+            "ddd_add_component(words JSON types.ddd.json)\n",
+        )
+        types = component("Owner", owns_the_type=True)["component"]["types"]
+        (tmp_path / "words" / "types.ddd.json").write_text(json.dumps({"types": types}), "utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+
+    def test_an_imported_one_is_read_where_nobody_else_sees_it(self, tmp_path: Path) -> None:
+        """An imported target is seen in the directory defining it and below. What one publishes
+        that the image reaches through ``Group``, defined beside it, is carried all the same, though
+        neither the image nor the headers are in a directory that sees it."""
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_subdirectory(app)\nadd_subdirectory(words)\n",
+            app=self.IMAGE + "target_link_libraries(img PRIVATE group)\n" + self.CALL,
+            words="add_library(words INTERFACE IMPORTED)\n"
+            'target_include_directories(words INTERFACE "${CMAKE_SOURCE_DIR}/vendor")\n'
+            "target_compile_definitions(words INTERFACE VENDOR_PROFILE=1)\n"
+            "ddd_add_component(words JSON types.ddd.json)\n"
+            "add_library(group STATIC ../group.c)\n"
+            "target_link_libraries(group PRIVATE words)\n",
+        )
+        types = component("Owner", owns_the_type=True)["component"]["types"]
+        (tmp_path / "words" / "types.ddd.json").write_text(json.dumps({"types": types}), "utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+
+    LATER = """function(later turns body)
+  if(turns GREATER 0)
+    math(EXPR left "${turns} - 1")
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL later ${left} [==[${body}]==])")
+    return()
+  endif()
+  cmake_language(EVAL CODE "${body}")
+endfunction()
+"""
+    """Has the directory make the calls of a body in a call that a deferred call defers, so many
+    times over."""
+
+    @pytest.mark.parametrize("turns", [2, 3])
+    def test_its_usage_is_carried_however_late_it_is_registered(
+        self, tmp_path: Path, turns: int
+    ) -> None:
+        """In a call that a deferred call defers, say, which comes after whatever the module defers:
+        what is generated from its description is compiled under its flags all the same. No
+        generation declares its header by then, so it is handed none: its build stops at the
+        header, where one handed it would be compiled against the old one after a change."""
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE + self.CALL,
+            self.LATER + f"later({turns} [=[{self.OWNER}{self.LINKED}]=])\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "VENDOR_PROFILE" in commands["ddd_globals.c"]
+        assert "VENDOR_PROFILE" in commands["stranger.c"]
+        assert "ddd/img" not in commands["owner.c"]
+
+    def test_with_a_project_it_is_handed_them_however_late_it_is_registered(
+        self, tmp_path: Path
+    ) -> None:
+        """The project names its components, so that every header is declared: what a call registers
+        and links once others had the headers handed is handed them as well, and those not twice."""
+        given = {"project": {"name": "Given", "includes": ["owner.ddd.json"]}}
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE,
+            self.CALL.replace("TEMPLATE_DIRECTORY", "PROJECT given.ddd.json TEMPLATE_DIRECTORY"),
+            "add_library(group STATIC group.c)\n"
+            "ddd_add_component(group JSON double.ddd.json)\n"
+            "target_link_libraries(img PRIVATE group)\n",
+            self.LATER + f"later(3 [=[{self.OWNER}{self.LINKED}]=])\n",
+            "later(6 [=[get_property(links TARGET group PROPERTY LINK_LIBRARIES)\n"
+            'message(STATUS "group links [${links}]")]=])\n',
+        )
+        (tmp_path / "given.ddd.json").write_text(json.dumps(given), encoding="utf-8")
+        said = configure(tmp_path, tmp_path / "build").stdout
+        assert "group links [img_ddd_late_headers]" in said
+        commands = self.commands(tmp_path / "build")
+        assert "ddd/img" in commands["group.c"]
+        assert "ddd/img" in commands["owner.c"]
+        build(tmp_path / "build", "owner")
+
+    @pytest.mark.parametrize("generator", ["Ninja", MAKE])
+    @pytest.mark.parametrize(
+        "project", ["", "PROJECT project.ddd.json "], ids=["collected", "given"]
+    )
+    def test_it_is_compiled_after_the_generation(
+        self, tmp_path: Path, project: str, generator: str
+    ) -> None:
+        """Built alone in a fresh tree, it finds the header the generation writes for it. ``Double``
+        is registered after the call, with a project given by hand as well."""
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            self.IMAGE,
+            self.CALL.replace("TEMPLATE_DIRECTORY", project + "TEMPLATE_DIRECTORY"),
+            "add_library(late STATIC late.c)\nddd_add_component(late JSON double.ddd.json)\n",
+            "target_link_libraries(img PRIVATE late)\n",
+        )
+        (tmp_path / "late.c").write_text('#include "Double.h"\n', encoding="utf-8")
+        includes = {"name": "Late", "includes": ["stranger.ddd.json", "double.ddd.json"]}
+        (tmp_path / "project.ddd.json").write_text(json.dumps({"project": includes}), "utf-8")
+        configure(tmp_path, tmp_path / "build", generator=generator)
+        build(tmp_path / "build", "late")
+
+    @pytest.mark.parametrize("generator", ["Ninja", MAKE])
+    @pytest.mark.parametrize("before", [True, False], ids=["before the call", "after it"])
+    def test_one_whose_own_step_writes_its_description_builds_by_the_recipe_of_the_page(
+        self, tmp_path: Path, before: bool, generator: str
+    ) -> None:
+        """A component of another directory whose c file and description come out of one step: the
+        generation waits for the step, which would wait for the generation with the component. A
+        target of the step's own, which the component depends on and the call names in ``DEPENDS``,
+        opens the circle."""
+        added = "add_subdirectory(below)\n"
+        call = self.CALL.replace("TEMPLATE_DIRECTORY", "DEPENDS model TEMPLATE_DIRECTORY")
+        self.write(
+            tmp_path,
+            added if before else "",
+            "add_executable(img main.c)\n" + call,
+            "" if before else added,
+            "target_link_libraries(img PRIVATE modelled)\n",
+            below="""add_custom_command(OUTPUT model.c model.ddd.json
+  COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/model.in" model.c
+  COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/double.ddd.json" model.ddd.json
+  DEPENDS "${CMAKE_SOURCE_DIR}/model.in" "${CMAKE_SOURCE_DIR}/double.ddd.json")
+add_custom_target(model DEPENDS model.c model.ddd.json)
+add_library(modelled STATIC model.c)
+add_dependencies(modelled model)
+ddd_add_component(modelled JSON "${CMAKE_CURRENT_BINARY_DIR}/model.ddd.json")
+""",
+        )
+        (tmp_path / "model.in").write_text('#include "Double.h"\n', encoding="utf-8")
+        configure(tmp_path, tmp_path / "build", generator=generator)
+        build(tmp_path / "build")
+        # The description is there now, so this one configures again and declares the header.
+        build(tmp_path / "build")
+
+    @pytest.mark.parametrize(
+        "linked",
+        [
+            pytest.param("target_link_libraries(img PRIVATE owner)\n", id="by the image"),
+            pytest.param(
+                "add_library(glue INTERFACE IMPORTED)\n"
+                "target_link_libraries(glue INTERFACE owner)\n"
+                "target_link_libraries(img PRIVATE glue)\n",
+                id="by a target that its directory alone sees",
+            ),
+        ],
+    )
+    def test_one_of_a_later_directory_is_handed_them_with_a_project(
+        self, tmp_path: Path, linked: str
+    ) -> None:
+        """The components are the ones that the project names there, so one may be registered once
+        the directory of the call is done: who is handed the headers is settled after that. An
+        imported target is out of sight by then, and ``owner`` no target yet where it is seen."""
+        call = self.CALL.replace(
+            "TEMPLATE_DIRECTORY", "PROJECT ../given.ddd.json TEMPLATE_DIRECTORY"
+        )
+        self.write(
+            tmp_path,
+            "add_subdirectory(app)\nadd_subdirectory(late)\n",
+            app='add_executable(img "${CMAKE_SOURCE_DIR}/main.c")\n' + linked + call,
+            late=self.OWNER,
+        )
+        given = {"project": {"name": "Given", "includes": ["owner.ddd.json"]}}
+        (tmp_path / "given.ddd.json").write_text(json.dumps(given), encoding="utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build", "owner")
+
+    def test_one_whose_header_the_generation_does_not_declare_is_handed_none(
+        self, tmp_path: Path
+    ) -> None:
+        """Collected, the same link through a target that the image's directory alone sees reaches a
+        component that the generation knew nothing of: its usage is carried, and its build stops at
+        the header, as it did, where a change of one handed it would come a build late."""
+        glue = "add_library(glue INTERFACE IMPORTED)\ntarget_link_libraries(glue INTERFACE owner)\n"
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_subdirectory(app)\nadd_subdirectory(late)\n",
+            app=self.IMAGE + glue + "target_link_libraries(img PRIVATE glue)\n" + self.CALL,
+            late=self.OWNER,
+        )
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "VENDOR_PROFILE" in commands["ddd_globals.c"]
+        assert "ddd/img" not in commands["owner.c"]
+
+    def test_each_component_of_one_linked_too_late_is_named(self, tmp_path: Path) -> None:
+        """A target may register several descriptions, and each of its headers is undeclared."""
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_subdirectory(app)\n",
+            self.OWNER,
+            "ddd_add_component(owner JSON double.ddd.json)\n",
+            self.LINKED,
+            app=self.IMAGE + self.CALL,
+        )
+        run = attempt(tmp_path, tmp_path / "build")
+        said = " ".join((run.stdout + run.stderr).split())
+        assert run.returncode != 0, said
+        assert 'ddd_generate: "img" reaches the component(s) "Double", "Owner" through' in said
+
+    @pytest.mark.parametrize(
+        "linked",
+        [
+            "add_library(parts INTERFACE)\n"
+            "set_property(TARGET parts PROPERTY PARTS owner)\n"
+            "target_link_libraries(img PRIVATE $<TARGET_PROPERTY:parts,PARTS>)\n",
+            "target_link_libraries(img PRIVATE facade)\n",
+            LATER + f"later(4 [=[{LINKED}]=])\n",
+        ],
+        ids=["a property", "a target imported elsewhere", "a call that a deferred call defers"],
+    )
+    @pytest.mark.parametrize("project", ["", "PROJECT given.ddd.json "], ids=["collected", "given"])
+    def test_one_not_found_in_time_is_handed_them_once_a_link_names_it(
+        self, tmp_path: Path, project: str, linked: str
+    ) -> None:
+        """The module reads the names in the link lists once the calls that the project defers are
+        made. What the image links by no name that it finds there has its usage carried and is
+        handed no headers, so that its build stops at its own; a link that names it, beside the
+        one it has, has it handed them, and its header declared."""
+        given = {"project": {"name": "Given", "includes": ["owner.ddd.json"]}}
+        elsewhere = """add_library(glue INTERFACE IMPORTED)
+target_link_libraries(glue INTERFACE owner)
+add_library(facade INTERFACE)
+target_link_libraries(facade INTERFACE glue)
+"""
+        for named in ("", self.LINKED):
+            source = tmp_path / ("named" if named else "alone")
+            source.mkdir()
+            self.write(
+                source,
+                self.STRANGER + "add_subdirectory(elsewhere)\n" + self.IMAGE,
+                self.CALL.replace("TEMPLATE_DIRECTORY", project + "TEMPLATE_DIRECTORY"),
+                self.OWNER + linked + named,
+                elsewhere=elsewhere,
+            )
+            (source / "given.ddd.json").write_text(json.dumps(given), encoding="utf-8")
+            configure(source, source / "build")
+            commands = self.commands(source / "build")
+            assert ("VENDOR_PROFILE" in commands["ddd_globals.c"]) is not bool(project)
+            assert ("ddd/img" in commands["owner.c"]) is bool(named)
+        build(source / "build", "owner")
+
+    @pytest.mark.parametrize(
+        "linked",
+        [
+            "target_link_libraries(glue INTERFACE owner)\n",
+            "cmake_language(DEFER CALL target_link_libraries glue INTERFACE owner)\n",
+        ],
+        ids=["at once", "in a deferred call"],
+    )
+    @pytest.mark.parametrize(
+        "project", ["", "PROJECT ../given.ddd.json "], ids=["collected", "given"]
+    )
+    def test_one_reached_through_a_target_of_the_image_s_directory_alone_is_handed_them(
+        self, tmp_path: Path, project: str, linked: str
+    ) -> None:
+        """An imported target is seen in the directory defining it and below, not at the end of
+        the configure in the directory above, where the links are read once more."""
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_subdirectory(app)\n",
+            app=self.IMAGE
+            + self.CALL.replace("TEMPLATE_DIRECTORY", project + "TEMPLATE_DIRECTORY")
+            + self.OWNER
+            + "add_library(glue INTERFACE IMPORTED)\n"
+            + linked
+            + "target_link_libraries(img PRIVATE glue)\n",
+        )
+        given = {"project": {"name": "Given", "includes": ["owner.ddd.json"]}}
+        (tmp_path / "given.ddd.json").write_text(json.dumps(given), encoding="utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build", "owner")
+
+    TESTS = """add_library(double STATIC "${CMAKE_SOURCE_DIR}/double.c")
+target_compile_definitions(double PUBLIC DOUBLED=1)
+ddd_add_component(double JSON "${CMAKE_SOURCE_DIR}/double.ddd.json")
+add_executable(test "${CMAKE_SOURCE_DIR}/test.c")
+target_link_libraries(test PRIVATE double)
+"""
+    """The unit tests of the product, written below it: a double under a flag of its own, with a
+    description of its own, that the test links and the product does not."""
+
+    @pytest.mark.parametrize(
+        "project", ["", "PROJECT project.ddd.json "], ids=["collected", "given"]
+    )
+    def test_one_that_the_image_does_not_link_gives_and_is_given_nothing(
+        self, tmp_path: Path, project: str
+    ) -> None:
+        """Nor is it given anything by ``Shared``, an interface library that both link, registered
+        after the call as well: its flag reaches both, and no header of the image the double. The
+        definitions are compiled under it in the collected mode, ``PROJECT`` leaving that to the
+        project."""
+        self.write(
+            tmp_path,
+            self.OWNER,
+            "add_executable(img main.c)\ntarget_link_libraries(img PRIVATE owner)\n",
+            self.CALL.replace("TEMPLATE_DIRECTORY", project + "TEMPLATE_DIRECTORY"),
+            "add_library(shared INTERFACE)\n"
+            "target_compile_definitions(shared INTERFACE SHARED=1)\n"
+            "ddd_add_component(shared JSON shared.ddd.json)\n"
+            "target_link_libraries(img PRIVATE shared)\n",
+            self.TESTS,
+            "target_link_libraries(double PRIVATE shared)\n",
+        )
+        includes = {"name": "Late", "includes": ["owner.ddd.json", "shared.ddd.json"]}
+        (tmp_path / "project.ddd.json").write_text(json.dumps({"project": includes}), "utf-8")
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "ddd/img" in commands["owner.c"]
+        assert "DOUBLED" in commands["double.c"]
+        assert "SHARED" in commands["double.c"]
+        assert "ddd/img" not in commands["double.c"]
+        assert "VENDOR_PROFILE" not in commands["double.c"]
+        assert ("SHARED" in commands["ddd_globals.c"]) is (project == "")
+        others = {name: said for name, said in commands.items() if "DOUBLED" in said}
+        assert sorted(others) == ["double.c", "test.c"]
+
+    @pytest.mark.parametrize(
+        ("spelled", "project"),
+        [
+            pytest.param("$<$<BOOL:OFF>:double>", "", id="behind an expression"),
+            pytest.param(
+                "$<$<BOOL:OFF>:double>",
+                "PROJECT project.ddd.json ",
+                id="behind an expression, with a project",
+            ),
+            pytest.param('"${CMAKE_SOURCE_DIR}/prebuilt/double/libparts.a"', "", id="in a path"),
+            pytest.param('"-Wl,--defsym,double=0"', "", id="in a flag"),
+        ],
+    )
+    def test_one_that_the_links_of_the_image_only_name_is_given_nothing(
+        self, tmp_path: Path, spelled: str, project: str
+    ) -> None:
+        """The module reads the names in the links, and cannot tell what CMake makes of them: an
+        expression that comes to nothing here, or a directory of the supplier's that is called as
+        the unit test's double is. The double is compiled as it was, and gives nothing."""
+        self.write(
+            tmp_path,
+            self.OWNER,
+            "add_library(group STATIC group.c)\nadd_executable(img main.c)\n",
+            f"target_link_libraries(img PRIVATE owner group {spelled})\n",
+            self.CALL.replace("TEMPLATE_DIRECTORY", project + "TEMPLATE_DIRECTORY"),
+            self.TESTS,
+        )
+        given = {"project": {"name": "Given", "includes": ["owner.ddd.json"]}}
+        (tmp_path / "project.ddd.json").write_text(json.dumps(given), encoding="utf-8")
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "ddd/img" in commands["owner.c"]
+        assert "ddd/img" not in commands["double.c"]
+        assert "VENDOR_PROFILE" not in commands["double.c"]
+        assert "ddd/img" not in commands["group.c"], "a library registered nowhere"
+        others = {name: said for name, said in commands.items() if "DOUBLED" in said}
+        assert sorted(others) == ["double.c", "test.c"]
+
+    @pytest.mark.parametrize("registered", [True, False], ids=["registered", "registered nowhere"])
+    def test_one_of_the_name_of_an_archive_that_the_image_links_is_given_nothing(
+        self, tmp_path: Path, registered: bool
+    ) -> None:
+        """An imported target is seen in its own directory and below, so that CMake takes the name
+        again beside it: the product links the supplier's ``double``, and the unit tests below it
+        compile what stands in for it, under the same name. Registered nowhere, it is no component,
+        and does not even wait for the generation, which may wait for a tool that it is part of."""
+        archive = """add_library(double STATIC IMPORTED)
+set_target_properties(double PROPERTIES IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/libdouble.a")
+ddd_add_component(double JSON "${CMAKE_SOURCE_DIR}/double.ddd.json")
+target_link_libraries(img PRIVATE double)
+"""
+        tests = "".join(
+            line
+            for line in self.TESTS.splitlines(keepends=True)
+            if registered or "ddd_add_component" not in line
+        )
+        look = """function(look)
+  get_property(links TARGET double PROPERTY LINK_LIBRARIES)
+  message(STATUS "double links [${links}]")
+endfunction()
+"""
+        self.write(
+            tmp_path,
+            "add_subdirectory(product)\nadd_subdirectory(tests)\n" + look + self.ONCE_DONE,
+            product=self.OWNER + self.IMAGE.replace("stranger", "owner") + self.CALL + archive,
+            tests=tests,
+        )
+        said = configure(tmp_path, tmp_path / "build").stdout
+        command = self.commands(tmp_path / "build")["double.c"]
+        assert "DOUBLED" in command
+        assert "ddd/img" not in command
+        assert "VENDOR_PROFILE" not in command
+        assert ("double links []" in said) is not registered
+
+    def test_an_imported_library_has_its_usage_carried_and_is_handed_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        """A supplier's archive compiles nothing, and CMake links nothing into it. ``Stranger``, in
+        a directory where the archive's target is not seen, is given its flag all the same."""
+        self.write(
+            tmp_path,
+            "add_subdirectory(parts)\nadd_subdirectory(app)\n",
+            parts=self.STRANGER.replace("stranger.", "../stranger."),
+            app=self.IMAGE
+            + self.CALL
+            + "add_library(supplier STATIC IMPORTED)\n"
+            + "set_target_properties(supplier PROPERTIES IMPORTED_LOCATION "
+            + '"${CMAKE_SOURCE_DIR}/libsupplier.a" INTERFACE_COMPILE_DEFINITIONS SUPPLIED=1)\n'
+            + "ddd_add_component(supplier JSON ../double.ddd.json)\n"
+            + "target_link_libraries(img PRIVATE supplier)\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "SUPPLIED" in commands["ddd_globals.c"]
+        assert "SUPPLIED" in commands["stranger.c"]
+
+    def test_what_is_handed_nothing_is_left_as_it_was_written(self, tmp_path: Path) -> None:
+        """An interface library and an archive, which compile nothing, and a library that is
+        registered nowhere, each linked by the image. ``Late``, beside them, is linked to what hands
+        it the headers, and ``Stranger``, registered before the call, to the headers alone."""
+        look = """function(look)
+  foreach(target IN ITEMS words archive group late stranger)
+    get_property(links TARGET ${target} PROPERTY LINK_LIBRARIES)
+    message(STATUS "${target} links [${links}]")
+  endforeach()
+endfunction()
+"""
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE + self.CALL,
+            "add_library(words INTERFACE)\nddd_add_component(words JSON shared.ddd.json)\n",
+            "add_library(archive STATIC IMPORTED)\nset_target_properties(archive PROPERTIES "
+            'IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/libarchive.a")\n'
+            "ddd_add_component(archive JSON owner.ddd.json)\n",
+            "add_library(group STATIC group.c)\n",
+            "add_library(late STATIC double.c)\nddd_add_component(late JSON double.ddd.json)\n",
+            "target_link_libraries(img PRIVATE words archive group late)\n",
+            look + self.ONCE_DONE,
+        )
+        said = configure(tmp_path, tmp_path / "build").stdout
+        assert re.findall(r"-- (\w+ links \[.*\])", said) == [
+            "words links []",
+            "archive links []",
+            "group links []",
+            "late links [img_ddd_late_headers]",
+            "stranger links [img_ddd_headers]",
+        ]
+
+    @pytest.mark.parametrize(
+        "headers",
+        [
+            "test_ddd_headers",
+            "Test::headers",
+            "test_ddd_headers shared",
+            "test_ddd_headers stranger",
+        ],
+    )
+    def test_one_that_links_the_headers_of_an_image_itself_is_handed_no_others(
+        self, tmp_path: Path, headers: str
+    ) -> None:
+        """Linked by two images, it has said which headers it compiles against, under their own
+        name or an alias of the project's, whatever it links after them: ``Stranger``, which is
+        handed those of ``img``, does not pass them on."""
+        self.write(
+            tmp_path,
+            self.OWNER,
+            "add_executable(img main.c)\ntarget_link_libraries(img PRIVATE owner)\n",
+            self.CALL,
+            self.TESTS,
+            self.STRANGER,
+            "target_link_libraries(img PRIVATE double stranger)\n",
+            self.CALL.replace("img ", "test NO_PROPAGATE_HEADERS "),
+            "add_library(Test::headers ALIAS test_ddd_headers)\nadd_library(shared INTERFACE)\n",
+            f"target_link_libraries(double PRIVATE {headers})\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "ddd/img" in commands["stranger.c"]
+        assert "ddd/test" in commands["double.c"]
+        assert "ddd/img" not in commands["double.c"]
+
+    def test_an_imported_one_adds_no_target_that_its_directory_compiles(
+        self, tmp_path: Path
+    ) -> None:
+        """A project may give each target of a directory its warnings, which CMake refuses of an
+        interface library: the check of the description is the only target that comes, as it was."""
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE + self.CALL + "add_subdirectory(below)\n",
+            below="add_library(supplier INTERFACE IMPORTED)\n"
+            "ddd_add_component(supplier JSON ../double.ddd.json)\n"
+            "get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)\n"
+            'message(STATUS "below: [${targets}]")\n',
+        )
+        assert "below: [supplier.ddd]" in configure(tmp_path, tmp_path / "build").stdout
+
+    def test_one_that_is_exported_is_exported_as_it_was(self, tmp_path: Path) -> None:
+        """What a static library links privately is on the interface of its export all the same, and
+        CMake refuses an export naming a target that is in none: the headers are not put there."""
+        exported = "export(TARGETS owner NAMESPACE Parts:: FILE parts.cmake)\n"
+        self.write(
+            tmp_path, self.STRANGER, self.IMAGE, self.CALL, self.OWNER, self.LINKED, exported
+        )
+        configure(tmp_path, tmp_path / "build")
+        assert "ddd/img" in self.commands(tmp_path / "build")["owner.c"]
+        said = (tmp_path / "build" / "parts.cmake").read_text(encoding="utf-8")
+        assert "add_library(Parts::owner STATIC IMPORTED)" in said
+        assert "img_ddd_headers" not in said
+
+    def test_one_that_links_the_image_says_nothing_of_the_module_s_in_its_export(
+        self, tmp_path: Path
+    ) -> None:
+        """An image may be a library, and a component link it. CMake then exports of the component
+        whatever the image's links bring, and what the module has them bring names targets of this
+        build, which another build does not have: its configure stopped at the first. The
+        description alone is exported, as it always was."""
+        linking = "target_link_libraries(owner PUBLIC img)\n"
+        exported = "owner img stranger img_ddd_globals img_ddd_headers"
+        self.write(
+            tmp_path,
+            self.STRANGER + self.IMAGE.replace("add_executable(img", "add_library(img STATIC"),
+            self.CALL + self.OWNER + linking,
+            f"export(TARGETS {exported} NAMESPACE Parts:: FILE parts.cmake)\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        said = (tmp_path / "build" / "parts.cmake").read_text(encoding="utf-8")
+        assert "add_library(Parts::owner STATIC IMPORTED)" in said
+        assert set(re.findall(r"INTERFACE_DDD_\w+", said)) == {"INTERFACE_DDD_JSON"}
+
+    @pytest.mark.parametrize("beside", ["", " img"], ids=["alone", "beside the image"])
+    def test_what_was_exported_before_is_exported_as_it_was(
+        self, tmp_path: Path, beside: str
+    ) -> None:
+        """CMake asks for the headers in the export of a component registered before the call,
+        which links them. That export is the same to the word once a unit test below registers its
+        double: it names no target that it lacks, which CMake refuses."""
+        self.write(
+            tmp_path,
+            self.OWNER,
+            "add_executable(img main.c)\ntarget_link_libraries(img PRIVATE owner)\n",
+            self.CALL,
+            "if(TESTS)\n" + self.TESTS + "endif()\n",
+            f"export(TARGETS owner img_ddd_headers{beside} NAMESPACE Parts:: FILE parts.cmake)\n",
+        )
+        exported = []
+        for tests in ("OFF", "ON"):
+            built = tmp_path / tests
+            configure(tmp_path, built, f"-DTESTS={tests}")
+            said = (built / "parts.cmake").read_text(encoding="utf-8")
+            exported.append(said.replace(built.as_posix(), ""))
+        assert "Parts::img_ddd_headers" in exported[0]
+        assert exported[1] == exported[0]
+
+    def test_none_is_handed_the_headers_where_the_call_keeps_them(self, tmp_path: Path) -> None:
+        """``NO_PROPAGATE_HEADERS`` holds for whatever is registered later, whose usage the headers
+        carry all the same."""
+        kept = self.CALL.replace("img ", "img NO_PROPAGATE_HEADERS ")
+        self.write(tmp_path, self.STRANGER, self.IMAGE, kept, self.OWNER, self.LINKED)
+        configure(tmp_path, tmp_path / "build")
+        commands = self.commands(tmp_path / "build")
+        assert "ddd/img" not in commands["owner.c"]
+        assert "VENDOR_PROFILE" in commands["ddd_globals.c"]
+
+    def test_a_second_image_keeping_its_headers_hands_none(self, tmp_path: Path) -> None:
+        """Two images link ``Owner``, registered after both calls: it is handed the headers of the
+        one, and not those of the other, whose call came first and has ``NO_PROPAGATE_HEADERS``. The
+        definitions of each are compiled under its flag, without which neither builds."""
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_executable(test test.c)\n",
+            self.CALL.replace("img ", "test NO_PROPAGATE_HEADERS "),
+            self.IMAGE,
+            self.CALL,
+            self.OWNER,
+            self.LINKED,
+            "target_link_libraries(test PRIVATE owner)\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        command = self.commands(tmp_path / "build")["owner.c"]
+        assert "ddd/img" in command
+        assert "ddd/test" not in command
+        build(tmp_path / "build")
+
+    @staticmethod
+    def definitions(build_dir: Path) -> dict[str, str]:
+        """What the definitions of each image are compiled with, by the name of the image."""
+        listed = json.loads((build_dir / "compile_commands.json").read_text(encoding="utf-8"))
+        return {
+            PurePosixPath(entry["file"].replace("\\", "/")).parent.name: entry["command"].replace(
+                "\\", "/"
+            )
+            for entry in listed
+            if entry["file"].endswith("ddd_globals.c")
+        }
+
+    KEPT = CALL.replace("img ", "img NO_PROPAGATE_HEADERS ")
+    BY_HAND = "target_link_libraries(stranger PRIVATE img_ddd_headers)\n"
+    ANOTHER = """add_executable(test "${CMAKE_SOURCE_DIR}/test.c")
+target_link_libraries(test PRIVATE stranger)
+""" + CALL.replace("img ", "test NO_PROPAGATE_HEADERS ")
+    GIVEN = ANOTHER.replace("TEMPLATE_DIRECTORY", "PROJECT given.ddd.json TEMPLATE_DIRECTORY")
+
+    @pytest.mark.parametrize("owner", [OWNER, OWNER_BY_OPTION], ids=["defined", "an option"])
+    @pytest.mark.parametrize(
+        "pieces",
+        [
+            pytest.param(
+                (STRANGER, IMAGE, KEPT, ANOTHER, BY_HAND, OWNER, LINKED), id="linked by hand"
+            ),
+            pytest.param((IMAGE, CALL, ANOTHER, STRANGER, OWNER, LINKED), id="handed"),
+            pytest.param(
+                (IMAGE, CALL, ANOTHER, STRANGER.replace("STATIC", "SHARED"), OWNER, LINKED),
+                id="handed and a shared library",
+            ),
+            pytest.param(
+                (STRANGER, IMAGE, KEPT, GIVEN, BY_HAND, OWNER, LINKED), id="given a project"
+            ),
+            pytest.param(
+                (STRANGER, IMAGE, KEPT, BY_HAND, OWNER, LINKED, ANOTHER), id="called afterwards"
+            ),
+            pytest.param(
+                (STRANGER, IMAGE, KEPT, BY_HAND, OWNER, LINKED, GIVEN),
+                id="given a project and called afterwards",
+            ),
+        ],
+    )
+    def test_the_usage_an_object_is_compiled_under_since_reaches_each_image_linking_it(
+        self, tmp_path: Path, pieces: tuple[str, ...], owner: str
+    ) -> None:
+        """Both images link ``Stranger``, which is compiled once, against the headers of ``img``,
+        and so under what ``Owner`` publishes, which ``img`` alone links. A flag may change the
+        layout of a type, so ``test`` is given it: what is generated for it has to agree with
+        ``Stranger``, a project given by hand included, whose headers carry nothing else. The
+        headers it reads are its own, and what asks for its reader is answered for it."""
+        owner += 'target_compile_definitions(owner PUBLIC "READ_BY=$<TARGET_PROPERTY:NAME>")\n'
+        self.write(tmp_path, *(owner if piece is self.OWNER else piece for piece in pieces))
+        self.give(tmp_path)
+        configure(tmp_path, tmp_path / "build")
+        assert "VENDOR_PROFILE" in self.commands(tmp_path / "build")["stranger.c"]
+        definitions = self.definitions(tmp_path / "build")
+        for image in ("img", "test"):
+            assert "VENDOR_PROFILE" in definitions[image]
+            assert re.findall(r"READ_BY=(\w+)", definitions[image]) == [f"{image}_ddd_globals"]
+        assert "ddd/img" not in definitions["test"]
+
+    @pytest.mark.parametrize("another", [ANOTHER, GIVEN], ids=["collected", "given a project"])
+    def test_the_directory_of_that_usage_stays_with_the_image_linking_it(
+        self, tmp_path: Path, another: str
+    ) -> None:
+        """A unit test has a fake of the vendor's header, in a system directory, which a compiler
+        searches last. Were it given the directory of ``Owner`` with the flag, it would find the
+        header of the product, and say nothing."""
+        fake = "target_include_directories(test SYSTEM PRIVATE fake)\n"
+        pieces = (self.STRANGER, self.IMAGE, self.KEPT, another, fake, self.BY_HAND)
+        self.write(tmp_path, *pieces, self.OWNER, self.LINKED)
+        self.give(tmp_path)
+        configure(tmp_path, tmp_path / "build")
+        commands, definitions = (
+            read(tmp_path / "build") for read in (self.commands, self.definitions)
+        )
+        assert "/vendor" in definitions["img"]
+        for compiled in (commands["test.c"], definitions["test"]):
+            assert "VENDOR_PROFILE" in compiled
+            assert "/vendor" not in compiled
+
+    @staticmethod
+    def give(tmp_path: Path) -> None:
+        """The project description of the images given one, which names ``Stranger`` alone."""
+        project = {"project": {"name": "Given", "includes": ["stranger.ddd.json"]}}
+        (tmp_path / "given.ddd.json").write_text(json.dumps(project), encoding="utf-8")
+
+    def test_what_reaches_an_image_so_goes_on_to_the_next(self, tmp_path: Path) -> None:
+        """``Double`` is compiled against the headers of ``test``, which have the flag through
+        ``Stranger`` alone, and ``last`` links ``Double`` and nothing else."""
+        double = """add_library(double STATIC double.c)
+ddd_add_component(double JSON double.ddd.json)
+target_link_libraries(double PRIVATE test_ddd_headers)
+target_link_libraries(test PRIVATE double)
+"""
+        last = self.ANOTHER.replace("(test ", "(last ").replace("stranger", "double")
+        pieces = (self.STRANGER, self.IMAGE, self.KEPT, self.ANOTHER, last, self.BY_HAND)
+        self.write(tmp_path, *pieces, self.OWNER, self.LINKED, double)
+        configure(tmp_path, tmp_path / "build")
+        assert "VENDOR_PROFILE" in self.commands(tmp_path / "build")["double.c"]
+        assert "VENDOR_PROFILE" in self.definitions(tmp_path / "build")["last"]
+
+    @pytest.mark.parametrize("project", ["", "PROJECT given.ddd.json "], ids=["collected", "given"])
+    def test_an_image_handed_the_headers_of_another_has_what_came_to_them(
+        self, tmp_path: Path, project: str
+    ) -> None:
+        """``Stranger`` is a component of ``img`` and has a dictionary of its own, so that it can be
+        tested alone. Its sources are compiled under the flag of ``Owner``, which ``img`` alone
+        links, and what is generated for it has to agree with them."""
+        alone = self.CALL.replace("img ", f"stranger NO_PROPAGATE_HEADERS {project}")
+        pieces = (self.IMAGE, self.CALL, self.STRANGER, alone, self.OWNER, self.LINKED)
+        self.write(tmp_path, *pieces)
+        self.give(tmp_path)
+        configure(tmp_path, tmp_path / "build")
+        assert "VENDOR_PROFILE" in self.commands(tmp_path / "build")["stranger.c"]
+        assert "VENDOR_PROFILE" in self.definitions(tmp_path / "build")["stranger"]
+
+    def test_what_reaches_an_image_so_comes_after_its_own(self, tmp_path: Path) -> None:
+        """``Double``, which ``test`` links after ``Stranger``, publishes an option of its own. Of
+        two that contradict each other a compiler takes the last, which has to be the one
+        ``Stranger`` was compiled under."""
+        double = """add_library(double STATIC double.c)
+target_compile_options(double PUBLIC -DFAKED)
+ddd_add_component(double JSON double.ddd.json)
+target_link_libraries(test PRIVATE double)
+"""
+        pieces = (self.STRANGER, self.IMAGE, self.KEPT, self.ANOTHER, self.BY_HAND)
+        self.write(tmp_path, *pieces, self.OWNER_BY_OPTION, self.LINKED, double)
+        configure(tmp_path, tmp_path / "build")
+        command = self.definitions(tmp_path / "build")["test"]
+        assert re.findall("-DFAKED|-DVENDOR_PROFILE", command) == ["-DFAKED", "-DVENDOR_PROFILE"]
+
+    def test_what_the_call_of_one_image_found_registered_reaches_no_other(
+        self, tmp_path: Path
+    ) -> None:
+        """``Owner`` comes before the call of ``img``, whose headers carry its flag as ever, and
+        after that of ``test``, which does not link it and stays clear of it: a unit test is not to
+        be compiled under the product's ``NDEBUG`` for a component that it links. ``Double``, which
+        ``img`` links too, comes after both calls, and its flag reaches ``test``."""
+        double = """add_library(double STATIC double.c)
+target_compile_definitions(double PUBLIC DOUBLED=1)
+ddd_add_component(double JSON double.ddd.json)
+target_link_libraries(img PRIVATE double)
+"""
+        before = (self.STRANGER, self.ANOTHER, self.OWNER, self.IMAGE, self.LINKED)
+        self.write(tmp_path, *before, self.KEPT, self.BY_HAND, double)
+        configure(tmp_path, tmp_path / "build")
+        command = self.commands(tmp_path / "build")["stranger.c"]
+        assert "VENDOR_PROFILE" in command
+        assert "DOUBLED" in command
+        definitions = self.definitions(tmp_path / "build")
+        assert "VENDOR_PROFILE" not in definitions["test"]
+        assert "DOUBLED" in definitions["test"]
+
+    @pytest.mark.parametrize("kind", ["STATIC", "SHARED", "OBJECT"])
+    def test_a_project_that_linked_them_into_the_headers_itself_is_configured_as_before(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        """The headers carried nothing of what came late, so a project linked it into them by hand.
+        What is handed to a late component must not link the headers in turn: ``Owner`` would wait
+        for itself by way of ``Double``, which CMake allows of static libraries alone."""
+        double = f"""add_library(double {kind} double.c)
+ddd_add_component(double JSON double.ddd.json)
+target_link_libraries(img PRIVATE double)
+"""
+        by_hand = "target_link_libraries(img_ddd_headers INTERFACE owner double)\n"
+        pieces = (self.STRANGER, self.IMAGE, self.CALL, self.OWNER.replace("STATIC", kind))
+        self.write(tmp_path, *pieces, self.LINKED, double, by_hand)
+        configure(tmp_path, tmp_path / "build")
+        assert "VENDOR_PROFILE" in self.definitions(tmp_path / "build")["img"]
+
+    def test_what_a_project_linked_into_the_headers_itself_reaches_no_other_image(
+        self, tmp_path: Path
+    ) -> None:
+        """``Owner`` is linked into the headers of ``img`` by hand, and ``Stranger``, which ``test``
+        links too, is handed them. The flag goes on to ``test``, and not ``Owner`` itself, whose
+        description would stand in its project beside that of its own double."""
+        by_hand = "target_link_libraries(img_ddd_headers INTERFACE owner)\n"
+        pieces = (self.IMAGE, self.CALL, self.ANOTHER, self.STRANGER, self.OWNER, self.LINKED)
+        self.write(tmp_path, *pieces, by_hand)
+        configure(tmp_path, tmp_path / "build")
+        collected = tmp_path / "build" / "ddd" / "test" / "test.ddd.json"
+        includes = json.loads(collected.read_text(encoding="utf-8"))["project"]["includes"]
+        assert [PurePosixPath(name).name for name in includes] == ["stranger.ddd.json"]
+        assert "VENDOR_PROFILE" in self.definitions(tmp_path / "build")["test"]
+
+    @pytest.mark.parametrize("whose", ["img", "test"])
+    def test_a_component_of_both_images_may_pass_on_the_headers_of_either(
+        self, tmp_path: Path, whose: str
+    ) -> None:
+        """``Owner`` alone came late, both images link it, and it links the headers of one of them
+        for whatever links it, as a component does whose own header includes a generated one. So
+        CMake meets the directories that the late ones publish inside themselves, once for either
+        image: read in the same words, it took them for a loop, and stopped."""
+        both = f"""target_link_libraries(test PRIVATE owner)
+target_link_libraries(owner PUBLIC {whose}_ddd_headers)
+"""
+        pieces = (self.STRANGER, self.IMAGE, self.KEPT, self.ANOTHER, self.OWNER, self.LINKED)
+        self.write(tmp_path, *pieces, both)
+        configure(tmp_path, tmp_path / "build")
+        definitions = self.definitions(tmp_path / "build")
+        for image in ("img", "test"):
+            for published in ("/vendor", "VENDOR_PROFILE"):
+                assert published in definitions[image], image
+
+    @pytest.mark.parametrize("late", [True, False], ids=["registered after", "registered before"])
+    @pytest.mark.parametrize("calls", [("img", "test"), ("test", "img")], ids=" then ".join)
+    def test_two_images_reaching_a_circle_at_either_side_link_all_that_is_behind_it(
+        self, tmp_path: Path, calls: tuple[str, str], late: bool
+    ) -> None:
+        """Two static libraries may link each other, and one image link the one, another the other.
+        CMake settles once for each target whether a property may come through it, and takes one
+        that it meets again on its way for one that has nothing behind it: ``Owner`` was missing in
+        the description of the second image to ask, or what it publishes on that one's definitions,
+        unsaid. An export of the three says of ``Owner`` that it is described, as before."""
+        called = "".join(self.CALL.replace("img ", f"{x} NO_PROPAGATE_HEADERS ") for x in calls)
+        owner = self.OWNER + "target_compile_options(owner PUBLIC -DBY_OPTION)\n"
+        self.write(
+            tmp_path,
+            "" if late else owner,
+            "add_library(double STATIC double.c)\nadd_library(group STATIC group.c)\n"
+            "target_link_libraries(double PRIVATE group)\n"
+            "target_link_libraries(group PRIVATE double owner)\n"
+            "add_executable(img main.c)\ntarget_link_libraries(img PRIVATE group)\n"
+            "add_executable(test test.c)\ntarget_link_libraries(test PRIVATE double)\n",
+            called,
+            owner if late else "",
+            "export(TARGETS double group owner FILE parts.cmake)\n",
+        )
+        configure(tmp_path, tmp_path / "build")
+        definitions = self.definitions(tmp_path / "build")
+        for image in ("img", "test"):
+            collected = tmp_path / "build" / "ddd" / image / f"{image}.ddd.json"
+            assert "owner.ddd.json" in collected.read_text(encoding="utf-8"), image
+            for published in ("/vendor", "VENDOR_PROFILE", "BY_OPTION"):
+                assert published in definitions[image], image
+        exported = (tmp_path / "build" / "parts.cmake").read_text(encoding="utf-8")
+        assert re.findall(r"INTERFACE_DDD_\w+", exported) == ["INTERFACE_DDD_JSON"]
+
+    @pytest.mark.parametrize("calls", [("img", "test"), ("test", "img")], ids=" then ".join)
+    def test_a_circle_hides_no_object_that_is_compiled_under_a_late_usage(
+        self, tmp_path: Path, calls: tuple[str, str]
+    ) -> None:
+        """What reaches an image through a component compiled against the headers of another comes
+        through such a circle too, whichever image CMake asks first."""
+        called = "".join(self.CALL.replace("img ", f"{x} NO_PROPAGATE_HEADERS ") for x in calls)
+        self.write(
+            tmp_path,
+            self.STRANGER,
+            "add_library(double STATIC double.c)\nadd_library(group STATIC group.c)\n"
+            "target_link_libraries(double PRIVATE group)\n"
+            "target_link_libraries(group PRIVATE double stranger)\n"
+            "add_executable(img main.c)\ntarget_link_libraries(img PRIVATE group)\n"
+            "add_executable(test test.c)\ntarget_link_libraries(test PRIVATE double)\n",
+            called + self.BY_HAND + self.OWNER + self.LINKED,
+        )
+        configure(tmp_path, tmp_path / "build")
+        definitions = self.definitions(tmp_path / "build")
+        for image in ("img", "test"):
+            assert "VENDOR_PROFILE" in definitions[image], image
+
+    @pytest.mark.parametrize("deferred", [False, True], ids=["defined first", "in a deferred call"])
+    @pytest.mark.parametrize("sides", [("group", "double"), ("double", "group")], ids=" and ".join)
+    def test_a_circle_hides_none_from_an_image_given_a_project_either(
+        self, tmp_path: Path, sides: tuple[str, str], deferred: bool
+    ) -> None:
+        """Nothing is collected for one, whose links are followed for this alone, once the calls
+        that the project defers in its top directory are made. ``img``, against whose headers
+        ``Stranger`` is compiled, links nothing of the circle."""
+        circle = (
+            "add_library(double STATIC double.c)\nadd_library(group STATIC group.c)\n"
+            "target_link_libraries(double PRIVATE group)\n"
+            "target_link_libraries(group PRIVATE double stranger)\n"
+        )
+        app = "add_subdirectory(app)\n"
+        finish = f"function(finish)\n{circle}endfunction()\ncmake_language(DEFER CALL finish)\n"
+        given = self.GIVEN.replace("given.", "../given.")
+        self.write(
+            tmp_path,
+            app + finish if deferred else circle + app,
+            app=self.STRANGER.replace("stranger.", "../stranger.")
+            + self.IMAGE
+            + self.KEPT
+            + given.replace("stranger", sides[0])
+            + given.replace("(test ", "(last ").replace("stranger", sides[1])
+            + self.BY_HAND
+            + self.OWNER
+            + self.LINKED,
+        )
+        self.give(tmp_path)
+        configure(tmp_path, tmp_path / "build")
+        definitions = self.definitions(tmp_path / "build")
+        for image in ("test", "last"):
+            assert "VENDOR_PROFILE" in definitions[image], image
+
+    @pytest.mark.parametrize("calls", [("img", "test"), ("test", "img")], ids=" then ".join)
+    def test_a_circle_defined_in_a_later_directory_hides_nothing_either(
+        self, tmp_path: Path, calls: tuple[str, str]
+    ) -> None:
+        """Its libraries are no targets yet when the directory of the calls is done, and a
+        vocabulary behind them, which declares no component, may come as late."""
+        called = "".join(self.CALL.replace("img ", f"{x} NO_PROPAGATE_HEADERS ") for x in calls)
+        self.write(
+            tmp_path,
+            "add_subdirectory(app)\nadd_subdirectory(libs)\n",
+            app=self.STRANGER.replace("stranger.", "../stranger.")
+            + 'add_executable(img "${CMAKE_SOURCE_DIR}/main.c")\n'
+            "target_link_libraries(img PRIVATE stranger group)\n"
+            'add_executable(test "${CMAKE_SOURCE_DIR}/test.c")\n'
+            "target_link_libraries(test PRIVATE stranger double)\n" + called,
+            libs="add_library(double STATIC ../double.c)\nadd_library(group STATIC ../group.c)\n"
+            "target_link_libraries(double PRIVATE group)\n"
+            "target_link_libraries(group PRIVATE double words)\n"
+            "add_library(words INTERFACE)\nddd_add_component(words JSON types.ddd.json)\n",
+        )
+        types = component("Owner", owns_the_type=True)["component"]["types"]
+        (tmp_path / "libs" / "types.ddd.json").write_text(json.dumps({"types": types}), "utf-8")
+        configure(tmp_path, tmp_path / "build")
+        for image in ("img", "test"):
+            collected = tmp_path / "build" / "app" / "ddd" / image / f"{image}.ddd.json"
+            assert "types.ddd.json" in collected.read_text(encoding="utf-8"), image
+
+    def test_the_links_are_followed_once_however_many_are_late(self, tmp_path: Path) -> None:
+        """CMake follows every link of the image each time it is asked, for each target reading the
+        headers: asked by each of 300 late components, a configure took 12 seconds and not 3. The
+        module reads them too, ``stranger`` among them, for the headers to declare, for the refusal
+        and to hand the headers: done for each of 300, ten minutes were not enough."""
+        look = """function(look)
+  get_property(carried TARGET img_ddd_headers PROPERTY INTERFACE_COMPILE_OPTIONS)
+  message(STATUS "carried: ${carried}")
+  get_property(links_read TARGET img PROPERTY DDD_LINKS_READ)
+  message(STATUS "read: ${links_read}")
+endfunction()
+"""
+        late = "".join(
+            f"add_library({name} STATIC {name}.c)\n"
+            f"ddd_add_component({name} JSON {name}.ddd.json)\n"
+            f"target_link_libraries(img PRIVATE {name})\n"
+            for name in ("owner", "double")
+        )
+        self.write(tmp_path, self.STRANGER + self.IMAGE + self.CALL, late, look + self.ONCE_DONE)
+        said = configure(tmp_path, tmp_path / "build").stdout
+        [carried] = re.findall(r"carried: (.*)", said)
+        assert re.findall(r"<TARGET_PROPERTY:img,(\w+)>", carried) == [
+            "DDD_LATE_USAGE_0",
+            "DDD_HEADERS_USAGE",
+        ]
+        [read] = re.findall(r"read: (.*)", said)
+        assert read.split(";").count("stranger") == 3
+
+    def test_a_project_registering_everything_before_asks_for_nothing_more(
+        self, tmp_path: Path
+    ) -> None:
+        """Asking CMake for the usage along the links costs a large project time at each configure,
+        so a project that the call has served keeps the headers it had, to the word: each target
+        once, ``Stranger``'s among them, which registers two descriptions, and ``Owner``'s, which
+        registers another after the call. No component says what an image that came first would
+        ask it, or what several would, and there is no library to hand it the headers."""
+        look = """function(look)
+  foreach(usage IN ITEMS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
+    get_property(carried TARGET img_ddd_headers PROPERTY INTERFACE_${usage})
+    message(STATUS "carried: ${carried}")
+  endforeach()
+  get_property(says TARGET owner PROPERTY INTERFACE_DDD_LINKED_TARGETS)
+  get_property(publishes TARGET owner PROPERTY INTERFACE_DDD_LATE_USAGE_0)
+  get_property(opened TARGET owner PROPERTY INTERFACE_DDD_HEADERS_USAGE)
+  get_property(asked TARGET img_ddd_globals PROPERTY TRANSITIVE_LINK_PROPERTIES)
+  if(TARGET img_ddd_late_headers)
+    set(made TRUE)
+  endif()
+  message(STATUS "said beside [${says}${publishes}${opened}${asked}${made}]")
+endfunction()
+"""
+        twice = "ddd_add_component(stranger JSON shared.ddd.json)\n"
+        before = [self.STRANGER, twice, self.OWNER, self.IMAGE, self.LINKED, self.CALL]
+        again = twice.replace("stranger", "owner")
+        self.write(tmp_path, *before, again, look + self.ONCE_DONE)
+        said = configure(tmp_path, tmp_path / "build").stdout
+        generated = (tmp_path / "build" / "ddd" / "img").as_posix()
+        both = "$<TARGET_PROPERTY:stranger,INTERFACE_{0}>;$<TARGET_PROPERTY:owner,INTERFACE_{0}>"
+        assert re.findall(r"carried: (.*)", said) == [
+            generated + ";" + both.format("INCLUDE_DIRECTORIES"),
+            both.format("COMPILE_DEFINITIONS"),
+            both.format("COMPILE_OPTIONS"),
+        ]
+        assert "said beside []" in said
+
+    @pytest.mark.parametrize(
+        "pieces",
+        [
+            pytest.param((STRANGER, IMAGE, KEPT, GIVEN), id="given a project"),
+            pytest.param((STRANGER, IMAGE, KEPT, OWNER, LINKED, ANOTHER), id="called afterwards"),
+        ],
+    )
+    def test_an_image_that_nothing_is_late_for_asks_its_links_for_nothing(
+        self, tmp_path: Path, pieces: tuple[str, ...]
+    ) -> None:
+        """``test`` is given a project, and nothing is registered late that the headers of ``img``
+        could say anything of; or it is called once ``Owner``, which is late for ``img``, is there,
+        and its own headers carry it from the call on."""
+        look = """function(look)
+  get_property(asked TARGET test_ddd_globals PROPERTY TRANSITIVE_LINK_PROPERTIES)
+  message(STATUS "asked for [${asked}]")
+endfunction()
+"""
+        self.write(tmp_path, *pieces, look + self.ONCE_DONE)
+        self.give(tmp_path)
+        assert "asked for []" in configure(tmp_path, tmp_path / "build").stdout
+
+
 OPENS_A_COMMENT = "opens a comment /* inside"
 """The one piece of prose that turns every generated comment into a build failure.
 
@@ -2746,6 +4006,304 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
             f'ddd_generate: cannot list the sources of "{project.as_posix()}" using '
             f"\"{DDD.as_posix()}\" (2): ddd: unknown check 'nosuch'"
         ) in said
+
+
+COLLECTED = """{
+  "project": {
+    "name": "Kept",
+    "description": "Collected from the link closure of %s by ddd_generate()",
+    "plugins": [],
+    "includes": [
+      "%s"
+    ]
+  }
+}
+"""
+"""A collected description as the module writes it, of an image that links one component."""
+
+
+class TestAFileInThePlaceOfTheCollectedDescription:
+    """In the collected mode the module writes the project description at every configure, over the
+    one an earlier configure collected there, and over nothing else.
+
+    ``OUTPUT_DIRECTORY`` may be a directory of the source tree, where ``<NAME>.ddd.json`` may be a
+    file somebody wrote - the project given with ``PROJECT`` until the keyword was dropped, say. It
+    was written over without a word: what it said beside its includes was gone, and nothing told.
+    One tree for the class, configured once, and each test puts its own file there.
+    """
+
+    @pytest.fixture(scope="class")
+    @staticmethod
+    def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        """The tree, configured once: a component in the source tree, and an image linking it. Its
+        directory is spelled like a pattern, the place being looked at with a glob."""
+        root = tmp_path_factory.mktemp("in_the_way") / "pr[1]"
+        root.mkdir()
+        described = {"component": {"name": "Store", "interface": [declare("local", "Level")]}}
+        (root / "store.ddd.json").write_text(json.dumps(described), encoding="utf-8")
+        (root / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (root / "CMakeLists.txt").write_text(
+            f"""cmake_minimum_required(VERSION 3.30)
+project(InTheWay LANGUAGES C)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+add_library(store INTERFACE)
+ddd_add_component(store JSON store.ddd.json)
+add_executable(img main.c)
+target_link_libraries(img PRIVATE store)
+ddd_generate(img ${{CALL}} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
+""",
+            encoding="utf-8",
+        )
+        configure(root, root / "build")
+        return root
+
+    @staticmethod
+    def call(out: Path, *options: str) -> str:
+        """The keywords of the call: those given, or else the ones that collect into ``out``."""
+        return "-DCALL=" + ";".join(options or ("NAME", "Kept", "OUTPUT_DIRECTORY", out.as_posix()))
+
+    @staticmethod
+    def refusal(place: Path) -> str:
+        return (
+            f'ddd_generate: the project description collected for "img" goes into '
+            f'"{place.as_posix()}", and the file there does not read as one that this module '
+            "collected: writing the description would lose it. Name the file with PROJECT if the "
+            "image is generated from it, give the image an OUTPUT_DIRECTORY of its own, or delete "
+            "the file if nobody needs it."
+        )
+
+    @staticmethod
+    def given_refusal(place: Path) -> str:
+        record = place.with_name("ddd-build.json").as_posix()
+        return (
+            f'ddd_generate: the project description collected for "img" goes into '
+            f'"{place.as_posix()}", and "{record}" says that a build with this OUTPUT_DIRECTORY '
+            "was given that file with PROJECT: writing the description could lose what somebody "
+            "changed in it. Name the file with PROJECT here too, give the image an "
+            "OUTPUT_DIRECTORY of its own, or, if no build with this one is given the file any "
+            f'more, delete "{record}".'
+        )
+
+    def stops(self, tree: Path, call: str, refusal: str) -> None:
+        """The configure stops on the whole refusal, and says nothing else against it."""
+        run = attempt(tree, tree / "build", call)
+        said = " ".join((run.stdout + run.stderr).split())
+        assert run.returncode != 0, said
+        assert refusal in said, said
+        assert said.count("CMake Error") == 1, said
+
+    def test_the_module_writes_what_these_tests_take_for_its_own(self, tree: Path) -> None:
+        place = tree / "Kept.ddd.json"
+        place.unlink(missing_ok=True)
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            pytest.param(
+                '{"project": {"name": "Kept", "point_counts": "leading", "includes": []}}',
+                id="a project written by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace('"plugins": []', '"point_counts": "leading"') % ("img", "a"),
+                id="a collected one completed by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace("Collected from", "Edited. Collected from") % ("img", "a"),
+                id="a collected one described by hand",
+            ),
+            pytest.param(
+                COLLECTED.replace("ddd_generate()", "ddd_generate(), then edited") % ("img", "a"),
+                id="a collected one whose description goes on",
+            ),
+            pytest.param('{"component": {"name": "Store"}}', id="a component"),
+            pytest.param(
+                '{"units": [], ' + COLLECTED[1:] % ("img", "a"), id="two documents in one"
+            ),
+            pytest.param('{"project": {"name": "Kept",', id="no json"),
+            pytest.param(
+                COLLECTED.replace('      "%s"\n', '<<<<<<< ours\n      "%s"\n') % ("img", "a"),
+                id="a collected one that a merge left in conflict",
+            ),
+        ],
+    )
+    def test_a_file_somebody_wrote_stops_the_configure_and_is_kept(
+        self, tree: Path, written: str
+    ) -> None:
+        place = tree / "Kept.ddd.json"
+        place.write_text(written, encoding="utf-8")
+        self.stops(tree, self.call(tree), self.refusal(place))
+        assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize("closed", ["the file", "its directory"])
+    def test_a_file_that_cannot_be_read_or_listed_is_kept(
+        self, tree: Path, tmp_path: Path, closed: str
+    ) -> None:
+        """CMake's ``EXISTS`` is false of a file nobody may read, and its glob finds none in a
+        directory nobody may list: looking with one of the two alone finds no file there. Where a
+        mode stops neither, the file is refused for what it holds."""
+        place = tmp_path / "Kept.ddd.json"
+        place.write_text("mine", encoding="utf-8")
+        shut, mode = (place, 0) if closed == "the file" else (tmp_path, 0o300)
+        before = shut.stat().st_mode
+        shut.chmod(mode)
+        try:
+            self.stops(tree, self.call(tmp_path), self.refusal(place))
+        finally:
+            shut.chmod(before)
+        assert place.read_text(encoding="utf-8") == "mine"
+
+    def test_a_link_is_kept_whether_it_leads_to_a_directory_or_nowhere(self, tree: Path) -> None:
+        """The module makes none, so somebody did, and wants it back, also once what it leads to is
+        there again. Nothing is read of either, the second being no file at all."""
+        place = tree / "Kept.ddd.json"
+        place.unlink(missing_ok=True)
+        led_to = tree / "led-to"
+        led_to.mkdir()
+        directory_link(place, led_to)
+        try:
+            self.stops(tree, self.call(tree), self.refusal(place))
+            led_to.rmdir()
+            self.stops(tree, self.call(tree), self.refusal(place))
+            led_to.mkdir()
+            assert place.is_dir()
+        finally:
+            place.unlink()
+
+    @pytest.mark.parametrize("way", ["PROJECT", "OUTPUT_DIRECTORY", "delete it"])
+    def test_each_way_out_that_the_refusal_names_configures(self, tree: Path, way: str) -> None:
+        place = tree / "Kept.ddd.json"
+        written = '{"project": {"name": "Kept", "includes": ["store.ddd.json"]}}'
+        place.write_text(written, encoding="utf-8")
+        assert attempt(tree, tree / "build", self.call(tree)).returncode != 0
+        mended = {
+            "PROJECT": self.call(
+                tree, "OUTPUT_DIRECTORY", tree.as_posix(), "PROJECT", place.as_posix()
+            ),
+            "OUTPUT_DIRECTORY": self.call(
+                tree, "NAME", "Kept", "OUTPUT_DIRECTORY", (tree / "own").as_posix()
+            ),
+            "delete it": self.call(tree),
+        }
+        if way == "delete it":
+            place.unlink()
+        configure(tree, tree / "build", mended[way])
+        if way != "delete it":
+            assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            pytest.param(
+                COLLECTED % ("img", "/another/tree/a.ddd.json"), id="another build tree's"
+            ),
+            pytest.param(COLLECTED % ("firmware.elf", "a.ddd.json"), id="another image's"),
+            pytest.param(
+                COLLECTED.replace('    "plugins": [],\n', "") % ("img", "a.ddd.json"),
+                id="that of a release up to 0.8.0, which names no plugins",
+            ),
+        ],
+    )
+    def test_a_collected_description_is_written_again(self, tree: Path, written: str) -> None:
+        """One under version control, or left by the image before it was renamed or by the release
+        before an upgrade: the module wrote it, and writes it again. A record that says a file was
+        given to the build, and names another, says nothing of this one."""
+        place, other = tree / "Kept.ddd.json", tree / "Other.ddd.json"
+        other.write_text('{"project": {"name": "Kept", "includes": []}}', encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", tree.as_posix(), "PROJECT", other.as_posix())
+        configure(tree, tree / "build", given)
+        place.write_text(written, encoding="utf-8")
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    def test_an_empty_file_is_written_over(self, tree: Path) -> None:
+        """A configure that finds the disk full leaves one, and says nothing: it holds nothing that
+        the next one could lose."""
+        place = tree / "Kept.ddd.json"
+        place.write_bytes(b"")
+        configure(tree, tree / "build", self.call(tree))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize("mistyped", ["house\\layout", 'house"layout'])
+    def test_one_naming_a_plugin_that_was_mistyped_is_written_again(
+        self, tree: Path, tmp_path: Path, mistyped: str
+    ) -> None:
+        """The description names the plugin as it was typed, a character of json's own among it, so
+        that it reads as the module's once the name is mended."""
+        place = tmp_path / "Kept.ddd.json"
+        call = ("NAME", "Kept", "OUTPUT_DIRECTORY", tmp_path.as_posix(), "PLUGINS")
+        for plugin in (mistyped, "house.layout"):
+            configure(tree, tree / "build", self.call(tree, *call, plugin))
+            written = json.loads(place.read_text(encoding="utf-8"))
+            assert written["project"]["plugins"] == [plugin]
+
+    def test_one_with_no_record_beside_it_is_written_again(
+        self, tree: Path, tmp_path: Path
+    ) -> None:
+        """As a clone has it, where the descriptions are under version control and the record of a
+        build is not."""
+        place = tmp_path / "Kept.ddd.json"
+        place.write_text(COLLECTED % ("img", "/another/tree/a.ddd.json"), encoding="utf-8")
+        configure(tree, tree / "build", self.call(tmp_path))
+        ours = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        assert place.read_text(encoding="utf-8").split() == ours.split()
+
+    @pytest.mark.parametrize("linked", ["never", "all along", "since"])
+    def test_a_collected_description_given_to_the_build_is_kept(
+        self, tree: Path, tmp_path: Path, linked: str
+    ) -> None:
+        """Copied from a collected one and given with ``PROJECT``, it is somebody's from then on,
+        though it still says what it was: the record beside it says it was given to the build,
+        which is what lets ``ddd gui`` edit it. The record spells it as the tool resolved it, and
+        the call as somebody typed it, so the two differ where its directory is a link, and where it
+        has become one, the directory being elsewhere now."""
+        out, elsewhere = tmp_path / "out", tmp_path / "elsewhere"
+        if linked == "all along":
+            elsewhere.mkdir()
+            directory_link(out, elsewhere)
+        else:
+            out.mkdir()
+        place = out / "Kept.ddd.json"
+        written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        place.write_text(written, encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", out.as_posix(), "PROJECT", place.as_posix())
+        configure(tree, tree / "build", given)
+        if linked == "since":
+            out.rename(elsewhere)
+            directory_link(out, elsewhere)
+        self.stops(tree, self.call(out), self.given_refusal(place))
+        assert place.read_text(encoding="utf-8") == written
+
+    @pytest.mark.parametrize("way", ["PROJECT", "OUTPUT_DIRECTORY", "delete the record"])
+    def test_each_way_out_that_this_refusal_names_configures(
+        self, tree: Path, tmp_path: Path, way: str
+    ) -> None:
+        """One build collects into a directory, and another with the same is given what the first
+        collected, as a release build may be. The first writes the description again once the other
+        has a directory of its own and the record that it left is gone, configured after it too."""
+        place, own = tmp_path / "Kept.ddd.json", (tmp_path / "own").as_posix()
+
+        def given(out: str) -> str:
+            return self.call(tree, "PROJECT", place.as_posix(), "OUTPUT_DIRECTORY", out)
+
+        collects = self.call(tmp_path)
+        configure(tree, tree / "build", collects)
+        configure(tree, tree / "other", given(tmp_path.as_posix()))
+        self.stops(tree, collects, self.given_refusal(place))
+        if way == "PROJECT":
+            configure(tree, tree / "build", given(tmp_path.as_posix()))
+        elif way == "OUTPUT_DIRECTORY":
+            configure(tree, tree / "build", self.call(tmp_path / "own"))
+        else:
+            place.with_name("ddd-build.json").unlink()
+            for _ in range(2):
+                configure(tree, tree / "build", collects)
+                configure(tree, tree / "other", given(own))
 
 
 class TestTheDictionary:

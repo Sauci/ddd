@@ -8,7 +8,7 @@ c link closure, so which components belong together is a property of the build r
 any file somebody wrote.
 
 This module is the hand-off. ``ddd build-info`` writes it at configure time, for the same
-reason ``SCHEMA_DIRECTORY`` writes the json schemas at configure time: nothing in the build
+reason ``SCHEMA_DIRECTORY`` writes the json schemas at configure time: no step of the build
 consumes either, and both exist so that a tool outside the build can see what the build sees.
 
 Two properties are deliberate and easy to lose:

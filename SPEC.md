@@ -2295,10 +2295,11 @@ errors, so its verdict is a refusal until the server is restarted or the plugin'
 bytes it was imported from again, where the commands, which import every plugin afresh, never file
 it. A plugin that a baseline given as a description names by its path is held to the same: the tab
 files `plugin-changed` among the errors the baseline carries, prefixed as they are and graded as a
-finding of the comparison is. A baseline that the tab refuses is refused with the path of each such
-plugin that changed since the server imported it beside the reason, since one mended meanwhile goes
-on being run by its old code. When the baseline carries an error, the comparison is made and the
-verdict is a refusal; when a side cannot be read, no verdict is printed and the exit code is 1.
+finding of the comparison is. Where the tab refuses a baseline, it gives beside the reason, as far
+as the baseline could be read, the path of each such plugin that changed since the server imported
+it, since one mended meanwhile goes on being run by its old code. When the baseline carries an
+error, the comparison is made and the verdict is a refusal; when a side cannot be read, no verdict
+is printed and the exit code is 1.
 
 In plain text the report closes with a verdict line naming the two files and saying whether the
 candidate can replace the baseline; it names them by file name, and by the paths as they were typed

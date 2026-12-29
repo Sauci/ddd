@@ -1560,6 +1560,34 @@ class TestARefusalSaysThatAPluginChanged:
         result = compared(revision, baseline, root, {})
         assert (result.verdict, result.baseline_findings) == (True, ())
 
+    def test_a_module_that_a_failed_import_had_imported_is_kept(self, tmp_path: Path) -> None:
+        """As python keeps it, so that mending it alone is not enough, and nothing in the refusal
+        says so: the guide does. One whose own import failed is imported again like the plugin."""
+        root = tmp_path / "project"
+        package = root / "old" / "tools"
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                "old/tools/__init__.py": f"from .rules import RULES\n{MENDED_CHECK_PLUGIN}",
+                "old/tools/rules.py": "raise RuntimeError('not yet')\n",
+                "old/p.ddd.json": project("P", plugins=["tools/__init__.py"]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+
+        def refusal() -> str:
+            with pytest.raises(BaselineRefusedError) as refused:
+                compared(revision, baseline, root, {})
+            return str(refused.value)
+
+        assert "not yet" in refusal()
+        write_tree(package, {"rules.py": "NOTHING = 0\n"})
+        before = refusal()
+        assert "cannot import name 'RULES'" in before
+        write_tree(package, {"rules.py": "RULES = 0\n"})
+        assert refusal() == before
+
     def test_each_one_that_changed_is_told_in_the_order_of_their_paths(
         self, tmp_path: Path
     ) -> None:

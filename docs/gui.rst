@@ -1011,11 +1011,12 @@ The Compare tab
 
 A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` was started in,
 which a relative path starts from, or is unreadable, not valid json, a description or a dictionary
-this DDD could not read, or json that is neither. A refusal gives the path of each plugin of the
-baseline that changed since the server imported it: the server goes on running the old code, so a
-description refused for what such a plugin does is refused for it still once the plugin is mended,
-until ``ddd gui`` is restarted. A plugin whose import failed is imported again at each ask, and
-needs no restart.
+this DDD could not read, or json that is neither. A refusal gives, as far as the baseline could be
+read, the path of each plugin of it that changed since the server imported it: the server goes on
+running the old code, so a description refused for what such a plugin does is refused for it still
+once the plugin is mended, until ``ddd gui`` is restarted. A plugin whose import failed is imported
+again at each ask, and needs no restart; but a module that it had imported by then is kept as it
+was, so a mistake in that one takes a restart.
 
 What the comparison finds is graded by the project's build records, each finding at the strictest
 severity any of them gives it, as ``-W`` and ``--strict`` grade it for ``ddd compare``.
@@ -1145,11 +1146,15 @@ and a plugin named as a module is not compared, so editing either takes a restar
 
 The baseline of the Compare tab is looked at each time it is asked for, its files and each directory
 a pattern of its ``includes`` expands in, so a component saved where one matches counts at the next
-ask.
+ask, and whatever else is made or removed in such a directory has the baseline read again.
 
-Two changes are noticed only once something else changes as well: a build record written where the
-last analysis found none, elsewhere than beside the project description, and a link on the way to a
-file that ``includes`` or ``plugins`` names, pointed at another file.
+Some changes are noticed only once something else of the project, or of the baseline, changes too:
+
+* a build record written where the last analysis found none, elsewhere than beside the project
+  description
+* a link on the way to a file that ``includes`` or ``plugins`` names, pointed at another file, and a
+  link that a pattern matches, whose file is written afterwards
+* a file that a plugin's hook opens, such as a table beside the plugin
 
 .. _gui-guide-waiting:
 

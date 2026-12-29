@@ -14324,7 +14324,10 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         assert (
             "It grades what the comparison finds by the project's build records, in place of the "
             "``-W`` and ``--strict`` a command is given: each finding, whichever check it is of, "
-            "at the strictest severity any record gives it."
+            "at the strictest severity any record gives it. A record whose ``-W`` names a check "
+            "that only a plugin of the baseline registers gives the project an error of its own "
+            "in the tab, ``plugin-invalid``: a command given that baseline takes the option, and "
+            "``ddd check`` without one refuses it."
         ) in flat
 
     def test_the_guide_no_longer_keeps_the_projects_errors_out_of_the_tab(self) -> None:
@@ -14347,13 +14350,17 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         assert (
             "The baseline of the Compare tab is looked at each time it is asked for, its files and "
             "each directory a pattern of its ``includes`` expands in, so a component saved where "
-            "one matches counts at the next ask."
+            "one matches counts at the next ask, and whatever else is made or removed in such a "
+            "directory has the baseline read again."
         ) in flat
         assert (
-            "Two changes are noticed only once something else changes as well: a build record "
-            "written where the last analysis found none, elsewhere than beside the project "
-            "description, and a link on the way to a file that ``includes`` or ``plugins`` names, "
-            "pointed at another file."
+            "Some changes are noticed only once something else of the project, or of the "
+            "baseline, changes too: "
+            "* a build record written where the last analysis found none, elsewhere than beside "
+            "the project description "
+            "* a link on the way to a file that ``includes`` or ``plugins`` names, pointed at "
+            "another file, and a link that a pattern matches, whose file is written afterwards "
+            "* a file that a plugin's hook opens, such as a table beside the plugin"
         ) in flat
 
     def test_the_guide_says_what_a_relative_baseline_starts_from(self) -> None:
@@ -15889,10 +15896,10 @@ class TestAPluginChangedUnderDddGui:
                 "again, where the commands, which import every plugin afresh, never file it. A "
                 "plugin that a baseline given as a description names by its path is held to the "
                 "same: the tab files `plugin-changed` among the errors the baseline carries, "
-                "prefixed as they are and graded as a finding of the comparison is. A baseline "
-                "that the tab refuses is refused with the path of each such plugin that changed "
-                "since the server imported it beside the reason, since one mended meanwhile goes "
-                "on being run by its old code.",
+                "prefixed as they are and graded as a finding of the comparison is. Where the tab "
+                "refuses a baseline, it gives beside the reason, as far as the baseline could be "
+                "read, the path of each such plugin that changed since the server imported it, "
+                "since one mended meanwhile goes on being run by its old code.",
             ),
             (
                 "an edit takes effect in the next run, and in the editor after the server is",
@@ -15910,11 +15917,13 @@ class TestAPluginChangedUnderDddGui:
                 "holds the bytes it was imported from again, where ``ddd compare``, which imports "
                 "every plugin afresh, never files it. A plugin that a baseline names by its path "
                 "is held to the same, and told among the baseline's findings.",
-                "A refusal gives the path of each plugin of the baseline that changed since the "
-                "server imported it: the server goes on running the old code, so a description "
-                "refused for what such a plugin does is refused for it still once the plugin is "
-                "mended, until ``ddd gui`` is restarted. A plugin whose import failed is imported "
-                "again at each ask, and needs no restart.",
+                "A refusal gives, as far as the baseline could be read, the path of each plugin of "
+                "it that changed since the server imported it: the server goes on running the old "
+                "code, so a description refused for what such a plugin does is refused for it "
+                "still once the plugin is mended, until ``ddd gui`` is restarted. A plugin whose "
+                "import failed is imported again at each ask, and needs no restart; but a module "
+                "that it had imported by then is kept as it was, so a mistake in that one takes a "
+                "restart.",
                 "A plugin named by its path that changed since the server imported it is reported "
                 "with ``plugin-changed`` on its file, an error by default: a module is imported "
                 "once per process, so the server goes on running the old code until it is "

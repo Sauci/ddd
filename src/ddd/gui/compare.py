@@ -372,7 +372,8 @@ class _Strictest(SeverityPolicy):
     commands grade it: a list of severities made beforehand holds the checks its author thought of.
     Nor are the options of several builds one policy: a strict one that makes a check an
     information, beside one that is not strict and leaves it a warning, gives a warning, and no
-    error."""
+    error. What is inherited beside :meth:`resolve` keeps its defaults, and says nothing of any
+    build."""
 
     policies: tuple[SeverityPolicy, ...] = ()
 
@@ -522,11 +523,12 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
     resolving hands back as it is on Windows from python 3.13 on, where elsewhere it raises
     (:func:`_resolved_baseline`): refused here as unreadable all the same, the route's ``400``.
     Reading the bytes here as well would put a dumped dictionary through once more on every
-    read, and a dump grows with its project. A first read parses the baseline twice already,
-    once to learn what it names (:func:`~ddd.gui.session.named_by`) and once in
-    ``read_baseline``, a cost paid once per baseline the cache does not hold. Of a description,
-    each project it is made of, which is a list of files, is parsed once more for what is watched
-    of it (:func:`_watched_of`).
+    read, and a dump grows with its project. A first read parses a dump twice already, once to
+    learn what it names (:func:`~ddd.gui.session.named_by`) and once in ``read_baseline``, a cost
+    paid once per baseline the cache does not hold. A description is parsed twice in
+    ``read_baseline``, which asks first whether it is a dump, and each project it is made of,
+    itself among them, once more for what is watched of it (:func:`_watched_of`): lists of files,
+    where a dump holds every object.
     """
     try:
         with path.open("rb"):

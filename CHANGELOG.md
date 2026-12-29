@@ -1989,8 +1989,8 @@ A build of DDD from its sources, and a release of it:
   were, and a component that a pattern of its `includes` comes to match changes none of them: a
   worktree of the baseline moved to the next release, which adds one, left the tab saying "can
   replace" where `ddd compare` refused, until another file of the baseline changed.  The directories
-  its patterns expand in are now looked at with its files, as the open project's are.  Nothing to
-  migrate.
+  its patterns expand in are now looked at with its files, as the open project's are, and whatever
+  is made or removed in one of them has the baseline read again.  Nothing to migrate.
 
 * **An edit through `ddd gui` is held to what the reader could do by hand.**  An edit cannot change
   which plugins the project's descriptions name: `POST /api/edit` answers it `409`, saying what to

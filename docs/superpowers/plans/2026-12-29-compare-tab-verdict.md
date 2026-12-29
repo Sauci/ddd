@@ -4,7 +4,7 @@
 
 **Goal:** the Compare tab of `ddd gui` never says that a project can replace a baseline where `ddd compare` and `ddd check --baseline` say that it cannot, and never the other way round, but for what it says of a plugin that changed while it runs.
 
-**Architecture:** the three ask one function, `ddd.deliveries.compare_deliveries`, and file what it finds in a bag that grades each finding. The bag of the tab grades by a list of severities made beforehand, which holds the checks of DDD's own comparison and those a plugin flags as comparison checks, and nothing else. It gets a policy that asks every build record for whatever check comes, and takes the strictest answer. The checks that a plugin of the baseline registers are known to the bag through the shared function, for every caller. What a server that goes on running has and a command has not, code that was imported before the plugin changed, is told of the baseline's plugins as it is told of the project's. And the path of a baseline is read from the directory that `ddd gui` was started in, whatever a plugin did to the working directory since.
+**Architecture:** the three ask one function, `ddd.deliveries.compare_deliveries`, and file what it finds in a bag that grades each finding. The bag of the tab grades by a list of severities made beforehand, which holds the checks of DDD's own comparison and those a plugin flags as comparison checks, and nothing else. It gets a policy that asks every build record for whatever check comes, and takes the strictest answer. The checks that a plugin of the baseline registers are known to the bag through the shared function, for every caller. What a server that goes on running has and a command has not, code that was imported before the plugin changed, is told of the baseline's plugins as it is told of the project's. What is kept of a baseline in memory is watched as the open project is, by the same function, so that a component one of its patterns comes to match counts as it counts there. And the path of a baseline is read from the directory that `ddd gui` was started in, whatever a plugin did to the working directory since.
 
 **Tech Stack:** Python 3.12+ (the venv is 3.14), pytest with the 100 % line and branch gate, ruff, mypy, Sphinx for the pages. No file of the page itself changes.
 
@@ -17,6 +17,7 @@ The review of the code against the specification, made on 2026-12-25. Section 4.
 ```text
 $ ddd compare old.json project.ddd.json --strict
 project.ddd.json: error[rules/undescribed]: 'Speed' lost its description
+1 error
 project.ddd.json cannot replace old.json
 ```
 
@@ -29,9 +30,10 @@ The tab, on the same pair and with the build record that says `--strict`, answer
 | the hook files a check that a plugin of the baseline registers, and no plugin of the project | an error, as for a check nobody knows | as that plugin registers it, which is what the commands have |
 | a baseline, given as a description, names a plugin by its path, and the plugin's file is edited while `ddd gui` runs | the old code reads the baseline, and nothing says so | `plugin-changed` among the baseline's findings, an error unless the records say otherwise, until `ddd gui` is restarted or the file has its bytes back |
 | a baseline is refused for what a plugin of its own does, and the plugin is mended | refused with the same words until `ddd gui` is restarted | the refusal says that the plugin changed since it was imported |
+| a component is saved where a pattern of the baseline's `includes` matches, by a worktree moved to the next release say, and no other file of the baseline changes | the tab goes on answering from the baseline without it, "can replace" where the commands refuse | the baseline is read again |
 | a plugin moves the working directory of `ddd gui`, and the baseline is named by a relative path | looked for where the plugin went: unreadable, or another file of that name | looked for in the directory `ddd gui` was started in |
 
-Over 3,200 pairs of deliveries drawn at random, with plugins of every kind and up to three build records, the tab accepts 46 that a command refuses and refuses 8 that the commands accept, and in 193 more it lists a finding at another severity. Over 1,800 more, in each of which a plugin's file is edited while the server runs, it accepts 34 that a command refuses by the edited plugin.
+Over 3,200 pairs of deliveries drawn at random, with plugins of every kind and up to three build records, the tab accepts 46 that a command refuses and refuses 8 that the commands accept, and in 193 more it lists a finding at another severity. Over 1,800 more, in each of which a plugin's file is edited while the server runs, it accepts 34 that a command refuses by the edited plugin. And of 1,200 in which files come and go four times under patterns of every shape, it answers 275 wrongly at some point, 24 of them with "can replace" where the commands refuse.
 
 ## Global Constraints
 
@@ -61,8 +63,8 @@ What a user is likely to have that the specification does not name. Each is pinn
 | --- | --- | --- |
 | `src/ddd/deliveries.py` | the checks of the baseline's plugins known to every caller's bag; what a read of a delivery opened, for a caller that asks | 1, 2 |
 | `src/ddd/cli.py` | the commands verify a `-W` against those checks, and leave it to the shared function to register them | 1 |
-| `src/ddd/gui/compare.py` | the strictest answer of the build records for whatever check; `plugin-changed` for the baseline's plugins, in its findings or in the refusal; the path of a baseline | 1, 2, 3 |
-| `src/ddd/gui/session.py` | the plugins a description names by their path, and the words of `plugin-changed`, for both sides | 2 |
+| `src/ddd/gui/compare.py` | the strictest answer of the build records for whatever check; `plugin-changed` for the baseline's plugins, in its findings or in the refusal; the path of a baseline; what is stamped of one | 1, 2, 3, 5 |
+| `src/ddd/gui/session.py` | what is watched of a delivery, its patterns' directories and its plugins, and the words of `plugin-changed`, for both sides | 2, 5 |
 | `tests/test_compare_deliveries.py`, `tests/test_gui_compare.py`, `tests/test_gui_api.py` | the tests | 1 to 3 |
 | `SPEC.md`, `docs/`, `src/ddd/gui/contract.py`, `CHANGELOG.md`, `tests/test_documentation.py` | what a user reads, and its pins | 4 |
 
@@ -83,16 +85,19 @@ class Reading:
     files: dict[Path, FileRead] = field(default_factory=dict)
         # what each file of a description was read as, whatever came of the read; none for a dump
 
-# ddd.gui.session, Task 2
-def plugins_by_path(described: Path, data: Any) -> set[Path]
-    # every file the `plugins` list of a description, its document `data`, names by its path
-def plugin_changed(path: Path) -> str
-    # what `plugin-changed` says of a plugin's file
+# ddd.gui.session, Tasks 2 and 5
+def words_of_change(names: Sequence[str]) -> str
+    # what is said of the plugin files `names`, which changed since the server imported them
+def watched_by(descriptions: Iterable[Path], records: Iterable[Path] = ()) -> tuple[tuple[Path, ...], tuple[Path, ...]]
+    # what is watched of a delivery beside the files it was read out of, and the plugin files among it
+def named_by(project: Path) -> set[Path]
+    # what a first read can stamp beforehand: the files the description names, and where its patterns expand
 
 # ddd.gui.compare, Tasks 2 and 3
 class Cached:
     file: Path                  # the baseline's own file, resolved
     plugins: tuple[Path, ...]   # the files its descriptions name as plugins by their path
+    stamps: dict[Path, tuple[int, int] | None]  # of every file it was read out of, and of all that is watched
 def _resolved_baseline(path: Path, root: Path, cache: BaselineCache, relaxed: dict[str, Severity]) -> Cached
 ```
 
@@ -105,7 +110,7 @@ in the baseline: 'rules.py' changed since ddd gui imported it: a module is impor
 And a refusal, where a plugin of the baseline changed:
 
 ```text
-the baseline '/work/old/p.ddd.json' is a description that could not be read: plugin 'rules' failed in its check hook at line 6 of '/work/old/rules.py': RuntimeError: this hook is broken; 'rules.py' changed since ddd gui imported it: a module is imported once per process, so ddd gui runs the old code until it is restarted
+the baseline '/work/old/p.ddd.json' is a description that could not be read: plugin 'rules' failed in its check hook at line 6 of '/work/old/rules.py': RuntimeError: this hook is broken; '/work/old/rules.py' changed since ddd gui imported it: a module is imported once per process, so ddd gui runs the old code until it is restarted
 ```
 
 ---
@@ -121,7 +126,7 @@ the baseline '/work/old/p.ddd.json' is a description that could not be read: plu
 
 - [ ] **Step 1: The failing tests**, in `tests/test_gui_compare.py`, over a project beside a checkout with its own copy of a plugin: edited between two asks, it is told on its own file among the baseline's findings, prefixed, an error, counted once in the statements and not among the project's own errors, and the verdict refuses; so it is where the baseline is served from memory, by an edit that keeps the time and the size of the file; with its bytes back, and with the same bytes written again, nothing is told; under one record it is a warning and the verdict accepts, under another nothing, and of two records the stricter counts; a plugin that a sub-project of the baseline names is told, one named as a module and a dump are not; compared with itself, a project whose plugin changed has it on both sides. And a baseline refused for its plugin's hook, and for its plugin's model, says once the plugin is mended that it changed, and before that does not.
 - [ ] **Step 2: Run them.** Each fails for want of the finding or of the words.
-- [ ] **Step 3: `Reading.files`, `plugins_by_path`, `plugin_changed`, `Cached.plugins`**, and the finding and the refusal in `ddd.gui.compare`. Commit.
+- [ ] **Step 3: `Reading.files`, `words_of_change`, `Cached.plugins`**, and the finding and the refusal in `ddd.gui.compare`. A refusal gives the whole path of each plugin that changed, since nothing beside a sentence says which `__init__.py` it means, and says why once for all of them. Commit.
 
 ### Task 3: The path of a baseline
 
@@ -133,9 +138,16 @@ the baseline '/work/old/p.ddd.json' is a description that could not be read: plu
 - [ ] **Step 1: The pins**, changed first: section 4.1 on how the tab grades and on a plugin of the baseline, section 4 on `plugin-changed`; the guide to `ddd gui`, the pages on the checks, the plugins and the comparison; the contract of `GET /api/compare`.
 - [ ] **Step 2: The texts**, and the changelog, whose entries on the tab and on `plugin-changed` are not released yet. Commit.
 
-### Task 5: Verification
+### Task 5: What a pattern of the baseline comes to match
 
-- [ ] **Step 1: The pairs drawn at random**, 10,000 and more, on the last code: the tab and the commands agree, but for the two cases of *Left open*; and with a plugin's file edited in between, every answer and every refusal tells it.
+Found by the independent review of tasks 1 to 4, and older than this work.
+
+- [ ] **Step 1: The failing tests**, in `tests/test_gui_compare.py`: of a baseline held in memory, a component saved where its own pattern matches, one with a `**` in it, and a sub-project's, is read at the next ask, and the verdict is that of `ddd compare`; one saved while the baseline is being read is not missed; and a flat baseline with a pattern is still kept from its first read.
+- [ ] **Step 2: `watched_by`**, which the session asks for its own project, asked of the baseline's descriptions, its answer stamped with the files; `named_by` with the directories in it, for the first read. Commit.
+
+### Task 6: Verification
+
+- [ ] **Step 1: The pairs drawn at random**, 10,000 and more, on the last code: the tab and the commands agree, but for the first two cases of *Left open*; and with a plugin's file edited in between, every answer and every refusal tells it; and with files coming and going under patterns, every answer is that of the commands.
 - [ ] **Step 2: The example of the review** and its three others, on the page itself, in a browser.
 - [ ] **Step 3: The two commands** on the same pairs, before and after: not a byte differs.
 - [ ] **Step 4: Each new line ablated**: a test dies.
@@ -151,12 +163,15 @@ Each is a choice this work made where neither the specification nor the maintain
 3. **It is told on both sides where both name the file.** So `--no-plugins` tells of a plugin on both, and so a project compared with itself has each of its errors twice. Cost: two rows for one edit, where a project is compared with itself or shares the plugin with its baseline.
 4. **A refusal says that a plugin changed whatever the records make of `plugin-changed`.** It is no finding, and it is the one way to learn that the reason may be out of date. Cost: a project that silences the check reads it there.
 5. **The checks of the baseline's plugins are registered by the function that all three ask**, and not by the commands on their own. Cost: none known.
+6. **A baseline is watched by what the open project is watched by**, the directories its patterns are matched in, each one that a `**` walks included. Cost: those directories are walked once more at each read and looked at at each ask, 0.28 s where it was 0.22 s for the first ask over 4,000 of them and 34 ms where it was 29 for the next, and a file made in one of them has the baseline read again.
 
 ## Left open
 
 - **A build record whose `-W` names a check that only a plugin of the baseline registers.** `ddd compare` accepts that option, since the run knows the check. The build that the record is of does not, since the project names no such plugin: `ddd check` ends there with a usage error, and the page files `plugin-invalid`, which counts among the project's own errors. So the tab refuses where `ddd compare` under these options may accept.
 - **A hook that reads what the bag holds.** The bag that a plugin's `compare` hook is handed by a command holds the findings of the project and what the baseline carries over as well; the tab's holds those of the comparison. A hook that files where the bag has no error yet, say, answers otherwise. What a plugin may rely on is the bag's `add`.
 - **A module that a plugin of the baseline imports, and a plugin named as a module**, are not told, as they are not for the project's own.
+- **A link pointed at another file.** Files are stamped by the path they resolve to, so where a link is on the way to a file that an entry of `includes` or `plugins` names, pointing it elsewhere changes nothing that is looked at, of the baseline or of the project: the page goes on with the old file until something else changes. Not so for what a pattern matches, whose directory changes, nor for a link on the way to the baseline itself. The guide says it now. A repair would look at the path as it is spelled as well, where the two differ, and asks the system once more for each entry at each analysis.
+- **A build record written where the last analysis found none** counts once something else of the project changes, as the session has it; and the tab grades by the records of the last analysis. The guide says it now.
 
 ## Progress log
 

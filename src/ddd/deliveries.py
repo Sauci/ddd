@@ -122,9 +122,10 @@ class Resolved:
 
     What a caller has to know before it writes anything - ``ddd compare --renames`` and
     ``ddd dump -o`` refuse a path naming one of these rather than writing over a file the
-    delivery was read from - and before it trusts anything it kept: this is the set whose
-    staleness makes a reading of this side stale, which is how :mod:`ddd.gui.compare` decides
-    a cached baseline has to be read again."""
+    delivery was read from - and before it trusts anything it kept: a change of one of these
+    makes a reading of this side stale, which is how :mod:`ddd.gui.compare` decides a cached
+    baseline has to be read again. It is not the only thing that does, as that module says: a file
+    a pattern of ``includes`` comes to match is none of these yet."""
 
     settings: Callable[[Plugin], BaseModel | None]
     """The settings a hook of this side is handed for a plugin: for a description, a shallow

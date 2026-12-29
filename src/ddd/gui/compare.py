@@ -91,9 +91,8 @@ from ddd.gui.session import (
     Revision,
     named_by,
     plugin_changed,
-    plugins_by_path,
-    read_json,
     stamped,
+    watched_by,
 )
 from ddd.lsp.diagnostics import group_findings
 from ddd.plugins import PluginError, changed_since_imported
@@ -139,18 +138,20 @@ class Cached:
     (:func:`~ddd.deliveries.relaxations`): a read under other ones is another read."""
 
     verified: bool
-    """Whether every file the read was made out of carried, when the read ended, the very stamp it
-    was given *before* the read began - the order :mod:`ddd.gui.session` keeps for the open
-    project, "before, never after", and the equality its poll uses. A write that moves a file's
+    """Whether everything :attr:`stamps` names carried, when the read ended, the very stamp it was
+    given *before* the read began - the order :mod:`ddd.gui.session` keeps for the open project,
+    "before, never after", and the equality its poll uses. A write that moves a file's
     modification time or size while the read goes on is told, whatever time it gives the file; one
     that leaves both exactly as they were is not, here as it is not for the session. An entry
-    that cannot say so is read again rather than served: it still names the files it was made of,
-    which is what the next read stamps beforehand."""
+    that cannot say so is read again rather than served: it still names what is to be stamped,
+    which the next read does beforehand."""
 
     stamps: dict[Path, tuple[int, int] | None]
-    """The stamp of every file the read was made out of, as :func:`~ddd.gui.session.stamped`
-    takes them - :attr:`ddd.deliveries.Resolved.sources`, which is the whole include tree and
-    the plugins for a description and the one file for an archived dump."""
+    """The stamp, as :func:`~ddd.gui.session.stamped` takes them, of every file the read was made
+    out of - :attr:`ddd.deliveries.Resolved.sources`, which is the whole include tree and the
+    plugins for a description and the one file for an archived dump - and of every directory a
+    pattern of a description's ``includes`` is matched in (:func:`~ddd.gui.session.watched_by`),
+    which a component saved there changes, and nothing else the read was made out of."""
 
 
 type BaselineCache = dict[Path, Cached]
@@ -163,7 +164,8 @@ and serve a stale verdict; and comparing a project against itself - the very fir
 compares against - would answer *cannot replace* or *can*, depending on nothing but whether the
 entry happened to be warm. A cache in the strict sense, whose discarding changes speed and
 nothing else, may not decide an answer, so an entry is used only while every file it was read
-out of still carries the stamp it was read at.
+out of, and every directory a pattern of theirs is matched in, still carries the stamp it was
+read at.
 
 Nothing is kept for a baseline that did not resolve: a refusal is not a delivery, and one held
 here would go stale the moment the reader fixed the file it is about.
@@ -452,10 +454,10 @@ def _resolved_baseline(
 
     An entry already held is used only while every file it was read out of still carries the
     stamp it was read at - :func:`~ddd.gui.session.stamped`, the session's own reading of "has
-    this file changed", asked of the baseline's files as the poller asks it of the candidate's.
-    A file a wildcard include would match only once it exists is noticed when something else
-    changes: a baseline is stamped by its files alone, where the open project's poll stamps the
-    directories its patterns expand in too (:attr:`~ddd.gui.session.Revision.watched`).
+    this file changed", asked of the baseline's files as the poller asks it of the candidate's -
+    and so does every directory a pattern of its descriptions is matched in: a component saved on
+    a pattern changes no file that was read, and makes another delivery of the baseline as it
+    makes another revision of the open project (:attr:`~ddd.gui.session.Revision.watched`).
     """
     try:
         resolved = (root / path).resolve()
@@ -484,10 +486,10 @@ def _resolved_baseline(
         or hit.relaxed != relaxed
         or stamped(hit.stamps) != hit.stamps
     ):
-        # Stamped before the read, by the files the last read of it was made of - an entry that
-        # was not kept still says which - and, for a first read, by the files the description
-        # names itself (:func:`~ddd.gui.session.named_by`, as the session opens a project), so
-        # that a flat project is kept from its first read. Compared with the stamps after it by
+        # Stamped before the read, by what the last read of it stamped - an entry that was not
+        # kept still says which - and, for a first read, by what the description names itself
+        # (:func:`~ddd.gui.session.named_by`, as the session opens a project), so that a flat
+        # project is kept from its first read. Compared with the stamps after it by
         # equality, as the session compares a revision's: no window and no clock, so a write
         # that moves the time or the size, an older time and a file dated ahead included, is told.
         known = tuple(named_by(resolved)) if hit is None else tuple(hit.stamps)
@@ -504,9 +506,9 @@ def _resolved_baseline(
 def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> Cached:
     """The baseline at ``path``, read and stamped, or the reason it is not one.
 
-    ``known`` are the files stamped with ``path`` before this read begins
-    (:attr:`Cached.verified`): those the last read of it was made of, or, for a first read, those
-    the file names itself (:func:`~ddd.gui.session.named_by`).
+    ``known`` are the paths stamped with ``path`` before this read begins
+    (:attr:`Cached.verified`): those the last read of it stamped, or, for a first read, those the
+    file names itself (:func:`~ddd.gui.session.named_by`).
 
     The open is a probe and reads nothing: it answers *unreadable* - a file that is not there,
     a directory, one whose permissions refuse, a path no file can bear - before
@@ -520,7 +522,9 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
     Reading the bytes here as well would put a dumped dictionary through once more on every
     read, and a dump grows with its project. A first read parses the baseline twice already,
     once to learn what it names (:func:`~ddd.gui.session.named_by`) and once in
-    ``read_baseline``, a cost paid once per baseline the cache does not hold.
+    ``read_baseline``, a cost paid once per baseline the cache does not hold. Of a description,
+    each project it is made of, which is a list of files, is parsed once more for what is watched
+    of it (:func:`_watched_of`).
     """
     try:
         with path.open("rb"):
@@ -540,31 +544,28 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
         # check hooks - and a defect in one raises instead of reporting. Only a description can
         # reach this: a dump runs no hook of anybody's. Refused as the description it is, with
         # what the plugin did as the detail, so that the reader is told why.
+        _, plugins = _watched_of(reading)
         raise BaselineRefusedError(
-            _refused(path, Refusal.DESCRIPTION, str(error), _plugins_of(reading))
+            _refused(path, Refusal.DESCRIPTION, str(error), plugins)
         ) from error
-    plugins = _plugins_of(reading)
+    watched, plugins = _watched_of(reading)
     forwarded = tuple(own.sorted)
     if found is None:
         # `read_dictionary` records one before every `return None` of its own, whichever of its
         # two readers met the file, so there is always a reason here to put into words.
         assert reading.refusal is not None
         raise BaselineRefusedError(_refusal_reason(path, reading.refusal, forwarded, plugins))
-    after = stamped(found.sources)
+    after = stamped((*found.sources, *watched))
     verified = all(file in before and before[file] == stamp for file, stamp in after.items())
     return Cached(path, found, forwarded, plugins, dict(relaxed), verified, after)
 
 
-def _plugins_of(reading: Reading) -> tuple[Path, ...]:
-    """:attr:`Cached.plugins` of what ``reading`` read: the files that the ``plugins`` list of each
-    project description among them names by their paths, whatever came of the read, since a
-    baseline refused for what its plugin does is the one most in need of telling that it changed.
-    Each list is read again, as the session reads the open project's: a read keeps none."""
-    named: set[Path] = set()
-    for path, file in reading.files.items():
-        if file.kind == "project":
-            named |= plugins_by_path(path, read_json(path))
-    return tuple(sorted(named))
+def _watched_of(reading: Reading) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
+    """What is watched of the baseline ``reading`` read, and :attr:`Cached.plugins` among it: the
+    session's own answer about the open project (:func:`~ddd.gui.session.watched_by`), given of
+    the project descriptions of this one. Whatever came of the read: a baseline refused for what
+    its plugin does is the one most in need of telling that it changed."""
+    return watched_by(path for path, file in reading.files.items() if file.kind == "project")
 
 
 def _refusal_reason(

@@ -335,7 +335,7 @@ class Revision:
     tree it is not in."""
 
     watched: tuple[Path, ...] = ()
-    """What the poll stamps beside :attr:`files`, sorted (:func:`_watched`): what can change the
+    """What the poll stamps beside :attr:`files`, sorted (:func:`watched_by`): what can change the
     analysis though no file it read changed. The directory each wildcard include of the project's
     descriptions expands in, every directory a ``**`` walks among them - creating or removing an
     entry moves a directory's modification time, so a component saved on a pattern is noticed by
@@ -633,20 +633,21 @@ class Session:
         """Open a project description, replacing the project open before it, and ask for its
         first analysis.
 
-        What its own includes name (:func:`named_by`) is read before the lock is taken, as
-        whether it is a project description at all is: the description read and its patterns
-        expanded on disk, system calls each of which waits out any busy thread's turn. So are the
-        directories its own patterns expand in and the build records the search finds, which its
-        revision watches (:attr:`Revision.watched`): stamped as well, they cost a project with a
-        pattern or a build no second analysis. Sound, because what it names is only which paths
-        are stamped as the first analysis begins, the stamps themselves taken then
-        (:meth:`_next`): a description changed in between names a path with no stamp from before,
-        which costs the one analysis more any such path costs (:meth:`_finished`).
+        What its own includes name, and the directories its own patterns expand in
+        (:func:`named_by`), are read before the lock is taken, as whether it is a project
+        description at all is: the description read and its patterns expanded on disk, system
+        calls each of which waits out any busy thread's turn. So are the build records the search
+        finds. Its revision watches these and the directories (:attr:`Revision.watched`): stamped
+        as well, they cost a project with a pattern or a build no second analysis. Sound, because
+        what it names is only which paths are stamped as the first analysis begins, the stamps
+        themselves taken then (:meth:`_next`): a description changed in between names a path with
+        no stamp from before, which costs the one analysis more any such path costs
+        (:meth:`_finished`).
         """
         path = project.resolve()
         if not _is_project(path):
             raise ValueError(f"{project} is not a project description")
-        named = named_by(path) | _expanded_by(path, read_json(path))
+        named = named_by(path)
         named.update(build_files(self.root, self.build_directories))
         named.add(path.parent / BUILD_INFO_FILENAME)
         with self._lock:
@@ -995,7 +996,7 @@ class Session:
         descriptions = [path for path, file in read.items() if file.kind == "project"]
         # The record beside the description too, there or not, wherever the search looked: it
         # says whether a build generates the project.
-        watched, plugins = _watched(descriptions, (*found, project.parent / BUILD_INFO_FILENAME))
+        watched, plugins = watched_by(descriptions, (*found, project.parent / BUILD_INFO_FILENAME))
         # Before the findings are sorted onto their files, so that a plugin's file counts its own.
         _tell_changed_plugins(runs, plugins)
         grouped, covered = _grouped(runs, project)
@@ -1595,7 +1596,7 @@ def _listed(data: Any, key: str) -> tuple[str, ...]:
     The one reading of those lists the session makes of a parsed document, so that its walks
     cannot come to two answers about one description: the plugins guard
     (:func:`_refuse_plugin_change`, :func:`_subtree_names_plugins`), what a revision watches
-    (:func:`_watched`, :func:`_expanded_by`), and the files a project's own includes name
+    (:func:`watched_by`, :func:`_expanded_by`), and the files a project's own includes name
     (:func:`named_by`). :func:`_included` reads the project description's ``includes`` apart,
     off the text an edit would leave it holding, to tell whether a file the edit creates is
     named there.
@@ -1947,64 +1948,60 @@ def _is_project(path: Path) -> bool:
 
 
 def named_by(project: Path) -> set[Path]:
-    """The project description and every file its own ``includes`` name now, by the loader's own
-    rule: the descriptions the first analysis of a project is about to read, stamped before it
-    reads them so that opening a flat project naming no plugin analyses it once. Neither a
+    """The project description, every file its own ``includes`` name now, by the loader's own
+    rule, and where its patterns expand (:func:`_expanded_by`): the descriptions the first
+    analysis of a project is about to read and the directories it is about to walk, stamped before
+    it does so that opening a flat project naming no plugin analyses it once. Neither a
     sub-project's ``includes`` nor the project's ``plugins`` are read: those files have no stamp
     from before, and cost opening the one analysis more it always cost, which the first revision
-    asks for as it is published.
+    asks for as it is published. The first read of a baseline is stamped beforehand by it too
+    (:mod:`ddd.gui.compare`).
 
     Read again after :func:`_is_project` judged the file, by the one reading of a description's
     lists (:func:`_listed`), so that a description changed in between to no project, or to an
     ``includes`` that is no list, names nothing more than itself - the loader refusing such a
     list with a ``schema`` error.
     """
-    named = {project}
-    for entry in _listed(read_json(project), "includes"):
+    data = read_json(project)
+    named = {project} | _expanded_by(project, data)
+    for entry in _listed(data, "includes"):
         named.update(included_files(project, entry))
     return named
 
 
-def _watched(
-    descriptions: Iterable[Path], records: Iterable[Path]
+def watched_by(
+    descriptions: Iterable[Path], records: Iterable[Path] = ()
 ) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
     """What a revision watches (:attr:`Revision.watched`), and the plugin files among it, each
     sorted: every build record of ``records``, and for each project description of
     ``descriptions`` - each one its analysis read, the project's own among them - where its
     wildcard includes expand (:func:`_expanded_by`) and every file its ``plugins`` list names by
-    its path (:func:`plugins_by_path`), which are the plugin files.
+    its path, loaded or not (:func:`ddd.plugins.plugin_files`), which are the plugin files.
+
+    Public for the comparison, which asks it of the descriptions a baseline was read out of: what
+    makes the open project another one makes a baseline another one.
 
     Each description is read again for its lists, by the loader's reading of json: a run keeps no
     list it read, and a description saved since its run read it is a file the revision stamps
-    already, whose change makes the next analysis."""
+    already, whose change makes the next analysis. A plugin named as a module is no path, and is
+    passed over: finding its file can import its parents, running code no analysis ran - a
+    description that does not validate loads none of the plugins it names. So is a path the
+    system will not resolve, for each reason ``Path.resolve`` raises that the loader's
+    :func:`~ddd.paths.resolve_path` lists - a NUL in it, on Windows an error its walk does not
+    list, on python 3.12 a loop of links or a chain of them, whose ``RecursionError`` is a
+    ``RuntimeError`` already. It names no file to watch, and raised here, it ended every analysis
+    where a description that does not validate names it, ``ddd check`` reporting that
+    description's error."""
     watched = set(records)
     plugins: set[Path] = set()
     for described in descriptions:
         data = read_json(described)
         watched |= _expanded_by(described, data)
-        plugins |= plugins_by_path(described, data)
+        for spelling in _listed(data, "plugins"):
+            if spelling.endswith(".py"):
+                with contextlib.suppress(OSError, ValueError, RuntimeError):
+                    plugins.update(plugin_files(spelling, described.parent))
     return tuple(sorted(watched | plugins)), tuple(sorted(plugins))
-
-
-def plugins_by_path(described: Path, data: Any) -> set[Path]:
-    """Every file the ``plugins`` list of the description ``described``, its document ``data``,
-    names by its path, loaded or not (:func:`ddd.plugins.plugin_files`). Public for the
-    comparison, which asks it of a baseline's descriptions as the session does of the project's.
-
-    A plugin named as a module is no path, and is passed over: finding its file can import its
-    parents, running code no analysis ran - a description that does not validate loads none of
-    the plugins it names. So is a path the system will not resolve, for each reason
-    ``Path.resolve`` raises that the loader's :func:`~ddd.paths.resolve_path` lists - a NUL in it,
-    on Windows an error its walk does not list, on python 3.12 a loop of links or a chain of them,
-    whose ``RecursionError`` is a ``RuntimeError`` already. It names no file to watch, and raised
-    here, it ended every analysis where a description that does not validate names it, ``ddd
-    check`` reporting that description's error."""
-    named: set[Path] = set()
-    for spelling in _listed(data, "plugins"):
-        if spelling.endswith(".py"):
-            with contextlib.suppress(OSError, ValueError, RuntimeError):
-                named.update(plugin_files(spelling, described.parent))
-    return named
 
 
 def plugin_changed(path: Path) -> str:
@@ -2024,7 +2021,7 @@ def _tell_changed_plugins(runs: Sequence[Run], plugins: Iterable[Path]) -> None:
     analysis is that code's. Several builds grading it alike file it once, as they file any
     finding (:func:`~ddd.lsp.diagnostics.group_findings`).
 
-    ``plugins`` are the plugin files the revision watches (:func:`_watched`), every file a
+    ``plugins`` are the plugin files the revision watches (:func:`watched_by`), every file a
     ``plugins`` list names by its path, loaded or not, rather than the files the runs covered: a
     run its plugin's model ended covers the project description alone, and that plugin is the one
     most in need of telling, its mended model never having run. Nothing else the revision watches

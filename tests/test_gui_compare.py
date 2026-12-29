@@ -837,6 +837,56 @@ class TestTheCache:
         assert after.verdict is False
         assert [f.diagnostic.check for f in after.findings] == ["changed-interface"]
 
+    @pytest.mark.parametrize(
+        ("baseline", "where"),
+        [
+            pytest.param({"p.ddd.json": project("P", "c/*.ddd.json")}, "c", id="its own"),
+            pytest.param(
+                {"p.ddd.json": project("P", "**/c/*.ddd.json")}, "c", id="its own, with **"
+            ),
+            pytest.param(
+                {
+                    "p.ddd.json": project("P", "sub/s.ddd.json"),
+                    "sub/s.ddd.json": project("S", "c/*.ddd.json"),
+                },
+                "sub/c",
+                id="a sub-project's",
+            ),
+        ],
+    )
+    def test_a_component_that_a_pattern_of_the_baseline_comes_to_match_is_read(
+        self, tmp_path: Path, baseline: dict[str, Any], where: str
+    ) -> None:
+        """A checkout moved to the next release brings a component under a pattern and changes no
+        file it had. Here the new one reads ``Load``, which the project has no more: nobody read it
+        before, and its going was a warning."""
+        root = tmp_path / "project"
+        speed, load = declare("local", "Speed", unit="rpm"), declare("output", "Load", unit="%")
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", speed),
+                **{f"old/{name}": description for name, description in baseline.items()},
+                f"old/{where}/a.ddd.json": component("A", speed, load),
+            },
+        )
+        described = root / "old" / "p.ddd.json"
+        cache: BaselineCache = {}
+
+        def answered() -> tuple[bool, list[str]]:
+            result = compared(revision, described, root, cache)
+            return result.verdict, [filed.diagnostic.check for filed in result.findings]
+
+        # Twice, so that the one naming a sub-project is held in memory as well.
+        for _ in range(2):
+            assert answered() == (True, ["removed-unused-object"])
+        reader = component("B", declare("input", "Load", unit="%"))
+        write_tree(root / "old" / where, {"b.ddd.json": reader})
+        moved(root / "old" / where)
+        assert answered() == (False, ["removed-object"])
+        assert main(["compare", str(described), str(root / "p.ddd.json")]) != EXIT_OK
+
     def test_a_project_can_replace_itself_however_warm_the_cache(self, tmp_path: Path) -> None:
         """The first thing anyone compares against, and the sharpest form of the staleness above:
         with the baseline the open project's own description, a project can replace itself however
@@ -1049,19 +1099,20 @@ class TestABaselineIsStampedBeforeItIsRead:
             assert compared(revision, dump, root, cache).verdict is True
         assert len(asked) == 1
 
+    @pytest.mark.parametrize("entry", ["a.ddd.json", "*.ddd.json"], ids=["a file", "a pattern"])
     def test_a_flat_description_is_kept_from_its_first_read(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: str
     ) -> None:
-        """The files its own ``includes`` name are stamped before the first read, as the session
-        stamps them before the first analysis of a project it opens: nobody waits for a second
-        read of a baseline that nothing has changed."""
+        """The files its own ``includes`` name are stamped before the first read, and where its
+        patterns are matched, as the session stamps them before the first analysis of a project it
+        opens: nobody waits for a second read of a baseline that nothing has changed."""
         root = tmp_path / "project"
         revision = _revision(
             root,
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
-                "old/p.ddd.json": project("P", "a.ddd.json"),
+                "old/p.ddd.json": project("P", entry),
                 "old/a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
             },
         )
@@ -1121,6 +1172,37 @@ class TestABaselineIsStampedBeforeItIsRead:
         os.utime(component_file, ns=(then, then))
         # ... and saved over while that read goes on, under the time it already has.
         self.saving(monkeypatch, component_file, keeping=then)
+        assert compared(revision, baseline, root, cache).verdict is True
+        monkeypatch.setattr(gui_compare, "read_baseline", real)
+        assert compared(revision, baseline, root, cache).verdict is False
+
+    def test_a_component_saved_on_a_pattern_while_the_baseline_is_read_is_not_missed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What the read expanded the pattern to is not what it matches when the read ends."""
+        root = tmp_path / "project"
+        speed, load = declare("local", "Speed", unit="rpm"), declare("output", "Load", unit="%")
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", speed),
+                "old/p.ddd.json": project("P", "c/*.ddd.json"),
+                "old/c/a.ddd.json": component("A", speed, load),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        real = gui_compare.read_baseline
+
+        def saved_meanwhile(*arguments: Any, **keywords: Any) -> Any:
+            found = real(*arguments, **keywords)
+            reader = component("B", declare("input", "Load", unit="%"))
+            write_tree(root / "old" / "c", {"b.ddd.json": reader})
+            moved(root / "old" / "c")
+            return found
+
+        monkeypatch.setattr(gui_compare, "read_baseline", saved_meanwhile)
+        cache: BaselineCache = {}
         assert compared(revision, baseline, root, cache).verdict is True
         monkeypatch.setattr(gui_compare, "read_baseline", real)
         assert compared(revision, baseline, root, cache).verdict is False

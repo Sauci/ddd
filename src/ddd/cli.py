@@ -1257,15 +1257,14 @@ def _verify_overrides(bag: DiagnosticBag, plugins: Sequence[Plugin] = ()) -> Non
     on a bag of its own. Their checks are checks this run knows - an override naming one of
     them, ``-W layout/removed-entry=ignore`` beside the ``missing-plugin`` the same run
     reports about that plugin, was refused as naming a check no loaded plugin registers,
-    which is the opposite of what happened. Registered only where nothing has claimed the
-    identifier yet: a check both sides declare keeps the candidate's own, because the
-    candidate's plugins are the ones that report through this bag. While a plugin the run names
-    was skipped (``--no-plugins``, :attr:`~ddd.diagnostics.DiagnosticBag.skipped`), which checks
-    it registers is not known, and the override is accepted unverified.
+    which is the opposite of what happened. A check both sides declare is the candidate's here
+    too, as :func:`~ddd.deliveries.compare_deliveries` has it, which registers the others for the
+    comparison. While a plugin the run names was skipped (``--no-plugins``,
+    :attr:`~ddd.diagnostics.DiagnosticBag.skipped`), which checks it registers is not known, and
+    the override is accepted unverified.
     """
-    for plugin in plugins:
-        bag.register(info for info in plugin.checks if info.identifier not in bag.registered)
-    bag.policy.verify(bag.registered, bag.skipped)
+    theirs = {info.identifier: info for plugin in plugins for info in plugin.checks}
+    bag.policy.verify({**theirs, **bag.registered}, bag.skipped)
 
 
 def _plugins_from_arguments(

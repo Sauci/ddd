@@ -205,6 +205,200 @@ class TestOneVerdictOnOnePair:
         assert (compared == EXIT_OK) is reply.body["verdict"]
 
 
+RULES_PLUGIN = """
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CompareContext, Plugin
+
+
+def compare(context: CompareContext) -> None:
+    context.bag.add("{filed}", "a rule of the project's own is broken")
+
+
+PLUGIN = Plugin(name="{name}", checks=({checks}), compare=compare)
+"""
+"""A plugin whose compare hook files one check, whichever plugin registers it, or DDD itself."""
+
+
+def ruling(name: str, filed: str, *checks: str) -> str:
+    """:data:`RULES_PLUGIN` named ``name``, its hook filing ``filed``, registering ``checks``, each
+    the arguments of its ``CheckInfo``."""
+    registered = "".join(f"CheckInfo({arguments})," for arguments in checks)
+    return RULES_PLUGIN.format(name=name, filed=filed, checks=registered)
+
+
+class TestEveryFindingIsGradedAsTheCommandsGradeIt:
+    """What a plugin's compare hook files is graded by the options of the build, ``-W`` and
+    ``--strict``, whatever check it is. The commands are given them; the tab reads them in the build
+    record, and graded by them the checks of DDD's own comparison and those a plugin flags with
+    ``comparison``, and every other one by its default: it said "can replace" of a delivery both
+    commands refuse, and refused one they accept."""
+
+    def _pair(self, tmp_path: Path, plugins: dict[str, str], *, old: dict[str, str]) -> Path:
+        """A project naming ``plugins``, each a file beside it, and its baseline: a dump of the
+        same project without them, or, where ``old`` has any, a description naming these. Clean
+        under ``--strict`` but for what the hooks file. Returns the baseline."""
+        root = tmp_path / "new"
+        for directory, named in ((root, plugins), (root / "old", old)):
+            naming = {"plugins": list(named)} if named else {}
+            write_tree(
+                directory,
+                {
+                    "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json", **naming),
+                    "a.ddd.json": component(
+                        "A", declare("output", "Speed", unit="rpm", id="aaaaaaaaaaaa")
+                    ),
+                    "b.ddd.json": component("B", declare("input", "Speed", unit="rpm")),
+                },
+            )
+            for name, source in named.items():
+                write_plugin(directory, name, source)
+        described = root / "old" / "p.ddd.json"
+        if old:
+            return described
+        dump = root / "old.json"
+        assert main(["dump", str(described), "-o", str(dump)]) == EXIT_OK
+        return dump
+
+    def _told(
+        self, baseline: Path, check: str, capsys: pytest.CaptureFixture[str], **build: Any
+    ) -> list[tuple[bool, str | None]]:
+        """Whether the project can replace ``baseline``, and the severity ``check`` is told at:
+        by ``ddd compare`` and by ``ddd check --baseline``, given the options ``build`` states,
+        and by the tab, a build record stating them."""
+        root = baseline.parents[1] if baseline.parent.name == "old" else baseline.parent
+        candidate = root / "p.ddd.json"
+        options = [part for stated in build.get("severity", ()) for part in ("-W", stated)]
+        options += ["--strict"] if build.get("strict") else []
+        capsys.readouterr()
+        told = []
+        for command in (
+            ["compare", str(baseline), str(candidate)],
+            ["check", str(candidate), "--baseline", str(baseline)],
+        ):
+            code = main([*command, "--format", "json", *options])
+            printed = json.loads(capsys.readouterr().out)["diagnostics"]
+            told.append((code == EXIT_OK, self._grade(printed, check)))
+        build_record(root, candidate, **build)
+        body = self._asked(root, baseline)
+        told.append((body["verdict"], self._grade(body["findings"], check)))
+        return told
+
+    @staticmethod
+    def _asked(root: Path, baseline: Path) -> dict[str, Any]:
+        session = Session(root)
+        session.open(root / "p.ddd.json")
+        api = Api(session, root / "p.ddd.json", wait_seconds=0.05)
+        reply = get(api, "/api/compare", baseline=baseline.as_posix())
+        assert reply.status == 200
+        return reply.body
+
+    @staticmethod
+    def _grade(findings: list[dict[str, Any]], check: str) -> str | None:
+        (severity,) = {found["severity"] for found in findings if found["check"] == check} or {None}
+        return severity
+
+    @pytest.mark.parametrize(
+        ("registered", "build", "graded"),
+        [
+            ("Severity.WARNING, 'told'", {"strict": True}, "error"),
+            ("Severity.ERROR, 'told'", {"severity": ["rules/told=warning"]}, "warning"),
+            ("Severity.INFO, 'told'", {"severity": ["rules/told=error"]}, "error"),
+            ("Severity.ERROR, 'told'", {"severity": ["rules/told=ignore"]}, None),
+            ("Severity.WARNING, 'told', overridable=False", {"strict": True}, "error"),
+            ("Severity.WARNING, 'told', comparison=True", {"strict": True}, "error"),
+            ("Severity.WARNING, 'told'", {}, "warning"),
+        ],
+        ids=[
+            "a warning, under --strict",
+            "an error, made a warning",
+            "an information, made an error",
+            "an error, silenced",
+            "a fixed warning, under --strict",
+            "a warning flagged as a comparison check, under --strict",
+            "a warning, as it is",
+        ],
+    )
+    def test_a_check_of_the_plugin_filing_it(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        registered: str,
+        build: dict[str, Any],
+        graded: str | None,
+    ) -> None:
+        plugin = ruling("rules", "rules/told", f"'rules/told', {registered}")
+        baseline = self._pair(tmp_path, {"rules.py": plugin}, old={})
+        assert (
+            self._told(baseline, "rules/told", capsys, **build) == [(graded != "error", graded)] * 3
+        )
+
+    @pytest.mark.parametrize("filed", ["other/told", "unused-output"])
+    def test_a_check_of_another_plugin_and_one_of_ddd_s_that_is_no_comparison_check(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], filed: str
+    ) -> None:
+        other = ruling(
+            "other",
+            "other/silent",
+            "'other/told', Severity.WARNING, 'told'",
+            "'other/silent', Severity.IGNORE, 'nothing'",
+        )
+        baseline = self._pair(
+            tmp_path, {"rules.py": ruling("rules", filed), "other.py": other}, old={}
+        )
+        assert self._told(baseline, filed, capsys, strict=True) == [(False, "error")] * 3
+
+    def test_a_check_that_a_plugin_of_the_baseline_alone_registers(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The commands know the checks of every plugin the run loaded, the baseline's among them,
+        and graded this one as that plugin registers it; to the tab it was a check nobody knows, an
+        error."""
+        older = ruling("older", "older/told", "'older/told', Severity.WARNING, 'told'")
+        baseline = self._pair(
+            tmp_path, {"rules.py": ruling("rules", "older/told")}, old={"older.py": older}
+        )
+        assert self._told(baseline, "older/told", capsys) == [(True, "warning")] * 3
+
+    def test_a_check_both_sides_register_is_the_project_s(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The plugin reporting through the bag is the project's, and what it registers holds."""
+        was = ruling("rules", "rules/told", "'rules/told', Severity.ERROR, 'told'")
+        now = ruling("rules", "rules/told", "'rules/told', Severity.WARNING, 'told'")
+        baseline = self._pair(tmp_path, {"rules.py": now}, old={"rules.py": was})
+        assert self._told(baseline, "rules/told", capsys) == [(True, "warning")] * 3
+
+    @pytest.mark.parametrize(
+        ("one", "other", "graded"),
+        [
+            ({"strict": True, "severity": ["rules/told=info"]}, {}, "warning"),
+            ({"strict": True}, {"severity": ["rules/told=ignore"]}, "error"),
+            ({"severity": ["rules/told=info"]}, {"severity": ["rules/told=ignore"]}, "info"),
+        ],
+        ids=["a strict one that relaxes it", "a strict one", "two that relax it"],
+    )
+    def test_of_two_builds_the_stricter_answer(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        one: dict[str, Any],
+        other: dict[str, Any],
+        graded: str,
+    ) -> None:
+        """Each build's record is asked by itself: ``--strict`` of one says nothing of what another
+        leaves a warning."""
+        plugin = ruling("rules", "rules/told", "'rules/told', Severity.WARNING, 'told'")
+        baseline = self._pair(tmp_path, {"rules.py": plugin}, old={})
+        root = tmp_path / "new"
+        for image, build in (("aaa", one), ("zzz", other)):
+            build_record(root, root / "p.ddd.json", image=image, **build)
+        body = self._asked(root, baseline)
+        assert (body["verdict"], self._grade(body["findings"], "rules/told")) == (
+            graded != "error",
+            graded,
+        )
+
+
 class TestAComponentBaselineReadAlone:
     """A baseline that is one component file is read alone, for every caller: with the floor
     ``check --standalone`` reads one with, so that an input nobody was shown the producer of

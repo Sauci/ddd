@@ -555,10 +555,19 @@ def compare_deliveries(
       a usage error on the command line; the tab files it as a finding instead, because the
       server promises findings and never an exception. Either way the verdict refuses: rules
       that never finished grading are not ones a "can replace" may rest on.
+
+    What is the same for all is what ``bag`` knows of the checks. The candidate's plugins are
+    registered on it by whoever read the candidate; the baseline's, which ran on a bag of its own,
+    are registered here, since a hook of the candidate's may file a check that a plugin of the
+    baseline alone registers: known to one caller and not to another, it had two grades. Only where
+    nothing has claimed the identifier: a check both sides declare keeps the candidate's own,
+    because the candidate's plugins are the ones that report through this bag.
     """
     from ddd.compare import compare
     from ddd.plugins import PluginError, run_compare_hooks
 
+    for plugin in baseline.plugins:
+        bag.register(info for info in plugin.checks if info.identifier not in bag.registered)
     paired = compare(
         baseline.dictionary,
         candidate.dictionary,

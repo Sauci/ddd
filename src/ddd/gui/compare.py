@@ -19,7 +19,7 @@ would drift from ``ddd compare`` the first time either side changed.
 :func:`ddd.plugins.run_compare_hooks`, then the verdict. Three copies of that order were written
 once and disagreed - the page's answered "can replace" for a delivery the command exits 1 on,
 because it left out the hooks, and then because its verdict did not count the project's own
-errors. The second half is not an extra: the thirteen built-in comparison checks grade what every
+errors. The second half is not an extra: the built-in comparison checks grade what every
 delivery has, and a plugin's comparison rules grade what *this* project stamps on it - a layout
 key a dataset is keyed on, a version that has to rise with the bytes - and ``missing-plugin`` is
 filed by the hooks, to say that a rule did not run at all. Running them needs the candidate's
@@ -76,7 +76,6 @@ from ddd.deliveries import (
     relaxations,
 )
 from ddd.diagnostics import (
-    CHECKS,
     CheckInfo,
     Diagnostic,
     DiagnosticBag,
@@ -100,16 +99,6 @@ _REASONS: Final[dict[Refusal, str]] = {
 ``Refusal.NOT_JSON`` covers a file whose bytes could not be read at all as well, which this
 never sees: :func:`_read` opens the file first and answers *unreadable* itself, so by the time
 the reader is asked the bytes are known to be there."""
-
-_COMPARISON_CHECKS: Final = frozenset(
-    identifier for identifier, info in CHECKS.items() if info.comparison
-)
-"""Every check whose grade the comparison owns, read from the registry's own flag rather
-than listed again - the same reasoning :data:`ddd.diagnostics.STANDALONE_POLICY` gives for
-deriving its own list instead of naming checks by hand. ``missing-producer``, which ``compare``
-also files - of a dumped candidate, and of one analysed under the floor of ``--standalone`` - is
-not one of them, and is never filed here: the open project is a description analysed under no
-floor, and its analysis has said it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,7 +273,7 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
         compare_bag.add("plugin-invalid", str(error), location)
 
     # What both commands do, from the one place that order is written: `compare()` grades the
-    # thirteen built-in comparison checks, and every rule a plugin states about a replacement -
+    # built-in comparison checks, and every rule a plugin states about a replacement -
     # ``layout/key-changed``, that a dataset keyed on an entry now reads an orphan - is run
     # after it, with ``missing-plugin``, which exists to close the hole a skipped rule leaves.
     # Missed, the verdict was a confident "can replace" with a hole in it.
@@ -333,21 +322,39 @@ def _own_errors(revision: Revision) -> int:
     ``plugin-changed`` while it stands as an error, which ``ddd gui`` alone files.
 
     Counted from the revision's findings rather than computed again under :func:`_policy_of`,
-    which grades ``compare``'s own checks and no other: the project's own are graded by each
-    build's own run, and a project whose builds disagree about a check keeps the finding of the
-    build that grades it an error - the one any build would refuse the delivery for.
+    which grades what the comparison files: the project's own are graded by each build's own run,
+    and a project whose builds disagree about a check keeps the finding of the build that grades it
+    an error - the one any build would refuse the delivery for.
     """
     return sum(1 for filed in revision.findings if filed.diagnostic.severity is Severity.ERROR)
 
 
+@dataclass(frozen=True, slots=True)
+class _Strictest(SeverityPolicy):
+    """A policy that asks others, and gives a check the strictest grade any of them does.
+
+    Asked when a finding is filed, so that whatever check a plugin's hook files is graded as the
+    commands grade it: a list of severities made beforehand holds the checks its author thought of.
+    Nor are the options of several builds one policy: a strict one that makes a check an
+    information, beside one that is not strict and leaves it a warning, gives a warning, and no
+    error."""
+
+    policies: tuple[SeverityPolicy, ...] = ()
+
+    def resolve(self, check: str, info: CheckInfo | None = None) -> Severity:
+        graded = (policy.resolve(check, info) for policy in self.policies)
+        return min(graded, key=lambda severity: severity.rank)
+
+
 def _policy_of(revision: Revision) -> SeverityPolicy:
-    """The severity policy to grade ``compare``'s own findings with: the session's own, not a
+    """The severity policy to grade the comparison's own findings with: the session's own, not a
     new control the route invents.
 
     A revision with no build record analysing it is checked under the defaults, the same run
     ``_analysed`` makes for it. One with several is checked under the *strictest* reading any
-    of them would give a comparison check - the worst of what each build's own ``-W`` and
-    ``--strict`` would resolve it to, one check at a time, not the first build's answer alone.
+    of them gives a check - the worst of what each build's own ``-W`` and ``--strict`` resolve it
+    to, not the first build's answer alone, whichever check it is: one of ``compare``'s own, or any
+    that a plugin's hook files, flagged as a comparison check or not (:class:`_Strictest`).
     A build's own filename or discovery order must not decide a verdict: two records disagreeing
     about ``changed-interface``'s severity used to make the same comparison pass or fail by
     which one happened to sort first, which is not a property of the delivery being compared. A
@@ -361,25 +368,18 @@ def _policy_of(revision: Revision) -> SeverityPolicy:
     it, and multiplying every one of them by the number of images is a part of its own rather
     than a tie-break for this one.
     """
-    policies = [
+    each = tuple(
         SeverityPolicy.from_strings(list(build.severity), strict=build.strict)
         for build in revision.builds
-    ]
-    if not policies:
-        return SeverityPolicy()
-    return SeverityPolicy(
-        {
-            check: min((policy.resolve(check, info) for policy in policies), key=lambda s: s.rank)
-            for check, info in _graded(revision).items()
-        }
     )
+    return _Strictest(policies=each or (SeverityPolicy(),))
 
 
 def _relaxed_by(revision: Revision) -> dict[str, Severity]:
     """What a description baseline is read under: the relaxations every build of the project
     makes, each at the strictest grade any build gives it - a check one build does not relax is
-    one the project does not, as :func:`_policy_of` takes the strictest reading of a comparison
-    check. Never a promotion, for the reason ``ddd compare`` gives (:func:`read_baseline`)."""
+    one the project does not, as :func:`_policy_of` takes the strictest reading of a check. Never
+    a promotion, for the reason ``ddd compare`` gives (:func:`read_baseline`)."""
     each = [
         relaxations(SeverityPolicy.from_strings(list(build.severity), strict=build.strict))
         for build in revision.builds
@@ -390,20 +390,6 @@ def _relaxed_by(revision: Revision) -> dict[str, Severity]:
         check: min((one[check] for one in each), key=lambda severity: severity.rank)
         for check in set.intersection(*(set(one) for one in each))
     }
-
-
-def _graded(revision: Revision) -> dict[str, CheckInfo]:
-    """Every check this comparison can file and the registry entry to grade it by: the built-in
-    comparison checks, and the comparison checks the project's own plugins register.
-
-    The plugins' are not in :data:`ddd.diagnostics.CHECKS` and never will be - a plugin's checks
-    live on the bag that loaded it, so that two projects checked in one process cannot leak one
-    into the other - so they are read from ``revision.checks``, which is that registration as
-    the session kept it. Left out, a build's ``-W layout/key-changed=warning`` would be resolved
-    against nothing and the finding reported at the fallback severity instead of the stated one.
-    """
-    plugins = {info.identifier: info for info in revision.checks if info.comparison}
-    return {identifier: CHECKS[identifier] for identifier in _COMPARISON_CHECKS} | plugins
 
 
 def _resolved_baseline(

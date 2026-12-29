@@ -1972,29 +1972,48 @@ def _watched(
     sorted: every build record of ``records``, and for each project description of
     ``descriptions`` - each one its analysis read, the project's own among them - where its
     wildcard includes expand (:func:`_expanded_by`) and every file its ``plugins`` list names by
-    its path, loaded or not (:func:`ddd.plugins.plugin_files`), which are the plugin files.
+    its path (:func:`plugins_by_path`), which are the plugin files.
 
     Each description is read again for its lists, by the loader's reading of json: a run keeps no
     list it read, and a description saved since its run read it is a file the revision stamps
-    already, whose change makes the next analysis. A plugin named as a module is no path, and is
-    passed over: finding its file can import its parents, running code no analysis ran - a
-    description that does not validate loads none of the plugins it names. So is a path the
-    system will not resolve, for each reason ``Path.resolve`` raises that the loader's
-    :func:`~ddd.paths.resolve_path` lists - a NUL in it, on Windows an error its walk does not
-    list, on python 3.12 a loop of links or a chain of them, whose ``RecursionError`` is a
-    ``RuntimeError`` already. It names no file to watch, and raised here, it ended every analysis
-    where a description that does not validate names it, ``ddd check`` reporting that
-    description's error."""
+    already, whose change makes the next analysis."""
     watched = set(records)
     plugins: set[Path] = set()
     for described in descriptions:
         data = read_json(described)
         watched |= _expanded_by(described, data)
-        for spelling in _listed(data, "plugins"):
-            if spelling.endswith(".py"):
-                with contextlib.suppress(OSError, ValueError, RuntimeError):
-                    plugins.update(plugin_files(spelling, described.parent))
+        plugins |= plugins_by_path(described, data)
     return tuple(sorted(watched | plugins)), tuple(sorted(plugins))
+
+
+def plugins_by_path(described: Path, data: Any) -> set[Path]:
+    """Every file the ``plugins`` list of the description ``described``, its document ``data``,
+    names by its path, loaded or not (:func:`ddd.plugins.plugin_files`). Public for the
+    comparison, which asks it of a baseline's descriptions as the session does of the project's.
+
+    A plugin named as a module is no path, and is passed over: finding its file can import its
+    parents, running code no analysis ran - a description that does not validate loads none of
+    the plugins it names. So is a path the system will not resolve, for each reason
+    ``Path.resolve`` raises that the loader's :func:`~ddd.paths.resolve_path` lists - a NUL in it,
+    on Windows an error its walk does not list, on python 3.12 a loop of links or a chain of them,
+    whose ``RecursionError`` is a ``RuntimeError`` already. It names no file to watch, and raised
+    here, it ended every analysis where a description that does not validate names it, ``ddd
+    check`` reporting that description's error."""
+    named: set[Path] = set()
+    for spelling in _listed(data, "plugins"):
+        if spelling.endswith(".py"):
+            with contextlib.suppress(OSError, ValueError, RuntimeError):
+                named.update(plugin_files(spelling, described.parent))
+    return named
+
+
+def plugin_changed(path: Path) -> str:
+    """What ``plugin-changed`` says of the plugin file ``path``. Public for the comparison, which
+    says it of a baseline's plugin."""
+    return (
+        f"'{path.name}' changed since ddd gui imported it: a module is imported once per process, "
+        "so ddd gui runs the old code until it is restarted"
+    )
 
 
 def _tell_changed_plugins(runs: Sequence[Run], plugins: Iterable[Path]) -> None:
@@ -2016,12 +2035,7 @@ def _tell_changed_plugins(runs: Sequence[Run], plugins: Iterable[Path]) -> None:
     changed = [path for path in plugins if changed_since_imported(path)]
     for run in runs:
         for path in changed:
-            run.bag.add(
-                "plugin-changed",
-                f"'{path.name}' changed since ddd gui imported it: a module is imported once per "
-                "process, so ddd gui runs the old code until it is restarted",
-                Location(path),
-            )
+            run.bag.add("plugin-changed", plugin_changed(path), Location(path))
 
 
 def _expanded_by(described: Path, data: Any) -> set[Path]:

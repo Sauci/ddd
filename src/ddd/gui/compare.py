@@ -61,6 +61,7 @@ list it is in, not by where its path happens to resolve to.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -79,13 +80,22 @@ from ddd.diagnostics import (
     CheckInfo,
     Diagnostic,
     DiagnosticBag,
+    Location,
     Severity,
     SeverityPolicy,
     where,
 )
-from ddd.gui.session import Filed, Revision, named_by, stamped
+from ddd.gui.session import (
+    Filed,
+    Revision,
+    named_by,
+    plugin_changed,
+    plugins_by_path,
+    read_json,
+    stamped,
+)
 from ddd.lsp.diagnostics import group_findings
-from ddd.plugins import PluginError
+from ddd.plugins import PluginError, changed_since_imported
 
 _REASONS: Final[dict[Refusal, str]] = {
     Refusal.NOT_JSON: "is not valid json",
@@ -111,6 +121,13 @@ class Cached:
     forwarded: tuple[Diagnostic, ...]
     """Every diagnostic that read forwarded ("in the baseline: ..."), captured once so that a
     cache hit still reports them without reading the file again."""
+
+    plugins: tuple[Path, ...]
+    """Every file the baseline's descriptions name as a plugin by its path, sorted: none for an
+    archived dump, which runs none. Whether one changed since the server imported it is asked at
+    each comparison, of a baseline served from the cache as of one just read: an edit that keeps
+    the file's time and size leaves the entry good, and the server runs the old code all the
+    same."""
 
     relaxed: dict[str, Severity]
     """The relaxations of the project this baseline was read under
@@ -184,7 +201,9 @@ class Compared:
 
     baseline_findings: tuple[Filed, ...]
     """Every error the baseline's own analysis reported, forwarded here prefixed ``"in the
-    baseline: "``. Never routed by the caller, whatever file one of these happens to sit at -
+    baseline: "``, and ``plugin-changed``, prefixed so too, for each plugin of its own that changed
+    since the server imported it. Never routed by the caller, whatever file one of these happens
+    to sit at -
     a baseline given as a project description can share files, ids and paths with the open
     project, and being in this list rather than in ``findings`` is what marks a finding as the
     baseline's, not where it resolves to."""
@@ -231,19 +250,20 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
         raise ValueError(
             "the open project did not resolve, so it cannot be compared against a baseline"
         )
-    resolved, forwarded = _resolved_baseline(baseline, root, cache, _relaxed_by(revision))
+    read = _resolved_baseline(baseline, root, cache, _relaxed_by(revision))
+    policy = _policy_of(revision)
 
     # The baseline's own errors, in a bag of their own: kept apart from `compare`'s own findings
     # from the moment they are read, exactly so that they are never routed as though they were
     # about the open project - see the module docstring's note on what this list is.
-    baseline_bag = DiagnosticBag()
-    for diagnostic in forwarded:
+    baseline_bag = DiagnosticBag(policy)
+    for diagnostic in read.forwarded:
         # Replayed rather than re-derived: a cache hit skips reading the baseline again, and its
         # errors are read back from what the first read forwarded, at the severity that read
         # gave them - under the relaxations of the project and no promotion of any `-W`, the rule
         # `read_baseline` documents.
         # `baseline_bag`'s own policy plays no part in this: every one of these calls states its
-        # severity, which is the one thing `DiagnosticBag.add` never asks the policy to resolve.
+        # severity, and `DiagnosticBag.add` asks the policy for one nobody stated.
         baseline_bag.add(
             diagnostic.check,
             diagnostic.message,
@@ -251,13 +271,20 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
             diagnostic.notes,
             severity=diagnostic.severity,
         )
+    for plugin in read.plugins:
+        # That the server runs a plugin's old code is the server's doing and no error of the
+        # baseline's, so it is graded as the project's builds grade it, as `read_baseline` has a
+        # plugin that a run did not run graded by the run.
+        if changed_since_imported(plugin):
+            words = f"{BASELINE_PREFIX}{plugin_changed(plugin)}"
+            baseline_bag.add("plugin-changed", words, Location(plugin))
     baseline_grouped: dict[Path, list[Diagnostic]] = {}
     group_findings(baseline_bag, revision.project, baseline_grouped)
     baseline_findings = tuple(
         Filed(path, found) for path in sorted(baseline_grouped) for found in baseline_grouped[path]
     )
 
-    compare_bag = DiagnosticBag(_policy_of(revision))
+    compare_bag = DiagnosticBag(policy)
     # The candidate's own plugin checks, so that a finding one of their comparison rules files
     # is graded by the policy above rather than by `SeverityPolicy.resolve`'s fallback for a
     # check it has never heard of, which is `Severity.ERROR` whatever the plugin declared.
@@ -279,7 +306,7 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
     # Missed, the verdict was a confident "can replace" with a hole in it.
     own_errors = _own_errors(revision)
     comparison = compare_deliveries(
-        resolved,
+        read.resolved,
         candidate,
         compare_bag,
         location=location,
@@ -394,7 +421,7 @@ def _relaxed_by(revision: Revision) -> dict[str, Severity]:
 
 def _resolved_baseline(
     path: Path, root: Path, cache: BaselineCache, relaxed: dict[str, Severity]
-) -> tuple[Resolved, tuple[Diagnostic, ...]]:
+) -> Cached:
     """Read the baseline named at ``path``, which must be under ``root``, through the cache.
 
     Confinement is checked before anything is read, on the resolved path alone - a path that
@@ -463,7 +490,7 @@ def _resolved_baseline(
         cache[resolved] = hit
         while len(cache) > MAX_BASELINES:
             del cache[next(iter(cache))]
-    return hit.resolved, hit.forwarded
+    return hit
 
 
 def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> Cached:
@@ -505,19 +532,36 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
         # check hooks - and a defect in one raises instead of reporting. Only a description can
         # reach this: a dump runs no hook of anybody's. Refused as the description it is, with
         # what the plugin did as the detail, so that the reader is told why.
-        raise BaselineRefusedError(_refused(path, Refusal.DESCRIPTION, str(error))) from error
+        raise BaselineRefusedError(
+            _refused(path, Refusal.DESCRIPTION, str(error), _plugins_of(reading))
+        ) from error
+    plugins = _plugins_of(reading)
     forwarded = tuple(own.sorted)
     if found is None:
         # `read_dictionary` records one before every `return None` of its own, whichever of its
         # two readers met the file, so there is always a reason here to put into words.
         assert reading.refusal is not None
-        raise BaselineRefusedError(_refusal_reason(path, reading.refusal, forwarded))
+        raise BaselineRefusedError(_refusal_reason(path, reading.refusal, forwarded, plugins))
     after = stamped(found.sources)
     verified = all(file in before and before[file] == stamp for file, stamp in after.items())
-    return Cached(found, forwarded, dict(relaxed), verified, after)
+    return Cached(found, forwarded, plugins, dict(relaxed), verified, after)
 
 
-def _refusal_reason(path: Path, refusal: Refusal, diagnostics: tuple[Diagnostic, ...]) -> str:
+def _plugins_of(reading: Reading) -> tuple[Path, ...]:
+    """:attr:`Cached.plugins` of what ``reading`` read: the files that the ``plugins`` list of each
+    project description among them names by their paths, whatever came of the read, since a
+    baseline refused for what its plugin does is the one most in need of telling that it changed.
+    Each list is read again, as the session reads the open project's: a read keeps none."""
+    named: set[Path] = set()
+    for path, file in reading.files.items():
+        if file.kind == "project":
+            named |= plugins_by_path(path, read_json(path))
+    return tuple(sorted(named))
+
+
+def _refusal_reason(
+    path: Path, refusal: Refusal, diagnostics: tuple[Diagnostic, ...], plugins: Iterable[Path]
+) -> str:
     """Why a baseline that did not resolve was refused, in the reader's own words - "outside the
     root" and "unreadable" are both settled before this is ever called.
 
@@ -533,9 +577,16 @@ def _refusal_reason(path: Path, refusal: Refusal, diagnostics: tuple[Diagnostic,
     a stutter. ``read_baseline`` never answers ``None`` without forwarding at least one error
     first, so there is always one.
     """
-    return _refused(path, refusal, diagnostics[0].message.removeprefix(BASELINE_PREFIX))
+    return _refused(path, refusal, diagnostics[0].message.removeprefix(BASELINE_PREFIX), plugins)
 
 
-def _refused(path: Path, refusal: Refusal, detail: str) -> str:
-    """One refusal, in the one shape all of them take: which file, which reason, what happened."""
-    return f"the baseline '{path.as_posix()}' {_REASONS[refusal]}: {detail}"
+def _refused(path: Path, refusal: Refusal, detail: str, plugins: Iterable[Path]) -> str:
+    """One refusal, in the one shape all of them take: which file, which reason, what happened, and
+    which of ``plugins``, the baseline's, changed since the server imported it.
+
+    Mended, a plugin the baseline was refused for goes on being run by its old code, and the
+    refusal goes on giving the old reason: said here or nowhere, since a refusal is no finding,
+    and said whatever severity the builds give ``plugin-changed``, for the same reason."""
+    said = [f"the baseline '{path.as_posix()}' {_REASONS[refusal]}: {detail}"]
+    said += [plugin_changed(plugin) for plugin in plugins if changed_since_imported(plugin)]
+    return "; ".join(said)

@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
     from ddd.compare import Pairing
     from ddd.ir import DataDictionary, ResolvedLeaf, ResolvedObject
-    from ddd.loading import Workspace
+    from ddd.loading import FileRead, Workspace
     from ddd.plugins import Plugin, PluginError
 
 BASELINE_PREFIX: Final = "in the baseline: "
@@ -96,6 +96,10 @@ class Reading:
 
     refusal: Refusal | None = None
     """Why nothing came back, or ``None`` while nothing has been refused."""
+
+    files: dict[Path, FileRead] = field(default_factory=dict)
+    """What each file of a description was read as, whatever came of the read
+    (:func:`~ddd.loading.load_workspace`'s ``files_read``); none for an archived dump."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,7 +337,12 @@ def read_dictionary(
         # analysed, so its own findings and its renames were withheld from a run that reports
         # a candidate's everything.
         held = bag.count(Severity.ERROR)
-        workspace = load_workspace(path, bag, run_plugins=run_plugins)
+        workspace = load_workspace(
+            path,
+            bag,
+            files_read=None if reading is None else reading.files,
+            run_plugins=run_plugins,
+        )
         if workspace is None or bag.count(Severity.ERROR) > held:
             account.refusal = Refusal.DESCRIPTION
             return None

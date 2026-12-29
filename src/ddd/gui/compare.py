@@ -115,6 +115,10 @@ the reader is asked the bytes are known to be there."""
 class Cached:
     """One baseline this session has resolved, and what would make it stale."""
 
+    file: Path
+    """The file it was read from, resolved, which a finding about the baseline as a whole is
+    located at."""
+
     resolved: Resolved
     """The side of the comparison :func:`~ddd.deliveries.read_baseline` produced."""
 
@@ -232,13 +236,13 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
     every rule the command's own exit code answers by - the built-in comparison checks and the
     project's plugins' own.
 
-    ``root`` is the session's own root, the one directory a baseline may be *named* in: a path
-    :func:`_resolved_baseline` finds outside it is refused with its reason instead of being
-    clamped to something inside it, which would silently compare against a delivery nobody
-    named. What that file includes is read wherever it points, as ``ddd compare`` reads it -
-    :func:`_resolved_baseline` says why. ``cache`` is owned by the caller - the route itself
-    keeps nothing between two requests - and this only ever reads it, adds to it and drops from
-    it what :data:`MAX_BASELINES` puts over the edge.
+    ``root`` is the session's own root, the directory a relative ``baseline`` is named from and
+    the one a baseline may be *named* in: a path :func:`_resolved_baseline` finds outside it is
+    refused with its reason instead of being clamped to something inside it, which would silently
+    compare against a delivery nobody named. What that file includes is read wherever it points,
+    as ``ddd compare`` reads it - :func:`_resolved_baseline` says why. ``cache`` is owned by the
+    caller - the route itself keeps nothing between two requests - and this only ever reads it,
+    adds to it and drops from it what :data:`MAX_BASELINES` puts over the edge.
     """
     candidate = revision.resolved
     if candidate is None:
@@ -310,7 +314,7 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
         candidate,
         compare_bag,
         location=location,
-        baseline_location=where(baseline),
+        baseline_location=Location(read.file),
         on_plugin_error=refused,
         # The two lists the verdict also answers for, which this keeps apart from the bag: the
         # candidate's own errors and the baseline's carried ones, as the commands' one bag holds.
@@ -424,6 +428,10 @@ def _resolved_baseline(
 ) -> Cached:
     """Read the baseline named at ``path``, which must be under ``root``, through the cache.
 
+    A relative path is one from ``root``, the directory ``ddd gui`` was started in, and never from
+    the working directory of the moment: the server runs for as long as its reader works, and a
+    plugin may move that directory as it is imported or in a hook.
+
     Confinement is checked before anything is read, on the resolved path alone - a path that
     does not exist yet still resolves - so that a reader who typed one outside the root is told
     that and nothing about the file itself. ``Path.resolve()`` then ``is_relative_to`` is the
@@ -450,7 +458,7 @@ def _resolved_baseline(
     directories its patterns expand in too (:attr:`~ddd.gui.session.Revision.watched`).
     """
     try:
-        resolved = path.resolve()
+        resolved = (root / path).resolve()
     except (OSError, ValueError, RuntimeError, RecursionError) as error:
         # Resolving is not total, and it is the first thing reader input meets: a NUL inside the
         # path raises `ValueError` out of the stat behind it - and `parse_qs` decodes `%00` into
@@ -544,7 +552,7 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
         raise BaselineRefusedError(_refusal_reason(path, reading.refusal, forwarded, plugins))
     after = stamped(found.sources)
     verified = all(file in before and before[file] == stamp for file, stamp in after.items())
-    return Cached(found, forwarded, plugins, dict(relaxed), verified, after)
+    return Cached(path, found, forwarded, plugins, dict(relaxed), verified, after)
 
 
 def _plugins_of(reading: Reading) -> tuple[Path, ...]:

@@ -78,6 +78,19 @@ PLUGIN = Plugin(name="keeping")
 """
 """A plugin that loads and does nothing, whose last line a test may edit."""
 
+MOVING_PLUGIN = """
+import os
+from pathlib import Path
+
+from ddd.plugins import Plugin
+
+os.chdir(Path(__file__).parent)
+
+PLUGIN = Plugin(name="moving")
+"""
+"""A plugin that moves the working directory to its own as it is imported, which python lets it, and
+which ``ddd gui`` then runs in for as long as it runs."""
+
 
 def _revision(root: Path, files: dict[str, object]) -> Revision:
     """A revision over a small project written under ``root``, through ``opened`` - the one way
@@ -189,6 +202,80 @@ class TestThePathRule:
             f.file for f in result.baseline_findings if f.diagnostic.check == "multiple-producers"
         }
         assert (tmp_path / "outside" / "b.ddd.json").resolve() in forwarded
+
+
+class TestARelativeBaselineIsLookedForInTheDirectoryServed:
+    """A baseline is named relative to the directory ``ddd gui`` was started in, as the page says,
+    whatever a plugin did to the working directory since."""
+
+    def _moved(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **files: object
+    ) -> tuple[Path, Revision]:
+        """A project whose plugin moved the working directory to ``tools``, ``files`` beside it."""
+        root = (tmp_path / "project").resolve()
+        root.mkdir()
+        monkeypatch.chdir(root)
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tools/moving.py"]),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "tools/moving.py": MOVING_PLUGIN,
+                **files,
+            },
+        )
+        assert Path.cwd() == root / "tools"
+        return root, revision
+
+    def test_and_not_where_a_plugin_went(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two dumps of one name: the project can replace the one named, and not the other."""
+        root, revision = self._moved(tmp_path, monkeypatch)
+        _dumped(root / "p.ddd.json", root / "old.json")
+        other = (root / "old.json").read_text(encoding="utf-8").replace("uint8", "uint16")
+        (root / "tools" / "old.json").write_text(other, encoding="utf-8")
+        assert compared(revision, root / "tools" / "old.json", root, {}).verdict is False
+        assert compared(revision, Path("old.json"), root, {}).verdict is True
+
+    def test_a_finding_about_it_names_that_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``missing-plugin``, which is said of the baseline's own file."""
+        root, revision = self._moved(
+            tmp_path,
+            monkeypatch,
+            **{
+                "old/p.ddd.json": project("P", "../a.ddd.json", plugins=["gone.py"]),
+                "old/gone.py": KEEPING_PLUGIN,
+            },
+        )
+        _dumped(root / "old" / "p.ddd.json", root / "old.json")
+        result = compared(revision, Path("old.json"), root, {})
+        assert [(filed.file, filed.diagnostic.check) for filed in result.findings] == [
+            (root / "old.json", "missing-plugin")
+        ]
+
+    @pytest.mark.parametrize(
+        ("named", "reason"),
+        [
+            ("absent.json", "the baseline '{root}/absent.json' is unreadable"),
+            (
+                "../old.json",
+                "the baseline '{above}/old.json' is outside the directory ddd gui was started in, "
+                "'{root}'",
+            ),
+        ],
+    )
+    def test_a_refusal_names_that_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str, reason: str
+    ) -> None:
+        root, revision = self._moved(tmp_path, monkeypatch)
+        with pytest.raises(BaselineRefusedError) as refused:
+            compared(revision, Path(named), root, {})
+        assert str(refused.value) == reason.format(
+            root=root.as_posix(), above=root.parent.as_posix()
+        )
 
 
 class TestTheRefusals:

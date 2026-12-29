@@ -1425,6 +1425,41 @@ class TestARefusalSaysThatAPluginChanged:
         (root / "old" / "tools" / "old.py").write_text(mended, encoding="utf-8")
         assert refusal() == f"{before}; {changed_words('old.py')}"
 
+    def test_each_one_that_changed_is_told_in_the_order_of_their_paths(
+        self, tmp_path: Path
+    ) -> None:
+        """A sub-project's as the project's own, and none that did not change: which of them the
+        reason is of, the server cannot say."""
+        root = tmp_path / "project"
+        names = [f"kept_{letter}" for letter in "fbdaec"]
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                **{
+                    f"old/{name}.py": KEEPING_PLUGIN.replace('"keeping"', f'"{name}"')
+                    for name in names
+                },
+                "old/old.py": RAISING_CHECK_PLUGIN,
+                "old/p.ddd.json": project(
+                    "P",
+                    "sub/s.ddd.json",
+                    plugins=[f"{name}.py" for name in names[:3]] + ["old.py"],
+                ),
+                "old/sub/s.ddd.json": project("S", plugins=[f"../{name}.py" for name in names[3:]]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        with pytest.raises(BaselineRefusedError) as before:
+            compared(revision, baseline, root, {})
+        for name in names[1:]:
+            with (root / "old" / f"{name}.py").open("a", encoding="utf-8") as plugin:
+                plugin.write("# edited\n")
+        with pytest.raises(BaselineRefusedError) as refused:
+            compared(revision, baseline, root, {})
+        told = [changed_words(f"{name}.py") for name in sorted(names[1:])]
+        assert str(refused.value) == "; ".join([str(before.value), *told])
+
 
 class TestTheTabReadsABaselineUnderTheProjectsRelaxations:
     """What ``ddd compare -W missing-producer=ignore`` does for the project's relaxation, the tab

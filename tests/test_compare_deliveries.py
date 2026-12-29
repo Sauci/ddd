@@ -359,14 +359,25 @@ class TestEveryFindingIsGradedAsTheCommandsGradeIt:
         )
         assert self._told(baseline, "older/told", capsys) == [(True, "warning")] * 3
 
+    @pytest.mark.parametrize(
+        ("build", "graded"),
+        [({}, "warning"), ({"severity": ["rules/told=info"]}, "info")],
+        ids=["as it is", "relaxed"],
+    )
     def test_a_check_both_sides_register_is_the_project_s(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        build: dict[str, Any],
+        graded: str,
     ) -> None:
-        """The plugin reporting through the bag is the project's, and what it registers holds."""
-        was = ruling("rules", "rules/told", "'rules/told', Severity.ERROR, 'told'")
+        """The plugin reporting through the bag is the project's, and what it registers holds: its
+        severity, and that a ``-W`` may change it, where the baseline's version had it fixed."""
+        fixed = "'rules/told', Severity.ERROR, 'told', overridable=False"
+        was = ruling("rules", "rules/told", fixed)
         now = ruling("rules", "rules/told", "'rules/told', Severity.WARNING, 'told'")
         baseline = self._pair(tmp_path, {"rules.py": now}, old={"rules.py": was})
-        assert self._told(baseline, "rules/told", capsys) == [(True, "warning")] * 3
+        assert self._told(baseline, "rules/told", capsys, **build) == [(True, graded)] * 3
 
     @pytest.mark.parametrize(
         ("one", "other", "graded"),

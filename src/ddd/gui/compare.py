@@ -208,10 +208,9 @@ class Compared:
     """Every error the baseline's own analysis reported, forwarded here prefixed ``"in the
     baseline: "``, and ``plugin-changed``, prefixed so too, for each plugin of its own that changed
     since the server imported it. Never routed by the caller, whatever file one of these happens
-    to sit at -
-    a baseline given as a project description can share files, ids and paths with the open
-    project, and being in this list rather than in ``findings`` is what marks a finding as the
-    baseline's, not where it resolves to."""
+    to sit at - a baseline given as a project description can share files, ids and paths with the
+    open project, and being in this list rather than in ``findings`` is what marks a finding as
+    the baseline's, not where it resolves to."""
 
     statements: tuple[int, int, int]
     """How many errors, warnings and informational findings :attr:`findings` and

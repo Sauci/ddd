@@ -514,16 +514,17 @@ any that was registered before the call and that this image happens not to link.
        includes its interface header without knowing where the image put it. In the collected
        mode it carries their *interface compile usage* as well -
        include directories, compile definitions and compile options, but never link edges - so
-       that a header an :doc:`external type <file_formats/types>` names is found *and read the
-       way the component declaring it reads it*. The flags matter as much as the paths: a hand
-       written header may change its layout under the component's interface defines, and a
-       file compiled without them finds every header, compiles cleanly, and lays the variables
-       out differently than the image using them. Carrying it here is what keeps the
+       that a header an :doc:`external type <file_formats/types>` names is found *and read the way
+       the component declaring it reads it*. The directories of packages are listed after all
+       others (*A vendor's header and the project's own*, below). The flags matter as much as the
+       paths: a hand written header may change its layout under the component's interface defines,
+       and a file compiled without them finds every header, compiles cleanly, and lays the
+       variables out differently than the image using them. Carrying it here is what keeps the
        integration a two-liner, since linking this one target is then enough; the price is that
        every component linking it compiles under the union of those flags, those of components it
-       does not link itself included. ``ddd_types.h`` holds the external includes of the
-       whole project and every component header includes it, so they all have to read those
-       headers alike.
+       does not link itself included. ``ddd_types.h`` holds the external includes of the whole
+       project and every component header includes it, so they all have to read those headers
+       alike.
    * - ``<stem>_ddd_late_headers``
      - interface library, made where a component that compiles sources is registered after the call,
        that hands what ``<stem>_ddd_headers`` gives to each of those that the image links (see
@@ -774,6 +775,133 @@ case, make having no rule for a file that another directory writes.
 
    # where the image is
    ddd_generate(firmware.elf ... DEPENDS motor_model)
+
+A vendor's header and the project's own
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A vendor's package often brings a default of a header that each project is meant to replace
+with its own. ``radio_config.h`` in the package gives a driver 4 slots, say, and the one in the
+project's ``config/`` gives it 64. Which of the two a source reads is decided by the order in
+which the include directories are searched, and so is how large it lays the driver's state out.
+
+CMake has *system* directories searched after all others: those of an ``IMPORTED`` target, which
+is what ``find_package()`` defines; those of a target whose ``SYSTEM`` property is set, as
+``add_subdirectory(... SYSTEM)`` sets it for a whole directory; and those stated with
+``target_include_directories(... SYSTEM ...)``. So a component that links the package reads the
+project's header. ``<stem>_ddd_headers`` lists these directories after all others that it
+carries, so the generated definitions read the project's header too, and reserve the 64 slots
+that the components write, whichever component is registered first. The component that has
+``config/`` has to publish it for that, with ``PUBLIC`` or ``INTERFACE``: what it states as
+``PRIVATE`` its own sources alone search, and the definitions read the package's default. The
+order among the packages stays that of the registrations: where two of them have a header of one
+name, that order decides, and a header of that name in a directory that a component publishes is
+found before both.
+
+It lists all of these directories last, or none. Where a target of the build searches such a
+directory among its own, or DDD cannot tell, each directory stays where the registrations put it,
+and the configure says why, with five reasons at most:
+
+.. code-block:: text
+
+   -- ddd_generate: where a package and the project have a header of one name, what is generated may find the package's: the include directories of packages are not searched last. 1 reason(s), five at most shown:
+        "/work/sdk/default" is a system include directory by "radio_sdk", and "port" has it among its own
+
+Each reason, and what to do about it:
+
+* *"D" is a system include directory by "A", and "B" has it among its own*. Have ``B`` link
+  ``A`` in place of stating the directory itself, be it with ``SYSTEM``: nothing tells which of
+  the two its own sources take it for. Where ``B`` is ``<stem>_ddd_headers``, which the project
+  has list it, ``target_link_libraries(<stem>_ddd_headers INTERFACE A)`` does. Where ``A`` is,
+  the project marks the directory there: see their ``SYSTEM`` property below.
+  ``include_directories()`` states it for each target of its directory, ``<stem>_ddd_globals``
+  among them: take it out there. A library that has to state it is one that compiles nothing,
+  and does so with ``SYSTEM INTERFACE``.
+* *"X" is compiled with an include directory that it publishes as a system one*. Nothing tells
+  which of the two the sources of the component ``X`` take it for. Where ``X`` states it with
+  ``SYSTEM PUBLIC``, have a library that compiles nothing state it with ``SYSTEM INTERFACE``, and
+  link that. Where the directory of ``X`` is added with ``SYSTEM``, set the ``SYSTEM`` property of
+  ``X`` to ``OFF``.
+* *"X" has NO_SYSTEM_FROM_IMPORTED*. Its sources search what is imported among their own
+  directories. Take the property off, which ``CMAKE_NO_SYSTEM_FROM_IMPORTED`` sets for a whole
+  project.
+* *"X" states its include directories or its links in a way that cannot be read here*. DDD reads
+  paths, the names of targets, conditions and ``$<BUILD_INTERFACE:...>``, and not what CMake has
+  to evaluate first, ``$<TARGET_PROPERTY:radio_sdk,INTERFACE_INCLUDE_DIRECTORIES>`` say: link
+  the target in place of it. What is under a condition counts, whatever it comes to, but where
+  CMake knows that it is not met while it configures: ``$<$<BOOL:${WITH_RADIO}>:Radio::sdk>`` is
+  no link where the option is off. One on the build type always counts, since a debug build may
+  use the release of a package. A library that names itself in its
+  ``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES``, and links others, sets its ``SYSTEM`` property
+  instead. Where ``X`` is ``<stem>_ddd_headers``, the project may have put all that they list
+  into that property of theirs: see their ``SYSTEM`` property below. Or it lists something
+  before the directory of the generated ones that the module lists behind it: leave their list
+  as it is.
+* *"A" names "X" in its links, and the top directory does not know it (import it GLOBAL)*. ``X``
+  is imported in a directory that neither registers a component nor generates an image, nor does
+  one below it: ``third_party/CMakeLists.txt`` imports it for a library that wraps it, say. Import
+  it with ``GLOBAL``, as ``find_package(... GLOBAL)`` does, or in the top directory. Or there is
+  no ``X`` in this build, ``A`` naming an optional package with ``$<TARGET_NAME_IF_EXISTS:X>``
+  say: link it in an ``if(TARGET X)`` then, or under an option.
+* *"D" is added more than once, and imports what the top directory does not know (import it
+  GLOBAL)*. Of a source directory that is added twice DDD sees what the first copy imports, and
+  what the second does only where that one itself registers a component or generates an image.
+  The remedy is the same.
+* *"D" does not exist, and "A", which is imported, hands the headers on*. CMake stops where an
+  imported target brings a directory that is missing. ``A`` is a component that compiles
+  nothing, or links one or the headers themselves, and brings all that these carry. Create ``D``
+  while CMake configures, with ``file(MAKE_DIRECTORY ...)``.
+* *"img_ddd_headers" has its SYSTEM property set*. CMake takes all that the headers of the image
+  carry for system directories then, so a component finds the package that it links before them.
+  Where the directory of the image is added with ``SYSTEM``, which sets it, set it to ``OFF``
+  behind the call. Where the project does, to keep the compiler from warning of a package's
+  headers say, take that out and link the package where the compiler warns, as said below. The
+  same goes for what it puts into their ``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES``.
+* *"M" links components that read the headers of "X", and ...*. ``M`` is the unit test of a
+  product ``X``, say: what is generated for it has to find what those components found, and the
+  rest of the line names what stands in the way. Call ``ddd_generate()`` for ``X`` after its
+  components and before the call for ``M``, and have no component of either compiled against the
+  headers of a third image, and none hand those on. Where the headers of ``X`` list a directory
+  that no component brings, have a component publish it in place of stating it on them; or it is
+  the directory of ``X``, which ``CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE`` adds: leave that
+  ``OFF`` for the whole directory, or define ``X`` in another. Where the headers of one do not
+  list first what is registered before the call for ``X``, the project has made another list of
+  theirs, to have its own header found before that of a package say. They do that by themselves:
+  leave their list as it is, and have a component publish a directory that it lacks.
+
+The headers of a unit test that links components of the product list first what is registered
+before the call for the product, and then the rest, its fakes among it, each with the
+directories of packages last: those components were compiled without that rest. What the project
+states on the headers of the product with ``BEFORE``, to have it searched first, is not among
+that: state it on those of the test as well. The headers of an image whose components are all
+compiled without generated ones keep the order of the registrations.
+
+A compiler does not warn of what is in the headers of a system directory. ``<stem>_ddd_headers``
+lists those of packages as plain ones, so it does where it compiles the generated definitions,
+and ``-Werror`` makes an error of it: name the package in ``LINK_LIBRARIES`` of the call then.
+It does so in a component as well that does not link the package and finds a header of it by a
+generated one: link the package there, as ``PRIVATE``.
+
+What is not compiled against these headers finds what its own links bring, and the default where
+it links the package: a library of the vendor's that is built with the project, by
+``add_subdirectory(sdk SYSTEM)``; one of the project's own that is no component; a component that
+``NO_PROPAGATE_HEADERS`` leaves without them. Give it the project's header, with
+``target_include_directories(sdk BEFORE PRIVATE config)``.
+
+Where the package's header is the one meant although a component publishes another of that name,
+the vendor having compiled an archive with it say, tell the package so, with
+``set_property(TARGET <package> PROPERTY SYSTEM OFF)``, and register the component that links it
+before the one that publishes the other. Its directories are then searched in the order of the
+links and of the registrations. A package that states them with ``SYSTEM`` itself, as an installed
+export may, has its ``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES`` emptied as well.
+
+DDD goes by what targets say. It sees neither the include directories of a single source file or
+of a file set, nor a ``-I`` among the compile options, nor that the sources of a component take
+for a system directory, by ``SYSTEM PRIVATE`` or ``include_directories(SYSTEM ...)``, what it or
+another publishes without ``SYSTEM``. And it takes a name without ``::`` that the top directory
+does not know for that of a library of the system, as CMake does: an alias of a package that is
+imported further below, in a directory that calls nothing of DDD's, needs a ``::`` in its name
+to be seen. An imported target that such a directory alone knows has to be ``GLOBAL`` for DDD to
+see that a program comes to ``<stem>_ddd_globals`` by way of it.
 
 Options
 ~~~~~~~

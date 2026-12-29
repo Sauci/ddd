@@ -6080,6 +6080,84 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
             (
                 "In the collected mode the interface library carries the compile usage of the "
                 "registered targets",
+                "CMake has *system* directories searched after all others: those of an imported "
+                "target, those of a target whose `SYSTEM` property is set, and those stated with "
+                "`SYSTEM`",
+                "The library lists the system directories that the components bring after all "
+                "others that they bring, so that what is generated reads the project's header too, "
+                "as does a component that links no package, whichever of them is registered first",
+                "It lists them as plain directories all the same, and tells no target that one is "
+                "a system directory: a component told so would search the packages that it links "
+                "itself behind those of the others, and two packages may have a header of one name "
+                "as well",
+                "The order among the system directories, and that among the others, stays the "
+                "order of the registrations",
+                "What the project itself has the library list stays before the generated headers "
+                "if it stands there. Behind them it is one of the others, or one of the system "
+                "directories where the project has the library make it one",
+                "Either all of them are listed last or none is, since one that was left where it "
+                "was would change places with another of its package",
+                "The module reads, once the top directory is done, what each component, each "
+                "image, each target that links the definitions generated for one, by way of others "
+                "too, and each target that these reach by their links or whose objects their "
+                "sources name says of its include directories: of those that it publishes, and of "
+                "those that its own sources are compiled with",
+                "In a library that is no component, a directory that it publishes as a system one "
+                "does not count for its sources, and none does where its `SYSTEM` property is set, "
+                "as that of a vendor's library built here is",
+                "A program that comes to the definitions by way of an imported target is not seen "
+                "where neither the top directory nor one that calls the module knows that target",
+                "Every directory stays where the registrations put it where",
+                "a directory that the components bring is a system one by one of these targets, "
+                "and another has it among its own, no property telling whether it states that with "
+                "`SYSTEM`",
+                "the project itself has the library of an image list, as a plain one, a directory "
+                "that is a system one by one of these targets, or one that CMake has to evaluate "
+                "first",
+                "a component is compiled with a directory that it publishes as a system one, no "
+                "property telling which of the two its own sources take it for",
+                "the sources of one are compiled with `NO_SYSTEM_FROM_IMPORTED`",
+                "one states its directories or its links in a way that CMake has to evaluate "
+                "first, by a property of a target say; conditions are read, and each directory and "
+                "each target under one counts, but where it is known while CMake configures that "
+                "the condition is not met, for an option of the project, the system or the "
+                "compiler; the build type is not, since each directory may set its own and an "
+                "imported target may be used with another",
+                "a link that another directory than the top one states names a target that the top "
+                "one does not know, unless the directory that imports it, or one below that, calls "
+                "the module; or a source directory below the top one imports one and is added "
+                "again without calling it",
+                "a directory that the components bring does not exist, and an imported target "
+                "that something links hands the library on, by its links or as a component that "
+                "compiles nothing: CMake stops where such a target brings a directory that is "
+                "missing",
+                "the `SYSTEM` property of the library of an image is set, as it is where the "
+                "directory of the image is added with `SYSTEM`: all that it carries are system "
+                "directories then, and a component finds the package that it links before them",
+                "an image links components that are compiled against the library of another "
+                "image, except as said below",
+                "The configure says so then, with five of the reasons at most, each naming the "
+                "directory or the targets that it is about. Where the components bring no system "
+                "directory, each stays as well, one that the project has the library make such a "
+                "one among them, and nothing is said",
+                "Where an image links components that are compiled against the library of another, "
+                "those of the product under a unit test say, what is generated for it has to find "
+                "what these found",
+                "So its library lists first what was registered before the call of the other, and "
+                "then what was registered after it, the fakes of the test among it, each with the "
+                "system directories last",
+                "That takes the call of the other to come first, and after the registration of "
+                "each component that the other links; neither image to link a component that is "
+                "compiled against the library of a third; the library of the other neither to be "
+                "handed that of a third nor to list, behind the generated headers, a directory "
+                "that no component brings; and both libraries to list first, behind the generated "
+                "headers, what was registered before that call, as they do unless the project "
+                "makes another list of either",
+                "An image that links compiled components, none of them against generated headers, "
+                "keeps the order of the registrations",
+                "A target that is compiled without any of these libraries, a library that is no "
+                "component say, finds what its own links bring, and the package's header where it "
+                "links the package alone",
                 "Where a target that compiles sources is registered after the call, and "
                 "`NO_PROPAGATE_HEADERS` is not given, a third, the interface library "
                 "`<stem>_ddd_late_headers`, hands it what the first gives, as described there too",
@@ -6234,6 +6312,144 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
                 "interface library, made where a component that compiles sources is registered "
                 "after the call, that hands what ``<stem>_ddd_headers`` gives to each of those "
                 "that the image links (see below), and nothing to any other",
+                "The directories of packages are listed after all others (*A vendor's header and "
+                "the project's own*, below)",
+                "Which of the two a source reads is decided by the order in which the include "
+                "directories are searched, and so is how large it lays the driver's state out",
+                "CMake has *system* directories searched after all others: those of an "
+                "``IMPORTED`` target, which is what ``find_package()`` defines; those of a target "
+                "whose ``SYSTEM`` property is set, as ``add_subdirectory(... SYSTEM)`` sets it for "
+                "a whole directory; and those stated with ``target_include_directories(... SYSTEM "
+                "...)``",
+                "``<stem>_ddd_headers`` lists these directories after all others that it carries, "
+                "so the generated definitions read the project's header too, and reserve the 64 "
+                "slots that the components write, whichever component is registered first",
+                "The component that has ``config/`` has to publish it for that, with ``PUBLIC`` or "
+                "``INTERFACE``: what it states as ``PRIVATE`` its own sources alone search, and "
+                "the definitions read the package's default",
+                "The order among the packages stays that of the registrations: where two of them "
+                "have a header of one name, that order decides, and a header of that name in a "
+                "directory that a component publishes is found before both",
+                "Where a target of the build searches such a directory among its own, or DDD "
+                "cannot tell, each directory stays where the registrations put it, and the "
+                "configure says why, with five reasons at most",
+                '*"D" is a system include directory by "A", and "B" has it among its own*',
+                "Have ``B`` link ``A`` in place of stating the directory itself, be it with "
+                "``SYSTEM``: nothing tells which of the two its own sources take it for. Where "
+                "``B`` is ``<stem>_ddd_headers``, which the project has list it, "
+                "``target_link_libraries(<stem>_ddd_headers INTERFACE A)`` does. Where ``A`` is, "
+                "the project marks the directory there: see their ``SYSTEM`` property below",
+                "``include_directories()`` states it for each target of its directory, "
+                "``<stem>_ddd_globals`` among them: take it out there",
+                "A library that has to state it is one that compiles nothing, and does so with "
+                "``SYSTEM INTERFACE``",
+                '*"X" is compiled with an include directory that it publishes as a system one*',
+                "Nothing tells which of the two the sources of the component ``X`` take it for. "
+                "Where ``X`` states it with ``SYSTEM PUBLIC``, have a library that compiles "
+                "nothing state it with ``SYSTEM INTERFACE``, and link that. Where the directory "
+                "of ``X`` is added with ``SYSTEM``, set the ``SYSTEM`` property of ``X`` to "
+                "``OFF``",
+                '*"X" has NO_SYSTEM_FROM_IMPORTED*',
+                "Its sources search what is imported among their own directories. Take the "
+                "property off, which ``CMAKE_NO_SYSTEM_FROM_IMPORTED`` sets for a whole project",
+                '*"X" states its include directories or its links in a way that cannot be read '
+                "here*",
+                "DDD reads paths, the names of targets, conditions and ``$<BUILD_INTERFACE:...>``, "
+                "and not what CMake has to evaluate first, "
+                "``$<TARGET_PROPERTY:radio_sdk,INTERFACE_INCLUDE_DIRECTORIES>`` say: link the "
+                "target in place of it. What is under a condition",
+                "What is under a condition counts, whatever it comes to, but where CMake knows "
+                "that it is not met while it configures: ``$<$<BOOL:${WITH_RADIO}>:Radio::sdk>`` "
+                "is no link where the option is off. One on the build type always counts, since a "
+                "debug build may use the release of a package",
+                "A library that names itself in its ``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES``, and "
+                "links others, sets its ``SYSTEM`` property instead. Where ``X`` is "
+                "``<stem>_ddd_headers``, the project may have put all that they list into that "
+                "property of theirs: see their ``SYSTEM`` property below. Or it lists something "
+                "before the directory of the generated ones that the module lists behind it: leave "
+                "their list as it is",
+                '*"A" names "X" in its links, and the top directory does not know it (import it '
+                "GLOBAL)*",
+                "``X`` is imported in a directory that neither registers a component nor generates "
+                "an image, nor does one below it: ``third_party/CMakeLists.txt`` imports it for a "
+                "library that wraps it, say. Import it with ``GLOBAL``, as ``find_package(... "
+                "GLOBAL)`` does, or in the top directory",
+                "Or there is no ``X`` in this build, ``A`` naming an optional package with "
+                "``$<TARGET_NAME_IF_EXISTS:X>`` say: link it in an ``if(TARGET X)`` then, or under "
+                "an option",
+                '*"D" is added more than once, and imports what the top directory does not know '
+                "(import it GLOBAL)*",
+                "Of a source directory that is added twice DDD sees what the first copy imports, "
+                "and what the second does only where that one itself registers a component or "
+                "generates an image. The remedy is the same",
+                '*"D" does not exist, and "A", which is imported, hands the headers on*',
+                "CMake stops where an imported target brings a directory that is missing. ``A`` "
+                "is a component that compiles nothing, or links one or the headers themselves, "
+                "and brings all that these carry. Create ``D`` while CMake configures, with "
+                "``file(MAKE_DIRECTORY ...)``",
+                '*"img_ddd_headers" has its SYSTEM property set*',
+                "CMake takes all that the headers of the image carry for system directories then, "
+                "so a component finds the package that it links before them. Where the directory "
+                "of the image is added with ``SYSTEM``, which sets it, set it to ``OFF`` behind "
+                "the call. Where the project does, to keep the compiler from warning of a "
+                "package's headers say, take that out and link the package where the compiler "
+                "warns, as said below",
+                "The same goes for what it puts into their "
+                "``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES``",
+                '*"M" links components that read the headers of "X", and ...*',
+                "``M`` is the unit test of a product ``X``, say: what is generated for it has to "
+                "find what those components found, and the rest of the line names what stands in "
+                "the way",
+                "Call ``ddd_generate()`` for ``X`` after its components and before the call for "
+                "``M``, and have no component of either compiled against the headers of a third "
+                "image, and none hand those on",
+                "Where the headers of ``X`` list a directory that no component brings, have a "
+                "component publish it in place of stating it on them; or it is the directory of "
+                "``X``, which ``CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE`` adds: leave that ``OFF`` "
+                "for the whole directory, or define ``X`` in another",
+                "Where the headers of one do not list first what is registered before the call for "
+                "``X``, the project has made another list of theirs, to have its own header found "
+                "before that of a package say. They do that by themselves: leave their list as it "
+                "is, and have a component publish a directory that it lacks",
+                "The headers of a unit test that links components of the product list first what "
+                "is registered before the call for the product, and then the rest, its fakes among "
+                "it, each with the directories of packages last: those components were compiled "
+                "without that rest. What the project states on the headers of the product with "
+                "``BEFORE``, to have it searched first, is not among that: state it on those of "
+                "the test as well",
+                "The headers of an image whose components are all compiled without generated ones "
+                "keep the order of the registrations",
+                "A compiler does not warn of what is in the headers of a system directory. "
+                "``<stem>_ddd_headers`` lists those of packages as plain ones, so it does where it "
+                "compiles the generated definitions, and ``-Werror`` makes an error of it: name "
+                "the package in ``LINK_LIBRARIES`` of the call then. It does so in a component as "
+                "well that does not link the package and finds a header of it by a generated one: "
+                "link the package there, as ``PRIVATE``",
+                "What is not compiled against these headers finds what its own links bring, and "
+                "the default where it links the package: a library of the vendor's that is built "
+                "with the project, by ``add_subdirectory(sdk SYSTEM)``; one of the project's own "
+                "that is no component; a component that ``NO_PROPAGATE_HEADERS`` leaves without "
+                "them",
+                "Give it the project's header, with ``target_include_directories(sdk BEFORE "
+                "PRIVATE config)``",
+                "Where the package's header is the one meant although a component publishes "
+                "another of that name, the vendor having compiled an archive with it say, tell the "
+                "package so, with ``set_property(TARGET <package> PROPERTY SYSTEM OFF)``, and "
+                "register the component that links it before the one that publishes the other",
+                "Its directories are then searched in the order of the links and of the "
+                "registrations",
+                "A package that states them with ``SYSTEM`` itself, as an installed export may, "
+                "has its ``INTERFACE_SYSTEM_INCLUDE_DIRECTORIES`` emptied as well",
+                "DDD goes by what targets say. It sees neither the include directories of a single "
+                "source file or of a file set, nor a ``-I`` among the compile options, nor that "
+                "the sources of a component take for a system directory, by ``SYSTEM PRIVATE`` or "
+                "``include_directories(SYSTEM ...)``, what it or another publishes without "
+                "``SYSTEM``. And it takes a name without ``::`` that the top directory does not "
+                "know for that of a library of the system, as CMake does: an alias of a package "
+                "that is imported further below, in a directory that calls nothing of DDD's, needs "
+                "a ``::`` in its name to be seen",
+                "An imported target that such a directory alone knows has to be ``GLOBAL`` for DDD "
+                "to see that a program comes to ``<stem>_ddd_globals`` by way of it",
                 "because the automatic set still reaches every component registered before the "
                 "call rather than only the ones that image links",
                 "the usage collected on the right reaches every component on the left, including "
@@ -6246,6 +6462,8 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
                 "every component links it",
                 "``motor`` has to be compiled against",
                 "So what came to those headers after their call goes on",
+                "or state the path",
+                "take that out and name the package in ``LINK_LIBRARIES`` of the call",
             ),
         ),
     }
@@ -9630,14 +9848,14 @@ class TestTheCiRun:
         the run, and any re-run of its failed jobs, for the rest. Each job's own limit, as ci.yml
         states it; ``None`` would be a job that has none. The gui legs are given 40 minutes on an
         ordinary run, the windows chromium leg taking 19.8 to 28.7 of them where it runs to its end;
-        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 40, the windows ones taking
-        15.9 to 20.9 minutes."""
+        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 60, the windows ones taking
+        14.4 to 36.1 minutes."""
         limits = {}
         for name in job_names(CI_WORKFLOW):
             limit = re.search(r"^    timeout-minutes: (.+)$", job(CI_WORKFLOW, name), re.M)
             limits[name] = None if limit is None else limit.group(1)
         assert limits == {
-            "test": "40",
+            "test": "60",
             "lint": "10",
             "container": "20",
             "extension": "15",

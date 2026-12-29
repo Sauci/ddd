@@ -80,4 +80,5 @@ Each answers a review, named here by its date.
 | 2026-12-26 | 2026-12-25 | [Warning of an `extern` of another type](plans/2026-12-26-externs-of-another-type.md) | [#114](https://github.com/Sauci/ddd/pull/114), merged 2026-12-26 into the branch of [#113](https://github.com/Sauci/ddd/pull/113); on `master` with the plan below |
 | 2026-12-26 | 2026-12-25 | [Giving no address of another variable](plans/2026-12-26-address-of-another.md) | [#115](https://github.com/Sauci/ddd/pull/115), merged 2026-12-27 |
 | 2026-12-27 | 2026-12-25 | [Writing over no file a run read](plans/2026-12-27-files-a-run-reads.md) | [#116](https://github.com/Sauci/ddd/pull/116), merged 2026-12-27 |
-| 2026-12-27 | 2026-12-25 | [Two faults of the CMake module](plans/2026-12-27-cmake-late-components-and-own-files.md) |  |
+| 2026-12-27 | 2026-12-25 | [Two faults of the CMake module](plans/2026-12-27-cmake-late-components-and-own-files.md) | [#117](https://github.com/Sauci/ddd/pull/117), merged 2026-12-28 |
+| 2026-12-28 | 2026-12-27 | [A vendor's default header found before the project's own](plans/2026-12-28-cmake-system-include-directories.md) |  |

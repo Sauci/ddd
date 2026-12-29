@@ -1206,7 +1206,7 @@ class TestAPluginOfTheBaselineThatChanged:
         plugin = baseline.parent / "keeping.py"
         cache: BaselineCache = {}
         assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
-        plugin.write_text(KEEPING_PLUGIN + "# and another line\n", encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN + "# and another line\n"})
         assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
         # The baseline's, and none of the project's own.
         assert compared(revision, baseline, revision.project.parent, cache).own_errors == 0
@@ -1225,7 +1225,7 @@ class TestAPluginOfTheBaselineThatChanged:
             assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
         asked = TestABaselineIsStampedBeforeItIsRead.reads(monkeypatch)
         before = plugin.stat()
-        plugin.write_text(KEEPING_PLUGIN.replace("one", "two"), encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
         os.utime(plugin, ns=(before.st_atime_ns, before.st_mtime_ns))
         for _ in range(2):
             assert self._told(revision, baseline, cache) == (
@@ -1242,9 +1242,9 @@ class TestAPluginOfTheBaselineThatChanged:
         plugin = baseline.parent / "keeping.py"
         cache: BaselineCache = {}
         assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
-        plugin.write_text(KEEPING_PLUGIN.replace("one", "two"), encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
         assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
-        plugin.write_text(KEEPING_PLUGIN, encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN})
         assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
 
     @pytest.mark.parametrize(
@@ -1274,7 +1274,7 @@ class TestAPluginOfTheBaselineThatChanged:
         plugin = baseline.parent / "keeping.py"
         cache: BaselineCache = {}
         assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
-        plugin.write_text(KEEPING_PLUGIN.replace("one", "two"), encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
         assert self._told(revision, baseline, cache) == (
             graded is not Severity.ERROR,
             [] if graded is None else self._saying(plugin, graded),
@@ -1282,6 +1282,30 @@ class TestAPluginOfTheBaselineThatChanged:
                 int(graded is severity)
                 for severity in (Severity.ERROR, Severity.WARNING, Severity.INFO)
             ),
+        )
+
+    def test_each_one_that_changed_is_told_and_none_that_did_not(self, tmp_path: Path) -> None:
+        """In the order of their paths, whichever way the baseline lists them."""
+        names = ["later.py", "keeping.py", "kept.py"]
+        named = project("P", plugins=names)
+        revision, baseline = self._checkouts(
+            tmp_path,
+            **{"p.ddd.json": named, "old/p.ddd.json": named},
+            **{
+                f"{side}{name}": KEEPING_PLUGIN.replace('"keeping"', f'"{name[:-3]}"')
+                for side in ("", "old/")
+                for name in names
+            },
+        )
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        later, keeping, _ = (baseline.parent / name for name in names)
+        for plugin in (later, keeping):
+            write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        assert self._told(revision, baseline, cache) == (
+            False,
+            [*self._saying(keeping), *self._saying(later)],
+            (2, 0, 0),
         )
 
     def test_a_plugin_that_a_sub_project_of_the_baseline_names_is_told(
@@ -1297,7 +1321,7 @@ class TestAPluginOfTheBaselineThatChanged:
         plugin = baseline.parent / "keeping.py"
         cache: BaselineCache = {}
         assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
-        plugin.write_text(KEEPING_PLUGIN.replace("one", "two"), encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
         assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
 
     def test_a_plugin_named_as_a_module_is_told_nothing_of(
@@ -1338,7 +1362,7 @@ class TestAPluginOfTheBaselineThatChanged:
         )
         session = opened_and_settled(root / "p.ddd.json")
         plugin = root / "keeping.py"
-        plugin.write_text(KEEPING_PLUGIN.replace("one", "two"), encoding="utf-8")
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
         moved(plugin)
         assert session.poll() is True
         revision = session.revision

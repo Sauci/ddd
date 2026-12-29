@@ -347,16 +347,16 @@ class TestEveryFindingIsGradedAsTheCommandsGradeIt:
         )
         assert self._told(baseline, filed, capsys, strict=True) == [(False, "error")] * 3
 
+    @pytest.mark.parametrize("others", [[], ["other"]], ids=["its only one", "its second"])
     def test_a_check_that_a_plugin_of_the_baseline_alone_registers(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], others: list[str]
     ) -> None:
         """The commands know the checks of every plugin the run loaded, the baseline's among them,
         and graded this one as that plugin registers it; to the tab it was a check nobody knows, an
         error."""
-        older = ruling("older", "older/told", "'older/told', Severity.WARNING, 'told'")
-        baseline = self._pair(
-            tmp_path, {"rules.py": ruling("rules", "older/told")}, old={"older.py": older}
-        )
+        old = {f"{name}.py": ruling(name, "missing-plugin") for name in others}
+        old["older.py"] = ruling("older", "older/told", "'older/told', Severity.WARNING, 'told'")
+        baseline = self._pair(tmp_path, {"rules.py": ruling("rules", "older/told")}, old=old)
         assert self._told(baseline, "older/told", capsys) == [(True, "warning")] * 3
 
     @pytest.mark.parametrize(

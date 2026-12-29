@@ -280,9 +280,11 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
     for plugin in read.plugins:
         # That the server runs a plugin's old code is the server's doing and no error of the
         # baseline's, so it is graded as the project's builds grade it, as `read_baseline` has a
-        # plugin that a run did not run graded by the run.
+        # plugin that a run did not run graded by the run. By its whole path: beside a finding of
+        # the baseline the page has the name of its file alone, and two packages are two files
+        # named `__init__.py`.
         if changed_since_imported(plugin):
-            words = f"{BASELINE_PREFIX}{words_of_change([plugin.name])}"
+            words = f"{BASELINE_PREFIX}{words_of_change([plugin.as_posix()])}"
             baseline_bag.add("plugin-changed", words, Location(plugin))
     baseline_grouped: dict[Path, list[Diagnostic]] = {}
     group_findings(baseline_bag, revision.project, baseline_grouped)
@@ -592,8 +594,7 @@ def _refusal_reason(
 def _refused(path: Path, refusal: Refusal, detail: str, plugins: Iterable[Path]) -> str:
     """One refusal, in the one shape all of them take: which file, which reason, what happened, and
     which of ``plugins``, the baseline's, changed since the server imported them, each by its whole
-    path as the baseline is: a sentence has no file beside it, as a finding has, to tell one
-    ``__init__.py`` from another.
+    path as the baseline is, and as a finding of the baseline names one (:func:`compared`).
 
     Mended, a plugin the baseline was refused for goes on being run by its old code, and the
     refusal goes on giving the old reason: said here or nowhere, since a refusal is no finding,

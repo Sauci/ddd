@@ -1280,8 +1280,10 @@ class TestAPluginOfTheBaselineThatChanged:
 
     @staticmethod
     def _saying(plugin: Path, severity: Severity = Severity.ERROR) -> list[tuple[Any, ...]]:
-        words = f"in the baseline: {changed_words(plugin.name)}"
-        return [(plugin.resolve(), "plugin-changed", severity, words)]
+        """By its whole path: the page has the name alone beside a finding of the baseline."""
+        file = plugin.resolve()
+        words = f"in the baseline: {changed_words(file.as_posix())}"
+        return [(file, "plugin-changed", severity, words)]
 
     def test_it_is_told_on_its_own_file_and_the_verdict_refuses(self, tmp_path: Path) -> None:
         revision, baseline = self._checkouts(tmp_path)
@@ -1367,14 +1369,17 @@ class TestAPluginOfTheBaselineThatChanged:
         )
 
     def test_each_one_that_changed_is_told_and_none_that_did_not(self, tmp_path: Path) -> None:
-        """In the order of their paths, whichever way the baseline lists them."""
-        names = ["later.py", "keeping.py", "kept.py"]
+        """In the order of their paths, whichever way the baseline lists them. Two of these are
+        packages, and their files have one name."""
+        names = ["later/__init__.py", "keeping/__init__.py", "kept.py"]
         named = project("P", plugins=names)
         revision, baseline = self._checkouts(
             tmp_path,
             **{"p.ddd.json": named, "old/p.ddd.json": named},
             **{
-                f"{side}{name}": KEEPING_PLUGIN.replace('"keeping"', f'"{name[:-3]}"')
+                f"{side}{name}": KEEPING_PLUGIN.replace(
+                    '"keeping"', f'"{name.removesuffix(".py").split("/")[0]}"'
+                )
                 for side in ("", "old/")
                 for name in names
             },

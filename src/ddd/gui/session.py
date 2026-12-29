@@ -2006,8 +2006,9 @@ def watched_by(
 
 def words_of_change(names: Sequence[str]) -> str:
     """What is said of the plugin files ``names``, which changed since this process imported them
-    (:func:`ddd.plugins.changed_since_imported`): by ``plugin-changed`` of one, on its file, and
-    by the comparison of every one that a baseline it refuses names."""
+    (:func:`ddd.plugins.changed_since_imported`): by ``plugin-changed`` of one, on its file, by its
+    name where that file is the project's and by its whole path where it is a baseline's, and by the
+    comparison of every one that a baseline it refuses names, by their paths."""
     named = " and ".join(f"'{name}'" for name in names)
     them = "it" if len(names) == 1 else "them"
     return (

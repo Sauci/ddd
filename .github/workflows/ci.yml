@@ -50,11 +50,12 @@ jobs:
   test:
     # Skipped by a hunt, which is the journeys' alone.
     if: ${{ !(inputs.repeat > 1) }}
-    # The windows legs took 15.9 to 20.9 minutes in CI runs 43664431438 and 43667157867, the
-    # cmake story among what they run, told under the platform's Makefile generator through
-    # mingw32-make as well. The limit is there to stop a hang, not to time the suite, so it
-    # leaves a slow runner room.
-    timeout-minutes: 40
+    # The windows legs took 14.4 to 36.1 minutes in the nine CI runs of master from 51603577571 to
+    # 52350544528, one leg up to twice as long as another of the same run. More than half of the
+    # last of them went to the tests of the cmake module, which are told under the platform's
+    # Makefile generator through mingw32-make as well. The limit is there to stop a hang, not to
+    # time the suite, so it leaves a slow runner room.
+    timeout-minutes: 60
     # The package claims python 3.12, 3.13 and 3.14, on Windows and Linux, which its classifiers
     # list. This is what turns both into tested claims: a path handling bug that appeared only on
     # linux has already reached a user of this project once, having passed everything on

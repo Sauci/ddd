@@ -9848,14 +9848,14 @@ class TestTheCiRun:
         the run, and any re-run of its failed jobs, for the rest. Each job's own limit, as ci.yml
         states it; ``None`` would be a job that has none. The gui legs are given 40 minutes on an
         ordinary run, the windows chromium leg taking 19.8 to 28.7 of them where it runs to its end;
-        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 40, the windows ones taking
-        15.9 to 20.9 minutes."""
+        and 150 on a hunt (``inputs.repeat`` above 1). The test legs 60, the windows ones taking
+        14.4 to 36.1 minutes."""
         limits = {}
         for name in job_names(CI_WORKFLOW):
             limit = re.search(r"^    timeout-minutes: (.+)$", job(CI_WORKFLOW, name), re.M)
             limits[name] = None if limit is None else limit.group(1)
         assert limits == {
-            "test": "40",
+            "test": "60",
             "lint": "10",
             "container": "20",
             "extension": "15",

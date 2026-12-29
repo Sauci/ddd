@@ -515,9 +515,9 @@ or an a2l file that does not do what the description says - or that does not com
        bytes than the server imported it from. A module is imported once per process, so the
        server goes on running the old code until it is restarted, and every finding of an
        analysis after the edit is that code's. The same bytes written again are no change, and
-       ``ddd check``, which imports every plugin afresh, never files it. A module a plugin
-       imports is not watched, and a plugin named as a module is not compared (see
-       :doc:`plugins`).
+       ``ddd check``, which imports every plugin afresh, never files it. The Compare tab files
+       it of a baseline's plugins as well. A module a plugin imports is not watched, and a plugin
+       named as a module is not compared (see :doc:`plugins`).
    * - ``unknown-extension``
      - error
      - an ``extensions`` block, on the project or on a definition, names a plugin the

@@ -1966,6 +1966,22 @@ A build of DDD from its sources, and a release of it:
   and 0.14 s after.  A write that keeps a file's time and size exactly is not told, as the session's
   own watch does not tell it.
 
+* **The Compare tab grades every finding as the commands grade it, and says that a plugin of the
+  baseline changed.**  `ddd compare`, `ddd check --baseline` and the tab give one pair one verdict,
+  which the tab did not always do.  It read the `-W` and the `--strict` of the project's build
+  records for the checks of DDD's own comparison and for those a plugin registers with `comparison`,
+  and gave any other check that a plugin's `compare` hook files its default severity: a project
+  whose plugin warns of a lost description, built with `--strict`, could replace its baseline by the
+  tab and not by the command, and one that relaxes such a check could by the command and not by the
+  tab.  Each finding now has the strictest severity any of the records gives it, whichever check it
+  is of, and a check that a plugin of the baseline registers is known to the tab as it is to the
+  commands.  A plugin that a baseline given as a description names, edited while `ddd gui` ran, went
+  on running its old code, and nothing said so: it is now `plugin-changed` among the baseline's
+  findings, graded by the same records, and a baseline that is refused is refused with each plugin
+  of it that changed named.  And a baseline named by a relative path was looked for where a plugin
+  had moved the working directory; it is looked for in the directory `ddd gui` was started in.  The
+  commands answer as before.  Nothing to migrate.
+
 * **An edit through `ddd gui` is held to what the reader could do by hand.**  An edit cannot change
   which plugins the project's descriptions name: `POST /api/edit` answers it `409`, saying what to
   change in a text editor, and the Files tab refuses such a plan before the reader presses.  A file

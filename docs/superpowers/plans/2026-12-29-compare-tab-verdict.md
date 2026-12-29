@@ -41,7 +41,7 @@ Over 3,200 pairs of deliveries drawn at random, with plugins of every kind and u
 - **No `pragma: no cover`, no skips, no xfails.** Every test is watched failing for its own reason before the code that answers it is written.
 - **The two commands say what they say today**, byte for byte: only the tab changes.
 - **`ddd gui` alone files `plugin-changed`**, as the specification has it.
-- **The answer of `GET /api/compare` keeps its fields**, and a refused baseline stays a `400` that names the path as it was typed.
+- **The answer of `GET /api/compare` keeps its fields**, and a refused baseline stays a `400` that names its file.
 - **A plugin's module is imported once per process**, and nothing here imports one again.
 - **Commits:** a lowercase imperative subject on one line, a body saying why, the trailer `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`, through `git commit -F - <<'EOF'`.
 

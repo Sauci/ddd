@@ -280,7 +280,8 @@ in it as the baseline's and the comparison's do, so that a project the Findings 
 on cannot replace a baseline; the answer says how many errors the project has of its own. While
 ``plugin-changed`` stands as an error, as it does by default, it is one of them, so the verdict
 is a refusal until the server is restarted or the plugin's file holds the bytes it was imported
-from again, where ``ddd compare``, which imports every plugin afresh, never files it.
+from again, where ``ddd compare``, which imports every plugin afresh, never files it. A plugin that
+a baseline names is held to the same, and told among the baseline's findings.
 
 :guilabel:`Renamed objects` lists the objects the comparison found renamed, by id, old name and new:
 the pairs ``ddd compare --renames`` writes to a file, for migrating datasets and recordings. A
@@ -1009,8 +1010,14 @@ The Compare tab
 ~~~~~~~~~~~~~~~
 
 A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` was started in,
-unreadable, not valid json, a description or a dictionary this DDD could not read, or json that is
-neither.
+which a relative path starts from, or is unreadable, not valid json, a description or a dictionary
+this DDD could not read, or json that is neither. A refusal names each plugin of the baseline that
+changed since the server imported it: the server goes on running the old code, so a description
+refused for what a plugin of its own does is refused for it still once the plugin is mended, until
+``ddd gui`` is restarted.
+
+What the comparison finds is graded by the project's build records, each finding at the strictest
+severity any of them gives it, as ``-W`` and ``--strict`` grade it for ``ddd compare``.
 
 A finding that names a place in this project leads there, as on the Findings tab: a plugin's
 comparison rule files at the declaration it is about.

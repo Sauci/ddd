@@ -55,8 +55,9 @@ a message that says "in the baseline: ..." got a live link into the open project
 open project and the baseline happened to be read from the same file. **The two are kept apart
 instead**: :attr:`Compared.findings` is what :func:`ddd.compare.compare` itself reported, routed
 normally, and :attr:`Compared.baseline_findings` is everything :func:`~ddd.deliveries.read_baseline`
-forwarded, always answered ``route: None`` by the caller - marked as the baseline's by which
-list it is in, not by where its path happens to resolve to.
+forwarded, with what the server says of the baseline's plugins, always answered ``route: None`` by
+the caller - marked as the baseline's by which list it is in, not by where its path happens to
+resolve to.
 """
 
 from __future__ import annotations

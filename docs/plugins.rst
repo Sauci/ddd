@@ -146,8 +146,9 @@ naming the plugin is ``plugin-invalid``, with the reason.
   ``overridable=False``, which a ``-W`` cannot name. ``ddd checks`` marks it ``(project)``.
 * ``comparison``, ``False`` unless stated, marks a check that grades a difference between two
   deliveries, which a plugin's ``compare`` hook files, rather than one project. ``ddd checks``
-  lists it apart as ``(comparison)``, and the Compare tab of ``ddd gui`` grades its findings as
-  the builds of the project grade them.
+  lists it apart as ``(comparison)``, and that is all the flag does: ``-W`` and ``--strict`` grade
+  whatever a ``compare`` hook files, flagged or not, and so do the project's build records in the
+  Compare tab of ``ddd gui``.
 
 The hooks
 ~~~~~~~~~
@@ -201,7 +202,10 @@ can never silently skip one, save while the candidate's read skipped a plugin
 plugin. Unless ``--no-plugins`` skipped it, a plugin only the baseline names is one the run
 did load - for the baseline's own analysis - and
 whose comparison rules still did not run, which is why the warning says what is not in play
-rather than what was never loaded, and why a ``-W`` naming one of its checks is accepted.
+rather than what was never loaded, and why a ``-W`` naming one of its checks is accepted. What its
+``bag`` holds is the caller's: a command has the candidate's own findings and the baseline's errors
+in it, the Compare tab of ``ddd gui`` what the comparison found alone. A hook adds to it, and
+decides nothing by what is there.
 
 ``backend`` returns an object satisfying the ``Backend`` protocol - a ``name`` and a
 ``generate(dictionary, output_dir)`` returning ``GeneratedFile`` entries - and is selected as

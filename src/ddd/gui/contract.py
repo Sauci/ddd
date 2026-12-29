@@ -1791,9 +1791,9 @@ class CompareReply(_Frozen):
     the session's own severity policy, whichever list it is in - the project's own errors
     (:attr:`own_errors`), those the baseline carries over, and the comparison's, as the exit
     code of ``ddd compare`` and ``ddd check --baseline`` answers, save while ``plugin-changed``
-    stands as an error among the project's own, which neither command files: the verdict then
-    refuses where they may not, until the server is restarted or the plugin's file holds the bytes
-    it was imported from again."""
+    stands as an error, of a plugin of the project or of one of the baseline, which neither
+    command files: the verdict then refuses where they may not, until the server is restarted or
+    the plugin's file holds the bytes it was imported from again."""
 
     own_errors: int
     """How many errors the open project has of its own, which the verdict counts: the number
@@ -1812,7 +1812,9 @@ class CompareReply(_Frozen):
     baseline_findings: tuple[Finding, ...]
     """Every error the baseline's own analysis reported, forwarded here, sorted by file - still
     captioned ``"in the baseline: "`` for a reader's own sake, exactly as ``read_baseline``
-    wrote it. Always carries ``route: null``: a finding is the baseline's because it is in
+    wrote it - and ``plugin-changed``, prefixed so too, for each plugin the baseline names by its
+    path that changed since the server imported it, at the severity the project's build records
+    give it. Always carries ``route: null``: a finding is the baseline's because it is in
     *this* field, never because of where its file happens to resolve to, which a baseline that
     is also a file of the open project (the reader's own project, read a second time as its own
     baseline) would answer wrong. A page must not tell the two fields' findings apart by

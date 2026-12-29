@@ -3849,6 +3849,72 @@ also compiles under compile definitions and compile options of components it doe
 `LINK_LIBRARIES` remains for the hand written project mode and for headers the link graph
 does not carry.
 
+CMake has *system* directories searched after all others: those of an imported target, those of a
+target whose `SYSTEM` property is set, and those stated with `SYSTEM`. So a component that links a
+vendor's package reads the project's own header where the package brings a default of that name. The
+library lists the system directories that the components bring after all others that they bring, so
+that what is generated reads the project's header too, as does a component that links no package,
+whichever of them is registered first. It lists them as plain directories all the same, and tells no
+target that one is a system directory: a component told so would search the packages that it links
+itself behind those of the others, and two packages may have a header of one name as well. The order
+among the system directories, and that among the others, stays the order of the registrations. What
+the project itself has the library list stays before the generated headers if it stands there.
+Behind them it is one of the others, or one of the system directories where the project has the
+library make it one.
+
+Either all of them are listed last or none is, since one that was left where it was would change
+places with another of its package. The module reads, once the top directory is done, what each
+component, each image, each target that links the definitions generated for one, by way of others
+too, and each target that these reach by their links or whose objects their sources name says of its
+include directories: of those that it publishes, and of those that its own sources are compiled
+with. In a library that is no component, a directory that it publishes as a system one does not
+count for its sources, and none does where its `SYSTEM` property is set, as that of a vendor's
+library built here is. A program that comes to the definitions by way of an imported target is not
+seen where neither the top directory nor one that calls the module knows that target. Every
+directory stays where the registrations put it where
+
+- a directory that the components bring is a system one by one of these targets, and another has it
+  among its own, no property telling whether it states that with `SYSTEM`;
+- the project itself has the library of an image list, as a plain one, a directory that is a system
+  one by one of these targets, or one that CMake has to evaluate first;
+- a component is compiled with a directory that it publishes as a system one, no property telling
+  which of the two its own sources take it for;
+- the sources of one are compiled with `NO_SYSTEM_FROM_IMPORTED`;
+- one states its directories or its links in a way that CMake has to evaluate first, by a property
+  of a target say; conditions are read, and each directory and each target under one counts, but
+  where it is known while CMake configures that the condition is not met, for an option of the
+  project, the system or the compiler; the build type is not, since each directory may set its own
+  and an imported target may be used with another;
+- a link that another directory than the top one states names a target that the top one does not
+  know, unless the directory that imports it, or one below that, calls the module; or a source
+  directory below the top one imports one and is added again without calling it;
+- a directory that the components bring does not exist, and an imported target that something links
+  hands the library on, by its links or as a component that compiles nothing: CMake stops where such
+  a target brings a directory that is missing;
+- the `SYSTEM` property of the library of an image is set, as it is where the directory of the image
+  is added with `SYSTEM`: all that it carries are system directories then, and a component finds the
+  package that it links before them;
+- an image links components that are compiled against the library of another image, except as said
+  below.
+
+The configure says so then, with five of the reasons at most, each naming the directory or the
+targets that it is about. Where the components bring no system directory, each stays as well, one
+that the project has the library make such a one among them, and nothing is said.
+
+Where an image links components that are compiled against the library of another, those of the
+product under a unit test say, what is generated for it has to find what these found. So its library
+lists first what was registered before the call of the other, and then what was registered after it,
+the fakes of the test among it, each with the system directories last. That takes the call of the
+other to come first, and after the registration of each component that the other links; neither
+image to link a component that is compiled against the library of a third; the library of the other
+neither to be handed that of a third nor to list, behind the generated headers, a directory that no
+component brings; and both libraries to list first, behind the generated headers, what was
+registered before that call, as they do unless the project makes another list of either. An image
+that links compiled components, none of them against generated headers, keeps the order of the
+registrations. A target that is compiled without any of these libraries, a library that is no
+component say, finds what its own links bring, and the package's header where it links the package
+alone.
+
 What is registered when `ddd_generate` is called counts whether or not the image links it: its usage
 is carried, and the library is linked into it. A target registered later counts where the image
 links it, as CMake evaluates the links, so that the double of a unit test written below the product

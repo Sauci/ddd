@@ -109,6 +109,11 @@ A project built with CMake:
     another directory whose own step writes its description gives the step a target of its own,
     named in `DEPENDS`; and where two images link one component, the owner of a flag or a header
     that changes a type it reads is registered before the first of the calls.
+  - "What is generated reads the project's own header, and not a vendor's default of it": where a
+    header of a vendor's package is the one meant although a component publishes another of that
+    name, the package is told so, with `SYSTEM OFF`; and what links the package and is compiled
+    without the headers of the image, a library of the vendor's that is built with the project say,
+    is given the project's header.
   - "Each of two images finds what is behind static libraries that link each other": an image that
     had lost a component behind such a circle has its variables, and the findings about it, which
     may stop the build, and a definition that the project wrote by hand in its place goes.
@@ -1012,6 +1017,33 @@ A build of DDD from its sources, and a release of it:
   time at each configure: 300 components that link five others each, all registered after the call,
   were configured in 0.8 seconds and now in 2.3, where 300 registered before it take 1.4; 1000 of
   them in 2.2 and now in 20, where 1000 registered before it take 11.
+
+* **What is generated reads the project's own header, and not a vendor's default of it.**  A
+  vendor's package often brings a default of a header that each project replaces with its own, a
+  `radio_config.h` say.  CMake has the directories of such a package searched after all others, so a
+  component that links it reads the project's header.  But `<stem>_ddd_headers` carried every
+  directory in the order in which the components were registered, so what is generated, and any
+  component that does not link the package, read the vendor's default where a component that links
+  the package came before the one that publishes the project's header.  A buffer sized by that
+  header took 4 bytes in the image where the components write 64, the variable behind it was
+  written over, and no step said so.  In the collected mode the headers now list the directories of
+  packages after all others that they carry, so what is generated reads the project's header, and so
+  does each component that is handed them, whichever is registered first.  They list all of them
+  last or none: where a target of the build searches one among its own directories, or DDD cannot
+  tell, each stays where it was, and the configure says why.  The build page says what to do about
+  each reason.  Migrating costs one build that compiles again whatever is handed such a directory.
+  Where the package's header is the one meant although a component publishes another of that name,
+  the vendor having compiled an archive with it say, tell the package so, with
+  `set_property(TARGET <package> PROPERTY SYSTEM OFF)`: its directories are then searched in the
+  order of the links and of the registrations, as before, and by the components too.  What links
+  the package and is compiled without these headers reads the vendor's default as before, and what
+  is generated no longer agrees with it where the project has another: a library of the vendor's
+  that is built with the project, `add_subdirectory(sdk SYSTEM)`; one of the project's own that is
+  no component; a component that `NO_PROPAGATE_HEADERS` leaves without them.  Give it the project's
+  header, with `target_include_directories(sdk BEFORE PRIVATE config)`.  Finding out which
+  directories are a package's takes time at each configure: 300 components that link 20 packages
+  between them were configured in 1.7 seconds and now in 2.7, and 1000 of them in 15 and now in 27;
+  300 that link no package take 0.3 seconds more.
 
 * **Each of two images finds what is behind static libraries that link each other.**  Two such
   libraries form a circle, which CMake allows, and two images may reach it at either side.  The one

@@ -40,7 +40,7 @@ from ddd.gui.compare import (
     compared,
 )
 from ddd.gui.session import Revision, Session
-from test_gui_api import opened, unloaded
+from test_gui_api import opened, posix, unloaded
 from test_gui_session import changed_words, moved, opened_and_settled
 
 RAISING_PLUGIN = """
@@ -1529,13 +1529,14 @@ class TestARefusalSaysThatAPluginChanged:
         assert reason in before
         assert "changed since" not in before
         (root / "old" / "tools" / "old.py").write_text(mended, encoding="utf-8")
-        assert refusal() == f"{before}; {changed_words('old.py')}"
+        assert refusal() == f"{before}; {changed_words(posix(root, 'old/tools/old.py'))}"
 
     def test_each_one_that_changed_is_told_in_the_order_of_their_paths(
         self, tmp_path: Path
     ) -> None:
         """A sub-project's as the project's own, and none that did not change: which of them the
-        reason is of, the server cannot say."""
+        reason is of, the server cannot say. By its whole path, since a refusal has nothing beside
+        it that says where the file is, and two packages are two files named ``__init__.py``."""
         root = tmp_path / "project"
         names = [f"kept_{letter}" for letter in "fbdaec"]
         revision = _revision(
@@ -1563,8 +1564,8 @@ class TestARefusalSaysThatAPluginChanged:
                 plugin.write("# edited\n")
         with pytest.raises(BaselineRefusedError) as refused:
             compared(revision, baseline, root, {})
-        told = [changed_words(f"{name}.py") for name in sorted(names[1:])]
-        assert str(refused.value) == "; ".join([str(before.value), *told])
+        told = [posix(root, f"old/{name}.py") for name in sorted(names[1:])]
+        assert str(refused.value) == f"{before.value}; {changed_words(*told)}"
 
 
 class TestTheTabReadsABaselineUnderTheProjectsRelaxations:

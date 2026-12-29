@@ -2825,10 +2825,13 @@ def told_changed(session: Session) -> list[tuple[Path, Severity, str]]:
     ]
 
 
-def changed_words(name: str) -> str:
-    """What ``plugin-changed`` says of the plugin file named ``name``."""
+def changed_words(*names: str) -> str:
+    """What ``plugin-changed`` says of the plugin file named so, and the refusal of a baseline of
+    each of its own."""
+    named = " and ".join(f"'{name}'" for name in names)
+    them = "it" if len(names) == 1 else "them"
     return (
-        f"'{name}' changed since ddd gui imported it: a module is imported once per process, so "
+        f"{named} changed since ddd gui imported {them}: a module is imported once per process, so "
         "ddd gui runs the old code until it is restarted"
     )
 

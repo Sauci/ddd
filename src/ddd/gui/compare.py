@@ -90,9 +90,9 @@ from ddd.gui.session import (
     Filed,
     Revision,
     named_by,
-    plugin_changed,
     stamped,
     watched_by,
+    words_of_change,
 )
 from ddd.lsp.diagnostics import group_findings
 from ddd.plugins import PluginError, changed_since_imported
@@ -282,7 +282,7 @@ def compared(revision: Revision, baseline: Path, root: Path, cache: BaselineCach
         # baseline's, so it is graded as the project's builds grade it, as `read_baseline` has a
         # plugin that a run did not run graded by the run.
         if changed_since_imported(plugin):
-            words = f"{BASELINE_PREFIX}{plugin_changed(plugin)}"
+            words = f"{BASELINE_PREFIX}{words_of_change([plugin.name])}"
             baseline_bag.add("plugin-changed", words, Location(plugin))
     baseline_grouped: dict[Path, list[Diagnostic]] = {}
     group_findings(baseline_bag, revision.project, baseline_grouped)
@@ -591,11 +591,13 @@ def _refusal_reason(
 
 def _refused(path: Path, refusal: Refusal, detail: str, plugins: Iterable[Path]) -> str:
     """One refusal, in the one shape all of them take: which file, which reason, what happened, and
-    which of ``plugins``, the baseline's, changed since the server imported it.
+    which of ``plugins``, the baseline's, changed since the server imported them, each by its whole
+    path as the baseline is: a sentence has no file beside it, as a finding has, to tell one
+    ``__init__.py`` from another.
 
     Mended, a plugin the baseline was refused for goes on being run by its old code, and the
     refusal goes on giving the old reason: said here or nowhere, since a refusal is no finding,
     and said whatever severity the builds give ``plugin-changed``, for the same reason."""
-    said = [f"the baseline '{path.as_posix()}' {_REASONS[refusal]}: {detail}"]
-    said += [plugin_changed(plugin) for plugin in plugins if changed_since_imported(plugin)]
-    return "; ".join(said)
+    said = f"the baseline '{path.as_posix()}' {_REASONS[refusal]}: {detail}"
+    changed = [plugin.as_posix() for plugin in plugins if changed_since_imported(plugin)]
+    return f"{said}; {words_of_change(changed)}" if changed else said

@@ -2004,12 +2004,15 @@ def watched_by(
     return tuple(sorted(watched | plugins)), tuple(sorted(plugins))
 
 
-def plugin_changed(path: Path) -> str:
-    """What ``plugin-changed`` says of the plugin file ``path``. Public for the comparison, which
-    says it of a baseline's plugin."""
+def words_of_change(names: Sequence[str]) -> str:
+    """What is said of the plugin files ``names``, which changed since this process imported them
+    (:func:`ddd.plugins.changed_since_imported`): by ``plugin-changed`` of one, on its file, and
+    by the comparison of every one that a baseline it refuses names."""
+    named = " and ".join(f"'{name}'" for name in names)
+    them = "it" if len(names) == 1 else "them"
     return (
-        f"'{path.name}' changed since ddd gui imported it: a module is imported once per process, "
-        "so ddd gui runs the old code until it is restarted"
+        f"{named} changed since ddd gui imported {them}: a module is imported once per process, so "
+        "ddd gui runs the old code until it is restarted"
     )
 
 
@@ -2032,7 +2035,7 @@ def _tell_changed_plugins(runs: Sequence[Run], plugins: Iterable[Path]) -> None:
     changed = [path for path in plugins if changed_since_imported(path)]
     for run in runs:
         for path in changed:
-            run.bag.add("plugin-changed", plugin_changed(path), Location(path))
+            run.bag.add("plugin-changed", words_of_change([path.name]), Location(path))
 
 
 def _expanded_by(described: Path, data: Any) -> set[Path]:

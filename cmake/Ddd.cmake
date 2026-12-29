@@ -536,6 +536,8 @@ function(ddd_add_component target)
         endif()
     endforeach()
     set_property(TARGET ${target} APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES DDD_JSON)
+    set_property(TARGET ${target} APPEND PROPERTY TRANSITIVE_COMPILE_PROPERTIES DDD_DIRECTORIES)
+    _ddd_await_packages()
     if(NOT registered_before)
         _ddd_serve_late_component(${target})
     endif()
@@ -990,6 +992,910 @@ function(_ddd_refuse_late_links image)
     endif()
 endfunction()
 
+# Which of the include directories that the headers carry are searched after all others: those of a package, as CMake
+# has it for whatever links the package.
+#
+# Where a vendor's package brings a default of a header and the project has a header of that name, a component that
+# links the package finds the project's: CMake has it search the directories of a package last, as system ones. The
+# headers link none of the targets whose directories they read, and carried them in the order in which the components
+# were registered. So the definition file, and each component that does not link the package, found whichever came
+# first. A structure sized by a value of that header got less storage than the components write, with nothing to show
+# for it.
+#
+# The headers list these directories last, and that is all they do: nothing is told that one is a system directory. A
+# component that is told so searches those of the packages that it links itself before those of the others from then
+# on, and two packages may have a header of one name as well. The order among the directories of packages stays what it
+# was, and so does the one among all others.
+#
+# It is all of them or none. Where one target of the build takes a directory for a plain one and another for a system
+# one, the sources of the one are compiled with the vendor's header, and those of the other with the project's; and
+# with that directory left where it is and the others moved, two of one package would change places. So where the
+# module finds such a target, or cannot tell, every directory stays where it was, and the configure says why.
+
+# Has the order settled once the top directory is done, and the packages noted of the directory that is read now and
+# of those above it, when each is done: a package that is not GLOBAL is known in the directory that imports it and
+# below, and nowhere else. Deferred, and deferred once more: a project may say what a target is after the call that
+# uses it, or in a call that it defers. The order is deferred once more than that, for it follows
+# _ddd_hand_late_headers, which says what of the components registered late is compiled against the headers.
+function(_ddd_await_packages)
+    # A component takes CMake 3.30, and so may all that follows: ddd_generate() takes an older one, given a PROJECT.
+    if(CMAKE_VERSION VERSION_LESS 3.30)
+        return()
+    endif()
+    get_property(is_awaited GLOBAL PROPERTY DDD_ORDER_AWAITED)
+    if(NOT is_awaited)
+        set_property(GLOBAL PROPERTY DDD_ORDER_AWAITED TRUE)
+        # The packages of the top directory are known when the order is settled.
+        set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY DDD_PACKAGES_AWAITED TRUE)
+        set_property(GLOBAL APPEND PROPERTY DDD_DIRECTORIES_AWAITED "${CMAKE_BINARY_DIR}")
+        define_property(DIRECTORY PROPERTY DDD_IS_ABOVE INHERITED)
+        cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cmake_language DEFER CALL cmake_language DEFER
+                       CALL _ddd_settle_the_order)
+    endif()
+    set(directory "${CMAKE_CURRENT_BINARY_DIR}")
+    while(TRUE)
+        get_property(is_awaited DIRECTORY "${directory}" PROPERTY DDD_PACKAGES_AWAITED)
+        if(is_awaited)
+            return()
+        endif()
+        set_property(DIRECTORY "${directory}" PROPERTY DDD_PACKAGES_AWAITED TRUE)
+        set_property(GLOBAL APPEND PROPERTY DDD_DIRECTORIES_AWAITED "${directory}")
+        cmake_language(DEFER DIRECTORY "${directory}" CALL cmake_language DEFER CALL _ddd_note_packages)
+        # CMake names the one above by its source directory. Where that was added twice, this finds the first of the
+        # two, which may be done, and then no call can be deferred there. So it is asked whether it is above this one:
+        # what is said of it is inherited here. If it is not, nothing leads to the one that is.
+        get_property(above DIRECTORY "${directory}" PROPERTY PARENT_DIRECTORY)
+        set_property(DIRECTORY "${above}" PROPERTY DDD_IS_ABOVE TRUE)
+        get_property(is_above DIRECTORY PROPERTY DDD_IS_ABOVE)
+        set_property(DIRECTORY "${above}" PROPERTY DDD_IS_ABOVE)
+        if(NOT is_above)
+            return()
+        endif()
+        get_property(directory DIRECTORY "${above}" PROPERTY BINARY_DIR)
+    endwhile()
+endfunction()
+
+# Notes the packages that no directory knows but the one that is done and those below it.
+function(_ddd_note_packages)
+    get_property(packages DIRECTORY PROPERTY IMPORTED_TARGETS)
+    foreach(package IN LISTS packages)
+        get_property(known_everywhere TARGET "${package}" PROPERTY IMPORTED_GLOBAL)
+        if(NOT known_everywhere)
+            _ddd_note_target("${package}")
+        endif()
+    endforeach()
+endfunction()
+
+# Notes, by its name, what a target says that bears on the order: which targets it links, which directories are plain
+# ones by it and which are system ones, and what keeps them all where they are.
+#
+# What a property is read into that may not be set is named its_ or is_ something, here and below: the variable is unset
+# then, and a cache variable of the project shows in its place if it has that name.
+function(_ddd_note_target target)
+    foreach(property IN ITEMS BINARY_DIR DDD_IMAGE INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
+        get_property(its_${property} TARGET "${target}" PROPERTY ${property})
+    endforeach()
+    _ddd_read_links(links names interface "${target}")
+    if("${its_DDD_IMAGE}" STREQUAL "")
+        _ddd_note_directories("${target}" "${links}")
+    else()
+        # What the headers of an image carry is the question here, and not what they say, but for this: the project may
+        # have them make system directories of what they carry.
+        _ddd_read_directories(system "${its_INTERFACE_SYSTEM_INCLUDE_DIRECTORIES}")
+        set_property(GLOBAL APPEND PROPERTY "DDD_SYSTEM_BY_${target}" ${system})
+        if("?" IN_LIST system)
+            set_property(GLOBAL APPEND PROPERTY "DDD_HINDRANCES_BY_${target}" "\"${target}\" states its include \
+directories or its links in a way that cannot be read here")
+        endif()
+    endif()
+
+    # The targets that it links, those whose objects are among its sources, and itself: by the name that it gives,
+    # where nothing of that name is known yet. Those that it hands on to whatever links it are told apart, which are
+    # none that it links for itself alone.
+    string(REPLACE "$<LINK_ONLY:" "$<0:" handed "${interface}")
+    _ddd_read_names(handed "${handed}")
+    set_property(GLOBAL APPEND PROPERTY "DDD_LINKED_BY_${target}" "${target}")
+
+    # In another directory than the one that is read now, a name may be that of a package which that directory alone
+    # knows. In this one it is that of nothing if no target has it: an optional package that the build does not have.
+    set(known_here FALSE)
+    if("${its_BINARY_DIR}" STREQUAL "${CMAKE_CURRENT_BINARY_DIR}" AND NOT "${links}" MATCHES "::@")
+        set(known_here TRUE)
+    endif()
+    get_property(is_out_of_sight GLOBAL PROPERTY DDD_PACKAGES_OUT_OF_SIGHT)
+    foreach(name IN LISTS names)
+        set(relations LINKED)
+        if("${name}" IN_LIST handed)
+            list(APPEND relations HANDED)
+        endif()
+        get_property(is_noted GLOBAL PROPERTY "DDD_LINKED_BY_${name}" SET)
+        if(TARGET "${name}" AND (known_here OR NOT "${name}" IN_LIST is_out_of_sight))
+            get_property(name TARGET "${name}" PROPERTY NAME)
+        elseif(NOT known_here AND ("${name}" IN_LIST is_out_of_sight OR ("${name}" MATCHES "::" AND NOT is_noted)))
+            set_property(GLOBAL APPEND PROPERTY "DDD_SYSTEM_BY_${name}" "?")
+            set_property(GLOBAL APPEND PROPERTY "DDD_HINDRANCES_BY_${target}" "\"${target}\" names \"${name}\" in \
+its links, and the top directory does not know it (import it GLOBAL)")
+        endif()
+        foreach(relation IN LISTS relations)
+            set_property(GLOBAL APPEND PROPERTY "DDD_${relation}_BY_${target}" "${name}")
+        endforeach()
+        set_property(GLOBAL APPEND PROPERTY "DDD_SERVED_BY_${name}" "${target}")
+    endforeach()
+endfunction()
+
+# What a target links, without the options of the linker, and the names of what that may be, those among them whose
+# objects are among its sources. And, as it stands, what of that is for whatever links the target.
+function(_ddd_read_links links names interface target)
+    foreach(property IN ITEMS TYPE IMPORTED IMPORTED_CONFIGURATIONS ENABLE_EXPORTS LINK_LIBRARIES
+                              INTERFACE_LINK_LIBRARIES INTERFACE_LINK_LIBRARIES_DIRECT
+                              IMPORTED_LINK_INTERFACE_LIBRARIES SOURCES INTERFACE_SOURCES)
+        get_property(its_${property} TARGET "${target}" PROPERTY ${property})
+    endforeach()
+    set(its_interface "${its_INTERFACE_LINK_LIBRARIES}")
+    if(its_IMPORTED AND "${its_interface}" STREQUAL "" AND NOT "${its_TYPE}" STREQUAL "INTERFACE_LIBRARY")
+        # CMake goes by an older property then, which has one more for each configuration, and one for a build without a
+        # build type. Any of these may stand for the build type.
+        set(its_interface "${its_IMPORTED_LINK_INTERFACE_LIBRARIES}")
+        get_directory_property(build_type DEFINITION CMAKE_BUILD_TYPE)
+        string(TOUPPER "MAP_IMPORTED_CONFIG_${build_type}" property)
+        get_property(its_map TARGET "${target}" PROPERTY "${property}")
+        foreach(configuration IN LISTS build_type its_map its_IMPORTED_CONFIGURATIONS ITEMS NOCONFIG)
+            string(TOUPPER "IMPORTED_LINK_INTERFACE_LIBRARIES_${configuration}" property)
+            get_property(its_older TARGET "${target}" PROPERTY "${property}")
+            string(APPEND its_interface ";${its_older}")
+        endforeach()
+    endif()
+    set(text ";${its_LINK_LIBRARIES};${its_interface};${its_INTERFACE_LINK_LIBRARIES_DIRECT}")
+    # Nothing may link a program that exports none of its symbols, but for one that is imported.
+    if("${its_TYPE}" STREQUAL "EXECUTABLE" AND NOT its_IMPORTED AND NOT "${its_ENABLE_EXPORTS}")
+        set(its_interface "")
+    endif()
+    # An option is no target's name, and may hold any expression. It ends where the expression does in which it is: at a
+    # ">" that it did not open.
+    set(content "[^<>]*(\\$<[^<>]*(\\$<[^<>]*>[^<>]*)*>[^<>]*)*")
+    string(REGEX REPLACE "([;:])-([^;<>$]+|\\$<${content}>|\\$)*" "\\1" text "${text}")
+    string(REGEX MATCHALL "\\$<TARGET_OBJECTS:[^<>]+>" objects "${its_SOURCES};${its_INTERFACE_SOURCES}")
+    _ddd_read_names(named "${text};${objects}")
+    set(${links} "${text}" PARENT_SCOPE)
+    set(${names} "${named}" PARENT_SCOPE)
+    set(${interface} "${its_interface}" PARENT_SCOPE)
+endfunction()
+
+# What the text of a link list names that may be a target. The directories in the path of an archive are none.
+function(_ddd_read_names variable text)
+    _ddd_read_expressions(text "${text}")
+    string(REGEX REPLACE "[^;,]*[/\\\\][^;,]*" "" text "${text}")
+    string(REGEX MATCHALL "[A-Za-z0-9_.+-]+(::[A-Za-z0-9_.+-]+)*" names "${text}")
+    set(${variable} "${names}" PARENT_SCOPE)
+endfunction()
+
+# Notes which directories are plain ones by a target and which are system ones, and what keeps them all where they are.
+#
+# And has the target say it for the headers (_ddd_put_in_order), as INTERFACE_DDD_DIRECTORIES: which directories it
+# publishes, in the words in which it does, and once more the system ones, between two characters that are in no path.
+# CMake collects that along the links as it collects the directories. Something is said where there is none, too: see
+# _ddd_open_the_links.
+function(_ddd_note_directories target links)
+    foreach(property IN ITEMS TYPE IMPORTED SYSTEM IMPORTED_NO_SYSTEM NO_SYSTEM_FROM_IMPORTED SOURCE_DIR BINARY_DIR
+                              INCLUDE_DIRECTORIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
+        get_property(its_${property} TARGET "${target}" PROPERTY ${property})
+    endforeach()
+    if(its_IMPORTED AND "${its_IMPORTED_NO_SYSTEM}")
+        set(its_SYSTEM FALSE)
+    endif()
+    set(hindrances "")
+
+    # To whatever links the target, all that it publishes are system ones, or those that it states with SYSTEM. A
+    # library may state all of them so by an expression that names itself: with those of what it links, if it does.
+    _ddd_published_directories(its_directories "${target}")
+    set(last "${its_INTERFACE_SYSTEM_INCLUDE_DIRECTORIES}")
+    if("${links}" MATCHES "^;*$")
+        string(REPLACE "$<TARGET_PROPERTY:${target},INTERFACE_INCLUDE_DIRECTORIES>" "${its_directories}"
+               last "${last}")
+    endif()
+    _ddd_read_expressions(published "${its_directories}")
+    _ddd_read_expressions(stated "${last}")
+    if("${its_SYSTEM}")
+        set(last "${its_directories}")
+        list(APPEND stated ${published})
+    endif()
+    list(REMOVE_ITEM published "" ${stated})
+    _ddd_read_directories(plain "${published}")
+    _ddd_read_directories(system "${stated}")
+    set(brought "")
+    list(APPEND brought ${plain} ${system})
+    set(missing "")
+    foreach(directory IN LISTS brought)
+        if(NOT "${directory}" MATCHES "^[?]$|[<>]" AND NOT EXISTS "${directory}")
+            list(APPEND missing "${directory}")
+        endif()
+    endforeach()
+    set(said "${its_directories}")
+    _ddd_say_which_are_system_ones(said "${last}")
+    set_property(TARGET "${target}" PROPERTY INTERFACE_DDD_DIRECTORIES "$<BUILD_LOCAL_INTERFACE:${said}>")
+
+    # Its own sources search what it states for them. No property tells what of that is stated with SYSTEM, so what it
+    # publishes as system ones may be either to them. That is left alone in a library, a vendor's above all, and not in
+    # a component, whose sources read what is generated.
+    get_property(component TARGET "${target}" PROPERTY DDD_OWN_JSON SET)
+    set_property(GLOBAL PROPERTY "DDD_TYPE_OF_${target}" "${its_TYPE}")
+    if(NOT its_IMPORTED AND NOT its_TYPE STREQUAL "INTERFACE_LIBRARY" AND (component OR NOT "${its_SYSTEM}"))
+        get_directory_property(adds DIRECTORY "${its_BINARY_DIR}" DEFINITION CMAKE_INCLUDE_CURRENT_DIR)
+        if(adds)
+            list(APPEND its_INCLUDE_DIRECTORIES "${its_BINARY_DIR}" "${its_SOURCE_DIR}")
+        endif()
+        _ddd_read_directories(searched "${its_INCLUDE_DIRECTORIES}")
+        set(own "${searched}")
+        list(REMOVE_ITEM own "" ${system})
+        if(component AND NOT "${own}" STREQUAL "${searched}")
+            list(APPEND hindrances
+                 "\"${target}\" is compiled with an include directory that it publishes as a system one")
+        endif()
+        list(APPEND plain ${own})
+        if("${its_NO_SYSTEM_FROM_IMPORTED}")
+            list(APPEND hindrances "\"${target}\" has NO_SYSTEM_FROM_IMPORTED")
+        endif()
+    endif()
+
+    # What cannot be read is an expression that is not known here, or one that asks which target reads it.
+    _ddd_read_expressions(linked "${links}")
+    if("?" IN_LIST plain OR "?" IN_LIST system OR "${linked}" MATCHES "\\$<"
+       OR "${links};${its_directories}" MATCHES "\\$<TARGET_PROPERTY:[^,<>]*>")
+        list(APPEND hindrances
+             "\"${target}\" states its include directories or its links in a way that cannot be read here")
+    endif()
+    list(REMOVE_ITEM plain "?")
+    set_property(GLOBAL APPEND PROPERTY "DDD_BROUGHT_BY_${target}" ${brought})
+    set_property(GLOBAL APPEND PROPERTY "DDD_PLAIN_BY_${target}" ${plain})
+    set_property(GLOBAL APPEND PROPERTY "DDD_SYSTEM_BY_${target}" ${system})
+    set_property(GLOBAL APPEND PROPERTY "DDD_MISSING_BY_${target}" ${missing})
+    set_property(GLOBAL APPEND PROPERTY "DDD_HINDRANCES_BY_${target}" ${hindrances})
+    if(its_IMPORTED)
+        set_property(GLOBAL APPEND PROPERTY DDD_IMPORTED "${target}")
+    endif()
+endfunction()
+
+# Adds to the directories in <variable> those of them that are system ones, between the two characters that say so.
+function(_ddd_say_which_are_system_ones variable system)
+    if(NOT "${system}" STREQUAL "")
+        string(ASCII 28 begin)
+        string(ASCII 29 end)
+        list(APPEND ${variable} "${begin}" "${system}" "${end}")
+        set(${variable} "${${variable}}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# The include directories that a target publishes, in the words in which it does, and the two that CMake adds for a
+# variable of the target's directory: those show in no property yet. It adds them to no library of objects, to no custom
+# target, and to no program that exports none of its symbols.
+function(_ddd_published_directories variable target)
+    foreach(property IN ITEMS TYPE IMPORTED ENABLE_EXPORTS SOURCE_DIR BINARY_DIR INTERFACE_INCLUDE_DIRECTORIES)
+        get_property(its_${property} TARGET "${target}" PROPERTY ${property})
+    endforeach()
+    if(NOT its_IMPORTED AND NOT its_TYPE MATCHES "^(OBJECT_LIBRARY|UTILITY)$"
+       AND ("${its_ENABLE_EXPORTS}" OR NOT its_TYPE STREQUAL "EXECUTABLE"))
+        get_directory_property(adds DIRECTORY "${its_BINARY_DIR}" DEFINITION CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE)
+        if(adds)
+            list(APPEND its_INTERFACE_INCLUDE_DIRECTORIES "${its_BINARY_DIR}" "${its_SOURCE_DIR}")
+        endif()
+    endif()
+    set(${variable} "${its_INTERFACE_INCLUDE_DIRECTORIES}" PARENT_SCOPE)
+endfunction()
+
+# The text of a property as CMake reads it, without the expressions that pass on what they hold, and without what a
+# condition leaves out that is known by now (_ddd_read_condition). Any other condition counts as met: whatever it comes
+# to, each target and each directory that may come out counts. An expression that is left cannot be read before CMake
+# evaluates it.
+function(_ddd_read_expressions variable text)
+    if("${text}" MATCHES "\\$<")
+        get_directory_property(build_type DEFINITION CMAKE_BUILD_TYPE)
+        string(REPLACE "$<INSTALL_INTERFACE:" "$<0:" text "${text}")
+        string(REPLACE "$<CONFIG>" "${build_type}" text "${text}")
+        string(REPLACE "$<SEMICOLON>" ";" text "${text}")
+        # What an expression holds that itself holds others, of one level.
+        set(content "[^<>]*(\\$<[^<>]*>[^<>]*)*")
+        # A condition is one by its place, whatever its name: an expression that another begins with, or that one of
+        # these is given. The innermost is read first, and nothing is known of one that holds what is none.
+        set(place "\\$<((AND|OR):([01?],)*|(NOT|BOOL|IF):)?")
+        while("${text}" MATCHES "${place}\\$<${content}>")
+            string(REGEX MATCH "(${place})(\\$<[^<>]*>)" expression "${text}")
+            if("${expression}" STREQUAL "")
+                string(REGEX MATCH "(${place})(\\$<${content}>)" expression "${text}")
+            endif()
+            set(before "${CMAKE_MATCH_1}")
+            _ddd_read_condition(met "${CMAKE_MATCH_6}")
+            string(REPLACE "${expression}" "${before}${met}" text "${text}")
+        endwhile()
+        string(REGEX REPLACE "\\$<0:${content}>" "" text "${text}")
+        set(passing "0|1|[?]|IF|BUILD_INTERFACE|BUILD_LOCAL_INTERFACE|LINK_ONLY|COMPILE_ONLY|LINK_LIBRARY|LINK_GROUP")
+        string(APPEND passing "|TARGET_NAME|TARGET_NAME_IF_EXISTS|TARGET_OBJECTS|TARGET_FILE|TARGET_LINKER_FILE")
+        set(text ";${text};")
+        while("${text}" MATCHES "([;:,])\\$<((${passing}):[^<>]*)>([;,>])")
+            # To match sets these anew, and leaves one unset that is empty.
+            set(expression "${CMAKE_MATCH_0}")
+            set(before "${CMAKE_MATCH_1}")
+            set(held "${CMAKE_MATCH_2}")
+            set(after "${CMAKE_MATCH_4}")
+            if("${held}" MATCHES "^IF:[?]")
+                string(REPLACE "," ";" held "${held}")
+            endif()
+            # All of it at once: a "^" may match again behind what was replaced (CMP0186). And each form for itself:
+            # before CMake 4.1 it is an error to name a part that a match leaves out.
+            if("${held}" MATCHES "^0:")
+                set(held "")
+            elseif("${held}" MATCHES "^IF:0,")
+                string(REGEX REPLACE "^IF:0,[^,]*,(.*)$" "\\1" held "${held}")
+            elseif("${held}" MATCHES "^IF:1,")
+                string(REGEX REPLACE "^IF:1,([^,]*),.*$" "\\1" held "${held}")
+            else()
+                string(REGEX REPLACE "^[^:]*:(.*)$" "\\1" held "${held}")
+            endif()
+            string(REPLACE "${expression}" "${before}${held}${after}" text "${text}")
+        endwhile()
+    endif()
+    set(${variable} "${text}" PARENT_SCOPE)
+endfunction()
+
+# What a condition comes to: 0 or 1 where that is known while CMake configures, which are an option of the project, the
+# system that the build is for and the compiler, and "?" where it is not. The build type is not known either: each
+# directory may set its own, and an imported target may have another stand for it.
+function(_ddd_read_condition variable condition)
+    set(met "?")
+    set(off "0|[Nn][Oo]?|[Oo][Ff][Ff]|[Ff][Aa][Ll][Ss][Ee]|[Ii][Gg][Nn][Oo][Rr][Ee]|(.*-)?NOTFOUND")
+    if("${condition}" MATCHES "^\\$<(BOOL:(${off})?|NOT:1|AND:(.*,)?0(,.*)?|OR:0(,0)*)>$")
+        set(met 0)
+    elseif("${condition}" MATCHES "^\\$<(BOOL:[^?<>]*|NOT:0|AND:1(,1)*|OR:(.*,)?1(,.*)?)>$")
+        set(met 1)
+    elseif("${condition}" MATCHES "^\\$<(PLATFORM|C_COMPILER|CXX_COMPILER)_ID:[^<>]*>$")
+        set(id "CMAKE_${CMAKE_MATCH_1}_ID")
+        set(CMAKE_PLATFORM_ID "${CMAKE_SYSTEM_NAME}")
+        string(REGEX REPLACE "^[^:]*:|>$" "" any_of "${condition}")
+        string(REPLACE "," ";" any_of "${any_of}")
+        # Nothing is known of a language that this directory does not enable: another may.
+        if(DEFINED "${id}")
+            set(met 0)
+            if("${${id}}" IN_LIST any_of)
+                set(met 1)
+            endif()
+        endif()
+    endif()
+    set(${variable} "${met}" PARENT_SCOPE)
+endfunction()
+
+# The directories that a text names, each by where it is, in the order of the text, and "?" as well where it cannot be
+# read. What the compiler searches in any case is left out, as CMake names it to none.
+function(_ddd_read_directories variable text)
+    set(directories "")
+    _ddd_read_expressions(text "${text}")
+    # A ">" that ends no expression would end the one in which the target says it.
+    if("${text}" MATCHES "[<>]")
+        set(directories "?")
+    endif()
+    cmake_policy(PUSH)
+    # A link before a ".." leads where the link does, as it does for the compiler.
+    cmake_policy(SET CMP0152 NEW)
+    foreach(directory IN LISTS text)
+        if(IS_ABSOLUTE "${directory}")
+            # CMake warns of a path that leads nowhere: one that a step of the build creates does until then.
+            if(EXISTS "${directory}")
+                file(REAL_PATH "${directory}" directory)
+            else()
+                get_filename_component(directory "${directory}" ABSOLUTE)
+            endif()
+            list(APPEND directories "${directory}")
+        endif()
+    endforeach()
+    cmake_policy(POP)
+    # Which are none known here where another directory enables C, and this one does not.
+    get_directory_property(implicit DEFINITION CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES)
+    list(REMOVE_ITEM directories "" ${implicit})
+    set(${variable} "${directories}" PARENT_SCOPE)
+endfunction()
+
+# The targets that the given ones reach, themselves among them: along the links of each (LINKED), along those that each
+# hands on to whatever links it (HANDED), or against them, to what links it (SERVED). Each is noted first if asked for.
+function(_ddd_follow_the_links variable noting relation)
+    set(reached "")
+    set(pending "${ARGN}")
+    while(NOT "${pending}" STREQUAL "")
+        set(further "")
+        foreach(target IN LISTS pending)
+            if(TARGET "${target}")
+                get_property(target TARGET "${target}" PROPERTY NAME)
+            endif()
+            if(NOT DEFINED "is_passed_${target}")
+                set("is_passed_${target}" TRUE)
+                list(APPEND reached "${target}")
+                if(noting AND TARGET "${target}")
+                    _ddd_note_target("${target}")
+                endif()
+                get_property(its_links GLOBAL PROPERTY "DDD_${relation}_BY_${target}")
+                list(APPEND further ${its_links})
+            endif()
+        endforeach()
+        set(pending "${further}")
+    endwhile()
+    set(${variable} "${reached}" PARENT_SCOPE)
+endfunction()
+
+# Goes through every directory of the build. Notes by each target, and by each package that is known here, which of them
+# link it (SERVED), and sets <packages> to these packages. Notes which are out of sight: those that one directory alone
+# knows, and that calls nothing of this module, nor does one below it (_ddd_note_packages). Sets <variable> to what is
+# said of those that a further copy of a source directory imports.
+#
+# CMake names the directories below another by their sources, and finds by a source the first directory that it was
+# added as. One that calls the module is noted by where it is built, and asked for itself. Any other that is added
+# again is taken for the first, but for its packages, which may be others: nothing is known of these, unless the first
+# is the top directory, where each of them is known. A directory is gone into once more at most, since one may be added
+# below itself, and is among those below it then.
+function(_ddd_walk_the_directories variable packages)
+    set(hindrances "")
+    set(known "")
+    set(out_of_sight "")
+    set(walked "")
+    set(walked_again "")
+    get_property(awaited GLOBAL PROPERTY DDD_DIRECTORIES_AWAITED)
+    foreach(directory IN LISTS awaited)
+        get_property(source DIRECTORY "${directory}" PROPERTY SOURCE_DIR)
+        list(APPEND "awaited_${source}" "${directory}")
+    endforeach()
+    set(sources "${CMAKE_SOURCE_DIR}")
+    while(NOT "${sources}" STREQUAL "")
+        list(POP_FRONT sources source)
+        list(LENGTH "awaited_${source}" calls)
+        if(calls)
+            list(POP_FRONT "awaited_${source}" directory)
+        else()
+            get_property(directory DIRECTORY "${source}" PROPERTY BINARY_DIR)
+        endif()
+        if("${directory}" IN_LIST walked_again)
+            continue()
+        elseif("${directory}" IN_LIST walked)
+            list(APPEND walked_again "${directory}")
+        endif()
+        get_property(below DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+        list(APPEND sources ${below})
+        get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+        get_property(imported DIRECTORY "${directory}" PROPERTY IMPORTED_TARGETS)
+        foreach(package IN LISTS imported)
+            set(known_everywhere FALSE)
+            if(TARGET "${package}")
+                list(APPEND known "${package}")
+                list(APPEND targets "${package}")
+                get_property(known_everywhere TARGET "${package}" PROPERTY IMPORTED_GLOBAL)
+            endif()
+            if(calls OR known_everywhere OR "${source}" STREQUAL "${CMAKE_SOURCE_DIR}")
+                continue()
+            elseif("${directory}" IN_LIST walked)
+                list(APPEND hindrances "\"${source}\" is added more than once, and imports what the top directory does \
+not know (import it GLOBAL)")
+            else()
+                list(APPEND out_of_sight "${package}")
+            endif()
+        endforeach()
+        foreach(target IN LISTS targets)
+            _ddd_read_links(links names interface "${target}")
+            foreach(name IN LISTS names)
+                if(TARGET "${name}")
+                    get_property(name TARGET "${name}" PROPERTY NAME)
+                endif()
+                set_property(GLOBAL APPEND PROPERTY "DDD_SERVED_BY_${name}" "${target}")
+            endforeach()
+        endforeach()
+        list(APPEND walked "${directory}")
+    endwhile()
+    set_property(GLOBAL PROPERTY DDD_PACKAGES_OUT_OF_SIGHT "${out_of_sight}")
+    set(${variable} "${hindrances}" PARENT_SCOPE)
+    set(${packages} "${known}" PARENT_SCOPE)
+endfunction()
+
+# What keeps every directory where it is, as far as the targets say it: see above. Sets <found> to whether any of a
+# package is among those that the components bring at all.
+function(_ddd_hindrances variable found)
+    _ddd_walk_the_directories(hindrances packages)
+    get_property(images GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    get_property(registered GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
+    # The programs with what is generated for an image in them have to find what that finds, whatever brings it to them:
+    # a unit test with a main() of its own, by a library that it links say.
+    set(definitions "")
+    set(headers "")
+    foreach(image IN LISTS images)
+        get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+        list(APPEND definitions ${stem}_ddd_globals)
+        list(APPEND headers ${stem}_ddd_headers)
+    endforeach()
+    _ddd_follow_the_links(programs FALSE SERVED ${definitions})
+    _ddd_follow_the_links(all TRUE LINKED ${registered} ${images} ${programs})
+    _ddd_follow_the_links(carried FALSE HANDED ${registered})
+    foreach(target IN LISTS all)
+        get_property(its_own GLOBAL PROPERTY "DDD_HINDRANCES_BY_${target}")
+        list(APPEND hindrances ${its_own})
+        foreach(kind IN ITEMS PLAIN SYSTEM)
+            get_property(its_directories GLOBAL PROPERTY "DDD_${kind}_BY_${target}")
+            foreach(directory IN LISTS its_directories)
+                string(TOLOWER "${directory}" directory)
+                set("${kind}_${directory}" "${target}")
+            endforeach()
+        endforeach()
+    endforeach()
+    set(any FALSE)
+    set(missing "")
+    foreach(target IN LISTS carried)
+        get_property(its_missing GLOBAL PROPERTY "DDD_MISSING_BY_${target}")
+        list(APPEND missing ${its_missing})
+        # A component of headers alone hands on what the project has these say, and that brings no package.
+        get_property(its_system GLOBAL PROPERTY "DDD_SYSTEM_BY_${target}")
+        if(NOT "${its_system}" STREQUAL "" AND NOT "${target}" IN_LIST headers)
+            set(any TRUE)
+        endif()
+        get_property(its_directories GLOBAL PROPERTY "DDD_BROUGHT_BY_${target}")
+        foreach(directory IN LISTS its_directories)
+            string(TOLOWER "${directory}" key)
+            if(DEFINED "PLAIN_${key}" AND DEFINED "SYSTEM_${key}")
+                list(APPEND hindrances "\"${directory}\" is a system include directory by \"${SYSTEM_${key}}\", and \
+\"${PLAIN_${key}}\" has it among its own")
+            endif()
+        endforeach()
+    endforeach()
+
+    # What the project has the headers of an image list is a plain directory to whatever reads them, unless they say of
+    # it that it is a system one.
+    foreach(image IN LISTS images)
+        get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+        _ddd_stated_directories(first behind ${image})
+        get_property(its_system GLOBAL PROPERTY "DDD_SYSTEM_BY_${stem}_ddd_headers")
+        list(REMOVE_ITEM first "" ${its_system})
+        list(REMOVE_ITEM behind "" ${its_system})
+        foreach(directory IN LISTS first behind)
+            string(TOLOWER "${directory}" key)
+            if("${directory}" STREQUAL "?")
+                list(APPEND hindrances "\"${stem}_ddd_headers\" states its include directories or its links in a way \
+that cannot be read here")
+            elseif(DEFINED "SYSTEM_${key}")
+                list(APPEND hindrances "\"${directory}\" is a system include directory by \"${SYSTEM_${key}}\", and \
+\"${stem}_ddd_headers\" has it among its own")
+            endif()
+        endforeach()
+    endforeach()
+
+    # CMake stops where an imported target brings a directory that does not exist, unless what reads it has it by a
+    # target that it links before that one. The headers in order name each once more, and an imported target may hand
+    # them on, by itself or by a component of headers alone, which hands them on too: it would have CMake stop where it
+    # did not, whatever links it.
+    if(any AND NOT "${missing}" STREQUAL "")
+        _ddd_follow_the_links(ignored TRUE HANDED ${packages})
+        get_property(imported GLOBAL PROPERTY DDD_IMPORTED)
+        list(REMOVE_DUPLICATES imported)
+        foreach(target IN LISTS imported)
+            get_property(is_linked GLOBAL PROPERTY "DDD_SERVED_BY_${target}" SET)
+            _ddd_images_behind(its_images HANDED "${target}")
+            if(is_linked AND NOT "${its_images}" STREQUAL "")
+                foreach(directory IN LISTS missing)
+                    list(APPEND hindrances "\"${directory}\" does not exist, and \"${target}\", which is imported, \
+hands the headers on")
+                endforeach()
+            endif()
+        endforeach()
+    endif()
+    set(${variable} "${hindrances}" PARENT_SCOPE)
+    set(${found} "${any}" PARENT_SCOPE)
+endfunction()
+
+# The images whose headers the given targets reach, as _ddd_follow_the_links does.
+function(_ddd_images_behind variable relation)
+    _ddd_follow_the_links(reached FALSE ${relation} ${ARGN})
+    set(images "")
+    foreach(target IN LISTS reached)
+        if(TARGET "${target}")
+            get_property(its_image TARGET "${target}" PROPERTY DDD_IMAGE)
+            list(APPEND images ${its_image})
+        endif()
+    endforeach()
+    set(${variable} "${images}" PARENT_SCOPE)
+endfunction()
+
+# What the headers of an image list up to their own directory, that of the generated headers, or up to the last of it
+# where the project states it once more before the module does. It stays there, whatever package has that for one of its
+# own, and so does what the project has put before it. That is nothing where the project has taken their directory away.
+function(_ddd_list_up_to_the_output variable headers)
+    get_property(output TARGET ${headers} PROPERTY DDD_OUTPUT)
+    get_property(its_directories TARGET ${headers} PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+    _ddd_read_directories(output "${output}")
+    set(count 0)
+    set(place 0)
+    foreach(directory IN LISTS its_directories)
+        math(EXPR count "${count} + 1")
+        _ddd_read_directories(directory "${directory}")
+        if("${directory}" STREQUAL "${output}")
+            set(place ${count})
+        elseif(place)
+            break()
+        endif()
+    endforeach()
+    list(SUBLIST its_directories 0 ${place} listed)
+    set(${variable} "${listed}" PARENT_SCOPE)
+endfunction()
+
+# The directories that the project has the headers of an image list, by a call of its own or by a variable of the
+# directory of the image (_ddd_published_directories): <first> before the generated ones, and <behind> with those that
+# the components bring. That of the generated ones is none of them, however often it is listed.
+function(_ddd_stated_directories first behind image)
+    get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+    _ddd_list_up_to_the_output(before ${stem}_ddd_headers)
+    _ddd_published_directories(directories ${stem}_ddd_headers)
+    foreach(ignored IN LISTS before)
+        list(POP_FRONT directories)
+    endforeach()
+    # What the module has them list beside these: for the components registered before the call, which the headers of an
+    # image that is given a PROJECT do not carry, and for those registered after it (_ddd_ask_the_links).
+    get_property(is_given TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS SET)
+    if(NOT is_given)
+        get_property(its_components GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
+        list(TRANSFORM its_components PREPEND "$<TARGET_PROPERTY:")
+        list(TRANSFORM its_components APPEND ",INTERFACE_INCLUDE_DIRECTORIES>")
+        list(REMOVE_ITEM directories "" ${its_components})
+    endif()
+    list(FILTER directories EXCLUDE REGEX "\\$<GENEX_EVAL:\\$<1:\\$><0:")
+    get_property(output TARGET ${stem}_ddd_headers PROPERTY DDD_OUTPUT)
+    _ddd_read_directories(output "${output}")
+    _ddd_read_directories(before "${before}")
+    _ddd_read_directories(directories "${directories}")
+    list(REMOVE_ITEM before "" ${output})
+    list(REMOVE_ITEM directories "" ${output})
+    set(${first} "${before}" PARENT_SCOPE)
+    set(${behind} "${directories}" PARENT_SCOPE)
+endfunction()
+
+# Says of each image, as DDD_ORDER_LIKE, by the headers of which image the order of its own goes, and adds to
+# <variable> what keeps them all as they are.
+#
+# What is generated for an image has to find what the components find that it links, and these are compiled once,
+# against the headers of one image. Where that is another image, the product of a unit test say, they never searched
+# what was registered after its call, the fakes of the test among them. So the headers of the test list what was
+# registered before that call first, its packages before the fakes, and then what the test alone brings, packages last
+# again. That takes the headers of the product to carry no other directory, and both to list the components in that
+# order, as they do unless the project makes another list of either: no order of the one is sure to do then.
+#
+# An image whose components are all compiled without generated headers has none, and its headers stay as they are:
+# those components find what their own links bring, and nothing can be told of that. Nor is there one for an image that
+# is given a PROJECT, whose headers carry nothing of a component: what is compiled against them does as well.
+function(_ddd_note_whose_order variable)
+    get_property(generated GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    get_property(registered GLOBAL PROPERTY DDD_COMPONENT_TARGETS)
+    list(REMOVE_DUPLICATES registered)
+    set(reasons "")
+    set(read "")
+    set(read_for_others "")
+    set(images "")
+    set(given "")
+    foreach(image IN LISTS generated)
+        get_property(is_given TARGET ${image} PROPERTY DDD_PROJECT_COMPONENTS SET)
+        if(is_given)
+            list(APPEND given ${image})
+        else()
+            list(APPEND images ${image})
+        endif()
+    endforeach()
+    foreach(image IN LISTS images)
+        get_property(number_${image} TARGET ${image} PROPERTY DDD_REGISTERED_BEFORE)
+        get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+        get_property(is_system TARGET ${stem}_ddd_headers PROPERTY SYSTEM)
+        if(is_system)
+            list(APPEND reasons "\"${stem}_ddd_headers\" has its SYSTEM property set")
+        endif()
+        get_property(its_links GLOBAL PROPERTY "DDD_LINKED_BY_${image}")
+        list(REMOVE_ITEM its_links ${image} ${stem}_ddd_globals)
+        _ddd_follow_the_links(linked_${image} FALSE LINKED ${its_links})
+        _ddd_images_behind(others_${image} LINKED ${its_links})
+        list(REMOVE_ITEM others_${image} "" ${given})
+        list(APPEND read ${others_${image}})
+        set(compiled FALSE)
+        if("${others_${image}}" STREQUAL "")
+            foreach(component IN LISTS registered)
+                # As it was noted: another directory may have imported it for itself.
+                get_property(its_type GLOBAL PROPERTY "DDD_TYPE_OF_${component}")
+                if("${component}" IN_LIST linked_${image} AND NOT "${its_type}" STREQUAL "INTERFACE_LIBRARY")
+                    set(compiled TRUE)
+                endif()
+            endforeach()
+        endif()
+        if(NOT compiled)
+            list(APPEND read ${image})
+        endif()
+        list(REMOVE_ITEM others_${image} ${image})
+        list(APPEND read_for_others ${others_${image}})
+    endforeach()
+
+    list(REMOVE_DUPLICATES read_for_others)
+    foreach(image IN LISTS read_for_others)
+        # What its headers carry beside what the components bring that were registered before its call.
+        set(more_${image} "")
+        foreach(other IN LISTS others_${image})
+            list(APPEND more_${image} "\"${image}\" links some that read those of \"${other}\"")
+        endforeach()
+        list(SUBLIST registered 0 ${number_${image}} carried)
+        list(TRANSFORM carried REPLACE "^(.+)$" "$<TARGET_PROPERTY:\\1,INTERFACE_INCLUDE_DIRECTORIES>"
+             OUTPUT_VARIABLE called_with_${image})
+        _ddd_images_behind(behind HANDED ${carried})
+        list(REMOVE_ITEM behind "" ${image} ${given})
+        foreach(other IN LISTS behind)
+            list(APPEND more_${image} "the headers of \"${image}\" bring those of \"${other}\"")
+        endforeach()
+        _ddd_stated_directories(ignored stated ${image})
+        _ddd_follow_the_links(bringing FALSE HANDED ${carried})
+        set(brought "?")
+        foreach(target IN LISTS bringing)
+            get_property(its_directories GLOBAL PROPERTY "DDD_BROUGHT_BY_${target}")
+            list(APPEND brought ${its_directories})
+        endforeach()
+        list(REMOVE_ITEM stated ${brought})
+        if(NOT "${stated}" STREQUAL "")
+            list(APPEND more_${image} "the headers of \"${image}\" list a directory that no component brings")
+        endif()
+        set(registered_after "${registered}")
+        list(REMOVE_ITEM registered_after "" ${carried})
+        foreach(component IN LISTS registered_after)
+            if("${component}" IN_LIST linked_${image})
+                list(APPEND more_${image}
+                     "\"${image}\" links \"${component}\", which is registered after ddd_generate(${image})")
+            endif()
+        endforeach()
+    endforeach()
+
+    foreach(image IN LISTS images)
+        set(like "")
+        if("${image}" IN_LIST read)
+            set(like ${image})
+        endif()
+        foreach(other IN LISTS others_${image})
+            set(against "${more_${other}}")
+            if(number_${image} LESS number_${other})
+                list(APPEND against "ddd_generate(${other}) is called after ddd_generate(${image})")
+            else()
+                foreach(either IN ITEMS ${other} ${image})
+                    get_property(stem TARGET ${either} PROPERTY DDD_STEM)
+                    get_property(its_directories TARGET ${stem}_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+                    _ddd_list_up_to_the_output(as_called ${stem}_ddd_headers)
+                    list(APPEND as_called ${called_with_${other}})
+                    list(LENGTH as_called count)
+                    list(SUBLIST its_directories 0 ${count} listed)
+                    if(NOT "${listed}" STREQUAL "${as_called}")
+                        list(APPEND against "the headers of \"${either}\" do not list first what is registered \
+before ddd_generate(${other})")
+                    endif()
+                endforeach()
+            endif()
+            foreach(third IN LISTS others_${image})
+                if(NOT "${third}" STREQUAL "${other}")
+                    list(APPEND against "some that read those of \"${third}\"")
+                endif()
+            endforeach()
+            foreach(reason IN LISTS against)
+                list(APPEND reasons
+                     "\"${image}\" links components that read the headers of \"${other}\", and ${reason}")
+            endforeach()
+            set(like ${other})
+        endforeach()
+        set_property(TARGET ${image} PROPERTY DDD_ORDER_LIKE "${like}")
+    endforeach()
+    set(${variable} "${${variable}};${reasons}" PARENT_SCOPE)
+endfunction()
+
+# Sets <variable> to what the headers of an image list for the directories that they carry to be searched in order: the
+# others, and then those of packages, each in the order in which <carried> brings them to the target that reads the
+# headers. <all> is what the targets that <carried> asks say of their directories (_ddd_note_directories).
+#
+# <all> tells which are a package's. It may bring more than <carried> does, too. A component of headers alone hands the
+# generated ones on, so a target that links it comes to them by it. CMake is reading that component then, and the
+# headers bring nothing of it. What it links after the headers would come after all that these bring, and be hidden by
+# the packages of others. The headers list that before the packages, in the order in which it comes later.
+#
+# CMake follows a property along the links once for one reader, so each of the two is asked for once here: they become
+# one text, and this is taken apart. <all> comes first, for a component may hand on the headers of another image, which
+# ask for it within what is carried. Say <carried> brings p, b and a, and <all> brings a, p, b and c, and p is a
+# package's.
+# With "(" and ")" for the two characters around it in <all>, and "|" and "?" for two more, that is
+#   )|a|p|(|p|)|b|c|(|?|p|b|a                     one text, and as three
+#   |p|| ; ?|p|b|a|)|a|p|(|p|)|b|c|(| ; (|p|b|a   the packages ; what is carried, and all ; what is carried
+#   p ; ? ; b ; a ; ) ; ( ; c ; (|p|b|a           with the first two taken apart, each kept where it comes first
+#   b ; a ; c ; p ; b ; a                         and without what comes before the "?".
+# The headers list each where it comes first here: b, a, c and p.
+function(_ddd_put_in_order variable all carried)
+    string(ASCII 28 begin)
+    string(ASCII 29 end)
+    string(ASCII 30 mark)
+    string(ASCII 31 and)
+    set(order "$<JOIN:${end};${all};${begin};${mark};${carried},${and}>")
+    set(parts "\\1$<SEMICOLON>${mark}\\2${and}\\1$<SEMICOLON>${begin}\\2")
+    set(order "$<LIST:TRANSFORM,${order},REPLACE,^(.*)${mark}(.*)$,${parts}>")
+    set(order "$<LIST:TRANSFORM,${order},REPLACE,${end}[^${begin}]*${begin},,AT,0>")
+    set(order "$<LIST:TRANSFORM,${order},REPLACE,${and},$<SEMICOLON>,AT,0,1>")
+    set(order "$<JOIN:$<REMOVE_DUPLICATES:${order}>,${and}>")
+    set(order "$<LIST:TRANSFORM,${order},REPLACE,^.*${mark},>")
+    set(order "$<LIST:TRANSFORM,${order},REPLACE,${and}[${begin}${end}${and}]*,$<SEMICOLON>>")
+    set(${variable} "$<BUILD_LOCAL_INTERFACE:${order}>" PARENT_SCOPE)
+endfunction()
+
+# Settles in which order the headers of each image carry the directories.
+function(_ddd_settle_the_order)
+    # A component registered by a deferred call that is still to come has it settled again.
+    set_property(GLOBAL PROPERTY DDD_ORDER_AWAITED FALSE)
+    get_property(is_generated GLOBAL PROPERTY DDD_GENERATED_IMAGES SET)
+    if(NOT is_generated)
+        return()
+    endif()
+    get_property(images GLOBAL PROPERTY DDD_GENERATED_IMAGES)
+    foreach(image IN LISTS images)
+        # What was said here before is taken back: they may carry more by now.
+        get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+        get_property(its_order TARGET ${stem}_ddd_headers PROPERTY DDD_ORDER)
+        if(NOT "${its_order}" STREQUAL "")
+            get_property(directories TARGET ${stem}_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+            get_property(its_directories TARGET ${stem}_ddd_headers PROPERTY DDD_ORDER_OF)
+            string(REPLACE "${its_order}" "${its_directories}" directories "${directories}")
+            set_property(TARGET ${stem}_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${directories}")
+        endif()
+    endforeach()
+    _ddd_hindrances(hindrances any)
+    _ddd_note_whose_order(hindrances)
+    list(REMOVE_ITEM hindrances "")
+    list(REMOVE_DUPLICATES hindrances)
+    if(any AND NOT "${hindrances}" STREQUAL "")
+        list(LENGTH hindrances count)
+        list(SUBLIST hindrances 0 5 shown)
+        list(JOIN shown "\n     " shown)
+        message(STATUS "ddd_generate: where a package and the project have a header of one name, what is generated may "
+                       "find the package's: the include directories of packages are not searched last. ${count} "
+                       "reason(s), five at most shown:\n     ${shown}")
+    endif()
+
+    foreach(image IN LISTS images)
+        get_property(stem TARGET ${image} PROPERTY DDD_STEM)
+        set(headers ${stem}_ddd_headers)
+        # They say what they carry as each target does: a component may hand them on to the headers of another image.
+        _ddd_published_directories(carried ${headers})
+        list(TRANSFORM carried REPLACE "," "$<COMMA>" REGEX "^[^<>]*$")
+        string(REPLACE "INTERFACE_INCLUDE_DIRECTORIES" "INTERFACE_DDD_DIRECTORIES" all "${carried}")
+        string(REPLACE "DDD_LATE_USAGE_" "DDD_LATE_DIRECTORIES_" all "${all}")
+        # The project may have them make system directories of some, which are listed with those of packages.
+        get_property(its_system TARGET ${headers} PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
+        list(TRANSFORM its_system REPLACE "," "$<COMMA>" REGEX "^[^<>]*$")
+        set(said "${all}")
+        _ddd_say_which_are_system_ones(said "${its_system}")
+        set_property(TARGET ${headers} PROPERTY INTERFACE_DDD_DIRECTORIES "$<BUILD_LOCAL_INTERFACE:${said}>")
+
+        get_property(its_like TARGET ${image} PROPERTY DDD_ORDER_LIKE)
+        if(NOT any OR NOT "${hindrances}" STREQUAL "" OR "${its_like}" STREQUAL "")
+            continue()
+        endif()
+        get_property(directories TARGET ${headers} PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+        _ddd_list_up_to_the_output(first ${headers})
+        foreach(ignored IN LISTS first)
+            list(POP_FRONT directories)
+            list(POP_FRONT carried)
+            list(POP_FRONT all)
+        endforeach()
+        _ddd_say_which_are_system_ones(all "${its_system}")
+        _ddd_put_in_order(order "${all}" "${carried}")
+        if(NOT "${its_like}" STREQUAL "${image}")
+            # What was registered before the call of the other image is listed first, and is put in order for itself.
+            # CMake may leave out of the rest what it has followed for that, or not: each is listed once in the end.
+            get_property(count TARGET ${its_like} PROPERTY DDD_REGISTERED_BEFORE)
+            list(SUBLIST carried 0 ${count} carried)
+            list(SUBLIST all 0 ${count} all)
+            _ddd_put_in_order(like "${all}" "${carried}")
+            set(order "${like};${order}")
+        endif()
+        # What was listed follows what is in order: that is all of it in an export, and nothing here. Each is listed
+        # once and nothing is empty: a command of the project may put an option before each item.
+        set_property(TARGET ${headers} PROPERTY DDD_ORDER_OF "${directories}")
+        list(TRANSFORM directories REPLACE "," "$<COMMA>" REGEX "^[^<>]*$")
+        set(order "$<FILTER:$<REMOVE_DUPLICATES:${order};${directories}>,INCLUDE,.>")
+        set_property(TARGET ${headers} PROPERTY DDD_ORDER "${order}")
+        set_property(TARGET ${headers} PROPERTY INTERFACE_INCLUDE_DIRECTORIES ${first} "${order}")
+    endforeach()
+endfunction()
+
 # Does for a target registered with ddd_add_component() after the call that generates an image what the call did for
 # those registered by then: in the collected mode <stem>_ddd_headers carries the compile usage it publishes; and in
 # either mode it is handed the headers, unless NO_PROPAGATE_HEADERS was given. The description of such a target travels
@@ -1033,8 +1939,12 @@ function(_ddd_serve_late_component target)
     foreach(image IN LISTS images)
         get_property(number TARGET ${image} PROPERTY DDD_NUMBER)
         # With and without the prefix, the image being a target that may be registered: no link brings it its own.
-        set_property(TARGET ${target} PROPERTY DDD_LATE_USAGE_${number} ${read_as})
-        set_property(TARGET ${target} PROPERTY INTERFACE_DDD_LATE_USAGE_${number} "$<BUILD_LOCAL_INTERFACE:${read_as}>")
+        # Twice, since CMake follows a property along the links once in what it evaluates for one reader, and the order
+        # of the include directories asks for the names as well (_ddd_put_in_order).
+        foreach(property IN ITEMS DDD_LATE_USAGE_${number} DDD_LATE_DIRECTORIES_${number})
+            set_property(TARGET ${target} PROPERTY ${property} ${read_as})
+            set_property(TARGET ${target} PROPERTY INTERFACE_${property} "$<BUILD_LOCAL_INTERFACE:${read_as}>")
+        endforeach()
         _ddd_ask_the_links(${image})
     endforeach()
     set_property(GLOBAL PROPERTY DDD_REGISTERED_LATE TRUE)
@@ -1080,7 +1990,7 @@ function(_ddd_ask_the_links image)
     set(linked "")
     if(NOT given)
         get_property(number TARGET ${image} PROPERTY DDD_NUMBER)
-        list(APPEND asked_for DDD_LATE_USAGE_${number})
+        list(APPEND asked_for DDD_LATE_USAGE_${number} DDD_LATE_DIRECTORIES_${number})
         set(linked "$<TARGET_PROPERTY:${image},DDD_LATE_USAGE_${number}>")
     endif()
     set(since ${linked} "$<TARGET_PROPERTY:${image},DDD_HEADERS_USAGE>")
@@ -1132,6 +2042,7 @@ function(_ddd_hand_late_headers)
     get_property(stem TARGET ${image} PROPERTY DDD_STEM)
     if(NOT TARGET ${stem}_ddd_late_headers)
         add_library(${stem}_ddd_late_headers INTERFACE)
+        set_property(TARGET ${stem}_ddd_late_headers PROPERTY DDD_IMAGE ${image})
         add_dependencies(${stem}_ddd_late_headers ${stem}_ddd_generation)
         set(is_linked "$<IN_LIST:$<TARGET_PROPERTY:NAME>,$<TARGET_PROPERTY:${image},DDD_LINKED_TARGETS>>")
         foreach(usage IN ITEMS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS)
@@ -1659,6 +2570,8 @@ function(ddd_generate image)
     add_library(${image_stem}_ddd_headers INTERFACE)
     target_include_directories(${image_stem}_ddd_headers INTERFACE "${arg_OUTPUT_DIRECTORY}")
     add_dependencies(${image_stem}_ddd_headers ${image_stem}_ddd_generation)
+    set_property(TARGET ${image_stem}_ddd_headers PROPERTY DDD_IMAGE ${image})
+    set_property(TARGET ${image_stem}_ddd_headers PROPERTY DDD_OUTPUT "${arg_OUTPUT_DIRECTORY}")
 
     # ddd_types.h includes the headers declaring the external types, so the generated headers cannot be compiled by
     # the include directory alone: in the collected mode this target also carries the interface compile usage of
@@ -1684,7 +2597,10 @@ function(ddd_generate image)
     list(LENGTH images number)
     set_property(TARGET ${image} PROPERTY DDD_NUMBER ${number})
     set_property(GLOBAL APPEND PROPERTY DDD_GENERATED_IMAGES ${image})
+    _ddd_await_packages()
     if(NOT arg_PROJECT)
+        list(LENGTH registered count)
+        set_property(TARGET ${image} PROPERTY DDD_REGISTERED_BEFORE ${count})
         foreach(component IN LISTS registered)
             target_include_directories(${image_stem}_ddd_headers INTERFACE
                                        "$<TARGET_PROPERTY:${component},INTERFACE_INCLUDE_DIRECTORIES>")

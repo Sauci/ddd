@@ -38,7 +38,7 @@ import sys
 import sysconfig
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
@@ -73,6 +73,11 @@ PLUGIN = EXAMPLES / "plugins" / "ddd_layout.py"
 TEMPLATES = EXAMPLES / "templates"
 
 
+FIVE_MINUTES = 300
+"""How long one cmake invocation may take, in seconds, which none comes near: a configure that
+never ends fails its test, and does not keep the suite until the memory is full."""
+
+
 def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.CompletedProcess[str]:
     """One cmake invocation, its output kept for the failure message. ``site`` is a directory
     the tool may import modules from, as an installed plugin is. A build that succeeds has each
@@ -80,7 +85,13 @@ def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.Co
     path = os.pathsep.join([str(ROOT / "src"), *([str(site)] if site else [])])
     env = {**os.environ, "PYTHONPATH": path, "PYTHONUTF8": "1"}
     run = subprocess.run(
-        [CMAKE, *arguments], cwd=cwd, env=env, capture_output=True, text=True, check=False
+        [CMAKE, *arguments],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=FIVE_MINUTES,
     )
     if arguments[:1] == ("--build",) and run.returncode == 0:
         read_every_a2l(cwd / arguments[1])
@@ -3433,6 +3444,2911 @@ endfunction()
         self.write(tmp_path, *pieces, look + self.ONCE_DONE)
         self.give(tmp_path)
         assert "asked for []" in configure(tmp_path, tmp_path / "build").stdout
+
+
+class TestWhichDirectoriesAreSearchedLast:
+    """The headers of an image list the include directories of packages after all others, as CMake
+    has whatever links a package search them.
+
+    They listed them in the order in which the components were registered. So where a vendor's
+    package brings a default of a header and the project has a header of that name, each component
+    that links the package found the project's, and the definition file whichever was listed first:
+    a structure that a value of that header sizes had less storage than the components write, with
+    nothing to show for it.
+
+    It is all of them or none. Where one target takes such a directory for a plain one, or the
+    module cannot tell, each stays where it was, and the configure says why.
+    """
+
+    HEAD = f"""cmake_minimum_required(VERSION 3.20)
+project(Searched LANGUAGES C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_BUILD_TYPE Debug)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+"""
+    IMAGE = 'add_executable(img "${CMAKE_SOURCE_DIR}/main.c")\n'
+    CALL = f"""ddd_generate(img TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
+"""
+    SAID = "the include directories of packages are not searched last"
+    """What the configure says where it leaves them where they were."""
+
+    @staticmethod
+    def write(root: Path, *pieces: str, directories: dict[str, str] | None = None) -> Path:
+        """The tree: its ``CMakeLists.txt`` made of the pieces, and one in each of the directories,
+        beside every source, description and include directory that one of them names."""
+        head = TestWhichDirectoriesAreSearchedLast.HEAD
+        texts = {"": head + "".join(pieces), **(directories or {})}
+        for name, text in texts.items():
+            (root / name).mkdir(parents=True, exist_ok=True)
+            (root / name / "CMakeLists.txt").write_text(text, encoding="utf-8")
+        named = "".join(texts.values())
+        for name in re.findall(r"(\w+)\.ddd\.json", named):
+            described = json.dumps(component(name.title(), owns_the_type=False))
+            (root / f"{name}.ddd.json").write_text(described, encoding="utf-8")
+        for name in re.findall(r"(\w+)\.c\b", named):
+            (root / f"{name}.c").write_text(f"int {name}_c;\n", encoding="utf-8")
+        (root / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        # CMake refuses an imported target that publishes a directory which is not there.
+        for name in re.findall(r"dirs/+(\w+)", named):
+            (root / "dirs" / name).mkdir(parents=True, exist_ok=True)
+        return root
+
+    @staticmethod
+    def told_apart(commands: dict[str, str]) -> dict[str, tuple[list[str], list[str]]]:
+        """The plain directories of each command and the system ones, in their order and by their
+        names."""
+        found: dict[str, tuple[list[str], list[str]]] = {}
+        flags = r"(?<!\S)(-isystem|[-/]external:I|[-/]I) ?(\S+)"
+        for name, command in commands.items():
+            found[name] = plain, system = [], []
+            for flag, path in re.findall(flags, command):
+                (plain if flag in ("-I", "/I") else system).append(PurePosixPath(path).name)
+        return found
+
+    @classmethod
+    def searched(cls, build_dir: Path) -> dict[str, tuple[list[str], list[str]]]:
+        """The same of each source, by its name."""
+        return cls.told_apart(TestWhatIsRegisteredAfterTheCall.commands(build_dir))
+
+    @classmethod
+    def definitions(cls, build_dir: Path) -> dict[str, list[str]]:
+        """The directories that the definitions of each image are compiled with, by the name of the
+        image. None of them is a system one: nothing says so of any."""
+        told_apart = cls.told_apart(TestWhatIsRegisteredAfterTheCall.definitions(build_dir))
+        assert not any(system for _, system in told_apart.values())
+        return {image: plain for image, (plain, _) in told_apart.items()}
+
+    PACKAGES = """add_library(Vendor::package INTERFACE IMPORTED)
+target_include_directories(Vendor::package INTERFACE dirs/package dirs/default)
+add_library(system_off INTERFACE IMPORTED)
+set_property(TARGET system_off PROPERTY SYSTEM OFF)
+target_include_directories(system_off INTERFACE dirs/system_off)
+add_library(no_system INTERFACE IMPORTED)
+set_property(TARGET no_system PROPERTY IMPORTED_NO_SYSTEM ON)
+target_include_directories(no_system INTERFACE dirs/no_system)
+add_library(system_off_later INTERFACE IMPORTED)
+target_include_directories(system_off_later INTERFACE dirs/system_off_later)
+add_library(no_system_later INTERFACE IMPORTED)
+target_include_directories(no_system_later INTERFACE dirs/no_system_later)
+add_library(insistent INTERFACE IMPORTED)
+target_include_directories(insistent SYSTEM INTERFACE dirs/insistent)
+add_library(property INTERFACE)
+target_include_directories(property INTERFACE dirs/property)
+add_library(stated INTERFACE)
+target_include_directories(stated INTERFACE dirs/beside dirs/stated dirs/stated_too)
+target_include_directories(stated SYSTEM INTERFACE dirs/stated_too dirs/stated)
+add_library(itself INTERFACE)
+target_include_directories(itself INTERFACE dirs/itself)
+set_property(TARGET itself PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
+             "$<TARGET_PROPERTY:itself,INTERFACE_INCLUDE_DIRECTORIES>")
+add_library(searched INTERFACE IMPORTED)
+set_property(TARGET searched PROPERTY INTERFACE_INCLUDE_DIRECTORIES
+             "${CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES}")
+add_library(whole INTERFACE IMPORTED)
+target_include_directories(whole INTERFACE .)
+add_library(private INTERFACE IMPORTED)
+target_include_directories(private INTERFACE dirs/private)
+add_library(objects OBJECT library.c)
+add_library(released INTERFACE)
+target_include_directories(released INTERFACE dirs/package)
+add_subdirectory(vendored SYSTEM)
+add_subdirectory(current SYSTEM)
+add_subdirectory(shared)
+add_subdirectory(outer)
+"""
+    """A target for each way there is to say what a directory is, each with one of its own. What is
+    linked under an option that is off is not linked, and may take a package's for a plain one."""
+
+    COMPONENTS = """set(CMAKE_LINK_LIBRARY_USING_ours_SUPPORTED TRUE)
+set(CMAKE_LINK_LIBRARY_USING_ours "LINKER:--ours,<LIBRARY>")
+set(CMAKE_LINK_GROUP_USING_ours_SUPPORTED TRUE)
+set(CMAKE_LINK_GROUP_USING_ours "LINKER:--begin-ours" "LINKER:--end-ours")
+add_library(owner STATIC owner.c)
+target_include_directories(owner PUBLIC "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/dirs/owner>"
+                                 PRIVATE ${CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES})
+target_link_libraries(owner
+  PUBLIC Vendor::package system_off no_system system_off_later no_system_later
+         "$<BUILD_INTERFACE:insistent>" "$<BUILD_LOCAL_INTERFACE:property>"
+         "$<COMPILE_ONLY:stated>" "$<TARGET_NAME:itself>" "$<TARGET_NAME_IF_EXISTS:searched>"
+         "$<$<BOOL:${RELEASED}>:released>" "$<IF:$<CONFIG:Debug>,vendored,>" under_conditions
+         "$<0:property>" listed "$<LINK_LIBRARY:ours,built>" "$<LINK_GROUP:ours,current>"
+         Shared::shown outer whole
+  PRIVATE private)
+ddd_add_component(owner JSON owner.ddd.json)
+add_library(stranger STATIC stranger.c)
+target_include_directories(stranger PUBLIC dirs/stranger)
+ddd_add_component(stranger JSON stranger.ddd.json)
+add_library(header_only INTERFACE)
+target_include_directories(header_only INTERFACE dirs/header_only)
+set_property(TARGET header_only PROPERTY SYSTEM ON)
+ddd_add_component(header_only JSON header_only.ddd.json)
+"""
+    """``stranger`` links nothing: what it searches beside its own is what the headers list."""
+
+    FINISHED = """function(finish)
+  set_property(TARGET property PROPERTY SYSTEM ON)
+  set_property(TARGET system_off_later PROPERTY SYSTEM OFF)
+  set_property(TARGET no_system_later PROPERTY IMPORTED_NO_SYSTEM ON)
+endfunction()
+cmake_language(DEFER CALL finish)
+target_link_libraries(img PRIVATE inner owner stranger header_only "$<TARGET_OBJECTS:objects>"
+                                  "$<TARGET_FILE:built>" "$<TARGET_LINKER_FILE:current>"
+                                  "-Wl,-Map=$<TARGET_PROPERTY:img,NAME>.map")
+add_library(reader STATIC reader.c)
+target_link_libraries(reader PRIVATE inner owner stranger header_only)
+add_executable(program main.c)
+target_include_directories(program PRIVATE dirs/package)
+add_library(port INTERFACE IMPORTED)
+target_include_directories(port INTERFACE dirs/port)
+add_library(port_of_ours INTERFACE)
+target_include_directories(port_of_ours INTERFACE dirs/port)
+target_link_libraries(img PRIVATE port port_of_ours)
+"""
+    """``reader`` is no component, and links them in the order in which they are registered: how it
+    searches each directory is CMake's word. Nothing links ``program``, which takes that of a
+    package for a plain one. And no component brings that of ``port``, which is either kind to the
+    image."""
+
+    DIRECTORIES: ClassVar[dict[str, str]] = {
+        "vendored": """add_library(vendored INTERFACE)
+target_include_directories(vendored INTERFACE "${CMAKE_SOURCE_DIR}/dirs/vendored_$<CONFIG>")
+add_library(under_conditions INTERFACE)
+foreach(condition IN ITEMS BOOL:1 AND:1,1 OR:0,1 NOT:$<CONFIG:Release> STREQUAL:a,a EQUAL:1,1
+                           IN_LIST:a,a VERSION_LESS:1,2 PLATFORM_ID:${CMAKE_SYSTEM_NAME}
+                           TARGET_EXISTS:vendored COMPILE_LANGUAGE:C CONFIG:Debug
+                           PATH_EQUAL:a,a TARGET_POLICY:CMP0065
+                           C_COMPILER_ID:${CMAKE_C_COMPILER_ID})
+  target_include_directories(under_conditions INTERFACE
+                             "$<$<${condition}>:${CMAKE_SOURCE_DIR}/dirs/under_conditions>")
+endforeach()
+add_library(listed INTERFACE)
+target_include_directories(listed INTERFACE
+  "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/dirs/listed$<SEMICOLON>${CMAKE_SOURCE_DIR}/dirs/listed_too>"
+  "$<INSTALL_INTERFACE:$<INSTALL_PREFIX>/include>" "$<0:${CMAKE_SOURCE_DIR}/dirs/package>")
+# A library of the vendor's that is compiled here, its own directory a plain one to it.
+add_library(built STATIC "${CMAKE_SOURCE_DIR}/library.c")
+target_include_directories(built PUBLIC "${CMAKE_SOURCE_DIR}/dirs/built")
+set_property(TARGET built PROPERTY NO_SYSTEM_FROM_IMPORTED ON)
+""",
+        # Publishes its own directory, which its properties do not show.
+        "current": """set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)
+add_library(current STATIC "${CMAKE_SOURCE_DIR}/library.c")
+""",
+        # Calls nothing of the module, and imports for all.
+        "shared": """add_library(Shared::shown INTERFACE IMPORTED GLOBAL)
+target_include_directories(Shared::shown INTERFACE "${CMAKE_SOURCE_DIR}/dirs/shown")
+""",
+        # Imports three before the directory of a component is added, and says of two after it that
+        # they are no system ones, when it imports a fourth.
+        "outer": """add_library(before INTERFACE IMPORTED)
+target_include_directories(before INTERFACE "${CMAKE_SOURCE_DIR}/dirs/before")
+add_library(outer_off INTERFACE IMPORTED)
+target_include_directories(outer_off INTERFACE "${CMAKE_SOURCE_DIR}/dirs/outer_off")
+add_library(outer_none INTERFACE IMPORTED)
+target_include_directories(outer_none INTERFACE "${CMAKE_SOURCE_DIR}/dirs/outer_none")
+add_subdirectory(inner)
+set_property(TARGET outer_off PROPERTY SYSTEM OFF)
+set_property(TARGET outer_none PROPERTY IMPORTED_NO_SYSTEM ON)
+add_library(after INTERFACE IMPORTED)
+target_include_directories(after INTERFACE "${CMAKE_SOURCE_DIR}/dirs/after")
+add_library(outer INTERFACE)
+target_link_libraries(outer INTERFACE after)
+""",
+        # Its package has the name of the one that the directory above imports after it, and is
+        # described in a call that this directory defers.
+        "outer/inner": """add_library(after INTERFACE IMPORTED)
+add_library(inner STATIC "${CMAKE_SOURCE_DIR}/inner.c")
+target_link_libraries(inner PUBLIC before after outer_off outer_none)
+ddd_add_component(inner JSON "${CMAKE_SOURCE_DIR}/inner.ddd.json")
+cmake_language(DEFER CALL target_include_directories
+               after INTERFACE "${CMAKE_SOURCE_DIR}/dirs/own_package")
+""",
+    }
+    PLAIN = (
+        *("outer_off", "outer_none", "owner", "system_off", "no_system", "system_off_later"),
+        *("no_system_later", "beside", "stranger"),
+    )
+    LAST = (
+        *("before", "own_package", "package", "default", "insistent", "property", "stated"),
+        *("stated_too", "itself", "vendored_Debug", "under_conditions", "listed", "listed_too"),
+        *("built", "current", "current", "shown", "after", "whole", "header_only"),
+    )
+    """Each in the order in which the components bring it. ``current`` publishes two: the directory
+    it is built in and the one it is described in."""
+
+    @pytest.fixture(scope="class", params=["registered before the call", "registered after it"])
+    @staticmethod
+    def one_of_each(
+        request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+    ) -> tuple[dict[str, tuple[list[str], list[str]]], str]:
+        """How each source of the tree with a directory of every kind searches them, and what the
+        configure says, once for each order of the two. A comma, which divides what CMake is asked
+        in an expression, is in the path of each."""
+        case = TestWhichDirectoriesAreSearchedLast
+        call, targets = case.IMAGE + case.CALL, case.PACKAGES + case.COMPONENTS
+        late = request.param == "registered after it"
+        source = case.write(
+            tmp_path_factory.mktemp("one,of,each") / "whole",
+            *([call, targets] if late else [targets, call]),
+            case.FINISHED,
+            directories=case.DIRECTORIES,
+        )
+        run = configure(source, source / "build")
+        return case.searched(source / "build"), run.stdout + run.stderr
+
+    def test_what_links_the_components_searches_the_directories_of_packages_last(
+        self, one_of_each: tuple[dict[str, tuple[list[str], list[str]]], str]
+    ) -> None:
+        """As CMake has it: the measure of all that follows."""
+        plain, system = one_of_each[0]["reader.c"]
+        assert [name for name in plain if name != "img"] == [*self.PLAIN]
+        assert system == [*self.LAST]
+
+    def test_what_is_generated_searches_them_in_the_same_order(
+        self, one_of_each: tuple[dict[str, tuple[list[str], list[str]]], str]
+    ) -> None:
+        assert one_of_each[0]["ddd_globals.c"] == (["img", *self.PLAIN, *self.LAST], [])
+
+    def test_so_does_a_component_that_links_no_package(
+        self, one_of_each: tuple[dict[str, tuple[list[str], list[str]]], str]
+    ) -> None:
+        """After its own."""
+        searched = ["stranger", "img", *self.PLAIN[:-1], *self.LAST]
+        assert one_of_each[0]["stranger.c"] == (searched, [])
+
+    def test_a_component_that_links_some_is_told_of_none_but_them(
+        self, one_of_each: tuple[dict[str, tuple[list[str], list[str]]], str]
+    ) -> None:
+        """Those of its own packages would be found after those of others, were it told that these
+        are system directories too."""
+        plain, system = one_of_each[0]["inner.c"]
+        assert system == ["before", "own_package"]
+        others = [name for name in self.LAST if name not in system]
+        assert plain == ["outer_off", "outer_none", "img", *self.PLAIN[2:], *others]
+
+    def test_nothing_is_said_of_it(
+        self, one_of_each: tuple[dict[str, tuple[list[str], list[str]]], str]
+    ) -> None:
+        assert self.SAID not in one_of_each[1] and "Ddd.cmake" not in one_of_each[1]
+
+    HAL = """add_library(hal INTERFACE IMPORTED)
+target_include_directories(hal INTERFACE "${CMAKE_SOURCE_DIR}/dirs/vendor")
+"""
+    OWNER = """add_library(owner STATIC "${CMAKE_SOURCE_DIR}/owner.c")
+ddd_add_component(owner JSON "${CMAKE_SOURCE_DIR}/owner.ddd.json")
+"""
+    STRANGER = """add_library(stranger STATIC "${CMAKE_SOURCE_DIR}/stranger.c")
+target_include_directories(stranger PUBLIC "${CMAKE_SOURCE_DIR}/dirs/project")
+ddd_add_component(stranger JSON "${CMAKE_SOURCE_DIR}/stranger.ddd.json")
+"""
+    LINKED = "target_link_libraries(img PRIVATE owner stranger)\n"
+    CALLED = IMAGE + LINKED + CALL
+    FIRST = HAL + OWNER + "target_link_libraries(owner PUBLIC hal)\n"
+    PAIR = FIRST + STRANGER
+    """A component that links a package, and one of the project's own directory after it."""
+
+    WAS = ("img", "vendor", "project")
+    NOW = ("img", "project", "vendor")
+
+    @pytest.fixture(scope="class")
+    @staticmethod
+    def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        """One directory for the small projects, each written over the one before it: what the
+        first configure finds out about the compiler, the others do not ask again."""
+        return tmp_path_factory.mktemp("tree")
+
+    def configured(
+        self, tree: Path, *pieces: str, directories: dict[str, str] | None = None
+    ) -> tuple[dict[str, list[str]], list[str]]:
+        """How the definitions of each image search the directories, and the reasons that the
+        configure gives for leaving each where it was. It warns of nothing in the module, nor does
+        CMake of a variable that the module reads and nothing has set."""
+        self.write(tree, *pieces, directories=directories)
+        run = configure(tree, tree / "build", "--warn-uninitialized", "--check-system-vars")
+        assert "Ddd.cmake" not in run.stderr
+        _, found, reasons = run.stdout.partition(self.SAID)
+        listed = re.findall(r"^ {5}(.*)", reasons.split("\n--")[0], re.MULTILINE)
+        assert bool(listed) == bool(found)
+        # A directory by its name alone: its path may be spelled in more than one way.
+        named = [re.sub(r'"[^"]*/(\w+)"', r'"\1"', text) for text in listed]
+        return self.definitions(tree / "build"), named
+
+    def test_they_are_searched_last_whichever_component_is_registered_first(
+        self, tree: Path
+    ) -> None:
+        assert self.configured(tree, self.PAIR, self.CALLED) == ({"img": [*self.NOW]}, [])
+
+    def test_the_project_s_header_is_found_before_a_vendor_s_default(self, tmp_path: Path) -> None:
+        """The build passes only if every source finds the project's: the default stops the
+        compiler. ``Stranger``, which is registered first, has the package listed before the
+        directory of ``Owner``."""
+        self.write(
+            tmp_path,
+            """add_library(vendor INTERFACE IMPORTED)
+target_include_directories(vendor INTERFACE vendor/include vendor/default)
+foreach(name IN ITEMS stranger owner)
+  add_library(${name} STATIC ${name}.c)
+  target_link_libraries(${name} PUBLIC vendor)
+  ddd_add_component(${name} JSON ${name}.ddd.json)
+endforeach()
+target_include_directories(owner PUBLIC config)
+""",
+            self.IMAGE + "target_link_libraries(img PRIVATE stranger owner)\n" + self.CALL,
+        )
+        for name in ("Owner", "Stranger"):
+            described = json.dumps(component(name, owns_the_type=name == "Owner"))
+            (tmp_path / f"{name.lower()}.ddd.json").write_text(described, encoding="utf-8")
+            (tmp_path / f"{name.lower()}.c").write_text(f'#include "{name}.h"\n', encoding="utf-8")
+        for path, text in {
+            "vendor/include/vendor_types.h": '#include "vendor_config.h"\n'
+            "typedef struct { unsigned char slots[VENDOR_SLOTS]; } VendorState_t;\n",
+            "vendor/default/vendor_config.h": '#error "the default of the vendor"\n',
+            "config/vendor_config.h": "#define VENDOR_SLOTS 64\n",
+        }.items():
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(text, encoding="utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+
+    def test_a_directory_that_the_build_creates_is_read_as_the_others_are(self, tree: Path) -> None:
+        """CMake warns where it is asked to follow the links of a path that leads nowhere yet."""
+        made = 'target_include_directories({} "${{CMAKE_BINARY_DIR}}/{}")\n'
+        publishing = self.PAIR + made.format("stranger PUBLIC", "made")
+        assert self.configured(tree, publishing, self.CALLED) == (
+            {"img": ["img", "project", "made", "vendor"]},
+            [],
+        )
+        searched, reasons = self.configured(
+            tree,
+            publishing + self.HEADERS + made.format("library SYSTEM INTERFACE", "more/../made/"),
+            "target_link_libraries(owner PRIVATE library)\n",
+            self.CALLED,
+        )
+        assert searched == {"img": ["img", "vendor", "project", "made"]}
+        assert reasons == [
+            '"made" is a system include directory by "library", and "stranger" has it among its own'
+        ]
+
+    def test_a_component_finds_what_the_definitions_find_of_two_packages(self, tree: Path) -> None:
+        """Both of which may have a header of one name. ``settings`` links the second alone, which
+        is a system directory to it, and the first is none: told that it is one, the component
+        would find that of the second, and the definition file that of the first."""
+        searched, _ = self.configured(
+            tree,
+            self.PAIR + "add_library(sdk INTERFACE IMPORTED)\n"
+            "target_include_directories(sdk INTERFACE dirs/sdk)\n"
+            "target_link_libraries(owner PUBLIC sdk)\n"
+            "add_library(settings STATIC settings.c)\n"
+            "target_link_libraries(settings PRIVATE sdk)\n"
+            "ddd_add_component(settings JSON settings.ddd.json)\n",
+            self.CALLED,
+        )
+        assert searched == {"img": ["img", "project", "vendor", "sdk"]}
+        assert self.searched(tree / "build")["settings.c"] == (
+            ["img", "project", "vendor"],
+            ["sdk"],
+        )
+
+    SHARED = """add_library(shared INTERFACE)
+target_include_directories(shared INTERFACE "${CMAKE_SOURCE_DIR}/dirs/shared")
+ddd_add_component(shared JSON "${CMAKE_SOURCE_DIR}/shared.ddd.json")
+"""
+    """A component of headers alone. It hands the generated ones on to whatever links it."""
+
+    @pytest.mark.parametrize(
+        ("linked", "later"),
+        [
+            pytest.param("target_link_libraries(first PUBLIC shared sdk)\n", "", id="beside it"),
+            pytest.param(
+                "target_link_libraries(first PUBLIC shared)\n",
+                "target_link_libraries(shared INTERFACE sdk)\n",
+                id="by it, after the call",
+            ),
+        ],
+    )
+    def test_no_two_packages_change_places(self, tree: Path, linked: str, later: str) -> None:
+        """Nor for a target that has them in another order than the definitions. The image reaches
+        the generated headers by the component ``shared``, which hands them on, and so what they
+        carry before the package that is linked after ``shared``. The definitions find that package
+        first, for ``first`` is registered before ``owner``."""
+        searched, reasons = self.configured(
+            tree,
+            self.HAL + self.HAL.replace("(hal", "(sdk").replace("vendor", "sdk"),
+            self.SHARED + "add_library(first STATIC first.c)\n" + linked,
+            "ddd_add_component(first JSON first.ddd.json)\n",
+            self.OWNER + "target_link_libraries(owner PUBLIC hal)\n" + self.STRANGER,
+            self.CALLED.replace("PRIVATE owner", "PRIVATE first owner") + later,
+        )
+        assert searched == {"img": ["img", "shared", "project", "sdk", "vendor"]}
+        assert self.searched(tree / "build")["main.c"] == (
+            ["shared", "img", "project"],
+            ["vendor", "sdk"],
+        )
+        assert reasons == []
+
+    @pytest.mark.parametrize(
+        ("linked", "later"),
+        [
+            pytest.param("base library", "", id="after another that does"),
+            pytest.param("", "target_link_libraries(shared INTERFACE library)\n", id="later on"),
+        ],
+    )
+    def test_they_come_after_what_a_component_links_that_hands_the_headers_on(
+        self, tree: Path, linked: str, later: str
+    ) -> None:
+        """What ``shared`` links comes after the generated headers for whatever finds these by it.
+        So ``stranger`` searched the package that they bring it before the library."""
+        searched, reasons = self.configured(
+            tree,
+            self.PUBLISHES.format("dirs/library") + self.FIRST,
+            self.SHARED.replace("shared", "base") + self.SHARED,
+            f"target_link_libraries(shared INTERFACE {linked})\n",
+            self.STRANGER + "target_link_libraries(stranger PRIVATE shared)\n",
+            self.CALLED + later,
+        )
+        assert searched == {"img": ["img", "base", "shared", "library", "project", "vendor"]}
+        plain, system = self.searched(tree / "build")["stranger.c"]
+        assert plain.index("img") < plain.index("library") < plain.index("vendor")
+        assert (system, reasons) == ([], [])
+
+    LIBRARY = "add_library(library STATIC library.c)\n"
+    HEADERS = "add_library(library INTERFACE)\n"
+    PUBLISHES = HEADERS + "target_include_directories(library INTERFACE {})\n"
+    SEARCHES = LIBRARY + "target_include_directories(library PRIVATE {})\n"
+    PROGRAM = """add_executable({0} "${{CMAKE_SOURCE_DIR}}/main.c")
+target_include_directories({0} PRIVATE "${{CMAKE_SOURCE_DIR}}/dirs/vendor")
+target_link_libraries({0} PRIVATE {1})
+"""
+    HERE = "add_subdirectory(dirs/vendor)\n"
+    IN_IT = 'add_library(library STATIC "${CMAKE_SOURCE_DIR}/library.c")\n'
+    THERE = "${CMAKE_SOURCE_DIR}/dirs/vendor"
+    BY_LIBRARY = (
+        '"vendor" is a system include directory by "hal", and "library" has it among its own'
+    )
+
+    @pytest.mark.parametrize(
+        ("piece", "within"),
+        [
+            pytest.param(PUBLISHES.format("dirs/vendor"), "", id="for those that link it"),
+            pytest.param(SEARCHES.format("dirs/vendor"), "", id="for its own sources"),
+            pytest.param(
+                HERE, "set(CMAKE_INCLUDE_CURRENT_DIR ON)\n" + IN_IT, id="being described there"
+            ),
+            pytest.param(
+                HERE,
+                "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n" + IN_IT,
+                id="being described there, for those that link it",
+            ),
+            pytest.param(
+                'add_subdirectory(built "${CMAKE_SOURCE_DIR}/dirs/vendor")\n',
+                "set(CMAKE_INCLUDE_CURRENT_DIR ON)\n" + IN_IT,
+                id="being built there",
+            ),
+            pytest.param(
+                "add_library(library INTERFACE IMPORTED)\n"
+                "target_include_directories(library INTERFACE dirs/vendor)\n"
+                "cmake_language(DEFER CALL set_property TARGET library PROPERTY SYSTEM OFF)\n",
+                "",
+                id="being a package that is told so",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/vendor")
+                + "set_property(TARGET library PROPERTY SYSTEM T)\n",
+                "",
+                id="being told so in a word that is none to CMake",
+            ),
+            # The same directory by another name. Some disks take two that differ by case for one.
+            pytest.param(PUBLISHES.format("dirs/vendor/"), "", id="with a slash"),
+            pytest.param(PUBLISHES.format("dirs//vendor"), "", id="with two slashes"),
+            pytest.param(PUBLISHES.format("dirs/project/../vendor"), "", id="from another"),
+            pytest.param(PUBLISHES.format("link/vendor"), "", id="by a link"),
+            # From where the link leads, but on Windows, which drops the two names unread.
+            pytest.param(
+                PUBLISHES.format(("dirs/project" if os.name == "nt" else "aside") + "/../vendor"),
+                "",
+                id="from where a link leads",
+            ),
+            pytest.param(PUBLISHES.format("dirs/VENDOR"), "", id="in another case"),
+            pytest.param(PUBLISHES.format(f'"$<$<NOT:0>:{THERE}>"'), "", id="under a condition"),
+            pytest.param(PUBLISHES.format(f'"$<IF:0,,{THERE}>"'), "", id="under another"),
+            pytest.param(
+                PUBLISHES.format(f'"$<BUILD_INTERFACE:{THERE}2;{THERE}>"'), "", id="among others"
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_a_library_takes_one_for_a_plain_one(
+        self, tree: Path, piece: str, within: str
+    ) -> None:
+        """One that a component links, for itself."""
+        (tree / "dirs" / "project").mkdir(parents=True, exist_ok=True)
+        for link, target in {"link": "dirs", "aside": "dirs/project"}.items():
+            if not (tree / link).exists():
+                directory_link(tree / link, tree / target)
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + piece + "target_link_libraries(owner PRIVATE library)\n",
+            self.CALLED,
+            directories={"dirs/vendor": within, "built": within},
+        )
+        assert searched == {"img": [*self.WAS]}
+        assert {reason.lower() for reason in reasons} == {self.BY_LIBRARY}
+
+    def test_what_a_condition_leaves_out_does_not_count(self, tree: Path) -> None:
+        """Where that is known while CMake configures: an option of the project that is off, or a
+        system and a compiler that this build is not for. An optional package is linked so, which
+        the build may not have at all."""
+        conditions = (
+            *("BOOL:", "BOOL:0", "BOOL:no", "BOOL:Off", "BOOL:zlib-NOTFOUND", "NOT:$<BOOL:ON>"),
+            *("BOOL:Ignore", "AND:1,$<BOOL:N>", "AND:$<CONFIG:Debug>,0", "OR:0,$<BOOL:FALSE>"),
+            *("NOT:$<NOT:0>", "NOT:$<AND:1,$<BOOL:Y>>", "NOT:$<OR:$<CONFIG:Debug>,1>"),
+            *("PLATFORM_ID:Elsewhere", "C_COMPILER_ID:None", "CXX_COMPILER_ID:None"),
+            *("PLATFORM_ID:", "NOT:$<PLATFORM_ID:Elsewhere,${CMAKE_SYSTEM_NAME}>"),
+            "BOOL:$<NOT:1>",
+        )
+        places = [f'"$<$<{condition}>:{self.THERE}>"' for condition in conditions]
+        links = [
+            *(f'"$<$<{condition}>:Absent::one>"' for condition in conditions),
+            *('"$<0:$<1:$<1:Absent::one>>>"', '"$<$<BOOL:OFF>:$<TARGET_PROPERTY:none,NAME>>"'),
+            *('"$<IF:0,Absent::one,hal>"', '"$<IF:1,hal,Absent::one>"'),
+        ]
+        searched, reasons = self.configured(
+            tree,
+            "set(CMAKE_CXX_COMPILER_ID Another)\n" + self.HAL + "add_subdirectory(parts)\n",
+            self.STRANGER,
+            self.CALLED,
+            directories={
+                "parts": self.OWNER
+                + "target_link_libraries(owner PUBLIC hal library)\n"
+                + self.PUBLISHES.format(" ".join(places))
+                + f"target_link_libraries(library INTERFACE {' '.join(links)})\n"
+            },
+        )
+        assert searched == {"img": [*self.NOW]}
+        assert reasons == []
+
+    def test_what_another_condition_leaves_out_may_count(self, tree: Path) -> None:
+        """One that is met does, and one of which nothing is known by then: which language a source
+        is of, the compiler of one that the top directory does not enable, a property, or the build
+        type, which each directory may set for itself and an imported target may map to another."""
+        conditions = (
+            *("BOOL:notfound", "BOOL:${CMAKE_SOURCE_DIR}", "NOT:$<BOOL:OFF>", "AND:1,$<BOOL:Y>"),
+            *("OR:0,$<BOOL:1>", "OR:$<COMPILE_LANGUAGE:CXX>,1", "OR:0,$<COMPILE_LANGUAGE:CXX>"),
+            *("PLATFORM_ID:Elsewhere,${CMAKE_SYSTEM_NAME}", "NOT:$<COMPILE_LANGUAGE:C>"),
+            *("C_COMPILER_ID:${CMAKE_C_COMPILER_ID},None", "CXX_COMPILER_ID:None"),
+            *("COMPILE_LANG_AND_ID:CXX,None", "BOOL:$<TARGET_PROPERTY:hal,TYPE>"),
+            *("CONFIG:Release", "NOT:$<CONFIG:Debug>", "PATH_EQUAL:one,another"),
+            *("COMPILE_FEATURES:c_std_99", "STREQUAL:$<TARGET_PROPERTY:hal,TYPE>,none"),
+            "AND:1,$<BOOL:$<TARGET_PROPERTY:hal,TYPE>>",
+        )
+        texts = [
+            *(f"$<$<{condition}>:%s>" for condition in conditions),
+            "$<IF:$<COMPILE_LANGUAGE:C>,%s,${CMAKE_SOURCE_DIR}/dirs/library>",
+            "$<IF:$<COMPILE_LANGUAGE:C>,${CMAKE_SOURCE_DIR}/dirs/library,%s>",
+            "$<IF:$<BOOL:$<TARGET_PROPERTY:hal,TYPE>>,${CMAKE_SOURCE_DIR}/dirs/library,%s>",
+        ]
+        pieces = [self.PAIR]
+        for place, text in enumerate(texts):
+            directory = f"${{CMAKE_SOURCE_DIR}}/dirs/at_{place}"
+            library = self.PUBLISHES.replace("(library", f"(library_{place}")
+            pieces += [
+                library.format(f'"{text % directory}"'),
+                f'target_include_directories(hal INTERFACE "{directory}")\n',
+                f"target_link_libraries(owner PRIVATE library_{place})\n",
+            ]
+        self.write(tree, *pieces, self.CALLED)
+        said = configure(tree, tree / "build").stdout
+        assert f"{self.SAID}. {len(texts)} reason(s)" in said and "cannot be read" not in said
+
+    @pytest.mark.parametrize(
+        ("mapped", "own"),
+        [
+            pytest.param("set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release)\n", "", id="is used so"),
+            pytest.param("", "set(CMAKE_BUILD_TYPE Release)\n", id="is built so in its directory"),
+        ],
+    )
+    def test_a_package_for_a_release_alone_counts_where_the_image(
+        self, tree: Path, mapped: str, own: str
+    ) -> None:
+        """In a build for debugging, that is. Packages of a release have their directories under
+        such a condition, and an image is linked against them all the same."""
+        released = self.HAL.replace(self.THERE, f"$<$<CONFIG:Release>:{self.THERE}>")
+        parts = self.PAIR.removeprefix(self.HAL) + self.CALLED
+        assert self.configured(
+            tree,
+            mapped + released + "add_subdirectory(parts)\n",
+            directories={"parts": own + parts},
+        ) == ({"img": [*self.NOW]}, [])
+
+    @pytest.mark.parametrize(
+        "linked",
+        [
+            pytest.param('"-T$<TARGET_PROPERTY:img,SOURCE_DIR>/img.ld" library', id="before it"),
+            pytest.param(
+                '"-Wl$<COMMA>-rpath$<COMMA>$ORIGIN/$<TARGET_PROPERTY:img,NAME>" library',
+                id="with a dollar that begins none",
+            ),
+            pytest.param(
+                '"$<$<C_COMPILER_ID:${CMAKE_C_COMPILER_ID}>:'
+                '-Wl,--start-group;hal;library;-Wl,--end-group>"',
+                id="around it, under a condition",
+            ),
+            pytest.param(
+                '"$<$<BOOL:ON>:library;-Wl,-Map=$<LOWER_CASE:$<TARGET_PROPERTY:img,NAME>>.map>"',
+                id="after it, under a condition",
+            ),
+            pytest.param(
+                '"$<$<BOOL:ON>:-Wl,-Map=$<TARGET_PROPERTY:img,NAME>.map;library>"',
+                id="first under a condition",
+            ),
+            pytest.param(
+                '"-Tdebugged_$<BOOL:$<NOT:$<CONFIG:Debug>>>.ld" library',
+                id="before it, with a condition of a condition",
+            ),
+            pytest.param(
+                '"$<LINK_GROUP:ours,${CMAKE_SOURCE_DIR}/apart/libmore.a,library>"',
+                id="but the path of an archive",
+            ),
+        ],
+    )
+    def test_an_option_of_the_linker_is_no_hindrance(self, tree: Path, linked: str) -> None:
+        """A library beside it counts as any other does."""
+        assert self.configured(
+            tree,
+            "set(CMAKE_LINK_GROUP_USING_ours_SUPPORTED TRUE)\n"
+            'set(CMAKE_LINK_GROUP_USING_ours "LINKER:--begin-ours" "LINKER:--end-ours")\n',
+            self.PAIR + self.PUBLISHES.format("dirs/vendor"),
+            self.CALLED + f"target_link_libraries(owner PRIVATE {linked})\n",
+        ) == ({"img": [*self.WAS]}, [self.BY_LIBRARY])
+
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            "LINK_LANGUAGE:C",
+            "LINK_LANG_AND_ID:C,${CMAKE_C_COMPILER_ID}",
+            "COMPILE_FEATURES:c_std_99",
+            "TARGET_POLICY:CMP0065",
+            "PATH_EQUAL:a,a",
+        ],
+    )
+    def test_a_link_counts_under_a_condition(self, tree: Path, condition: str) -> None:
+        """Whichever it is of all that CMake has: what stands in the place of one is one."""
+        assert self.configured(
+            tree,
+            self.PAIR + self.PUBLISHES.format("dirs/vendor"),
+            self.CALLED + f'target_link_libraries(owner PRIVATE "$<$<{condition}>:library>")\n',
+        ) == ({"img": [*self.WAS]}, [self.BY_LIBRARY])
+
+    ASKED = '"$<TARGET_NAME_IF_EXISTS:Absent::one>" "$<$<TARGET_EXISTS:Absent::one>:Absent::one>"'
+
+    @pytest.mark.parametrize(
+        ("directory", "reasons"),
+        [
+            pytest.param("", [], id="the top directory"),
+            pytest.param(
+                "parts",
+                [
+                    '"owner" names "Absent::one" in its links, and the top directory does not know '
+                    "it (import it GLOBAL)"
+                ],
+                id="another directory",
+            ),
+        ],
+    )
+    def test_a_package_that_may_exist_does_not_where_its_directory_does_not_know_it(
+        self, tree: Path, directory: str, reasons: list[str]
+    ) -> None:
+        """Which can be told of the one that is read when the order is settled. Of another, only
+        that nothing of the name is known in this one."""
+        texts = {"": "", "parts": ""}
+        texts[directory] = self.OWNER + f"target_link_libraries(owner PUBLIC hal {self.ASKED})\n"
+        assert self.configured(
+            tree,
+            self.HAL + texts[""] + "add_subdirectory(parts)\n" + self.STRANGER + self.CALLED,
+            directories={"parts": texts["parts"]},
+        ) == ({"img": [*(self.WAS if reasons else self.NOW)]}, reasons)
+
+    UNREAD = "{} states its include directories or its links in a way that cannot be read here"
+
+    @pytest.mark.parametrize(
+        "piece",
+        [
+            pytest.param(
+                SEARCHES.format('"$<TARGET_PROPERTY:hal,INTERFACE_INCLUDE_DIRECTORIES>"'),
+                id="those of the package by its name",
+            ),
+            pytest.param(PUBLISHES.format(f'"{THERE}$<1:/>"'), id="one put together"),
+            pytest.param(
+                PUBLISHES.format('"${CMAKE_SOURCE_DIR}/dirs/more>"'),
+                id="one of a name that would end an expression",
+            ),
+            pytest.param(
+                PUBLISHES.format(
+                    '"$<$<BOOL:$<TARGET_PROPERTY:FLAG>>:${CMAKE_SOURCE_DIR}/dirs/library>"'
+                ),
+                id="one for some of those that link it",
+            ),
+            pytest.param(
+                HEADERS + "set_property(TARGET library PROPERTY LINKED hal)\n"
+                'target_link_libraries(library INTERFACE "$<TARGET_PROPERTY:library,LINKED>")\n',
+                id="a link that its text does not name",
+            ),
+            pytest.param(
+                HEADERS + "target_link_libraries(library INTERFACE\n"
+                '                      "$<$<BOOL:$<TARGET_PROPERTY:FLAG>>:hal>")\n',
+                id="a link for some of those that link it",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/library") + "add_library(behind INTERFACE)\n"
+                "target_link_libraries(library INTERFACE behind)\n"
+                "set_property(TARGET library PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES\n"
+                '             "$<TARGET_PROPERTY:library,INTERFACE_INCLUDE_DIRECTORIES>")\n',
+                id="as system ones all that it brings",
+            ),
+            pytest.param(
+                HEADERS + f'target_include_directories(library SYSTEM INTERFACE "{THERE}$<1:/>")\n',
+                id="one put together that it states with SYSTEM",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_a_library_cannot_be_read(
+        self, tree: Path, piece: str
+    ) -> None:
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + piece + "target_link_libraries(owner PRIVATE library)\n",
+            self.CALLED,
+        )
+        assert searched == {"img": [*self.WAS]}
+        assert reasons == [self.UNREAD.format('"library"')]
+
+    def test_what_cannot_be_read_of_two_targets_is_not_taken_for_one_directory(
+        self, tree: Path
+    ) -> None:
+        """Of a library and of a package, say. No reason names a directory that none states."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR.replace(self.THERE, f"{self.THERE}$<1:/>"),
+            self.SEARCHES.format('"$<TARGET_PROPERTY:hal,INTERFACE_INCLUDE_DIRECTORIES>"'),
+            "target_link_libraries(owner PRIVATE library)\n",
+            self.CALLED,
+        )
+        assert searched == {"img": [*self.WAS]}
+        assert reasons == [self.UNREAD.format('"hal"'), self.UNREAD.format('"library"')]
+
+    @pytest.mark.parametrize(
+        ("piece", "directories"),
+        [
+            pytest.param(
+                LIBRARY + "target_include_directories(library SYSTEM PUBLIC dirs/vendor)\n",
+                {},
+                id="that states it with SYSTEM",
+            ),
+            pytest.param(
+                HEADERS + "target_include_directories(library INTERFACE dirs/vendor)\n"
+                "set_property(TARGET library PROPERTY SYSTEM ON)\n"
+                "set_property(TARGET library PROPERTY IMPORTED_NO_SYSTEM ON)\n",
+                {},
+                id="that is no system one if it were imported",
+            ),
+            pytest.param(
+                HAL.replace("(hal", "(library")
+                + "set_property(TARGET library PROPERTY IMPORTED_NO_SYSTEM T)\n",
+                {},
+                id="that is imported, and no system one in a word that is none to CMake",
+            ),
+            pytest.param(
+                HEADERS + "set_property(TARGET library PROPERTY NO_SYSTEM_FROM_IMPORTED ON)\n",
+                {},
+                id="that takes no package for one and compiles nothing",
+            ),
+            pytest.param(
+                PUBLISHES.format(f'"$<BUILD_INTERFACE:{THERE},too>"'),
+                {},
+                id="whose directory has the name of one before a comma",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/vendor").replace("(library", "(apart")
+                + HEADERS
+                + 'target_link_libraries(library INTERFACE "${CMAKE_SOURCE_DIR}/apart/libmore.a"\n'
+                '                      "$<$<CONFIG:Debug>:${CMAKE_SOURCE_DIR}/apart/most.a>"\n'
+                '                      "apart\\\\more.a")\n',
+                {},
+                id="that links an archive below a directory of the name of one that does",
+            ),
+            pytest.param(
+                "add_subdirectory(dirs/vendor)\n",
+                {
+                    "dirs/vendor": "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n"
+                    + IN_IT.replace("STATIC", "OBJECT")
+                },
+                id="of objects, for which CMake adds none",
+            ),
+            pytest.param(
+                "add_subdirectory(dirs/vendor)\n",
+                {
+                    "dirs/vendor": "set(CMAKE_INCLUDE_CURRENT_DIR ON)\n"
+                    "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n"
+                    "add_library(library STATIC IMPORTED GLOBAL)\n"
+                    "set_property(TARGET library PROPERTY SYSTEM OFF)\n"
+                    "set_property(TARGET library PROPERTY NO_SYSTEM_FROM_IMPORTED ON)\n"
+                    "set_property(TARGET library PROPERTY IMPORTED_LOCATION\n"
+                    '             "${CMAKE_SOURCE_DIR}/library.a")\n'
+                },
+                id="that is imported, for which CMake adds none either",
+            ),
+        ],
+    )
+    def test_a_library_changes_nothing(
+        self, tree: Path, piece: str, directories: dict[str, str]
+    ) -> None:
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + piece + "target_link_libraries(owner PRIVATE library)\n",
+            self.CALLED,
+            directories=directories,
+        )
+        assert searched == {"img": [*self.NOW]}
+        assert reasons == []
+
+    TAKEN = '"vendor" is a system include directory by "hal", and "{}" has it among its own'
+    PUBLISHED_SO = '"{}" is compiled with an include directory that it publishes as a system one'
+    TAKES_NONE = '"{}" has NO_SYSTEM_FROM_IMPORTED'
+    STATED = "target_include_directories(img_ddd_headers {})\n"
+
+    @pytest.mark.parametrize(
+        ("piece", "reason"),
+        [
+            pytest.param(
+                "target_include_directories(owner PRIVATE dirs/vendor)\n",
+                TAKEN.format("owner"),
+                id="a component takes one for a plain one",
+            ),
+            pytest.param(
+                "target_include_directories(owner SYSTEM PRIVATE dirs/vendor)\n",
+                TAKEN.format("owner"),
+                id="nothing shows that it takes it for a system one",
+            ),
+            pytest.param(
+                "target_include_directories(img PRIVATE dirs/vendor)\n",
+                TAKEN.format("img"),
+                id="the image does",
+            ),
+            pytest.param(
+                STATED.format("INTERFACE dirs/vendor"),
+                TAKEN.format("img_ddd_headers"),
+                id="the project has the generated headers list one",
+            ),
+            pytest.param(
+                STATED.format('INTERFACE "$<TARGET_PROPERTY:hal,INTERFACE_INCLUDE_DIRECTORIES>"'),
+                UNREAD.format('"img_ddd_headers"'),
+                id="it has them list those of a package by its name",
+            ),
+            pytest.param(
+                SEARCHES.format("dirs/vendor").replace("STATIC", "OBJECT")
+                + "target_sources(img PRIVATE $<TARGET_OBJECTS:library>)\n",
+                BY_LIBRARY,
+                id="a library does whose objects are sources of the image",
+            ),
+            pytest.param(
+                SEARCHES.format("dirs/vendor").replace("STATIC", "OBJECT")
+                + "target_sources(owner INTERFACE $<TARGET_OBJECTS:library>)\n",
+                BY_LIBRARY,
+                id="a library does whose objects a component has whatever links it compile",
+            ),
+            pytest.param(
+                "target_include_directories(stranger SYSTEM PUBLIC dirs/project)\n",
+                PUBLISHED_SO.format("stranger"),
+                id="a component states its own with SYSTEM",
+            ),
+            pytest.param(
+                "set_property(TARGET stranger PROPERTY SYSTEM ON)\n",
+                PUBLISHED_SO.format("stranger"),
+                id="a component is told to be a package",
+            ),
+            pytest.param(
+                "set_property(TARGET stranger PROPERTY NO_SYSTEM_FROM_IMPORTED ON)\n",
+                TAKES_NONE.format("stranger"),
+                id="a component takes no package for one",
+            ),
+            pytest.param(
+                "set_property(TARGET img_ddd_globals PROPERTY NO_SYSTEM_FROM_IMPORTED ON)\n",
+                TAKES_NONE.format("img_ddd_globals"),
+                id="the definitions take none for one",
+            ),
+            pytest.param(
+                LIBRARY + "set_property(TARGET library PROPERTY NO_SYSTEM_FROM_IMPORTED ON)\n"
+                "target_link_libraries(owner PRIVATE library)\n",
+                TAKES_NONE.format("library"),
+                id="a library takes none for one",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/vendor") + "target_link_libraries(img PRIVATE library)\n",
+                BY_LIBRARY,
+                id="a library that the image links takes one for a plain one",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/vendor/")
+                + "target_include_directories(library SYSTEM INTERFACE dirs/vendor)\n"
+                "target_link_libraries(owner PRIVATE library)\n",
+                BY_LIBRARY.replace("hal", "library"),
+                id="a library takes one for either, by two names",
+            ),
+            pytest.param(
+                PUBLISHES.format("dirs/vendor") + "add_library(before INTERFACE)\n"
+                "target_link_libraries(owner PRIVATE before)\n"
+                "set_property(TARGET before PROPERTY INTERFACE_LINK_LIBRARIES_DIRECT library)\n",
+                BY_LIBRARY,
+                id="a library does that another has linked beside it",
+            ),
+            pytest.param(
+                HAL.replace("(hal", "(other").replace("vendor", "project")
+                + "target_link_libraries(img PRIVATE other)\n",
+                '"project" is a system include directory by "other", and "stranger" has it among '
+                "its own",
+                id="a package of the image publishes that of a component",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where(self, tree: Path, piece: str, reason: str) -> None:
+        searched, reasons = self.configured(tree, self.PAIR, self.CALLED, piece)
+        assert searched == {"img": [*self.WAS]}
+        assert reasons == [reason]
+
+    @pytest.mark.parametrize(
+        ("pieces", "directories", "taker"),
+        [
+            pytest.param(
+                ("add_subdirectory(app)\n",),
+                {"app": 'include_directories("${CMAKE_SOURCE_DIR}/dirs/vendor")\n' + CALLED},
+                "img_ddd_globals",
+                id="as each target of their directory",
+            ),
+            pytest.param(
+                (
+                    PUBLISHES.format("dirs/vendor"),
+                    CALLED.replace("TEMPLATE_", "LINK_LIBRARIES library TEMPLATE_"),
+                ),
+                {},
+                "library",
+                id="by what LINK_LIBRARIES names",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_the_definitions_take_one_for_a_plain_one(
+        self, tree: Path, pieces: tuple[str, ...], directories: dict[str, str], taker: str
+    ) -> None:
+        """They search it first."""
+        searched, reasons = self.configured(tree, self.PAIR, *pieces, directories=directories)
+        assert searched == {"img": ["vendor", "img", "project"]}
+        assert reasons == [self.TAKEN.format(taker)]
+
+    def test_each_stays_where_it_was_where_a_program_that_links_the_definitions_takes_one(
+        self, tree: Path
+    ) -> None:
+        """A unit test that is no image, say, in a directory that calls nothing of the module. One
+        that links the headers alone defines the variables itself, and as it finds them. Another
+        image that is generated later changes nothing."""
+        piece = "add_subdirectory(tests)\n"
+        alone = self.PROGRAM.format("alone", "img_ddd_headers")
+        assert self.configured(
+            tree, self.PAIR, self.CALLED, piece, directories={"tests": alone}
+        ) == ({"img": [*self.NOW]}, [])
+        assert self.configured(
+            tree,
+            self.PAIR,
+            self.CALLED,
+            piece,
+            directories={"tests": alone + self.PROGRAM.format("program", "img_ddd_globals")},
+        ) == ({"img": [*self.WAS]}, [self.TAKEN.format("program")])
+        assert self.configured(
+            tree,
+            self.PAIR + self.CALLED + self.TESTED + piece,
+            directories={"tests": self.PROGRAM.format("program", "img_ddd_globals")},
+        ) == (
+            {"img": [*self.WAS], "test": ["test", "vendor", "project"]},
+            [self.TAKEN.format("program")],
+        )
+
+    @pytest.mark.parametrize(
+        ("called", "tests"),
+        [
+            pytest.param(
+                CALLED,
+                "add_library(support INTERFACE)\n"
+                "target_link_libraries(support INTERFACE img_ddd_globals)\n"
+                + PROGRAM.format("program", "support"),
+                id="a library that has whatever links it link them",
+            ),
+            pytest.param(
+                CALLED,
+                IN_IT.replace("library ", "support ")
+                + "target_link_libraries(support PRIVATE img_ddd_globals)\n"
+                "add_library(further INTERFACE)\n"
+                "target_link_libraries(further INTERFACE support)\n"
+                + PROGRAM.format("program", "further"),
+                id="a library that links them for itself, behind another",
+            ),
+            pytest.param(
+                CALLED,
+                "add_library(Our::globals ALIAS img_ddd_globals)\n"
+                + PROGRAM.format("program", "Our::globals"),
+                id="another name of theirs",
+            ),
+            pytest.param(
+                CALLED,
+                PROGRAM.format("program", "img_ddd_headers")
+                + "target_sources(program PRIVATE $<TARGET_OBJECTS:img_ddd_globals>)\n",
+                id="their objects",
+            ),
+            pytest.param(
+                CALLED,
+                "add_library(support INTERFACE)\n"
+                "target_sources(support INTERFACE $<TARGET_OBJECTS:img_ddd_globals>)\n"
+                + PROGRAM.format("program", "support"),
+                id="a library that has whatever links it compile their objects",
+            ),
+            pytest.param(
+                CALLED,
+                "add_library(support INTERFACE IMPORTED GLOBAL)\n"
+                "target_link_libraries(support INTERFACE img_ddd_globals)\n"
+                + PROGRAM.format("program", "support"),
+                id="an imported target",
+            ),
+            pytest.param(
+                CALLED,
+                "add_library(shared INTERFACE)\n"
+                'ddd_add_component(shared JSON "${CMAKE_SOURCE_DIR}/shared.ddd.json")\n'
+                "add_library(support INTERFACE IMPORTED)\n"
+                "target_link_libraries(support INTERFACE img_ddd_globals)\n"
+                + PROGRAM.format("program", "support"),
+                id="an imported target that is known there alone",
+            ),
+            pytest.param(
+                CALLED,
+                "add_library(before INTERFACE)\n"
+                "set_property(TARGET before\n"
+                "             PROPERTY INTERFACE_LINK_LIBRARIES_DIRECT img_ddd_globals)\n"
+                + PROGRAM.format("program", "before"),
+                id="a library that has them linked beside it",
+            ),
+            pytest.param(
+                CALLED.replace("add_executable(img ", "add_library(img STATIC "),
+                PROGRAM.format("program", "img"),
+                id="the image, being a library",
+            ),
+            pytest.param(
+                CALLED,
+                PROGRAM.format("program", "$<$<CONFIG:Debug>:img_ddd_globals>"),
+                id="an expression",
+            ),
+        ],
+    )
+    def test_so_it_does_where_the_program_comes_to_the_definitions_by(
+        self, tree: Path, called: str, tests: str
+    ) -> None:
+        """It has the variables in it, and takes them for what its own sources find."""
+        assert self.configured(
+            tree,
+            self.PAIR,
+            called,
+            "add_subdirectory(tests)\n",
+            directories={"tests": tests},
+        ) == ({"img": [*self.WAS]}, [self.TAKEN.format("program")])
+
+    MISSING = '"made" does not exist, and "{}", which is imported, hands the headers on'
+    MADE = 'target_include_directories(stranger PUBLIC "${CMAKE_BINARY_DIR}/made")\n'
+    IMPORTED = SHARED.replace("INTERFACE)", "INTERFACE IMPORTED)", 1)
+    LINKS_ONE = (
+        SHARED
+        + "add_library(sdk INTERFACE IMPORTED)\ntarget_link_libraries(sdk INTERFACE shared)\n"
+    )
+    BRINGS = """add_library(api INTERFACE IMPORTED)
+target_link_libraries(api INTERFACE {})
+"""
+    TOOL = """add_executable(tool "${CMAKE_SOURCE_DIR}/main.c")
+target_link_libraries(tool PRIVATE stranger api)
+"""
+    """No component and no image comes to either."""
+
+    @pytest.mark.parametrize(
+        ("handing", "by", "last"),
+        [
+            pytest.param(IMPORTED, "shared", ("vendor", "shared"), id="that is a component"),
+            pytest.param(LINKS_ONE, "sdk", ("shared", "vendor"), id="that links one"),
+        ],
+    )
+    def test_each_stays_where_it_was_where_an_imported_target_would_bring_a_missing_directory(
+        self, tree: Path, handing: str, by: str, last: tuple[str, ...]
+    ) -> None:
+        """CMake stops for a directory that is not there where such a target brings it, and not
+        where what reads it has it by another link before that, as the image has here. The headers
+        that the target hands on would name it once more. Where the directory is there, or nothing
+        that is imported hands them on, all are in order."""
+        call = self.CALLED.replace("owner stranger)", f"owner stranger {by})")
+        assert self.configured(tree, self.PAIR, self.MADE, handing, call) == (
+            {"img": [*self.WAS, "made", "shared"]},
+            [self.MISSING.format(by)],
+        )
+        there = "target_include_directories(stranger PUBLIC dirs/there)\n"
+        assert self.configured(tree, self.PAIR, there, handing, call) == (
+            {"img": ["img", "project", "there", *last]},
+            [],
+        )
+        ours = handing.replace(" IMPORTED", "")
+        assert self.configured(tree, self.PAIR, self.MADE, ours, call) == (
+            {"img": ["img", "project", "made", "shared", "vendor"]},
+            [],
+        )
+        unread = 'target_include_directories(stranger PUBLIC "${CMAKE_SOURCE_DIR}/dirs/on$<1:e>")\n'
+        assert self.configured(tree, self.PAIR, unread, handing, call) == (
+            {"img": [*self.WAS, "one", "shared"]},
+            [self.UNREAD.format('"stranger"')],
+        )
+
+    @pytest.mark.parametrize(
+        ("linked", "searched", "reasons"),
+        [
+            pytest.param(
+                "stranger sdk",
+                (*WAS, "made", "shared"),
+                [MISSING.format("sdk")],
+                id="and a component links it",
+            ),
+            pytest.param(
+                "stranger",
+                ("img", "project", "made", "shared", "vendor"),
+                [],
+                id="and nothing links it",
+            ),
+        ],
+    )
+    def test_another_directory_may_import_that_target(
+        self, tree: Path, linked: str, searched: tuple[str, ...], reasons: list[str]
+    ) -> None:
+        """For itself, so that the top directory, where the order is settled, does not know it. That
+        target counts where something of the build links it."""
+        radio = self.OWNER.replace("owner", "radio")
+        links = f"target_link_libraries(radio PUBLIC {linked})\n"
+        assert self.configured(
+            tree,
+            self.PAIR + self.MADE + "add_subdirectory(parts)\n",
+            self.CALLED.replace("owner stranger)", "owner stranger radio)"),
+            directories={"parts": self.LINKS_ONE + radio + links},
+        ) == ({"img": [*searched]}, reasons)
+
+    @pytest.mark.parametrize(
+        ("kind", "searched"),
+        [
+            pytest.param("STATIC", ("first", "vendor", "shared", "project"), id="an archive"),
+            pytest.param("INTERFACE", ("first", "shared", "vendor", "project"), id="headers alone"),
+        ],
+    )
+    def test_another_directory_may_import_a_component(
+        self, tree: Path, kind: str, searched: tuple[str, ...]
+    ) -> None:
+        """For itself. An archive of a supplier's was compiled without what is generated here, so
+        the headers of an image that links no other component but headers stay as they are."""
+        supplied = f"""add_library(supplied {kind} IMPORTED)
+target_include_directories(supplied INTERFACE "${{CMAKE_SOURCE_DIR}}/dirs/project")
+ddd_add_component(supplied JSON "${{CMAKE_SOURCE_DIR}}/supplied.ddd.json")
+"""
+        if kind == "STATIC":
+            supplied += (
+                "set_property(TARGET supplied PROPERTY IMPORTED_LOCATION\n"
+                '             "${CMAKE_SOURCE_DIR}/supplied.a")\n'
+            )
+        (tree / "supplied.a").touch()
+        assert self.configured(
+            tree,
+            "add_subdirectory(parts)\n",
+            directories={
+                "parts": self.HAL
+                + self.SHARED.replace("shared", "first")
+                + "target_link_libraries(first INTERFACE hal)\n"
+                + self.SHARED
+                + supplied
+                + self.KEPT.replace("owner stranger", "first shared supplied")
+            },
+        ) == ({"img": ["img", *searched]}, [])
+
+    @pytest.mark.parametrize(
+        ("piece", "parts", "searched", "reasons"),
+        [
+            pytest.param(
+                MADE + CALLED + BRINGS.format("img_ddd_headers") + TOOL,
+                "",
+                (*WAS, "made"),
+                [MISSING.format("api")],
+                id="that a program links",
+            ),
+            pytest.param(
+                MADE + CALLED + "add_subdirectory(parts)\n",
+                BRINGS.format("img_ddd_headers").replace("IMPORTED", "IMPORTED GLOBAL") + TOOL,
+                (*WAS, "made"),
+                [MISSING.format("api")],
+                id="that another directory imports for all, and links",
+            ),
+            pytest.param(
+                SHARED
+                + 'target_include_directories(shared SYSTEM INTERFACE "${CMAKE_BINARY_DIR}/made")\n'
+                + CALLED
+                + BRINGS.format("img_ddd_headers")
+                + TOOL.replace("stranger", "shared"),
+                "",
+                (*WAS, "shared", "made"),
+                [MISSING.format("api")],
+                id="that a program links, for one stated with SYSTEM",
+            ),
+            pytest.param(
+                MADE + CALLED + BRINGS.format("img_ddd_headers"),
+                "",
+                ("img", "project", "made", "vendor"),
+                [],
+                id="but for one that nothing links",
+            ),
+            pytest.param(
+                MADE + CALLED + BRINGS.format("owner") + TOOL,
+                "",
+                ("img", "project", "made", "vendor"),
+                [],
+                id="but for one that brings a component which reads the headers itself",
+            ),
+        ],
+    )
+    def test_no_component_has_to_link_that_target(
+        self, tree: Path, piece: str, parts: str, searched: tuple[str, ...], reasons: list[str]
+    ) -> None:
+        """CMake stops whatever reads the headers by it."""
+        assert self.configured(tree, self.PAIR, piece, directories={"parts": parts}) == (
+            {"img": [*searched]},
+            reasons,
+        )
+
+    PART = HAL.replace("(hal", "(part").replace("vendor", "part")
+    WRAPPER = "add_library(wrapper INTERFACE)\ntarget_link_libraries(wrapper INTERFACE {})\n"
+    UNKNOWN = (
+        '"{}" names "{}" in its links, and the top directory does not know it (import it GLOBAL)'
+    )
+
+    @pytest.mark.parametrize(
+        ("before", "after", "parts", "name"),
+        [
+            pytest.param("", "", PART + WRAPPER.format("part"), "part", id="behind a library"),
+            pytest.param(
+                "",
+                "add_library(part INTERFACE)\n",
+                PART + WRAPPER.format("part"),
+                "part",
+                id="and by its name another target",
+            ),
+            pytest.param(
+                "",
+                "",
+                PART + "add_library(Parts::part ALIAS part)\n" + WRAPPER.format("Parts::part"),
+                "Parts::part",
+                id="under another name of it",
+            ),
+            pytest.param(
+                "add_library(wrapper INTERFACE)\n",
+                "add_library(part INTERFACE)\n",
+                PART + "target_link_libraries(wrapper INTERFACE part)\n",
+                "part",
+                id="that is linked to a library of the top directory",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_a_package_is_out_of_sight(
+        self, tree: Path, before: str, after: str, parts: str, name: str
+    ) -> None:
+        """Of the top directory, where the order is settled: one that a directory imports for
+        itself, after one for all, and which calls nothing of the module."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + before + "add_subdirectory(parts)\n" + after,
+            "target_link_libraries(owner PUBLIC wrapper)\n",
+            self.CALLED,
+            directories={"parts": "add_library(for_all INTERFACE IMPORTED GLOBAL)\n" + parts},
+        )
+        assert searched == {"img": ["img", "vendor", "part", "project"]}
+        assert reasons == [self.UNKNOWN.format("wrapper", name)]
+
+    def test_a_package_that_is_imported_for_all_is_in_sight(self, tree: Path) -> None:
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + "add_subdirectory(parts)\ntarget_link_libraries(owner PUBLIC wrapper)\n",
+            self.CALLED,
+            directories={
+                "parts": self.PART.replace("IMPORTED", "IMPORTED GLOBAL")
+                + self.WRAPPER.format("part")
+            },
+        )
+        assert searched == {"img": ["img", "project", "vendor", "part"]}
+        assert reasons == []
+
+    def test_what_the_top_directory_says_of_such_a_package_counts(self, tree: Path) -> None:
+        """Though the directory that imports it is done by then, and registers a component."""
+        searched, reasons = self.configured(
+            tree,
+            "add_subdirectory(parts)\nset_property(TARGET hal PROPERTY SYSTEM OFF)\n",
+            self.STRANGER + self.CALLED,
+            directories={"parts": self.FIRST.replace("IMPORTED", "IMPORTED GLOBAL")},
+        )
+        assert searched == {"img": [*self.WAS]}
+        assert reasons == []
+
+    HAL_OF = HAL.replace("(hal", "(${name}_hal")
+    OWNER_OF = OWNER.replace("(owner", "(${name}") + (
+        "target_link_libraries(${name} PUBLIC ${name}_hal)\n"
+    )
+    BELOW = "add_subdirectory(below)\n"
+    TWICE = (
+        '"parts" is added more than once, and imports what the top directory does not know '
+        "(import it GLOBAL)"
+    )
+
+    @pytest.mark.parametrize(
+        ("parts", "below", "searched", "reasons"),
+        [
+            pytest.param(
+                HAL_OF + OWNER_OF + BELOW,
+                OWNER_OF.replace("(${name}", "(${name}_below"),
+                NOW,
+                [],
+                id="that registers, and below",
+            ),
+            pytest.param(
+                HAL_OF.replace("IMPORTED", "IMPORTED GLOBAL")
+                + OWNER_OF.replace("ddd_add_component", "# ddd_add_component"),
+                "",
+                NOW,
+                [],
+                id="that registers nothing, and imports for all",
+            ),
+            pytest.param(HAL_OF + BELOW, OWNER_OF, WAS, [TWICE], id="that registers below alone"),
+            pytest.param(
+                HAL_OF + OWNER_OF.replace("ddd_add_component", "# ddd_add_component"),
+                "",
+                WAS,
+                [TWICE, UNKNOWN.format("one", "one_hal")],
+                id="that registers nothing",
+            ),
+            pytest.param(
+                HAL_OF
+                + 'if("${name}" STREQUAL "one")\n'
+                + OWNER_OF
+                + OWNER_OF.replace("(${name}", "(more")
+                + "else()\n"
+                + OWNER_OF.replace("ddd_add_component", "# ddd_add_component")
+                + "endif()\n",
+                "",
+                WAS,
+                [TWICE],
+                id="that registers two in the first and nothing in the second",
+            ),
+            pytest.param(
+                HAL_OF
+                + 'if("${name}" STREQUAL "two")\n'
+                + BELOW
+                + "else()\n"
+                + OWNER_OF.replace("ddd_add_component", "# ddd_add_component")
+                + "endif()\n",
+                OWNER_OF,
+                WAS,
+                [TWICE, UNKNOWN.format("one", "one_hal")],
+                id="that registers below the second alone",
+            ),
+        ],
+    )
+    def test_a_source_directory_that_is_added_twice(
+        self,
+        tree: Path,
+        parts: str,
+        below: str,
+        searched: tuple[str, ...],
+        reasons: list[str],
+    ) -> None:
+        """CMake finds a directory by its source, and so the first of the two alone. What the second
+        imports is told by the calls of the module in it, and in no other way."""
+        assert self.configured(
+            tree,
+            "add_subdirectory(other)\n"
+            "foreach(name IN ITEMS one two)\n  add_subdirectory(parts ${name})\nendforeach()\n"
+            + self.OWNER
+            + "target_link_libraries(owner PUBLIC one two)\n"
+            + self.STRANGER,
+            self.CALLED,
+            directories={
+                "other": self.OWNER.replace("owner", "other"),
+                "parts": parts,
+                "parts/below": below,
+            },
+        ) == ({"img": [*searched]}, reasons)
+
+    AGAIN = """if(NOT DEFINED again)
+  set(again _again)
+  add_subdirectory({} again)
+  unset(again)
+endif()
+"""
+    ONCE = AGAIN.replace("unset(again)\nendif()", "unset(again)\nelse()\n  return()\nendif()")
+    PRODUCT = re.sub(
+        r"(?<=[( ])(hal|owner|stranger|img)(?=[ )_])",
+        r"\1${again}",
+        PAIR
+        + CALLED.replace("(img TEMPLATE", "(img NO_PROPAGATE_HEADERS TEMPLATE")
+        + "target_link_libraries(owner PRIVATE img_ddd_headers)\n"
+        "target_link_libraries(stranger PRIVATE img_ddd_headers)\n",
+    )
+    BOTH: ClassVar[dict[str, list[str]]] = {"img": [*NOW], "img_again": ["img_again", *NOW[1:]]}
+
+    @pytest.mark.parametrize(
+        ("top", "parts", "searched", "reasons"),
+        [
+            pytest.param(ONCE.format(".") + PAIR + CALLED, "", {"img": [*NOW]}, [], id="for tools"),
+            pytest.param(AGAIN.format(".") + PRODUCT, "", BOTH, [], id="for another product"),
+            pytest.param(PRODUCT + AGAIN.format("."), "", BOTH, [], id="for another, at its end"),
+            pytest.param(
+                "add_subdirectory(parts)\n",
+                AGAIN.format(".") + PRODUCT,
+                BOTH,
+                [],
+                id="being a part, for another product",
+            ),
+            pytest.param(
+                PRODUCT + "if(NOT DEFINED again)\n  add_subdirectory(parts)\nendif()\n",
+                AGAIN.format("${CMAKE_SOURCE_DIR}"),
+                BOTH,
+                [],
+                id="by one of its parts",
+            ),
+            pytest.param(
+                "add_subdirectory(parts)\n" + STRANGER + CALLED,
+                ONCE.format("${CMAKE_CURRENT_SOURCE_DIR}") + FIRST,
+                {"img": [*WAS]},
+                [TWICE],
+                id="being a part, for tools",
+            ),
+        ],
+    )
+    def test_a_directory_may_be_added_once_more_below_itself(
+        self,
+        tree: Path,
+        top: str,
+        parts: str,
+        searched: dict[str, list[str]],
+        reasons: list[str],
+    ) -> None:
+        """As a tree is that is built for the target and for the host. CMake lists it below itself
+        then, whichever of the two is asked by its source. What a copy that calls nothing of the
+        module imports is not known, but in the top directory, which the order is settled in."""
+        assert self.configured(tree, top, directories={"parts": parts}) == (searched, reasons)
+
+    def test_a_package_is_known_by_the_directory_that_imports_it(self, tree: Path) -> None:
+        """Whatever has its name elsewhere: the unit tests, which register nothing, import one of
+        the name of that of the top directory, and build a double of that of the product."""
+        searched, reasons = self.configured(
+            tree,
+            "add_subdirectory(product)\nadd_subdirectory(tests)\n" + self.PAIR,
+            self.CALLED,
+            directories={
+                "product": self.PART
+                + "add_library(Parts::part ALIAS part)\nadd_library(kit INTERFACE IMPORTED)\n"
+                "target_link_libraries(kit INTERFACE Parts::part)\n"
+                + self.OWNER.replace("owner", "inner")
+                + "target_link_libraries(inner PUBLIC kit)\n",
+                "tests": self.HAL.replace("vendor", "double")
+                + 'add_library(part STATIC "${CMAKE_SOURCE_DIR}/library.c")\n'
+                'target_include_directories(part PUBLIC "${CMAKE_SOURCE_DIR}/dirs/double")\n',
+            },
+        )
+        assert searched == {"img": ["img", "project", "part", "vendor"]}
+        assert reasons == []
+
+    SDK = HAL.replace("(hal", "(Vendor::sdk")
+    LINKS = "target_link_libraries(owner PUBLIC {})\n"
+
+    @pytest.mark.parametrize(
+        ("above", "parts"),
+        [
+            pytest.param(SDK, LINKS.format("Vendor::sdk"), id="imported above it"),
+            pytest.param("", SDK + LINKS.format("Vendor::sdk"), id="imported there"),
+            pytest.param(
+                "",
+                SDK + LINKS.format('"$<BUILD_INTERFACE:Vendor::sdk>"'),
+                id="named in an expression",
+            ),
+            pytest.param(
+                "",
+                SDK + "add_library(Vendor::other ALIAS Vendor::sdk)\n"
+                "add_library(kit INTERFACE IMPORTED)\n"
+                "target_link_libraries(kit INTERFACE Vendor::other)\n" + LINKS.format("kit"),
+                id="behind another, which has a name of its own for it",
+            ),
+        ],
+    )
+    def test_a_package_is_known_that_a_component_of_another_directory_links(
+        self, tree: Path, above: str, parts: str
+    ) -> None:
+        """By a name as most packages have it, which no target of this build could have. The top
+        directory knows the first alone, and there is no other package that would be seen."""
+        assert self.configured(
+            tree,
+            above + "add_subdirectory(parts)\n" + self.STRANGER,
+            self.CALLED,
+            directories={"parts": self.OWNER + parts},
+        ) == ({"img": [*self.NOW]}, [])
+
+    def test_a_package_may_link_what_is_described_after_it(self, tree: Path) -> None:
+        """In the directory above it, under another name, which takes one of a package for a plain
+        one."""
+        searched, reasons = self.configured(
+            tree,
+            self.HAL + "add_subdirectory(parts)\n" + self.PUBLISHES.format("dirs/vendor"),
+            "add_library(Our::library ALIAS library)\n" + self.STRANGER,
+            self.CALLED,
+            directories={
+                "parts": self.PART
+                + "target_link_libraries(part INTERFACE Our::library)\n"
+                + self.OWNER
+                + "target_link_libraries(owner PUBLIC hal part)\n"
+            },
+        )
+        assert searched == {"img": ["img", "vendor", "part", "project"]}
+        assert reasons == [self.BY_LIBRARY]
+
+    @pytest.mark.parametrize(
+        ("of", "more"),
+        [
+            pytest.param("", "", id="for each configuration"),
+            pytest.param("_DEBUG", "", id="for the build type"),
+            pytest.param(
+                "_RELEASE", "MAP_IMPORTED_CONFIG_DEBUG Release", id="for one that stands for that"
+            ),
+            pytest.param("_RELEASE", "IMPORTED_CONFIGURATIONS Release", id="for the one it has"),
+            pytest.param("_NOCONFIG", "", id="for a build without a build type"),
+        ],
+    )
+    def test_a_package_may_name_what_it_links_by_an_older_property(
+        self, tree: Path, of: str, more: str
+    ) -> None:
+        """By which CMake goes where ``INTERFACE_LINK_LIBRARIES`` is empty."""
+        assert self.configured(
+            tree,
+            'set(CMAKE_BUILD_TYPE "")\n' if of == "_NOCONFIG" else "",
+            self.HAL + self.OWNER,
+            f"""add_library(outer STATIC IMPORTED)
+target_include_directories(outer INTERFACE dirs/outer)
+set_target_properties(outer PROPERTIES IMPORTED_LOCATION{of} "${{CMAKE_SOURCE_DIR}}/outer.a"
+                      IMPORTED_LINK_INTERFACE_LIBRARIES{of} hal {more})
+target_link_libraries(owner PUBLIC outer)
+""",
+            self.STRANGER,
+            self.CALLED,
+        ) == ({"img": ["img", "project", "outer", "vendor"]}, [])
+
+    @pytest.mark.parametrize(
+        ("kind", "links", "searched"),
+        [
+            pytest.param(
+                "STATIC IMPORTED",
+                "IMPORTED_LOCATION outer.a INTERFACE_LINK_LIBRARIES hal",
+                ["img", "project", "vendor", "outer"],
+                id="beside the newer one",
+            ),
+            pytest.param(
+                "INTERFACE IMPORTED",
+                "",
+                ["img", "project", "vendor", "outer"],
+                id="of an interface library",
+            ),
+            pytest.param(
+                "STATIC owner.c",
+                "",
+                ["img", "outer", "project", "vendor"],
+                id="of a library that is built",
+            ),
+        ],
+    )
+    def test_cmake_does_not_read_the_older_property(
+        self, tree: Path, kind: str, links: str, searched: list[str]
+    ) -> None:
+        """So what it names is no package of the component, whose directory is another's own."""
+        assert self.configured(
+            tree,
+            self.PAIR,
+            f"""add_library(gone INTERFACE IMPORTED)
+target_include_directories(gone INTERFACE dirs/project)
+add_library(outer {kind})
+target_include_directories(outer INTERFACE dirs/outer)
+set_target_properties(outer PROPERTIES IMPORTED_LINK_INTERFACE_LIBRARIES gone {links})
+target_link_libraries(owner PUBLIC outer)
+""",
+            self.CALLED,
+        ) == ({"img": searched}, [])
+
+    def test_a_package_counts_where_a_component_hands_it_on(self, tree: Path) -> None:
+        """The headers carry nothing of one that a component links for itself alone, so another may
+        search the directory of that among its own."""
+        assert self.configured(
+            tree,
+            self.PAIR + self.PART,
+            "target_link_libraries(owner PRIVATE part)\n"
+            "target_include_directories(stranger PRIVATE dirs/part)\n",
+            self.CALLED,
+        ) == ({"img": [*self.NOW]}, [])
+
+    @pytest.mark.parametrize(
+        ("linked", "called", "searched"),
+        [
+            pytest.param(
+                "", CALLED, {"img": ["img", "project"]}, id="no component links a package"
+            ),
+            pytest.param(
+                "target_link_libraries(owner PRIVATE hal)\n",
+                CALLED,
+                {"img": ["img", "project"]},
+                id="a component links one for itself alone",
+            ),
+            pytest.param(
+                "target_link_libraries(owner PUBLIC hal)\n", "", {}, id="nothing is generated"
+            ),
+            pytest.param(
+                "add_executable(tool main.c)\n"
+                "target_link_libraries(tool PUBLIC hal)\n"
+                "ddd_add_component(tool JSON tool.ddd.json)\n",
+                CALLED,
+                {"img": ["img", "project"]},
+                id="a program links one, which hands nothing on",
+            ),
+        ],
+    )
+    def test_no_reason_is_given_where(
+        self, tree: Path, linked: str, called: str, searched: dict[str, list[str]]
+    ) -> None:
+        """Though a component is compiled with what cannot be read."""
+        assert self.configured(
+            tree,
+            self.HAL + self.OWNER + self.STRANGER + linked,
+            f'target_include_directories(owner PRIVATE "{self.THERE}$<1:/>")\n' + called,
+        ) == (searched, [])
+
+    OF_THE_HEADERS = "set_property(TARGET img_ddd_headers PROPERTY {})\n"
+    IS_SYSTEM = '"img_ddd_headers" has its SYSTEM property set'
+    LISTED = "INTERFACE_SYSTEM_INCLUDE_DIRECTORIES"
+
+    @pytest.mark.parametrize(
+        ("app", "stated", "searched", "reason"),
+        [
+            pytest.param(
+                "app SYSTEM",
+                "",
+                ((), WAS),
+                IS_SYSTEM,
+                id="the directory of the image is added with SYSTEM",
+            ),
+            pytest.param(
+                "app",
+                OF_THE_HEADERS.format("SYSTEM ON"),
+                ((), WAS),
+                IS_SYSTEM,
+                id="the project sets the property on them",
+            ),
+            pytest.param(
+                "app",
+                "get_property(listed TARGET img_ddd_headers\n"
+                "  PROPERTY INTERFACE_INCLUDE_DIRECTORIES)\n"
+                + OF_THE_HEADERS.format(f'{LISTED} "${{listed}}"'),
+                ((), WAS),
+                UNREAD.format('"img_ddd_headers"'),
+                id="the project states all that they list as such",
+            ),
+            pytest.param(
+                "app",
+                OF_THE_HEADERS.format(
+                    f'{LISTED} "$<TARGET_PROPERTY:img_ddd_headers,INTERFACE_INCLUDE_DIRECTORIES>"'
+                ),
+                ((), WAS),
+                UNREAD.format('"img_ddd_headers"'),
+                id="the project states so by their name",
+            ),
+            pytest.param(
+                "app",
+                STATED.format('SYSTEM INTERFACE "${CMAKE_SOURCE_DIR}/dirs/project"'),
+                (("img", "vendor"), ("project",)),
+                'project" is a system include directory by "img_ddd_headers", and "stranger" has '
+                "it among its own",
+                id="the project states so of its own directory",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_the_headers_carry_system_directories(
+        self,
+        tree: Path,
+        app: str,
+        stated: str,
+        searched: tuple[tuple[str, ...], tuple[str, ...]],
+        reason: str,
+    ) -> None:
+        """A component would find the package that it links before the project's directory then, and
+        the definitions would not."""
+        self.write(
+            tree,
+            self.PAIR + f"add_subdirectory({app})\n",
+            directories={"app": self.CALLED + stated},
+        )
+        said = configure(tree, tree / "build").stdout
+        plain, system = self.searched(tree / "build")["ddd_globals.c"]
+        assert (tuple(plain), tuple(system)) == searched
+        assert f"{self.SAID}. 1 reason(s), five at most shown:\n" in said
+        assert f"{reason}\n" in said
+
+    @pytest.mark.parametrize(
+        ("stated", "searched"),
+        [
+            pytest.param(
+                f'{LISTED} "${{CMAKE_BINARY_DIR}}/ddd/img"',
+                (("project", "vendor"), ("img",)),
+                id="the generated headers",
+            ),
+            pytest.param(
+                f'{LISTED} "${{CMAKE_SOURCE_DIR}}/dirs/vendor"',
+                (("img", "project"), ("vendor",)),
+                id="the package",
+            ),
+        ],
+    )
+    def test_the_headers_may_say_so_of_the_directory_of(
+        self, tree: Path, stated: str, searched: tuple[tuple[str, ...], tuple[str, ...]]
+    ) -> None:
+        """What none has among its own changes no place with another by it."""
+        self.write(tree, self.PAIR, self.CALLED, self.OF_THE_HEADERS.format(stated))
+        assert self.SAID not in configure(tree, tree / "build").stdout
+        plain, system = self.searched(tree / "build")["ddd_globals.c"]
+        assert (tuple(plain), tuple(system)) == searched
+
+    def test_no_reason_is_given_where_the_headers_alone_carry_a_system_directory(
+        self, tree: Path
+    ) -> None:
+        """What the project says of them brings no package: they are what a component of headers
+        alone hands on."""
+        self.write(
+            tree,
+            self.OWNER + self.STRANGER,
+            f'target_include_directories(owner PRIVATE "{self.THERE}$<1:/>")\n',
+            "add_library(layer INTERFACE)\nddd_add_component(layer JSON layer.ddd.json)\n",
+            self.CALLED
+            + self.OF_THE_HEADERS.format(f'{self.LISTED} "${{CMAKE_BINARY_DIR}}/ddd/img"'),
+        )
+        assert self.SAID not in configure(tree, tree / "build").stdout
+
+    def test_another_directory_may_enable_the_language(self, tree: Path) -> None:
+        """The top one knows neither the compiler nor a build type then."""
+        none = self.HEAD.replace("LANGUAGES C", "LANGUAGES NONE").replace("Debug", "")
+        assert self.configured(
+            tree,
+            directories={
+                "": none + "add_subdirectory(parts)\n",
+                "parts": "enable_language(C)\n" + self.PAIR + self.CALLED,
+            },
+        ) == ({"img": [*self.NOW]}, [])
+
+    def test_no_variable_of_a_project_matters(self, tmp_path: Path) -> None:
+        """A cache variable is found by whatever reads its name without having set it. The project
+        has one of each word that this part of the module says, but for the names into which it
+        reads properties that nothing may have set, and for two that stop another part."""
+        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+        part = module[module.index("function(_ddd_await_packages)") :]
+        part = part[: part.index("function(_ddd_serve_late_component")]
+        words = {
+            word
+            for word in re.findall(r"\b[a-z]+(?:_[a-z]+)*\b", part)
+            if not word.startswith(("its_", "is_"))
+        }
+        assert {"images", "names", "registered"} < words
+        names = sorted(words - {"images", "names"} | {"more_img"})
+        of_the_project = f"""foreach(name IN ITEMS {" ".join(names)})
+  set(${{name}} "?;No::Where;img;apart;hal;library;img_ddd_headers;apart_ddd_headers;\
+${{CMAKE_SOURCE_DIR}}/wrapped;${{CMAKE_BINARY_DIR}}/wrapped" CACHE INTERNAL "")
+endforeach()
+"""
+        # A product and its unit test, an image whose component reads no generated header, a package
+        # that hands the headers on, and a library that nothing links, which searches one itself.
+        assert self.configured(
+            tmp_path,
+            of_the_project + "add_subdirectory(parts)\n" + self.STRANGER + self.LINKS_ONE,
+            self.SEARCHES.format("dirs/vendor"),
+            self.CALLED.replace("owner stranger)", "owner stranger sdk)"),
+            self.OTHER.format("test", "owner stranger"),
+            self.OWNER.replace("owner", "loner") + self.OTHER.format("apart", "loner"),
+            directories={"parts": self.FIRST},
+        ) == (
+            {
+                "img": ["img", "project", "shared", "vendor"],
+                "test": ["test", "project", "shared", "img", "vendor"],
+                "apart": ["apart", "vendor", "project", "shared", "img"],
+            },
+            [],
+        )
+        # A package that the top directory knows, and one that it does not.
+        assert self.configured(
+            tmp_path,
+            of_the_project + self.HAL + "add_subdirectory(parts)\nadd_subdirectory(wrapped)\n",
+            self.STRANGER + self.CALLED,
+            directories={
+                "parts": self.OWNER + "target_link_libraries(owner PUBLIC hal wrapper)\n",
+                "wrapped": self.PART + self.WRAPPER.format("part"),
+            },
+        ) == (
+            {"img": ["img", "vendor", "part", "project"]},
+            [self.UNKNOWN.format("wrapper", "part")],
+        )
+        # No package, and a library that cannot be read.
+        assert self.configured(
+            tmp_path,
+            of_the_project + self.PUBLISHES.format('"${CMAKE_SOURCE_DIR}/dirs/more$<1:>"'),
+            self.STRANGER + "target_link_libraries(stranger PUBLIC library)\n",
+            self.CALLED.replace("owner ", ""),
+        ) == ({"img": ["img", "project", "more"]}, [])
+
+    def test_a_command_of_the_project_reads_each_directory_once(self, tree: Path) -> None:
+        """A project may put an option before each item of the list. Before an empty one it would
+        stand alone, and the compiler takes the next argument for the directory that is missing."""
+        lists = {
+            "img_ddd_headers,INTERFACE_INCLUDE_DIRECTORIES": ["img", "project", "vendor"],
+            "img_ddd_globals,INCLUDE_DIRECTORIES": ["img", "project", "vendor"],
+            "stranger,INCLUDE_DIRECTORIES": ["project", "img", "project", "vendor"],
+        }
+        options = "\n".join(f"$<LIST:TRANSFORM,$<TARGET_PROPERTY:{of}>,PREPEND,-I>" for of in lists)
+        reading = f'file(GENERATE OUTPUT "${{CMAKE_BINARY_DIR}}/read.txt" CONTENT "{options}")\n'
+        assert self.configured(tree, self.PAIR, self.CALLED, reading) == ({"img": [*self.NOW]}, [])
+        read = (tree / "build" / "read.txt").read_text(encoding="utf-8").splitlines()
+        assert [[PurePosixPath(option).name for option in line.split(";")] for line in read] == [
+            *lists.values()
+        ]
+
+    def test_it_reads_what_it_did_where_no_component_brings_a_package(self, tree: Path) -> None:
+        """That is each directory as often as the components bring it: nothing is put in order
+        there, and such a project has the build files that it had."""
+        searched, reasons = self.configured(
+            tree,
+            self.STRANGER + self.STRANGER.replace("stranger", "neighbour"),
+            self.CALLED.replace("owner", "neighbour"),
+            'file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/read.txt"\n'
+            '  CONTENT "$<TARGET_PROPERTY:img_ddd_headers,INTERFACE_INCLUDE_DIRECTORIES>")\n',
+        )
+        assert (searched, reasons) == ({"img": ["img", "project"]}, [])
+        read = (tree / "build" / "read.txt").read_text(encoding="utf-8").strip().split(";")
+        assert [PurePosixPath(directory).name for directory in read] == [
+            *("img", "project", "project")
+        ]
+
+    def test_an_installed_export_says_nothing_of_it(self, tmp_path: Path) -> None:
+        """What is told here is of the directories of this build, and whoever imports the export has
+        none of them. That goes for the headers of the image as for a component."""
+        installed = "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/dirs/project>"
+        output = tmp_path / "output" / "img"
+        self.write(
+            tmp_path / "source",
+            self.PAIR.replace("${CMAKE_SOURCE_DIR}/dirs/project", installed),
+            self.CALLED.replace("(img T", f'(img OUTPUT_DIRECTORY "{output.as_posix()}" T'),
+            "install(TARGETS owner stranger img_ddd_headers EXPORT parts DESTINATION lib)\n"
+            "install(EXPORT parts DESTINATION lib)\n",
+        )
+        configure(tmp_path / "source", tmp_path / "build")
+        assert self.definitions(tmp_path / "build") == {"img": ["img", "project", "vendor"]}
+        (export,) = (tmp_path / "build" / "CMakeFiles" / "Export").rglob("parts.cmake")
+        said = export.read_text(encoding="utf-8")
+        assert "$<TARGET_PROPERTY:stranger,INTERFACE_INCLUDE_DIRECTORIES>" in said.replace(
+            "\\$", "$"
+        )
+        assert "INTERFACE_DDD_DIRECTORIES" not in said and "$<LIST" not in said.replace("\\$", "$")
+
+    def test_the_image_may_be_a_component_itself(self, tree: Path) -> None:
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + self.IMAGE,
+            "ddd_add_component(img JSON img.ddd.json)\n",
+            self.CALLED.replace(self.IMAGE, "")
+            + "target_include_directories(img PUBLIC dirs/main)\n",
+        )
+        assert searched == {"img": ["img", "project", "main", "vendor"]}
+        assert reasons == []
+
+    EXPORTS = "set_property(TARGET tool PROPERTY ENABLE_EXPORTS ON)\n"
+
+    @pytest.mark.parametrize(
+        ("owner", "exports", "searched"),
+        [
+            pytest.param(FIRST, "", NOW, id="exports none of its symbols"),
+            pytest.param(
+                FIRST, EXPORTS, ("img", "tool", "tool", "project", "vendor"), id="exports them"
+            ),
+            pytest.param(
+                HAL + OWNER,
+                EXPORTS + "target_link_libraries(tool PUBLIC hal)\n",
+                ("img", "tool", "tool", "project", "vendor"),
+                id="exports them and brings the package",
+            ),
+        ],
+    )
+    def test_a_directory_that_cmake_adds_counts_as_it_does_to_cmake_where_a_program(
+        self, tree: Path, owner: str, exports: str, searched: tuple[str, ...]
+    ) -> None:
+        """Those in which a component is built and described, for a variable of its directory. A
+        program publishes them to what links it, and nothing may link one that exports nothing."""
+        tool = """set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)
+add_executable(tool "${CMAKE_SOURCE_DIR}/main.c")
+ddd_add_component(tool JSON "${CMAKE_SOURCE_DIR}/tool.ddd.json")
+"""
+        assert self.configured(
+            tree,
+            owner + "add_subdirectory(tool)\n" + self.STRANGER,
+            self.CALLED,
+            directories={"tool": tool + exports},
+        ) == ({"img": [*searched]}, [])
+
+    BY_HAND = "target_link_libraries({} {} {}_ddd_headers)\n"
+
+    @pytest.mark.parametrize(
+        ("owner", "made"),
+        [
+            pytest.param(FIRST, "add_custom_target(tool)\n", id="a target that builds nothing"),
+            pytest.param(
+                OWNER,
+                HAL + "add_executable(tool IMPORTED GLOBAL)\n"
+                "set_property(TARGET tool PROPERTY IMPORTED_LOCATION tool)\n"
+                "target_link_libraries(tool INTERFACE hal)\n",
+                id="a program that is imported",
+            ),
+        ],
+    )
+    def test_it_is_as_cmake_has_it_where_a_component_is(
+        self, tree: Path, owner: str, made: str
+    ) -> None:
+        """No directory of its own is added to what it publishes, and the links of the program are
+        handed on whatever it exports. Neither can be handed the headers."""
+        by_hand = "".join(
+            self.BY_HAND.format(name, "PRIVATE", "img") for name in ("owner", "stranger")
+        )
+        described = 'ddd_add_component(tool JSON "${CMAKE_SOURCE_DIR}/tool.ddd.json")\n'
+        assert self.configured(
+            tree,
+            owner + "add_subdirectory(tool)\n" + self.STRANGER,
+            self.CALLED.replace("(img TEMPLATE", "(img NO_PROPAGATE_HEADERS TEMPLATE") + by_hand,
+            directories={
+                "tool": "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n" + made + described
+            },
+        ) == ({"img": [*self.NOW]}, [])
+
+    def test_every_reason_is_named(self, tree: Path) -> None:
+        _, reasons = self.configured(
+            tree,
+            self.PAIR + "add_subdirectory(parts)\n"
+            "target_link_libraries(owner PUBLIC wrapper)\n"
+            "target_include_directories(owner PRIVATE\n"
+            '                           "$<TARGET_PROPERTY:hal,INTERFACE_INCLUDE_DIRECTORIES>")\n',
+            self.CALLED,
+            directories={"parts": self.PART + self.WRAPPER.format("part")},
+        )
+        assert reasons == [self.UNREAD.format('"owner"'), self.UNKNOWN.format("wrapper", "part")]
+
+    def test_five_reasons_are_named_at_most(self, tree: Path) -> None:
+        self.write(
+            tree,
+            "set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)\n" + self.PAIR,
+            """foreach(name IN ITEMS more yet_more)
+  add_library(${name} STATIC library.c)
+  ddd_add_component(${name} JSON owner.ddd.json)
+endforeach()
+""",
+            self.CALLED,
+        )
+        said = configure(tree, tree / "build").stdout
+        assert f"{self.SAID}. 6 reason(s), five at most shown:\n" in said
+        assert said.count(" has NO_SYSTEM_FROM_IMPORTED\n") == 5
+
+    HANDED = CALLED
+    KEPT = CALLED.replace("(img TEMPLATE", "(img NO_PROPAGATE_HEADERS TEMPLATE")
+    TEST = f"""add_library(fake STATIC fake.c)
+target_include_directories(fake PUBLIC dirs/fake)
+ddd_add_component(fake JSON fake.ddd.json)
+add_executable(test main.c)
+target_link_libraries(test PRIVATE owner stranger fake)
+{KEPT.replace(IMAGE + LINKED, "").replace("(img", "(test")}"""
+
+    @pytest.mark.parametrize(
+        "product",
+        [
+            pytest.param(HANDED, id="hands them on"),
+            pytest.param(
+                KEPT
+                + BY_HAND.format("owner", "PRIVATE", "img")
+                + BY_HAND.format("stranger", "PRIVATE", "img"),
+                id="has them linked by hand",
+            ),
+        ],
+    )
+    def test_a_unit_test_searches_a_fake_after_what_the_components_search(
+        self, tree: Path, product: str
+    ) -> None:
+        """They were compiled against the headers of the product, which carry nothing of a fake
+        that is registered after its call. If the fake has a header of the name of one of the
+        package, they found the package's, and the definitions of the test have to. One of them is
+        registered twice, for a description more."""
+        more = "ddd_add_component(owner JSON more.ddd.json)\n"
+        components = self.FIRST + more + self.STRANGER
+        searched, reasons = self.configured(tree, components, product, self.TEST)
+        assert searched == {
+            "img": [*self.NOW],
+            "test": ["test", "project", "vendor", "fake"],
+        }
+        assert reasons == []
+
+    @pytest.mark.parametrize("first", ["double", "fake"])
+    def test_a_unit_test_has_what_it_brings_itself_in_order_too(
+        self, tree: Path, first: str
+    ) -> None:
+        """Behind what the components of the product search, whichever is registered first. A double
+        links a package that the product does not, and a fake has a header of the name of one of
+        that: the double finds the fake's, and the definitions of the test have to."""
+        double = (
+            self.OWNER.replace("owner", "double") + "target_link_libraries(double PUBLIC sdk)\n"
+        )
+        fake, test = self.TEST.split("add_executable")
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            self.HANDED,
+            self.HAL.replace("(hal", "(sdk").replace("vendor", "sdk"),
+            *((double, fake) if first == "double" else (fake, double)),
+            "add_executable" + test.replace("stranger fake", "stranger double fake"),
+            self.BY_HAND.format("double", "PRIVATE", "test"),
+        )
+        assert searched == {
+            "img": [*self.NOW],
+            "test": ["test", "project", "vendor", "fake", "sdk"],
+        }
+        assert self.searched(tree / "build")["double.c"] == (
+            ["test", "project", "vendor", "fake"],
+            ["sdk"],
+        )
+        assert reasons == []
+
+    @pytest.mark.parametrize(
+        ("stated", "searched"),
+        [
+            pytest.param(
+                "target_include_directories(test_ddd_headers BEFORE\n"
+                "                           INTERFACE dirs/first dirs/then)\n",
+                ("first", "then", "test", "project", "vendor", "fake"),
+                id="that is stated before it",
+            ),
+            pytest.param(
+                """get_property(all TARGET test_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+list(TRANSFORM all REPLACE "^(.+)$" "$<BUILD_INTERFACE:\\\\1>" AT 0)
+set_property(TARGET test_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${all}")
+""",
+                ("test", "project", "vendor", "fake"),
+                id="that is stated in other words",
+            ),
+            pytest.param(
+                "target_include_directories(test_ddd_headers BEFORE\n"
+                '                           INTERFACE "${CMAKE_BINARY_DIR}/ddd/test")\n',
+                ("test", "project", "vendor", "fake"),
+                id="that is stated once more",
+            ),
+        ],
+    )
+    def test_the_generated_headers_of_a_unit_test_come_before_those_of_the_product(
+        self, tree: Path, stated: str, searched: tuple[str, ...]
+    ) -> None:
+        """Whatever the project states of its own on the headers of the test."""
+        assert self.configured(tree, self.PAIR, self.HANDED, self.TEST, stated) == (
+            {"img": [*self.NOW], "test": [*searched]},
+            [],
+        )
+
+    def test_a_double_may_be_compiled_against_the_headers_of_the_product(self, tree: Path) -> None:
+        """It searches nothing of a fake then, and finds the package's header where what is
+        generated for the test finds the fake's. The two share nothing that this lays out: the
+        headers of the product bring none of that name, and none that is generated for the
+        double."""
+        double = (
+            self.OWNER.replace("owner", "double") + "target_link_libraries(double PUBLIC sdk)\n"
+        )
+        test = self.TEST.replace("owner stranger", "owner stranger double")
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            self.HANDED,
+            self.HAL.replace("(hal", "(sdk").replace("vendor", "sdk"),
+            double,
+            self.BY_HAND.format("double", "PRIVATE", "img"),
+            test,
+        )
+        assert searched["test"] == ["test", "project", "vendor", "fake", "sdk"]
+        assert self.searched(tree / "build")["double.c"] == ([*self.NOW], ["sdk"])
+        assert reasons == []
+
+    def test_the_product_may_be_called_before_every_component(self, tree: Path) -> None:
+        """A library that is no component reads its headers here. All that the headers of the test
+        list was registered after that call, and is in order together."""
+        helper = "add_library(helper STATIC helper.c)\n" + self.BY_HAND.format(
+            "helper", "PRIVATE", "img"
+        )
+        test = self.TEST.replace("owner stranger", "helper owner stranger")
+        assert self.configured(
+            tree, self.KEPT.replace(self.LINKED, ""), helper, self.PAIR, test
+        ) == ({"img": ["img"], "test": ["test", "project", "fake", "vendor"]}, [])
+
+    REMADE = """get_property(listed TARGET {0}_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)
+{1}
+set_property(TARGET {0}_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${{listed}}")
+"""
+    """What a project makes of what the headers of an image list."""
+
+    @pytest.mark.parametrize(
+        ("whose", "made_of_it", "product", "test"),
+        [
+            pytest.param(
+                "img",
+                'list(FILTER listed EXCLUDE REGEX "owner")',
+                ("img", "project"),
+                ("test", "vendor", "project", "fake"),
+                id="takes the package from those of the product",
+            ),
+            pytest.param(
+                "img",
+                """list(FILTER listed EXCLUDE REGEX "stranger")
+list(APPEND listed "${CMAKE_SOURCE_DIR}/dirs/project")""",
+                ("img", "vendor", "project"),
+                ("test", "vendor", "project", "fake"),
+                id="has those of the product list a directory in place of its component",
+            ),
+            pytest.param(
+                "img",
+                'list(INSERT listed 1 "${CMAKE_SOURCE_DIR}/dirs/project")',
+                ("img", "project", "vendor"),
+                ("test", "vendor", "project", "fake"),
+                id="puts a directory first in those of the product",
+            ),
+            pytest.param(
+                "test",
+                'list(INSERT listed 1 "${CMAKE_SOURCE_DIR}/dirs/project")',
+                ("img", "vendor", "project"),
+                ("test", "project", "vendor", "fake"),
+                id="puts one first in those of the test",
+            ),
+            pytest.param(
+                "test",
+                'list(FILTER listed EXCLUDE REGEX "stranger")',
+                ("img", "vendor", "project"),
+                ("test", "vendor", "fake"),
+                id="takes a component from those of the test",
+            ),
+            pytest.param(
+                "test",
+                "set(listed)",
+                ("img", "vendor", "project"),
+                (),
+                id="takes everything from those of the test",
+            ),
+        ],
+    )
+    def test_the_headers_of_both_list_first_what_the_product_was_called_with(
+        self,
+        tree: Path,
+        whose: str,
+        made_of_it: str,
+        product: tuple[str, ...],
+        test: tuple[str, ...],
+    ) -> None:
+        """They do as the module makes them. Where the project makes another list of either, no
+        order of the one is sure to have what is generated find what the other had the components
+        find, so each directory stays where it was."""
+        making = self.REMADE.format(whose, made_of_it)
+        found = self.configured(tree, self.PAIR, self.HANDED, self.TEST, making)
+        text = f'the headers of "{whose}" do not list first what is registered before {{}}'
+        reason = self.READS.format("test", "img", text.format("ddd_generate(img)"))
+        assert found == ({"img": [*product], "test": [*test]}, [reason])
+
+    def test_so_it_does_where_a_component_hands_the_headers_of_the_product_on(
+        self, tree: Path
+    ) -> None:
+        """A component of headers alone does, and the definitions of the test search what is
+        generated for the product too, after what they find first by that component."""
+        searched, reasons = self.configured(
+            tree,
+            self.FIRST + self.SHARED + self.STRANGER,
+            self.HANDED.replace("PRIVATE owner", "PRIVATE owner shared"),
+            self.TEST.replace("PRIVATE owner", "PRIVATE owner shared"),
+        )
+        assert searched == {
+            "img": ["img", "shared", "project", "vendor"],
+            "test": ["test", "shared", "img", "project", "vendor", "fake"],
+        }
+        assert reasons == []
+
+    def test_what_the_headers_of_another_image_carry_is_told_apart_too(self, tree: Path) -> None:
+        """The headers of the test carry them, for a component hands them on, and by them what the
+        product links that is registered after both calls."""
+        searched, reasons = self.configured(
+            tree,
+            self.FIRST + self.SHARED,
+            self.KEPT.replace("owner stranger", "stranger"),
+            self.OTHER.format("test", ""),
+            self.HAL.replace("(hal", "(sdk").replace("vendor", "sdk"),
+            self.STRANGER + "target_link_libraries(stranger PUBLIC sdk)\n",
+            self.BY_HAND.format("shared", "INTERFACE", "img"),
+            self.BY_HAND.format("stranger", "PRIVATE", "img"),
+        )
+        assert searched == {
+            "img": ["img", "shared", "project", "vendor", "sdk"],
+            "test": ["test", "shared", "img", "project", "vendor", "sdk"],
+        }
+        assert reasons == []
+
+    def test_so_is_what_those_headers_make_a_system_directory(self, tree: Path) -> None:
+        """Whatever links the component that hands them on takes it for one and searches it last,
+        after the package that they list as a plain one. So do the definitions of the test."""
+        self.write(
+            tree,
+            self.FIRST + self.SHARED,
+            self.KEPT.replace("owner stranger", ""),
+            self.OTHER.format("test", ""),
+            self.STATED.format("SYSTEM INTERFACE dirs/more"),
+            self.BY_HAND.format("shared", "INTERFACE", "img"),
+            self.STRANGER + "target_link_libraries(stranger PUBLIC shared)\n",
+        )
+        assert self.SAID not in configure(tree, tree / "build").stdout
+        assert self.searched(tree / "build")["stranger.c"] == (
+            ["project", "shared", "img", "vendor"],
+            ["more"],
+        )
+        commands = TestWhatIsRegisteredAfterTheCall.definitions(tree / "build")
+        assert self.told_apart(commands) == {
+            "img": (["img", "shared", "vendor"], ["more"]),
+            "test": (["test", "shared", "img", "vendor", "more"], []),
+        }
+
+    OTHER = f"""add_executable({{0}} main.c)
+target_link_libraries({{0}} PRIVATE {{1}})
+ddd_generate({{0}} NO_PROPAGATE_HEADERS TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
+"""
+    READS = '"{}" links components that read the headers of "{}", and {}'
+    TESTED = OTHER.format("test", "owner stranger")
+    MORE = "add_library(more STATIC more.c)\nddd_add_component(more JSON more.ddd.json)\n"
+
+    @pytest.mark.parametrize(
+        ("pieces", "reasons"),
+        [
+            pytest.param(
+                (PAIR, OTHER.format("test", "owner stranger"), MORE, HANDED),
+                [("test", "img", "ddd_generate(img) is called after ddd_generate(test)")],
+                id="the call of the test comes first",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    MORE,
+                    "target_link_libraries(img PRIVATE more)\n",
+                    OTHER.format("test", "owner stranger"),
+                ),
+                [
+                    (
+                        *("test", "img"),
+                        '"img" links "more", which is registered after ddd_generate(img)',
+                    )
+                ],
+                id="the product links a component registered after its call",
+            ),
+            pytest.param(
+                (
+                    FIRST,
+                    OTHER.format("base", "owner"),
+                    STRANGER,
+                    KEPT,
+                    BY_HAND.format("img", "PRIVATE", "base"),
+                    BY_HAND.format("stranger", "PRIVATE", "img"),
+                    OTHER.format("test", "stranger"),
+                ),
+                [("test", "img", '"img" links some that read those of "base"')],
+                id="the product reads those of a third",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    OTHER.format("base", "owner"),
+                    KEPT.replace("owner stranger", "stranger"),
+                    OTHER.format("test", "stranger"),
+                    BY_HAND.format("owner", "PUBLIC", "base"),
+                    BY_HAND.format("stranger", "PRIVATE", "img"),
+                ),
+                [("test", "img", 'the headers of "img" bring those of "base"')],
+                id="a component hands those of a third to the product",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format("INTERFACE dirs/more"), TESTED),
+                [("test", "img", 'the headers of "img" list a directory that no component brings')],
+                id="the project states a directory on those of the product",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    OTHER.format("base", "owner"),
+                    KEPT.replace("owner stranger", "stranger"),
+                    OTHER.format("test", "owner stranger"),
+                    BY_HAND.format("owner", "PRIVATE", "base"),
+                    BY_HAND.format("stranger", "PRIVATE", "img"),
+                ),
+                [
+                    ("test", "base", 'some that read those of "img"'),
+                    ("test", "img", 'some that read those of "base"'),
+                ],
+                id="the components of the test read those of two",
+            ),
+            pytest.param(
+                (
+                    IMAGE.replace("img", "base") + CALL.replace("img", "base NO_PROPAGATE_HEADERS"),
+                    FIRST,
+                    KEPT.replace("owner stranger", "owner"),
+                    STRANGER,
+                    BY_HAND.format("owner", "PRIVATE", "img"),
+                    BY_HAND.format("stranger", "PRIVATE", "base"),
+                    OTHER.format("test", "owner stranger"),
+                ),
+                [
+                    ("test", "img", 'some that read those of "base"'),
+                    ("test", "base", 'some that read those of "img"'),
+                ],
+                id="the components of the test read those of two that know nothing of each other",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_images_share_components_and(
+        self, tree: Path, pieces: tuple[str, ...], reasons: list[tuple[str, str, str]]
+    ) -> None:
+        searched, named = self.configured(tree, *pieces)
+        for names in searched.values():
+            before = names[: names.index("vendor")] if "vendor" in names else names
+            assert "project" not in before
+        assert named == [self.READS.format(*reason) for reason in reasons]
+
+    LATELY = f"""function(register)
+{MORE}endfunction()
+cmake_language(DEFER CALL cmake_language DEFER CALL cmake_language DEFER CALL register)
+"""
+
+    @pytest.mark.parametrize(
+        ("pieces", "directories", "searched", "reasons"),
+        [
+            pytest.param(
+                (PAIR, HANDED, STATED.format("BEFORE INTERFACE dirs/more"), TESTED),
+                {},
+                ("more", "img", "project", "vendor"),
+                [],
+                id="before the generated headers",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format("BEFORE INTERFACE dirs/vendor"), TESTED),
+                {},
+                ("vendor", "img", "project"),
+                [TAKEN.format("img_ddd_headers")],
+                id="of a package before the generated headers",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    STATED.format(
+                        'BEFORE INTERFACE "$<TARGET_PROPERTY:hal,INTERFACE_INCLUDE_DIRECTORIES>"'
+                    ),
+                    TESTED,
+                ),
+                {},
+                ("vendor", "img", "project"),
+                [UNREAD.format('"img_ddd_headers"')],
+                id="of a package before the generated headers by its name",
+            ),
+            pytest.param(
+                (
+                    PAIR + PART,
+                    "target_link_libraries(owner PRIVATE part)\n",
+                    HANDED,
+                    STATED.format("INTERFACE dirs/part"),
+                ),
+                {},
+                (*WAS, "part"),
+                [
+                    TAKEN.replace('"vendor"', '"part"')
+                    .replace('"hal"', '"part"')
+                    .format("img_ddd_headers")
+                ],
+                id="of a package that a component links for itself alone",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    STATED.format('INTERFACE "$<TARGET_PROPERTY:hal,INTERFACE_SOURCES>"'),
+                    TESTED,
+                ),
+                {},
+                WAS,
+                [UNREAD.format('"img_ddd_headers"')],
+                id="that cannot be read",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    "get_property(listed TARGET img_ddd_headers\n"
+                    "  PROPERTY INTERFACE_INCLUDE_DIRECTORIES)\n"
+                    "list(REMOVE_AT listed 0)\n"
+                    "set_property(TARGET img_ddd_headers\n"
+                    '  PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${listed}")\n',
+                    TESTED,
+                ),
+                {},
+                NOW[1:],
+                [],
+                id="and take away the one of the generated headers",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    "get_property(listed TARGET img_ddd_headers\n"
+                    "  PROPERTY INTERFACE_INCLUDE_DIRECTORIES)\n"
+                    "list(REVERSE listed)\n"
+                    "set_property(TARGET img_ddd_headers\n"
+                    '  PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${listed}")\n',
+                ),
+                {},
+                ("project", "vendor", "img"),
+                [UNREAD.format('"img_ddd_headers"')],
+                id="and put the one of the generated headers last",
+            ),
+            pytest.param(
+                (
+                    FIRST,
+                    HANDED,
+                    "set_property(TARGET img_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)\n",
+                    STRANGER,
+                ),
+                {},
+                ("project",),
+                [],
+                id="and take away all, before a component is registered",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format("INTERFACE dirs/project"), TESTED),
+                {},
+                NOW,
+                [],
+                id="that a component brings",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format("INTERFACE dirs/project"), TESTED, LATELY),
+                {},
+                NOW,
+                [],
+                id="that a component brings, and a deferred call registers another",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format("INTERFACE dirs/more")),
+                {},
+                ("img", "project", "more", "vendor"),
+                [],
+                id="where no test reads those headers",
+            ),
+            pytest.param(
+                (PAIR, HANDED, STATED.format('INTERFACE "${CMAKE_BINARY_DIR}/ddd/img"'), TESTED),
+                {},
+                NOW,
+                [],
+                id="that is the one of the generated headers",
+            ),
+            pytest.param(
+                (
+                    PAIR,
+                    HANDED,
+                    STATED.format('INTERFACE "$<1:${CMAKE_BINARY_DIR}/ddd//img>"'),
+                    TESTED,
+                ),
+                {},
+                NOW,
+                [],
+                id="that is the one of the generated headers, in other words",
+            ),
+            pytest.param(
+                (PAIR, "add_subdirectory(product)\n", TESTED),
+                {"product": "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n" + HANDED},
+                (*WAS, "product", "product"),
+                [
+                    READS.format(
+                        "test",
+                        "img",
+                        'the headers of "img" list a directory that no component brings',
+                    )
+                ],
+                id="by a variable of the directory of the product",
+            ),
+        ],
+    )
+    def test_a_project_may_state_a_directory_on_the_headers_of_a_product(
+        self,
+        tree: Path,
+        pieces: tuple[str, ...],
+        directories: dict[str, str],
+        searched: tuple[str, ...],
+        reasons: list[str],
+    ) -> None:
+        """The components of the product find it by these headers. What is generated for a unit test
+        does not, and is not to find another header than they do for it."""
+        found, named = self.configured(tree, *pieces, directories=directories)
+        assert (found["img"], named) == ([*searched], reasons)
+        if "test" in found and not reasons:
+            assert found["test"] == ["test", "project", "vendor"]
+
+    @pytest.mark.parametrize("directory", ["dirs/more", "/one,two"])
+    def test_what_the_headers_make_a_system_directory_is_listed_as_one(
+        self, tree: Path, directory: str
+    ) -> None:
+        """A component that is registered after the call takes it for a plain one, and the
+        definitions search it after the packages."""
+        components = self.FIRST + self.IMAGE + self.LINKED + self.CALL
+        stated = self.STATED.format(f"SYSTEM INTERFACE {directory}")
+        self.write(tree, components + stated + self.STRANGER)
+        assert self.SAID not in configure(tree, tree / "build").stdout
+        searched = self.searched(tree / "build")
+        named = PurePosixPath(directory).name
+        assert searched["ddd_globals.c"] == (["img", "project", "vendor"], [named])
+        assert searched["stranger.c"] == (["project", "img", "vendor", named], [])
+
+    @pytest.mark.parametrize(
+        ("pieces", "late"),
+        [
+            pytest.param((PAIR, HANDED), None, id="with all registered before the call"),
+            pytest.param((PAIR, HANDED, TEST), None, id="with the fake of a test after it"),
+            pytest.param(
+                (FIRST, HANDED, STRANGER),
+                ["project", "vendor", "img"],
+                id="with a component after it",
+            ),
+        ],
+    )
+    def test_a_system_directory_may_stand_before_the_generated_headers(
+        self, tree: Path, pieces: tuple[str, ...], late: list[str] | None
+    ) -> None:
+        """The definitions search it last all the same. A component that is registered after the
+        call is handed it as a plain one, and searches it first, as it did."""
+        self.write(tree, *pieces, self.STATED.format("SYSTEM BEFORE INTERFACE dirs/vendor"))
+        assert self.SAID not in configure(tree, tree / "build").stdout
+        commands = TestWhatIsRegisteredAfterTheCall.definitions(tree / "build")
+        assert self.told_apart(commands)["img"] == (["img", "project"], ["vendor"])
+        if late:
+            assert self.searched(tree / "build")["stranger.c"] == (late, [])
+
+    @pytest.mark.parametrize(
+        ("taken", "searched"),
+        [
+            pytest.param("", NOW, id="beside what they list"),
+            pytest.param(
+                "set_property(TARGET img_ddd_headers PROPERTY INTERFACE_INCLUDE_DIRECTORIES)\n",
+                (),
+                id="where the project has them list nothing",
+            ),
+        ],
+    )
+    def test_the_headers_may_call_a_system_directory_what_they_do_not_list(
+        self, tree: Path, taken: str, searched: tuple[str, ...]
+    ) -> None:
+        """That has nobody search it."""
+        called = (
+            "set_property(TARGET img_ddd_headers PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES\n"
+            '  "${CMAKE_SOURCE_DIR}/dirs/more")\n'
+        )
+        configured = self.configured(tree, self.PAIR, self.HANDED, taken, called)
+        assert configured == ({"img": [*searched]}, [])
+
+    def test_what_is_registered_before_the_product_may_read_the_headers_of_others(
+        self, tree: Path
+    ) -> None:
+        """All components before all images: the fake of the unit test, which reads the headers of
+        the test, and the component of a second product, which reads those of that. Neither hands
+        them on, and so the headers of the product carry nothing of them."""
+        fake = self.TEST[: self.TEST.index("add_executable")]
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + self.MORE + fake + self.KEPT,
+            self.OTHER.format("second", "more"),
+            self.OTHER.format("test", "owner stranger fake"),
+            *(
+                self.BY_HAND.format(*pair)
+                for pair in (
+                    *(("owner", "PRIVATE", "img"), ("stranger", "PRIVATE", "img")),
+                    *(("more", "PRIVATE", "second"), ("fake", "PRIVATE", "test")),
+                )
+            ),
+        )
+        assert searched == {
+            image: [image, "project", "fake", "vendor"] for image in ("img", "second", "test")
+        }
+        assert reasons == []
+
+    def test_the_headers_that_another_image_s_components_read_are_in_order_too(
+        self, tree: Path
+    ) -> None:
+        """The product links the one component that is compiled without generated headers, and the
+        test the one that is compiled against those of the product."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            self.KEPT.replace("owner stranger", "owner"),
+            self.BY_HAND.format("stranger", "PRIVATE", "img"),
+            self.OTHER.format("test", "stranger"),
+        )
+        assert searched == {"img": [*self.NOW], "test": ["test", "project", "vendor"]}
+        assert reasons == []
+
+    def test_each_stays_where_it_was_where_the_components_read_no_generated_header(
+        self, tree: Path
+    ) -> None:
+        """What they find is up to what each links, and nothing is said of it: the images beside
+        it have their own in order. The components of the one are compiled against its headers, and
+        those of the other are headers alone, which nothing is compiled for."""
+        reader = (
+            "add_library(reader STATIC reader.c)\nddd_add_component(reader JSON reader.ddd.json)\n"
+        )
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + reader + self.OTHER.format("test", "reader"),
+            self.BY_HAND.format("reader", "PRIVATE", "test"),
+            self.KEPT,
+            self.OTHER.format("tool", "shared"),
+            self.SHARED + "target_link_libraries(shared INTERFACE hal)\n",
+            self.HAL.replace("(hal", "(sdk").replace("vendor", "sdk"),
+            "target_include_directories(shared INTERFACE dirs/shared_too)\n",
+        )
+        assert searched == {
+            "test": ["test", "project", "vendor"],
+            "img": [*self.WAS],
+            "tool": ["tool", "project", "shared", "shared_too", "vendor"],
+        }
+        assert reasons == []
+
+    def test_an_image_given_a_project_has_nothing_to_put_in_order(self, tree: Path) -> None:
+        """Its headers carry nothing of a component. So those that are compiled against them search
+        what they link alone, and the headers of a test that links them stay as they are. Nor has a
+        test that is given one, whatever its components read and whichever is called first. A
+        component that is registered after its call brings its headers no directory."""
+        given = self.HANDED.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
+        test = self.OTHER.format("test", "owner stranger")
+        test_given = test.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
+        searched, reasons = self.configured(tree, self.PAIR, given, test)
+        assert searched == {"img": ["img"], "test": ["test", "vendor", "project"]}
+        assert reasons == []
+        for pieces in (
+            (self.PAIR, self.HANDED, test_given),
+            (self.FIRST, test_given, self.STRANGER, self.HANDED),
+        ):
+            searched, reasons = self.configured(tree, *pieces)
+            assert searched == {"img": [*self.NOW], "test": ["test"]}
+            assert reasons == []
+        # Its components read those of two that know nothing of each other.
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            self.KEPT,
+            self.OTHER.format("base", "stranger"),
+            self.BY_HAND.format("owner", "PRIVATE", "img"),
+            self.BY_HAND.format("stranger", "PRIVATE", "base"),
+            test_given,
+        )
+        assert searched == {
+            "img": [*self.NOW],
+            "base": ["base", "project", "vendor"],
+            "test": ["test"],
+        }
+        assert reasons == []
+        # A component hands those of a third on, which is given one: they are nothing but a
+        # directory more.
+        third = self.OTHER.format("third", "").replace("(main", "(third")
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            third.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_"),
+            self.BY_HAND.format("owner", "PUBLIC", "third"),
+            self.HANDED,
+            test,
+        )
+        assert searched == {
+            "img": ["img", "third", "project", "vendor"],
+            "test": ["test", "third", "project", "vendor"],
+            "third": ["third"],
+        }
+        assert reasons == []
+
+    @pytest.mark.parametrize(
+        ("directory", "listed", "reason"),
+        [
+            pytest.param(
+                "dirs/vendor", ["vendor"], TAKEN.format("third_ddd_headers"), id="by its path"
+            ),
+            pytest.param(
+                '"$<TARGET_PROPERTY:owner,INTERFACE_INCLUDE_DIRECTORIES>"',
+                ["vendor"],
+                UNREAD.format('"third_ddd_headers"'),
+                id="by the name of a component",
+            ),
+        ],
+    )
+    def test_each_stays_where_it_was_where_the_headers_of_such_an_image_list_a_package_s(
+        self, tree: Path, directory: str, listed: list[str], reason: str
+    ) -> None:
+        """A component that is compiled against them, and against those of another image, finds the
+        header of the package there."""
+        third = self.OTHER.format("third", "").replace("(main", "(third")
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR,
+            third.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_"),
+            self.STATED.replace("img", "third").format(f"INTERFACE {directory}"),
+            self.BY_HAND.format("stranger", "PRIVATE", "third"),
+            self.HANDED,
+        )
+        assert searched == {"img": [*self.WAS], "third": ["third", *listed]}
+        assert reasons == [reason]
+
+    def test_a_project_file_takes_no_more_of_cmake_than_before(self, tmp_path: Path) -> None:
+        """3.20, where what is asked of the packages takes 3.30, as a component does. The older one
+        is played by its version, and by two commands that it does not have as the module uses
+        them."""
+        older = """set(CMAKE_VERSION 3.20.0)
+foreach(command IN ITEMS define_property cmake_policy)
+  cmake_language(EVAL CODE "function(${command})
+    message(FATAL_ERROR \\"${command} is newer\\")
+  endfunction()")
+endforeach()
+"""
+        given = self.IMAGE + self.CALL.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
+        self.write(
+            tmp_path,
+            older + "add_subdirectory(product)\n",
+            directories={"product": self.HAL + given.replace("given", "../given")},
+        )
+        configure(tmp_path, tmp_path / "build")
+        assert self.definitions(tmp_path / "build") == {"img": ["img"]}
+
+    def test_the_generated_headers_are_searched_first(self, tree: Path) -> None:
+        """Though a package has their directory for its own, for what reads them without the
+        module."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + 'file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ddd/img")\n'
+            'target_include_directories(hal INTERFACE "${CMAKE_BINARY_DIR}/ddd/img")\n',
+            self.CALLED,
+        )
+        assert searched == {"img": [*self.NOW]}
+        assert reasons == []
+
+    def test_a_project_may_be_configured_by_a_link(self, tree: Path) -> None:
+        """Its directories are named by the link then, that of the generated headers among them,
+        and each is known by where it leads: the project may state that one once more, and the
+        headers of both images are found to list first what the module has them."""
+        if not (tree / "linked").exists():
+            (tree / "whole").mkdir()
+            directory_link(tree / "linked", tree / "whole")
+        again = self.STATED.format('INTERFACE "${CMAKE_BINARY_DIR}/ddd/img"')
+        searched, reasons = self.configured(
+            tree / "linked", self.PAIR, self.HANDED, again, self.TEST
+        )
+        assert searched == {
+            "img": [*self.NOW],
+            "test": ["test", "project", "vendor", "fake"],
+        }
+        assert reasons == []
+
+    def test_what_a_deferred_call_registers_is_put_in_order_too(self, tree: Path) -> None:
+        """By a call that a deferred call defers, after the order was settled a first time."""
+        searched, reasons = self.configured(
+            tree,
+            self.FIRST,
+            self.CALLED,
+            'add_library(late STATIC "${CMAKE_SOURCE_DIR}/late.c")\nfunction(register)\n'
+            + self.STRANGER
+            + "endfunction()\n"
+            "cmake_language(DEFER CALL cmake_language DEFER CALL cmake_language DEFER CALL "
+            "register)\n",
+        )
+        assert searched == {"img": [*self.NOW]}
+        assert reasons == []
+
+    def test_a_package_of_the_directory_of_the_image_is_known(self, tree: Path) -> None:
+        """And one of the directory above it, neither of which the top directory knows."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + "add_subdirectory(product)\n",
+            directories={
+                "product": self.PART.replace("part", "above") + "add_subdirectory(image)\n",
+                "product/image": self.PART.replace("part", "here")
+                + self.WRAPPER.format("here above")
+                + "target_link_libraries(owner PUBLIC wrapper)\n"
+                + self.CALLED,
+            },
+        )
+        assert searched == {"img": ["img", "project", "vendor", "here", "above"]}
+        assert reasons == []
+
+    def test_each_image_has_what_is_registered_after_its_call_in_order(self, tree: Path) -> None:
+        """Each the late component that it links, which has the package behind libraries that link
+        each other."""
+        searched, reasons = self.configured(
+            tree,
+            self.HAL
+            + """add_library(double STATIC library.c)
+add_library(group STATIC library.c)
+target_include_directories(group PUBLIC dirs/group)
+target_link_libraries(double PUBLIC hal group)
+target_link_libraries(group PUBLIC double)
+""",
+            self.KEPT.replace("owner stranger", "owner"),
+            self.OTHER.format("test", "stranger"),
+            self.OWNER + "target_link_libraries(owner PUBLIC double)\n",
+            self.STRANGER + "target_link_libraries(stranger PUBLIC group)\n",
+            self.BY_HAND.format("owner", "PRIVATE", "img"),
+            self.BY_HAND.format("stranger", "PRIVATE", "test"),
+        )
+        assert searched == {
+            "img": ["img", "group", "vendor"],
+            "test": ["test", "project", "group", "vendor"],
+        }
+        assert reasons == []
+
+    def test_the_directories_that_cmake_adds_to_the_headers_are_no_package_s(
+        self, tree: Path
+    ) -> None:
+        """Those in which the image is built and described, for a variable of its directory."""
+        searched, reasons = self.configured(
+            tree,
+            self.PAIR + 'add_subdirectory("an,image")\n',
+            directories={
+                "an,image": "set(CMAKE_INCLUDE_CURRENT_DIR_IN_INTERFACE ON)\n" + self.CALLED
+            },
+        )
+        assert searched == {"img": ["img", "project", "an,image", "an,image", "vendor"]}
+        assert reasons == []
+
+    def test_a_comma_in_a_directory_that_a_project_adds_to_the_headers_divides_nothing(
+        self, tree: Path
+    ) -> None:
+        """It would divide what CMake is asked in an expression."""
+        adding = 'target_include_directories(img_ddd_headers INTERFACE "/one,two")\n'
+        searched = ["img", "project", "one,two", "vendor"]
+        assert self.configured(tree, self.PAIR, self.CALLED, adding) == ({"img": searched}, [])
 
 
 OPENS_A_COMMENT = "opens a comment /* inside"

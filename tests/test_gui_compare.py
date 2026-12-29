@@ -1493,8 +1493,9 @@ class TestARefusalSaysThatAPluginChanged:
                 {"extensions": {"old": {"level": "high"}}},
                 "Input should be a valid integer",
             ),
+            ("RULES = ()\n", MENDED_CHECK_PLUGIN, {}, "exposes no PLUGIN"),
         ],
-        ids=["a hook that raises", "a model that refuses a block"],
+        ids=["a hook that raises", "a model that refuses a block", "no plugin in it"],
     )
     @pytest.mark.parametrize("severity", [[], ["plugin-changed=ignore"]], ids=["", "silenced"])
     def test_a_plugin_mended_is_told(
@@ -1530,6 +1531,29 @@ class TestARefusalSaysThatAPluginChanged:
         assert "changed since" not in before
         (root / "old" / "tools" / "old.py").write_text(mended, encoding="utf-8")
         assert refusal() == f"{before}; {changed_words(posix(root, 'old/tools/old.py'))}"
+
+    def test_a_plugin_whose_import_failed_is_imported_again(self, tmp_path: Path) -> None:
+        """Nothing of it was kept: mended, it is read as it stands, and no restart is asked for."""
+        root = tmp_path / "project"
+        broken = "raise RuntimeError('not yet')\n"
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                "old/tools/old.py": broken,
+                "old/p.ddd.json": project("P", plugins=["tools/old.py"]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        for source in (broken, f"{broken}# still\n"):
+            write_tree(root / "old" / "tools", {"old.py": source})
+            with pytest.raises(BaselineRefusedError) as refused:
+                compared(revision, baseline, root, {})
+            assert "not yet" in str(refused.value)
+            assert "changed since" not in str(refused.value)
+        write_tree(root / "old" / "tools", {"old.py": MENDED_CHECK_PLUGIN})
+        result = compared(revision, baseline, root, {})
+        assert (result.verdict, result.baseline_findings) == (True, ())
 
     def test_each_one_that_changed_is_told_in_the_order_of_their_paths(
         self, tmp_path: Path

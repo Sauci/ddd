@@ -113,10 +113,10 @@ class CheckInfo:
     comparison: bool = False
     """Whether the check grades a difference between two deliveries rather than one project.
 
-    ``ddd compare`` and ``ddd check --baseline`` are the only runs that report one, and the
-    documentation lists them apart from the consistency checks for that reason. The flag is
-    what that list is derived from, so that a comparison check added here cannot be left out
-    of it.
+    Only a comparison reports one - ``ddd compare``, ``ddd check --baseline`` and the Compare
+    tab of ``ddd gui`` make one - and the documentation lists them apart from the consistency
+    checks for that reason. The flag is what that list is derived from, so that a comparison
+    check added here cannot be left out of it.
     """
 
     def __post_init__(self) -> None:

@@ -971,11 +971,12 @@ tab of ``ddd gui`` ask the same function, and the delivery cannot replace the ba
 finding of the run is an error, whether it is the candidate's own, one carried over from the
 baseline, or the comparison's. The tab counts the open project's own errors in its verdict as the
 commands do, and its answer says how many the project has of its own. It grades what the comparison
-finds by the project's build records, each finding at the strictest severity any of them gives it,
-whichever check it is of, where a command is given ``-W`` and ``--strict``. ``ddd gui`` imports a
-plugin once: where one that the project or the baseline names has changed since, the tab files
-``plugin-changed``, an error by default, until ``ddd gui`` is restarted. A command imports it
-afresh, and never files it.
+finds by the project's build records, in place of the ``-W`` and ``--strict`` a command is given:
+each finding, whichever check it is of, at the strictest severity any record gives it. ``ddd gui``
+imports a plugin once and runs that code until it is restarted, so one named by its path whose file
+holds other bytes by now is ``plugin-changed``, an error by default: a plugin of the project among
+the project's own findings, which the Findings tab lists, and one of the baseline among the
+baseline's. A command imports every plugin afresh, and never files it.
 
 In a build pipeline
 -------------------

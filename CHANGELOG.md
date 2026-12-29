@@ -1974,13 +1974,23 @@ A build of DDD from its sources, and a release of it:
   whose plugin warns of a lost description, built with `--strict`, could replace its baseline by the
   tab and not by the command, and one that relaxes such a check could by the command and not by the
   tab.  Each finding now has the strictest severity any of the records gives it, whichever check it
-  is of, and a check that a plugin of the baseline registers is known to the tab as it is to the
-  commands.  A plugin that a baseline given as a description names, edited while `ddd gui` ran, went
-  on running its old code, and nothing said so: it is now `plugin-changed` among the baseline's
-  findings, graded by the same records, and a baseline that is refused is refused with each plugin
-  of it that changed named.  And a baseline named by a relative path was looked for where a plugin
-  had moved the working directory; it is looked for in the directory `ddd gui` was started in.  The
-  commands answer as before.  Nothing to migrate.
+  is of, and one filed under a check that only a plugin of the baseline registers has the severity
+  that plugin gives it, as the commands have it, where it was an error; a record's `-W` naming such
+  a check stays an error of the project's own, as it is a usage error of `ddd check` given no
+  baseline.  A plugin that a baseline given as a description names by its path, edited while `ddd
+  gui` ran, went on running its old code, and nothing said so: it is now `plugin-changed` among the
+  baseline's findings, graded by the same records, and a baseline that is refused is refused with
+  the path of each plugin of it that changed.  And a baseline named by a relative path was looked
+  for where a plugin had moved the working directory; it is looked for in the directory `ddd gui`
+  was started in.  The commands answer as before.  Nothing to migrate.
+
+* **The Compare tab reads a baseline again when a component is saved where one of its patterns
+  matches.**  A baseline is kept in memory for as long as the files it was read out of stay as they
+  were, and a component that a pattern of its `includes` comes to match changes none of them: a
+  worktree of the baseline moved to the next release, which adds one, left the tab saying "can
+  replace" where `ddd compare` refused, until another file of the baseline changed.  The directories
+  its patterns expand in are now looked at with its files, as the open project's are.  Nothing to
+  migrate.
 
 * **An edit through `ddd gui` is held to what the reader could do by hand.**  An edit cannot change
   which plugins the project's descriptions name: `POST /api/edit` answers it `409`, saying what to

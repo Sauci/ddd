@@ -204,8 +204,8 @@ did load - for the baseline's own analysis - and
 whose comparison rules still did not run, which is why the warning says what is not in play
 rather than what was never loaded, and why a ``-W`` naming one of its checks is accepted. What its
 ``bag`` holds is the caller's: a command has the candidate's own findings and the baseline's errors
-in it, the Compare tab of ``ddd gui`` what the comparison found alone. A hook adds to it, and
-decides nothing by what is there.
+in it, the Compare tab of ``ddd gui`` what the comparison found alone. A hook adds to it, and must
+not decide by what is there.
 
 ``backend`` returns an object satisfying the ``Backend`` protocol - a ``name`` and a
 ``generate(dictionary, output_dir)`` returning ``GeneratedFile`` entries - and is selected as

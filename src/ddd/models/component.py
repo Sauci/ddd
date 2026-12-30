@@ -64,7 +64,7 @@ _TOKENS: Final = {
         r"(?P<space>[ \t\v\f]+)"
         rf"|(?P<number>{number})"
         r"|(?P<character>(?:u8|[LuU])?'(?:\\.|[^'\\])*')"
-        r'|(?P<string>"(?:\\.|[^"\\])*")'
+        r'|(?P<string>(?:u8|[LuU])?"(?:\\.|[^"\\])*")'
         rf"|(?P<identifier>(?:{_IDENTIFIER_CHARACTER})+)"
         r"|(?P<punctuator>\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||.)",
         re.DOTALL,

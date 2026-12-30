@@ -1401,6 +1401,7 @@ REFUSED_CONDITIONS = [
     pytest.param("--A", "'--' is not valid in an '#if' expression", id="decrement"),
     pytest.param('"x" == A', "'\"x\"' is not valid in an '#if' expression", id="string-first"),
     pytest.param('A == "x"', "'\"x\"' is not valid in an '#if' expression", id="string-after"),
+    pytest.param('A == L"x"', "'L\"x\"' is not valid in an '#if' expression", id="string-prefixed"),
     pytest.param("A.B", "'.' is not valid in an '#if' expression", id="member"),
     pytest.param("1.0", "'.' is not valid in an '#if' expression", id="fraction"),
     pytest.param("A[0]", "'[' is not valid in an '#if' expression", id="subscript"),

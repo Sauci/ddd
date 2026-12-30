@@ -949,7 +949,8 @@ A build of DDD from its sources, and a release of it:
   or wrap the keyword and its value in `if()`.  Write the project file before configuring.
   Declare `project(<name> LANGUAGES C CXX)`, or call `enable_language(C)` there or above.  The
   advice of the refusal of a late link and the reason of the one for `PROJECT` are reworded.
-  `ddd sources` is read as UTF-8, so a Windows checkout under a non-ASCII path builds.
+  What `ddd` says is read as UTF-8, so a Windows checkout under a non-ASCII path builds, under
+  Ninja and from CMake 3.21 on, and a refusal spells that path as it is.
 
 * **The collected project description replaces no file somebody wrote.**  In the collected mode
   `ddd_generate()` writes the project description into its `OUTPUT_DIRECTORY`, as `<NAME>.ddd.json`,
@@ -2103,6 +2104,13 @@ A build of DDD from its sources, and a release of it:
   that has no index to reach needs those two versions in what it reaches.  And an environment that
   installs `requirements-docs.txt`, or the `docs` extra, has its sphinx replaced by 9.1.1, the
   release the documentation is built with.
+
+* **The cmake module is tested with the oldest CMake it takes.**  It takes CMake 3.20, and 3.30
+  where it collects the components of an image, and ci ran its tests with the newest one alone: a
+  line that an older one refuses would have passed them all, and stopped the configure of whoever
+  has that one.  A job of ci, `cmake`, now runs them with 3.30.0 too, and with 3.20.2 but for those
+  that register a component or collect them, on Linux and on Windows, and a release is built only
+  once it has passed.  Nothing to migrate.
 
 * **Every wheel ci builds and uploads says it is a development build.**  The `gui` job of ci uploads
   the wheel of every run as `ddd-tool-<commit>`, and between releases master states the last

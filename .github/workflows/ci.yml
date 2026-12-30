@@ -82,6 +82,41 @@ jobs:
       # The coverage gate lives in pyproject.toml, so it applies here without being restated.
       - run: pytest
 
+  cmake:
+    # Skipped by a hunt, which is the journeys' alone.
+    if: ${{ !(inputs.repeat > 1) }}
+    name: cmake (${{ matrix.os }}, ${{ matrix.cmake }})
+    # The module of a CMake project with the oldest CMake it takes: 3.20, and 3.30 where it
+    # collects the components of an image. The cells above install the newest one, and so say
+    # nothing of a module that uses what an older one does not have: a line that CMake refuses
+    # before 4.1 passed every test of theirs while a change was being written, and would have
+    # stopped the configure of whoever has an older one. On both systems, an old one not being
+    # the same on each: before 4.0 it follows no link on windows. Each release here is the first
+    # of its line that comes as a wheel, so it moves with what the module takes and nothing else.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false # what one release refuses says nothing of the other
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cmake: ["3.20.2", "3.30.0"]
+        include:
+          # Left out are the tests marked to take 3.30. One that takes it and is not marked fails
+          # here, refused by the module.
+          - cmake: "3.20.2"
+            options: -m "not needs_cmake_3_30"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -e ".[dev]"
+      # In the place of the newest one, which the line above brings.
+      - run: pip install cmake==${{ matrix.cmake }}
+      - run: pytest tests/test_cmake.py --no-cov ${{ matrix.options }}
+
   lint:
     # Skipped by a hunt, which is the journeys' alone.
     if: ${{ !(inputs.repeat > 1) }}
@@ -347,7 +382,7 @@ jobs:
   dev-build:
     # Once every other job of the run has passed: a commit any of them fails is no build to point
     # anybody at. A job added to this file joins the list, or a test says so.
-    needs: [test, lint, container, extension, gui, gui-screenshots]
+    needs: [test, cmake, lint, container, extension, gui, gui-screenshots]
     # This repository's own runs alone. A pull request from a fork is given no token to publish
     # with, and a fork's own push to its master has no publisher on TestPyPI, so both skip here
     # rather than failing at the upload; dev-publish needs this job, and skips with it. A

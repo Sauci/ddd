@@ -903,6 +903,12 @@ imported further below, in a directory that calls nothing of DDD's, needs a ``::
 to be seen. An imported target that such a directory alone knows has to be ``GLOBAL`` for DDD to
 see that a program comes to ``<stem>_ddd_globals`` by way of it.
 
+A directory is told by where it is, whatever link or ``..`` is on the path that a target names. On
+Windows CMake follows a link only from its release 4.0 on, and never a drive that ``subst`` makes
+for a directory. Where one target names a package's directory by a path that CMake does not follow,
+and another by its own, DDD takes the two for two directories, and does not say so: what is
+generated may then read another header than a component does. Name the directory in one way in both.
+
 Options
 ~~~~~~~
 

@@ -516,6 +516,31 @@ def directory_link(link: Path, target: Path) -> None:
         link.symlink_to(target, target_is_directory=True)
 
 
+@contextlib.contextmanager
+def directory_drive(target: Path) -> Iterator[Path]:
+    """The root of a drive that stands for a directory, as ``subst`` makes one on Windows, where a
+    tree is given a drive of its own to keep its paths short.
+
+    One more spelling of a directory that ``resolve()`` sees through, and one that cmake does not,
+    whatever its release. No other platform has drives, and a link stands for one there.
+    """
+    if os.name == "nt":
+        taken = {root[0] for root in os.listdrives()}
+        drive = next(letter for letter in "ZYXWVUTSRQPONMLKJIHG" if letter not in taken) + ":"
+        subprocess.run(["subst", drive, str(target)], check=True)
+        try:
+            yield Path(f"{drive}/")
+        finally:
+            subprocess.run(["subst", drive, "/D"], check=True)
+    else:
+        link = target.with_name(f"{target.name}-drive")
+        directory_link(link, target)
+        try:
+            yield link
+        finally:
+            link.unlink()
+
+
 def looped(first: Path, second: Path) -> None:
     """Two links naming each other, so that nothing is ever found through either. Made with
     :func:`directory_link`, which is a junction on Windows - where no link can name itself, a

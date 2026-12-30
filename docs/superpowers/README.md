@@ -83,4 +83,5 @@ Each answers a review, named here by its date.
 | 2026-12-27 | 2026-12-25 | [Two faults of the CMake module](plans/2026-12-27-cmake-late-components-and-own-files.md) | [#117](https://github.com/Sauci/ddd/pull/117), merged 2026-12-28 |
 | 2026-12-28 | 2026-12-27 | [A vendor's default header found before the project's own](plans/2026-12-28-cmake-system-include-directories.md) | [#118](https://github.com/Sauci/ddd/pull/118), merged 2026-12-29 |
 | 2026-12-29 | 2026-12-25 | [The Compare tab says what the commands say](plans/2026-12-29-compare-tab-verdict.md) | [#119](https://github.com/Sauci/ddd/pull/119), merged 2026-12-30 |
-| 2026-12-30 | 2026-12-28 | [The module tested with the oldest CMake it takes](plans/2026-12-30-oldest-cmake.md) |  |
+| 2026-12-30 | 2026-12-28 | [The module tested with the oldest CMake it takes](plans/2026-12-30-oldest-cmake.md) | [#120](https://github.com/Sauci/ddd/pull/120), merged 2026-12-30 |
+| 2026-12-30 | 2026-12-25 | [A constant's rename that reads a condition as a preprocessor does](plans/2026-12-30-rename-in-conditions.md) |  |

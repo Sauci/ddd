@@ -44,7 +44,7 @@ import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
 from a2l_reader import read_a2l, read_every_a2l
-from conftest import DESCRIPTION_NAMES, EXAMPLES, declare, directory_link
+from conftest import DESCRIPTION_NAMES, EXAMPLES, declare, directory_drive, directory_link
 from ddd import __version__
 from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
@@ -59,6 +59,15 @@ CMAKE = shutil.which("cmake", path=str(SCRIPTS)) or shutil.which("cmake") or str
 NINJA = shutil.which("ninja", path=str(SCRIPTS)) or shutil.which("ninja") or str(SCRIPTS / "ninja")
 DDD = SCRIPTS / ("ddd.exe" if os.name == "nt" else "ddd")
 """The console script of this environment, handed to the module so that it runs this tree."""
+
+
+def release() -> tuple[int, int]:
+    """The release of the cmake that these tests run, ``(4, 4)`` say, for the few things that an old
+    one does otherwise."""
+    run = subprocess.run([CMAKE, "--version"], capture_output=True, text=True, check=True)
+    said = re.match(r"cmake version (\d+)\.(\d+)", run.stdout)
+    assert said is not None, run.stdout
+    return int(said[1]), int(said[2])
 
 
 def compiler() -> list[str]:
@@ -159,6 +168,16 @@ def attempt(
         cwd=source,
         site=site,
     )
+
+
+def stopped(run: subprocess.CompletedProcess[str]) -> str:
+    """What a configure stopped on, on one line, cmake folding a message to a width of its own.
+
+    Not what it said before: a refusal that only warned would let the call go on, and stop on
+    something else a step later."""
+    said = " ".join((run.stdout + run.stderr).split())
+    assert run.returncode != 0, said
+    return said.partition("CMake Error")[2]
 
 
 def configure(
@@ -3962,7 +3981,6 @@ target_link_libraries({0} PRIVATE {1})
             pytest.param(PUBLISHES.format("dirs/vendor/"), "", id="with a slash"),
             pytest.param(PUBLISHES.format("dirs//vendor"), "", id="with two slashes"),
             pytest.param(PUBLISHES.format("dirs/project/../vendor"), "", id="from another"),
-            pytest.param(PUBLISHES.format("link/vendor"), "", id="by a link"),
             # From where the link leads, but on Windows, which drops the two names unread.
             pytest.param(
                 PUBLISHES.format(("dirs/project" if os.name == "nt" else "aside") + "/../vendor"),
@@ -3993,6 +4011,32 @@ target_link_libraries({0} PRIVATE {1})
         )
         assert searched == {"img": [*self.WAS]}
         assert {reason.lower() for reason in reasons} == {self.BY_LIBRARY}
+
+    def named(self, tree: Path, vendor: str) -> tuple[dict[str, list[str]], list[str]]:
+        """What becomes of the order where the library names the directory in its own way."""
+        links = "target_link_libraries(owner PRIVATE library)\n"
+        return self.configured(tree, self.PAIR + self.PUBLISHES.format(vendor) + links, self.CALLED)
+
+    def test_so_does_it_by_a_link_where_cmake_follows_one(self, tree: Path) -> None:
+        """Which it does on Windows from 4.0 on. Before, what a link leads to is a directory of its
+        own to cmake, as the build page says."""
+        if not (tree / "link").exists():
+            directory_link(tree / "link", tree / "dirs")
+        found = self.named(tree, "link/vendor")
+        if os.name == "nt" and release() < (4, 0):
+            assert found == ({"img": [*self.NOW]}, [])
+        else:
+            assert found == ({"img": [*self.WAS]}, [self.BY_LIBRARY])
+
+    def test_a_drive_that_stands_for_a_directory_is_another_one(self, tree: Path) -> None:
+        """To cmake, whatever its release, as the build page says. What stands for a drive where
+        there are none is a link, which is followed."""
+        with directory_drive(tree / "dirs") as drive:
+            found = self.named(tree, (drive / "vendor").as_posix())
+        if os.name == "nt":
+            assert found == ({"img": [*self.NOW]}, [])
+        else:
+            assert found == ({"img": [*self.WAS]}, [self.BY_LIBRARY])
 
     def test_what_a_condition_leaves_out_does_not_count(self, tree: Path) -> None:
         """Where that is known while CMake configures: an option of the project that is off, or a
@@ -7002,12 +7046,10 @@ ddd_generate(img ${{CALL}} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
         )
 
     def stops(self, tree: Path, call: str, refusal: str) -> None:
-        """The configure stops on the whole refusal, and says nothing else against it."""
-        run = attempt(tree, tree / "build", call)
-        said = " ".join((run.stdout + run.stderr).split())
-        assert run.returncode != 0, said
+        """The configure stops on the whole refusal, and on nothing else."""
+        said = stopped(attempt(tree, tree / "build", call))
         assert refusal in said, said
-        assert said.count("CMake Error") == 1, said
+        assert "CMake Error" not in said, said
 
     def test_the_module_writes_what_these_tests_take_for_its_own(self, tree: Path) -> None:
         place = tree / "Kept.ddd.json"
@@ -7194,6 +7236,92 @@ ddd_generate(img ${{CALL}} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
             directory_link(out, elsewhere)
         self.stops(tree, self.call(out), self.given_refusal(place))
         assert place.read_text(encoding="utf-8") == written
+
+    def test_so_is_one_on_a_drive_that_stands_for_a_directory(
+        self, tree: Path, tmp_path: Path
+    ) -> None:
+        """The record names the directory, and the call the drive, which cmake takes for another
+        place."""
+        project = tmp_path / "project"
+        (project / "out").mkdir(parents=True)
+        with directory_drive(project) as drive:
+            place = drive / "out" / "Kept.ddd.json"
+            written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+            place.write_text(written, encoding="utf-8")
+            out = ("OUTPUT_DIRECTORY", place.parent.as_posix())
+            configure(tree, tree / "build", self.call(tree, *out, "PROJECT", place.as_posix()))
+            self.stops(tree, self.call(place.parent), self.given_refusal(place))
+            assert place.read_text(encoding="utf-8") == written
+
+    def test_so_is_one_that_the_call_spells_in_another_case(
+        self, tree: Path, tmp_path: Path
+    ) -> None:
+        """On a disk that takes the two for one file. Another file on any other, and written."""
+        out, spelled = tmp_path / "out", tmp_path / "OUT"
+        out.mkdir()
+        place = out / "Kept.ddd.json"
+        written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        place.write_text(written, encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", out.as_posix(), "PROJECT", place.as_posix())
+        configure(tree, tree / "build", given)
+        if spelled.exists():
+            self.stops(tree, self.call(spelled), self.given_refusal(spelled / place.name))
+        else:
+            configure(tree, tree / "build", self.call(spelled))
+            assert (spelled / place.name).is_file()
+        assert place.read_text(encoding="utf-8") == written
+
+    def test_so_is_one_that_the_tool_cannot_tell_of(self, tree: Path, tmp_path: Path) -> None:
+        """The record and the call spell it in two ways here, and the tool, which is asked where
+        each of them leads, fails: there is a directory where it is to put the answer. The file may
+        be the one that was given, so the configure stops, on what the tool says."""
+        out, elsewhere = tmp_path / "out", tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        directory_link(out, elsewhere)
+        place = out / "Kept.ddd.json"
+        written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        place.write_text(written, encoding="utf-8")
+        given = self.call(tree, "OUTPUT_DIRECTORY", out.as_posix(), "PROJECT", place.as_posix())
+        configure(tree, tree / "build", given)
+        answer = tree / "build" / "ddd-resolved.json"
+        answer.mkdir()
+        try:
+            self.stops(
+                tree,
+                self.call(out),
+                f'ddd_generate: cannot tell where "{(elsewhere / place.name).as_posix()}" leads '
+                f'using "{DDD.as_posix()}" (2): ddd: -o names a directory, '
+                f"'{answer.as_posix()}'; give it a file to write",
+            )
+        finally:
+            answer.rmdir()
+        assert place.read_text(encoding="utf-8") == written
+
+    def test_a_record_that_names_the_same_file_elsewhere_says_nothing_of_this_one(
+        self, tree: Path, tmp_path: Path
+    ) -> None:
+        """A directory copied whole, as a build tree is: the record in the copy names the first
+        one's description, which is there still, or no longer. Nor does one that names none. And
+        what the module asks the tool for this leaves no file in the build directory."""
+        first, copy = tmp_path / "first", tmp_path / "copy"
+        first.mkdir()
+        written = COLLECTED % ("img", (tree / "store.ddd.json").as_posix())
+        (first / "Kept.ddd.json").write_text(written, encoding="utf-8")
+        out = ("OUTPUT_DIRECTORY", first.as_posix())
+        project = ("PROJECT", (first / "Kept.ddd.json").as_posix())
+        configure(tree, tree / "build", self.call(tree, *out, *project))
+        shutil.copytree(first, copy)
+        record = (first / "ddd-build.json").read_text(encoding="utf-8")
+        for named in ("one that is there", "one that is gone", "none"):
+            if named == "one that is gone":
+                (first / "Kept.ddd.json").unlink()
+            if named == "none":
+                record = json.dumps(json.loads(record) | {"project": ""})
+            (copy / "ddd-build.json").write_text(record, encoding="utf-8")
+            configure(tree, tree / "build", self.call(copy))
+            # CMake writes this one where the environment asks for it.
+            left = {path.name for path in (tree / "build").glob("*.json")}
+            assert left <= {"compile_commands.json"}
 
     @pytest.mark.parametrize("way", ["PROJECT", "OUTPUT_DIRECTORY", "delete the record"])
     def test_each_way_out_that_this_refusal_names_configures(

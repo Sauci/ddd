@@ -611,6 +611,26 @@ function(_ddd_write_project_file output name description components plugins)
 ")
 endfunction()
 
+# Where a path leads, spelled as the tool spells it in the record of a build: with each link on it followed and, on
+# Windows, a drive that stands for a directory. CMake follows no such drive, and no link there before its release 4.0.
+# Fatal where the tool cannot say: the answer decides whether a file may be written over.
+function(_ddd_resolve_as_the_tool variable path)
+    set(record "${CMAKE_CURRENT_BINARY_DIR}/ddd-resolved.json")
+    execute_process(COMMAND "${DDD_EXECUTABLE}" build-info "${path}" --output "${record}"
+                    RESULT_VARIABLE status
+                    ERROR_VARIABLE error
+                    OUTPUT_QUIET
+                    ENCODING UTF-8)
+    if(NOT status EQUAL 0)
+        message(FATAL_ERROR "ddd_generate: cannot tell where \"${path}\" leads "
+                            "using \"${DDD_EXECUTABLE}\" (${status}): ${error}")
+    endif()
+    file(READ "${record}" recorded)
+    file(REMOVE "${record}")
+    string(JSON path GET "${recorded}" "project")
+    set(${variable} "${path}" PARENT_SCOPE)
+endfunction()
+
 # Stops the configure where the collected project description would be written over a file that this module did not
 # write. OUTPUT_DIRECTORY may be a directory of the source tree, where <NAME>.ddd.json may be the project somebody wrote
 # by hand - given with PROJECT until the keyword was dropped, say - or a registered component: file(GENERATE) replaced
@@ -663,16 +683,12 @@ function(_ddd_refuse_a_file_in_the_way project_file image)
     file(READ "${record}" recorded)
     string(JSON origin ERROR_VARIABLE unread GET "${recorded}" "origin")
     string(JSON recorded_file ERROR_VARIABLE unread GET "${recorded}" "project")
-    if(NOT origin STREQUAL "given")
+    if(NOT origin STREQUAL "given" OR recorded_file STREQUAL "")
         return()
     endif()
-    # The record spells the file as the tool resolved it, and the call as somebody typed it.
-    file(REAL_PATH "${recorded_file}" recorded_file)
-    file(REAL_PATH "${project_file}" this_file)
-    if(CMAKE_HOST_WIN32)
-        string(TOLOWER "${recorded_file}" recorded_file)
-        string(TOLOWER "${this_file}" this_file)
-    endif()
+    # The record spells the file as the tool resolved it then, and the call as somebody typed it.
+    _ddd_resolve_as_the_tool(recorded_file "${recorded_file}")
+    _ddd_resolve_as_the_tool(this_file "${project_file}")
     if(recorded_file STREQUAL this_file)
         message(FATAL_ERROR "${goes_into}, and \"${record}\" says that a build with this OUTPUT_DIRECTORY was given "
                             "that file with PROJECT: writing the description could lose what somebody changed in it. "
@@ -1376,7 +1392,8 @@ function(_ddd_read_directories variable text)
     cmake_policy(SET CMP0152 NEW)
     foreach(directory IN LISTS text)
         if(IS_ABSOLUTE "${directory}")
-            # CMake warns of a path that leads nowhere: one that a step of the build creates does until then.
+            # CMake warns of a path that leads nowhere: one that a step of the build creates does until then. On Windows
+            # it follows no link before its release 4.0, and in none a drive that stands for a directory.
             if(EXISTS "${directory}")
                 file(REAL_PATH "${directory}" directory)
             else()

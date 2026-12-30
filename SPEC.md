@@ -3881,7 +3881,10 @@ include directories: of those that it publishes, and of those that its own sourc
 with. In a library that is no component, a directory that it publishes as a system one does not
 count for its sources, and none does where its `SYSTEM` property is set, as that of a vendor's
 library built here is. A program that comes to the definitions by way of an imported target is not
-seen where neither the top directory nor one that calls the module knows that target. Every
+seen where neither the top directory nor one that calls the module knows that target. A directory
+is told by where it is, whatever link is on the path that a target names. On Windows CMake follows a
+link only from its release 4.0 on, and never a drive that stands for a directory: a directory named
+by a path that it does not follow, and by its own, counts as two, and nothing says so. Every
 directory stays where the registrations put it where
 
 - a directory that the components bring is a system one by one of these targets, and another has it

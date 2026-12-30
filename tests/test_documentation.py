@@ -6107,6 +6107,10 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
                 "as that of a vendor's library built here is",
                 "A program that comes to the definitions by way of an imported target is not seen "
                 "where neither the top directory nor one that calls the module knows that target",
+                "A directory is told by where it is, whatever link is on the path that a target "
+                "names. On Windows CMake follows a link only from its release 4.0 on, and never a "
+                "drive that stands for a directory: a directory named by a path that it does not "
+                "follow, and by its own, counts as two, and nothing says so",
                 "Every directory stays where the registrations put it where",
                 "a directory that the components bring is a system one by one of these targets, "
                 "and another has it among its own, no property telling whether it states that with "
@@ -6450,6 +6454,13 @@ class TestWhomTheHeadersReachAndWhoseUsageTheyCarry:
                 "a ``::`` in its name to be seen",
                 "An imported target that such a directory alone knows has to be ``GLOBAL`` for DDD "
                 "to see that a program comes to ``<stem>_ddd_globals`` by way of it",
+                "A directory is told by where it is, whatever link or ``..`` is on the path that a "
+                "target names. On Windows CMake follows a link only from its release 4.0 on, and "
+                "never a drive that ``subst`` makes for a directory. Where one target names a "
+                "package's directory by a path that CMake does not follow, and another by its own, "
+                "DDD takes the two for two directories, and does not say so: what is generated may "
+                "then read another header than a component does. Name the directory in one way in "
+                "both",
                 "because the automatic set still reaches every component registered before the "
                 "call rather than only the ones that image links",
                 "the usage collected on the right reaches every component on the left, including "

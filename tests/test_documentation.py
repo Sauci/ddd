@@ -3191,42 +3191,61 @@ class TestWhatAQuickFixTitleSays:
 
 
 class TestWhatAConstantsRenameRewrites:
-    """A constant's rename rewrites every ``condition`` spelling it as a word, that word alone,
-    beside its entry and its shapes: ``#if`` reads a name nothing defines as 0, and a condition left
-    spelling the old name would compile its object out with every check clean. Each page that says
-    what a constant's rename rewrites says so."""
+    """A constant's rename rewrites its name in every ``condition`` that reads it, beside its entry
+    and its shapes: ``#if`` reads a name nothing defines as 0, and a condition left with the old
+    name would compile its object out with every check clean. The same letters in a character
+    constant, in a string literal or in a header's name are not the constant, and rewritten, they
+    would do the same. Each page that says what a constant's rename rewrites says so."""
 
-    PHRASES: ClassVar[dict[str, tuple[str, str, str]]] = {
+    PHRASES: ClassVar[dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "SPEC.md": (
             SPEC,
             "the declaration and every reference, `typename`, dimension or axis `size` spelling "
-            "it, and, of every `condition` spelling a constant as a word, that word - refused up "
-            "front",
-            "dimension or axis `size` spelling it - refused up front",
+            "it, and a constant's name wherever a `condition` reads it, not the same letters in a "
+            "character constant, a string literal or a header's name - refused up front",
+            (
+                "dimension or axis `size` spelling it - refused up front",
+                "of every `condition` spelling a constant as a word, that word",
+            ),
         ),
         "docs/editor_integration.rst": (
             EDITOR_INTEGRATION,
             "a declared constant from its entry or from any dimension or axis ``size`` spelling "
-            "it, in its entry, in every one of those and in every ``condition`` spelling it as a "
-            "word, where that word alone is rewritten: ``#if`` reads a name nothing defines as 0, "
-            "so a condition left spelling the old name would compile its object out with every "
-            "check clean.",
-            "a declared constant from its entry or from any dimension or axis ``size`` spelling "
-            "it. For those three",
+            "it, in its entry, in every one of those and in every ``condition`` that reads it, "
+            "where its name alone is rewritten: ``#if`` reads a name nothing defines as 0, so a "
+            "condition left with the old name would compile its object out with every check "
+            "clean. The same letters in a character constant, in a string literal or in a "
+            "header's name are not the constant: with ``N`` renamed to ``COUNT``, ``KIND == 'N' "
+            "&& N > 2`` becomes ``KIND == 'N' && COUNT > 2``. For a variable, a type and a "
+            "constant alike, a name c reserves",
+            (
+                "a declared constant from its entry or from any dimension or axis ``size`` "
+                "spelling it. For those three",
+                "in every ``condition`` spelling it as a word, where that word alone is rewritten",
+            ),
         ),
     }
-    """Each page, what it says now, and what it said before, of the shapes alone."""
+    """Each page, what it says now, and what it said before: of the shapes alone, then of a word,
+    which the letters of a character constant are too."""
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
-    def test_the_page_says_a_constant_s_rename_rewrites_its_word_in_a_condition(
+    def test_the_page_says_a_constant_s_rename_rewrites_its_name_in_a_condition(
         self, page: str
     ) -> None:
         text, now, before = self.PHRASES[page]
         said = flattened(text)
         assert now in said, f"{page} no longer says: {now!r}"
-        assert before not in said, f"{page} still says: {before!r}"
+        for stale in before:
+            assert stale not in said, f"{page} still says: {stale!r}"
 
-    def test_the_editor_page_says_only_the_word_is_replaced_and_how_a_name_is_written(
+    def test_the_editor_page_s_example_is_what_the_rename_does(self) -> None:
+        """The condition the page renames ``N`` in, renamed."""
+        condition, renamed = "KIND == 'N' && N > 2", "KIND == 'N' && COUNT > 2"
+        ((start, end),) = component_module.macro_names(condition)["N"]
+        assert f"{condition[:start]}COUNT{condition[end:]}" == renamed
+        assert f"``{condition}`` becomes ``{renamed}``" in flattened(EDITOR_INTEGRATION)
+
+    def test_the_editor_page_says_only_the_name_is_replaced_and_how_a_name_is_written(
         self,
     ) -> None:
         """A raster's name may hold a quote or a backslash, which the rename writes as json spells
@@ -3235,7 +3254,7 @@ class TestWhatAConstantsRenameRewrites:
         said = flattened(EDITOR_INTEGRATION)
         assert (
             "Only the characters between the quotes are replaced - in a ``condition``, the "
-            "constant's own word, never a longer identifier holding it - and the new name is "
+            "constant's own name, never a longer identifier holding it - and the new name is "
             "written there as json spells it, escaping the quote or the backslash a raster's name "
             "may hold, so formatting survives and free text is left alone."
         ) in said
@@ -3317,23 +3336,27 @@ class TestAnExternalTypeIsNotRenamed:
 
 class TestWhatTheSharedTabCountsAsAUse:
     """The Shared files tab renames a constant through the editor's sites, and counts, lists and
-    refuses a removal by a constant's uses: its shapes and the conditions spelling it, so that a
-    constant only a condition spells is not read as used by nothing and removed. The guide to
-    ``ddd gui`` says so."""
+    refuses a removal by a constant's uses: its shapes and the conditions that read it, so that a
+    constant only a condition reads is not taken for one that nothing uses and removed. The guide
+    to ``ddd gui`` says so."""
 
-    def test_the_page_says_a_rename_rewrites_the_word_of_a_condition(self) -> None:
-        assert (
-            "Renaming one rewrites every place naming it in one edit - for a constant every shape "
-            "spelling it and its word in every ``condition`` spelling it; for a section"
-        ) in flattened(GUI_GUIDE)
-
-    def test_the_page_says_a_condition_spelling_a_constant_refuses_its_removal(self) -> None:
+    def test_the_page_says_a_rename_rewrites_the_name_in_a_condition(self) -> None:
         said = flattened(GUI_GUIDE)
         assert (
-            "Removing one is refused while anything still names it - a shape or a ``condition`` "
-            "spelling it, for a constant; a definition placing data there, for a section;"
+            "Renaming one rewrites every place naming it in one edit - for a constant every shape "
+            "spelling it and its name in every ``condition`` that reads it; for a section"
+        ) in said
+        assert "its word in every ``condition`` spelling it" not in said
+
+    def test_the_page_says_a_condition_reading_a_constant_refuses_its_removal(self) -> None:
+        said = flattened(GUI_GUIDE)
+        assert (
+            "Removing one is refused while anything still names it - a shape spelling it or a "
+            "``condition`` that reads it, for a constant; a definition placing data there, for a "
+            "section;"
         ) in said
         assert "still names it - a shape, for a constant;" not in said
+        assert "a shape or a ``condition`` spelling it, for a constant;" not in said
 
 
 class TestWhatThePolicySaysOfAnAdvisory:

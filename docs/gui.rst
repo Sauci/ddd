@@ -789,7 +789,7 @@ What an entry states is changed there: a constant's value and its description, a
 its alignment and its description, a raster's event, its cycle and its description.
 
 Renaming one rewrites every place naming it in one edit - for a constant every shape spelling it and
-its word in every ``condition`` spelling it; for a section its own entry and every definition
+its name in every ``condition`` that reads it; for a section its own entry and every definition
 placing data in it; for a raster its own entry, every definition measured in it and a component's
 own default naming it for everything it produces - since a rename reaching the entry alone would
 leave those definitions, or that default, naming a section or a raster nothing declares.
@@ -833,10 +833,10 @@ An event another raster already states is refused too, naming which one - ``even
 claimed by raster '10ms'`` - whether it is being declared or changed: an event is a property of the
 target's XCP configuration, distinct across the project, so not free for a second raster to claim.
 
-Removing one is refused while anything still names it - a shape or a ``condition`` spelling it, for
-a constant; a definition placing data there, for a section; a definition measured in it or a
-component's own default naming it, for a raster, its own refusal counting every shape rather than
-naming one: ``2 shapes name 10ms, so it cannot be removed.``
+Removing one is refused while anything still names it - a shape spelling it or a ``condition`` that
+reads it, for a constant; a definition placing data there, for a section; a definition measured in
+it or a component's own default naming it, for a raster, its own refusal counting every shape rather
+than naming one: ``2 shapes name 10ms, so it cannot be removed.``
 
 The last one a file declares is removed like any other, leaving a file that declares nothing, which
 loads and is reported as ``empty-vocabulary``; the last constant a component declares takes the

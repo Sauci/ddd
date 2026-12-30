@@ -566,8 +566,8 @@ A plugin's author:
     modules that held one.  Still resolving at the module that held them are the exit codes at
     `ddd.cli`, `engine_edit` at `ddd.lsp.units`, `PLACEMENT_KEY` and the `WITHIN_*` patterns at
     `ddd.finding_routes`, `WITHIN_DEFINITION` at `ddd.lsp.edits`, and `resolve_path` at
-    `ddd.loading` and `word_spans` at `ddd.lsp.navigation`, only because that module imports them
-    for its own use; take them from their new module.
+    `ddd.loading`, only because that module imports them for its own use; take them from their new
+    module.
 
 An editor, or a client of `ddd lsp`:
 
@@ -2422,6 +2422,17 @@ A build of DDD from its sources, and a release of it:
   where a constant only a condition spells was removed through the tab: the condition is changed
   first.
 
+* **A constant's rename leaves `'N'` and `<N.h>` in a condition as they are.**  Any run of letters
+  was taken for a name there: with `N` renamed to `COUNT`, `KIND == 'N'` became `KIND == 'COUNT'`,
+  another character, and `__has_include(<N.h>)` came to ask for `COUNT.h`, another header, so that
+  the object was compiled out with every check clean; and a condition holding either counted as a
+  use of the constant, which the Shared files tab then refused to remove.  A condition is now read
+  as a preprocessor reads it, by the reading that takes it when the project is loaded: the letters
+  of a character constant, of a string literal or of a header's name are no use of a constant, and
+  neither the editor's rename nor the tab's touches them.  A rename that reaches a condition no
+  preprocessor takes, in a file changed since the project was read, is refused as one that reaches a
+  condition no longer reading the constant is.  Nothing to migrate.
+
 * **A request the server fails on is answered, and the session goes on.**  Three inputs raised out
   of the server and ended the session, with every finding on screen, and a client stops restarting a
   server that the next hover ends again: a hover on a parameter whose `init` is `[]`, a hover on a
@@ -3685,8 +3696,7 @@ A build of DDD from its sources, and a release of it:
   `ddd.lsp` states no name: `Server`, `serve` and `uri_to_path` are `ddd.lsp.server`'s, `analyse`,
   `analyse_standalone` and `collect` are `ddd.lsp.diagnostics`', `build_files`, `discover` and
   `load_builds` are `ddd.lsp.discovery`'s, and `Document` is `ddd.ranges`'.  The json scanner,
-  `ddd.lsp.ranges`, is the module `ddd.ranges`, whole, with `word_spans` and the word pattern, now
-  public as `WORD`, which `ddd.lsp.navigation` held; `engine_edit` is `ddd.editing`'s and not
+  `ddd.lsp.ranges`, is the module `ddd.ranges`, whole; `engine_edit` is `ddd.editing`'s and not
   `ddd.lsp.units`'; `EXIT_OK`, `EXIT_FINDINGS`, `EXIT_USAGE` and `EXIT_INTERRUPTED` are
   `ddd.names`' and not `ddd.cli`'; `resolve_path`, which `ddd.loading` held, and `told_apart`,
   which `ddd.lsp.navigation` held, are `ddd.paths`'; and `load_dictionary` is `ddd.deliveries`'

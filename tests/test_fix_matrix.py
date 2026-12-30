@@ -68,13 +68,15 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "u8-grid": {"datatype": "uint8", "dimensions": [2, 4]},
     "text-type": {"typename": "Text_t", "dimensions": [8]},
     "level-type": {"typename": "Level_t"},
+    "level-type-nulls": {"typename": "Level_t", "conversion": None, "limits": None},
 }
 """Declarations of one variable that load, each in a corner of what a definition may not say: a
 float beside an enumeration, a string beside a unit or limits or without its dimension, an array
 and a scalar, a scaling and an identity - a double beside a scaling, whose limits run past the
 largest float there is, which the models take and the analysis refuses - and a declaration that
-names a type, of which one is a string whose one dimension is nobody's to see but the project's.
-Every pair of them is a writer and a reader that disagree about something."""
+names a type, of which one is a string whose one dimension is nobody's to see but the project's,
+and one writes ``null`` for two of the keys its type fixes, which states neither. Most pairs of
+them are a writer and a reader that disagree about something."""
 
 TYPES = types(TEXT_TYPE, scalar_type("Level_t", "uint8"))
 """What the variants that name a type name: a string, and a number."""

@@ -399,6 +399,17 @@ away, or from adding the other beside it - is asking about the pair too.
 """
 
 
+def stated_keys(definition: BaseModel) -> frozenset[str]:
+    """The keys ``definition`` states: those its file writes, less the ones it writes ``null``.
+
+    ``null`` counts as not written, whichever key it is, but ``model_fields_set`` holds a key
+    written so like any other. Read off that set, a ``conversion`` written ``null`` beside a
+    ``typename`` restated what the type fixes.
+    """
+    written = definition.model_fields_set
+    return frozenset(key for key in written if getattr(definition, key) is not None)
+
+
 def refuse_restating(typename: str, stated: Container[str]) -> None:
     """Refuse stating what a named type already fixes; an error rather than an override.
 
@@ -838,7 +849,7 @@ class DataObject(_Frozen):
     @model_validator(mode="after")
     def _a_named_type_is_not_restated(self) -> DataObject:
         if self.typename is not None:
-            refuse_restating(self.typename, self.model_fields_set)
+            refuse_restating(self.typename, stated_keys(self))
         return self
 
     def __hash__(self) -> int:

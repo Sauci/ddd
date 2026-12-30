@@ -3673,7 +3673,10 @@ class TestAConditionSpellingAConstant:
                 '__has_include("CELLS.h") && SLOT_COUNT > 2',
             ),
             ("\N{NO-BREAK SPACE}CELLS > 2\n", "\N{NO-BREAK SPACE}SLOT_COUNT > 2\n"),
-            ("CELLS\N{NO-BREAK SPACE}> 2", "SLOT_COUNT\N{NO-BREAK SPACE}> 2"),
+            (
+                "AT_LEAST(CELLS\N{NO-BREAK SPACE}, 2)",
+                "AT_LEAST(SLOT_COUNT\N{NO-BREAK SPACE}, 2)",
+            ),
         ],
         ids=[
             "every-word",
@@ -3709,8 +3712,8 @@ class TestAConditionSpellingAConstant:
         the escapes json writes for a tab or a quote before it, which put the word further along in
         the file than in the condition. Written by ``json.dumps``, a letter beyond the basic plane
         is the two escapes of a surrogate pair, and is one letter all the same. The loader strips a
-        condition of the spaces around it, of any script, and the file keeps them; and clang reads
-        one past ASCII beside the name as a space, with a warning."""
+        condition of the spaces around it, of any script, and the file keeps them; and a macro's
+        arguments may hold one beside the name, which is no letter of it."""
         rewritten = self.renamed(tmp_path, sized_under(condition))
         assert self.big(rewritten["w.ddd.json"])["condition"] == after
 
@@ -3747,9 +3750,10 @@ class TestAConditionSpellingAConstant:
             component("W", declare("output", "Big", dimensions=["CELLS"])),
             sized_under("KIND == 'CELLS'"),
             sized_under("CELLS >"),
+            sized_under("CELLS\N{NO-BREAK SPACE}> 2"),
             sized_under(" "),
         ],
-        ids=["respelled", "taken-away", "quoted", "unfinished", "blank"],
+        ids=["respelled", "taken-away", "quoted", "unfinished", "copied", "blank"],
     )
     def test_a_condition_that_no_longer_spells_it_is_reported_drifted(
         self, tmp_path: Path, since: dict[str, Any]

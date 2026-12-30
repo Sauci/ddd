@@ -331,7 +331,8 @@ but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, 
    cond.ddd.json#component.interface[2].condition: error[schema]: a condition cannot contain '/*' (got: "defined(B) /* sneaky */")
    cond.ddd.json#component.interface[3].condition: error[schema]: a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: "defined(C) ??/")
    cond.ddd.json#component.interface[4].condition: error[schema]: a preprocessor refuses this condition: an operator is missing before 'defined' (got: "defined(D) defined(E)")
-   4 errors
+   cond.ddd.json#component.interface[5].condition: error[schema]: a preprocessor refuses this condition: U+00A0 NO-BREAK SPACE is not valid in an '#if' expression (got: "defined(F)\u00a0&& G")
+   5 errors
 
 The reason is that the text goes into somebody else's translation unit unchanged. A line break
 would let a description file put arbitrary preprocessor directives - an ``#undef``, an
@@ -351,8 +352,18 @@ is accepted as written.
 An expression no preprocessor takes is refused because the compiler would otherwise stop on it
 in a generated header, at a line nobody wrote: parentheses that do not balance, an operator
 missing an operand on either side, ``defined`` without its one identifier, two operands with
-nothing between them, as in the last line above, a quote or a header name left open, or,
-outside a macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a string.
+nothing between them, as in ``defined(D) defined(E)`` above, a quote or a header name left open,
+or, outside a macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a string.
+
+So is a character C has no place for in an expression, and the message names it by its number
+and its Unicode name, since looking at the condition does not tell: a no-break space, as in the
+last line above, looks like a space, and a long dash like a minus sign. A condition copied from a
+document or a chat brings them along. gcc stops at any of them. clang compiles the no-break space
+as a space, with a warning, but reads ``CFG_A≥3`` as one long name, of a macro nobody defines,
+and leaves the variable out of the build without a word. A letter of any script may stand in a
+name: ``CFG_ÉTÉ`` is one, written as it is or with ``\u00c9``. The characters C11 has in a name
+are listed in its Annex D.
+
 DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)`` is the call of
 a function-like macro whose arguments may be anything that balances its parentheses, and a
 character constant and ``__has_include(<sensor.h>)`` are taken as written. The words
@@ -364,10 +375,13 @@ that stands for an operator is still read as the operand it is spelled like. A b
 trigraphs or does not, reads C23's digit separators in a number or does not, and includes
 ``<iso646.h>`` or does not, so a condition is read each of those ways, every one with every
 other, and taken if any reading is an expression: ``F(1'a')`` is the call of a number and a
-character constant to a build reading no digit separators. The reading is no full grammar, and a
-compiler still refuses some forms it takes: an unmatched ``?`` or ``:``, a number that is no
-integer constant, such as ``1e5`` or ``08``, the empty character constant ``''``, and a call of
-a macro the build does not define.
+character constant to a build reading no digit separators. Where a condition holds a character C
+has no place for, these words are the operators and a quote within a number is a digit separator,
+whatever the build reads: ``not (CFG_A≥3)`` is refused, although a build without the header could
+have a macro of its own named ``not``. The reading is no full grammar, and a compiler still
+refuses some forms it takes: an unmatched ``?`` or ``:``, a number that is no integer constant,
+such as ``1e5`` or ``08``, the empty character constant ``''``, and a call of a macro the build
+does not define.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

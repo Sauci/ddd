@@ -258,8 +258,9 @@ A description, a template and what the tool writes from them:
     numbers is counted": a member of more than 64 dimensions or 10,000,000 elements, or a shape
     whose numbers alone pass that count, is split.
   - "A condition no preprocessor takes is refused where it is written": a condition ending in `??/`,
-    or one that no preprocessor takes, is corrected; a macro of the project's own that stands for an
-    operator is written as the operator.
+    or one that no preprocessor takes, is corrected; a no-break space, or a sign such as `≥`, copied
+    into one from a document is typed as C writes it; a macro of the project's own that stands for
+    an operator is written as the operator.
   - "A string holding half a surrogate pair, a number no double holds in a block, a block nested too
     deep and a factor or an offset past 64 bits are refused where they are written": the character a
     surrogate pair spells is written, or the half deleted; a block holds finite numbers and nests at
@@ -3371,10 +3372,18 @@ A build of DDD from its sources, and a release of it:
   the build.  A condition is read with and without its trigraphs replaced, with and without C23's
   digit separators and with and without the words of `<iso646.h>` (`and`, `or`, `not`) as the
   operators they stand for, and is refused only where no reading is an expression; a macro of the
-  project's own that stands for an operator is read as an operand, so write the operator.  No macro
-  is expanded and the reading is no full grammar: an unmatched `?` or `:`, a number that is no
-  integer constant and a call of a macro the build does not define are still the compiler's to
-  refuse.  Every condition the examples and the pages write is still taken.
+  project's own that stands for an operator is read as an operand, so write the operator.  An
+  identifier may hold the characters past ASCII that C11 has in one, a letter of any script among
+  them; any other is refused, but in a macro's arguments, a character constant or a header's name,
+  and is named by its number and its Unicode name: a no-break space, a long dash or the sign of
+  `CFG_A≥3`, as a condition copied from a document brings them along.  gcc stopped at each of them,
+  while clang took all of `CFG_A≥3` for the name of a macro nobody defines, and left the object out
+  of the build without a word.  Where a condition holds such a character, the words of `<iso646.h>`
+  are the operators and a quote within a number is a digit separator, whatever the build reads, so
+  `not (CFG_A≥3)` is refused.  No macro is expanded and the reading is no full grammar: an unmatched
+  `?` or `:`, a number that is no integer constant and a call of a macro the build does not define
+  are still the compiler's to refuse.  Every condition the examples and the pages write is still
+  taken.
 
 * **A refusal of the json reader points at what it refuses, and a number of too many digits is
   `schema`.**  A key spelled twice, `NaN`, `Infinity`, `-Infinity` and a number no double holds,

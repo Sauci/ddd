@@ -1407,6 +1407,55 @@ REFUSED_CONDITIONS = [
     pytest.param("1.0", "'.' is not valid in an '#if' expression", id="fraction"),
     pytest.param("A[0]", "'[' is not valid in an '#if' expression", id="subscript"),
     pytest.param("A \\ B", "'\\' is not valid in an '#if' expression", id="stray-backslash"),
+    # No universal character name, but in a literal: of an ASCII letter, a control character, half a
+    # surrogate pair, and past the last character.
+    pytest.param("CFG_\\u0041", "'\\' is not valid in an '#if' expression", id="ascii-by-number"),
+    pytest.param("CFG_\\u009f", "'\\' is not valid in an '#if' expression", id="control-by-number"),
+    pytest.param("CFG_\\ud800", "'\\' is not valid in an '#if' expression", id="half-a-pair"),
+    pytest.param("CFG_\\U00110000", "'\\' is not valid in an '#if' expression", id="past-the-last"),
+    # As written, which reads one number up to the operator, and no character beside its quote.
+    pytest.param(
+        "A == 1'000 && B != U'\N{GREATER-THAN OR EQUAL TO}' C",
+        "an operator is missing before 'C'",
+        id="after-digit-separators-and-a-character",
+    ),
+    # Nor one that a macro's arguments or a header's name hold in the parentheses after a word.
+    pytest.param(
+        "not (F(\N{GREATER-THAN OR EQUAL TO})) B",
+        "an operator is missing before 'B'",
+        id="after-a-call-in-a-word-s-parentheses",
+    ),
+    pytest.param(
+        "not (__has_include(<\N{GREATER-THAN OR EQUAL TO}.h>)) B",
+        "an operator is missing before 'B'",
+        id="after-a-header-in-a-word-s-parentheses",
+    ),
+    # Where one is right, a word of <iso646.h> is the operator, and is named as it is written.
+    pytest.param(
+        "UNIT == U'\N{DEGREE SIGN}' not (CFG_A)",
+        "an operator is missing before 'not'",
+        id="iso646-word-with-no-operator",
+    ),
+    pytest.param(
+        "UNIT == U'\N{DEGREE SIGN}' and (CFG_A and)",
+        "'and' has no operand after it",
+        id="iso646-word-with-no-operand-after",
+    ),
+    pytest.param(
+        "or UNIT == U'\N{DEGREE SIGN}'",
+        "'or' has no operand before it",
+        id="iso646-word-with-no-operand-before",
+    ),
+    pytest.param(
+        "UNIT == U'\N{DEGREE SIGN}' and (CFG_A and_eq 2)",
+        "'and_eq' is not valid in an '#if' expression",
+        id="iso646-assignment",
+    ),
+    pytest.param(
+        "and_eq UNIT == U'\N{DEGREE SIGN}'",
+        "'and_eq' is not valid in an '#if' expression",
+        id="iso646-assignment-first",
+    ),
     # Nothing left open, a macro's arguments included.
     pytest.param("'A' == 'B", "a character constant is never closed", id="character-unclosed"),
     pytest.param("F(')", "a character constant is never closed", id="character-unclosed-in-call"),
@@ -1427,6 +1476,105 @@ REFUSED_CONDITIONS = [
 ]
 """Each with the problem its refusal names, and each one gcc refuses whether it reads trigraphs or
 not, and whether ``<iso646.h>`` is included or not."""
+
+STRAY_CHARACTERS = [
+    # As a condition copied from a document or a chat brings them along.
+    pytest.param(
+        "CFG_A\N{GREATER-THAN OR EQUAL TO}3",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="sign",
+    ),
+    pytest.param("CFG_A\N{NO-BREAK SPACE}== 1", "U+00A0 NO-BREAK SPACE", id="no-break-space"),
+    pytest.param(
+        "defined(CFG_A)\N{NO-BREAK SPACE}&& CFG_B",
+        "U+00A0 NO-BREAK SPACE",
+        id="no-break-space-after-a-parenthesis",
+    ),
+    pytest.param("CFG_A > 3\N{EN DASH}1", "'\N{EN DASH}' (U+2013 EN DASH)", id="dash"),
+    pytest.param(
+        "KIND == \N{LEFT SINGLE QUOTATION MARK}A\N{RIGHT SINGLE QUOTATION MARK}",
+        "'\N{LEFT SINGLE QUOTATION MARK}' (U+2018 LEFT SINGLE QUOTATION MARK)",
+        id="quotes",
+    ),
+    # Named where another problem would be said of what is around it.
+    pytest.param("defined(CFG_A\N{NO-BREAK SPACE})", "U+00A0 NO-BREAK SPACE", id="in-defined"),
+    pytest.param("defined\N{NO-BREAK SPACE}CFG_A", "U+00A0 NO-BREAK SPACE", id="after-defined"),
+    pytest.param("(CFG_A &&\N{NO-BREAK SPACE}CFG_B", "U+00A0 NO-BREAK SPACE", id="unclosed"),
+    pytest.param("F\N{NO-BREAK SPACE}(1)", "U+00A0 NO-BREAK SPACE", id="before-the-arguments"),
+    pytest.param("F(1)\N{NO-BREAK SPACE}> 0", "U+00A0 NO-BREAK SPACE", id="after-the-arguments"),
+    pytest.param(
+        "__has_include(\N{NO-BREAK SPACE}<stdio.h>)", "U+00A0 NO-BREAK SPACE", id="before-a-header"
+    ),
+    pytest.param(
+        "__has_include(<stdio.h>\N{NO-BREAK SPACE})", "U+00A0 NO-BREAK SPACE", id="after-a-header"
+    ),
+    # In the parentheses after a word of <iso646.h>, the operator to whoever writes one there,
+    # whatever a build without the header may define a macro of that name to do with them.
+    pytest.param(
+        "defined(A) and (CFG_B\N{NO-BREAK SPACE}> 2)", "U+00A0 NO-BREAK SPACE", id="after-and"
+    ),
+    pytest.param(
+        "not (CFG_A\N{GREATER-THAN OR EQUAL TO}3)",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="after-not",
+    ),
+    pytest.param(
+        "CFG_B == compl\t(F(1) \N{EN DASH} 1)", "'\N{EN DASH}' (U+2013 EN DASH)", id="after-compl"
+    ),
+    pytest.param(
+        "not (\N{COMBINING ACUTE ACCENT}CFG_A)",
+        "'\N{COMBINING ACUTE ACCENT}' (U+0301 COMBINING ACUTE ACCENT)",
+        id="mark-after-not",
+    ),
+    pytest.param(
+        "not (CFG_A\\u22653)",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="after-not-by-its-number",
+    ),
+    pytest.param(
+        "not (1'000 > CFG_A\N{GREATER-THAN OR EQUAL TO}3 && CFG_B < 2'000)",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="after-not-between-digit-separators",
+    ),
+    # Between two digit separators, the first of them in a macro's arguments: to a build that knows
+    # none they are the quotes of one character constant there, which holds the sign.
+    pytest.param(
+        "AT_LEAST(1'000) && CFG_A\N{GREATER-THAN OR EQUAL TO}3 && (CFG_B < 2'000)",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="between-digit-separators",
+    ),
+    # The one that is wrong, beside one in a header's name, where any may stand.
+    pytest.param(
+        "not (__has_include(<\N{GREATER-THAN OR EQUAL TO}.h>) \N{EN DASH} 1)",
+        "'\N{EN DASH}' (U+2013 EN DASH)",
+        id="after-a-header-s-name",
+    ),
+    # Written by its universal character name, and one that Unicode has no name for.
+    pytest.param(
+        "CFG_A\\u2265 3",
+        "'\N{GREATER-THAN OR EQUAL TO}' (U+2265 GREATER-THAN OR EQUAL TO)",
+        id="universal-character-name",
+    ),
+    pytest.param(
+        "CFG_A\\U000000a0> 3", "U+00A0 NO-BREAK SPACE", id="long-universal-character-name"
+    ),
+    pytest.param("CFG_\ue000", "U+E000", id="private-use"),
+    pytest.param("CFG_\U0010fffd", "U+10FFFD", id="private-use-past-the-basic-plane"),
+    pytest.param("CFG_\\U0010fffd", "U+10FFFD", id="private-use-by-its-number"),
+    # C has these in an identifier, and not as its first character.
+    pytest.param(
+        "\N{COMBINING ACUTE ACCENT}A",
+        "'\N{COMBINING ACUTE ACCENT}' (U+0301 COMBINING ACUTE ACCENT)",
+        id="mark-before-a-letter",
+    ),
+    pytest.param(
+        "1 +\\u0301",
+        "'\N{COMBINING ACUTE ACCENT}' (U+0301 COMBINING ACUTE ACCENT)",
+        id="mark-alone",
+    ),
+]
+"""Conditions holding a character past ASCII that C has in no identifier, each with how its
+refusal names the character. gcc refuses every one."""
 
 TAKEN_CONDITIONS = [
     pytest.param("defined(FEATURE_X)", id="defined"),
@@ -1458,6 +1606,20 @@ TAKEN_CONDITIONS = [
     pytest.param("defined(defined)", id="defined-defined"),
     pytest.param("and_eq", id="iso646-word-unread"),
     pytest.param("$A || caf\\u00e9 || caf\\U000000e9 || café", id="identifiers"),
+    pytest.param(
+        "\N{LATIN CAPITAL LETTER E WITH ACUTE}T\N{LATIN CAPITAL LETTER E WITH ACUTE}"
+        " || E\N{COMBINING ACUTE ACCENT} || \\u00c9E\\u0301 || A\\u0024 || \\U0001d400",
+        id="identifiers-past-ascii",
+    ),
+    pytest.param(
+        "F(\N{GREATER-THAN OR EQUAL TO}, A\N{NO-BREAK SPACE}, (3\N{EN DASH}1), \N{EN DASH}2)",
+        id="any-character-in-arguments",
+    ),
+    pytest.param(
+        "'\N{GREATER-THAN OR EQUAL TO}' != 0 && F(\"\N{EN DASH}\", '\\u2265')",
+        id="any-character-in-literals",
+    ),
+    pytest.param("!__has_include(<\N{EN DASH}\\u2265.h>)", id="any-character-in-a-header"),
     pytest.param("A ??! B", id="trigraph-bar"),
     pytest.param("A ??' B && ??-A", id="trigraph-caret-tilde"),
     pytest.param("'??/'' == 39", id="trigraph-backslash-escape"),
@@ -1477,6 +1639,9 @@ TAKEN_WITH_ISO646 = [
     pytest.param("defined(and) and defined or", id="iso646-names-defined-takes"),
     pytest.param("defined defined and B", id="iso646-after-the-defined-defined-takes"),
     pytest.param("A and (__has_include(<a'b.h>))", id="iso646-opens-no-arguments"),
+    pytest.param(
+        "not (F(\N{GREATER-THAN OR EQUAL TO}) == '\N{EN DASH}')", id="iso646-and-stray-characters"
+    ),
     pytest.param("A ??! B and not C", id="iso646-and-trigraphs"),
     pytest.param("'??/' != 0 and A", id="iso646-without-trigraphs"),
 ]
@@ -1519,6 +1684,7 @@ LEFT_TO_THE_COMPILER = [
     pytest.param("A ? B", id="no-colon"),
     pytest.param("A : B", id="no-question-mark"),
     pytest.param("1e5 > 0", id="exponent"),
+    pytest.param("1\N{LATIN SMALL LETTER E WITH ACUTE} > 0", id="letter-in-a-number"),
     pytest.param("08", id="octal-eight"),
     pytest.param("'' == 0", id="empty-character"),
     pytest.param("G(1)", id="call-of-no-macro"),
@@ -1627,22 +1793,24 @@ RENAMED_WHERE_GCC_CANNOT_TELL = [
         "ID(1'000 * COUNT) == 3000 && 'N' == 78 and ID(2'000 * COUNT) == 6000",
         id="iso646-between-digit-separators",
     ),
-    # Spaces past ASCII, which clang compiles as spaces, with a warning, and gcc refuses.
-    pytest.param("N\u00a0> 2", "COUNT\u00a0> 2", id="no-break-space"),
+    # Beside a character C has in no identifier, which a macro's arguments may hold: gcc reads one
+    # that is written as it is as a token of its own, and clang a space, by its universal character
+    # name too, as a space.
     pytest.param(
-        "\u180edefined(\u2003N\u180e) &&\u3000N > 2",
-        "\u180edefined(\u2003COUNT\u180e) &&\u3000COUNT > 2",
-        id="spaces-past-ascii",
+        "ID(\N{NO-BREAK SPACE}N\N{EM SPACE}) > 2 && F(N\N{GREATER-THAN OR EQUAL TO}2)",
+        "ID(\N{NO-BREAK SPACE}COUNT\N{EM SPACE}) > 2 && F(COUNT\N{GREATER-THAN OR EQUAL TO}2)",
+        id="beside-a-character",
     ),
     pytest.param(
-        "\\u00A0N\\u00a0> 2 && N\\U00002003> 2",
-        "\\u00A0COUNT\\u00a0> 2 && COUNT\\U00002003> 2",
-        id="spaces-by-their-universal-names",
+        "ID(\\u00A0N\\U00002003) > 2 && F(\\u00e9N\\u00e9) && N",
+        "ID(\\u00A0COUNT\\U00002003) > 2 && F(\\u00e9N\\u00e9) && COUNT",
+        id="beside-a-universal-character-name",
     ),
 ]
 """As :data:`RENAMED_IN_A_CONDITION`, held to no compiler here. gcc 15 and clang 19 were asked: of
 the first two both say the same whatever becomes of the letters in the literals, and of the others
-one of them tells the right text from every other."""
+one of them tells the right text from every other, but for what stands in the arguments of ``F``,
+which throws them away."""
 
 
 def condition_refusal(condition: str) -> str | None:
@@ -1671,10 +1839,11 @@ def preprocessor_takes(
         encoding="utf-8",
         newline="\n",
     )
+    # What it says is not decoded: it repeats the bytes of the condition, and the encoding of the
+    # console need not be theirs.
     done = subprocess.run(
         [gcc, "-E", f"-std={dialect}", str(unit), "-o", os.devnull],
         capture_output=True,
-        text=True,
         check=False,
     )
     return done.returncode == 0
@@ -1754,6 +1923,38 @@ class TestAConditionAPreprocessorRefuses:
             f"Value error, a preprocessor refuses this condition: {problem}"
         )
 
+    @pytest.mark.parametrize(("condition", "character"), STRAY_CHARACTERS)
+    def test_a_character_c_has_in_no_identifier_is_refused_by_name(
+        self, condition: str, character: str
+    ) -> None:
+        """By its number and Unicode's name for it: a no-break space looks like any other, and a
+        dash like the minus sign. Taken, it would stop gcc in a generated header, and clang takes
+        ``CFG_A`` and the sign and the ``3`` after it for the name of one macro, which no build
+        defines, so that the object is left out without a word."""
+        assert condition_refusal(condition) == (
+            f"Value error, a preprocessor refuses this condition: {character} is not valid in an "
+            "'#if' expression"
+        )
+
+    @pytest.mark.parametrize("zero_width_space", ["\N{ZERO WIDTH SPACE}", "\\u200b"])
+    @pytest.mark.parametrize(
+        ("condition", "problem"),
+        [
+            ("defined(CFG_A) {}CFG_B", "an operator is missing before '\\u200bCFG_B'"),
+            ("CFG_A == 'A' L'{}'", "an operator is missing before 'L'\\u200b''"),
+            ('CFG_A == "{}"', "'\"\\u200b\"' is not valid in an '#if' expression"),
+            ('"{}" + 1', "'\"\\u200b\"' is not valid in an '#if' expression"),
+        ],
+    )
+    def test_a_token_is_named_with_what_nobody_sees_written_out(
+        self, condition: str, problem: str, zero_width_space: str
+    ) -> None:
+        """C has the zero width space in an identifier, so it is no token of its own there, and
+        neither is it in a literal."""
+        assert condition_refusal(condition.format(zero_width_space)) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+
     @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_WITH_ISO646, *TAKEN_IN_C23])
     def test_what_an_if_takes_is_taken(self, condition: str) -> None:
         assert condition_refusal(condition) is None
@@ -1767,6 +1968,28 @@ class TestAConditionAPreprocessorRefuses:
         )
         assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
 
+    @pytest.mark.parametrize(
+        ("condition", "problem"),
+        [
+            ("F({}) && and", "'&&' has no operand after it"),
+            ("F(1'a', {})", "a character constant is never closed"),
+        ],
+        ids=["iso646-word", "quote-after-a-number"],
+    )
+    def test_one_that_holds_such_a_character_is_read_one_way(
+        self, tmp_path: Path, condition: str, problem: str
+    ) -> None:
+        """Whoever writes ``not (CFG_A≥3)`` or ``1'000`` means the operator and the number, so
+        with such a character these are read as nothing else, where gcc in C11, which knows no
+        digit separators, and without ``<iso646.h>`` takes both conditions. Without one each is
+        read as any build may read it."""
+        assert condition_refusal(condition.format("1")) is None
+        holding = condition.format("\N{GREATER-THAN OR EQUAL TO}")
+        assert condition_refusal(holding) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+        assert preprocessor_takes(tmp_path, holding, "c11")
+
     @pytest.mark.parametrize("condition", LEFT_TO_THE_COMPILER)
     def test_what_it_does_not_weigh_is_taken_and_left_to_the_compiler(
         self, tmp_path: Path, condition: str
@@ -1776,7 +1999,10 @@ class TestAConditionAPreprocessorRefuses:
 
     @pytest.mark.parametrize(
         "condition",
-        [*(case.values[0] for case in REFUSED_CONDITIONS), "defined(FEAT_X) ??/"],
+        [
+            *(case.values[0] for case in (*REFUSED_CONDITIONS, *STRAY_CHARACTERS)),
+            "defined(FEAT_X) ??/",
+        ],
     )
     def test_a_preprocessor_refuses_each_refused_one(self, tmp_path: Path, condition: str) -> None:
         for dialect in ("c11", "gnu11"):
@@ -1799,13 +2025,57 @@ class TestAConditionAPreprocessorRefuses:
         )
         assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
 
+    @pytest.mark.parametrize("condition", ["A{}", "{}A"], ids=["after-a-letter", "first"])
+    def test_the_characters_past_ascii_of_an_identifier_are_c11_s(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        """Every character of the basic plane, and those at both ends of each plane past it, asked
+        of gcc held to C11 to the letter, whose Annex D lists them."""
+        gcc = shutil.which("gcc")
+        assert gcc, "no gcc on the path: what a preprocessor takes is proved by running one"
+        past = [
+            *range(0x80, 0xD800),
+            *range(0xE000, 0x10000),
+            *(
+                plane + place
+                for plane in range(0x10000, 0x110000, 0x10000)
+                for place in (0, 1, 0xFFFC, 0xFFFD, 0xFFFE, 0xFFFF)
+            ),
+        ]
+        asked = [condition.format(chr(point)) for point in past]
+        unit = tmp_path / "unit.c"
+        unit.write_text(
+            "".join(f"#if {each}\n#endif\n" for each in asked), encoding="utf-8", newline="\n"
+        )
+        done = subprocess.run(
+            [gcc, "-E", "-std=c11", "-pedantic-errors", "-fno-diagnostics-show-caret", str(unit)],
+            capture_output=True,
+            check=False,
+        )
+        lines = re.findall(rb"unit\.c:(\d+):\d+: error:", done.stderr)
+        refused = {past[(int(line) - 1) // 2] for line in lines}
+        said = {
+            point
+            for point, each in zip(past, asked, strict=True)
+            if component_module._condition_problem(each) is not None
+        }
+        assert 0 < len(refused) < len(past)
+        assert sorted(said ^ refused) == []
+
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            "and(__has_include(< 1))",
+            "and(= \N{LATIN CAPITAL LETTER E WITH ACUTE} E\N{COMBINING ACUTE ACCENT})",
+        ],
+        ids=["no-header", "letters-past-ascii"],
+    )
     def test_a_word_of_iso646_is_a_macro_s_name_to_a_build_without_the_header(
-        self, tmp_path: Path
+        self, tmp_path: Path, condition: str
     ) -> None:
         """Read as written, ``and`` is an identifier like any other, which a build that does
         not include ``<iso646.h>`` may define as a function-like macro: its parenthesis then
-        opens the macro's arguments, where no header name is read."""
-        condition = "and(__has_include(< 1))"
+        opens the macro's arguments, where no header name is read and any token stands."""
         assert condition_refusal(condition) is None
         defined = "#define and(...) 1\n"
         assert any(
@@ -1934,6 +2204,8 @@ class TestTheNamesAConditionHolds:
             ("A and not B", ["A", "B"]),
             ("defined(and) || not + or", ["and", "not", "or"]),
             ("defined(not)", ["not"]),
+            ("F(\N{EN DASH}, or) && defined(not)", ["F", "or", "not"]),
+            ("F(\N{EN DASH}) and not B", ["F", "B"]),
             ("F(L'a', u8'b', U\"c\", u8\"d\") || L", ["F", "L"]),
             ("1 > 0", []),
         ],
@@ -1943,6 +2215,8 @@ class TestTheNamesAConditionHolds:
             "iso646-operators",
             "iso646-names",
             "iso646-either",
+            "iso646-names-beside-a-dash",
+            "iso646-operators-beside-a-dash",
             "prefixes",
             "none",
         ],
@@ -1953,22 +2227,19 @@ class TestTheNamesAConditionHolds:
         of a character constant or of a string literal is a part of it."""
         assert list(component_module.macro_names(condition)) == names
 
-    @pytest.mark.parametrize("condition", ["", " \t", "\u180e", "N >", "N > 'x", "(N", "N\n> 2"])
+    @pytest.mark.parametrize(
+        "condition",
+        ["", " \t", "N >", "N > 'x", "(N", "N\n> 2", "N\N{NO-BREAK SPACE}> 2", "N\\u00a0> 2"],
+    )
     def test_a_condition_no_preprocessor_takes_holds_none(self, condition: str) -> None:
         """As in a file somebody is in the middle of editing. Nothing tells its words apart."""
         assert component_module.macro_names(condition) == {}
 
-    def test_the_spaces_past_ascii_are_unicode_s_and_one_that_was(self) -> None:
-        """clang 19 was asked of every character up to U+FFFF: it compiles these as a space. U+180E
-        is one that Unicode counted among them once, and python no longer does."""
-        spaces = {chr(point) for point in range(0x80, sys.maxunicode + 1) if chr(point).isspace()}
-        assert set(component_module._SPACES_PAST_ASCII) == spaces | {"\u180e"}
-
-    def test_a_name_that_holds_a_trigraph_is_placed_whole(self) -> None:
-        """To a build reading trigraphs, ``N??/u00e9`` is one identifier, the backslash of its
-        universal character name spelled so."""
-        names = component_module.macro_names("N??/u00e9 ??! N")
-        assert names == {"N\\u00e9": [(0, 9)], "N": [(14, 15)]}
+    def test_an_identifier_is_one_however_its_characters_are_written(self) -> None:
+        """As it is, by either of its universal character names or, to a build reading trigraphs, by
+        one whose backslash is spelled ``??/``: one name, placed each time where it is written."""
+        names = component_module.macro_names("Né + N\\u00e9 + N\\U000000E9 + N??/u00e9 ??! N")
+        assert names == {"Né": [(0, 2), (5, 12), (15, 26), (29, 38)], "N": [(43, 44)]}
 
     def test_a_condition_is_read_once_however_often_it_is_asked_for(
         self, monkeypatch: pytest.MonkeyPatch

@@ -388,6 +388,13 @@ def _either(words: Sequence[str]) -> str:
     return f"{', '.join(first)} or {last}" if first else last
 
 
+def printable(text: str) -> str:
+    """``text`` with each character that does not print escaped, as json escapes it."""
+    return "".join(
+        character if character.isprintable() else json.dumps(character)[1:-1] for character in text
+    )
+
+
 def written(value: Any, limit: int = 60) -> str | None:
     """``value`` as json spells it, as the file holds it, cut to ``limit`` characters: ``null``,
     ``true``, ``"a b"``, ``{"name": "V"}``, where python's spelling is ``None``, ``True``,
@@ -472,11 +479,7 @@ def _scalar(value: Any, limit: int) -> str:
     character of it that does not print escaped; a number, ``true``, ``false`` or ``null``; and
     anything else - which no json document holds - as python spells it, quoted."""
     if isinstance(value, str):
-        cut = value[: limit + 1]
-        return "".join(
-            character if character.isprintable() else json.dumps(character)[1:-1]
-            for character in json.dumps(cut, ensure_ascii=False)
-        )
+        return printable(json.dumps(value[: limit + 1], ensure_ascii=False))
     if isinstance(value, float) and math.isinf(value):
         raise _InfiniteError
     if value is None or isinstance(value, bool | int | float):

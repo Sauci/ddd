@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+import unicodedata
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Final, NamedTuple
@@ -13,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from ddd.models.common import FileRoot, Identifier, RasterName
 from ddd.models.constants import ConstantDeclaration
 from ddd.models.objects import AnyDataObject, PointCounts
+from ddd.models.refusals import printable
 from ddd.models.types import AnyType, check_distinct_type_names
 
 
@@ -49,23 +51,49 @@ joins any lines."""
 
 _TRIGRAPH: Final = re.compile(r"\?\?([=(/)'<!>-])")
 
-_IDENTIFIER_CHARACTER: Final = r"[0-9A-Za-z_$]|[^\x00-\x7f]|\\u[0-9A-Fa-f]{4}|\\U[0-9A-Fa-f]{8}"
-"""A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, a
-universal character name, or any character past ASCII, of which a compiler may refuse one that is
-no letter, or read it as a space (:data:`_SPACES_PAST_ASCII`)."""
-
-_SPACES_PAST_ASCII: Final = (
-    "\u0085\u00a0\u1680\u180e\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-    "\u2028\u2029\u202f\u205f\u3000"
+_UNIVERSAL_CHARACTER_NAME: Final = re.compile(
+    r"\\(?:u|U0000)(?:00(?:24|40|60)|(?!00[0-9]|[Dd][89A-Fa-f])[0-9A-Fa-f]{4})"
+    r"|\\U(?:000[1-9A-Fa-f]|0010)[0-9A-Fa-f]{4}"
 )
-"""The characters past ASCII that clang compiles as a space, with a warning. gcc refuses one that
-stands between the tokens of a condition."""
+"""A character written by its number, ``\\u`` and four digits or ``\\U`` and eight: ``\\u00e9`` is
+``é``. C11 has none for a character below U+00A0, but for ``$``, ``@`` and the backquote, nor for
+half a surrogate pair."""
 
-_SPACE_PAST_ASCII: Final = re.compile(
-    rf"[{_SPACES_PAST_ASCII}]|\\(?:u|U0000)"
-    rf"(?i:{'|'.join(f'{ord(space):04x}' for space in _SPACES_PAST_ASCII)})"
+_PAST_ASCII: Final = (
+    "00A8 00AA 00AD 00AF 00B2-00B5 00B7-00BA 00BC-00BE 00C0-00D6 00D8-00F6 00F8-00FF "
+    "0100-167F 1681-180D 180F-1FFF "
+    "200B-200D 202A-202E 203F-2040 2054 2060-206F "
+    "2070-218F 2460-24FF 2776-2793 2C00-2DFF 2E80-2FFF "
+    "3004-3007 3021-302F 3031-303F 3040-D7FF "
+    "F900-FD3D FD40-FDCF FDF0-FE44 FE47-FFFD "
+    "10000-1FFFD 20000-2FFFD 30000-3FFFD 40000-4FFFD 50000-5FFFD 60000-6FFFD 70000-7FFFD "
+    "80000-8FFFD 90000-9FFFD A0000-AFFFD B0000-BFFFD C0000-CFFFD D0000-DFFFD E0000-EFFFD"
 )
-"""One of them, as it is or by its universal character name."""
+"""The characters past ASCII C11 has in an identifier, as its Annex D lists them (D.1). C99's list
+and C23's are parts of this one."""
+
+_PAST_ASCII_NOT_FIRST: Final = "0300-036F 1DC0-1DFF 20D0-20FF FE20-FE2F"
+"""Those of :data:`_PAST_ASCII` no identifier starts with (D.2): marks that combine with the
+character before them."""
+
+
+def _characters(listed: str) -> str:
+    """The characters of ``listed``, :data:`_PAST_ASCII` or a part of it, as a set of a regular
+    expression spells them."""
+    spelled = re.sub(r"[0-9A-F]+", lambda number: rf"\U{number[0]:0>8}", listed)
+    return spelled.replace(" ", "")
+
+
+_IDENTIFIER_CHARACTER: Final = rf"[0-9A-Za-z_${_characters(_PAST_ASCII)}]"
+"""A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, or a
+character past ASCII that C11 has in one."""
+
+_STRAY: Final = re.compile(
+    rf"[^\x00-\x7F{_characters(_PAST_ASCII)}]"
+    rf"|(?<!{_IDENTIFIER_CHARACTER})[{_characters(_PAST_ASCII_NOT_FIRST)}]"
+)
+"""A character past ASCII that C11 has in no identifier, or in none where it stands: a mark that
+would start one."""
 
 _NUMBERS: Final = {
     True: rf"[0-9](?:'[0-9A-Za-z_]|{_IDENTIFIER_CHARACTER})*",
@@ -80,7 +108,7 @@ _TOKENS: Final = {
         rf"|(?P<number>{number})"
         r"|(?P<character>(?:u8|[LuU])?'(?:\\.|[^'\\])*')"
         r'|(?P<string>(?:u8|[LuU])?"(?:\\.|[^"\\])*")'
-        rf"|(?P<identifier>(?:{_IDENTIFIER_CHARACTER})+)"
+        rf"|(?P<identifier>(?![{_characters(_PAST_ASCII_NOT_FIRST)}]){_IDENTIFIER_CHARACTER}+)"
         r"|(?P<punctuator>\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||.)",
         re.DOTALL,
     )
@@ -93,6 +121,9 @@ its own, as is any other character."""
 _HEADER_OPERATORS: Final = frozenset({"__has_include", "__has_include_next", "__has_embed"})
 """The operators whose parenthesis holds a header name, which runs to its ``>`` or its closing
 ``"`` whatever it holds between."""
+
+_OPERATORS: Final = _HEADER_OPERATORS | {"defined"}
+"""The identifiers whose parenthesis opens no macro's arguments, to every build."""
 
 _ISO646: Final = {
     "and": "&&",
@@ -129,15 +160,29 @@ _OPEN: Final = _Token("punctuator", "(")
 _CLOSE: Final = _Token("punctuator", ")")
 
 
+def _named(character: str) -> str:
+    """``character``, one past ASCII, as a problem names it: by its number and Unicode's name for
+    it, after the character itself where it prints. Nobody sees a no-break space, and a dash looks
+    like the minus sign."""
+    named = f"U+{ord(character):04X} {unicodedata.name(character, '')}".rstrip()
+    return f"'{character}' ({named})" if character.isprintable() else named
+
+
 def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token], str | None]:
     """The tokens of ``text``, up to a quote or a header name nothing closes, which no
-    preprocessor reads past: the problem then, beside the tokens before it.
+    preprocessor reads past, or a character past ASCII that C has in no identifier there: the
+    problem then, beside the tokens before it.
+
+    Such a character is a token of its own, which only a macro's arguments hold. ``CFG_A≥3`` stops
+    gcc at the sign, and clang, which reads one identifier there, compiles it as the name of a
+    macro nobody defines; and a no-break space stops gcc, where clang reads a space, with a
+    warning.
 
     A header name is read where a preprocessor reads one, in the parenthesis of
     ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's
-    parenthesis - which are read as the rest of the line is. With ``iso646``, a word
-    ``<iso646.h>`` defines opens no macro's arguments, a build including the header reading an
-    operator there; with ``separators``, a number runs on through C23's digit separators.
+    parenthesis but ``defined``'s - which are read as the rest of the line is. With ``iso646``, a
+    word ``<iso646.h>`` defines opens no macro's arguments, a build including the header reading
+    an operator there; with ``separators``, a number runs on through C23's digit separators.
     """
     tokens: list[_Token] = []
     arguments = 0
@@ -166,12 +211,14 @@ def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token],
         if token.kind == "punctuator" and token.spelling in {"'", '"'}:
             literal = "a character constant" if token.spelling == "'" else "a string literal"
             return tokens, f"{literal} is never closed"
+        if token.kind == "punctuator" and not arguments and not token.spelling.isascii():
+            return tokens, f"{_named(token.spelling)} is not valid in an '#if' expression"
         if token == _OPEN and (
             arguments
             or (
                 tokens
                 and tokens[-1].kind == "identifier"
-                and tokens[-1].spelling not in _HEADER_OPERATORS
+                and tokens[-1].spelling not in _OPERATORS
                 and not (iso646 and tokens[-1].spelling in _ISO646)
             )
         ):
@@ -227,10 +274,12 @@ def _expression_problem(text: str, *, iso646: bool, separators: bool) -> str | N
         return problem
     opened = 0
     awaited = True
-    previous: _Token | None = None
+    previous: str | None = None
     index = 0
     while index < len(tokens):
         token = tokens[index]
+        # A problem names a word of <iso646.h> as it is written, and not the operator it is.
+        written = token.spelling
         if iso646 and token.spelling in _ISO646:
             token = _Token("punctuator", _ISO646[token.spelling])
         punctuator = token.kind == "punctuator"
@@ -255,19 +304,19 @@ def _expression_problem(text: str, *, iso646: bool, separators: bool) -> str | N
                 opened += 1
             elif token == _CLOSE or (punctuator and token.spelling in _BINARY - _UNARY):
                 if previous is None:
-                    return f"'{token.spelling}' has no operand before it"
-                return f"'{previous.spelling}' has no operand after it"
+                    return f"'{written}' has no operand before it"
+                return f"'{previous}' has no operand after it"
             elif not (punctuator and token.spelling in _UNARY):
-                return f"'{token.spelling}' is not valid in an '#if' expression"
+                return f"'{written}' is not valid in an '#if' expression"
         elif punctuator and token.spelling in _BINARY:
             awaited = True
         elif token == _CLOSE:
             opened -= 1
         elif token.kind in _OPERANDS or (punctuator and token.spelling in _OPERAND_STARTS):
-            return f"an operator is missing before '{token.spelling}'"
+            return f"an operator is missing before '{written}'"
         else:
-            return f"'{token.spelling}' is not valid in an '#if' expression"
-        previous = token
+            return f"'{written}' is not valid in an '#if' expression"
+        previous = written
         index += 1
     if awaited:
         return f"'{tokens[-1].spelling}' has no operand after it"
@@ -280,9 +329,9 @@ class _Reading(NamedTuple):
     """One of the ways a build may read a condition."""
 
     text: str
-    """The condition as written, or with its trigraphs replaced."""
+    """The condition with its universal character names replaced, and its trigraphs or not."""
     written_at: Sequence[int]
-    """Where in the condition each character of :attr:`text` is written."""
+    """Where in the condition each character of :attr:`text` is written, and where the last ends."""
     iso646: bool
     """Whether the build includes ``<iso646.h>``."""
     separators: bool
@@ -293,21 +342,51 @@ class _Reading(NamedTuple):
         return _expression_problem(self.text, iso646=self.iso646, separators=self.separators)
 
 
+def _replaced(
+    text: str,
+    written_at: Sequence[int],
+    pattern: re.Pattern[str],
+    character: Callable[[re.Match[str]], str],
+) -> tuple[str, Sequence[int]]:
+    """``text``, whose characters are written at ``written_at``, with one ``character`` in the place
+    of each match of ``pattern``, and where the characters of that are written."""
+    pieces: list[str] = []
+    places: list[int] = []
+    end = 0
+    for match in pattern.finditer(text):
+        pieces.extend((text[end : match.start()], character(match)))
+        places.extend(written_at[end : match.start() + 1])
+        end = match.end()
+    return "".join((*pieces, text[end:])), [*places, *written_at[end:]]
+
+
 def _readings(condition: str) -> Iterator[_Reading]:
     """The eight ways a build may read ``condition``, in the order they are tried: as written, then
     with its trigraphs replaced, which few conditions are asked for; without ``<iso646.h>``, then
     with it; and with C23's digit separators, then without, which takes the text between two of
-    them for a character constant."""
+    them for a character constant. A universal character name is the character it names in all.
+
+    One that holds a character past ASCII that C has in no identifier is read with the header and
+    with the digit separators only, since whoever writes ``not (CFG_A≥3)`` or ``1'000`` means the
+    operator and the number. Read another way, the character could stand in the arguments of a
+    macro named ``not``, or in a character constant that reaches from one number to the next: the
+    condition would load, and clang would compile it without a word."""
     text = condition
-    written_at: Sequence[int] = range(len(condition))
+    written_at: Sequence[int] = range(len(condition) + 1)
     for trigraphs in (False, True):
         if trigraphs:
-            found = [*re.finditer(rf"{_TRIGRAPH.pattern}|.", condition, re.DOTALL)]
-            text = "".join(_TRIGRAPHS[each[1]] if each[1] else each[0] for each in found)
-            written_at = [each.start() for each in found]
+            text, written_at = _replaced(
+                text, written_at, _TRIGRAPH, lambda match: _TRIGRAPHS[match[1]]
+            )
+        read, read_at = _replaced(
+            text, written_at, _UNIVERSAL_CHARACTER_NAME, lambda match: chr(int(match[0][2:], 16))
+        )
+        if not read.isascii() and _STRAY.search(read):
+            yield _Reading(read, read_at, iso646=True, separators=True)
+            continue
         for iso646 in (False, True):
             for separators in (True, False):
-                yield _Reading(text, written_at, iso646, separators)
+                yield _Reading(read, read_at, iso646, separators)
 
 
 def _condition_problem(condition: str) -> str | None:
@@ -320,7 +399,9 @@ def _condition_problem(condition: str) -> str | None:
     one reading none, ``F(1'a')`` the call of a number and a character constant to one reading
     no digit separators, and ``A and B`` is ``A && B`` to one including the header. The problem
     said is the one of the condition as written, its numbers read as C23 reads them; a condition
-    that reading takes is read no further.
+    that reading takes is read no further. One that holds a character C has in no identifier, as
+    ``not (CFG_A≥3)`` does, is read with the header and the digit separators only
+    (:func:`_readings`).
     """
     problems = (read.problem() for read in _readings(condition))
     problem = next(problems)
@@ -342,18 +423,16 @@ def macro_names(condition: str) -> Mapping[str, Sequence[tuple[int, int]]]:
 
     Read as one build that takes the condition reads it: the first (:func:`_readings`) of those
     that include ``<iso646.h>``, to which a word of the header opens no macro's arguments, as in
-    ``not (__has_include(<N.h>))``, or else the first of all. Where the first of all does not
-    include the header, the word is a name all the same, as in ``defined(not)``: a project that
-    gives the name to a constant does not include it. A condition that no build takes, as one
+    ``not (__has_include(<N.h>))``, or else the first of all. Where a build without the header
+    takes the condition too, the word is a name all the same, as in ``defined(not)``: a project
+    that gives the name to a constant does not include it. A condition that no build takes, as one
     somebody is in the middle of typing, holds no name.
 
     Read once and kept, as every index of a project asks for each of its conditions, and a project
     says the same few again and again.
     """
     names: dict[str, list[tuple[int, int]]] = {}
-    # As long as the condition, so a name stands in it where it stands in the condition.
-    spaced = _SPACE_PAST_ASCII.sub(lambda space: " " * len(space[0]), condition)
-    stripped = spaced.strip()
+    stripped = condition.strip()
     if not stripped:
         return names
     first = next((read for read in _readings(stripped) if read.problem() is None), None)
@@ -361,9 +440,10 @@ def macro_names(condition: str) -> Mapping[str, Sequence[tuple[int, int]]]:
         return names
     including = (read for read in _readings(stripped) if read.iso646 and read.problem() is None)
     read = next(including, first)
-    operators = {"defined", *_ISO646} if first.iso646 else {"defined"}
+    header_needed = first.iso646 and first._replace(iso646=False).problem() is not None
+    operators = {"defined", *_ISO646} if header_needed else {"defined"}
     tokens, _ = _tokens(read.text, iso646=read.iso646, separators=read.separators)
-    margin = spaced.index(stripped)
+    margin = condition.index(stripped)
     end = 0
     for token in tokens:
         # Only spaces stand between two tokens, so each is the next time it is spelled.
@@ -371,7 +451,7 @@ def macro_names(condition: str) -> Mapping[str, Sequence[tuple[int, int]]]:
         end = start + len(token.spelling)
         if token.kind == "identifier" and token.spelling not in operators:
             names.setdefault(token.spelling, []).append(
-                (margin + read.written_at[start], margin + read.written_at[end - 1] + 1)
+                (margin + read.written_at[start], margin + read.written_at[end])
             )
     return names
 
@@ -402,7 +482,11 @@ class Declaration(BaseModel):
     expanded, so an identifier is an operand and one followed by ``(`` the call of a
     function-like macro, and a character constant and ``__has_include(<x.h>)`` are taken as
     written; ``and``, ``or``, ``not`` and the other words ``<iso646.h>`` defines as operators
-    are read as words and as those operators, as a build may include it or not.
+    are read as words and as those operators, as a build may include it or not. An identifier
+    may hold the characters past ASCII that C11 has in one, a letter of any script among them;
+    any other, as the no-break space or the long dash of a condition copied from a document, is
+    refused, but in a macro's arguments, a character constant or a header's name. Where a
+    condition holds one, the words of ``<iso646.h>`` are read as the operators only.
     """
 
     definition: AnyDataObject
@@ -450,7 +534,7 @@ class Declaration(BaseModel):
             raise ValueError(msg)
         problem = _condition_problem(stripped)
         if problem is not None:
-            msg = f"a preprocessor refuses this condition: {problem}"
+            msg = f"a preprocessor refuses this condition: {printable(problem)}"
             raise ValueError(msg)
         return stripped
 

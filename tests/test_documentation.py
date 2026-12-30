@@ -19753,7 +19753,7 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
     which a compiler reading trigraphs takes for one, since either splices the line after the
     ``#if`` into it; and it has to be an expression a preprocessor takes, read without the build's
     macros, both ways a build may read a trigraph and both ways it may read the words of
-    ``<iso646.h>``."""
+    ``<iso646.h>``, and of the characters past ASCII those C11 has in an identifier."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -20012,6 +20012,13 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             field
         )
         assert "operators, as a build may include it or not." in field
+        assert (
+            "An identifier may hold the characters past ASCII that C11 has in one, a letter of any "
+            "script among them; any other, as the no-break space or the long dash of a condition "
+            "copied from a document, is refused, but in a macro's arguments, a character constant "
+            "or a header's name. Where a condition holds one, the words of ``<iso646.h>`` are read "
+            "as the operators only."
+        ) in field
         validator = self.said(Declaration._condition_is_a_single_expression.__doc__)
         assert (
             "and so does a trailing ``??/``, the trigraph C11 reads as a backslash before "
@@ -20048,6 +20055,19 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             problem
         )
         assert "C23 reads them; a condition that reading takes is read no further." in problem
+        assert (
+            "One that holds a character C has in no identifier, as ``not (CFG_A≥3)`` does, is read "
+            "with the header and the digit separators only (:func:`_readings`)."
+        ) in problem
+        readings = self.said(component_module._readings.__doc__)
+        assert (
+            "One that holds a character past ASCII that C has in no identifier is read with the "
+            "header and with the digit separators only, since whoever writes ``not (CFG_A≥3)`` or "
+            "``1'000`` means the operator and the number. Read another way, the character could "
+            "stand in the arguments of a macro named ``not``, or in a character constant that "
+            "reaches from one number to the next: the condition would load, and clang would "
+            "compile it without a word."
+        ) in readings
         expression = self.said(component_module._expression_problem.__doc__)
         assert "What a preprocessor refuses in ``text``, read as written, or ``None``." in (
             expression
@@ -20088,13 +20108,23 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "up to a quote or a header name nothing closes, which no preprocessor reads" in (
             tokens
         )
+        assert (
+            "or a character past ASCII that C has in no identifier there: the problem then, beside "
+            "the tokens before it."
+        ) in tokens
+        assert (
+            "Such a character is a token of its own, which only a macro's arguments hold. "
+            "``CFG_A≥3`` stops gcc at the sign, and clang, which reads one identifier there, "
+            "compiles it as the name of a macro nobody defines; and a no-break space stops gcc, "
+            "where clang reads a space, with a warning."
+        ) in tokens
         assert "A header name is read where a preprocessor reads one, in the parenthesis of" in (
             tokens
         )
-        assert "but not in a macro's arguments - any other identifier's parenthesis - which" in (
-            tokens
-        )
-        assert "are read as the rest of the line is." in tokens
+        assert (
+            "but not in a macro's arguments - any other identifier's parenthesis but "
+            "``defined``'s - which are read as the rest of the line is."
+        ) in tokens
         assert "With ``iso646``, a word ``<iso646.h>`` defines opens no macro's arguments, a" in (
             tokens
         )
@@ -20116,14 +20146,12 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "A character of an identifier: a letter, a digit, an underscore, the dollar" in (
             source
         )
-        assert "sign gcc takes, a universal character name, or any character past ASCII, of" in (
-            source
-        )
-        assert "which a compiler may refuse one that is no letter, or read it as a space" in source
+        assert "sign gcc takes, or a character past ASCII that C11 has in one." in source
         assert (
-            "The characters past ASCII that clang compiles as a space, with a warning. gcc refuses "
-            "one that stands between the tokens of a condition."
+            "The characters past ASCII C11 has in an identifier, as its Annex D lists them (D.1). "
+            "C99's list and C23's are parts of this one."
         ) in source
+        assert "Those of :data:`_PAST_ASCII` no identifier starts with (D.2)" in source
         assert (
             "A number, keyed by whether it runs on through C23's digit separators or, as C11"
             in (source)

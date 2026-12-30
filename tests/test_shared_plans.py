@@ -324,6 +324,18 @@ _UNDER_CONDITIONS = {
 }
 
 
+# On the page as well: the letter of the constant `N` in a character constant, and in a header's
+# name. Neither is the constant.
+_THE_LETTER_ALONE = {
+    "c.ddd.json": {"constants": [{"name": "N", "value": 3}, {"name": "ROWS", "value": 4}]},
+    "w.ddd.json": component(
+        "W",
+        declare("output", "Table", condition="KIND == 'N'"),
+        declare("output", "Lamp", condition="__has_include(<N.h>)"),
+    ),
+}
+
+
 # A third tree, for removals that leave something behind: a constants file and a component's own
 # list, each holding two constants, and no shape naming any of them. `TWO_HOMES` holds exactly one
 # entry in each list, which is the other case: the last entry of a file's own list leaves it
@@ -562,6 +574,15 @@ class TestRemoving:
             "'UNUSED' has 1 use, the first in w.ddd.json; nothing may name it before it goes",
         )
 
+    def test_a_constant_whose_letter_alone_a_condition_holds_goes(self, tmp_path: Path) -> None:
+        """The letter in `'N'` is a character and the one in `<N.h>` a header's name, so nothing
+        names the constant, and nothing is left reading a name that nothing defines."""
+        built = _index(tmp_path, _THE_LETTER_ALONE)
+        plan = remove_entry(project_shared.CONSTANTS, built, "N", {})
+        assert {edit.path.name: edit.operations for edit in plan.edits} == {
+            "c.ddd.json": (Operation("remove", "constants[0]"),)
+        }
+
     def test_a_constant_two_shapes_name_reads_the_plural(self, tmp_path: Path) -> None:
         """The other arm of `_plural`'s conditional expression: invisible to coverage.py, which
         counts no branch in a conditional expression at all, so only a test that reads the actual
@@ -644,6 +665,15 @@ class TestRenaming:
             "defined(SLOTS) && SLOTS > 2",
             "UNUSED > 3",
         ]
+
+    def test_the_constant_s_letter_alone_is_left_as_written(self, tmp_path: Path) -> None:
+        """`'COUNT'` would be another character than `'N'`, and `<COUNT.h>` another header than
+        `<N.h>`: the compiler would leave both variables out, with `ddd check` clean."""
+        built = _index(tmp_path, _THE_LETTER_ALONE)
+        plan = rename_entry(project_shared.CONSTANTS, built, "N", "COUNT", {})
+        assert {edit.path.name: edit.operations for edit in plan.edits} == {
+            "c.ddd.json": (Operation("set", "constants[0].name", '"COUNT"'),)
+        }
 
     def test_the_rest_of_a_condition_is_kept_as_written(self, tmp_path: Path) -> None:
         """Only the word is rewritten: an escape the author wrote stays the escape, as a value

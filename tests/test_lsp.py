@@ -82,7 +82,7 @@ from ddd.lsp.server import Server, uri_to_path
 from ddd.lsp.units import rename_unit, text_edits, unit_drift, vocabulary_project
 from ddd.paths import told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
-from ddd.ranges import Document, differs_from_disk, read
+from ddd.ranges import Document, differs_from_disk, read, string_spans
 from test_plugins import MARKING_PLUGIN, SKIPPED, naming_the_marker, ran, write_plugin
 from test_variable_keys import edited
 
@@ -448,6 +448,34 @@ class TestRanges:
         text = '{"\U0001f600": 1, "after": 2}'
         assert text.index('"after"') == 9  # what a python index would have said
         assert Document(text).range_of("after")["start"]["character"] == 10
+
+    def test_a_part_of_a_string_is_found_as_json_reads_it_and_placed_where_it_is_written(
+        self,
+    ) -> None:
+        """An escape is one character of the string and several of the text, the two escapes of a
+        letter beyond the basic plane among them: a part after one sits further along in the text
+        than in the string, and a part holding one is longer there."""
+        written = r'"a\tb\"c \ud835\udc00d \u0065 \\ f"'
+        document = Document(f'{{"k": {written}, "l": 1}}')
+        asked: list[str] = []
+
+        def every_word(string: str) -> list[tuple[int, int]]:
+            asked.append(string)
+            return [found.span() for found in re.finditer(r"\S+", string)]
+
+        spans = string_spans(document, "k", every_word)
+        assert asked == [json.loads(written)] == ['a\tb"c \U0001d400d e \\ f']
+        assert [document.text[start:end] for start, end in spans] == [
+            "a",
+            r"b\"c",
+            r"\ud835\udc00d",
+            r"\u0065",
+            r"\\",
+            "f",
+        ]
+        assert string_spans(document, "l", every_word) == [], "no string is written there"
+        assert string_spans(document, "absent", every_word) == []
+        assert len(asked) == 1
 
 
 class TestDiscovery:
@@ -3634,6 +3662,18 @@ class TestAConditionSpellingAConstant:
             ),
             ("defined(ROWS) &&\tCELLS > 2", "defined(ROWS) &&\tSLOT_COUNT > 2"),
             ('__has_include("x.h") && CELLS > 2', '__has_include("x.h") && SLOT_COUNT > 2'),
+            ("KIND == 'CELLS' || CELLS > 2", "KIND == 'CELLS' || SLOT_COUNT > 2"),
+            ('HAS("CELLS", CELLS)', 'HAS("CELLS", SLOT_COUNT)'),
+            (
+                "__has_include(<CELLS.h>) && CELLS > 2",
+                "__has_include(<CELLS.h>) && SLOT_COUNT > 2",
+            ),
+            (
+                '__has_include("CELLS.h") && CELLS > 2',
+                '__has_include("CELLS.h") && SLOT_COUNT > 2',
+            ),
+            ("\N{NO-BREAK SPACE}CELLS > 2\n", "\N{NO-BREAK SPACE}SLOT_COUNT > 2\n"),
+            ("CELLS\N{NO-BREAK SPACE}> 2", "SLOT_COUNT\N{NO-BREAK SPACE}> 2"),
         ],
         ids=[
             "every-word",
@@ -3651,6 +3691,12 @@ class TestAConditionSpellingAConstant:
             "combining-half-mark",
             "escaped-tab",
             "escaped-quotes",
+            "character-constant",
+            "string-literal",
+            "header-name",
+            "quoted-header-name",
+            "spaces-around",
+            "no-break-space",
         ],
     )
     def test_the_constant_s_word_is_rewritten_and_no_other(
@@ -3658,10 +3704,13 @@ class TestAConditionSpellingAConstant:
     ) -> None:
         """Every word of the condition that is the constant, and nothing else: not another
         constant, not a longer identifier holding it - gcc and clang take a letter of any script
-        and a dollar sign in one, and C11's Annex D a combining mark after the first character -
-        and not the escapes json writes for a tab or a quote before it, which put the word further
-        along in the file than in the condition. Written by ``json.dumps``, a letter beyond the
-        basic plane is the two escapes of a surrogate pair, and is one letter all the same."""
+        and a dollar sign in one, and C11's Annex D a combining mark after the first character -,
+        not the same letters in a character constant, a string literal or a header's name, and not
+        the escapes json writes for a tab or a quote before it, which put the word further along in
+        the file than in the condition. Written by ``json.dumps``, a letter beyond the basic plane
+        is the two escapes of a surrogate pair, and is one letter all the same. The loader strips a
+        condition of the spaces around it, of any script, and the file keeps them; and clang reads
+        one past ASCII beside the name as a space, with a warning."""
         rewritten = self.renamed(tmp_path, sized_under(condition))
         assert self.big(rewritten["w.ddd.json"])["condition"] == after
 
@@ -3674,19 +3723,41 @@ class TestAConditionSpellingAConstant:
         assert '"condition": "SLOT_COUNT > 2"' in self.renamed(tmp_path, text)["w.ddd.json"]
 
     @pytest.mark.parametrize(
+        "condition",
+        ["KIND == 'CELLS'", "__has_include(<CELLS.h>)"],
+        ids=["character-constant", "header-name"],
+    )
+    def test_the_same_letters_alone_are_no_use_of_the_constant(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        """Rewritten, ``'CELLS'`` would be another character and ``<CELLS.h>`` another header, and
+        the compiler would leave the object out, with every check clean. Nothing in the condition
+        is the constant, so the rename has nothing to look for there, and does not take the file
+        for one that changed."""
+        w = sized_under(condition)
+        built, _root = built_of(tmp_path, **{**UNDER_A_CONDITION, "w.ddd.json": w})
+        assert built.condition_uses == {}
+        big = self.big(self.renamed(tmp_path, w)["w.ddd.json"])
+        assert (big["condition"], big["definition"]["dimensions"]) == (condition, ["SLOT_COUNT"])
+
+    @pytest.mark.parametrize(
         "since",
         [
             sized_under("ROWS > 2"),
             component("W", declare("output", "Big", dimensions=["CELLS"])),
+            sized_under("KIND == 'CELLS'"),
+            sized_under("CELLS >"),
+            sized_under(" "),
         ],
-        ids=["respelled", "taken-away"],
+        ids=["respelled", "taken-away", "quoted", "unfinished", "blank"],
     )
     def test_a_condition_that_no_longer_spells_it_is_reported_drifted(
         self, tmp_path: Path, since: dict[str, Any]
     ) -> None:
         """The index read the condition as the analysis did, and the file has changed since - the
-        condition respelled, or taken away: the rename names the file rather than leave the old
-        name, or rewrite another word."""
+        condition respelled, taken away, or left as one no preprocessor takes, in which no word is
+        told from another: the rename names the file rather than leave the old name, or rewrite
+        another word."""
         from ddd.lsp.navigation import rename_edits
 
         built, root = built_of(tmp_path, **UNDER_A_CONDITION)

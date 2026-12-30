@@ -168,9 +168,12 @@ it, across as many files as that takes once the server knows the project holding
 variable needs none. A declared type is renamed the same way, from the ``name`` of its entry or from
 any ``typename`` spelling it, in the file declaring it and in every definition and structure member
 naming it; a declared constant from its entry or from any dimension or axis ``size`` spelling it, in
-its entry, in every one of those and in every ``condition`` spelling it as a word, where that word
-alone is rewritten: ``#if`` reads a name nothing defines as 0, so a condition left spelling the old
-name would compile its object out with every check clean. For those three, a name c reserves, one
+its entry, in every one of those and in every ``condition`` that reads it, where its name alone is
+rewritten: ``#if`` reads a name nothing defines as 0, so a condition left with the old name would
+compile its object out with every check clean. The same letters in a character constant, in a string
+literal or in a header's name are not the constant: with ``N`` renamed to ``COUNT``,
+``KIND == 'N' && N > 2`` becomes ``KIND == 'N' && COUNT > 2``.
+For a variable, a type and a constant alike, a name c reserves, one
 that is not a usable identifier, or one a project it reaches already uses - for another object, an
 enum, an enumerator, a type or a declared constant - is refused with the reason before anything is
 written, since a rename writes into several files at once, and an unusable name is otherwise noticed
@@ -215,7 +218,7 @@ lesser error of a file - a unit listed twice, reported as ``duplicate-unit``, do
 because renaming may be how such a mistake is fixed. A file that no longer holds the unit where the
 project was read - an open document with unsaved changes that moved or respelled it, or a closed
 file changed on disk since - refuses it as well, naming the file. Only the characters between the
-quotes are replaced - in a ``condition``, the constant's own word, never a longer identifier holding
+quotes are replaced - in a ``condition``, the constant's own name, never a longer identifier holding
 it - and the new name is written there as json spells it, escaping the quote or the backslash a
 raster's name may hold, so formatting survives and free text is left alone. A ``description`` that
 mentions the old name still mentions it, because rewriting prose by substring is how a rename tool

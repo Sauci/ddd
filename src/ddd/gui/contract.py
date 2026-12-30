@@ -1218,7 +1218,7 @@ class SharedEntry(_Frozen):
     out or put back since - until the analysis reads its file again."""
 
     uses: int
-    """How many places name it: its shapes, and the conditions spelling a constant."""
+    """How many places name it: its shapes, and the conditions reading a constant."""
 
     findings: int
     """How many findings are the entry's: filed inside its entry or at a shape naming it, and the
@@ -1238,7 +1238,7 @@ class SharedReply(_Frozen):
 
 
 class ConstantUse(_Frozen):
-    """One place that names a constant: a shape, or a condition spelling it."""
+    """One place that names a constant: a shape, or a condition reading it."""
 
     path: str
     """Absolute, posix-separated path of the file naming it."""
@@ -1285,7 +1285,7 @@ class ConstantReply(_Frozen):
     ``component.constants[i]`` in a component that declares it inline."""
 
     uses: tuple[ConstantUse, ...]
-    """Every shape naming it, then every condition spelling it, in the order the navigation index
+    """Every shape naming it, then every condition reading it, in the order the navigation index
     recorded them."""
 
     findings: tuple[Finding, ...]

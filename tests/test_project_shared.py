@@ -319,6 +319,23 @@ class TestTheRows:
             "UNUSED": 1,
         }
 
+    def test_a_row_does_not_count_the_constant_s_letter_alone(self, tmp_path: Path) -> None:
+        """In a character constant, or in the name of a header, the letters are no name of the
+        constant's: counted, they would keep a constant nothing uses from being removed."""
+        built, _ = built_of(
+            tmp_path,
+            **{
+                "c.ddd.json": {"constants": [{"name": "N", "value": 3}]},
+                "w.ddd.json": component(
+                    "W",
+                    declare("output", "Table", condition="KIND == 'N'"),
+                    declare("output", "Lamp", condition="__has_include(<N.h>)"),
+                ),
+            },
+        )
+        assert row_of(CONSTANTS, built, "N", FindingsByFile(()), {}).uses == 0
+        assert uses_of(CONSTANTS, built, "N", {}) == ()
+
     def test_a_finding_filed_at_a_condition_is_not_the_constant_s(self, tmp_path: Path) -> None:
         """A condition is counted among a constant's uses, and not among the places its findings
         are filed: ``condition-mismatch`` sits at a condition and is about the declaration, which

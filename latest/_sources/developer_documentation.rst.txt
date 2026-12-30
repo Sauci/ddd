@@ -652,7 +652,10 @@ against a table of layers, which says which module may import which, and
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to
-what it does rather than to what it says. Its story of the build after an edit is told twice,
+what it does rather than to what it says. ci runs it with the oldest ``cmake`` the module takes
+as well (:ref:`continuous-integration`), for which a test, or a class of them, is marked
+``needs_cmake_3_30`` where it registers a component or has the module collect them. Its story of
+the build after an edit is told twice,
 under Ninja, which the same requirements install, and under the platform's Makefile generator,
 whose ``make`` no requirements file installs and the machine running the suite has to have on
 its path: GNU ``make`` on Linux, and on Windows the ``mingw32-make`` of the MinGW whose ``gcc``
@@ -785,7 +788,9 @@ timed on - so ``--no-cov`` and a ``-k`` are what a single test is worth running 
 whole of it is what a commit is worth running under. In between, ``-m "not slow"`` leaves out
 ``tests/test_cmake.py``, the one file marked ``slow``, and runs the rest without coverage in a
 little over two minutes on that machine: the short loop. ci runs the whole suite, and no test is
-left out of it by the ``addopts`` or by a workflow. Not ``-q``: the ``addopts`` in
+left out of it by the ``addopts`` or by a workflow; its ``cmake`` job runs that one file again,
+with the oldest CMake the module takes
+(:ref:`continuous-integration`). Not ``-q``: the ``addopts`` in
 ``pyproject.toml`` carry one already, pytest counts them, and a second drops the summary - the
 "N passed" line and the coverage total both - leaving the exit code as the only statement of
 what happened. And ``--co`` runs no test, so ``tests/conftest.py`` has a run that only collects
@@ -1856,12 +1861,29 @@ Continuous integration
 
 ``.github/workflows/ci.yml`` runs the commands listed under :ref:`running-the-checks` - the
 suite with its coverage gate, ``ruff`` twice and ``mypy`` - on every push to ``master`` and
-every pull request, in two jobs, ``test`` and ``lint``, and six more those commands do not
+every pull request, in two jobs, ``test`` and ``lint``, and seven more those commands do not
 cover. ``extension`` installs node and the package, runs ``npm ci``, ``npm test`` and
 ``npm run package`` in ``editors/vscode``, and uploads the ``.vsix`` it produced. Its tests
 start a real language server, which is why it installs the python package as well as compiling
 typescript, and packaging the extension there proves that the artefact a customer is handed can
 be produced at all.
+
+``cmake`` runs ``tests/test_cmake.py`` with the oldest CMake that the module takes: 3.20.2, and
+3.30.0 where it collects the components of an image, each the first of its line that comes as a
+wheel. ``test`` installs the newest one, so it says nothing of a module that uses what an older
+one does not have: one line that CMake refuses before 4.1 passed every test there while a change
+was being written, and would have stopped the configure of whoever has an older one. With 3.20.2
+it leaves out the tests marked ``needs_cmake_3_30``, which are those of a call that collects or
+registers a component; a test that takes 3.30 and is not marked fails there, refused by the
+module as a user's call would be. It runs on ubuntu and on windows, since an old CMake is not the
+same on both: before 4.0 it follows no link on windows. One python is enough, the tool not changing
+with the CMake. The same run on a PC:
+
+.. code-block:: bash
+
+   python -m pip install cmake==3.20.2
+   python -m pytest tests/test_cmake.py --no-cov -m "not needs_cmake_3_30"
+   python -m pip install --upgrade cmake  # the newest again
 
 ``gui`` builds and tests the browser interface, on three legs: ubuntu with Playwright's own
 Chromium, windows with the same Chromium, and windows with the windows runner's own Edge, driven
@@ -1911,7 +1933,7 @@ handled can pass the whole suite on one system and show on the other alone. A te
 ``tests/test_documentation.py`` keeps the matrix and those classifiers in agreement, so
 advertising a new interpreter or a new system without testing it fails.
 
-The two python jobs install the project with ``pip install -e ".[dev]"`` rather than running
+The python jobs install the project with ``pip install -e ".[dev]"`` rather than running
 it out of ``src`` - the extension job installs ``pip install -e .``, since what it needs is a
 ``ddd`` on the path to launch. That is deliberate too, and it is the cheapest check in the
 file: it exercises the packaging metadata, which the tests themselves never touch, so a
@@ -1924,8 +1946,9 @@ Style and types are checked once rather than per platform, since neither varies 
 commit, which is not redundant: a release can be cut from a commit this workflow never saw, and
 an upload to an index is permanent. It calls ``ci.yml`` as a reusable workflow
 (``workflow_call``) rather than keeping a copy of its jobs, so the two cannot drift, and builds
-nothing for upload until every job of it has passed - the six cells of the suite, the lint, the
-image, the extension, the three legs of the browser interface and its screenshots. A run
+nothing for upload until every job of it has passed - the six cells of the suite, the
+four of the cmake module, the lint, the image, the extension, the three legs of the browser
+interface and its screenshots. A run
 called so is given Publish's ``github`` context - its event, its tag and its commit, and its
 name and run id, which is how the workflow tells Publish's run from one of its own - and only
 the inputs Publish passes, which are none, so the journeys run once each and nothing is skipped
@@ -1980,7 +2003,7 @@ any other job fails publishes nothing, and neither does one that a newer push ca
 upload has begun; a ``dev-publish`` that fails once its upload has begun leaves on TestPyPI
 whatever it had uploaded.
 
-``dev-build`` waits for every other job of the run - ``test``, ``lint``, ``container``,
+``dev-build`` waits for every other job of the run - ``test``, ``cmake``, ``lint``, ``container``,
 ``extension``, ``gui`` and ``gui-screenshots`` - so that a commit any of them fails is never a
 build anybody is pointed at; a test holds a job added to ``ci.yml`` to joining the list, and
 another holds this one to it. It checks the commit out - a pull request's own head, not the

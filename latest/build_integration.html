@@ -969,6 +969,11 @@ does not know for that of a library of the system, as CMake does: an alias of a 
 imported further below, in a directory that calls nothing of DDD’s, needs a <code class="docutils literal notranslate"><span class="pre">::</span></code> in its name
 to be seen. An imported target that such a directory alone knows has to be <code class="docutils literal notranslate"><span class="pre">GLOBAL</span></code> for DDD to
 see that a program comes to <code class="docutils literal notranslate"><span class="pre">&lt;stem&gt;_ddd_globals</span></code> by way of it.</p>
+<p>A directory is told by where it is, whatever link or <code class="docutils literal notranslate"><span class="pre">..</span></code> is on the path that a target names. On
+Windows CMake follows a link only from its release 4.0 on, and never a drive that <code class="docutils literal notranslate"><span class="pre">subst</span></code> makes
+for a directory. Where one target names a package’s directory by a path that CMake does not follow,
+and another by its own, DDD takes the two for two directories, and does not say so: what is
+generated may then read another header than a component does. Name the directory in one way in both.</p>
 </section>
 <section id="options">
 <h3>Options<a class="headerlink" href="#options" title="Link to this heading"></a></h3>

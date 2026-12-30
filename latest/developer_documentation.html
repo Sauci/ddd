@@ -796,7 +796,10 @@ against a table of layers, which says which module may import which, and
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the <code class="docutils literal notranslate"><span class="pre">cmake</span></code> the
 development requirements install, so that the module is held to
-what it does rather than to what it says. Its story of the build after an edit is told twice,
+what it does rather than to what it says. ci runs it with the oldest <code class="docutils literal notranslate"><span class="pre">cmake</span></code> the module takes
+as well (<a class="reference internal" href="#continuous-integration"><span class="std std-ref">Continuous integration</span></a>), for which a test, or a class of them, is marked
+<code class="docutils literal notranslate"><span class="pre">needs_cmake_3_30</span></code> where it registers a component or has the module collect them. Its story of
+the build after an edit is told twice,
 under Ninja, which the same requirements install, and under the platform’s Makefile generator,
 whose <code class="docutils literal notranslate"><span class="pre">make</span></code> no requirements file installs and the machine running the suite has to have on
 its path: GNU <code class="docutils literal notranslate"><span class="pre">make</span></code> on Linux, and on Windows the <code class="docutils literal notranslate"><span class="pre">mingw32-make</span></code> of the MinGW whose <code class="docutils literal notranslate"><span class="pre">gcc</span></code>
@@ -916,7 +919,9 @@ timed on - so <code class="docutils literal notranslate"><span class="pre">--no-
 whole of it is what a commit is worth running under. In between, <code class="docutils literal notranslate"><span class="pre">-m</span> <span class="pre">&quot;not</span> <span class="pre">slow&quot;</span></code> leaves out
 <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code>, the one file marked <code class="docutils literal notranslate"><span class="pre">slow</span></code>, and runs the rest without coverage in a
 little over two minutes on that machine: the short loop. ci runs the whole suite, and no test is
-left out of it by the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> or by a workflow. Not <code class="docutils literal notranslate"><span class="pre">-q</span></code>: the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> in
+left out of it by the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> or by a workflow; its <code class="docutils literal notranslate"><span class="pre">cmake</span></code> job runs that one file again,
+with the oldest CMake the module takes
+(<a class="reference internal" href="#continuous-integration"><span class="std std-ref">Continuous integration</span></a>). Not <code class="docutils literal notranslate"><span class="pre">-q</span></code>: the <code class="docutils literal notranslate"><span class="pre">addopts</span></code> in
 <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> carry one already, pytest counts them, and a second drops the summary - the
 “N passed” line and the coverage total both - leaving the exit code as the only statement of
 what happened. And <code class="docutils literal notranslate"><span class="pre">--co</span></code> runs no test, so <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> has a run that only collects
@@ -1908,12 +1913,27 @@ reach, so it is never what anybody is handed; a release attaches the file instea
 <span id="id7"></span><h2>Continuous integration<a class="headerlink" href="#continuous-integration" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">.github/workflows/ci.yml</span></code> runs the commands listed under <a class="reference internal" href="#running-the-checks"><span class="std std-ref">Running the checks</span></a> - the
 suite with its coverage gate, <code class="docutils literal notranslate"><span class="pre">ruff</span></code> twice and <code class="docutils literal notranslate"><span class="pre">mypy</span></code> - on every push to <code class="docutils literal notranslate"><span class="pre">master</span></code> and
-every pull request, in two jobs, <code class="docutils literal notranslate"><span class="pre">test</span></code> and <code class="docutils literal notranslate"><span class="pre">lint</span></code>, and six more those commands do not
+every pull request, in two jobs, <code class="docutils literal notranslate"><span class="pre">test</span></code> and <code class="docutils literal notranslate"><span class="pre">lint</span></code>, and seven more those commands do not
 cover. <code class="docutils literal notranslate"><span class="pre">extension</span></code> installs node and the package, runs <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">ci</span></code>, <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">test</span></code> and
 <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">package</span></code> in <code class="docutils literal notranslate"><span class="pre">editors/vscode</span></code>, and uploads the <code class="docutils literal notranslate"><span class="pre">.vsix</span></code> it produced. Its tests
 start a real language server, which is why it installs the python package as well as compiling
 typescript, and packaging the extension there proves that the artefact a customer is handed can
 be produced at all.</p>
+<p><code class="docutils literal notranslate"><span class="pre">cmake</span></code> runs <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> with the oldest CMake that the module takes: 3.20.2, and
+3.30.0 where it collects the components of an image, each the first of its line that comes as a
+wheel. <code class="docutils literal notranslate"><span class="pre">test</span></code> installs the newest one, so it says nothing of a module that uses what an older
+one does not have: one line that CMake refuses before 4.1 passed every test there while a change
+was being written, and would have stopped the configure of whoever has an older one. With 3.20.2
+it leaves out the tests marked <code class="docutils literal notranslate"><span class="pre">needs_cmake_3_30</span></code>, which are those of a call that collects or
+registers a component; a test that takes 3.30 and is not marked fails there, refused by the
+module as a user’s call would be. It runs on ubuntu and on windows, since an old CMake is not the
+same on both: before 4.0 it follows no link on windows. One python is enough, the tool not changing
+with the CMake. The same run on a PC:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">cmake</span><span class="o">==</span><span class="m">3</span>.20.2
+python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_cmake.py<span class="w"> </span>--no-cov<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not needs_cmake_3_30"</span>
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>cmake<span class="w">  </span><span class="c1"># the newest again</span>
+</pre></div>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">gui</span></code> builds and tests the browser interface, on three legs: ubuntu with Playwright’s own
 Chromium, windows with the same Chromium, and windows with the windows runner’s own Edge, driven
 through <code class="docutils literal notranslate"><span class="pre">PLAYWRIGHT_CHANNEL=msedge</span></code>, which needs no download. Each leg installs the package and
@@ -1956,7 +1976,7 @@ macOS, which no cell runs. That is not thoroughness for its own sake: a defect i
 handled can pass the whole suite on one system and show on the other alone. A test in
 <code class="docutils literal notranslate"><span class="pre">tests/test_documentation.py</span></code> keeps the matrix and those classifiers in agreement, so
 advertising a new interpreter or a new system without testing it fails.</p>
-<p>The two python jobs install the project with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span></code> rather than running
+<p>The python jobs install the project with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span></code> rather than running
 it out of <code class="docutils literal notranslate"><span class="pre">src</span></code> - the extension job installs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">.</span></code>, since what it needs is a
 <code class="docutils literal notranslate"><span class="pre">ddd</span></code> on the path to launch. That is deliberate too, and it is the cheapest check in the
 file: it exercises the packaging metadata, which the tests themselves never touch, so a
@@ -1967,8 +1987,9 @@ distribution.</p>
 commit, which is not redundant: a release can be cut from a commit this workflow never saw, and
 an upload to an index is permanent. It calls <code class="docutils literal notranslate"><span class="pre">ci.yml</span></code> as a reusable workflow
 (<code class="docutils literal notranslate"><span class="pre">workflow_call</span></code>) rather than keeping a copy of its jobs, so the two cannot drift, and builds
-nothing for upload until every job of it has passed - the six cells of the suite, the lint, the
-image, the extension, the three legs of the browser interface and its screenshots. A run
+nothing for upload until every job of it has passed - the six cells of the suite, the
+four of the cmake module, the lint, the image, the extension, the three legs of the browser
+interface and its screenshots. A run
 called so is given Publish’s <code class="docutils literal notranslate"><span class="pre">github</span></code> context - its event, its tag and its commit, and its
 name and run id, which is how the workflow tells Publish’s run from one of its own - and only
 the inputs Publish passes, which are none, so the journeys run once each and nothing is skipped
@@ -2016,7 +2037,7 @@ no archive. A commit that was not the last of its push has no build of its own. 
 any other job fails publishes nothing, and neither does one that a newer push cancels before its
 upload has begun; a <code class="docutils literal notranslate"><span class="pre">dev-publish</span></code> that fails once its upload has begun leaves on TestPyPI
 whatever it had uploaded.</p>
-<p><code class="docutils literal notranslate"><span class="pre">dev-build</span></code> waits for every other job of the run - <code class="docutils literal notranslate"><span class="pre">test</span></code>, <code class="docutils literal notranslate"><span class="pre">lint</span></code>, <code class="docutils literal notranslate"><span class="pre">container</span></code>,
+<p><code class="docutils literal notranslate"><span class="pre">dev-build</span></code> waits for every other job of the run - <code class="docutils literal notranslate"><span class="pre">test</span></code>, <code class="docutils literal notranslate"><span class="pre">cmake</span></code>, <code class="docutils literal notranslate"><span class="pre">lint</span></code>, <code class="docutils literal notranslate"><span class="pre">container</span></code>,
 <code class="docutils literal notranslate"><span class="pre">extension</span></code>, <code class="docutils literal notranslate"><span class="pre">gui</span></code> and <code class="docutils literal notranslate"><span class="pre">gui-screenshots</span></code> - so that a commit any of them fails is never a
 build anybody is pointed at; a test holds a job added to <code class="docutils literal notranslate"><span class="pre">ci.yml</span></code> to joining the list, and
 another holds this one to it. It checks the commit out - a pull request’s own head, not the

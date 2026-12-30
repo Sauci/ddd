@@ -29,7 +29,7 @@ from __future__ import annotations
 import bisect
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -488,43 +488,33 @@ class _Scanner:
         self.pos = _WHITESPACE(self.text, self.pos).end()
 
 
-WORD: Final = re.compile(r"[\w$\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
-"""One word of a condition: a run of the characters an identifier holds there, as long as it goes -
-a letter or a digit of any script, the underscore, the dollar sign gcc and clang take in an
-identifier, and the combining marks C11's Annex D allows in one after its first character, from
-U+0300 to U+036F, U+1DC0 to U+1DFF, U+20D0 to U+20FF and U+FE20 to U+FE2F. ``CELLS`` is a word of
-``CELLS > 2`` and of ``defined(CELLS)``, and no word of ``MAX_CELLS``, ``CELLS2``, ``CELLS$1`` or
-``CELLS`` and a combining accent, each of which is a longer identifier holding it."""
-
 _JSON_CHARACTER: Final = re.compile(
     r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\.|[^\\]"
 )
 """One character of a json string as it is written between the quotes: an escape - the two of a
 surrogate pair, which json writes for a character beyond the basic plane, four hex digits, or the
 one character after the backslash - or the character itself. The pair is tried first: read half
-by half, a letter beyond the basic plane was two characters no identifier holds, and ``CELLS``
-after one read as a word."""
+by half, a letter beyond the basic plane would be two characters, neither of them the one json
+reads there."""
 
 
-def word_spans(document: Document, pointer: str, word: str) -> list[tuple[int, int]]:
-    """Where the string at ``pointer`` spells ``word`` as a word (:data:`WORD`), as offsets into
-    the document's text: each time it does, in order, and none where no string is written there.
+def string_spans(
+    document: Document, pointer: str, find: Callable[[str], Iterable[tuple[int, int]]]
+) -> list[tuple[int, int]]:
+    """Where the parts that ``find`` finds in the string at ``pointer`` are written, as offsets
+    into the document's text: each of them, in order, and none where no string is written there.
 
     Found in the string as json reads it and placed in the text as it is written. An escape is one
     character of the string and several of the text, so ``CELLS`` after a ``\\t`` or a ``\\"`` sits
-    further along in the file than in the condition, and ``C\\u0045LLS`` is the word too, its span
-    taking the escape with it.
+    further along in the file than in the condition, and where the file writes ``C\\u0045LLS``, the
+    span of ``CELLS`` takes the escape with it.
     """
     span = document.text_span_of(pointer)
     if span is None:
         return []
     written = list(_JSON_CHARACTER.finditer(document.text, *span))
     read_as = "".join(_character(found.group()) for found in written)
-    return [
-        (written[found.start()].start(), written[found.end() - 1].end())
-        for found in WORD.finditer(read_as)
-        if found.group() == word
-    ]
+    return [(written[start].start(), written[end - 1].end()) for start, end in find(read_as)]
 
 
 def _character(written: str) -> str:

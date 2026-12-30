@@ -3,11 +3,12 @@ written.
 
 Transport-neutral, like :mod:`ddd.project_shared` beside it: nothing here knows about http or the
 session. A rename is the editor's rename - :func:`ddd.lsp.navigation.rename_sites` says which
-strings it has to rewrite, :func:`~ddd.lsp.navigation.conditions_spelling` which conditions it
-rewrites a word of, :func:`~ddd.lsp.navigation.rename_problem` says why a name may not be used -
-for the reason :mod:`ddd.type_plans` borrows two of them: two clients that renamed a constant
-differently would disagree about what a project means, and the one reaching fewer files would
-leave it broken across several at once.
+strings it has to rewrite, :func:`~ddd.lsp.navigation.conditions_spelling` which conditions read
+the name, :func:`~ddd.lsp.navigation.constant_spans` where in each and
+:func:`~ddd.lsp.navigation.rename_problem` why a name may not be used - for the reason
+:mod:`ddd.type_plans` borrows two of them: two clients that renamed a constant differently would
+disagree about what a project means, and the one reaching fewer files would leave it broken across
+several at once.
 
 Every value travels as the json text its author wrote. :data:`ddd.models.constants.ConstantValue`
 is strict on both arms and refuses a whole number in the fractional one, so ``2`` and ``2.0`` are
@@ -47,6 +48,7 @@ from ddd.lsp.navigation import (
     Site,
     changed_since,
     conditions_spelling,
+    constant_spans,
     drift,
     rename_sites,
 )
@@ -54,7 +56,7 @@ from ddd.lsp.units import VocabularyProject, appended_at, created_beside
 from ddd.plans import Plan, PlanRefusalError, json_text, names_of, plan_of
 from ddd.pointers import parent_pointer
 from ddd.project_shared import CONSTANTS, Vocabulary, entry_in_place
-from ddd.ranges import Document, read, word_spans
+from ddd.ranges import Document, read
 
 _VOWELS: Final = frozenset("aeio")
 """The letters :func:`_article` writes ``an`` in front of. ``u`` is not one of them, for the reason
@@ -136,15 +138,15 @@ def rename_entry(
     vocabulary: Vocabulary, built: Index, name: str, to: str, cache: dict[Path, Document]
 ) -> Plan:
     """What renaming that entry of ``vocabulary`` takes: its own ``name``, every shape spelling it,
-    and the word of every condition spelling a constant.
+    and a constant's name in every condition reading it.
 
     The editor's rename, asked for rather than reimplemented. :func:`ddd.lsp.navigation.
     rename_sites` knows the three places a shape is written,
-    :func:`~ddd.lsp.navigation.conditions_spelling` the conditions spelling a constant, and
+    :func:`~ddd.lsp.navigation.conditions_spelling` the conditions reading a constant, and
     :attr:`~ddd.project_shared.Vocabulary.taken` knows why a name may not be used - a
     constant's asks :func:`~ddd.lsp.navigation.rename_problem`, with ``Index.occupied`` already
     holding *the name of the declared constant* - so the tab and the editor cannot disagree about
-    what a rename reaches or which names it refuses. A condition is set with the word rewritten in
+    what a rename reaches or which names it refuses. A condition is set with the name rewritten in
     it (:func:`_reworded`), where a shape is set to the new name whole.
 
     Refused before a file is touched: a rename writes into every file naming the entry, and a
@@ -267,7 +269,7 @@ def remove_entry(
     """That entry of ``vocabulary`` taken out of the list holding it - or, where that list is
     nested and the entry is its last, the key holding the list.
 
-    Refused while anything uses it: a shape, or a condition spelling a constant. Removed, each of
+    Refused while anything uses it: a shape, or a condition reading a constant. Removed, each of
     those shapes would name nothing, which is an ``unknown-*`` finding apiece in files the reader
     was not looking at - a worse answer than saying no - and a condition would read a name nothing
     defines, which ``#if`` takes for 0, compiling its object out with no finding at all. What is in
@@ -489,17 +491,18 @@ def _listed(words: Sequence[str]) -> str:
 
 
 def _reworded(document: Document, pointer: str, old: str, new: str) -> str:
-    """The json text of the condition at ``pointer``, ``new`` written at each of its words that is
-    ``old`` (:func:`~ddd.ranges.word_spans`) and every other character as its author wrote
-    it - an escape among them, which a condition parsed and dumped again would write otherwise."""
+    """The json text of the condition at ``pointer``, ``new`` written wherever it reads the
+    constant ``old`` (:func:`~ddd.lsp.navigation.constant_spans`) and every other character as its
+    author wrote it - an escape among them, which a condition parsed and dumped again would write
+    otherwise."""
     span = document.value_span_of(pointer)
     # `rename_entry` asked `drift` first, which refuses the plan unless the condition at `pointer`
-    # spells `old`: a string is written there, so its span is known.
+    # reads `old`: a string is written there, so its span is known.
     assert span is not None
     text = document.text
     pieces: list[str] = []
     last = span[0]
-    for start, end in word_spans(document, pointer, old):
+    for start, end in constant_spans(document, pointer, old):
         pieces.extend((text[last:start], json_text(new)[1:-1]))
         last = end
     pieces.append(text[last : span[1]])

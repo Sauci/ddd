@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from collections import OrderedDict
+from collections.abc import Sequence
 from fractions import Fraction
 from math import inf, ulp
 from pathlib import Path
@@ -1419,6 +1420,8 @@ REFUSED_CONDITIONS = [
         "a character constant is never closed",
         id="no-header-in-arguments",
     ),
+    # The problem of a number is said as C23 reads its digit separators.
+    pytest.param("1'000 >", "'>' has no operand after it", id="after-digit-separators"),
     # Neither reading of a trigraph an expression.
     pytest.param("A ??= B", "'?' has no operand after it", id="trigraph-either-way"),
 ]
@@ -1523,6 +1526,125 @@ LEFT_TO_THE_COMPILER = [
 """What the reading does not weigh: taken, and refused by gcc all the same."""
 
 
+RENAMED_IN_A_CONDITION = [
+    # Each time the constant is spelled, and no longer identifier holding its name.
+    pytest.param("N > 2", "COUNT > 2", id="alone"),
+    pytest.param(
+        "defined(N) && defined N && N == 3",
+        "defined(COUNT) && defined COUNT && COUNT == 3",
+        id="all",
+    ),
+    pytest.param(
+        "N_MAX + MAX_N + N2 + N$ + $N < N", "N_MAX + MAX_N + N2 + N$ + $N < COUNT", id="longer"
+    ),
+    pytest.param(
+        "N\\u00e9 == 5 && Né == 5 && éN < N",
+        "N\\u00e9 == 5 && Né == 5 && éN < COUNT",
+        id="longer-by-a-letter",
+    ),
+    pytest.param("F(1N, 0xN) && N", "F(1N, 0xN) && COUNT", id="number"),
+    # No letter of a character constant, whatever its prefix, or of a string literal.
+    pytest.param("'N' == 78", "'N' == 78", id="character"),
+    pytest.param(
+        "L'N' == 78 && u'N' == 78 && U'N' == 78 && N",
+        "L'N' == 78 && u'N' == 78 && U'N' == 78 && COUNT",
+        id="prefixed-characters",
+    ),
+    pytest.param(
+        "'\\'' + N + '\\'' == 81", "'\\'' + COUNT + '\\'' == 81", id="between-escaped-quotes"
+    ),
+    pytest.param('__has_include(ID("N.h")) && N', '__has_include(ID("N.h")) && COUNT', id="string"),
+    pytest.param("ID('N' == 78 && N)", "ID('N' == 78 && COUNT)", id="in-arguments"),
+    # No part of a header's name, which a preprocessor reads as it is written ...
+    pytest.param("__has_include(<N.h>)", "__has_include(<N.h>)", id="header"),
+    pytest.param('__has_include("N.h") && N', '__has_include("N.h") && COUNT', id="quoted-header"),
+    pytest.param(
+        "__has_include(<a/N/b.h>) && N", "__has_include(<a/N/b.h>) && COUNT", id="directory"
+    ),
+    # ... but in a macro's arguments, where it reads none: `ID(__has_include(<N.h>))` asks for 3.h.
+    pytest.param("!ID(__has_include(<N.h>))", "!ID(__has_include(<COUNT.h>))", id="no-header"),
+    pytest.param('ID(__has_include("N.h"))', 'ID(__has_include("N.h"))', id="string-for-a-header"),
+    # Where a word of <iso646.h> is the operator, and where it is a name like any other.
+    pytest.param("defined(N) and N > 2", "defined(COUNT) and COUNT > 2", id="iso646"),
+    pytest.param(
+        "not (!__has_include(<N.h>))", "not (!__has_include(<N.h>))", id="iso646-not-a-call"
+    ),
+    pytest.param(
+        "and(N) || or(__has_include(< N))",
+        "and(COUNT) || or(__has_include(< COUNT))",
+        id="iso646-calls",
+    ),
+    pytest.param(
+        "not (??-__has_include(<N.h>) + 2)",
+        "not (??-__has_include(<N.h>) + 2)",
+        id="iso646-with-trigraphs",
+    ),
+    pytest.param(
+        "not (!__has_include(<N.h>) || '??/' && !N)",
+        "not (!__has_include(<N.h>) || '??/' && !COUNT)",
+        id="iso646-without-trigraphs",
+    ),
+    # Where one build with the header takes it and the first without does too, which reads other
+    # tokens: the text between two digit separators, or between two quotes a trigraph escapes.
+    pytest.param(
+        "not (F(1'0) || __has_include(<) || F(2'0) && !N)",
+        "not (F(1'0) || __has_include(<) || F(2'0) && !COUNT)",
+        id="iso646-without-digit-separators",
+    ),
+    pytest.param(
+        "not ('??/'0' == 0x2730 && !N && '??/'0' == 0x2730)",
+        "not ('??/'0' == 0x2730 && !COUNT && '??/'0' == 0x2730)",
+        id="iso646-with-escapes-by-trigraphs",
+    ),
+    # As a build reading trigraphs has it, where no other takes the condition.
+    pytest.param(
+        "(N ??! 4) == 7 && ??-N == -4", "(COUNT ??! 4) == 7 && ??-COUNT == -4", id="trigraphs"
+    ),
+    pytest.param(
+        "'??/'N' == 0x274E && N", "'??/'N' == 0x274E && COUNT", id="trigraph-escapes-the-quote"
+    ),
+    pytest.param("'??/' && N", "'??/' && COUNT", id="trigraph-unread"),
+    # The spaces around it, which the loader strips, are no letters of the name beside them.
+    pytest.param("\u00a0N > 2\u3000", "\u00a0COUNT > 2\u3000", id="spaces-around"),
+]
+"""Each with what a rename of the constant ``N`` to ``COUNT`` makes of it, and each true in some
+build, as :func:`preprocessor_says` asks one."""
+
+RENAMED_WHERE_GCC_CANNOT_TELL = [
+    # Letters that no answer of a preprocessor depends on.
+    pytest.param('F("N", L"N", "\\"N") && N', 'F("N", L"N", "\\"N") && COUNT', id="strings"),
+    pytest.param("F(1'N') && N", "F(1'N') && COUNT", id="number-ended-by-a-quote"),
+    # C23's digit separators, which the compilers the suite runs on need not read. Read as C11 has
+    # it, the text between two of them would be a character constant.
+    pytest.param("1'000 * N == 3'000", "1'000 * COUNT == 3'000", id="digit-separators"),
+    pytest.param(
+        "ID(1'000 * N) + ID(2'000) == 5000",
+        "ID(1'000 * COUNT) + ID(2'000) == 5000",
+        id="between-digit-separators",
+    ),
+    pytest.param(
+        "ID(1'000 * N) == 3000 && 'N' == 78 and ID(2'000 * N) == 6000",
+        "ID(1'000 * COUNT) == 3000 && 'N' == 78 and ID(2'000 * COUNT) == 6000",
+        id="iso646-between-digit-separators",
+    ),
+    # Spaces past ASCII, which clang compiles as spaces, with a warning, and gcc refuses.
+    pytest.param("N\u00a0> 2", "COUNT\u00a0> 2", id="no-break-space"),
+    pytest.param(
+        "\u180edefined(\u2003N\u180e) &&\u3000N > 2",
+        "\u180edefined(\u2003COUNT\u180e) &&\u3000COUNT > 2",
+        id="spaces-past-ascii",
+    ),
+    pytest.param(
+        "\\u00A0N\\u00a0> 2 && N\\U00002003> 2",
+        "\\u00A0COUNT\\u00a0> 2 && COUNT\\U00002003> 2",
+        id="spaces-by-their-universal-names",
+    ),
+]
+"""As :data:`RENAMED_IN_A_CONDITION`, held to no compiler here. gcc 15 and clang 19 were asked: of
+the first two both say the same whatever becomes of the letters in the literals, and of the others
+one of them tells the right text from every other."""
+
+
 def condition_refusal(condition: str) -> str | None:
     """The message refusing a declaration under ``condition``, or ``None`` if it is taken."""
     try:
@@ -1556,6 +1678,36 @@ def preprocessor_takes(
         check=False,
     )
     return done.returncode == 0
+
+
+def preprocessor_says(
+    directory: Path, conditions: Sequence[tuple[str, str]], dialect: str, *, iso646: bool
+) -> list[str]:
+    """What gcc's preprocessor, under ``-std=<dialect>``, makes of ``#if <condition>`` for each of
+    ``conditions``, where the name beside it is a macro of the value 3, as the shipped templates
+    define a constant: ``yes``, ``no``, or ``refused``, which is neither the condition nor its
+    contrary. A header it asks for is looked for in ``directory``."""
+    gcc = shutil.which("gcc")
+    assert gcc, "no gcc on the path: what a preprocessor reads is proved by running one"
+    unit = directory / "unit.c"
+    words = "#include <iso646.h>\n" if iso646 else "#define and(x) x\n#define or(...) 0\n"
+    unit.write_text(
+        f"{PREPROCESSOR_PRELUDE}{words}#define ID(x) x\n#define N\\u00e9 5\n"
+        + "".join(
+            f"#define {constant} 3\n#if {condition}\nyes\n#elif !({condition})\nno\n#else\n"
+            f"refused\n#endif\n#undef {constant}\n"
+            for condition, constant in conditions
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    done = subprocess.run(
+        [gcc, "-E", "-P", f"-std={dialect}", "-I", str(directory), str(unit)],
+        capture_output=True,
+        check=False,
+    )
+    # Only what gcc complains of, which nothing here reads, is in the machine's own encoding.
+    return done.stdout.decode("ascii").split()
 
 
 def written_conditions() -> dict[str, str]:
@@ -1731,6 +1883,107 @@ class TestAConditionAPreprocessorRefuses:
             if condition_refusal(condition) is not None
         }
         assert refused == {}
+
+
+class TestTheNamesAConditionHolds:
+    """What a rename of a constant rewrites in a condition, and what counts as its use of one: the
+    names a preprocessor looks up as macros', read by the reading that takes the condition."""
+
+    @pytest.mark.parametrize(
+        ("condition", "renamed"), [*RENAMED_IN_A_CONDITION, *RENAMED_WHERE_GCC_CANNOT_TELL]
+    )
+    def test_the_constant_is_found_where_a_preprocessor_reads_it(
+        self, condition: str, renamed: str
+    ) -> None:
+        pieces, last = [], 0
+        for start, end in component_module.macro_names(condition).get("N", ()):
+            pieces.extend((condition[last:start], "COUNT"))
+            last = end
+        assert "".join((*pieces, condition[last:])) == renamed
+
+    @pytest.mark.parametrize(("condition", "renamed"), RENAMED_IN_A_CONDITION)
+    def test_a_preprocessor_reads_the_same_after_the_rename_and_after_no_other(
+        self, tmp_path: Path, condition: str, renamed: str
+    ) -> None:
+        """The table held to gcc: whatever it says of the condition with ``N`` defined, it says of
+        the renamed one with ``COUNT`` defined, where ``N.h`` is a header and ``3.h`` is none. It
+        says otherwise, in some build, of a condition left spelling the old name, and of one with
+        every letter ``N`` that is a word rewritten, as a rename once did."""
+        (tmp_path / "N.h").touch()
+        (tmp_path / "a" / "N").mkdir(parents=True)
+        (tmp_path / "a" / "N" / "b.h").touch()
+        condition, renamed = condition.strip(), renamed.strip()
+        every = re.sub(r"(?<![\w$])N(?![\w$])", "COUNT", condition)
+        wrong = sorted({condition, every} - {renamed})
+        asked = [(condition, "N"), *((text, "COUNT") for text in (renamed, *wrong))]
+        said = [
+            preprocessor_says(tmp_path, asked, dialect, iso646=iso646)
+            for dialect in ("c11", "gnu11")
+            for iso646 in (False, True)
+        ]
+        before, after, *others = zip(*said, strict=True)
+        assert "yes" in before
+        assert after == before
+        assert before not in others, dict(zip(wrong, others, strict=True))
+
+    @pytest.mark.parametrize(
+        ("condition", "names"),
+        [
+            ("defined(A) && (B > 2 || F(C, 'D'))", ["A", "B", "F", "C"]),
+            ("defined defined", []),
+            ("A and not B", ["A", "B"]),
+            ("defined(and) || not + or", ["and", "not", "or"]),
+            ("defined(not)", ["not"]),
+            ("F(L'a', u8'b', U\"c\", u8\"d\") || L", ["F", "L"]),
+            ("1 > 0", []),
+        ],
+        ids=[
+            "each-once",
+            "defined",
+            "iso646-operators",
+            "iso646-names",
+            "iso646-either",
+            "prefixes",
+            "none",
+        ],
+    )
+    def test_the_names_are_those_a_macro_may_have(self, condition: str, names: list[str]) -> None:
+        """In the order each is first spelled. ``defined`` is none, wherever it stands; a word of
+        ``<iso646.h>`` is one unless only a build including it takes the condition; and the prefix
+        of a character constant or of a string literal is a part of it."""
+        assert list(component_module.macro_names(condition)) == names
+
+    @pytest.mark.parametrize("condition", ["", " \t", "\u180e", "N >", "N > 'x", "(N", "N\n> 2"])
+    def test_a_condition_no_preprocessor_takes_holds_none(self, condition: str) -> None:
+        """As in a file somebody is in the middle of editing. Nothing tells its words apart."""
+        assert component_module.macro_names(condition) == {}
+
+    def test_the_spaces_past_ascii_are_unicode_s_and_one_that_was(self) -> None:
+        """clang 19 was asked of every character up to U+FFFF: it compiles these as a space. U+180E
+        is one that Unicode counted among them once, and python no longer does."""
+        spaces = {chr(point) for point in range(0x80, sys.maxunicode + 1) if chr(point).isspace()}
+        assert set(component_module._SPACES_PAST_ASCII) == spaces | {"\u180e"}
+
+    def test_a_name_that_holds_a_trigraph_is_placed_whole(self) -> None:
+        """To a build reading trigraphs, ``N??/u00e9`` is one identifier, the backslash of its
+        universal character name spelled so."""
+        names = component_module.macro_names("N??/u00e9 ??! N")
+        assert names == {"N\\u00e9": [(0, 9)], "N": [(14, 15)]}
+
+    def test_a_condition_is_read_once_however_often_it_is_asked_for(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Each index of a project asks for every condition in it, and an index is built at every
+        analysis; read again each time, the conditions of 35,000 declarations took ten times as
+        long as the rest of the index."""
+        conditions = [f"defined(READ_ONCE_{number}) && N" for number in range(1000)]
+        read = [component_module.macro_names(condition) for condition in conditions]
+        assert [list(names) for names in read[:2]] == [["READ_ONCE_0", "N"], ["READ_ONCE_1", "N"]]
+        monkeypatch.delattr(component_module, "_tokens")
+        assert [component_module.macro_names(condition) for condition in conditions] == read
+        kept = component_module.macro_names.cache_info().maxsize
+        assert kept is not None
+        assert kept >= 35_000, "asked for in turn, each would push out one that is asked for later"
 
 
 class TestObjectIdentity:

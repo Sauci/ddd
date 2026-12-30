@@ -51,6 +51,7 @@ from ddd.models import (
     spelled_dimensions,
 )
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
+from ddd.models.component import macro_names
 from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
 from ddd.pointers import (
@@ -70,7 +71,7 @@ from ddd.pointers import (
     WITHIN_DECLARATION,
     WITHIN_TYPE,
 )
-from ddd.ranges import WORD, Document, read, word_spans
+from ddd.ranges import Document, read, string_spans
 
 _INCLUDES: Final = "project.includes["
 
@@ -150,16 +151,16 @@ class Index:
     """Constant name -> every dimension entry and axis size that spells it."""
 
     condition_uses: dict[str, list[Site]] = field(default_factory=dict)
-    """Constant name -> every declaration whose ``condition`` spells it as a word
-    (:data:`~ddd.ranges.WORD`), at that ``condition``, in the order the project lists its
-    components.
+    """Constant name -> every declaration whose ``condition`` reads it
+    (:func:`~ddd.models.component.macro_names`), at that ``condition``, in the order the project
+    lists its components.
 
     Apart from :attr:`constant_uses` on purpose. A shape's string is the constant's name and
     nothing else, so a rename writes the new name over the whole of it, and a panel reads the
-    variable it shapes; a condition is an expression, of which a rename rewrites the word alone
-    (:func:`~ddd.ranges.word_spans`). A word is a constant only where the project declares one of
-    that name - the shipped templates define each constant as a macro in the types header, which
-    ``#if`` reads - and any other word of a condition is a macro the build defines, or none.
+    variable it shapes; a condition is an expression, of which a rename rewrites the name alone
+    (:func:`constant_spans`). A name is a constant's only where the project declares one of that
+    name - the shipped templates define each constant as a macro in the types header, which
+    ``#if`` reads - and any other name in a condition is a macro the build defines, or none.
     """
 
     sections: dict[str, Site] = field(default_factory=dict)
@@ -348,12 +349,12 @@ def index(workspace: Workspace) -> Index:
         built.occupied[constant.name] = (
             f"the name of the declared constant '{constant.name}', {_C_NAMESPACE}"
         )
-    # Once every constant is known, since a word of a condition is a constant's only where one is
-    # declared; each word once a condition, which spelling it twice is still one use of.
+    # Once every constant is known, since a name in a condition is a constant's only where one is
+    # declared; each name once a condition, which spelling it twice is still one use of.
     for site, condition in conditions:
-        for word in dict.fromkeys(WORD.findall(condition)):
-            if word in built.constants:
-                built.condition_uses.setdefault(word, []).append(site)
+        for name in macro_names(condition):
+            if name in built.constants:
+                built.condition_uses.setdefault(name, []).append(site)
     # Neither a section nor a raster joins `occupied`. A constant's name reaches generated code
     # as a c identifier, so a collision there is two objects sharing storage; a section's name
     # is a linker string and a raster's an a2l short name, and neither is ever spelled into the
@@ -1049,7 +1050,7 @@ def renameable_at(document: Document, pointer: str) -> tuple[str, str] | None:
 
 def rename_sites(built: Index, kind: str, name: str) -> list[Site]:
     """Every string a rename of this kind writes the new name over whole, the declaration
-    included: a condition, of which a constant's rename rewrites a word alone, is
+    included: a condition, of which a constant's rename rewrites the name alone, is
     :func:`conditions_spelling`'s.
 
     A variable's mentions are indexed as strings already. A type or a constant is indexed by
@@ -1080,18 +1081,25 @@ def rename_sites(built: Index, kind: str, name: str) -> list[Site]:
 
 
 def conditions_spelling(built: Index, kind: str, name: str) -> list[Site]:
-    """Every condition spelling ``name`` as a word, where a name of this kind is one a condition
-    may spell: a constant's, at :attr:`Index.condition_uses`; for any other kind, none.
+    """Every condition that reads ``name``, where a name of this kind is one a condition may read:
+    a constant's, at :attr:`Index.condition_uses`; for any other kind, none.
 
     A section's name is a linker string and a raster's an a2l short name, neither ever written into
     the generated c, so no condition spells one, whatever constant shares its spelling; and neither
-    a variable nor a type is a macro ``#if`` could read. What a rename of the name rewrites a word
-    of, beside :func:`rename_sites`, and what the Shared files tab counts beside the shapes, and
-    refuses a removal for.
+    a variable nor a type is a macro ``#if`` could read. What a rename of the name rewrites at
+    :func:`constant_spans`, beside :func:`rename_sites`, and what the Shared files tab counts
+    beside the shapes, and refuses a removal for.
     """
     if kind != "constant":
         return []
     return list(built.condition_uses.get(name, ()))
+
+
+def constant_spans(document: Document, pointer: str, name: str) -> list[tuple[int, int]]:
+    """Where the condition at ``pointer`` reads the constant ``name``, as offsets into the
+    document's text: each time it does (:func:`~ddd.models.component.macro_names`), in order, and
+    none where no condition is written there, or none that a preprocessor takes."""
+    return string_spans(document, pointer, lambda written: macro_names(written).get(name, ()))
 
 
 def drift(
@@ -1100,22 +1108,22 @@ def drift(
     cache: dict[Path, Document],
     conditions: Iterable[Site] = (),
 ) -> tuple[Path, ...]:
-    """The files whose text no longer holds ``name`` at one of ``sites``, or no longer spells it as
-    a word in the condition at one of ``conditions``, each once, sorted.
+    """The files whose text no longer holds ``name`` at one of ``sites``, or whose condition at one
+    of ``conditions`` no longer reads it, each once, sorted.
 
     The index points into each file as the analysis read it. A declaration or an entry put in
     above the one it recorded - or taken out, or put back by an undo - leaves another, or none, at
     that place, and a plan made at the recorded pointer changes whatever sits there now: what a
     panel's route asks before it reads an entry (:func:`ddd.project_types.type_in_place`,
     :func:`ddd.project_shared.entry_in_place`), and what :func:`rename_edits` asks of a buffer,
-    asked of every place a plan points at. A condition is asked whether it still spells the name,
-    which is all a plan rewriting its word needs of it.
+    asked of every place a plan points at. A condition is asked whether it still reads the name,
+    which is all a plan rewriting the name in it needs of it.
     """
     moved = {site.path for site in sites if read(site.path, cache).value_at(site.pointer) != name}
     moved.update(
         site.path
         for site in conditions
-        if not word_spans(read(site.path, cache), site.pointer, name)
+        if not constant_spans(read(site.path, cache), site.pointer, name)
     )
     return tuple(sorted(moved, key=Path.as_posix))
 
@@ -1291,14 +1299,14 @@ def rename_edits(
 
     Only the characters between the quotes are replaced, so whatever else is on the line -
     the key, the spacing a project formats its files with - is left exactly as it was; and of a
-    condition spelling a constant, only that word (:func:`conditions_spelling`), every other
-    word and every longer identifier holding it left as they were. The new name is written as
-    json spells it between the quotes: a raster's name may hold a quote or a backslash, and
-    written raw, a quote ended the string, so that no file the rename rewrote parsed, and a
-    backslash began an escape, so that the name read back was another.
+    condition reading a constant, only its name wherever it is read (:func:`constant_spans`), not
+    the same letters in a character constant, in a string literal or in a header's name. The new
+    name is written as json spells it between the quotes: a raster's name may hold a quote or a
+    backslash, and written raw, a quote ended the string, so that no file the rename rewrote
+    parsed, and a backslash began an escape, so that the name read back was another.
 
     A site whose buffer no longer names the subject at the index's pointer - or a condition that
-    no longer spells it - is reported in ``drifted`` instead of silently left out of ``changes``:
+    no longer reads it - is reported in ``drifted`` instead of silently left out of ``changes``:
     a rename that rewrites some files and not others leaves the project half renamed, and the
     caller has to know which file that would have been.
     """
@@ -1323,7 +1331,7 @@ def rename_edits(
         changes.setdefault(site.path.as_uri(), []).append({"range": span, "newText": written})
     for site in conditions_spelling(built, kind, old):
         target = read(site.path, cache)
-        spans = word_spans(target, site.pointer, old)
+        spans = constant_spans(target, site.pointer, old)
         if not spans:
             drifted.append(site.path)
             continue

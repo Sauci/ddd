@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum
+from functools import lru_cache
 from typing import Annotated, Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -49,8 +51,21 @@ _TRIGRAPH: Final = re.compile(r"\?\?([=(/)'<!>-])")
 
 _IDENTIFIER_CHARACTER: Final = r"[0-9A-Za-z_$]|[^\x00-\x7f]|\\u[0-9A-Fa-f]{4}|\\U[0-9A-Fa-f]{8}"
 """A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, a
-universal character name, or any character past ASCII, of which a compiler refuses what is no
-letter."""
+universal character name, or any character past ASCII, of which a compiler may refuse one that is
+no letter, or read it as a space (:data:`_SPACES_PAST_ASCII`)."""
+
+_SPACES_PAST_ASCII: Final = (
+    "\u0085\u00a0\u1680\u180e\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+"""The characters past ASCII that clang compiles as a space, with a warning. gcc refuses one that
+stands between the tokens of a condition."""
+
+_SPACE_PAST_ASCII: Final = re.compile(
+    rf"[{_SPACES_PAST_ASCII}]|\\(?:u|U0000)"
+    rf"(?i:{'|'.join(f'{ord(space):04x}' for space in _SPACES_PAST_ASCII)})"
+)
+"""One of them, as it is or by its universal character name."""
 
 _NUMBERS: Final = {
     True: rf"[0-9](?:'[0-9A-Za-z_]|{_IDENTIFIER_CHARACTER})*",
@@ -261,6 +276,40 @@ def _expression_problem(text: str, *, iso646: bool, separators: bool) -> str | N
     return None
 
 
+class _Reading(NamedTuple):
+    """One of the ways a build may read a condition."""
+
+    text: str
+    """The condition as written, or with its trigraphs replaced."""
+    written_at: Sequence[int]
+    """Where in the condition each character of :attr:`text` is written."""
+    iso646: bool
+    """Whether the build includes ``<iso646.h>``."""
+    separators: bool
+    """Whether it reads C23's digit separators."""
+
+    def problem(self) -> str | None:
+        """What it refuses in the condition, or ``None`` if it is an expression to it."""
+        return _expression_problem(self.text, iso646=self.iso646, separators=self.separators)
+
+
+def _readings(condition: str) -> Iterator[_Reading]:
+    """The eight ways a build may read ``condition``, in the order they are tried: as written, then
+    with its trigraphs replaced, which few conditions are asked for; without ``<iso646.h>``, then
+    with it; and with C23's digit separators, then without, which takes the text between two of
+    them for a character constant."""
+    text = condition
+    written_at: Sequence[int] = range(len(condition))
+    for trigraphs in (False, True):
+        if trigraphs:
+            found = [*re.finditer(rf"{_TRIGRAPH.pattern}|.", condition, re.DOTALL)]
+            text = "".join(_TRIGRAPHS[each[1]] if each[1] else each[0] for each in found)
+            written_at = [each.start() for each in found]
+        for iso646 in (False, True):
+            for separators in (True, False):
+                yield _Reading(text, written_at, iso646, separators)
+
+
 def _condition_problem(condition: str) -> str | None:
     """What a preprocessor refuses in ``condition``, or ``None`` if it is an expression.
 
@@ -273,17 +322,58 @@ def _condition_problem(condition: str) -> str | None:
     said is the one of the condition as written, its numbers read as C23 reads them; a condition
     that reading takes is read no further.
     """
-    translated = _TRIGRAPH.sub(lambda match: _TRIGRAPHS[match[1]], condition)
-    problems = (
-        _expression_problem(text, iso646=iso646, separators=separators)
-        for text in (condition, translated)
-        for iso646 in (False, True)
-        for separators in (True, False)
-    )
+    problems = (read.problem() for read in _readings(condition))
     problem = next(problems)
     if problem is not None and None in problems:
         return None
     return problem
+
+
+@lru_cache(maxsize=65536)
+def macro_names(condition: str) -> Mapping[str, Sequence[tuple[int, int]]]:
+    """The names a preprocessor looks up as macros' in ``condition``, in the order each is first
+    spelled, and the offsets between which it is, each time.
+
+    What a use of a constant in a condition is, and what a rename of the constant rewrites there:
+    the shipped templates define each constant as a macro. ``N`` is one in ``N > 2`` and in
+    ``defined(N)``, and in a macro's arguments. It is none in ``N_MAX``, nor in the character
+    constant ``'N'``, in a string literal or in ``__has_include(<N.h>)``, which asks for ``N.h``
+    whatever ``N`` is - but in a macro's arguments, where a preprocessor reads no header name.
+
+    Read as one build that takes the condition reads it: the first (:func:`_readings`) of those
+    that include ``<iso646.h>``, to which a word of the header opens no macro's arguments, as in
+    ``not (__has_include(<N.h>))``, or else the first of all. Where the first of all does not
+    include the header, the word is a name all the same, as in ``defined(not)``: a project that
+    gives the name to a constant does not include it. A condition that no build takes, as one
+    somebody is in the middle of typing, holds no name.
+
+    Read once and kept, as every index of a project asks for each of its conditions, and a project
+    says the same few again and again.
+    """
+    names: dict[str, list[tuple[int, int]]] = {}
+    # As long as the condition, so a name stands in it where it stands in the condition.
+    spaced = _SPACE_PAST_ASCII.sub(lambda space: " " * len(space[0]), condition)
+    stripped = spaced.strip()
+    if not stripped:
+        return names
+    first = next((read for read in _readings(stripped) if read.problem() is None), None)
+    if first is None:
+        return names
+    including = (read for read in _readings(stripped) if read.iso646 and read.problem() is None)
+    read = next(including, first)
+    operators = {"defined", *_ISO646} if first.iso646 else {"defined"}
+    tokens, _ = _tokens(read.text, iso646=read.iso646, separators=read.separators)
+    margin = spaced.index(stripped)
+    end = 0
+    for token in tokens:
+        # Only spaces stand between two tokens, so each is the next time it is spelled.
+        start = read.text.index(token.spelling, end)
+        end = start + len(token.spelling)
+        if token.kind == "identifier" and token.spelling not in operators:
+            names.setdefault(token.spelling, []).append(
+                (margin + read.written_at[start], margin + read.written_at[end - 1] + 1)
+            )
+    return names
 
 
 class Declaration(BaseModel):

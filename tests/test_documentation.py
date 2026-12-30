@@ -20096,7 +20096,11 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "sign gcc takes, a universal character name, or any character past ASCII, of" in (
             source
         )
-        assert "which a compiler refuses what is no letter." in source
+        assert "which a compiler may refuse one that is no letter, or read it as a space" in source
+        assert (
+            "The characters past ASCII that clang compiles as a space, with a warning. gcc refuses "
+            "one that stands between the tokens of a condition."
+        ) in source
         assert (
             "A number, keyed by whether it runs on through C23's digit separators or, as C11"
             in (source)

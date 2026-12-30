@@ -442,7 +442,8 @@ cond.ddd.json#component.interface[1].condition: error[schema]: a condition is a 
 cond.ddd.json#component.interface[2].condition: error[schema]: a condition cannot contain '/*' (got: "defined(B) /* sneaky */")
 cond.ddd.json#component.interface[3].condition: error[schema]: a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: "defined(C) ??/")
 cond.ddd.json#component.interface[4].condition: error[schema]: a preprocessor refuses this condition: an operator is missing before 'defined' (got: "defined(D) defined(E)")
-4 errors
+cond.ddd.json#component.interface[5].condition: error[schema]: a preprocessor refuses this condition: U+00A0 NO-BREAK SPACE is not valid in an '#if' expression (got: "defined(F)\u00a0&amp;&amp; G")
+5 errors
 </pre></div>
 </div>
 <p>The reason is that the text goes into somebody else’s translation unit unchanged. A line break
@@ -462,9 +463,17 @@ is accepted as written.</p>
 <p>An expression no preprocessor takes is refused because the compiler would otherwise stop on it
 in a generated header, at a line nobody wrote: parentheses that do not balance, an operator
 missing an operand on either side, <code class="docutils literal notranslate"><span class="pre">defined</span></code> without its one identifier, two operands with
-nothing between them, as in the last line above, a quote or a header name left open, or,
-outside a macro’s arguments, a token no <code class="docutils literal notranslate"><span class="pre">#if</span></code> expression holds, such as <code class="docutils literal notranslate"><span class="pre">=</span></code> or a string.
-DDD expands no macro of the build’s: an identifier is an operand, <code class="docutils literal notranslate"><span class="pre">FEATURE(2)</span></code> is the call of
+nothing between them, as in <code class="docutils literal notranslate"><span class="pre">defined(D)</span> <span class="pre">defined(E)</span></code> above, a quote or a header name left open,
+or, outside a macro’s arguments, a token no <code class="docutils literal notranslate"><span class="pre">#if</span></code> expression holds, such as <code class="docutils literal notranslate"><span class="pre">=</span></code> or a string.</p>
+<p>So is a character C has no place for in an expression, and the message names it by its number
+and its Unicode name, since looking at the condition does not tell: a no-break space, as in the
+last line above, looks like a space, and a long dash like a minus sign. A condition copied from a
+document or a chat brings them along. gcc stops at any of them. clang compiles the no-break space
+as a space, with a warning, but reads <code class="docutils literal notranslate"><span class="pre">CFG_A≥3</span></code> as one long name, of a macro nobody defines,
+and leaves the variable out of the build without a word. A letter of any script may stand in a
+name: <code class="docutils literal notranslate"><span class="pre">CFG_ÉTÉ</span></code> is one, written as it is or with <code class="docutils literal notranslate"><span class="pre">\u00c9</span></code>. The characters C11 has in a name
+are listed in its Annex D.</p>
+<p>DDD expands no macro of the build’s: an identifier is an operand, <code class="docutils literal notranslate"><span class="pre">FEATURE(2)</span></code> is the call of
 a function-like macro whose arguments may be anything that balances its parentheses, and a
 character constant and <code class="docutils literal notranslate"><span class="pre">__has_include(&lt;sensor.h&gt;)</span></code> are taken as written. The words
 <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> defines as operators - <code class="docutils literal notranslate"><span class="pre">and</span></code>, <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">not</span></code>, <code class="docutils literal notranslate"><span class="pre">bitand</span></code>, <code class="docutils literal notranslate"><span class="pre">bitor</span></code>,
@@ -475,10 +484,13 @@ that stands for an operator is still read as the operand it is spelled like. A b
 trigraphs or does not, reads C23’s digit separators in a number or does not, and includes
 <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> or does not, so a condition is read each of those ways, every one with every
 other, and taken if any reading is an expression: <code class="docutils literal notranslate"><span class="pre">F(1'a')</span></code> is the call of a number and a
-character constant to a build reading no digit separators. The reading is no full grammar, and a
-compiler still refuses some forms it takes: an unmatched <code class="docutils literal notranslate"><span class="pre">?</span></code> or <code class="docutils literal notranslate"><span class="pre">:</span></code>, a number that is no
-integer constant, such as <code class="docutils literal notranslate"><span class="pre">1e5</span></code> or <code class="docutils literal notranslate"><span class="pre">08</span></code>, the empty character constant <code class="docutils literal notranslate"><span class="pre">''</span></code>, and a call of
-a macro the build does not define.</p>
+character constant to a build reading no digit separators. Where a condition holds a character C
+has no place for, these words are the operators and a quote within a number is a digit separator,
+whatever the build reads: <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">(CFG_A≥3)</span></code> is refused, although a build without the header could
+have a macro of its own named <code class="docutils literal notranslate"><span class="pre">not</span></code>. The reading is no full grammar, and a compiler still
+refuses some forms it takes: an unmatched <code class="docutils literal notranslate"><span class="pre">?</span></code> or <code class="docutils literal notranslate"><span class="pre">:</span></code>, a number that is no integer constant,
+such as <code class="docutils literal notranslate"><span class="pre">1e5</span></code> or <code class="docutils literal notranslate"><span class="pre">08</span></code>, the empty character constant <code class="docutils literal notranslate"><span class="pre">''</span></code>, and a call of a macro the build
+does not define.</p>
 </section>
 <section id="when-the-components-disagree-about-the-condition">
 <h3>When the components disagree about the condition<a class="headerlink" href="#when-the-components-disagree-about-the-condition" title="Link to this heading"></a></h3>

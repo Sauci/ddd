@@ -1221,7 +1221,11 @@ parentheses balance, an operand stands on either side of every binary operator,
 expanded, so an identifier is an operand and one followed by <code class="docutils literal notranslate"><span class="pre">(</span></code> the call of a
 function-like macro, and a character constant and <code class="docutils literal notranslate"><span class="pre">__has_include(&lt;x.h&gt;)</span></code> are taken as
 written; <code class="docutils literal notranslate"><span class="pre">and</span></code>, <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">not</span></code> and the other words <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> defines as operators
-are read as words and as those operators, as a build may include it or not.</p>
+are read as words and as those operators, as a build may include it or not. An identifier
+may hold the characters past ASCII that C11 has in one, a letter of any script among them;
+any other, as the no-break space or the long dash of a condition copied from a document, is
+refused, but in a macro’s arguments, a character constant or a header’s name. Where a
+condition holds one, the words of <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> are read as the operators only.</p>
 <p>C preprocessor expression wrapping the generated declaration, e.g. <code class="docutils literal notranslate"><span class="pre">defined(FEAT_X)</span></code>.</p>
 <p>One expression, written as it would appear after <code class="docutils literal notranslate"><span class="pre">#if</span></code>. It is emitted verbatim into the
 generated files, so it cannot span lines, cannot end in <code class="docutils literal notranslate"><span class="pre">\</span></code> or in <code class="docutils literal notranslate"><span class="pre">??/</span></code>, a backslash to
@@ -1233,7 +1237,11 @@ parentheses balance, an operand stands on either side of every binary operator,
 expanded, so an identifier is an operand and one followed by <code class="docutils literal notranslate"><span class="pre">(</span></code> the call of a
 function-like macro, and a character constant and <code class="docutils literal notranslate"><span class="pre">__has_include(&lt;x.h&gt;)</span></code> are taken as
 written; <code class="docutils literal notranslate"><span class="pre">and</span></code>, <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">not</span></code> and the other words <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> defines as operators
-are read as words and as those operators, as a build may include it or not.</p>
+are read as words and as those operators, as a build may include it or not. An identifier
+may hold the characters past ASCII that C11 has in one, a letter of any script among them;
+any other, as the no-break space or the long dash of a condition copied from a document, is
+refused, but in a macro’s arguments, a character constant or a header’s name. Where a
+condition holds one, the words of <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> are read as the operators only.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -3025,7 +3033,7 @@ measurement or a value block, <code class="docutils literal notranslate"><span c
 <dl class="field-list simple">
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7f7bc01700e0&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7fdb957800e0&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
@@ -3039,7 +3047,7 @@ measurement or a value block, <code class="docutils literal notranslate"><span c
 <dl class="field-list simple">
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7f7bc01700e0&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7fdb957800e0&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
@@ -3274,7 +3282,7 @@ is linear.</p>
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>allow_inf_nan</strong> = False</p></li>
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7f7bc01700e0&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7fdb957800e0&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
@@ -3289,7 +3297,7 @@ is linear.</p>
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>allow_inf_nan</strong> = False</p></li>
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7f7bc01700e0&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7fdb957800e0&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>

@@ -103,7 +103,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">unicodedata</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">StrEnum</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">lru_cache</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span><span class="p">,</span> <span class="n">Final</span><span class="p">,</span> <span class="n">NamedTuple</span>
@@ -113,6 +114,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.common</span><span class="w"> </span><span class="kn">import</span> <span class="n">FileRoot</span><span class="p">,</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">RasterName</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConstantDeclaration</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.objects</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnyDataObject</span><span class="p">,</span> <span class="n">PointCounts</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.refusals</span><span class="w"> </span><span class="kn">import</span> <span class="n">printable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ddd.models.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnyType</span><span class="p">,</span> <span class="n">check_distinct_type_names</span>
 
 
@@ -149,23 +151,49 @@
 
 <span class="n">_TRIGRAPH</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\?\?([=(/)'&lt;!&gt;-])"</span><span class="p">)</span>
 
-<span class="n">_IDENTIFIER_CHARACTER</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[0-9A-Za-z_$]|[^\x00-\x7f]|</span><span class="se">\\</span><span class="s2">u[0-9A-Fa-f]</span><span class="si">{4}</span><span class="s2">|</span><span class="se">\\</span><span class="s2">U[0-9A-Fa-f]</span><span class="si">{8}</span><span class="s2">"</span>
-<span class="sd">"""A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, a</span>
-<span class="sd">universal character name, or any character past ASCII, of which a compiler may refuse one that is</span>
-<span class="sd">no letter, or read it as a space (:data:`_SPACES_PAST_ASCII`)."""</span>
-
-<span class="n">_SPACES_PAST_ASCII</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s2">"</span><span class="se">\u0085\u00a0\u1680\u180e\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a</span><span class="s2">"</span>
-    <span class="s2">"</span><span class="se">\u2028\u2029\u202f\u205f\u3000</span><span class="s2">"</span>
+<span class="n">_UNIVERSAL_CHARACTER_NAME</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">(?:u|U0000)(?:00(?:24|40|60)|(?!00[0-9]|[Dd][89A-Fa-f])[0-9A-Fa-f]</span><span class="si">{4}</span><span class="s2">)"</span>
+    <span class="sa">r</span><span class="s2">"|</span><span class="se">\\</span><span class="s2">U(?:000[1-9A-Fa-f]|0010)[0-9A-Fa-f]</span><span class="si">{4}</span><span class="s2">"</span>
 <span class="p">)</span>
-<span class="sd">"""The characters past ASCII that clang compiles as a space, with a warning. gcc refuses one that</span>
-<span class="sd">stands between the tokens of a condition."""</span>
+<span class="sd">"""A character written by its number, ``\\u`` and four digits or ``\\U`` and eight: ``\\u00e9`` is</span>
+<span class="sd">``é``. C11 has none for a character below U+00A0, but for ``$``, ``@`` and the backquote, nor for</span>
+<span class="sd">half a surrogate pair."""</span>
 
-<span class="n">_SPACE_PAST_ASCII</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-    <span class="sa">rf</span><span class="s2">"[</span><span class="si">{</span><span class="n">_SPACES_PAST_ASCII</span><span class="si">}</span><span class="s2">]|</span><span class="se">\\</span><span class="s2">(?:u|U0000)"</span>
-    <span class="sa">rf</span><span class="s2">"(?i:</span><span class="si">{</span><span class="s1">'|'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">space</span><span class="p">)</span><span class="si">:</span><span class="s1">04x</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">space</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">_SPACES_PAST_ASCII</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
+<span class="n">_PAST_ASCII</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"00A8 00AA 00AD 00AF 00B2-00B5 00B7-00BA 00BC-00BE 00C0-00D6 00D8-00F6 00F8-00FF "</span>
+    <span class="s2">"0100-167F 1681-180D 180F-1FFF "</span>
+    <span class="s2">"200B-200D 202A-202E 203F-2040 2054 2060-206F "</span>
+    <span class="s2">"2070-218F 2460-24FF 2776-2793 2C00-2DFF 2E80-2FFF "</span>
+    <span class="s2">"3004-3007 3021-302F 3031-303F 3040-D7FF "</span>
+    <span class="s2">"F900-FD3D FD40-FDCF FDF0-FE44 FE47-FFFD "</span>
+    <span class="s2">"10000-1FFFD 20000-2FFFD 30000-3FFFD 40000-4FFFD 50000-5FFFD 60000-6FFFD 70000-7FFFD "</span>
+    <span class="s2">"80000-8FFFD 90000-9FFFD A0000-AFFFD B0000-BFFFD C0000-CFFFD D0000-DFFFD E0000-EFFFD"</span>
 <span class="p">)</span>
-<span class="sd">"""One of them, as it is or by its universal character name."""</span>
+<span class="sd">"""The characters past ASCII C11 has in an identifier, as its Annex D lists them (D.1). C99's list</span>
+<span class="sd">and C23's are parts of this one."""</span>
+
+<span class="n">_PAST_ASCII_NOT_FIRST</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="s2">"0300-036F 1DC0-1DFF 20D0-20FF FE20-FE2F"</span>
+<span class="sd">"""Those of :data:`_PAST_ASCII` no identifier starts with (D.2): marks that combine with the</span>
+<span class="sd">character before them."""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_characters</span><span class="p">(</span><span class="n">listed</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The characters of ``listed``, :data:`_PAST_ASCII` or a part of it, as a set of a regular</span>
+<span class="sd">    expression spells them."""</span>
+    <span class="n">spelled</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9A-F]+"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">number</span><span class="p">:</span> <span class="sa">rf</span><span class="s2">"\U</span><span class="si">{</span><span class="n">number</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">0&gt;8</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">listed</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">spelled</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+
+
+<span class="n">_IDENTIFIER_CHARACTER</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="sa">rf</span><span class="s2">"[0-9A-Za-z_$</span><span class="si">{</span><span class="n">_characters</span><span class="p">(</span><span class="n">_PAST_ASCII</span><span class="p">)</span><span class="si">}</span><span class="s2">]"</span>
+<span class="sd">"""A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, or a</span>
+<span class="sd">character past ASCII that C11 has in one."""</span>
+
+<span class="n">_STRAY</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">rf</span><span class="s2">"[^\x00-\x7F</span><span class="si">{</span><span class="n">_characters</span><span class="p">(</span><span class="n">_PAST_ASCII</span><span class="p">)</span><span class="si">}</span><span class="s2">]"</span>
+    <span class="sa">rf</span><span class="s2">"|(?&lt;!</span><span class="si">{</span><span class="n">_IDENTIFIER_CHARACTER</span><span class="si">}</span><span class="s2">)[</span><span class="si">{</span><span class="n">_characters</span><span class="p">(</span><span class="n">_PAST_ASCII_NOT_FIRST</span><span class="p">)</span><span class="si">}</span><span class="s2">]"</span>
+<span class="p">)</span>
+<span class="sd">"""A character past ASCII that C11 has in no identifier, or in none where it stands: a mark that</span>
+<span class="sd">would start one."""</span>
 
 <span class="n">_NUMBERS</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="p">{</span>
     <span class="kc">True</span><span class="p">:</span> <span class="sa">rf</span><span class="s2">"[0-9](?:'[0-9A-Za-z_]|</span><span class="si">{</span><span class="n">_IDENTIFIER_CHARACTER</span><span class="si">}</span><span class="s2">)*"</span><span class="p">,</span>
@@ -180,7 +208,7 @@
         <span class="sa">rf</span><span class="s2">"|(?P&lt;number&gt;</span><span class="si">{</span><span class="n">number</span><span class="si">}</span><span class="s2">)"</span>
         <span class="sa">r</span><span class="s2">"|(?P&lt;character&gt;(?:u8|[LuU])?'(?:</span><span class="se">\\</span><span class="s2">.|[^'</span><span class="se">\\</span><span class="s2">])*')"</span>
         <span class="sa">r</span><span class="s1">'|(?P&lt;string&gt;(?:u8|[LuU])?"(?:</span><span class="se">\\</span><span class="s1">.|[^"</span><span class="se">\\</span><span class="s1">])*")'</span>
-        <span class="sa">rf</span><span class="s2">"|(?P&lt;identifier&gt;(?:</span><span class="si">{</span><span class="n">_IDENTIFIER_CHARACTER</span><span class="si">}</span><span class="s2">)+)"</span>
+        <span class="sa">rf</span><span class="s2">"|(?P&lt;identifier&gt;(?![</span><span class="si">{</span><span class="n">_characters</span><span class="p">(</span><span class="n">_PAST_ASCII_NOT_FIRST</span><span class="p">)</span><span class="si">}</span><span class="s2">])</span><span class="si">{</span><span class="n">_IDENTIFIER_CHARACTER</span><span class="si">}</span><span class="s2">+)"</span>
         <span class="sa">r</span><span class="s2">"|(?P&lt;punctuator&gt;\+\+|--|&lt;&lt;|&gt;&gt;|&lt;=|&gt;=|==|!=|&amp;&amp;|\|\||.)"</span><span class="p">,</span>
         <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">,</span>
     <span class="p">)</span>
@@ -193,6 +221,9 @@
 <span class="n">_HEADER_OPERATORS</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"__has_include"</span><span class="p">,</span> <span class="s2">"__has_include_next"</span><span class="p">,</span> <span class="s2">"__has_embed"</span><span class="p">})</span>
 <span class="sd">"""The operators whose parenthesis holds a header name, which runs to its ``&gt;`` or its closing</span>
 <span class="sd">``"`` whatever it holds between."""</span>
+
+<span class="n">_OPERATORS</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">_HEADER_OPERATORS</span> <span class="o">|</span> <span class="p">{</span><span class="s2">"defined"</span><span class="p">}</span>
+<span class="sd">"""The identifiers whose parenthesis opens no macro's arguments, to every build."""</span>
 
 <span class="n">_ISO646</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"and"</span><span class="p">:</span> <span class="s2">"&amp;&amp;"</span><span class="p">,</span>
@@ -229,15 +260,29 @@
 <span class="n">_CLOSE</span><span class="p">:</span> <span class="n">Final</span> <span class="o">=</span> <span class="n">_Token</span><span class="p">(</span><span class="s2">"punctuator"</span><span class="p">,</span> <span class="s2">")"</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_named</span><span class="p">(</span><span class="n">character</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``character``, one past ASCII, as a problem names it: by its number and Unicode's name for</span>
+<span class="sd">    it, after the character itself where it prints. Nobody sees a no-break space, and a dash looks</span>
+<span class="sd">    like the minus sign."""</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"U+</span><span class="si">{</span><span class="nb">ord</span><span class="p">(</span><span class="n">character</span><span class="p">)</span><span class="si">:</span><span class="s2">04X</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">unicodedata</span><span class="o">.</span><span class="n">name</span><span class="p">(</span><span class="n">character</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">character</span><span class="si">}</span><span class="s2">' (</span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">character</span><span class="o">.</span><span class="n">isprintable</span><span class="p">()</span> <span class="k">else</span> <span class="n">named</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_tokens</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">iso646</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">separators</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">_Token</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The tokens of ``text``, up to a quote or a header name nothing closes, which no</span>
-<span class="sd">    preprocessor reads past: the problem then, beside the tokens before it.</span>
+<span class="sd">    preprocessor reads past, or a character past ASCII that C has in no identifier there: the</span>
+<span class="sd">    problem then, beside the tokens before it.</span>
+
+<span class="sd">    Such a character is a token of its own, which only a macro's arguments hold. ``CFG_A≥3`` stops</span>
+<span class="sd">    gcc at the sign, and clang, which reads one identifier there, compiles it as the name of a</span>
+<span class="sd">    macro nobody defines; and a no-break space stops gcc, where clang reads a space, with a</span>
+<span class="sd">    warning.</span>
 
 <span class="sd">    A header name is read where a preprocessor reads one, in the parenthesis of</span>
 <span class="sd">    ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's</span>
-<span class="sd">    parenthesis - which are read as the rest of the line is. With ``iso646``, a word</span>
-<span class="sd">    ``&lt;iso646.h&gt;`` defines opens no macro's arguments, a build including the header reading an</span>
-<span class="sd">    operator there; with ``separators``, a number runs on through C23's digit separators.</span>
+<span class="sd">    parenthesis but ``defined``'s - which are read as the rest of the line is. With ``iso646``, a</span>
+<span class="sd">    word ``&lt;iso646.h&gt;`` defines opens no macro's arguments, a build including the header reading</span>
+<span class="sd">    an operator there; with ``separators``, a number runs on through C23's digit separators.</span>
 <span class="sd">    """</span>
     <span class="n">tokens</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_Token</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">arguments</span> <span class="o">=</span> <span class="mi">0</span>
@@ -266,12 +311,14 @@
         <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"punctuator"</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"'"</span><span class="p">,</span> <span class="s1">'"'</span><span class="p">}:</span>
             <span class="n">literal</span> <span class="o">=</span> <span class="s2">"a character constant"</span> <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="o">==</span> <span class="s2">"'"</span> <span class="k">else</span> <span class="s2">"a string literal"</span>
             <span class="k">return</span> <span class="n">tokens</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">literal</span><span class="si">}</span><span class="s2"> is never closed"</span>
+        <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"punctuator"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">arguments</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="o">.</span><span class="n">isascii</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">tokens</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_named</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="p">)</span><span class="si">}</span><span class="s2"> is not valid in an '#if' expression"</span>
         <span class="k">if</span> <span class="n">token</span> <span class="o">==</span> <span class="n">_OPEN</span> <span class="ow">and</span> <span class="p">(</span>
             <span class="n">arguments</span>
             <span class="ow">or</span> <span class="p">(</span>
                 <span class="n">tokens</span>
                 <span class="ow">and</span> <span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"identifier"</span>
-                <span class="ow">and</span> <span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_HEADER_OPERATORS</span>
+                <span class="ow">and</span> <span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_OPERATORS</span>
                 <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">iso646</span> <span class="ow">and</span> <span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_ISO646</span><span class="p">)</span>
             <span class="p">)</span>
         <span class="p">):</span>
@@ -327,10 +374,12 @@
         <span class="k">return</span> <span class="n">problem</span>
     <span class="n">opened</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">awaited</span> <span class="o">=</span> <span class="kc">True</span>
-    <span class="n">previous</span><span class="p">:</span> <span class="n">_Token</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">previous</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">index</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">while</span> <span class="n">index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">):</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">tokens</span><span class="p">[</span><span class="n">index</span><span class="p">]</span>
+        <span class="c1"># A problem names a word of &lt;iso646.h&gt; as it is written, and not the operator it is.</span>
+        <span class="n">written</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span>
         <span class="k">if</span> <span class="n">iso646</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_ISO646</span><span class="p">:</span>
             <span class="n">token</span> <span class="o">=</span> <span class="n">_Token</span><span class="p">(</span><span class="s2">"punctuator"</span><span class="p">,</span> <span class="n">_ISO646</span><span class="p">[</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="p">])</span>
         <span class="n">punctuator</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"punctuator"</span>
@@ -355,19 +404,19 @@
                 <span class="n">opened</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">elif</span> <span class="n">token</span> <span class="o">==</span> <span class="n">_CLOSE</span> <span class="ow">or</span> <span class="p">(</span><span class="n">punctuator</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_BINARY</span> <span class="o">-</span> <span class="n">_UNARY</span><span class="p">):</span>
                 <span class="k">if</span> <span class="n">previous</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">' has no operand before it"</span>
-                <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">previous</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">' has no operand after it"</span>
+                    <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">' has no operand before it"</span>
+                <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">previous</span><span class="si">}</span><span class="s2">' has no operand after it"</span>
             <span class="k">elif</span> <span class="ow">not</span> <span class="p">(</span><span class="n">punctuator</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_UNARY</span><span class="p">):</span>
-                <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">' is not valid in an '#if' expression"</span>
+                <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">' is not valid in an '#if' expression"</span>
         <span class="k">elif</span> <span class="n">punctuator</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_BINARY</span><span class="p">:</span>
             <span class="n">awaited</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="k">elif</span> <span class="n">token</span> <span class="o">==</span> <span class="n">_CLOSE</span><span class="p">:</span>
             <span class="n">opened</span> <span class="o">-=</span> <span class="mi">1</span>
         <span class="k">elif</span> <span class="n">token</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">_OPERANDS</span> <span class="ow">or</span> <span class="p">(</span><span class="n">punctuator</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">in</span> <span class="n">_OPERAND_STARTS</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"an operator is missing before '</span><span class="si">{</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">'"</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"an operator is missing before '</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">'"</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">' is not valid in an '#if' expression"</span>
-        <span class="n">previous</span> <span class="o">=</span> <span class="n">token</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">' is not valid in an '#if' expression"</span>
+        <span class="n">previous</span> <span class="o">=</span> <span class="n">written</span>
         <span class="n">index</span> <span class="o">+=</span> <span class="mi">1</span>
     <span class="k">if</span> <span class="n">awaited</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">tokens</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">spelling</span><span class="si">}</span><span class="s2">' has no operand after it"</span>
@@ -380,9 +429,9 @@
 <span class="w">    </span><span class="sd">"""One of the ways a build may read a condition."""</span>
 
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span>
-<span class="w">    </span><span class="sd">"""The condition as written, or with its trigraphs replaced."""</span>
+<span class="w">    </span><span class="sd">"""The condition with its universal character names replaced, and its trigraphs or not."""</span>
     <span class="n">written_at</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span>
-<span class="w">    </span><span class="sd">"""Where in the condition each character of :attr:`text` is written."""</span>
+<span class="w">    </span><span class="sd">"""Where in the condition each character of :attr:`text` is written, and where the last ends."""</span>
     <span class="n">iso646</span><span class="p">:</span> <span class="nb">bool</span>
 <span class="w">    </span><span class="sd">"""Whether the build includes ``&lt;iso646.h&gt;``."""</span>
     <span class="n">separators</span><span class="p">:</span> <span class="nb">bool</span>
@@ -393,21 +442,51 @@
         <span class="k">return</span> <span class="n">_expression_problem</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="p">,</span> <span class="n">iso646</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">iso646</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">separators</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_replaced</span><span class="p">(</span>
+    <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">written_at</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>
+    <span class="n">pattern</span><span class="p">:</span> <span class="n">re</span><span class="o">.</span><span class="n">Pattern</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">character</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">re</span><span class="o">.</span><span class="n">Match</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="nb">str</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""``text``, whose characters are written at ``written_at``, with one ``character`` in the place</span>
+<span class="sd">    of each match of ``pattern``, and where the characters of that are written."""</span>
+    <span class="n">pieces</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">places</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">match</span> <span class="ow">in</span> <span class="n">pattern</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+        <span class="n">pieces</span><span class="o">.</span><span class="n">extend</span><span class="p">((</span><span class="n">text</span><span class="p">[</span><span class="n">end</span> <span class="p">:</span> <span class="n">match</span><span class="o">.</span><span class="n">start</span><span class="p">()],</span> <span class="n">character</span><span class="p">(</span><span class="n">match</span><span class="p">)))</span>
+        <span class="n">places</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">written_at</span><span class="p">[</span><span class="n">end</span> <span class="p">:</span> <span class="n">match</span><span class="o">.</span><span class="n">start</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span>
+        <span class="n">end</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="o">*</span><span class="n">pieces</span><span class="p">,</span> <span class="n">text</span><span class="p">[</span><span class="n">end</span><span class="p">:])),</span> <span class="p">[</span><span class="o">*</span><span class="n">places</span><span class="p">,</span> <span class="o">*</span><span class="n">written_at</span><span class="p">[</span><span class="n">end</span><span class="p">:]]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_readings</span><span class="p">(</span><span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">_Reading</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The eight ways a build may read ``condition``, in the order they are tried: as written, then</span>
 <span class="sd">    with its trigraphs replaced, which few conditions are asked for; without ``&lt;iso646.h&gt;``, then</span>
 <span class="sd">    with it; and with C23's digit separators, then without, which takes the text between two of</span>
-<span class="sd">    them for a character constant."""</span>
+<span class="sd">    them for a character constant. A universal character name is the character it names in all.</span>
+
+<span class="sd">    One that holds a character past ASCII that C has in no identifier is read with the header and</span>
+<span class="sd">    with the digit separators only, since whoever writes ``not (CFG_A≥3)`` or ``1'000`` means the</span>
+<span class="sd">    operator and the number. Read another way, the character could stand in the arguments of a</span>
+<span class="sd">    macro named ``not``, or in a character constant that reaches from one number to the next: the</span>
+<span class="sd">    condition would load, and clang would compile it without a word."""</span>
     <span class="n">text</span> <span class="o">=</span> <span class="n">condition</span>
-    <span class="n">written_at</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">condition</span><span class="p">))</span>
+    <span class="n">written_at</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">condition</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">trigraphs</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">trigraphs</span><span class="p">:</span>
-            <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">re</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"</span><span class="si">{</span><span class="n">_TRIGRAPH</span><span class="o">.</span><span class="n">pattern</span><span class="si">}</span><span class="s2">|."</span><span class="p">,</span> <span class="n">condition</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">)]</span>
-            <span class="n">text</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_TRIGRAPHS</span><span class="p">[</span><span class="n">each</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="k">if</span> <span class="n">each</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="n">each</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">each</span> <span class="ow">in</span> <span class="n">found</span><span class="p">)</span>
-            <span class="n">written_at</span> <span class="o">=</span> <span class="p">[</span><span class="n">each</span><span class="o">.</span><span class="n">start</span><span class="p">()</span> <span class="k">for</span> <span class="n">each</span> <span class="ow">in</span> <span class="n">found</span><span class="p">]</span>
+            <span class="n">text</span><span class="p">,</span> <span class="n">written_at</span> <span class="o">=</span> <span class="n">_replaced</span><span class="p">(</span>
+                <span class="n">text</span><span class="p">,</span> <span class="n">written_at</span><span class="p">,</span> <span class="n">_TRIGRAPH</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">match</span><span class="p">:</span> <span class="n">_TRIGRAPHS</span><span class="p">[</span><span class="n">match</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
+            <span class="p">)</span>
+        <span class="n">read</span><span class="p">,</span> <span class="n">read_at</span> <span class="o">=</span> <span class="n">_replaced</span><span class="p">(</span>
+            <span class="n">text</span><span class="p">,</span> <span class="n">written_at</span><span class="p">,</span> <span class="n">_UNIVERSAL_CHARACTER_NAME</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">match</span><span class="p">:</span> <span class="nb">chr</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">match</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">:],</span> <span class="mi">16</span><span class="p">))</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">read</span><span class="o">.</span><span class="n">isascii</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_STRAY</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">read</span><span class="p">):</span>
+            <span class="k">yield</span> <span class="n">_Reading</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">read_at</span><span class="p">,</span> <span class="n">iso646</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="k">for</span> <span class="n">iso646</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span>
             <span class="k">for</span> <span class="n">separators</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
-                <span class="k">yield</span> <span class="n">_Reading</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">written_at</span><span class="p">,</span> <span class="n">iso646</span><span class="p">,</span> <span class="n">separators</span><span class="p">)</span>
+                <span class="k">yield</span> <span class="n">_Reading</span><span class="p">(</span><span class="n">read</span><span class="p">,</span> <span class="n">read_at</span><span class="p">,</span> <span class="n">iso646</span><span class="p">,</span> <span class="n">separators</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_condition_problem</span><span class="p">(</span><span class="n">condition</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -420,7 +499,9 @@
 <span class="sd">    one reading none, ``F(1'a')`` the call of a number and a character constant to one reading</span>
 <span class="sd">    no digit separators, and ``A and B`` is ``A &amp;&amp; B`` to one including the header. The problem</span>
 <span class="sd">    said is the one of the condition as written, its numbers read as C23 reads them; a condition</span>
-<span class="sd">    that reading takes is read no further.</span>
+<span class="sd">    that reading takes is read no further. One that holds a character C has in no identifier, as</span>
+<span class="sd">    ``not (CFG_A≥3)`` does, is read with the header and the digit separators only</span>
+<span class="sd">    (:func:`_readings`).</span>
 <span class="sd">    """</span>
     <span class="n">problems</span> <span class="o">=</span> <span class="p">(</span><span class="n">read</span><span class="o">.</span><span class="n">problem</span><span class="p">()</span> <span class="k">for</span> <span class="n">read</span> <span class="ow">in</span> <span class="n">_readings</span><span class="p">(</span><span class="n">condition</span><span class="p">))</span>
     <span class="n">problem</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">problems</span><span class="p">)</span>
@@ -442,18 +523,16 @@
 
 <span class="sd">    Read as one build that takes the condition reads it: the first (:func:`_readings`) of those</span>
 <span class="sd">    that include ``&lt;iso646.h&gt;``, to which a word of the header opens no macro's arguments, as in</span>
-<span class="sd">    ``not (__has_include(&lt;N.h&gt;))``, or else the first of all. Where the first of all does not</span>
-<span class="sd">    include the header, the word is a name all the same, as in ``defined(not)``: a project that</span>
-<span class="sd">    gives the name to a constant does not include it. A condition that no build takes, as one</span>
+<span class="sd">    ``not (__has_include(&lt;N.h&gt;))``, or else the first of all. Where a build without the header</span>
+<span class="sd">    takes the condition too, the word is a name all the same, as in ``defined(not)``: a project</span>
+<span class="sd">    that gives the name to a constant does not include it. A condition that no build takes, as one</span>
 <span class="sd">    somebody is in the middle of typing, holds no name.</span>
 
 <span class="sd">    Read once and kept, as every index of a project asks for each of its conditions, and a project</span>
 <span class="sd">    says the same few again and again.</span>
 <span class="sd">    """</span>
     <span class="n">names</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="c1"># As long as the condition, so a name stands in it where it stands in the condition.</span>
-    <span class="n">spaced</span> <span class="o">=</span> <span class="n">_SPACE_PAST_ASCII</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="k">lambda</span> <span class="n">space</span><span class="p">:</span> <span class="s2">" "</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">space</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">condition</span><span class="p">)</span>
-    <span class="n">stripped</span> <span class="o">=</span> <span class="n">spaced</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="n">stripped</span> <span class="o">=</span> <span class="n">condition</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">stripped</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">names</span>
     <span class="n">first</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">read</span> <span class="k">for</span> <span class="n">read</span> <span class="ow">in</span> <span class="n">_readings</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span> <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">problem</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
@@ -461,9 +540,10 @@
         <span class="k">return</span> <span class="n">names</span>
     <span class="n">including</span> <span class="o">=</span> <span class="p">(</span><span class="n">read</span> <span class="k">for</span> <span class="n">read</span> <span class="ow">in</span> <span class="n">_readings</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span> <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">iso646</span> <span class="ow">and</span> <span class="n">read</span><span class="o">.</span><span class="n">problem</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span>
     <span class="n">read</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">including</span><span class="p">,</span> <span class="n">first</span><span class="p">)</span>
-    <span class="n">operators</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"defined"</span><span class="p">,</span> <span class="o">*</span><span class="n">_ISO646</span><span class="p">}</span> <span class="k">if</span> <span class="n">first</span><span class="o">.</span><span class="n">iso646</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"defined"</span><span class="p">}</span>
+    <span class="n">header_needed</span> <span class="o">=</span> <span class="n">first</span><span class="o">.</span><span class="n">iso646</span> <span class="ow">and</span> <span class="n">first</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">iso646</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">problem</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="n">operators</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"defined"</span><span class="p">,</span> <span class="o">*</span><span class="n">_ISO646</span><span class="p">}</span> <span class="k">if</span> <span class="n">header_needed</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"defined"</span><span class="p">}</span>
     <span class="n">tokens</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_tokens</span><span class="p">(</span><span class="n">read</span><span class="o">.</span><span class="n">text</span><span class="p">,</span> <span class="n">iso646</span><span class="o">=</span><span class="n">read</span><span class="o">.</span><span class="n">iso646</span><span class="p">,</span> <span class="n">separators</span><span class="o">=</span><span class="n">read</span><span class="o">.</span><span class="n">separators</span><span class="p">)</span>
-    <span class="n">margin</span> <span class="o">=</span> <span class="n">spaced</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span>
+    <span class="n">margin</span> <span class="o">=</span> <span class="n">condition</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span>
     <span class="n">end</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">for</span> <span class="n">token</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">:</span>
         <span class="c1"># Only spaces stand between two tokens, so each is the next time it is spelled.</span>
@@ -471,7 +551,7 @@
         <span class="n">end</span> <span class="o">=</span> <span class="n">start</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"identifier"</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">spelling</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">operators</span><span class="p">:</span>
             <span class="n">names</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">spelling</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="p">(</span><span class="n">margin</span> <span class="o">+</span> <span class="n">read</span><span class="o">.</span><span class="n">written_at</span><span class="p">[</span><span class="n">start</span><span class="p">],</span> <span class="n">margin</span> <span class="o">+</span> <span class="n">read</span><span class="o">.</span><span class="n">written_at</span><span class="p">[</span><span class="n">end</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="p">(</span><span class="n">margin</span> <span class="o">+</span> <span class="n">read</span><span class="o">.</span><span class="n">written_at</span><span class="p">[</span><span class="n">start</span><span class="p">],</span> <span class="n">margin</span> <span class="o">+</span> <span class="n">read</span><span class="o">.</span><span class="n">written_at</span><span class="p">[</span><span class="n">end</span><span class="p">])</span>
             <span class="p">)</span>
     <span class="k">return</span> <span class="n">names</span>
 
@@ -504,7 +584,11 @@
 <span class="sd">    expanded, so an identifier is an operand and one followed by ``(`` the call of a</span>
 <span class="sd">    function-like macro, and a character constant and ``__has_include(&lt;x.h&gt;)`` are taken as</span>
 <span class="sd">    written; ``and``, ``or``, ``not`` and the other words ``&lt;iso646.h&gt;`` defines as operators</span>
-<span class="sd">    are read as words and as those operators, as a build may include it or not.</span>
+<span class="sd">    are read as words and as those operators, as a build may include it or not. An identifier</span>
+<span class="sd">    may hold the characters past ASCII that C11 has in one, a letter of any script among them;</span>
+<span class="sd">    any other, as the no-break space or the long dash of a condition copied from a document, is</span>
+<span class="sd">    refused, but in a macro's arguments, a character constant or a header's name. Where a</span>
+<span class="sd">    condition holds one, the words of ``&lt;iso646.h&gt;`` are read as the operators only.</span>
 <span class="sd">    """</span>
 
     <span class="n">definition</span><span class="p">:</span> <span class="n">AnyDataObject</span>
@@ -552,7 +636,7 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="n">problem</span> <span class="o">=</span> <span class="n">_condition_problem</span><span class="p">(</span><span class="n">stripped</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">problem</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"a preprocessor refuses this condition: </span><span class="si">{</span><span class="n">problem</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"a preprocessor refuses this condition: </span><span class="si">{</span><span class="n">printable</span><span class="p">(</span><span class="n">problem</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">stripped</span></div>
 

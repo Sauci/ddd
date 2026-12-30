@@ -3424,6 +3424,25 @@ A build of DDD from its sources, and a release of it:
   costs a script that matched a message's text or one of those pointers, or `init-invalid` for a
   nesting past 64, the new words.
 
+* **A `conversion` or `limits` written `null` beside a `typename` is no longer refused.**  A key
+  that may be `null` and is written so counts as not written, and both were read so beside a
+  `datatype`.  Beside a `typename`, on a variable and on a structure member alike, either was a
+  `schema` error, because the rule that a declaration restates nothing its type fixes looked at the
+  keys a file writes and not at what they hold.  The variable or the member now means what its type
+  fixes, as with the key left out.  A key that holds a value there is refused as before, an empty
+  `unit` too, and only such a key is named.  Nothing to migrate.
+
+* **A fix no longer writes a `null` over what another declaration states.**  The editor's quick
+  fixes, those of the Findings tab and the variable's panel took a key written `null` for one that
+  is stated.  Where the writer of a variable had `"limits": null`, or named a type that has, and its
+  reader limits of 0 to 50, the editor offered to send the `null` to the reader, though `ddd check`
+  had nothing to say of the limits: the a2l then gave the range of the datatype, with no finding
+  before or after.  Where the reader stated a unit besides and the writer none, that fix was the
+  preferred one, which an editor applies by itself, and the unit still differed after it.  A
+  `"typename": null` or `"input": null` was offered for removal, as a key the other declaration does
+  not have.  Such a declaration is offered now what it is offered without the key.  Nothing to
+  migrate; a range that such a fix took away is not brought back.
+
 * **A string holding half a surrogate pair, a number no double holds in a block, a block nested too
   deep and a factor or an offset past 64 bits are refused where they are written.**  The json format
   spells one half of a surrogate pair, such as `\ud83d`, as an escape, and python's reader kept it:

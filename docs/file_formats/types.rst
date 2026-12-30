@@ -220,6 +220,10 @@ same one:
    types.ddd.json#types[1].members[0]: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "value", "member": "value", "typename": "Tempera...)
    2 errors
 
+A ``conversion`` or ``limits`` written ``null`` restates nothing: a key that may be ``null`` and
+is written so counts as left out. A ``unit`` may not be ``null``, and an empty one is a value,
+which is refused here as well.
+
 The ``datatype`` of a scalar type is a base datatype and not another declared name, so a scalar
 type cannot be defined in terms of a second one. A chain of names would have to be resolved,
 could form a cycle, and buys nothing that a reader of the single entry could not already see.

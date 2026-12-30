@@ -949,7 +949,8 @@ A build of DDD from its sources, and a release of it:
   or wrap the keyword and its value in `if()`.  Write the project file before configuring.
   Declare `project(<name> LANGUAGES C CXX)`, or call `enable_language(C)` there or above.  The
   advice of the refusal of a late link and the reason of the one for `PROJECT` are reworded.
-  `ddd sources` is read as UTF-8, so a Windows checkout under a non-ASCII path builds.
+  What `ddd` says is read as UTF-8, so a Windows checkout under a non-ASCII path builds, under
+  Ninja and from CMake 3.21 on, and a refusal spells that path as it is.
 
 * **The collected project description replaces no file somebody wrote.**  In the collected mode
   `ddd_generate()` writes the project description into its `OUTPUT_DIRECTORY`, as `<NAME>.ddd.json`,

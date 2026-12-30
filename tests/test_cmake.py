@@ -87,6 +87,11 @@ FIVE_MINUTES = 300
 never ends fails its test, and does not keep the suite until the memory is full."""
 
 
+CONSOLE = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+"""On Windows each cmake has a console of its own, in the code page of the system as a user's is.
+That of GitHub's runners is in UTF-8, where what CMake reads in the code page is right by chance."""
+
+
 def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.CompletedProcess[str]:
     """One cmake invocation, its output kept for the failure message. ``site`` is a directory
     the tool may import modules from, as an installed plugin is. A build that succeeds has each
@@ -98,9 +103,11 @@ def cmake(*arguments: str, cwd: Path, site: Path | None = None) -> subprocess.Co
         cwd=cwd,
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=FIVE_MINUTES,
+        creationflags=CONSOLE,
     )
     if arguments[:1] == ("--build",) and run.returncode == 0:
         read_every_a2l(cwd / arguments[1])
@@ -6668,18 +6675,46 @@ ddd_generate(img
         """``ddd sources`` writes UTF-8 whatever the console's code page is, and the module has
         to read it as UTF-8: decoded in the code page, ``Müller`` became other characters, and
         the build asked ninja for a description at a path that does not exist. Every leg runs
-        it; the windows legs are the ones whose code page is not UTF-8. The graph is asked for
-        a file only the listing names, by its tail, which a drive's colon does not reach: the
-        project file is in it whatever is decoded, CMake writing it from the call's own words."""
+        it; the windows legs are the ones whose code page is not UTF-8, in the console that
+        :data:`CONSOLE` gives each cmake. The graph is asked for a file only the listing names, by
+        its tail, which a drive's colon does not reach: the project file is in it whatever is
+        decoded, CMake writing it from the call's own words.
+
+        Before 3.21 CMake writes a file of the source tree there as seen from the build, which a
+        path decoded otherwise is none of. On Windows it writes the graph in the code page then,
+        which Ninja reads as UTF-8: no project builds under such a directory, with DDD or without,
+        so what the module read is all that is looked at."""
         root = tmp_path / "Müller-project"
         root.mkdir()
         self.write(root)
         configure(root, root / "build")
-        build(root / "build")
-        generated = root / "build" / "ddd" / "img"
-        assert (generated / "ddd_layout.h").is_file()
-        graph = (root / "build" / "build.ninja").read_text(encoding="utf-8")
-        assert "Müller-project/layout/storage.ddd.json" in graph
+        if os.name != "nt" or release() >= (3, 21):
+            build(root / "build")
+            assert (root / "build" / "ddd" / "img" / "ddd_layout.h").is_file()
+        graph = (root / "build" / "build.ninja").read_text(encoding="utf-8", errors="replace")
+        assert re.search(r"(Müller-project|\s\.\.)[\\/]layout[\\/]storage\.ddd\.json\b", graph)
+
+    @pytest.mark.parametrize("step", ["schemas", "record"])
+    def test_a_refusal_names_a_non_ascii_directory_as_the_tool_does(
+        self, tmp_path: Path, step: str
+    ) -> None:
+        """What the tool writes on stderr is UTF-8 as well, and the two steps after the listing
+        pass it on where they fail: here for a plugin that raises, and for a directory where the
+        record goes. A project whose policies are those of CMake 3.31 has that by default."""
+        root = tmp_path / "Müller-project"
+        root.mkdir()
+        plugin = self.write(root)
+        if step == "schemas":
+            plugin.write_text("raise RuntimeError\n", encoding="utf-8")
+            words = f"ddd: plugin '{plugin.as_posix()}' failed to import"
+        else:
+            record = root / "build" / "ddd" / "img" / "ddd-build.json"
+            record.mkdir(parents=True)
+            words = f"ddd: -o names a directory, '{record.as_posix()}'"
+        run = attempt(root, root / "build")
+        said = " ".join((run.stdout + run.stderr).split())
+        assert run.returncode != 0, said
+        assert f'"{DDD.as_posix()}" (2): {words}' in said, said
 
     def test_an_edited_plugin_regenerates_through_the_sources(self, tmp_path: Path) -> None:
         """``ddd sources`` names the plugin, which is how the module learns to depend on it."""
@@ -6996,8 +7031,9 @@ class TestAFileInThePlaceOfTheCollectedDescription:
     @staticmethod
     def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
         """The tree, configured once: a component in the source tree, and an image linking it. Its
-        directory is spelled like a pattern, the place being looked at with a glob."""
-        root = tmp_path_factory.mktemp("in_the_way") / "pr[1]"
+        directory is spelled like a pattern, the place being looked at with a glob, and with a
+        letter outside ASCII, since the module passes on what the tool says of it."""
+        root = tmp_path_factory.mktemp("in_the_way") / "prü[1]"
         root.mkdir()
         described = {"component": {"name": "Store", "interface": [declare("local", "Level")]}}
         (root / "store.ddd.json").write_text(json.dumps(described), encoding="utf-8")
@@ -8675,14 +8711,14 @@ class TestAToolOfAnotherRelease:
     whose version the module states.
     """
 
-    def fake_tool(self, tmp_path: Path, version: str) -> Path:
+    def fake_tool(self, tmp_path: Path, answer: str) -> Path:
         """A ``ddd`` that answers ``--version`` and nothing else, as the handshake needs."""
         if os.name == "nt":
             tool = tmp_path / "ddd.bat"
-            tool.write_text(f"@echo ddd {version}\n", encoding="utf-8")
+            tool.write_text(f"@echo {answer}\n", encoding="utf-8")
         else:
             tool = tmp_path / "ddd.sh"
-            tool.write_text(f'#!/bin/sh\necho "ddd {version}"\n', encoding="utf-8")
+            tool.write_text(f'#!/bin/sh\necho "{answer}"\n', encoding="utf-8")
             tool.chmod(0o755)
         return tool
 
@@ -8702,23 +8738,24 @@ add_executable(img main.c)
         """Refused where the module is included, before a single target is defined: the
         mismatch is a property of the pair, not of anything a call says."""
         self.write(tmp_path)
-        tool = self.fake_tool(tmp_path, "0.0.1")
-        run = cmake(
-            "-S",
-            str(tmp_path),
-            "-B",
-            str(tmp_path / "build"),
-            "-G",
-            "Ninja",
-            f"-DCMAKE_MAKE_PROGRAM={NINJA}",
-            f"-DDDD_EXECUTABLE={tool.as_posix()}",
-            *compiler(),
-            cwd=tmp_path,
-        )
+        tool = self.fake_tool(tmp_path, "ddd 0.0.1")
+        run = cmake(*self.arguments(tmp_path, tool), cwd=tmp_path)
         assert run.returncode != 0, "a tool of another release configured without a word"
         said = " ".join(run.stderr.split())
         assert "0.0.1" in said and __version__ in said, said
         assert tool.as_posix() in said.replace("\\", "/"), "the message does not name the tool"
+
+    def test_one_that_does_not_say_its_release_is_warned_of(self, tmp_path: Path) -> None:
+        """And no more: what is wrong with it is said by the first step that needs it. What it
+        answers, another program of that name here, is passed on, read as UTF-8 like all that the
+        tool says."""
+        self.write(tmp_path)
+        answer = "Müller's debugger 3.3"
+        tool = self.fake_tool(tmp_path, answer)
+        run = cmake(*self.arguments(tmp_path, tool), cwd=tmp_path)
+        assert run.returncode == 0, run.stdout + run.stderr
+        said = " ".join(run.stderr.split())
+        assert f'Ddd.cmake: cannot tell which release "{tool.as_posix()}" is (0): {answer}' in said
 
     def test_a_tool_upgraded_where_it_stands_is_asked_again(self, tmp_path: Path) -> None:
         """``pip install -U`` into the environment ``DDD_EXECUTABLE`` names, or an editable
@@ -8778,6 +8815,11 @@ add_executable(img main.c)
             )
             tool.chmod(0o755)
         (tmp_path / "release.txt").write_text(f"ddd {__version__}\n", encoding="utf-8")
+        return self.arguments(tmp_path, tool)
+
+    @staticmethod
+    def arguments(tmp_path: Path, tool: Path) -> tuple[str, ...]:
+        """A configure of ``tmp_path`` with ``tool`` for its ``ddd``."""
         return (
             "-S",
             str(tmp_path),

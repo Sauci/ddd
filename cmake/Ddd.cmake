@@ -69,7 +69,8 @@ function(_ddd_verify_tool_version)
                     RESULT_VARIABLE status
                     ERROR_VARIABLE error
                     OUTPUT_STRIP_TRAILING_WHITESPACE
-                    ERROR_STRIP_TRAILING_WHITESPACE)
+                    ERROR_STRIP_TRAILING_WHITESPACE
+                    ENCODING UTF-8)
     if(NOT status EQUAL 0 OR NOT output MATCHES "ddd +([^ \t\r\n]+)")
         message(WARNING "Ddd.cmake: cannot tell which release \"${DDD_EXECUTABLE}\" is (${status}): "
                         "${error}${output}")
@@ -342,7 +343,8 @@ function(_ddd_write_schemas directory plugins)
     execute_process(COMMAND "${DDD_EXECUTABLE}" schema all --output "${directory}" ${plugin_arguments}
                     RESULT_VARIABLE status
                     ERROR_VARIABLE error
-                    OUTPUT_QUIET)
+                    OUTPUT_QUIET
+                    ENCODING UTF-8)
     if(NOT status EQUAL 0)
         # status carries the reason when the tool could not be started at all, in which case
         # stderr is empty and the message would otherwise say nothing.
@@ -373,7 +375,8 @@ function(_ddd_write_build_info directory image project_file origin options)
                             --origin "${origin}" ${options}
                     RESULT_VARIABLE status
                     ERROR_VARIABLE error
-                    OUTPUT_QUIET)
+                    OUTPUT_QUIET
+                    ENCODING UTF-8)
     # Fatal rather than tolerant, unlike _ddd_project_sources over a project the tool cannot resolve: this reads nothing
     # that might not be ready yet, so a failure means either that the tool is broken or that SEVERITY names a check that
     # does not exist - and the second would fail the build a moment later anyway, with less to go on.

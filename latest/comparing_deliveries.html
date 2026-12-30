@@ -1035,7 +1035,16 @@ that gate, and a project’s own <code class="docutils literal notranslate"><spa
 tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> ask the same function, and the delivery cannot replace the baseline when any
 finding of the run is an error, whether it is the candidate’s own, one carried over from the
 baseline, or the comparison’s. The tab counts the open project’s own errors in its verdict as the
-commands do, and its answer says how many the project has of its own.</p>
+commands do, and its answer says how many the project has of its own. It grades what the comparison
+finds by the project’s build records, in place of the <code class="docutils literal notranslate"><span class="pre">-W</span></code> and <code class="docutils literal notranslate"><span class="pre">--strict</span></code> a command is given:
+each finding, whichever check it is of, at the strictest severity any record gives it. A record
+whose <code class="docutils literal notranslate"><span class="pre">-W</span></code> names a check that only a plugin of the baseline registers gives the project an error
+of its own in the tab, <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code>: a command given that baseline takes the option, and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> without one refuses it. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> imports a plugin once and runs that code until it
+is restarted, so one named by its path whose file holds other bytes by now is <code class="docutils literal notranslate"><span class="pre">plugin-changed</span></code>, an
+error by default: a plugin of the project among the project’s own findings, which the Findings tab
+lists, and one of the baseline among the baseline’s. A command imports every plugin afresh, and
+never files it.</p>
 </section>
 <section id="in-a-build-pipeline">
 <h2>In a build pipeline<a class="headerlink" href="#in-a-build-pipeline" title="Link to this heading"></a></h2>

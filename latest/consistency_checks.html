@@ -627,9 +627,9 @@ as <code class="docutils literal notranslate"><span class="pre">plugin-not-found
 bytes than the server imported it from. A module is imported once per process, so the
 server goes on running the old code until it is restarted, and every finding of an
 analysis after the edit is that code’s. The same bytes written again are no change, and
-<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, which imports every plugin afresh, never files it. A module a plugin
-imports is not watched, and a plugin named as a module is not compared (see
-<a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>).</p></td>
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, which imports every plugin afresh, never files it. The Compare tab files
+it of a baseline’s plugins as well. A module a plugin imports is not watched, and a plugin
+named as a module is not compared (see <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code></p></td>
 <td><p>error</p></td>

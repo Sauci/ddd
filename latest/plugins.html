@@ -246,8 +246,9 @@ project. A <code class="docutils literal notranslate"><span class="pre">-W</span
 <code class="docutils literal notranslate"><span class="pre">overridable=False</span></code>, which a <code class="docutils literal notranslate"><span class="pre">-W</span></code> cannot name. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> marks it <code class="docutils literal notranslate"><span class="pre">(project)</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">comparison</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code> unless stated, marks a check that grades a difference between two
 deliveries, which a plugin’s <code class="docutils literal notranslate"><span class="pre">compare</span></code> hook files, rather than one project. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code>
-lists it apart as <code class="docutils literal notranslate"><span class="pre">(comparison)</span></code>, and the Compare tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> grades its findings as
-the builds of the project grade them.</p></li>
+lists it apart as <code class="docutils literal notranslate"><span class="pre">(comparison)</span></code>, and that is all the flag does: <code class="docutils literal notranslate"><span class="pre">-W</span></code> and <code class="docutils literal notranslate"><span class="pre">--strict</span></code> grade
+whatever a <code class="docutils literal notranslate"><span class="pre">compare</span></code> hook files, flagged or not, and so do the project’s build records in the
+Compare tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>.</p></li>
 </ul>
 <section id="the-hooks">
 <h3>The hooks<a class="headerlink" href="#the-hooks" title="Link to this heading"></a></h3>
@@ -305,7 +306,10 @@ can never silently skip one, save while the candidate’s read skipped a plugin
 plugin. Unless <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> skipped it, a plugin only the baseline names is one the run
 did load - for the baseline’s own analysis - and
 whose comparison rules still did not run, which is why the warning says what is not in play
-rather than what was never loaded, and why a <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming one of its checks is accepted.</p>
+rather than what was never loaded, and why a <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming one of its checks is accepted. What its
+<code class="docutils literal notranslate"><span class="pre">bag</span></code> holds is the caller’s: a command has the candidate’s own findings and the baseline’s errors
+in it, the Compare tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> what the comparison found alone. A hook adds to it, and must
+not decide by what is there.</p>
 <p><code class="docutils literal notranslate"><span class="pre">backend</span></code> returns an object satisfying the <code class="docutils literal notranslate"><span class="pre">Backend</span></code> protocol - a <code class="docutils literal notranslate"><span class="pre">name</span></code> and a
 <code class="docutils literal notranslate"><span class="pre">generate(dictionary,</span> <span class="pre">output_dir)</span></code> returning <code class="docutils literal notranslate"><span class="pre">GeneratedFile</span></code> entries - and is selected as
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">&lt;name&gt;</span></code>, with the common options <code class="docutils literal notranslate"><span class="pre">-o</span></code>, <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code>, <code class="docutils literal notranslate"><span class="pre">--force</span></code> and

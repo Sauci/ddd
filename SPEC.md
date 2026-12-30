@@ -399,15 +399,25 @@ Each declaration contains:
   open. DDD expands no macro of the build's, so an identifier is an operand and one followed
   by `(` the call of a function-like macro, whose arguments may be any tokens that balance
   their parentheses; a character constant and `__has_include(<x.h>)` are taken as written.
+  An identifier may hold the characters past ASCII that C11 has in one (its Annex D), as they
+  are or by their universal character names: `CFG_ÉTÉ` is one. Any other is no token of an
+  `#if` expression, whatever a compiler makes of it, and is refused, but in a macro's
+  arguments, a character constant or a header's name. A condition copied from a document
+  brings such characters along: gcc stops at a no-break space, which clang compiles as a
+  space, and at the sign of `CFG_A≥3`, which clang takes whole for the name of a macro nobody
+  defines, and so leaves the object out without a word.
   The words `<iso646.h>` defines as operators - `and`, `or`, `not`, `bitand`, `bitor`, `xor`,
   `compl`, `not_eq` and the assignments `and_eq`, `or_eq` and `xor_eq` - are read as those
   operators too, except as the identifier `defined` takes. A build reads trigraphs or does not,
   reads C23's digit separators in a number or does not, and includes `<iso646.h>` or does not,
   so the condition is read each of those ways, every one with every other, and refused only
-  where no reading is an expression. The reading is no full grammar, and some forms it takes are
-  the compiler's to refuse: an unmatched `?` or `:`, a number that is no integer constant
-  (`1e5`, `08`), the empty character constant `''`, and a call of a macro the build does not
-  define. A condition consisting only of whitespace counts as no condition.
+  where no reading is an expression. Where a condition holds a character C11 has in no
+  identifier, these words are the operators and a quote within a number is a digit separator,
+  whatever the build reads: `not (CFG_A≥3)` is refused, although a build without the header
+  could have a macro of its own named `not`. The reading is no full grammar, and some forms it
+  takes are the compiler's to refuse: an unmatched `?` or `:`, a number that is no integer
+  constant (`1e5`, `08`), the empty character constant `''`, and a call of a macro the build
+  does not define. A condition consisting only of whitespace counts as no condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

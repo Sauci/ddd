@@ -19837,6 +19837,78 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             in (bullet)
         )
 
+    def test_spec_3_says_which_characters_past_ascii_a_condition_holds(self) -> None:
+        """And what becomes of the two it names, as gcc 15 and clang 19 were asked."""
+        bullet = self.condition_bullet()
+        assert (
+            "An identifier may hold the characters past ASCII that C11 has in one (its Annex D), "
+            "as they are or by their universal character names: `CFG_ÉTÉ` is one. Any other is no "
+            "token of an `#if` expression, whatever a compiler makes of it, and is refused, but in "
+            "a macro's arguments, a character constant or a header's name."
+        ) in bullet
+        assert (
+            "Where a condition holds a character C11 has in no identifier, these words are the "
+            "operators and a quote within a number is a digit separator, whatever the build reads: "
+            "`not (CFG_A≥3)` is refused, although a build without the header could have a macro of "
+            "its own named `not`."
+        ) in bullet
+        assert (
+            "A condition copied from a document brings such characters along: gcc stops at a "
+            "no-break space, which clang compiles as a space, and at the sign of `CFG_A≥3`, which "
+            "clang takes whole for the name of a macro nobody defines, and so leaves the object "
+            "out without a word."
+        ) in bullet
+        for condition in (
+            "CFG_ÉTÉ",
+            "CFG_\\u00c9T\\u00c9",
+            "F(CFG_A≥3)",
+            "F(A,\N{NO-BREAK SPACE}B)",
+            "'≥' != 0",
+            "!__has_include(<≥.h>)",
+            "not (F(CFG_A≥3))",
+        ):
+            assert self.taken(condition), condition
+        for condition in (
+            "CFG_A≥3",
+            "CFG_A\\u22653",
+            "defined(A)\N{NO-BREAK SPACE}&& B",
+            "not (CFG_A≥3)",
+        ):
+            assert not self.taken(condition), condition
+
+    def test_the_component_page_says_what_becomes_of_a_copied_character(self) -> None:
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert (
+            "So is a character C has no place for in an expression, and the message names it by "
+            "its number and its Unicode name, since looking at the condition does not tell: a "
+            "no-break space, as in the last line above, looks like a space, and a long dash like "
+            "a minus sign. A condition copied from a document or a chat brings them along."
+        ) in page
+        assert (
+            "gcc stops at any of them. clang compiles the no-break space as a space, with a "
+            "warning, but reads ``CFG_A≥3`` as one long name, of a macro nobody defines, and "
+            "leaves the variable out of the build without a word."
+        ) in page
+        assert (
+            "A letter of any script may stand in a name: ``CFG_ÉTÉ`` is one, written as it is or "
+            "with ``\\u00c9``. The characters C11 has in a name are listed in its Annex D."
+        ) in page
+        assert (
+            "Where a condition holds a character C has no place for, these words are the operators "
+            "and a quote within a number is a digit separator, whatever the build reads: "
+            "``not (CFG_A≥3)`` is refused, although a build without the header could have a macro "
+            "of its own named ``not``."
+        ) in page
+        assert self.taken("CFG_ÉTÉ")
+        assert self.taken("CFG_\\u00c9T\\u00c9")
+        for condition in (
+            "CFG_A≥3",
+            "CFG_A > 3\N{EN DASH}1",
+            "CFG_A\N{NO-BREAK SPACE}> 3",
+            "not (CFG_A≥3)",
+        ):
+            assert not self.taken(condition), condition
+
     def test_the_component_page_refuses_a_trailing_trigraph(self) -> None:
         page = self.said(PAGES["docs/file_formats/component.rst"])
         assert "and so are ``#``, a trailing ``\\`` or ``??/``, and an expression no" in page
@@ -19858,10 +19930,11 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             "``defined`` without its one identifier, two operands with nothing between them,"
             in (page)
         )
-        assert "as in the last line above, a quote or a header name left open, or, outside a" in (
+        assert "as in ``defined(D) defined(E)`` above, a quote or a header name left open, or," in (
             page
         )
-        assert "macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a" in page
+        assert "last line above, a quote" not in page
+        assert "outside a macro's arguments, a token no ``#if`` expression holds, such as" in page
         assert (
             "DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)``"
             in (page)
@@ -19942,6 +20015,7 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         "defined(B) /* sneaky */",
         "defined(C) ??/",
         "defined(D) defined(E)",
+        "defined(F)\N{NO-BREAK SPACE}&& G",
     ]
     """The conditions of the component page's ``cond.ddd.json``, one a build takes and then one
     of each refusal the page shows."""

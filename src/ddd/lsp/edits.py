@@ -811,7 +811,8 @@ def _vocabulary_actions(
 
 
 def interface_keys(members: Any) -> list[str]:
-    """The propagatable keys an object states, in the order they are written.
+    """The propagatable keys an object states, in the order they are written; one written ``null``
+    is not among them.
 
     Tolerant of being handed something that is not an object at all: a definition is one in
     every file that loaded, but these are read from disk a moment after the loader saw them,
@@ -819,7 +820,7 @@ def interface_keys(members: Any) -> list[str]:
     """
     if not isinstance(members, dict):
         return []
-    return [key for key in members if key in PROPAGATED_KEYS]
+    return [key for key in members if key in PROPAGATED_KEYS and members[key] is not None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -996,7 +997,7 @@ def settled_at(
         if _fixed_by(built, typename, key, cache) != raw:
             return Unsettled(site, "type", typename)
         return None
-    stated = document.raw_at(f"{site.pointer}.{key}")
+    stated = document.stated_at(f"{site.pointer}.{key}")
     if _already(key, stated, raw) or (deferring and key in DEFERRED_KEYS and stated is None):
         return None
     named = [
@@ -1165,7 +1166,7 @@ def _fixed_by(
     document = read(site.path, cache)
     if document.value_at(f"{site.pointer}.name") != typename:
         return _Unread.MOVED
-    return document.raw_at(f"{site.pointer}.{key}")
+    return document.stated_at(f"{site.pointer}.{key}")
 
 
 def _resolved(
@@ -1186,7 +1187,7 @@ def _resolved(
     typename = _type_named(document, site.pointer)
     if key in FIXED_BY_A_TYPE and typename is not None:
         return _fixed_by(built, typename, key, cache)
-    return document.raw_at(f"{site.pointer}.{key}")
+    return document.stated_at(f"{site.pointer}.{key}")
 
 
 def _already(key: str, stated: str | None, raw: str | None) -> bool:
@@ -1286,7 +1287,7 @@ def _adopt(
     krpm is two answers, where read from their files alone they looked like one - and taking it
     left the second meaning krpm under a title saying the others state rpm.
     """
-    if key in DEFERRED_KEYS or document.raw_at(f"{here.pointer}.{key}") is not None:
+    if key in DEFERRED_KEYS or document.stated_at(f"{here.pointer}.{key}") is not None:
         return None
     others = [site for site in built.declarations.get(name, ()) if site != here]
     targets: list[Document] = []
@@ -1401,7 +1402,7 @@ def _remove_here(
     One naming a type whose entry has moved is not known not to state it, and counts as stating it,
     for the reason a declaration that has drifted withholds the offer.
     """
-    if key in DEFERRED_KEYS or document.raw_at(f"{here.pointer}.{key}") is None:
+    if key in DEFERRED_KEYS or document.stated_at(f"{here.pointer}.{key}") is None:
         return None
     others = [site for site in built.declarations.get(name, ()) if site != here]
     # Nobody to disagree with is not the same as everybody agreeing: a variable one component
@@ -1462,7 +1463,7 @@ def _remove_elsewhere(
     those the settlement cannot change, this one or another, in any project the removal reaches
     (:func:`_spread`): that declaration goes on stating the key whatever the rest lose.
     """
-    if key in DEFERRED_KEYS or document.raw_at(f"{here.pointer}.{key}") is not None:
+    if key in DEFERRED_KEYS or document.stated_at(f"{here.pointer}.{key}") is not None:
         return None
     settlement = settle(built, name, key, None, cache)
     if not settlement.changes:

@@ -331,12 +331,8 @@ class TestAMismatch:
             },
         )
         offered = fixes_for("definition-mismatch", root / "b.ddd.json", DEFINITION, {}, built)
-        # The null `typename` is a key of its own besides, stated where `a` states none at all -
-        # its own, unrelated fix, offered alongside the one this test is about.
-        assert titles(offered) == [
-            "Use the datatype declared in a",
-            "Remove this typename, which a does not declare",
-        ]
+        # And nothing about the `typename`: `b` states none, as `a` states none.
+        assert titles(offered) == ["Use the datatype declared in a"]
         (edit,) = offered[0].changes
         assert edit.path == root / "b.ddd.json"
         text = edit.path.read_text(encoding="utf-8")

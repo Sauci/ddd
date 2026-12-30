@@ -521,11 +521,7 @@ def _stated(document: Document, pointer: str, keys: Iterable[str]) -> dict[str, 
     withheld the one holding nothing, backwards from what the loader believes, and taking that
     offer would have written a file the loader refuses.
     """
-    return {
-        key: raw
-        for key in keys
-        if (raw := document.raw_at(f"{pointer}.{key}")) is not None and raw != "null"
-    }
+    return {key: raw for key in keys if (raw := document.stated_at(f"{pointer}.{key}")) is not None}
 
 
 def _fixed(built: Index, type_name: str | None, cache: dict[Path, Document]) -> dict[str, str]:

@@ -7116,8 +7116,7 @@ class TestContinuousIntegration:
             for classifier in metadata["project"]["classifiers"]
             if classifier.startswith("Programming Language :: Python ::")
         }
-        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        listed = re.search(r"python-version: \[([^]]*)\]", workflow)
+        listed = re.search(r"python-version: \[([^]]*)\]", job(CI_WORKFLOW, "test"))
         assert listed is not None, "the ci matrix no longer lists the python versions"
         tested = set(re.findall(r"\d+\.\d+", listed.group(1)))
         assert tested == advertised, (
@@ -7134,7 +7133,7 @@ class TestContinuousIntegration:
             for classifier in metadata["project"]["classifiers"]
             if classifier.startswith("Operating System ::")
         }
-        listed = re.search(r"^        os: \[([^]]*)\]$", CI_WORKFLOW, re.M)
+        listed = re.search(r"^        os: \[([^]]*)\]$", job(CI_WORKFLOW, "test"), re.M)
         assert listed is not None, "the ci matrix no longer lists the systems"
         systems = {
             "ubuntu-latest": "Operating System :: POSIX :: Linux",
@@ -7167,6 +7166,40 @@ class TestContinuousIntegration:
         ]
         assert not missing, f"no longer said: {missing}"
         assert "os independent" not in said
+
+    def test_the_oldest_cmake_of_each_mode_is_tested(self) -> None:
+        """The module refuses a CMake older than 3.20, and one older than 3.30 where it collects
+        the components of an image. That it takes those two is a claim as the classifiers are, and
+        the ``test`` job, which installs the newest, tests none of it: the ``cmake`` job installs
+        the first release of each, on the systems that ``test`` runs on. A floor moved in the
+        module alone, or in the job alone, fails here."""
+        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+        floors = re.findall(
+            r"if\(CMAKE_VERSION VERSION_LESS (\d+\.\d+)\)\n +message\(FATAL_ERROR", module
+        )
+        cells = job(CI_WORKFLOW, "cmake")
+        listed = re.search(r"^        cmake: \[([^]]*)\]$", cells, re.M)
+        assert listed is not None, "the cmake job no longer lists the releases of cmake"
+        releases = re.findall(r'"(\d+\.\d+)\.\d+"', listed.group(1))
+        assert releases == floors == ["3.20", "3.30"]
+        suite = job(CI_WORKFLOW, "test")
+        assert setting(cells, "os", 8) == setting(suite, "os", 8), "the systems are others"
+        assert setting(cells, "runs-on", 4) == "${{ matrix.os }}"
+
+    def test_each_cmake_runs_every_test_of_the_module_it_takes(self) -> None:
+        """The older one leaves out what is marked ``needs_cmake_3_30``, and nothing else, and the
+        other leaves out nothing: a test nobody marked runs with both, so one that takes more than
+        3.20 and does not say so fails there rather than being left out in silence. The release is
+        installed over the one that the requirements bring, which is newer than either."""
+        cells = job(CI_WORKFLOW, "cmake")
+        assert re.findall(r"^          - cmake: (.+)\n            (.+)$", cells, re.M) == [
+            ('"3.20.2"', 'options: -m "not needs_cmake_3_30"')
+        ]
+        assert [line for line in cells.splitlines() if re.match(r" +- (run|if|name):", line)] == [
+            '      - run: pip install -e ".[dev]"',
+            "      - run: pip install cmake==${{ matrix.cmake }}",
+            "      - run: pytest tests/test_cmake.py --no-cov ${{ matrix.options }}",
+        ]
 
 
 class TestWhatThePageSaysOfCi:
@@ -7221,6 +7254,38 @@ class TestWhatThePageSaysOfCi:
         ) in commented
         assert "beside the stories" not in commented + said
 
+    def test_it_says_what_the_cmake_job_does(self) -> None:
+        said = self.section()
+        claims = {
+            "what it does": "``cmake`` runs ``tests/test_cmake.py`` with the oldest CMake that the "
+            "module takes: 3.20.2, and 3.30.0 where it collects the components of an image, each "
+            "the first of its line that comes as a wheel",
+            "why": "``test`` installs the newest one, so it says nothing of a module that uses "
+            "what an older one does not have",
+            "the case": "one line that CMake refuses before 4.1 passed every test there while a "
+            "change was being written, and would have stopped the configure of whoever has an "
+            "older one",
+            "what the older leaves out": "With 3.20.2 it leaves out the tests marked "
+            "``needs_cmake_3_30``, which are those of a call that collects or registers a "
+            "component",
+            "what an unmarked one does": "a test that takes 3.30 and is not marked fails there",
+            "the systems": "It runs on ubuntu and on windows, since an old CMake is not the same "
+            "on both: before 4.0 it follows no link on windows. One python is enough, the tool "
+            "not changing with the CMake",
+        }
+        missing = [what for what, claim in claims.items() if claim not in said]
+        assert not missing, f"the developer page no longer says {missing}"
+
+    def test_it_says_how_to_run_the_module_with_an_older_cmake(self) -> None:
+        """The commands of the job, for whoever has to see what it saw, and the one that puts the
+        newest CMake back: the requirements ask for 3.30 at least, which 3.30.0 is."""
+        page = PAGES["docs/developer_documentation.rst"]
+        assert (
+            "\n   python -m pip install cmake==3.20.2\n"
+            '   python -m pytest tests/test_cmake.py --no-cov -m "not needs_cmake_3_30"\n'
+            "   python -m pip install --upgrade cmake  # the newest again\n"
+        ) in page
+
     def test_it_lists_every_job_dev_build_waits_for(self) -> None:
         """The development builds' section names what ``dev-build`` waits for, which its
         ``needs`` states: a job added to ``ci.yml`` joins both, or this fails."""
@@ -7259,7 +7324,8 @@ class TestWhatThePageSaysOfCi:
             'In between, ``-m "not slow"`` leaves out ``tests/test_cmake.py``, the one file '
             "marked ``slow``, and runs the rest without coverage in a little over two minutes on "
             "that machine: the short loop. ci runs the whole suite, and no test is left out of it "
-            "by the ``addopts`` or by a workflow."
+            "by the ``addopts`` or by a workflow; its ``cmake`` job runs that one file again, with "
+            "the oldest CMake the module takes (:ref:`continuous-integration`)."
         ) in flattened(page)
 
     def test_it_gives_the_cmake_tests_the_share_of_the_suite_they_were_timed_at(self) -> None:
@@ -7333,19 +7399,27 @@ class TestTheSuiteRunsEverythingEverywhere:
         else. The marker is registered, which keeps pytest from warning of it as unknown, and
         no test is left out of a run of the whole suite: not by the ``addopts``, held whole to
         what the page shows under "The coverage gate", and not in a workflow, which is where ci
-        runs it. Every line of a workflow that names pytest is held whole: there is one,
-        ``ci.yml``'s, which gives pytest no argument. And no workflow names ``PYTEST_ADDOPTS``,
-        whose options pytest would read into every run."""
+        runs it. Every line of a workflow that names pytest is held whole: there are two, both
+        ``ci.yml``'s. The first gives pytest no argument, and is the whole suite. The other runs
+        that one file again, with an older CMake, and leaves out with 3.20 what is marked to take
+        3.30, a second marker, which only that file uses too. And no workflow names
+        ``PYTEST_ADDOPTS``, whose options pytest would read into every run."""
         options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
             "pytest"
         ]["ini_options"]
-        assert options["markers"] == ["slow: configures and builds with cmake, seconds a test"]
-        marking = sorted(
-            path.name
-            for path in (ROOT / "tests").glob("*.py")
-            if "pytest.mark.slow" in pytest_attributes(path.read_text(encoding="utf-8"))
-        )
-        assert marking == ["test_cmake.py"]
+        assert options["markers"] == [
+            "slow: configures and builds with cmake, seconds a test",
+            "needs_cmake_3_30: collects or registers a component, which cmake 3.20 is too old for",
+        ]
+        marking = {
+            marker: sorted(
+                path.name
+                for path in (ROOT / "tests").glob("*.py")
+                if f"pytest.mark.{marker}" in pytest_attributes(path.read_text(encoding="utf-8"))
+            )
+            for marker in ("slow", "needs_cmake_3_30")
+        }
+        assert marking == {"slow": ["test_cmake.py"], "needs_cmake_3_30": ["test_cmake.py"]}
         head = ast.parse((ROOT / "tests" / "test_cmake.py").read_text(encoding="utf-8")).body
         assert any(
             isinstance(node, ast.Assign)
@@ -7364,11 +7438,15 @@ class TestTheSuiteRunsEverythingEverywhere:
             for line in text.splitlines()
             if re.search(r"\bpytest\b", line)
         ]
-        assert runs == [("ci.yml", "- run: pytest")], (
+        assert runs == [
+            ("ci.yml", "- run: pytest"),
+            ("ci.yml", "- run: pytest tests/test_cmake.py --no-cov ${{ matrix.options }}"),
+        ], (
             f"the workflows name pytest on {runs}: ci runs the whole suite, as pytest given no "
             f"argument does; a line that names pytest but runs no test, as an install or a "
             f"comment does, is added to this list"
         )
+        assert "      - run: pytest\n" in job(CI_WORKFLOW, "test") + "\n"
         adding = [name for name, text in workflows.items() if "PYTEST_ADDOPTS" in text]
         assert not adding, f"{adding} name PYTEST_ADDOPTS: ci runs the whole suite"
 
@@ -9867,6 +9945,7 @@ class TestTheCiRun:
             limits[name] = None if limit is None else limit.group(1)
         assert limits == {
             "test": "60",
+            "cmake": "45",
             "lint": "10",
             "container": "20",
             "extension": "15",
@@ -10388,8 +10467,9 @@ class TestWhatPublishRunsBeforeItUploads:
             "keeping a copy of its jobs, so the two cannot drift",
             "what the build waits for": "builds nothing for upload until every job of it has "
             "passed",
-            "which jobs those are": "the six cells of the suite, the lint, the image, the "
-            "extension, the three legs of the browser interface and its screenshots",
+            "which jobs those are": "the six cells of the suite, the four of the cmake module, "
+            "the lint, the image, the extension, the three legs of the browser interface and its "
+            "screenshots",
             "what a called run is given": "A run called so is given Publish's ``github`` context",
             "its inputs": "only the inputs Publish passes, which are none, so the journeys run "
             "once each and nothing is skipped as in a hunt",
@@ -26292,10 +26372,14 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert "what each kind of change has to touch" in opening
 
     def test_it_installs_as_ci_installs(self) -> None:
-        """The command is the one of ci's ``test`` job, and of its ``lint`` job."""
-        ci = re.findall(r"- run: (pip install -e \"\.\[dev\]\")", CI_WORKFLOW)
-        assert len(ci) == 2, "ci's test and lint jobs no longer both install the project so"
-        assert f"   {ci[0]}\n" in self.SETTING_UP
+        """The command is the one of ci's ``test``, ``cmake`` and ``lint`` jobs."""
+        installing = [
+            name
+            for name in job_names(CI_WORKFLOW)
+            if '\n      - run: pip install -e ".[dev]"' in job(CI_WORKFLOW, name)
+        ]
+        assert installing == ["test", "cmake", "lint"]
+        assert '   pip install -e ".[dev]"\n' in self.SETTING_UP
         assert '``pip install -e ".[dev]"``' in flattened(self.SETTING_UP)
 
     def test_the_versions_are_the_ones_the_package_and_ci_state(self) -> None:
@@ -26348,9 +26432,9 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
     def test_the_windows_legs_install_nothing_of_their_own(self) -> None:
         """What ci shows of Windows: the job's steps are an install and a run, and no step
         installs a compiler, a ``make`` or a ``bash``."""
-        job = CI_WORKFLOW.split("\n  test:\n", 1)[1].split("\n  lint:\n", 1)[0]
-        assert re.findall(r"- run: (.*)", job) == ['pip install -e ".[dev]"', "pytest"]
-        assert not re.search(r"choco|msys|mingw|apt|bash", re.sub(r"#.*", "", job)), job
+        cells = job(CI_WORKFLOW, "test")
+        assert re.findall(r"- run: (.*)", cells) == ['pip install -e ".[dev]"', "pytest"]
+        assert not re.search(r"choco|msys|mingw|apt|bash", re.sub(r"#.*", "", cells)), cells
         said = flattened(self.SETTING_UP)
         assert (
             'run ``pip install -e ".[dev]"`` and ``pytest`` under the runner\'s default shell'

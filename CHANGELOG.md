@@ -2105,6 +2105,13 @@ A build of DDD from its sources, and a release of it:
   installs `requirements-docs.txt`, or the `docs` extra, has its sphinx replaced by 9.1.1, the
   release the documentation is built with.
 
+* **The cmake module is tested with the oldest CMake it takes.**  It takes CMake 3.20, and 3.30
+  where it collects the components of an image, and ci ran its tests with the newest one alone: a
+  line that an older one refuses would have passed them all, and stopped the configure of whoever
+  has that one.  A job of ci, `cmake`, now runs them with 3.30.0 too, and with 3.20.2 but for those
+  that register a component or collect them, on Linux and on Windows, and a release is built only
+  once it has passed.  Nothing to migrate.
+
 * **Every wheel ci builds and uploads says it is a development build.**  The `gui` job of ci uploads
   the wheel of every run as `ddd-tool-<commit>`, and between releases master states the last
   release's version, so that wheel, though it held every commit since, said it was that release: to

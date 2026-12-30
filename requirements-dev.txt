@@ -11,7 +11,8 @@ mypy>=2.3.1,<2.4
 # a test that skips when a tool is missing reports success without having run.
 jsonschema>=4.0
 # Configures and builds the cmake module over the examples, the way a project's build would; the module is
-# cmake code, so nothing else in the suite can run it. 3.30 is what the collected mode needs.
+# cmake code, so nothing else in the suite can run it. 3.30 is what the collected mode needs. The
+# cmake job of ci installs the oldest the module takes in the place of this one.
 cmake>=3.30
 # The module refuses a multi-config generator, which is what cmake defaults to on Windows; ninja is the
 # single-config one it names, and the wheel puts it on every platform the suite runs on.

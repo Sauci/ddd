@@ -25,10 +25,17 @@ which is a GitHub runner with MinGW's ``gcc`` and no developer prompt. The story
 after an edit is told under the platform's Makefile generator as well, with a ``make`` no
 requirements file installs: GNU make on Linux, and MinGW's ``mingw32-make`` beside that ``gcc``
 on Windows.
+
+The requirements bring the newest ``cmake``, and ci runs this file once more with each of the
+oldest two the module takes: 3.20, and 3.30 where the components of an image are collected. A
+test that registers a component, or has the module collect them, is marked ``needs_cmake_3_30``,
+and 3.20 runs every other: a listing that takes no more than it says so to cmake, with
+``cmake_minimum_required(VERSION 3.20...3.30)``.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import os
 import re
@@ -128,7 +135,7 @@ def make_program() -> str:
     return beside or shutil.which(name) or name
 
 
-MAKE_PROGRAMS = {"Ninja": NINJA, MAKE: make_program()}
+MAKE_PROGRAMS = {"Ninja": NINJA, "Ninja Multi-Config": NINJA, MAKE: make_program()}
 """The build tool each generator the suite configures with runs, by the generator's name."""
 
 TO_THE_SECOND = {MAKE} if os.name == "nt" else set()
@@ -225,6 +232,7 @@ def add_an_unproduced_input(description: Path) -> None:
     description.write_text(json.dumps(written, indent=2), encoding="utf-8")
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheShippedExample:
     def test_it_configures_builds_and_checks_each_component_alone(self, tmp_path: Path) -> None:
         """The example the build integration page shows is the example the suite builds."""
@@ -332,6 +340,7 @@ class Dropped:
     """The exit code and output of the build after that, which has to fail."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestAComponentThatLeavesTheImage:
     """The header of a component dropped from the link graph goes with it.
 
@@ -536,6 +545,11 @@ class Shape:
     """The image property - ``DDD_DICTIONARY``, ``DDD_A2L`` - naming a generated file a step of
     the project copies to ``copied`` beside the image, depending on the file by its path alone,
     for a target ``copy`` built by default."""
+
+    def takes_3_30(self) -> bool:
+        """Whether the module needs CMake 3.30 for it: where a component is registered, whatever
+        the image is generated from, and where the components are collected."""
+        return self.registered or not self.project
 
     def in_a_subdirectory(self) -> bool:
         """Whether the image is defined and generated in ``app/`` rather than at the top."""
@@ -860,7 +874,8 @@ class Story:
             image = trace + image
         elif self.shape.traced == "after the image":
             image += trace
-        return f"""cmake_minimum_required(VERSION 3.30)
+        level = "3.30" if self.shape.takes_3_30() else "3.20...3.30"
+        return f"""cmake_minimum_required(VERSION {level})
 project(Story LANGUAGES C)
 list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
 include(Ddd)
@@ -995,7 +1010,11 @@ class TestTheBuildAfterAnEdit:
     @pytest.fixture(
         scope="class",
         params=[
-            pytest.param((shape, generator), id=f"{name}, {generator}")
+            pytest.param(
+                (shape, generator),
+                id=f"{name}, {generator}",
+                marks=[pytest.mark.needs_cmake_3_30] if shape.takes_3_30() else [],
+            )
             for name, shape in STORY_SHAPES.items()
             for generator in STORY_GENERATORS
         ],
@@ -1044,6 +1063,7 @@ class TestTheBuildAfterAnEdit:
         assert {"sensor.c", "ddd_globals.c"} <= elsewhere.compiled, elsewhere.output
         assert "logger.c" not in elsewhere.compiled, elsewhere.output
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_description_touched_and_left_as_it_was_runs_the_generation_once(
         self, tmp_path: Path, generator: str
@@ -1061,6 +1081,7 @@ class TestTheBuildAfterAnEdit:
         assert not touched.compiled, touched.output
         assert story.build().did_nothing()
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_file_of_the_generation_deleted_by_hand_is_written_again(
         self, tmp_path: Path, generator: str
@@ -1083,6 +1104,7 @@ class TestTheBuildAfterAnEdit:
             assert story.build().printed == "logged 200"
         assert (generated / "ddd_globals.c").is_file()
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize(
         "shape",
         [
@@ -1117,6 +1139,7 @@ class TestTheBuildAfterAnEdit:
         assert again.returncode == 0, again.stdout + again.stderr
         assert "Fresh" in read()
 
+    @pytest.mark.needs_cmake_3_30
     def test_a_component_registered_after_the_directory_is_done_is_refused_as_such(
         self, tmp_path: Path
     ) -> None:
@@ -1136,6 +1159,7 @@ class TestTheBuildAfterAnEdit:
             "directory is done."
         ) in said
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_link_for_another_build_type_is_no_late_link(
         self, tmp_path: Path, generator: str
@@ -1149,6 +1173,7 @@ class TestTheBuildAfterAnEdit:
         assert story.build().printed == "logged 200"
         assert story.build().did_nothing()
 
+    @pytest.mark.needs_cmake_3_30
     def test_a_link_for_this_build_type_made_late_is_refused_saying_how_links_are_read(
         self, tmp_path: Path
     ) -> None:
@@ -1165,6 +1190,7 @@ class TestTheBuildAfterAnEdit:
             "behind $<CONFIG:...> alone is read for the CMAKE_BUILD_TYPE configured."
         ) in said
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_link_for_another_build_type_declares_no_header(
         self, tmp_path: Path, generator: str
@@ -1177,6 +1203,7 @@ class TestTheBuildAfterAnEdit:
         assert story.build().printed == "logged 200"
         assert story.build().did_nothing()
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize(
         "shape", [pytest.param(shape, id=name) for name, shape in LINKED_LATE.items()]
     )
@@ -1201,6 +1228,7 @@ class TestTheBuildAfterAnEdit:
             "the image and call ddd_generate() where they are."
         ) in said
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_hand_written_project_may_link_a_component_it_does_not_name(
         self, tmp_path: Path, generator: str
@@ -1217,6 +1245,7 @@ class TestTheBuildAfterAnEdit:
         assert widened.code == 0, widened.output
         assert widened.printed == "logged 1234"
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_component_named_like_a_file_of_the_generation_is_refused_by_name(
         self, tmp_path: Path, generator: str
@@ -1263,6 +1292,7 @@ class TestTheBuildAfterAnEdit:
         assert "logger.c" in widened.compiled, widened.output
         assert widened.printed == "logged 1234"
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_description_registered_in_capitals_is_collected_and_declared(
         self, tmp_path: Path, generator: str
@@ -1281,6 +1311,7 @@ class TestTheBuildAfterAnEdit:
         assert "logger.c" in widened.compiled, widened.output
         assert widened.printed == "logged 1234"
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_description_unreadable_when_configured_is_read_after_its_repair(
         self, tmp_path: Path, generator: str
@@ -1300,6 +1331,7 @@ class TestTheBuildAfterAnEdit:
         assert repaired.code == 0, repaired.output
         assert repaired.printed == "logged 1234"
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_description_the_build_writes_is_named_by_the_configure_that_finds_it(
         self, tmp_path: Path, generator: str
@@ -1326,6 +1358,7 @@ class TestTheBuildAfterAnEdit:
         assert "Configuring done" in widened.output, widened.output
         assert widened.printed == "logged 1234"
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_a_vocabulary_the_build_writes_is_not_checked_as_a_component(
         self, tmp_path: Path, generator: str
@@ -1340,6 +1373,7 @@ class TestTheBuildAfterAnEdit:
         assert checked.returncode == 0, checked.stdout + checked.stderr
         assert "file-kind" not in checked.stdout + checked.stderr
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_an_output_directory_deleted_is_written_again_by_the_build(
         self, tmp_path: Path, generator: str
@@ -1360,6 +1394,7 @@ class TestTheBuildAfterAnEdit:
         assert (output / "ddd-build.json").is_file()
         assert story.build().did_nothing()
 
+    @pytest.mark.needs_cmake_3_30
     @pytest.mark.parametrize("generator", STORY_GENERATORS)
     def test_an_edited_vocabulary_file_runs_the_generation_and_no_configure(
         self, tmp_path: Path, generator: str
@@ -1381,6 +1416,7 @@ BANNER = '{% include "inc/banner.jinja2" %}\n'
 """What a template writes to include a helper kept in a subdirectory of the template directory."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheTemplateDirectory:
     """What the module reads out of the template directory is what the tool renders from it.
 
@@ -1865,7 +1901,12 @@ class TestTheRecordSaysWhereTheDescriptionCameFrom:
     @pytest.mark.parametrize(
         ("shape", "written"),
         [
-            pytest.param(STORY_SHAPES["collected"], {"format": 1}, id="without PROJECT"),
+            pytest.param(
+                STORY_SHAPES["collected"],
+                {"format": 1},
+                id="without PROJECT",
+                marks=pytest.mark.needs_cmake_3_30,
+            ),
             pytest.param(
                 STORY_SHAPES["project"], {"format": 2, "origin": "given"}, id="with PROJECT"
             ),
@@ -1884,6 +1925,7 @@ class TestTheRecordSaysWhereTheDescriptionCameFrom:
         assert ("origin" in recorded) == ("origin" in written)
 
 
+@pytest.mark.needs_cmake_3_30
 class TestACleanUnderMake:
     """``make clean`` takes what the generation and the a2l wrote, a Makefile generator having
     made each of those files the output of a rule of its own, which CMake cleans only in the
@@ -1917,6 +1959,7 @@ class TestACleanUnderMake:
         assert (generated / "StoryDevice.ddd.json").is_file()
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheMapReadOnceTheImageIsLinked:
     """``ADDRESS_MAP`` with the build page's recipe, under ``STRICT``: the a2l a build writes
     holds the addresses of the image that build linked.
@@ -2024,6 +2067,7 @@ class TestTheMapReadOnceTheImageIsLinked:
         assert story.build().did_nothing()
 
 
+@pytest.mark.needs_cmake_3_30
 class TestACollectedProjectWithPlugins:
     """Two of these share one configure and one build.
 
@@ -2174,6 +2218,7 @@ def component(name: str, *, owns_the_type: bool) -> dict:
     return {"component": body}
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheCompileUsageReachesEveryComponent:
     """The half of the propagation the shipped example cannot demonstrate.
 
@@ -2230,6 +2275,7 @@ ddd_generate(img
         assert '#include "vendor_types.h"' in types
 
 
+@pytest.mark.needs_cmake_3_30
 class TestWhatIsRegisteredAfterTheCall:
     """A target registered after ``ddd_generate()`` that the image links gives its compile usage and
     is handed the headers as one registered before is, and one the image does not link neither.
@@ -3472,6 +3518,7 @@ endfunction()
         assert "asked for []" in configure(tmp_path, tmp_path / "build").stdout
 
 
+@pytest.mark.needs_cmake_3_30
 class TestWhichDirectoriesAreSearchedLast:
     """The headers of an image list the include directories of packages after all others, as CMake
     has whatever links a package search them.
@@ -6274,26 +6321,6 @@ cmake_language(DEFER CALL cmake_language DEFER CALL cmake_language DEFER CALL re
         assert searched == {"img": [*self.WAS], "third": ["third", *listed]}
         assert reasons == [reason]
 
-    def test_a_project_file_takes_no_more_of_cmake_than_before(self, tmp_path: Path) -> None:
-        """3.20, where what is asked of the packages takes 3.30, as a component does. The older one
-        is played by its version, and by two commands that it does not have as the module uses
-        them."""
-        older = """set(CMAKE_VERSION 3.20.0)
-foreach(command IN ITEMS define_property cmake_policy)
-  cmake_language(EVAL CODE "function(${command})
-    message(FATAL_ERROR \\"${command} is newer\\")
-  endfunction()")
-endforeach()
-"""
-        given = self.IMAGE + self.CALL.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
-        self.write(
-            tmp_path,
-            older + "add_subdirectory(product)\n",
-            directories={"product": self.HAL + given.replace("given", "../given")},
-        )
-        configure(tmp_path, tmp_path / "build")
-        assert self.definitions(tmp_path / "build") == {"img": ["img"]}
-
     def test_the_generated_headers_are_searched_first(self, tree: Path) -> None:
         """Though a package has their directory for its own, for what reads them without the
         module."""
@@ -6412,6 +6439,7 @@ header that repeats it. Nothing shipped carries one, so only a project written h
 the escape."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestGeneratedCommentsUnderTheVerifiedWarningSet:
     """The generated code compiled the way the repository says it verifies it."""
 
@@ -6521,7 +6549,7 @@ class TestEveryGeneratedHeaderCompilesAlone:
             sources.append(unit)
         listed = "\n    ".join(f'"{source.as_posix()}"' for source in sources)
         (tmp_path / "CMakeLists.txt").write_text(
-            f"""cmake_minimum_required(VERSION 3.30)
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
 project(Alone LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -6639,7 +6667,7 @@ class TestAHandWrittenProject:
         shutil.copytree(EXAMPLES / "plugins", tmp_path / "plugins")
         (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
         (tmp_path / "CMakeLists.txt").write_text(
-            f"""cmake_minimum_required(VERSION 3.30)
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
 project(Hand LANGUAGES C)
 list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
 include(Ddd)
@@ -6749,8 +6777,7 @@ ddd_generate(img
             *compiler(),
             cwd=tmp_path,
         )
-        assert run.returncode != 0
-        assert "PLUGINS cannot be given together with PROJECT" in run.stderr
+        assert "PLUGINS cannot be given together with PROJECT" in stopped(run)
 
 
 MARKING = """from pathlib import Path
@@ -6763,6 +6790,7 @@ PLUGIN = Plugin(name="marking")
 """A plugin whose module leaves a file beside it each time it is imported."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestWhatAConfigureImports:
     """Importing a plugin runs it, so the plugins page and the ``PLUGINS`` row of the build page
     say which calls of ``ddd_generate()`` do so when the build is configured, before anything is
@@ -6836,14 +6864,29 @@ class TestAProjectThatEnablesNoC:
     calling ``ddd_generate``, once that directory is done: a sibling enabling it does not help
     that directory, and an ``enable_language(C)`` after the call, in it, does."""
 
-    GENERATION = (
+    IMAGE = (
         "add_library(store STATIC store.cpp)\n"
-        'ddd_add_component(store JSON "${CMAKE_CURRENT_SOURCE_DIR}/store.ddd.json")\n'
         "add_executable(img main.cpp)\n"
         "target_link_libraries(img PRIVATE store)\n"
+    )
+    COLLECTED = (
+        f'{IMAGE}ddd_add_component(store JSON "${{CMAKE_CURRENT_SOURCE_DIR}}/store.ddd.json")\n'
         f'ddd_generate(img TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")\n'
     )
-    """A component and an image in C++, generated where they are."""
+    """A component and an image in C++, generated where they are out of what the image links."""
+    GIVEN = (
+        f'{IMAGE}ddd_generate(img PROJECT "${{CMAKE_CURRENT_SOURCE_DIR}}/store.ddd.json"\n'
+        f'             TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")\n'
+    )
+    """The same, generated out of the component's description, given as the project's."""
+
+    generations = pytest.mark.parametrize(
+        "generation",
+        [
+            pytest.param(COLLECTED, id="collected", marks=pytest.mark.needs_cmake_3_30),
+            pytest.param(GIVEN, id="given"),
+        ],
+    )
 
     def write(self, tmp_path: Path, tail: str, generating: Path) -> Path:
         """The top ``CMakeLists.txt``, a C++ project, ending with ``tail``; the component and the
@@ -6854,7 +6897,7 @@ class TestAProjectThatEnablesNoC:
         (generating / "main.cpp").write_text("int main() { return 0; }\n", encoding="utf-8")
         (generating / "store.cpp").write_text("int store() { return 0; }\n", encoding="utf-8")
         (tmp_path / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.30)\n"
+            "cmake_minimum_required(VERSION 3.20...3.30)\n"
             "project(Cxx LANGUAGES CXX)\n"
             f'list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")\n'
             f"include(Ddd)\n{tail}",
@@ -6871,15 +6914,19 @@ class TestAProjectThatEnablesNoC:
             "or enable_language(C)."
         )
 
-    def test_it_is_refused_naming_the_language(self, tmp_path: Path) -> None:
-        self.write(tmp_path, self.GENERATION, tmp_path)
+    @generations
+    def test_it_is_refused_naming_the_language(self, tmp_path: Path, generation: str) -> None:
+        self.write(tmp_path, generation, tmp_path)
         run = attempt(tmp_path, tmp_path / "build", *cxx_compiler())
         said = " ".join((run.stdout + run.stderr).split())
         assert run.returncode != 0, said
         assert "can not determine linker language" not in said, said
         assert self.refusal(tmp_path) in said
 
-    def test_c_enabled_in_a_sibling_directory_alone_is_refused_too(self, tmp_path: Path) -> None:
+    @generations
+    def test_c_enabled_in_a_sibling_directory_alone_is_refused_too(
+        self, tmp_path: Path, generation: str
+    ) -> None:
         """The language CMake reads for the directory calling ``ddd_generate`` is that
         directory's own: C enabled in a sibling passed a check of the languages enabled anywhere,
         and CMake then stopped generating, missing ``CMAKE_C_COMPILE_OBJECT``."""
@@ -6891,17 +6938,20 @@ class TestAProjectThatEnablesNoC:
         generating = self.write(
             tmp_path, "add_subdirectory(clib)\nadd_subdirectory(fw)\n", tmp_path / "fw"
         )
-        (generating / "CMakeLists.txt").write_text(self.GENERATION, encoding="utf-8")
+        (generating / "CMakeLists.txt").write_text(generation, encoding="utf-8")
         run = attempt(tmp_path, tmp_path / "build", *cxx_compiler())
         said = " ".join((run.stdout + run.stderr).split())
         assert run.returncode != 0, said
         assert "CMAKE_C_COMPILE_OBJECT" not in said, said
         assert self.refusal(generating) in said
 
-    def test_c_enabled_after_the_call_in_its_directory_builds(self, tmp_path: Path) -> None:
+    @generations
+    def test_c_enabled_after_the_call_in_its_directory_builds(
+        self, tmp_path: Path, generation: str
+    ) -> None:
         """CMake builds the object library once the directory has C, which it reads when the
         directory is done: refused at the call, this layout was refused for nothing."""
-        self.write(tmp_path, self.GENERATION + "enable_language(C)\n", tmp_path)
+        self.write(tmp_path, generation + "enable_language(C)\n", tmp_path)
         configure(tmp_path, tmp_path / "build", *cxx_compiler())
         build(tmp_path / "build")
         assert (tmp_path / "build" / "ddd" / "img" / "ddd_globals.c").is_file()
@@ -6947,7 +6997,7 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
             "- the files it is made of, its plugins and its name - so it has to exist, "
             "parse and name its project by then: a file the build has yet to write is no "
             "project description."
-        ) in said
+        ) in stopped(run)
 
     def test_one_that_does_not_parse_is_refused_saying_so(self, tmp_path: Path) -> None:
         project = tmp_path / "project.ddd.json"
@@ -6962,7 +7012,7 @@ ddd_generate(img PROJECT "{project}" TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
             "The project description is read when the build is configured - the files it is "
             "made of, its plugins and its name - so it has to exist, parse and name its project "
             "by then:"
-        ) in said
+        ) in stopped(run)
 
     def test_one_that_names_nothing_is_refused_saying_so(self, tmp_path: Path) -> None:
         """A root that parses and names no project: the a2l and the dictionary are named after that
@@ -7017,6 +7067,7 @@ COLLECTED = """{
 """A collected description as the module writes it, of an image that links one component."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestAFileInThePlaceOfTheCollectedDescription:
     """In the collected mode the module writes the project description at every configure, over the
     one an earlier configure collected there, and over nothing else.
@@ -7386,6 +7437,7 @@ ddd_generate(img ${{CALL}} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}")
                 configure(tree, tree / "other", given(own))
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheDictionary:
     """The build writes the resolved dictionary beside what it generated out of it.
 
@@ -7501,6 +7553,7 @@ message(STATUS "DDD_DICTIONARY=${{dictionary}}")
         assert "Unproduced" in {entry["name"] for entry in objects}
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheDocumentedAddressMapRecipe:
     """The build page's address map recipe, run: one build, what the a2l ends up with, and the
     build after it.
@@ -7688,7 +7741,7 @@ class TestAddressesFromTheImage:
         shutil.copy(ORACLE, source / "oracle.c")
         (source / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
         (source / "CMakeLists.txt").write_text(
-            f"""cmake_minimum_required(VERSION 3.30)
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
 project(FromImage LANGUAGES C)
 list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
 include(Ddd)
@@ -7843,15 +7896,12 @@ message(STATUS "DDD_A2L=${{a2l}}")
         self, tmp_path: Path
     ) -> None:
         self.write(tmp_path, options="\n             CONST_INPUTS")
-        run = attempt(tmp_path, tmp_path / "build")
-        assert run.returncode != 0, run.stdout + run.stderr
-        # Rewrapped: cmake folds a message to its own width.
         assert (
             "ddd_generate: CONST_INPUTS was removed in 0.12.0: the header it wrote declared an "
             "input const while the input's definition is not const. C leaves such a pair of "
             "declarations undefined, so an optimising compiler may hand the reader a stale "
-            "value. Generate the headers without it." in " ".join(run.stderr.split())
-        )
+            "value. Generate the headers without it."
+        ) in stopped(attempt(tmp_path, tmp_path / "build"))
 
     def test_under_strict_a_symbol_the_image_cannot_place_stops_the_build(
         self, tmp_path: Path
@@ -7907,6 +7957,7 @@ message(STATUS "DDD_A2L=${{a2l}}")
             f"{sys.byteorder} endian\n"
         ) in output
 
+    @pytest.mark.needs_cmake_3_30
     def test_in_the_collected_mode_a_plugin_or_a_description_reruns_the_step(
         self, tmp_path: Path
     ) -> None:
@@ -7964,6 +8015,10 @@ class TestAKeywordGivenNoValue:
     ``ECU_ADDRESS 0x00000000``, no map was seeded and none was a dependency, so the two-run
     flow the map was configured for never happened - and ``PROJECT`` without a value fell
     into the collected mode, generating something else entirely.
+
+    Refused from CMake 3.20 on, the oldest the module takes, as the build page says: before the
+    call collects anything, which takes 3.30. So no call here registers a component but those
+    that are about ``JSON``.
     """
 
     def write(self, tmp_path: Path, call: str) -> Path:
@@ -7973,7 +8028,7 @@ class TestAKeywordGivenNoValue:
         (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
         (tmp_path / "store.c").write_text("int store(void) { return 0; }\n", encoding="utf-8")
         (tmp_path / "CMakeLists.txt").write_text(
-            f"""cmake_minimum_required(VERSION 3.30)
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
 project(Missing LANGUAGES C)
 list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
 include(Ddd)
@@ -7990,44 +8045,38 @@ target_link_libraries(img PRIVATE store)
         ("call", "keyword"),
         [
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
-                'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" ADDRESS_MAP ${{DDD_MAP}})',
+                'ddd_generate(img PROJECT "{component}" TEMPLATE_DIRECTORY "{templates}" '
+                "ADDRESS_MAP ${{DDD_MAP}})",
                 "ADDRESS_MAP",
                 id="the address map of the two-run flow",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'A2L_MODULE_FRAGMENT "${{DDD_FRAGMENT}}")',
                 "A2L_MODULE_FRAGMENT",
                 id="the a2l module fragment, quoted",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" PROJECT ${{DDD_PROJECT}})',
                 "PROJECT",
                 id="the project description, which decides the mode",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" ADDRESS_MAP "${{DDD_MAP}}")',
                 "ADDRESS_MAP",
                 id="the address map, quoted as every recipe quotes it",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" PROJECT "${{DDD_PROJECT}}")',
                 "PROJECT",
                 id="the project description, quoted",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" NAME "${{DDD_NAME}}")',
                 "NAME",
                 id="a single value keyword, quoted",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" SEVERITY "${{DDD_SEVERITY}}")',
                 "SEVERITY",
                 id="a multi value keyword, quoted",
@@ -8039,7 +8088,6 @@ target_link_libraries(img PRIVATE store)
                 id="the descriptions of a component, quoted",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 "ddd_generate(img TEMPLATE_DIRECTORY ${{DDD_TEMPLATES}})",
                 "TEMPLATE_DIRECTORY",
                 id="the required keyword",
@@ -8055,15 +8103,11 @@ target_link_libraries(img PRIVATE store)
     def test_it_is_refused_and_named(self, tmp_path: Path, call: str, keyword: str) -> None:
         source = self.write(tmp_path, call)
         run = attempt(source, tmp_path / "build")
-        assert run.returncode != 0, run.stdout + run.stderr
-        # Rewrapped: cmake folds a message to its own width, so the sentence arrives with
-        # newlines and two-space indents wherever it happened to break.
-        assert f'"{keyword}" was given no value' in " ".join(run.stderr.split())
+        assert f'"{keyword}" was given no value' in stopped(run)
 
     def test_a_quoted_keyword_is_refused_with_the_whole_sentence(self, tmp_path: Path) -> None:
         source = self.write(
             tmp_path,
-            'ddd_add_component(store JSON "{component}")\n'
             'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" ADDRESS_MAP "${{DDD_MAP}}")',
         )
         run = attempt(source, tmp_path / "build")
@@ -8073,14 +8117,14 @@ target_link_libraries(img PRIVATE store)
             "leaves the keyword with no argument, which reads exactly like a keyword that was "
             "never given - so the call would quietly have done something else. Give it a value, "
             "or leave the keyword out."
-        ) in " ".join(run.stderr.split())
+        ) in stopped(run)
 
     def test_a_keyword_with_a_value_still_configures(self, tmp_path: Path) -> None:
         """The positive control: the same call with the variable set is not refused."""
         source = self.write(
             tmp_path,
-            'ddd_add_component(store JSON "{component}")\n'
-            'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" ADDRESS_MAP ${{DDD_MAP}})',
+            'ddd_generate(img PROJECT "{component}" TEMPLATE_DIRECTORY "{templates}" '
+            "ADDRESS_MAP ${{DDD_MAP}})",
         )
         # A map in the source tree has to exist: there, a missing file is a mistake of its own.
         (tmp_path / "map.json").write_text("{}\n", encoding="utf-8")
@@ -8108,8 +8152,8 @@ target_link_libraries(img PRIVATE store)
         the call: an empty argument after it is no value of that keyword, nor of any other."""
         source = self.write(
             tmp_path,
-            'ddd_add_component(store JSON "{component}")\n'
-            'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" NAME Named "${{DDD_NOTHING}}")',
+            'ddd_generate(img PROJECT "{component}" TEMPLATE_DIRECTORY "{templates}" '
+            'NAME Named "${{DDD_NOTHING}}")',
         )
         configure(source, tmp_path / "build")
 
@@ -8117,14 +8161,12 @@ target_link_libraries(img PRIVATE store)
         ("call", "keyword"),
         [
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'SEVERITY "unused-output=info" "${{DDD_SEVERITY}}" "missing-producer=ignore")',
                 "SEVERITY",
                 id="a severity among others",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'SEVERITY "${{DDD_SEVERITY}}" "unused-output=info")',
                 "SEVERITY",
@@ -8137,21 +8179,18 @@ target_link_libraries(img PRIVATE store)
                 id="a description",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'PLUGINS "${{CMAKE_CURRENT_SOURCE_DIR}}/plug.py" "${{DDD_PLUGINS}}")',
                 "PLUGINS",
                 id="a plugin",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'LINK_LIBRARIES store "${{DDD_LIBRARIES}}")',
                 "LINK_LIBRARIES",
                 id="a library",
             ),
             pytest.param(
-                'ddd_add_component(store JSON "{component}")\n'
                 'ddd_generate(img TEMPLATE_DIRECTORY "{templates}" '
                 'DEPENDS "${{CMAKE_CURRENT_SOURCE_DIR}}/main.c" "${{DDD_DEPENDS}}")',
                 "DEPENDS",
@@ -8171,15 +8210,14 @@ target_link_libraries(img PRIVATE store)
             "from ddd.plugins import Plugin\n\nPLUGIN = Plugin(name='plug')\n", encoding="utf-8"
         )
         run = attempt(source, tmp_path / "build")
-        said = " ".join(run.stderr.split())
-        assert run.returncode != 0, run.stdout + run.stderr
         assert (
             f'"{keyword}" was given an empty value among its values. A variable that expands to '
             "nothing there drops out of the list without a word, so the call would quietly have "
             "done without it. Give it a value, or leave it out."
-        ) in said
+        ) in stopped(run)
 
 
+@pytest.mark.needs_cmake_3_30
 class TestAProjectFileRegisteredAsAComponent:
     """A project description is no component, and ``ddd_add_component`` does not take it as one.
 
@@ -8277,6 +8315,7 @@ class Configured:
     """The build after a ``DEPENDS`` file was rewritten and nothing else."""
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheKeywordsOfOneCall:
     """Five keywords, a property and a target, asked of one project configured once.
 
@@ -8289,10 +8328,9 @@ class TestTheKeywordsOfOneCall:
     because a project exercising them is a build that fails, which is a project of its own.
     """
 
-    @pytest.fixture(scope="class")
-    @staticmethod
-    def built(tmp_path_factory: pytest.TempPathFactory) -> Configured:
-        source = tmp_path_factory.mktemp("keywords")
+    def write(self, source: Path) -> None:
+        """What the call is made of but the listing: a component whose types header includes a
+        vendor's, the vendor's header in a directory of its own, and a file for ``DEPENDS``."""
         (source / "vendor").mkdir()
         (source / "vendor" / "vendor_types.h").write_text(VENDOR_TYPES, encoding="utf-8")
         (source / "extra.txt").write_text("the file DEPENDS names\n", encoding="utf-8")
@@ -8334,6 +8372,12 @@ class TestTheKeywordsOfOneCall:
             ),
             encoding="utf-8",
         )
+
+    @pytest.fixture(scope="class")
+    @staticmethod
+    def built(tmp_path_factory: pytest.TempPathFactory) -> Configured:
+        source = tmp_path_factory.mktemp("keywords")
+        TestTheKeywordsOfOneCall().write(source)
         # The image is named so that the defaulted NAME has something to sanitise: the stem
         # names the helper targets as written, and the project name has to be a c identifier.
         (source / "CMakeLists.txt").write_text(
@@ -8434,6 +8478,318 @@ message(STATUS "DDD_A2L=${{a2l}}")
         )
 
 
+class TestTheKeywordsOfACallGivenAProject:
+    """What a call may say beside ``PROJECT``, asked of one tree for each way the a2l is written:
+    before the link, and after it, where the call names an ``ADDRESS_MAP``, which the configure
+    seeds empty and nothing fills here.
+
+    The class above asks the same of a call that collects, which takes CMake 3.30. Given a project
+    the module takes 3.20, and ci runs these with it too. ``LINK_LIBRARIES`` is what the page keeps
+    for this mode: no component being registered, nothing else says where the vendor's header is.
+    """
+
+    FRAGMENT = "/* the project's own text */\n"
+
+    @pytest.fixture(
+        scope="class",
+        params=[
+            pytest.param("", id="the a2l before the link"),
+            pytest.param(
+                'ADDRESS_MAP "${CMAKE_CURRENT_BINARY_DIR}/map.json"', id="the a2l after the link"
+            ),
+        ],
+    )
+    @staticmethod
+    def built(
+        request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+    ) -> Configured:
+        source = tmp_path_factory.mktemp("given")
+        TestTheKeywordsOfOneCall().write(source)
+        # Handed no headers, not being registered, a component links them, and the vendor's.
+        (source / "store.c").write_text('#include "Store.h"\n', encoding="utf-8")
+        (source / "module.a2l").write_text(
+            TestTheKeywordsOfACallGivenAProject.FRAGMENT, encoding="utf-8"
+        )
+        (source / "project.ddd.json").write_text(
+            json.dumps({"project": {"name": "Given", "includes": ["store.ddd.json"]}}),
+            encoding="utf-8",
+        )
+        (source / "CMakeLists.txt").write_text(
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
+project(Keywords LANGUAGES C)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+add_library(vendor INTERFACE)
+target_include_directories(vendor INTERFACE "${{CMAKE_CURRENT_SOURCE_DIR}}/vendor")
+add_library(store STATIC store.c)
+add_executable(img main.c)
+target_link_libraries(img PRIVATE store)
+ddd_generate(img
+             PROJECT project.ddd.json
+             OUTPUT_DIRECTORY generated
+             TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
+             BYTE_ORDER big
+             A2L_MODULE_FRAGMENT module.a2l
+             LINK_LIBRARIES vendor
+             DEPENDS "${{CMAKE_CURRENT_SOURCE_DIR}}/extra.txt"
+             {request.param})
+target_link_libraries(store PRIVATE vendor img_ddd_headers)
+""",
+            encoding="utf-8",
+        )
+        build_dir = source / "build"
+        configured = configure(source, build_dir)
+        generated = build_dir / "generated"
+        checked = build(build_dir, "img_ddd_check") + build(build_dir, "img_ddd_list")
+        after_check = sorted(path.name for path in generated.iterdir())
+        output = build(build_dir)
+        (source / "extra.txt").write_text("rewritten by the test\n", encoding="utf-8")
+        return Configured(
+            generated=generated,
+            configured=configured.stdout,
+            checked=checked,
+            after_check=after_check,
+            built=output,
+            rebuilt=build(build_dir),
+        )
+
+    def test_the_check_and_the_list_answer_without_generating(self, built: Configured) -> None:
+        assert "ok: 1 variable in 1 component is consistent" in built.checked, built.checked
+        assert re.search(r"^Level +measurement +uint16 ", built.checked, re.M), built.checked
+        assert built.after_check == ["ddd-build.json"]
+
+    def test_link_libraries_reaches_the_definition_file(self, built: Configured) -> None:
+        """It includes the vendor's header by way of ``ddd_types.h``, and was compiled."""
+        types = (built.generated / "ddd_types.h").read_text(encoding="utf-8")
+        assert '#include "vendor_types.h"' in types
+        assert {"ddd_globals.c", "store.c"} <= set(COMPILED.findall(built.built)), built.built
+
+    def test_the_byte_order_and_the_fragment_reach_the_a2l(self, built: Configured) -> None:
+        a2l = read_a2l(built.generated / "Given.a2l")
+        assert "BYTE_ORDER MSB_FIRST" in a2l
+        assert a2l.index(self.FRAGMENT) == a2l.index("\n", a2l.index("/begin MODULE Given")) + 1
+
+    def test_depends_retriggers_the_generation(self, built: Configured) -> None:
+        assert "Generating the data dictionary of img" in built.rebuilt, built.rebuilt
+
+    def test_two_images_of_one_build_each_leave_out_what_they_say(self, tmp_path: Path) -> None:
+        """A boot loader and a program, each given a project of its own and
+        ``NO_PROPAGATE_HEADERS``, which the module asks of both. One writes no a2l and the other no
+        dictionary, and each links its component for the one build type that is configured."""
+        TestTheKeywordsOfOneCall().write(tmp_path)
+        (tmp_path / "store.c").write_text('#include "Store.h"\n', encoding="utf-8")
+        listing = f"""cmake_minimum_required(VERSION 3.20...3.30)
+project(Two LANGUAGES C)
+set(CMAKE_BUILD_TYPE Debug)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+include_directories(vendor)
+"""
+        for image, left_out in {"boot": "NO_A2L", "program": "NO_DICTIONARY"}.items():
+            described = {"project": {"name": image.title(), "includes": ["store.ddd.json"]}}
+            (tmp_path / f"{image}.ddd.json").write_text(json.dumps(described), encoding="utf-8")
+            listing += f"""add_library({image}_store STATIC store.c)
+add_executable({image} main.c)
+target_link_libraries({image} PRIVATE $<$<CONFIG:Debug>:{image}_store>)
+ddd_generate({image} PROJECT {image}.ddd.json TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"
+             NO_PROPAGATE_HEADERS {left_out})
+target_link_libraries({image}_store PRIVATE {image}_ddd_headers)
+"""
+        (tmp_path / "CMakeLists.txt").write_text(listing, encoding="utf-8")
+        configure(tmp_path, tmp_path / "build")
+        build(tmp_path / "build")
+        generated = tmp_path / "build" / "ddd"
+        written = [*generated.rglob("*.a2l"), *generated.rglob("*.dictionary.json")]
+        assert {path.name for path in written} == {"Boot.dictionary.json", "Program.a2l"}
+
+
+GIVEN = f'PROJECT project.ddd.json TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"'
+"""What a call given a project cannot do without, for the class below."""
+
+
+class TestACallThatIsRefused:
+    """What stops a call, but for what has a class of its own: a keyword without a value, a project
+    file that cannot be read or that is registered, a language that is not enabled, a file in the
+    way, a link that comes too late.
+
+    ci asks CMake 3.20 for those of a call given a ``PROJECT``. A refusal written in what a newer
+    one has would stop the configure there as well, on CMake's words in place of its own. One tree
+    for the class and a listing for each test; its directories of templates are looked at by the
+    names in them alone.
+    """
+
+    @pytest.fixture(scope="class")
+    @staticmethod
+    def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        root = tmp_path_factory.mktemp("refused")
+        described = {"component": {"name": "Store", "interface": [declare("local", "Level")]}}
+        for name in "store.ddd.json", "store.json":
+            (root / name).write_text(json.dumps(described), encoding="utf-8")
+        project = {"project": {"name": "Given", "includes": ["store.ddd.json"]}}
+        (root / "project.ddd.json").write_text(json.dumps(project), encoding="utf-8")
+        (root / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (root / "module.a2l").write_text("/* the project's own text */\n", encoding="utf-8")
+        for directory, templates in {
+            "none": [],
+            "helpers": ["_banner.jinja2", "{component}.h.jinja2"],
+            "headers": ["types.h.jinja2"],
+            "twice": ["globals.c.jinja2", "Store.h.jinja2", "{component}.h.jinja2"],
+        }.items():
+            (root / directory).mkdir()
+            for template in templates:
+                (root / directory / template).touch()
+        return root
+
+    def configured(
+        self, tree: Path, calls: str, generator: str = "Ninja"
+    ) -> subprocess.CompletedProcess[str]:
+        """The configure of a listing that ends on ``calls``."""
+        (tree / "CMakeLists.txt").write_text(
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
+project(Refused LANGUAGES C)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+include(Ddd)
+add_executable(img main.c)
+add_executable(other main.c)
+{calls}
+""",
+            encoding="utf-8",
+        )
+        return attempt(tree, tree / generator, generator=generator)
+
+    @pytest.mark.parametrize(
+        ("calls", "refusal"),
+        [
+            pytest.param(
+                f"ddd_generate(img NOSUCH {GIVEN})",
+                'ddd_generate: unknown argument(s) "NOSUCH".',
+                id="a keyword there is none of",
+            ),
+            pytest.param(
+                f"ddd_generate(img {GIVEN} A2L_MODULE_FRAGMENT module.a2l NO_A2L)",
+                "ddd_generate: A2L_MODULE_FRAGMENT cannot be given together with NO_A2L: the "
+                "fragment is the a2l's.",
+                id="a fragment of no a2l",
+            ),
+            pytest.param(
+                f"ddd_generate(nosuch {GIVEN})",
+                'ddd_generate: "nosuch" is not a target.',
+                id="an image there is none of",
+            ),
+            pytest.param(
+                f'set(DDD_EXECUTABLE "")\nddd_generate(img {GIVEN})',
+                "ddd_generate: the ddd tool was not found. Install it, or point DDD_EXECUTABLE at "
+                "it.",
+                id="no tool",
+            ),
+            pytest.param(
+                f"ddd_generate(img {GIVEN} BYTE_ORDER middle)",
+                'ddd_generate: BYTE_ORDER must be little or big, got "middle".',
+                id="a byte order there is none of",
+            ),
+            pytest.param(
+                f"ddd_generate(img {GIVEN} ADDRESS_MAP nosuch.json)",
+                'ddd_generate: the file "TREE/nosuch.json" does not exist.',
+                id="a file that is not there",
+            ),
+            pytest.param(
+                "ddd_generate(img PROJECT project.ddd.json)",
+                "ddd_generate: TEMPLATE_DIRECTORY is required. The c sources are rendered from "
+                "jinja2 templates the project provides, so that their house style is the "
+                "project's own; "
+                '"ddd templates-dir" prints a working set to copy from.',
+                id="no directory of templates",
+            ),
+            pytest.param(
+                "ddd_generate(img PROJECT project.ddd.json TEMPLATE_DIRECTORY none)",
+                'ddd_generate: no *.jinja2 template in "TREE/none". The c sources are rendered '
+                'from templates the project provides; "ddd templates-dir" prints a set to copy '
+                "from.",
+                id="one without a template",
+            ),
+            pytest.param(
+                "ddd_generate(img PROJECT project.ddd.json TEMPLATE_DIRECTORY helpers)",
+                'ddd_generate: every template in "TREE/helpers" is a helper or a {component} '
+                "template, so no file can be declared as an output of the generation.",
+                id="one whose templates may render nothing",
+            ),
+            pytest.param(
+                "ddd_generate(img PROJECT project.ddd.json TEMPLATE_DIRECTORY headers)",
+                'ddd_generate: no template in "TREE/headers" renders a .c file. The definitions '
+                "of the global variables have to be compiled into the image, so one template must "
+                "produce a source file (for example ddd_globals.c.jinja2).",
+                id="one without definitions",
+            ),
+            pytest.param(
+                "ddd_generate(img PROJECT project.ddd.json TEMPLATE_DIRECTORY twice)",
+                'ddd_generate: the component "Store" of "img" would have "{component}.h.jinja2" '
+                'render "Store.h", which "Store.h.jinja2" renders already: the tool refuses to '
+                "write a file twice, and a build declaring it twice does not load under Ninja, "
+                "not even to configure again. Rename the component, or one of the templates.",
+                id="two templates of one file",
+            ),
+            pytest.param(
+                f"ddd_generate(img {GIVEN})\nddd_generate(other {GIVEN})",
+                "ddd_generate: the components already compile against the headers generated for "
+                '"img"; "other" cannot hand them a second set without making their include order '
+                'ambiguous. Give NO_PROPAGATE_HEADERS to *both* "img" and "other", and link the '
+                "wanted <stem>_ddd_headers into each component explicitly - propagating from only "
+                "one of the two leaves that same ambiguity in place, because the call that "
+                "propagates hands its headers to every component registered before it rather than "
+                "to the ones its image links.",
+                id="two images that hand out their headers",
+            ),
+            pytest.param(
+                "ddd_add_component(img NOSUCH store.ddd.json)",
+                'ddd_add_component: unknown argument(s) "NOSUCH;store.ddd.json".',
+                id="a keyword of a registration there is none of",
+            ),
+            pytest.param(
+                "ddd_add_component(img)",
+                "ddd_add_component: at least one description file is required (JSON <file>...).",
+                id="a registration of nothing",
+            ),
+            pytest.param(
+                "ddd_add_component(nosuch JSON store.ddd.json)",
+                'ddd_add_component: "nosuch" is not a target.',
+                id="a component there is none of",
+            ),
+            pytest.param(
+                "ddd_add_component(img JSON store.json)",
+                'ddd_add_component: "TREE/store.json" registered on target "img" is a DDD '
+                'description and has to be named "*.ddd.json".',
+                id="a description that is not named as one",
+                marks=pytest.mark.needs_cmake_3_30,
+            ),
+        ],
+    )
+    def test_the_configure_stops_on_the_words_of_the_module(
+        self, tree: Path, calls: str, refusal: str
+    ) -> None:
+        said = stopped(self.configured(tree, calls))
+        assert refusal.replace("TREE", tree.as_posix()) in said, said
+        assert "CMake Error" not in said, said
+
+    def test_it_does_under_a_generator_of_several_configurations(self, tree: Path) -> None:
+        run = self.configured(tree, f"ddd_generate(img {GIVEN})", "Ninja Multi-Config")
+        assert (
+            "ddd_generate: multi-config generators are not supported, use a single-config "
+            "generator such as Ninja."
+        ) in stopped(run)
+
+    @pytest.mark.needs_cmake_3_30
+    def test_a_registration_without_the_tool_goes_on(self, tree: Path) -> None:
+        """It says what is left out: the target that has the tool check the component."""
+        registered = 'set(DDD_EXECUTABLE "")\nddd_add_component(img JSON store.ddd.json)'
+        run = self.configured(tree, registered)
+        said = " ".join((run.stdout + run.stderr).split())
+        assert run.returncode == 0, said
+        assert (
+            "ddd_add_component: not creating the img.ddd check target (the ddd tool was not found)."
+        ) in said
+
+
+@pytest.mark.needs_cmake_3_30
 class TestTheComponentCheckTarget:
     """What ``ninja <target>.ddd`` says about a component that is wrong in the two ways it can be.
 
@@ -8523,6 +8879,7 @@ ddd_generate(img
         assert "init-invalid" in run.stdout + run.stderr
 
 
+@pytest.mark.needs_cmake_3_30
 class TestStrict:
     """``STRICT`` is what a ci build wants and a developer build does not: a warning stops it.
 
@@ -8562,6 +8919,7 @@ ddd_generate(img
         )
 
 
+@pytest.mark.needs_cmake_3_30
 class TestTheCheckTargetUnderTheDefaultPolicy:
     """``<target>.ddd`` checks a component under the default policy, whatever the image asks.
 
@@ -8622,6 +8980,7 @@ ddd_generate(img
         assert "not the build's" in page
 
 
+@pytest.mark.needs_cmake_3_30
 class TestPropagatingTheHeaders:
     """``NO_PROPAGATE_HEADERS``, which a project with two images has to give to both.
 
@@ -8725,7 +9084,7 @@ class TestAToolOfAnotherRelease:
     def write(self, tmp_path: Path) -> None:
         (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
         (tmp_path / "CMakeLists.txt").write_text(
-            f"""cmake_minimum_required(VERSION 3.30)
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
 project(Mismatch LANGUAGES C)
 list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
 include(Ddd)
@@ -8833,6 +9192,86 @@ add_executable(img main.c)
         )
 
 
+class TestTheOldestCMake:
+    """The module takes CMake 3.20, and 3.30 where the components of an image are collected, and
+    says so where it is given an older one, before anything of that one's own fails.
+
+    The older one is played here, by the version it states, which is all that the module reads. ci
+    runs this file with a real 3.20 and a real 3.30 besides: the ``cmake`` job of ``ci.yml``.
+    """
+
+    def said(self, tmp_path: Path, version: str, tail: str) -> str:
+        """What stops the configure of a project that includes the module under this version, and
+        goes on with ``tail``."""
+        described = {"component": {"name": "Store", "interface": [declare("local", "Level")]}}
+        (tmp_path / "store.ddd.json").write_text(json.dumps(described), encoding="utf-8")
+        (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (tmp_path / "CMakeLists.txt").write_text(
+            f"""cmake_minimum_required(VERSION 3.20...3.30)
+project(Old LANGUAGES C)
+list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")
+set(CMAKE_VERSION {version})
+include(Ddd)
+add_library(store INTERFACE)
+add_executable(img main.c)
+{tail}
+""",
+            encoding="utf-8",
+        )
+        return stopped(attempt(tmp_path, tmp_path / "build"))
+
+    def test_one_older_than_3_20_is_refused_where_the_module_is_included(
+        self, tmp_path: Path
+    ) -> None:
+        assert (
+            "Ddd.cmake requires CMake 3.20 or newer (found 3.19.8): it relies on cmake_path() and "
+            "string(JSON)."
+        ) in self.said(tmp_path, "3.19.8", 'message(FATAL_ERROR "the module took it")')
+
+    @pytest.mark.parametrize(
+        ("function", "call"),
+        [
+            pytest.param("ddd_add_component", "store JSON store.ddd.json", id="registering"),
+            pytest.param(
+                "ddd_generate",
+                f'img TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}"',
+                id="collecting",
+            ),
+        ],
+    )
+    def test_one_older_than_3_30_is_refused_where_components_are_collected(
+        self, tmp_path: Path, function: str, call: str
+    ) -> None:
+        assert (
+            f"{function}: collecting the DDD descriptions through the link graph requires CMake "
+            "3.30 or newer (found 3.29.9): it relies on the TRANSITIVE_LINK_PROPERTIES feature. An "
+            "older CMake would silently collect an incomplete set of components. Pass a ready "
+            "made project description with PROJECT to ddd_generate() instead."
+        ) in self.said(tmp_path, "3.29.9", f"{function}({call})")
+
+    def test_a_project_file_takes_no_more_of_cmake_than_before(self, tmp_path: Path) -> None:
+        """3.20, where what is asked of the packages takes 3.30, as a component does. The older one
+        is played by its version, and by two commands that it does not have as the module uses
+        them."""
+        case = TestWhichDirectoriesAreSearchedLast
+        older = """set(CMAKE_VERSION 3.20.0)
+foreach(command IN ITEMS define_property cmake_policy)
+  cmake_language(EVAL CODE "function(${command})
+    message(FATAL_ERROR \\"${command} is newer\\")
+  endfunction()")
+endforeach()
+"""
+        given = case.IMAGE + case.CALL.replace("TEMPLATE_", "PROJECT given.ddd.json TEMPLATE_")
+        case.write(
+            tmp_path,
+            older + "add_subdirectory(product)\n",
+            directories={"product": case.HAL + given.replace("given", "../given")},
+        )
+        configure(tmp_path, tmp_path / "build")
+        assert case.definitions(tmp_path / "build") == {"img": ["img"]}
+
+
+@pytest.mark.needs_cmake_3_30
 class TestTheA2lModuleFragment:
     """``A2L_MODULE_FRAGMENT``: a project's file pasted at the head of the a2l's ``MODULE``.
 
@@ -8928,6 +9367,19 @@ def test_the_tools_this_module_runs_exist(tool: str) -> None:
     The make is the one no requirements file installs: GNU make on Linux, and on Windows the
     ``mingw32-make`` of the MinGW whose gcc the suite compiles with."""
     assert Path(tool).is_file(), f"{tool} is not installed in this environment"
+
+
+def test_the_cmake_these_tests_run_is_the_one_of_this_environment() -> None:
+    """The wheel that the requirements ask for, or the older one that ci's ``cmake`` job installs
+    over it. A runner has a CMake of its own as well, and tests that ran that one would say of
+    each release what is true of the runner's. An environment without a wheel of it has the one on
+    the path, and nothing to hold that to."""
+    run = subprocess.run([CMAKE, "--version"], capture_output=True, text=True, check=True)
+    said = re.match(r"cmake version (\d+\.\d+\.\d+)", run.stdout)
+    assert said is not None, run.stdout
+    wheel = next(iter(importlib.metadata.distributions(name="cmake")), None)
+    if wheel is not None:
+        assert wheel.version.split(".")[:3] == said[1].split("."), f"{CMAKE} is no {wheel.version}"
 
 
 def test_a_c_compiler_this_module_builds_with_exists() -> None:

@@ -135,8 +135,13 @@ testpaths = ["tests"]
 # passed" line nor the coverage total. Narrow a run with -k and --no-cov, not with -q.
 addopts = "-q --cov --cov-report=term-missing --cov-fail-under=100"
 # tests/test_cmake.py is marked slow at its head, which the short loop of the developer page
-# leaves out; nothing here or in a workflow leaves out a test.
-markers = ["slow: configures and builds with cmake, seconds a test"]
+# leaves out; nothing here leaves out a test, nor does the job of ci that runs the suite. The
+# other marker is for the tests of that file which the oldest cmake the module takes is too old
+# for: ci's cmake job runs the rest with it.
+markers = [
+    "slow: configures and builds with cmake, seconds a test",
+    "needs_cmake_3_30: collects or registers a component, which cmake 3.20 is too old for",
+]
 # tools/ holds the release machinery the workflows run and docker/ the scripts the container
 # runs - neither is part of the package, and both are on the path so that a test can import
 # and exercise them rather than read them as text.

@@ -14301,6 +14301,17 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         ) in flat
         assert "the tab counts the open project's own errors in it as the commands do" in flat
         assert "and says how many the project has of its own" in flat
+        assert (
+            "A finding of the comparison, whichever check it is of, is graded so too: each record "
+            "grades it by its `-W` and `--strict`, as a command given these options does, and the "
+            "strictest of their severities counts."
+        ) in flat
+        assert (
+            "A record's `-W` naming a check that only a plugin of the baseline registers is one of "
+            "the project's own errors in the tab, `plugin-invalid`, since the analysis of the "
+            "project alone knows no such check, as `ddd check` given no baseline knows none; a "
+            "command comparing with that baseline accepts it."
+        ) in flat
 
     def test_the_comparison_page_says_the_same(self) -> None:
         flat = flattened(COMPARING_DELIVERIES)
@@ -14310,6 +14321,14 @@ class TestOneVerdictOnOnePairWhoeverAsks:
             "comparison's"
         ) in flat
         assert "and its answer says how many the project has of its own" in flat
+        assert (
+            "It grades what the comparison finds by the project's build records, in place of the "
+            "``-W`` and ``--strict`` a command is given: each finding, whichever check it is of, "
+            "at the strictest severity any record gives it. A record whose ``-W`` names a check "
+            "that only a plugin of the baseline registers gives the project an error of its own "
+            "in the tab, ``plugin-invalid``: a command given that baseline takes the option, and "
+            "``ddd check`` without one refuses it."
+        ) in flat
 
     def test_the_guide_no_longer_keeps_the_projects_errors_out_of_the_tab(self) -> None:
         """What the Compare tab's verdict counts, read on ``docs/gui.rst``."""
@@ -14318,6 +14337,57 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         assert "the project's own errors count in it" in flat
         assert "the answer says how many errors the project has of its own" in flat
         assert "take no part in it" not in flat
+        assert (
+            "What the comparison finds is graded by the project's build records, each finding at "
+            "the strictest severity any of them gives it, as ``-W`` and ``--strict`` grade it for "
+            "``ddd compare``."
+        ) in flat
+
+    def test_the_guide_says_that_a_baseline_is_looked_at_as_the_project_is(self) -> None:
+        """A component saved on a pattern of the baseline changes no file it was read out of, and
+        the tab said "can replace" of the delivery without it."""
+        flat = flattened(GUI_GUIDE)
+        assert (
+            "The baseline of the Compare tab is looked at each time it is asked for, its files and "
+            "each directory a pattern of its ``includes`` expands in, so a component saved where "
+            "one matches counts at the next ask, and whatever else is made or removed in such a "
+            "directory has the baseline read again."
+        ) in flat
+        assert (
+            "Some changes are noticed only once something else of the project, or of the "
+            "baseline, changes too: "
+            "* a build record written where the last analysis found none, elsewhere than beside "
+            "the project description "
+            "* a link on the way to a file that ``includes`` or ``plugins`` names, pointed at "
+            "another file, and a link that a pattern matches, whose file is written afterwards "
+            "* a file that a plugin's hook opens, such as a table beside the plugin"
+        ) in flat
+
+    def test_the_guide_says_what_a_relative_baseline_starts_from(self) -> None:
+        assert (
+            "A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` "
+            "was started in, which a relative path starts from,"
+        ) in flattened(GUI_GUIDE)
+
+    def test_the_plugins_page_says_that_the_flag_of_a_comparison_check_grades_nothing(self) -> None:
+        """The Compare tab took the options of a build for the checks that carry it, and gave the
+        others their defaults; and the page said the first half of that alone."""
+        flat = flattened(PAGES["docs/plugins.rst"])
+        assert (
+            "``ddd checks`` lists it apart as ``(comparison)``, and that is all the flag does: "
+            "``-W`` and ``--strict`` grade whatever a ``compare`` hook files, flagged or not, and "
+            "so do the project's build records in the Compare tab of ``ddd gui``."
+        ) in flat
+        assert "grades its findings as the builds of the project grade them" not in flat
+
+    def test_the_plugins_page_says_that_the_bag_of_a_compare_hook_is_the_callers(self) -> None:
+        """The commands compare in the bag of the whole run, and the tab in one of the comparison's
+        own, so a hook filing by what is in it has two verdicts."""
+        assert (
+            "What its ``bag`` holds is the caller's: a command has the candidate's own findings "
+            "and the baseline's errors in it, the Compare tab of ``ddd gui`` what the comparison "
+            "found alone. A hook adds to it, and must not decide by what is there."
+        ) in flattened(PAGES["docs/plugins.rst"])
 
     def test_the_command_line_page_does_not_promise_a_supplier_more_than_the_gate_holds(
         self,
@@ -15816,14 +15886,20 @@ class TestAPluginChangedUnderDddGui:
                 "running the old code until it is restarted, and every finding of an analysis "
                 "after the edit is that code's: an error by default, for that reason. The same "
                 "bytes written again are no change, and `ddd check`, which imports every plugin "
-                "afresh, never files it.",
+                "afresh, never files it. The Compare tab of `ddd gui` files it of a baseline's "
+                "plugins as well ([section 4.1](#41-comparing-two-deliveries)).",
                 "`plugin-not-found` and `plugin-invalid` have a fixed severity, because a project "
                 "cannot be interpreted without the plugins it names.",
-                "and says how many the project has of its own. While `plugin-changed` stands as an "
-                "error, as it does by default, the tab counts it as one of the open project's own "
-                "errors, so its verdict is a refusal until the server is restarted or the plugin's "
-                "file holds the bytes it was imported from again, where the commands, which import "
-                "every plugin afresh, never file it.",
+                "While `plugin-changed` stands as an error, as it does by default, the tab counts "
+                "it as one of the open project's own errors, so its verdict is a refusal until the "
+                "server is restarted or the plugin's file holds the bytes it was imported from "
+                "again, where the commands, which import every plugin afresh, never file it. A "
+                "plugin that a baseline given as a description names by its path is held to the "
+                "same: the tab files `plugin-changed` among the errors the baseline carries, "
+                "prefixed as they are and graded as a finding of the comparison is. Where the tab "
+                "refuses a baseline, it gives beside the reason, as far as the baseline could be "
+                "read, the path of each such plugin that changed since the server imported it, "
+                "since one mended meanwhile goes on being run by its old code.",
             ),
             (
                 "an edit takes effect in the next run, and in the editor after the server is",
@@ -15839,7 +15915,15 @@ class TestAPluginChangedUnderDddGui:
                 "``plugin-changed`` stands as an error, as it does by default, it is one of them, "
                 "so the verdict is a refusal until the server is restarted or the plugin's file "
                 "holds the bytes it was imported from again, where ``ddd compare``, which imports "
-                "every plugin afresh, never files it.",
+                "every plugin afresh, never files it. A plugin that a baseline names by its path "
+                "is held to the same, and told among the baseline's findings.",
+                "A refusal gives, as far as the baseline could be read, the path of each plugin of "
+                "it that changed since the server imported it: the server goes on running the old "
+                "code, so a description refused for what such a plugin does is refused for it "
+                "still once the plugin is mended, until ``ddd gui`` is restarted. A plugin whose "
+                "import failed is imported again at each ask, and needs no restart; but a module "
+                "that it had imported by then is kept as it was, so a mistake in that one takes a "
+                "restart.",
                 "A plugin named by its path that changed since the server imported it is reported "
                 "with ``plugin-changed`` on its file, an error by default: a module is imported "
                 "once per process, so the server goes on running the old code until it is "
@@ -15883,9 +15967,20 @@ class TestAPluginChangedUnderDddGui:
                 "from. A module is imported once per process, so the server goes on running the "
                 "old code until it is restarted, and every finding of an analysis after the edit "
                 "is that code's. The same bytes written again are no change, and ``ddd check``, "
-                "which imports every plugin afresh, never files it. A module a plugin imports is "
-                "not watched, and a plugin named as a module is not compared (see "
-                ":doc:`plugins`).",
+                "which imports every plugin afresh, never files it. The Compare tab files it of a "
+                "baseline's plugins as well. A module a plugin imports is not watched, and a "
+                "plugin named as a module is not compared (see :doc:`plugins`).",
+            ),
+            (),
+        ),
+        "docs/comparing_deliveries.rst": (
+            COMPARING_DELIVERIES,
+            (
+                "``ddd gui`` imports a plugin once and runs that code until it is restarted, so "
+                "one named by its path whose file holds other bytes by now is ``plugin-changed``, "
+                "an error by default: a plugin of the project among the project's own findings, "
+                "which the Findings tab lists, and one of the baseline among the baseline's. A "
+                "command imports every plugin afresh, and never files it.",
             ),
             (),
         ),
@@ -15936,6 +16031,9 @@ class TestAPluginChangedUnderDddGui:
             "CompareReply.verdict": flattened(
                 CompareReply.model_fields["verdict"].description or ""
             ),
+            "CompareReply.baseline_findings": flattened(
+                CompareReply.model_fields["baseline_findings"].description or ""
+            ),
         }
         phrases = {
             "Compared.own_errors": (
@@ -15950,10 +16048,15 @@ class TestAPluginChangedUnderDddGui:
             ),
             "CompareReply.verdict": (
                 "as the exit code of ``ddd compare`` and ``ddd check --baseline`` answers, save "
-                "while ``plugin-changed`` stands as an error among the project's own, which "
-                "neither command files: the verdict then refuses where they may not, until the "
-                "server is restarted or the plugin's file holds the bytes it was imported from "
-                "again."
+                "while ``plugin-changed`` stands as an error, of a plugin of the project or of "
+                "one of the baseline, which neither command files: the verdict then refuses where "
+                "they may not, until the server is restarted or the plugin's file holds the bytes "
+                "it was imported from again."
+            ),
+            "CompareReply.baseline_findings": (
+                "and ``plugin-changed``, prefixed so too, for each plugin the baseline names by "
+                "its path that changed since the server imported it, at the severity the "
+                "project's build records give it."
             ),
         }
         missing = [name for name, phrase in phrases.items() if phrase not in said[name]]

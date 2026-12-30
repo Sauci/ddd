@@ -218,6 +218,7 @@ Each is a choice this work made where neither the specification nor the maintain
 - **A warning in a header of a package** is shown for the definition file, as before (ruling 2).
 - **What else a component publishes**, `INTERFACE_COMPILE_FEATURES` and `INTERFACE_PRECOMPILE_HEADERS`, is not carried by the headers, before this work and after it.
 - **CI has one release of CMake, the newest.** What an older one refuses is not seen there. The tests of the module pass with 3.31.7 and with 4.5.1 on this PC; none of 3.30 is on it.
+- **A check through CMake's file API**, kept for later (the maintainer, 2026-12-29). From CMake 3.27 on a project can ask for the answer of that API itself, with `cmake_file_api(QUERY API_VERSION 1 CODEMODEL 2)`. It lists the include directories of every target in their order and says which are system ones, for what this work leaves as it is as well. CMake writes it when it has generated the build, too late to put a directory anywhere, and in time for a step of the build that says where a component and the definitions find two files for one header. Two components that each have a `version.h` of their own are no fault, so it has to follow the includes from the headers that the external types name.
 - What [the plan before this one](2026-12-27-cmake-late-components-and-own-files.md) left open stays open, but for the system include directory.
 
 ## Progress log

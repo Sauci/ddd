@@ -1734,7 +1734,8 @@ Errors:
   module is imported once per process, so the server goes on running the old code until it
   is restarted, and every finding of an analysis after the edit is that code's: an error by
   default, for that reason. The same bytes written again are no change, and `ddd check`, which
-  imports every plugin afresh, never files it.
+  imports every plugin afresh, never files it. The Compare tab of `ddd gui` files it of a
+  baseline's plugins as well ([section 4.1](#41-comparing-two-deliveries)).
 - `unknown-extension`: an `extensions` block names a plugin the project does not load. A block
   only means something to the plugin that owns it; relaxing the check is how a project
   deliberately carries a block no installed plugin interprets, which then reaches the
@@ -2283,12 +2284,22 @@ the candidate's own, the baseline's carried ones and the comparison's alike - an
 follows the verdict ([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and the
 Compare tab of `ddd gui` give one pair one verdict, since they ask one function: the tab counts the
 open project's own errors in it as the commands do, under the strictest reading of the build records
-that grade it, and says how many the project has of its own. While `plugin-changed` stands as an
-error, as it does by default, the tab counts it as one of the open project's own errors, so its
-verdict is a refusal until the server is restarted or the plugin's file holds the bytes it was
-imported from again, where the commands, which import every plugin afresh, never file it. When the
-baseline carries an error, the comparison is made and the verdict is a refusal; when a side cannot
-be read, no verdict is printed and the exit code is 1.
+that grade it, and says how many the project has of its own. A finding of the comparison, whichever
+check it is of, is graded so too: each record grades it by its `-W` and `--strict`, as a command
+given these options does, and the strictest of their severities counts. A record's `-W` naming a
+check that only a plugin of the baseline registers is one of the project's own errors in the tab,
+`plugin-invalid`, since the analysis of the project alone knows no such check, as `ddd check` given
+no baseline knows none; a command comparing with that baseline accepts it. While `plugin-changed`
+stands as an error, as it does by default, the tab counts it as one of the open project's own
+errors, so its verdict is a refusal until the server is restarted or the plugin's file holds the
+bytes it was imported from again, where the commands, which import every plugin afresh, never file
+it. A plugin that a baseline given as a description names by its path is held to the same: the tab
+files `plugin-changed` among the errors the baseline carries, prefixed as they are and graded as a
+finding of the comparison is. Where the tab refuses a baseline, it gives beside the reason, as far
+as the baseline could be read, the path of each such plugin that changed since the server imported
+it, since one mended meanwhile goes on being run by its old code. When the baseline carries an
+error, the comparison is made and the verdict is a refusal; when a side cannot be read, no verdict
+is printed and the exit code is 1.
 
 In plain text the report closes with a verdict line naming the two files and saying whether the
 candidate can replace the baseline; it names them by file name, and by the paths as they were typed

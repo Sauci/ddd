@@ -16702,6 +16702,42 @@ class TestWhilePluginChangedStands:
         assert removal.status == 200
         assert removal.body["unjudged"] is None
 
+    def test_a_plugin_of_the_baseline_is_told_among_the_baselines_findings(
+        self, tmp_path: Path
+    ) -> None:
+        """The other side of the comparison: a row of the baseline's, which leads nowhere in the
+        open project, and no error of the project's own."""
+        write_tree(
+            tmp_path,
+            {
+                f"{side}/{name}": content
+                for side in ("old", "new")
+                for name, content in {
+                    "p.ddd.json": project("P", "a.ddd.json", plugins=["plug.py"]),
+                    "a.ddd.json": component("A", declare("local", "Speed", unit="rpm")),
+                }.items()
+            },
+        )
+        for side in ("old", "new"):
+            (tmp_path / side / "plug.py").write_text(BARE_PLUGIN_SOURCE, encoding="utf-8")
+        session = Session(tmp_path)
+        session.open(tmp_path / "new" / "p.ddd.json")
+        api = Api(session, tmp_path / "new" / "p.ddd.json", wait_seconds=0.05)
+        baseline = posix(tmp_path, "old/p.ddd.json")
+        before = get(api, "/api/compare", baseline=baseline).body
+        assert before["verdict"] is True
+        assert (before["findings"], before["baseline_findings"]) == ([], [])
+        saved = f"{BARE_PLUGIN_SOURCE}# saved again\n"
+        (tmp_path / "old" / "plug.py").write_text(saved, encoding="utf-8")
+        answered = get(api, "/api/compare", baseline=baseline)
+        assert answered.status == 200
+        assert (answered.body["verdict"], answered.body["findings"]) == (False, [])
+        assert answered.body["own_errors"] == 0
+        (told,) = answered.body["baseline_findings"]
+        assert (told["severity"], told["check"], told["route"]) == ("error", "plugin-changed", None)
+        assert told["file"] == posix(tmp_path, "old/plug.py")
+        assert "plugin-changed" not in {found["check"] for found in every_finding(api)}
+
 
 def listed_entries(api: Api) -> list[dict[str, Any]]:
     """The root's includes as ``GET /api/files`` lists them now."""

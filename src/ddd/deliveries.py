@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
     from ddd.compare import Pairing
     from ddd.ir import DataDictionary, ResolvedLeaf, ResolvedObject
-    from ddd.loading import Workspace
+    from ddd.loading import FileRead, Workspace
     from ddd.plugins import Plugin, PluginError
 
 BASELINE_PREFIX: Final = "in the baseline: "
@@ -97,6 +97,10 @@ class Reading:
     refusal: Refusal | None = None
     """Why nothing came back, or ``None`` while nothing has been refused."""
 
+    files: dict[Path, FileRead] = field(default_factory=dict)
+    """What each file of a description was read as, whatever came of the read
+    (:func:`~ddd.loading.load_workspace`'s ``files_read``); none for an archived dump."""
+
 
 @dataclass(frozen=True, slots=True)
 class Resolved:
@@ -118,9 +122,10 @@ class Resolved:
 
     What a caller has to know before it writes anything - ``ddd compare --renames`` and
     ``ddd dump -o`` refuse a path naming one of these rather than writing over a file the
-    delivery was read from - and before it trusts anything it kept: this is the set whose
-    staleness makes a reading of this side stale, which is how :mod:`ddd.gui.compare` decides
-    a cached baseline has to be read again."""
+    delivery was read from - and before it trusts anything it kept: a change of one of these
+    makes a reading of this side stale, which is how :mod:`ddd.gui.compare` decides a cached
+    baseline has to be read again. It is not the only thing that does, as that module says: a file
+    a pattern of ``includes`` comes to match is none of these yet."""
 
     settings: Callable[[Plugin], BaseModel | None]
     """The settings a hook of this side is handed for a plugin: for a description, a shallow
@@ -333,7 +338,12 @@ def read_dictionary(
         # analysed, so its own findings and its renames were withheld from a run that reports
         # a candidate's everything.
         held = bag.count(Severity.ERROR)
-        workspace = load_workspace(path, bag, run_plugins=run_plugins)
+        workspace = load_workspace(
+            path,
+            bag,
+            files_read=None if reading is None else reading.files,
+            run_plugins=run_plugins,
+        )
         if workspace is None or bag.count(Severity.ERROR) > held:
             account.refusal = Refusal.DESCRIPTION
             return None
@@ -555,10 +565,19 @@ def compare_deliveries(
       a usage error on the command line; the tab files it as a finding instead, because the
       server promises findings and never an exception. Either way the verdict refuses: rules
       that never finished grading are not ones a "can replace" may rest on.
+
+    What is the same for all is what ``bag`` knows of the checks. The candidate's plugins are
+    registered on it by whoever read the candidate; the baseline's, which ran on a bag of its own,
+    are registered here, since a hook of the candidate's may file a check that a plugin of the
+    baseline alone registers: known to one caller and not to another, it had two grades. Only where
+    nothing has claimed the identifier: a check both sides declare keeps the candidate's own,
+    because the candidate's plugins are the ones that report through this bag.
     """
     from ddd.compare import compare
     from ddd.plugins import PluginError, run_compare_hooks
 
+    for plugin in baseline.plugins:
+        bag.register(info for info in plugin.checks if info.identifier not in bag.registered)
     paired = compare(
         baseline.dictionary,
         candidate.dictionary,

@@ -40,7 +40,8 @@ from ddd.gui.compare import (
     compared,
 )
 from ddd.gui.session import Revision, Session
-from test_gui_api import opened, unloaded
+from test_gui_api import opened, posix, unloaded
+from test_gui_session import changed_words, moved, opened_and_settled
 
 RAISING_PLUGIN = """
 from ddd.plugins import CompareContext, Plugin
@@ -67,6 +68,28 @@ PLUGIN = Plugin(name="old", check=check)
 """
 """A plugin whose *check* hook raises, for a baseline description that names it: the defect is
 met while the baseline is being read, before any comparison is run."""
+
+
+KEEPING_PLUGIN = """
+from ddd.plugins import Plugin
+
+PLUGIN = Plugin(name="keeping")
+# one
+"""
+"""A plugin that loads and does nothing, whose last line a test may edit."""
+
+MOVING_PLUGIN = """
+import os
+from pathlib import Path
+
+from ddd.plugins import Plugin
+
+os.chdir(Path(__file__).parent)
+
+PLUGIN = Plugin(name="moving")
+"""
+"""A plugin that moves the working directory to its own as it is imported, which python lets it, and
+which ``ddd gui`` then runs in for as long as it runs."""
 
 
 def _revision(root: Path, files: dict[str, object]) -> Revision:
@@ -179,6 +202,80 @@ class TestThePathRule:
             f.file for f in result.baseline_findings if f.diagnostic.check == "multiple-producers"
         }
         assert (tmp_path / "outside" / "b.ddd.json").resolve() in forwarded
+
+
+class TestARelativeBaselineIsLookedForInTheDirectoryServed:
+    """A baseline is named relative to the directory ``ddd gui`` was started in, as the page says,
+    whatever a plugin did to the working directory since."""
+
+    def _moved(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **files: object
+    ) -> tuple[Path, Revision]:
+        """A project whose plugin moved the working directory to ``tools``, ``files`` beside it."""
+        root = (tmp_path / "project").resolve()
+        root.mkdir()
+        monkeypatch.chdir(root)
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tools/moving.py"]),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "tools/moving.py": MOVING_PLUGIN,
+                **files,
+            },
+        )
+        assert Path.cwd() == root / "tools"
+        return root, revision
+
+    def test_and_not_where_a_plugin_went(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two dumps of one name: the project can replace the one named, and not the other."""
+        root, revision = self._moved(tmp_path, monkeypatch)
+        _dumped(root / "p.ddd.json", root / "old.json")
+        other = (root / "old.json").read_text(encoding="utf-8").replace("uint8", "uint16")
+        (root / "tools" / "old.json").write_text(other, encoding="utf-8")
+        assert compared(revision, root / "tools" / "old.json", root, {}).verdict is False
+        assert compared(revision, Path("old.json"), root, {}).verdict is True
+
+    def test_a_finding_about_it_names_that_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``missing-plugin``, which is said of the baseline's own file."""
+        root, revision = self._moved(
+            tmp_path,
+            monkeypatch,
+            **{
+                "old/p.ddd.json": project("P", "../a.ddd.json", plugins=["gone.py"]),
+                "old/gone.py": KEEPING_PLUGIN,
+            },
+        )
+        _dumped(root / "old" / "p.ddd.json", root / "old.json")
+        result = compared(revision, Path("old.json"), root, {})
+        assert [(filed.file, filed.diagnostic.check) for filed in result.findings] == [
+            (root / "old.json", "missing-plugin")
+        ]
+
+    @pytest.mark.parametrize(
+        ("named", "reason"),
+        [
+            ("absent.json", "the baseline '{root}/absent.json' is unreadable"),
+            (
+                "../old.json",
+                "the baseline '{above}/old.json' is outside the directory ddd gui was started in, "
+                "'{root}'",
+            ),
+        ],
+    )
+    def test_a_refusal_names_that_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str, reason: str
+    ) -> None:
+        root, revision = self._moved(tmp_path, monkeypatch)
+        with pytest.raises(BaselineRefusedError) as refused:
+            compared(revision, Path(named), root, {})
+        assert str(refused.value) == reason.format(
+            root=root.as_posix(), above=root.parent.as_posix()
+        )
 
 
 class TestTheRefusals:
@@ -740,6 +837,56 @@ class TestTheCache:
         assert after.verdict is False
         assert [f.diagnostic.check for f in after.findings] == ["changed-interface"]
 
+    @pytest.mark.parametrize(
+        ("baseline", "where"),
+        [
+            pytest.param({"p.ddd.json": project("P", "c/*.ddd.json")}, "c", id="its own"),
+            pytest.param(
+                {"p.ddd.json": project("P", "**/c/*.ddd.json")}, "c", id="its own, with **"
+            ),
+            pytest.param(
+                {
+                    "p.ddd.json": project("P", "sub/s.ddd.json"),
+                    "sub/s.ddd.json": project("S", "c/*.ddd.json"),
+                },
+                "sub/c",
+                id="a sub-project's",
+            ),
+        ],
+    )
+    def test_a_component_that_a_pattern_of_the_baseline_comes_to_match_is_read(
+        self, tmp_path: Path, baseline: dict[str, Any], where: str
+    ) -> None:
+        """A checkout moved to the next release brings a component under a pattern and changes no
+        file it had. Here the new one reads ``Load``, which the project has no more: nobody read it
+        before, and its going was a warning."""
+        root = tmp_path / "project"
+        speed, load = declare("local", "Speed", unit="rpm"), declare("output", "Load", unit="%")
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", speed),
+                **{f"old/{name}": description for name, description in baseline.items()},
+                f"old/{where}/a.ddd.json": component("A", speed, load),
+            },
+        )
+        described = root / "old" / "p.ddd.json"
+        cache: BaselineCache = {}
+
+        def answered() -> tuple[bool, list[str]]:
+            result = compared(revision, described, root, cache)
+            return result.verdict, [filed.diagnostic.check for filed in result.findings]
+
+        # Twice, so that the one naming a sub-project is held in memory as well.
+        for _ in range(2):
+            assert answered() == (True, ["removed-unused-object"])
+        reader = component("B", declare("input", "Load", unit="%"))
+        write_tree(root / "old" / where, {"b.ddd.json": reader})
+        moved(root / "old" / where)
+        assert answered() == (False, ["removed-object"])
+        assert main(["compare", str(described), str(root / "p.ddd.json")]) != EXIT_OK
+
     def test_a_project_can_replace_itself_however_warm_the_cache(self, tmp_path: Path) -> None:
         """The first thing anyone compares against, and the sharpest form of the staleness above:
         with the baseline the open project's own description, a project can replace itself however
@@ -952,19 +1099,20 @@ class TestABaselineIsStampedBeforeItIsRead:
             assert compared(revision, dump, root, cache).verdict is True
         assert len(asked) == 1
 
+    @pytest.mark.parametrize("entry", ["a.ddd.json", "*.ddd.json"], ids=["a file", "a pattern"])
     def test_a_flat_description_is_kept_from_its_first_read(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: str
     ) -> None:
-        """The files its own ``includes`` name are stamped before the first read, as the session
-        stamps them before the first analysis of a project it opens: nobody waits for a second
-        read of a baseline that nothing has changed."""
+        """The files its own ``includes`` name are stamped before the first read, and where its
+        patterns are matched, as the session stamps them before the first analysis of a project it
+        opens: nobody waits for a second read of a baseline that nothing has changed."""
         root = tmp_path / "project"
         revision = _revision(
             root,
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
-                "old/p.ddd.json": project("P", "a.ddd.json"),
+                "old/p.ddd.json": project("P", entry),
                 "old/a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
             },
         )
@@ -1028,6 +1176,37 @@ class TestABaselineIsStampedBeforeItIsRead:
         monkeypatch.setattr(gui_compare, "read_baseline", real)
         assert compared(revision, baseline, root, cache).verdict is False
 
+    def test_a_component_saved_on_a_pattern_while_the_baseline_is_read_is_not_missed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What the read expanded the pattern to is not what it matches when the read ends."""
+        root = tmp_path / "project"
+        speed, load = declare("local", "Speed", unit="rpm"), declare("output", "Load", unit="%")
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", speed),
+                "old/p.ddd.json": project("P", "c/*.ddd.json"),
+                "old/c/a.ddd.json": component("A", speed, load),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        real = gui_compare.read_baseline
+
+        def saved_meanwhile(*arguments: Any, **keywords: Any) -> Any:
+            found = real(*arguments, **keywords)
+            reader = component("B", declare("input", "Load", unit="%"))
+            write_tree(root / "old" / "c", {"b.ddd.json": reader})
+            moved(root / "old" / "c")
+            return found
+
+        monkeypatch.setattr(gui_compare, "read_baseline", saved_meanwhile)
+        cache: BaselineCache = {}
+        assert compared(revision, baseline, root, cache).verdict is True
+        monkeypatch.setattr(gui_compare, "read_baseline", real)
+        assert compared(revision, baseline, root, cache).verdict is False
+
     def test_a_file_that_is_new_to_the_baseline_is_not_stamped_by_the_read_that_found_it(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1058,6 +1237,392 @@ class TestABaselineIsStampedBeforeItIsRead:
         for _ in range(3):
             assert compared(revision, baseline, root, cache).verdict is True
         assert len(asked) == 2
+
+
+class TestAPluginOfTheBaselineThatChanged:
+    """A baseline given as a description runs the plugins it names, and the server imported each
+    once: one edited since is run by its old code, whose word the verdict then is. The commands
+    import it afresh, in a process of their own. Told as the project's own plugins are, by
+    ``plugin-changed``, among the baseline's findings."""
+
+    OLD: ClassVar[str] = "old/keeping.py"
+
+    def _checkouts(self, tmp_path: Path, **files: object) -> tuple[Revision, Path]:
+        """A project, and in ``old`` the checkout it is to replace, each naming its own copy of
+        one plugin; ``files`` are written over them. Returns the project's revision, and the
+        baseline's description."""
+        root = tmp_path / "project"
+        written = {
+            "p.ddd.json": project("P", plugins=["keeping.py"]),
+            "keeping.py": KEEPING_PLUGIN,
+            "old/p.ddd.json": project("P", plugins=["keeping.py"]),
+            self.OLD: KEEPING_PLUGIN,
+        }
+        write_tree(root, {**written, **files})
+        return first_revision(root, root / "p.ddd.json"), root / "old" / "p.ddd.json"
+
+    @staticmethod
+    def _told(revision: Revision, baseline: Path, cache: BaselineCache) -> tuple[Any, ...]:
+        """The verdict, each finding of the baseline - its file, its check, its severity and its
+        words - and how many statements there are of each severity."""
+        result = compared(revision, baseline, revision.project.parent, cache)
+        assert result.findings == ()
+        carried = [
+            (
+                filed.file,
+                filed.diagnostic.check,
+                filed.diagnostic.severity,
+                filed.diagnostic.message,
+            )
+            for filed in result.baseline_findings
+        ]
+        return result.verdict, carried, result.statements
+
+    @staticmethod
+    def _saying(plugin: Path, severity: Severity = Severity.ERROR) -> list[tuple[Any, ...]]:
+        """By its whole path: the page has the name alone beside a finding of the baseline."""
+        file = plugin.resolve()
+        words = f"in the baseline: {changed_words(file.as_posix())}"
+        return [(file, "plugin-changed", severity, words)]
+
+    def test_it_is_told_on_its_own_file_and_the_verdict_refuses(self, tmp_path: Path) -> None:
+        revision, baseline = self._checkouts(tmp_path)
+        plugin = baseline.parent / "keeping.py"
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN + "# and another line\n"})
+        assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
+        # The baseline's, and none of the project's own.
+        assert compared(revision, baseline, revision.project.parent, cache).own_errors == 0
+
+    def test_it_is_told_of_a_baseline_served_from_the_cache(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Asked at every comparison, and not when the baseline was read: an edit that leaves the
+        file the time and the size it had leaves the entry as it is, and the bytes are others."""
+        revision, baseline = self._checkouts(tmp_path)
+        plugin = baseline.parent / "keeping.py"
+        cache: BaselineCache = {}
+        # Twice: the plugin is no file the description includes, so it is stamped before the
+        # second read, which is the first one kept.
+        for _ in range(2):
+            assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        asked = TestABaselineIsStampedBeforeItIsRead.reads(monkeypatch)
+        before = plugin.stat()
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        os.utime(plugin, ns=(before.st_atime_ns, before.st_mtime_ns))
+        for _ in range(2):
+            assert self._told(revision, baseline, cache) == (
+                False,
+                self._saying(plugin),
+                (1, 0, 0),
+            )
+        assert asked == []
+
+    def test_it_is_told_no_more_once_the_file_holds_the_bytes_it_was_imported_from(
+        self, tmp_path: Path
+    ) -> None:
+        revision, baseline = self._checkouts(tmp_path)
+        plugin = baseline.parent / "keeping.py"
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN})
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+
+    @pytest.mark.parametrize(
+        ("builds", "graded"),
+        [
+            ([{"severity": ["plugin-changed=warning"]}], Severity.WARNING),
+            ([{"severity": ["plugin-changed=ignore"]}], None),
+            ([{"severity": ["plugin-changed=warning"], "strict": True}], Severity.ERROR),
+            ([{"severity": ["plugin-changed=ignore"]}, {}], Severity.ERROR),
+            (
+                [{"severity": ["plugin-changed=ignore"]}, {"severity": ["plugin-changed=info"]}],
+                Severity.INFO,
+            ),
+        ],
+        ids=["a warning", "silenced", "a warning under --strict", "by one of two", "by both"],
+    )
+    def test_the_build_records_grade_it(
+        self, tmp_path: Path, builds: list[dict[str, Any]], graded: Severity | None
+    ) -> None:
+        """As they grade what the comparison files, at the strictest any of them gives: that the
+        server runs old code is no fault of the baseline's, which is read without what a project
+        asks of itself."""
+        root = tmp_path / "project"
+        for number, build in enumerate(builds):
+            build_record(root, root / "p.ddd.json", image=f"fw{number}", **build)
+        revision, baseline = self._checkouts(tmp_path)
+        plugin = baseline.parent / "keeping.py"
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        assert self._told(revision, baseline, cache) == (
+            graded is not Severity.ERROR,
+            [] if graded is None else self._saying(plugin, graded),
+            tuple(
+                int(graded is severity)
+                for severity in (Severity.ERROR, Severity.WARNING, Severity.INFO)
+            ),
+        )
+
+    def test_each_one_that_changed_is_told_and_none_that_did_not(self, tmp_path: Path) -> None:
+        """In the order of their paths, whichever way the baseline lists them. Two of these are
+        packages, and their files have one name."""
+        names = ["later/__init__.py", "keeping/__init__.py", "kept.py"]
+        named = project("P", plugins=names)
+        revision, baseline = self._checkouts(
+            tmp_path,
+            **{"p.ddd.json": named, "old/p.ddd.json": named},
+            **{
+                f"{side}{name}": KEEPING_PLUGIN.replace(
+                    '"keeping"', f'"{name.removesuffix(".py").split("/")[0]}"'
+                )
+                for side in ("", "old/")
+                for name in names
+            },
+        )
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        later, keeping, _ = (baseline.parent / name for name in names)
+        for plugin in (later, keeping):
+            write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        assert self._told(revision, baseline, cache) == (
+            False,
+            [*self._saying(keeping), *self._saying(later)],
+            (2, 0, 0),
+        )
+
+    def test_a_plugin_that_a_sub_project_of_the_baseline_names_is_told(
+        self, tmp_path: Path
+    ) -> None:
+        revision, baseline = self._checkouts(
+            tmp_path,
+            **{
+                "old/p.ddd.json": project("P", "sub/s.ddd.json"),
+                "old/sub/s.ddd.json": project("S", plugins=["../keeping.py"]),
+            },
+        )
+        plugin = baseline.parent / "keeping.py"
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        assert self._told(revision, baseline, cache) == (False, self._saying(plugin), (1, 0, 0))
+
+    def test_a_plugin_named_as_a_module_is_told_nothing_of(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """As the project's own is not (``SPEC.md`` section 3.11): the environment imports it as it
+        imports any other module."""
+        site = tmp_path / "site"
+        write_tree(site, {"keeping_by_name.py": KEEPING_PLUGIN})
+        monkeypatch.syspath_prepend(str(site))
+        named = project("P", plugins=["keeping_by_name"])
+        revision, baseline = self._checkouts(
+            tmp_path, **{"p.ddd.json": named, "old/p.ddd.json": named}
+        )
+        cache: BaselineCache = {}
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+        changed = KEEPING_PLUGIN.replace("one", "two")
+        (site / "keeping_by_name.py").write_text(changed, encoding="utf-8")
+        assert self._told(revision, baseline, cache) == (True, [], (0, 0, 0))
+
+    def test_a_dump_runs_no_plugin_and_is_told_nothing_of(self, tmp_path: Path) -> None:
+        revision, baseline = self._checkouts(tmp_path)
+        dump = revision.project.parent / "old.json"
+        _dumped(baseline, dump)
+        (baseline.parent / "keeping.py").write_text("changed = True\n", encoding="utf-8")
+        assert self._told(revision, dump, {}) == (True, [], (0, 0, 0))
+
+    def test_a_project_compared_with_itself_has_it_on_both_sides(self, tmp_path: Path) -> None:
+        """As it has each of its own errors, which the baseline carries over: the two are one
+        project, and one is told of each."""
+        root = tmp_path / "project"
+        write_tree(
+            root,
+            {
+                "p.ddd.json": project("P", plugins=["keeping.py"]),
+                "keeping.py": KEEPING_PLUGIN,
+            },
+        )
+        session = opened_and_settled(root / "p.ddd.json")
+        plugin = root / "keeping.py"
+        write_tree(plugin.parent, {plugin.name: KEEPING_PLUGIN.replace("one", "two")})
+        moved(plugin)
+        assert session.poll() is True
+        revision = session.revision
+        assert revision is not None
+        cache: BaselineCache = {}
+        assert self._told(revision, root / "p.ddd.json", cache) == (
+            False,
+            self._saying(plugin),
+            (1, 0, 0),
+        )
+        assert compared(revision, root / "p.ddd.json", root, cache).own_errors == 1
+
+
+MENDED_CHECK_PLUGIN = RAISING_CHECK_PLUGIN.replace(
+    'raise RuntimeError("this hook is broken")', "return None"
+)
+
+STRICT_BLOCK_PLUGIN = """
+from pydantic import BaseModel
+
+from ddd.plugins import Plugin
+
+
+class Block(BaseModel):
+    level: int
+
+
+PLUGIN = Plugin(name="old", project_model=Block)
+"""
+"""A plugin whose model refuses a block of another type, a finding of the baseline and no defect
+of the plugin."""
+
+
+class TestARefusalSaysThatAPluginChanged:
+    """A baseline refused for what a plugin of its own does is refused in the same words once the
+    plugin is mended, the server running the code it imported: the refusal says so, or its reader
+    mends a file that is right. A refusal is no finding, and has nothing else to say it by."""
+
+    @pytest.mark.parametrize(
+        ("source", "mended", "block", "reason"),
+        [
+            (RAISING_CHECK_PLUGIN, MENDED_CHECK_PLUGIN, {}, "failed in its check hook"),
+            (
+                STRICT_BLOCK_PLUGIN,
+                STRICT_BLOCK_PLUGIN.replace("level: int", "level: str"),
+                {"extensions": {"old": {"level": "high"}}},
+                "Input should be a valid integer",
+            ),
+            ("RULES = ()\n", MENDED_CHECK_PLUGIN, {}, "exposes no PLUGIN"),
+        ],
+        ids=["a hook that raises", "a model that refuses a block", "no plugin in it"],
+    )
+    @pytest.mark.parametrize("severity", [[], ["plugin-changed=ignore"]], ids=["", "silenced"])
+    def test_a_plugin_mended_is_told(
+        self,
+        tmp_path: Path,
+        source: str,
+        mended: str,
+        block: dict[str, Any],
+        reason: str,
+        severity: list[str],
+    ) -> None:
+        assert mended != source
+        root = tmp_path / "project"
+        build_record(root, root / "p.ddd.json", severity=severity)
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                "old/tools/old.py": source,
+                "old/p.ddd.json": project("P", plugins=["tools/old.py"], **block),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        cache: BaselineCache = {}
+
+        def refusal() -> str:
+            with pytest.raises(BaselineRefusedError) as refused:
+                compared(revision, baseline, root, cache)
+            return str(refused.value)
+
+        before = refusal()
+        assert reason in before
+        assert "changed since" not in before
+        (root / "old" / "tools" / "old.py").write_text(mended, encoding="utf-8")
+        assert refusal() == f"{before}; {changed_words(posix(root, 'old/tools/old.py'))}"
+
+    def test_a_plugin_whose_import_failed_is_imported_again(self, tmp_path: Path) -> None:
+        """Nothing of it was kept: mended, it is read as it stands, and no restart is asked for."""
+        root = tmp_path / "project"
+        broken = "raise RuntimeError('not yet')\n"
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                "old/tools/old.py": broken,
+                "old/p.ddd.json": project("P", plugins=["tools/old.py"]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        for source in (broken, f"{broken}# still\n"):
+            write_tree(root / "old" / "tools", {"old.py": source})
+            with pytest.raises(BaselineRefusedError) as refused:
+                compared(revision, baseline, root, {})
+            assert "not yet" in str(refused.value)
+            assert "changed since" not in str(refused.value)
+        write_tree(root / "old" / "tools", {"old.py": MENDED_CHECK_PLUGIN})
+        result = compared(revision, baseline, root, {})
+        assert (result.verdict, result.baseline_findings) == (True, ())
+
+    def test_a_module_that_a_failed_import_had_imported_is_kept(self, tmp_path: Path) -> None:
+        """As python keeps it, so that mending it alone is not enough, and nothing in the refusal
+        says so: the guide does. One whose own import failed is imported again like the plugin."""
+        root = tmp_path / "project"
+        package = root / "old" / "tools"
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                "old/tools/__init__.py": f"from .rules import RULES\n{MENDED_CHECK_PLUGIN}",
+                "old/tools/rules.py": "raise RuntimeError('not yet')\n",
+                "old/p.ddd.json": project("P", plugins=["tools/__init__.py"]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+
+        def refusal() -> str:
+            with pytest.raises(BaselineRefusedError) as refused:
+                compared(revision, baseline, root, {})
+            return str(refused.value)
+
+        assert "not yet" in refusal()
+        write_tree(package, {"rules.py": "NOTHING = 0\n"})
+        before = refusal()
+        assert "cannot import name 'RULES'" in before
+        write_tree(package, {"rules.py": "RULES = 0\n"})
+        assert refusal() == before
+
+    def test_each_one_that_changed_is_told_in_the_order_of_their_paths(
+        self, tmp_path: Path
+    ) -> None:
+        """A sub-project's as the project's own, and none that did not change: which of them the
+        reason is of, the server cannot say. By its whole path, since a refusal has nothing beside
+        it that says where the file is, and two packages are two files named ``__init__.py``."""
+        root = tmp_path / "project"
+        names = [f"kept_{letter}" for letter in "fbdaec"]
+        revision = _revision(
+            root,
+            {
+                "p.ddd.json": project("P"),
+                **{
+                    f"old/{name}.py": KEEPING_PLUGIN.replace('"keeping"', f'"{name}"')
+                    for name in names
+                },
+                "old/old.py": RAISING_CHECK_PLUGIN,
+                "old/p.ddd.json": project(
+                    "P",
+                    "sub/s.ddd.json",
+                    plugins=[f"{name}.py" for name in names[:3]] + ["old.py"],
+                ),
+                "old/sub/s.ddd.json": project("S", plugins=[f"../{name}.py" for name in names[3:]]),
+            },
+        )
+        baseline = root / "old" / "p.ddd.json"
+        with pytest.raises(BaselineRefusedError) as before:
+            compared(revision, baseline, root, {})
+        for name in names[1:]:
+            with (root / "old" / f"{name}.py").open("a", encoding="utf-8") as plugin:
+                plugin.write("# edited\n")
+        with pytest.raises(BaselineRefusedError) as refused:
+            compared(revision, baseline, root, {})
+        told = [posix(root, f"old/{name}.py") for name in sorted(names[1:])]
+        assert str(refused.value) == f"{before.value}; {changed_words(*told)}"
 
 
 class TestTheTabReadsABaselineUnderTheProjectsRelaxations:

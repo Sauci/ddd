@@ -280,7 +280,8 @@ in it as the baseline's and the comparison's do, so that a project the Findings 
 on cannot replace a baseline; the answer says how many errors the project has of its own. While
 ``plugin-changed`` stands as an error, as it does by default, it is one of them, so the verdict
 is a refusal until the server is restarted or the plugin's file holds the bytes it was imported
-from again, where ``ddd compare``, which imports every plugin afresh, never files it.
+from again, where ``ddd compare``, which imports every plugin afresh, never files it. A plugin that
+a baseline names by its path is held to the same, and told among the baseline's findings.
 
 :guilabel:`Renamed objects` lists the objects the comparison found renamed, by id, old name and new:
 the pairs ``ddd compare --renames`` writes to a file, for migrating datasets and recordings. A
@@ -1009,8 +1010,16 @@ The Compare tab
 ~~~~~~~~~~~~~~~
 
 A baseline is refused, and told why, when it lies outside the directory ``ddd gui`` was started in,
-unreadable, not valid json, a description or a dictionary this DDD could not read, or json that is
-neither.
+which a relative path starts from, or is unreadable, not valid json, a description or a dictionary
+this DDD could not read, or json that is neither. A refusal gives, as far as the baseline could be
+read, the path of each plugin of it that changed since the server imported it: the server goes on
+running the old code, so a description refused for what such a plugin does is refused for it still
+once the plugin is mended, until ``ddd gui`` is restarted. A plugin whose import failed is imported
+again at each ask, and needs no restart; but a module that it had imported by then is kept as it
+was, so a mistake in that one takes a restart.
+
+What the comparison finds is graded by the project's build records, each finding at the strictest
+severity any of them gives it, as ``-W`` and ``--strict`` grade it for ``ddd compare``.
 
 A finding that names a place in this project leads there, as on the Findings tab: a plugin's
 comparison rule files at the declaration it is about.
@@ -1134,6 +1143,18 @@ A plugin named by its path that changed since the server imported it is reported
 ``plugin-changed`` on its file, an error by default: a module is imported once per process, so the
 server goes on running the old code until it is restarted. A module a plugin imports is not watched,
 and a plugin named as a module is not compared, so editing either takes a restart unsaid.
+
+The baseline of the Compare tab is looked at each time it is asked for, its files and each directory
+a pattern of its ``includes`` expands in, so a component saved where one matches counts at the next
+ask, and whatever else is made or removed in such a directory has the baseline read again.
+
+Some changes are noticed only once something else of the project, or of the baseline, changes too:
+
+* a build record written where the last analysis found none, elsewhere than beside the project
+  description
+* a link on the way to a file that ``includes`` or ``plugins`` names, pointed at another file, and a
+  link that a pattern matches, whose file is written afterwards
+* a file that a plugin's hook opens, such as a table beside the plugin
 
 .. _gui-guide-waiting:
 

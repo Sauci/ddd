@@ -970,7 +970,16 @@ One pair gets one verdict, whoever asks. ``ddd compare``, ``ddd check --baseline
 tab of ``ddd gui`` ask the same function, and the delivery cannot replace the baseline when any
 finding of the run is an error, whether it is the candidate's own, one carried over from the
 baseline, or the comparison's. The tab counts the open project's own errors in its verdict as the
-commands do, and its answer says how many the project has of its own.
+commands do, and its answer says how many the project has of its own. It grades what the comparison
+finds by the project's build records, in place of the ``-W`` and ``--strict`` a command is given:
+each finding, whichever check it is of, at the strictest severity any record gives it. A record
+whose ``-W`` names a check that only a plugin of the baseline registers gives the project an error
+of its own in the tab, ``plugin-invalid``: a command given that baseline takes the option, and
+``ddd check`` without one refuses it. ``ddd gui`` imports a plugin once and runs that code until it
+is restarted, so one named by its path whose file holds other bytes by now is ``plugin-changed``, an
+error by default: a plugin of the project among the project's own findings, which the Findings tab
+lists, and one of the baseline among the baseline's. A command imports every plugin afresh, and
+never files it.
 
 In a build pipeline
 -------------------

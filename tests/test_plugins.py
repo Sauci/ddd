@@ -2575,15 +2575,22 @@ class TestTheCompareHook:
         assert "is not among the candidate's plugins" in captured
         assert "this run has not loaded" not in captured
 
+    @pytest.mark.parametrize(
+        "others", [[], ["tools/silent_plugin.py"]], ids=["its only one", "its second"]
+    )
     def test_an_override_naming_a_check_of_the_baselines_plugin_is_accepted(
-        self, tree: Path, capsys: pytest.CaptureFixture[str]
+        self, tree: Path, capsys: pytest.CaptureFixture[str], others: list[str]
     ) -> None:
         """The plugin ran for the baseline, so its checks are checks this run knows; refusing
         the override said the opposite of what the same run reports beside it."""
         old, _ = two_deliveries(tree, "a", "b")
+        silent = 'from ddd.plugins import Plugin\n\nPLUGIN = Plugin(name="silent")\n'
+        write_plugin(tree / "tools", "silent_plugin.py", silent)
+        plugins = [*others, "tools/tag_plugin.py"]
         write_tree(
             tree,
             {
+                "old.ddd.json": project("P", "old-a.ddd.json", plugins=plugins),
                 "plain.ddd.json": project("P", "plain-a.ddd.json"),
                 "plain-a.ddd.json": component("A", declare("local", "X")),
             },

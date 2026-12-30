@@ -271,8 +271,9 @@ def changed_since_imported(path: Path) -> bool:
     A module is imported once per process: the first load of a file runs it, and every later one,
     whatever spelling reaches the file, hands that module out again (:func:`_load_from_path`), so
     a plugin edited since runs its old code until the process starts again. ``ddd gui``, which
-    runs for as long as its reader works, asks this of every plugin its project names by its path
-    and says so (``plugin-changed``); ``ddd check`` imports afresh, in a process of its own.
+    runs for as long as its reader works, asks this of every plugin that its project, or a
+    baseline it compares with, names by its path and says so (``plugin-changed``); ``ddd check``
+    imports afresh, in a process of its own.
 
     Told by the bytes, never by a stamp: the same bytes written again are no change. False for a
     file no module was run from - never loaded, or one whose module failed to run, which the next

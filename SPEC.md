@@ -2097,16 +2097,20 @@ Warnings:
   The member a path ends at is compared on its size, its encoding and its shape, its variable
   carrying the qualifiers, and an instance on its qualifiers and its shape. A bitfield the image
   places is compared on its size and its encoding and also on its width, in the words a size is
-  given: `as its width, the description states 4 bits and the image holds 5 bits`. A `_Bool`
-  bitfield of the image agrees with a `uint8` one of the description, which is how `ddd tool
-  from-elf` describes it ([section 7.3](#73-toolbox)), since DDD refuses a boolean bitfield. After
-  a difference of a bitfield's size or width, a note says that the A2L takes the field's bits from
-  the image and its limits from the description, so that a calibration tool reads the field as the
-  image holds it, against the description's limits; a difference of encoding keeps the note a
-  value member's has, that a tool reads the variable as the image does not hold it, since only the
-  description decides that the field is sign extended. It is one finding per variable, naming each
-  difference with what the description states and what the image holds, located at the image, and
-  a note gives the declaration the debug information names. Where the units of the image describe
+  given: `as the width of its member 'mode', the description states 4 bits and the image holds 5
+  bits`. A `_Bool` bitfield of the image agrees with a `uint8` one of the description, which is
+  how `ddd tool from-elf` describes it ([section 7.3](#73-toolbox)), since DDD refuses a boolean
+  bitfield. Where a bitfield differs in its size or width alone, a note names the field and says
+  that the A2L takes its bits from the image and its limits from the description, so that a
+  calibration tool reads it as the image holds it, against the description's limits. Any other
+  difference but one of qualifiers has the note that a tool reads the variable as the image does
+  not hold it; a bitfield's encoding is one, since only the description decides that the field is
+  sign extended. A finding with differences of both kinds has both notes. It is one finding per
+  variable, naming each difference with what the description states and what the image holds,
+  located at the image, and a note gives the declaration the debug information names. A member is
+  named by its path from the variable on, without the indices (`cells.raw`), and so once for all
+  the elements of an array, which are of one type and differ alike. Members with the same
+  difference are named together, every one of them. Where the units of the image describe
   one name at one address with two types, by the comparison [section 7.3](#73-toolbox) states but
   for the enumerators of an enum, which the description states, or a description and the symbol
   table's size for it disagree, the finding says that instead, whether or not a member of the

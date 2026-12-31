@@ -1448,9 +1448,10 @@ A build of DDD from its sources, and a release of it:
   dropped a qualifier its kind carries, went through unremarked.  Each variable placed is now
   compared with its object on the size and encoding of an element, its shape and the qualifiers the
   generated C gives its kind, and a member on the first three; the difference is the new warning
-  `elf-mismatch`, naming what the description states and what the image holds.  A consumer's
-  declaration of the variable is held to the qualifiers too, where the compiler records it, which
-  gcc does for a variable a unit uses and clang does not, so a header that drops `volatile`, or
+  `elf-mismatch`, one for each variable, naming what the description states and what the
+  image holds, and a member once for all the elements of an array.  A consumer's declaration
+  of the variable is held to the qualifiers too, where the compiler records it, which gcc
+  does for a variable a unit uses and clang does not, so a header that drops `volatile`, or
   adds it or `const`, is named.  A one-byte unsigned integer agrees with a `boolean`.  Migrating
   costs a fix or a silence: a `STRICT` build whose image disagrees with its description stops and
   writes no a2l, and `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through; a run that
@@ -1530,11 +1531,11 @@ A build of DDD from its sources, and a release of it:
   names it in a finding of its own beside the values', ending "left out of the a2l", with its
   reasons as notes.  `elf-mismatch` holds a placed bitfield to the width its description states, and
   a `_Bool` bitfield of the image agrees with the `uint8` one `ddd tool from-elf` describes it by;
-  after a difference of a bitfield's size or width its note says that the a2l takes the field's bits
-  from the image and its limits from the description.  What this asks of a project is in the list at
-  the head of this section, and the new field of `A2lOptions` is in the entry on the module
-  fragment.  Nothing is migrated for the records, which are new, and a project that wants them gives
-  the second run the image; the stricter `ddd check` is what a project meets.
+  where a bitfield differs in its size or width alone, a note names it and says that the a2l takes
+  its bits from the image and its limits from the description.  What this asks of a project is in
+  the list at the head of this section, and the new field of `A2lOptions` is in the entry on the
+  module fragment.  Nothing is migrated for the records, which are new, and a project that wants
+  them gives the second run the image; the stricter `ddd check` is what a project meets.
 
 * **A conversion may be a table of points, which the a2l carries as a `COMPU_TAB`.**  No kind of
   conversion could state what follows no factor and offset, a thermistor or a flow sensor, so such

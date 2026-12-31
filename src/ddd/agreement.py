@@ -5,7 +5,8 @@ built from, which is written by templates the project owns and edited by hand. T
 cannot promise that C is what the description says; the image can show it. Each placed variable
 is compared on four things - the size of one element, its encoding, the qualifiers the generated
 C gives its kind, and its shape - and the type each member's path ends at on the first, the
-second and the last: a qualifier belongs to the whole variable, which carries it.
+second and the last: a qualifier belongs to the whole variable, which carries it. A variable that
+differs is one finding, whatever differs in it and however many elements it has.
 
 A type is compared by what it resolves to: a ``UWORD`` declared as ``uint16_t`` agrees with a
 ``uint16``, and a ``uint32_t`` behind a ``uint16`` does not. Reading the image's debug
@@ -15,9 +16,10 @@ module only judges what they hand back, and is imported where an image is read, 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from math import prod
+from typing import Final
 
 from ddd.addresses import Held, Placed
 from ddd.elf import UNTYPED, Base, CType, Enum, Struct, Unsupported, Variable
@@ -33,6 +35,7 @@ from ddd.image_types import (
 )
 from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObject
 from ddd.models import Datatype, PointCounts, format_shape
+from ddd.pointers import BRACKETED_INDEX
 
 _NO_TYPE = Unsupported(UNTYPED)
 """What the reader says of a variable whose debug information gives no type (``-g1``): nothing
@@ -45,6 +48,34 @@ class Mismatch:
 
     message: str
     notes: tuple[str, ...] = ()
+
+
+_QUALIFIERS: Final = "qualifiers"
+_FROM_THE_IMAGE: Final = frozenset({"size", "width"})
+"""What may differ of a bitfield without a calibration tool misreading it: the a2l takes its bits
+from the image, and only its limits from the description."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Difference:
+    """One thing the image holds otherwise than the description states, and the two in words."""
+
+    what: str
+    stated: str
+    holds: str
+
+    def said(self, members: Sequence[str] = ()) -> str:
+        """The difference as a finding words it: the variable's own, or that of its ``members``."""
+        whose = f"its {self.what}"
+        if members:
+            plural = "s" if len(members) > 1 else ""
+            whose = f"the {self.what} of its member{plural} {_quoted(members)}"
+        return f"as {whose}, the description states {self.stated} and the image holds {self.holds}"
+
+
+def _quoted(names: Sequence[str]) -> str:
+    """``names`` as prose, each in quotes and none left out: each is one to mend."""
+    return listed([f"'{name}'" for name in names])
 
 
 def _named(core: CType) -> str:
@@ -85,39 +116,38 @@ def _differences(
     shape: tuple[int, ...],
     qualifiers: tuple[bool, bool] | None,
     widths: tuple[int, int] | None = None,
-) -> list[str]:
+) -> list[_Difference]:
     """What ``held`` says differently from the description: ``datatype``, which is None for a
     structure, whose members are compared where they are placed, its ``shape``, and its
     ``qualifiers`` (const and volatile) where the comparison is of the whole variable. A
     bitfield also has its ``widths``, the description's and the image's, in bits."""
     holds = peeled(held)
     core = holds.core
-    found: list[str] = []
+    found: list[_Difference] = []
     if core == _NO_TYPE:
         return found
     if datatype is not None:
         spelled = holds.typedef or _named(core)
         if kind_of(core) is None:
-            found.append(_says("type", datatype.value, f"{spelled}, which is not a number"))
+            found.append(_Difference("type", datatype.value, f"{spelled}, which is not a number"))
         else:
             found.extend(_numeric(core, datatype, spelled, bitfield=widths is not None))
     if widths is not None and widths[0] != widths[1]:
-        found.append(_says("width", *(counted(width, "bit") for width in widths)))
+        found.append(_Difference("width", *(counted(width, "bit") for width in widths)))
     if holds.dimensions != shape:
-        found.append(_says("shape", _shape(shape), _shape(holds.dimensions)))
+        found.append(_Difference("shape", _shape(shape), _shape(holds.dimensions)))
     if qualifiers is not None and qualifiers != (holds.const, holds.volatile):
-        found.append(
-            _says("qualifiers", _qualifiers(*qualifiers), _qualifiers(holds.const, holds.volatile))
-        )
+        carried = _qualifiers(holds.const, holds.volatile)
+        found.append(_Difference(_QUALIFIERS, _qualifiers(*qualifiers), carried))
     return found
 
 
-def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -> list[str]:
+def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -> list[_Difference]:
     assert isinstance(core, Base | Enum)
-    found: list[str] = []
+    found: list[_Difference] = []
     if core.size != datatype.size:
         found.append(
-            _says(
+            _Difference(
                 "size",
                 f"{counted(datatype.size, 'byte')} ({datatype.value})",
                 f"{counted(core.size, 'byte')} ({spelled})",
@@ -134,16 +164,8 @@ def _numeric(core: CType, datatype: Datatype, spelled: str, *, bitfield: bool) -
     boolean_field = bitfield and datatype is Datatype.UINT8 and kind == "a boolean"
     if kind != wanted and not one_byte_flag and not boolean_field:
         enumeration = " enumeration" if isinstance(core, Enum) else ""
-        found.append(_says("encoding", wanted, f"{kind}{enumeration}"))
+        found.append(_Difference("encoding", wanted, f"{kind}{enumeration}"))
     return found
-
-
-_QUALIFIERS = "as its qualifiers"
-_ENCODING = "as its encoding"
-
-
-def _says(what: str, stated: str, holds: str) -> str:
-    return f"as its {what}, the description states {stated} and the image holds {holds}"
 
 
 def _flat(entry: ResolvedObject) -> tuple[int, ...]:
@@ -177,36 +199,24 @@ def disagreements(dictionary: DataDictionary, placed: Placed) -> list[Mismatch]:
             continue
         symbols = sorted(by_variable[name])
         variable = symbols[0][1].variable
-        problems: list[tuple[str, list[str]]] = []
         if name in objects:
             entry = objects[name]
-            problems.append(
-                (
-                    name,
-                    _differences(
-                        variable.type,
-                        datatype=entry.datatype,
-                        shape=_flat(entry),
-                        qualifiers=(entry.is_calibration, entry.volatile),
-                    ),
-                )
+            own = _differences(
+                variable.type,
+                datatype=entry.datatype,
+                shape=_flat(entry),
+                qualifiers=(entry.is_calibration, entry.volatile),
             )
+            found.extend(_reported(variable, own))
         else:
             instance = instances[name]
-            problems.append(
-                (
-                    name,
-                    _differences(
-                        variable.type,
-                        datatype=None,
-                        shape=tuple(instance.shape),
-                        qualifiers=(instance.is_calibration, instance.volatile),
-                    ),
-                )
+            own = _differences(
+                variable.type,
+                datatype=None,
+                shape=tuple(instance.shape),
+                qualifiers=(instance.is_calibration, instance.volatile),
             )
-            problems.extend(_members(symbols, leaves))
-        bitfields = frozenset(symbol for symbol, held in symbols if held.bits is not None)
-        found.extend(_reported(variable, problems, bitfields))
+            found.extend(_reported(variable, own, _members(symbols, leaves)))
         found.extend(
             Mismatch(
                 apart.message,
@@ -268,20 +278,30 @@ def _declarations(
 
 def _members(
     symbols: Iterable[tuple[str, Held]], leaves: dict[str, ResolvedLeaf]
-) -> list[tuple[str, list[str]]]:
-    return [
-        (
-            symbol,
+) -> Iterator[tuple[str, bool, list[_Difference]]]:
+    """Each member that is placed of a variable, in the order of their paths: its path from the
+    variable on, whether it is a bitfield, and what differs of it.
+
+    A path is without its indices, and comes once: the elements of an array are of one type, as the
+    image has it and as the description does, so what is said of a member in one is so in each.
+    """
+    first: dict[str, tuple[str, Held]] = {}
+    for symbol, held in symbols:
+        first.setdefault(BRACKETED_INDEX.sub("", symbol).partition(".")[2], (symbol, held))
+    for path in sorted(first):
+        symbol, held = first[path]
+        leaf = leaves[symbol]
+        yield (
+            path,
+            held.bits is not None,
             _differences(
                 held.ctype,
-                datatype=leaves[symbol].datatype,
-                shape=tuple(leaves[symbol].shape),
+                datatype=leaf.datatype,
+                shape=tuple(leaf.shape),
                 qualifiers=None,
-                widths=_widths(leaves[symbol], held),
+                widths=_widths(leaf, held),
             ),
         )
-        for symbol, held in symbols
-    ]
 
 
 def _widths(leaf: ResolvedLeaf, held: Held) -> tuple[int, int] | None:
@@ -295,46 +315,58 @@ def _widths(leaf: ResolvedLeaf, held: Held) -> tuple[int, int] | None:
 
 
 def _reported(
-    variable: Variable, problems: list[tuple[str, list[str]]], bitfields: frozenset[str]
+    variable: Variable,
+    own: Sequence[_Difference],
+    members: Iterable[tuple[str, bool, Sequence[_Difference]]] = (),
 ) -> list[Mismatch]:
+    """The one finding of a variable that differs in itself, its ``own``, or in its ``members``
+    (:func:`_members`), and none of one that does not. A difference that several members have is
+    said once, of all of them."""
+    having: dict[_Difference, list[str]] = {}
+    fields: list[str] = []
+    misread = any(each.what != _QUALIFIERS for each in own)
+    for path, bitfield, found in members:
+        for each in found:
+            having.setdefault(each, []).append(path)
+        if bitfield and found and all(each.what in _FROM_THE_IMAGE for each in found):
+            fields.append(path)
+        elif found:
+            misread = True
+    said = [each.said() for each in own] + [each.said(paths) for each, paths in having.items()]
+    if not said:
+        return []
     return [
         Mismatch(
-            f"'{symbol}' is not held by the image as its description states: {'; '.join(found)}",
-            _notes(
-                variable,
-                qualifiers_only=all(text.startswith(_QUALIFIERS) for text in found),
-                bits_only=symbol in bitfields
-                and not any(text.startswith(_ENCODING) for text in found),
-            ),
+            f"'{variable.name}' is not held by the image as its description states: "
+            f"{'; '.join(said)}",
+            (*_consequences(misread=misread, fields=fields), *_declared(variable)),
         )
-        for symbol, found in problems
-        if found
     ]
 
 
-def _notes(variable: Variable, *, qualifiers_only: bool, bits_only: bool) -> tuple[str, ...]:
-    """What follows from the difference, in three cases. The a2l is written from the description,
+def _consequences(*, misread: bool, fields: Sequence[str]) -> list[str]:
+    """What follows from the differences, in three cases. The a2l is written from the description,
     so a size, an encoding or a shape the image does not hold is read wrongly by whoever reads
-    the a2l; a qualifier is no part of the a2l, and what changes is the code compiled from the C;
-    and a bitfield's mask is the image's, so a size or a width that differs puts only its limits
-    wrong, where an encoding misreads the field."""
-    if bits_only:
-        consequence = (
-            "the a2l takes the field's bits from the image and its limits from the description, "
-            "so a calibration tool reads the field as the image holds it, against the "
-            "description's limits"
-        )
-    elif qualifiers_only:
-        consequence = (
-            "the a2l carries no qualifier, so what differs is the code compiled from this "
-            "definition, which treats the variable as the image holds it"
-        )
-    else:
-        consequence = (
+    the a2l. A bitfield's mask is the image's, so one of the ``fields``, which differ in their size
+    or their width alone, has only its limits wrong. And a qualifier is no part of the a2l: what
+    changes is the code compiled from the C, which is said where nothing else differs."""
+    said: list[str] = []
+    if misread:
+        said.append(
             "the a2l is written from the description, so a calibration tool reads this variable "
             "as the image does not hold it"
         )
-    return (consequence, *_declared(variable))
+    if fields:
+        its, it = ("its", "it") if len(fields) == 1 else ("their", "them")
+        said.append(
+            f"the a2l takes the bits of {_quoted(fields)} from the image and {its} limits from the "
+            f"description, so a calibration tool reads {it} as the image holds {it}, against the "
+            "description's limits"
+        )
+    return said or [
+        "the a2l carries no qualifier, so what differs is the code compiled from this "
+        "definition, which treats the variable as the image holds it"
+    ]
 
 
 def _declared(variable: Variable, states: str = "declares") -> tuple[str, ...]:

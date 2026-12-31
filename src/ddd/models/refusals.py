@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -94,24 +94,49 @@ def refusals(
     there, in one sentence: in the order pydantic met them, one per place however many ways the
     value failed to be what was wanted, and none that is only the consequence of a deeper one.
 
-    ``document`` is the data that was validated, so that the place can tell a key of it from the
-    name of a union's branch (:func:`place`); without it the shape of each segment decides.
+    ``document`` is the data that was validated, that object and no copy of it, so that the place
+    can tell a key of it from the name of a union's branch (:func:`place`); without it the shape of
+    each segment decides.
     ``tags`` are the discriminator values of the tagged unions the model holds, which pydantic
     names in a location as the variant it chose. ``quoting`` adds what the value was, as the file
     spells it (:func:`written`), which a finding about a file carries and a question about a value
     just written has no need of.
     """
-    placed = [(place(item, document, tags), item) for item in error.errors(include_url=False)]
+    errors = error.errors(include_url=False)
+    leftover = {
+        item["loc"][:-1]: item["input"]
+        for item in errors
+        if item["type"] == "extra_forbidden" and item["loc"][-2:-1] == item["loc"][-1:]
+    }
+    placed = [(place(item, document, tags, leftover), item) for item in errors]
     return [(where, said(items, quoting=quoting)) for where, items in _per_place(placed)]
 
 
-def place(item: ErrorDetails, document: Any = None, tags: Collection[str] = frozenset()) -> Place:
+def place(
+    item: ErrorDetails,
+    document: Any,
+    tags: Collection[str],
+    leftover: Mapping[tuple[int | str, ...], Any],
+) -> Place:
     """The segments of a validation error's location that name a place in the document.
 
     Walked against the document where one is given: a segment that is a key of the object reached
     so far, or an index into the list reached so far, is part of the path however it is spelled -
-    ``my-plugin`` is a key, not a branch tag - and only a segment the document does not have is
-    judged by its shape.
+    ``my-plugin`` is a key, not a branch tag - but for the two names below, and only a segment the
+    document does not have is judged by its shape.
+
+    The variant of an object may be spelled as a key the object has. An axis with no ``size`` and
+    an ``axis`` left over is refused at ``definition.axis.size`` and at ``definition.axis.axis``,
+    and the first ``axis`` of each is the variant. ``leftover`` holds the value of each key its own
+    model does not have that is refused right after a step of its name, by the location of that
+    step. Where the object has that very value at that name, the step is the variant and the key
+    comes after it; where it has another, as at the first of ``limits.limits``, it is a key too.
+
+    So may the branch that refused an object for being one: an ``init`` written as ``{"bool": 1}``
+    is refused at ``init.bool`` by the branch that takes a boolean, which hands back the object and
+    says that it is no boolean. A key is refused for its own value. A plugin refusing one by itself
+    may hand back the object too, and that key is taken for the branch only where it is named like
+    a type and refused as pydantic refuses that type.
 
     The walk stays where it was on a segment the document does not have, rather than following it
     into nothing: a tag is not a step down the document, and a definition is a tagged union, so
@@ -139,7 +164,15 @@ def place(item: ErrorDetails, document: Any = None, tags: Collection[str] = froz
     parts: list[int | str] = []
     node = document
     for position, segment in enumerate(location):
+        if node is item["input"] and item["type"] == _BARE_TYPE_TAGS.get(str(segment)):
+            # The branch that refused this value for its kind, and no key of it.
+            continue
         present, child = _child(node, segment)
+        if present and leftover:
+            here = location[: position + 1]
+            if here in leftover and leftover[here] is child:
+                # The variant of this object, spelled as a key of it that its model does not have.
+                continue
         if present:
             node = child
         elif walking and not isinstance(node, dict | list):
@@ -196,12 +229,20 @@ def _mapping_key(node: Any, item: int | str) -> str | None:
     return None
 
 
-_BARE_TYPE_TAGS: Final = frozenset({"bool", "int", "float", "str", "none", "bytes"})
-"""How pydantic names the branch of a union that is a plain python type.
+_BARE_TYPE_TAGS: Final = {
+    "bool": "bool_type",
+    "int": "int_type",
+    "float": "float_type",
+    "str": "string_type",
+    "none": "none_required",
+    "bytes": "bytes_type",
+}
+"""How pydantic names the branch of a union that is a plain python type, and the type of the error
+that branch refuses an object with.
 
-The branches of an ``init`` value are spelled ``bool``, ``int`` and ``float``, which look like
-keys and are not: no key of any file format is called that, while a finding located at
-``init.bool`` names a place the document does not have.
+Two branches of an ``init`` value are spelled ``bool`` and ``str``, which look like keys and are
+not: no key of any file format is called that, while a finding located at ``init.bool`` names a
+place the document does not have. The others are those a plugin's model may have.
 """
 
 

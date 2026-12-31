@@ -3413,7 +3413,11 @@ A build of DDD from its sources, and a release of it:
   number such as `1e400` is said to be one no float64 holds.  A missing key is at the key,
   `definition.axis` where it was `definition`, a missing or unknown `kind` or `type` is at that key,
   a unit written as a string is at `units[i]`, and `file-kind` names the top level of a file that is
-  no object as json does.  The language server's and `ddd gui`'s refusals of an edit say the same
+  no object as json does.  Beside a leftover key named like the kind of its object, an `axis` in an
+  axis with no `size`, the missing key is at `definition.size`, where it was `definition.axis.size`,
+  and the leftover one is refused as well where it holds an object or an array, which hid it.  An
+  `init` written as an object is refused at the `init`, where it was at a key named `bool`, `float`
+  or `str` if it had one.  The language server's and `ddd gui`'s refusals of an edit say the same
   words.  An `init` nested more than 64 levels is `schema` at the init, in one sentence, on every
   system, where it was `init-invalid` from the analysis up to pydantic's guard against recursion
   (254 levels on Linux, about 98 on Windows), and past it `schema` at a deep pointer; at 50,000

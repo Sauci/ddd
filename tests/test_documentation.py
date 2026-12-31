@@ -4509,6 +4509,32 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
             "every interface."
         ) in piece_of_the_changelog("* **`ddd gui --host` takes the two addresses")
 
+    def test_a_key_left_over_and_a_missing_one_are_each_placed_where_the_entry_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An ``axis`` in an axis with no ``size``, named like the kind of its object, and an
+        ``init`` written as an object whose key is named like a branch pydantic tries."""
+        axis = {"name": "X", "kind": "axis", "volatile": False, "datatype": "uint8"}
+        held = {**axis, "axis": {"size": 3}, "init": {"bool": 1}}
+        declared = {"scope": "local", "definition": held}
+        listed = tmp_path / "a.ddd.json"
+        listed.write_text(
+            json.dumps({"component": {"name": "A", "interface": [declared]}}), encoding="utf-8"
+        )
+        assert main(["check", str(listed)]) == EXIT_FINDINGS
+        said = capsys.readouterr().err
+        definition = f"{listed.as_posix()}#component.interface[0].definition"
+        assert f"{definition}.size: error[schema]: Field required" in said, said
+        assert f"{definition}.axis: error[schema]: Extra inputs are not permitted" in said, said
+        assert f"{definition}.init: error[schema]: Input should be a number, a bo" in said, said
+        assert (
+            "Beside a leftover key named like the kind of its object, an `axis` in an axis with no "
+            "`size`, the missing key is at `definition.size`, where it was `definition.axis.size`, "
+            "and the leftover one is refused as well where it holds an object or an array, which "
+            "hid it. An `init` written as an object is refused at the `init`, where it was at a "
+            "key named `bool`, `float` or `str` if it had one."
+        ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
+
 
 class TestTheReleaseNote:
     """The unreleased entries are held to the tree they describe.

@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Final, NamedTuple
 
 import pytest
 from pydantic import BaseModel, ValidationError
+from pydantic_core import SchemaValidator, core_schema
 
 from conftest import (
     BLOCK_TOO_DEEP,
@@ -32,6 +33,7 @@ from conftest import (
     project,
     run_analysis,
     scalar_type,
+    struct_type,
     types,
     value_member,
     write_tree,
@@ -65,15 +67,20 @@ from ddd.loading import (
 )
 from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
+    AnyDataObject,
+    AnyType,
     ComponentFile,
     ConstantsFile,
+    Conversion,
     ProjectFile,
     RastersFile,
     SectionsFile,
     TypesFile,
     UnitsFile,
     definition_problem,
+    discriminator_tags,
 )
+from ddd.models.refusals import _BARE_TYPE_TAGS
 from ddd.paths import resolve_path
 from ddd.pointers import parent_pointer, segments
 from test_plugins import naming_the_marker, ran, write_plugin
@@ -2486,6 +2493,328 @@ class TestARefusalOfTheModelsIsWhereTheFileHasIt:
             ), line
 
 
+TOLD_APART: Final = {
+    "a definition": ("kind", AnyDataObject),
+    "a definition's conversion": ("kind", Conversion),
+    "a type": ("type", AnyType),
+    "a type of a component": ("type", AnyType),
+    "a type's conversion": ("kind", Conversion),
+    "a member's conversion": ("kind", Conversion),
+}
+"""Each place of a description that holds one of several kinds of object: the key the object is
+told apart by, and the union of its kinds."""
+
+
+def holding(place: str, held: dict[str, Any]) -> dict[str, Any]:
+    """A description with ``held`` at ``place``, one of :data:`TOLD_APART`, and nothing else a
+    model refuses."""
+    return {
+        "a definition": component("A", {"scope": "local", "definition": held}),
+        "a definition's conversion": component("A", declare("local", "X", conversion=held)),
+        "a type": types(held),
+        "a type of a component": component("A", types=[held]),
+        "a type's conversion": types(scalar_type("S_t", conversion=held)),
+        "a member's conversion": types(struct_type("S_t", value_member(conversion=held))),
+    }[place]
+
+
+def told_of_a_key(tree: Path, place: str, held: dict[str, Any], key: str) -> list[str]:
+    """What loading a description with ``held`` at ``place`` and in it ``key``, which no kind of
+    object has, reports - the key's own finding with its name taken out."""
+    files = {
+        "project.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": holding(place, {key: {"size": 3}, **held}),
+    }
+    return [
+        line.replace(f".{key}: Extra inputs", ".KEY: Extra inputs") for line in refused(tree, files)
+    ]
+
+
+NAMED_PLUGIN = '''
+"""A plugin whose block has kinds of its own, a value of either of two types, keys named like the
+ones that hold them or like a type, and a part whose keys it refuses by itself, handing back the
+whole part."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic_core import InitErrorDetails
+
+from ddd.plugins import Plugin
+
+
+class Closed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class First(Closed):
+    map: Literal["first"]
+    size: int
+
+
+class Second(Closed):
+    map: Literal["second"]
+
+
+class Yes(Closed):
+    bool: Literal["yes"]
+
+
+class No(Closed):
+    bool: Literal["no"]
+
+
+class Held(Closed):
+    held: int
+    flag: bool = Field(default=False, alias="bool")
+
+
+class Window(Closed):
+    low: int
+    high: int = Field(alias="bool")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _whole_numbers(cls, data: Any) -> Any:
+        refused = [
+            InitErrorDetails(type="int_type", loc=(key,), input=data)
+            for key in ("low", "bool")
+            if not isinstance(data[key], int)
+        ]
+        if refused:
+            raise ValidationError.from_exception_data(cls.__name__, refused)
+        return data
+
+
+class Named(Closed):
+    picked: Annotated[First | Second, Field(discriminator="map")] | None = None
+    told: Annotated[Yes | No, Field(discriminator="bool")] | None = None
+    either: int | str | None = None
+    held: Held | None = None
+    window: Window | None = None
+
+
+PLUGIN = Plugin(name="pl", object_model=Named)
+'''
+"""A plugin of one object model, :class:`Named`, whose blocks have names of pydantic's and keys of
+their own that are spelled alike."""
+
+
+class TestAKeySpelledAsAKindOrABranch:
+    """A definition, a conversion and a type are each one of several kinds, and pydantic names the
+    kind on the way to whatever it refuses of one: an axis with no ``size`` is refused at
+    ``definition.axis.size``. Where the object holds a key of that very name - an ``axis`` left
+    over in an axis - that step is the kind all the same: the key is refused where it is, as any
+    other its kind does not have, and what else is wrong is told of where that is. So is the
+    branch it names after a value that may be a number, a boolean or a string."""
+
+    @pytest.mark.parametrize(
+        "left",
+        ["X", 3, None, [1], {}, {"size": 3}, {"axis": {"axis": 1}}],
+        ids=["a-name", "a-number", "null", "an-array", "an-object", "a-size", "itself"],
+    )
+    def test_an_axis_left_over_in_an_axis_hides_no_missing_size(
+        self, tree: Path, left: Any
+    ) -> None:
+        said = declared(tree, written_out(kind="axis", dimensions=..., axis=left))
+        assert said == [
+            f"{DEFINITION}.size: Field required",
+            f"{DEFINITION}.axis: Extra inputs are not permitted (got: {json.dumps(left)})",
+        ], said
+
+    @pytest.mark.parametrize(
+        ("place", "kind"),
+        [
+            pytest.param(place, kind, id=f"{place}-{kind}".replace(" ", "-"))
+            for place, (_, union) in TOLD_APART.items()
+            for kind in sorted(discriminator_tags(union))
+        ],
+    )
+    def test_every_kind_is_told_of_it_as_of_any_other_key(
+        self, tree: Path, place: str, kind: str
+    ) -> None:
+        """Beside a second key that no kind has, so that a kind requiring nothing has two findings
+        as well."""
+        held = {TOLD_APART[place][0]: kind, "odd": 2}
+        said = told_of_a_key(tree, place, held, kind)
+        assert said == told_of_a_key(tree, place, held, "other")
+        assert sum("Extra inputs are not permitted" in line for line in said) == 2, said
+
+    @pytest.mark.parametrize(
+        ("held", "kind"),
+        [
+            ({"offset": "x"}, "linear"),
+            ({"name": 1}, "enum"),
+            ({"interpolate": 1}, "table"),
+            ({"odd": 2}, "identity"),
+        ],
+        ids=["linear", "enum", "table", "identity"],
+    )
+    def test_a_conversion_leaving_its_kind_out_is_told_of_it_too(
+        self, tree: Path, held: dict[str, Any], kind: str
+    ) -> None:
+        """The kind its other keys come to, which the file does not state."""
+        said = told_of_a_key(tree, "a definition's conversion", held, kind)
+        assert said == told_of_a_key(tree, "a definition's conversion", held, "other")
+        assert len(said) > 1, said
+
+    @pytest.mark.parametrize(
+        ("place", "held", "pointer"),
+        [
+            (
+                "a definition",
+                written_out(limits={"min": 0, "max": 1, "limits": 2}),
+                f"{DEFINITION}.limits.limits",
+            ),
+            (
+                "a type",
+                struct_type("S_t", value_member(struct=1)),
+                "types[0].members[0].struct",
+            ),
+            (
+                "a type",
+                struct_type("S_t", {**value_member(), "kind": "axis", "axis": 1}),
+                "types[0].members[0].axis",
+            ),
+        ],
+        ids=["the-key-holding-it", "the-kind-of-its-type", "a-kind-it-may-not-state"],
+    )
+    def test_where_no_kinds_are_told_apart_it_is_a_key_and_nothing_else(
+        self, tree: Path, place: str, held: dict[str, Any], pointer: str
+    ) -> None:
+        """Spelled as the key that holds its object, or as a kind in an object that has none."""
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": holding(place, held),
+        }
+        said = refused(tree, files)
+        assert any(line.startswith(f"{pointer}: Extra inputs are not") for line in said), said
+
+    def test_three_axes_in_one_file_may_each_have_one(self, tree: Path) -> None:
+        axes = [written_out(name=name, kind="axis", dimensions=..., axis=name) for name in "XYZ"]
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", *({"scope": "local", "definition": x} for x in axes)),
+        }
+        said = refused(tree, files)
+        assert said == [
+            line
+            for i, name in enumerate("XYZ")
+            for line in (
+                f"component.interface[{i}].definition.size: Field required",
+                f"component.interface[{i}].definition.axis: Extra inputs are not permitted "
+                f'(got: "{name}")',
+            )
+        ], said
+
+    def test_an_axis_and_its_conversion_may_each_have_one(self, tree: Path) -> None:
+        converted = {"kind": "linear", "linear": [1], "offset": []}
+        axis = written_out(kind="axis", dimensions=..., axis="X", conversion=converted)
+        said = declared(tree, axis)
+        assert said == [
+            f"{DEFINITION}.conversion.offset: Input should be a valid number (got: [])",
+            f"{DEFINITION}.conversion.linear: Extra inputs are not permitted (got: [1])",
+            f"{DEFINITION}.size: Field required",
+            f'{DEFINITION}.axis: Extra inputs are not permitted (got: "X")',
+        ], said
+
+    def test_a_kind_nobody_declares_is_told_of_beside_it(self, tree: Path) -> None:
+        """Refused at the key that tells the kinds of a conversion apart, a step further down."""
+        axis = written_out(kind="axis", dimensions=..., size=3, axis=1)
+        said = declared(tree, {**axis, "conversion": {"kind": "cubic"}})
+        assert said == [
+            f"{DEFINITION}.conversion.kind: Input should be 'identity', 'linear', 'enum', "
+            "'string' or 'table' (got: \"cubic\")",
+            f"{DEFINITION}.axis: Extra inputs are not permitted (got: 1)",
+        ], said
+
+    @pytest.mark.parametrize("key", ["bool", "str"])
+    def test_an_init_written_as_an_object_is_refused_whole(self, tree: Path, key: str) -> None:
+        """Refused by the branch that takes a boolean and the one that takes a string, and not at a
+        key of the object that is spelled as either."""
+        held = {key: 1}
+        said = declared(tree, written_out(kind="value_block", dimensions=[2], init=held))
+        assert said == [
+            f"{DEFINITION}.init: Input should be a number, a boolean, a string or an array "
+            f"(got: {json.dumps(held)})"
+        ], said
+
+    def test_an_element_of_an_init_written_as_an_object_is_refused_whole(self, tree: Path) -> None:
+        said = declared(
+            tree, written_out(kind="value_block", dimensions=[2], init=[0, {"bool": 1}])
+        )
+        assert said == [
+            f"{DEFINITION}.init[1]: Input should be a number, a boolean or an array "
+            '(got: {"bool": 1})'
+        ], said
+
+    @pytest.mark.parametrize("name", ["bool", "int", "float", "str", "none", "bytes"])
+    def test_a_branch_is_named_and_refuses_an_object_as_pydantic_has_it(self, name: str) -> None:
+        """Those of an ``init`` and those a plugin's model may have; a release of pydantic is free
+        to change the name and the refusal."""
+        branch = getattr(core_schema, f"{name}_schema")()
+        either = SchemaValidator(core_schema.union_schema([branch, core_schema.date_schema()]))
+        with pytest.raises(ValidationError) as refused_by:
+            either.validate_python({name: 1})
+        first = refused_by.value.errors()[0]
+        assert first["loc"] == (name,)
+        assert first["type"] == _BARE_TYPE_TAGS[name]
+
+    @pytest.mark.parametrize(
+        ("block", "said"),
+        [
+            (
+                {"picked": {"map": "first", "first": {"size": 3}}},
+                [
+                    "picked.size: Field required",
+                    'picked.first: Extra inputs are not permitted (got: {"size": 3})',
+                ],
+            ),
+            (
+                {"told": {"bool": "maybe"}},
+                ["told.bool: Input should be 'yes' or 'no' (got: \"maybe\")"],
+            ),
+            (
+                {"either": {"int": 1}},
+                ['either: Input should be a whole number or a string (got: {"int": 1})'],
+            ),
+            ({"held": {}}, ["held.held: Field required"]),
+            (
+                {"held": {"held": 1, "bool": []}},
+                ["held.bool: Input should be a valid boolean (got: [])"],
+            ),
+            (
+                {"window": {"low": [], "bool": []}},
+                [
+                    f"window.{key}: Input should be a valid integer "
+                    '(got: {"low": [], "bool": []})'
+                    for key in ("low", "bool")
+                ],
+            ),
+        ],
+        ids=[
+            "a-kind",
+            "the-key-of-a-kind",
+            "a-type",
+            "the-key-holding-it",
+            "a-value",
+            "a-key-the-plugin-refuses",
+        ],
+    )
+    def test_a_plugin_s_names_and_its_keys_are_told_apart(
+        self, tree: Path, block: dict[str, Any], said: list[str]
+    ) -> None:
+        write_plugin(tree / "tools", "named.py", NAMED_PLUGIN)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/named.py"]),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
+        }
+        placed = [f"{DEFINITION}.extensions.pl.{line}" for line in said]
+        assert refused(tree, files) == placed
+
+
 PYTHON_SPELLINGS = (
     "Value error",
     "valid tuple",
@@ -3525,6 +3854,18 @@ class TestWhatADumpedDictionaryIsToldAboutItself:
         assert len(bag) == 2, messages(bag)
         assert "d.json#extensions.a-b: error[schema]" in messages(bag), messages(bag)
         assert "d.json#extensions.c-d: error[schema]" in messages(bag), messages(bag)
+
+    def test_a_key_spelled_as_the_kind_of_its_conversion_hides_nothing(self, tree: Path) -> None:
+        held = {"conversion": {"kind": "linear", "linear": {"offset": 1}, "offset": []}}
+        said = messages(self._dumped(tree, objects=[held]))
+        assert "#objects[0].conversion.linear: error[schema]: Extra inputs are not" in said, said
+        assert "#objects[0].conversion.offset: error[schema]: Input should be a valid" in said, said
+
+    def test_a_key_spelled_as_a_kind_of_type_is_a_key_of_a_dumped_type(self, tree: Path) -> None:
+        """A dictionary lists its structures alone, and its ``types`` are of one kind."""
+        said = messages(self._dumped(tree, types=[{"struct": 1, "scalar": 2}]))
+        for key in ("struct", "scalar"):
+            assert f"#types[0].{key}: error[schema]: Extra inputs are not" in said, said
 
 
 class TestTheRootsIncludesReplaced:

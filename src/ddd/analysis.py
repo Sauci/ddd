@@ -2616,11 +2616,10 @@ class _Analysis:
         what ``incomplete-project`` exists to say, whether the run was given one component or
         a whole project.
 
-        A project root read under the same floor is no component read alone: ``--standalone``
-        holds the checks back for the whole project, and the run was handed every file the
-        project lists, so what a declaration names and no file declares is missing from the
-        project rather than from the run. A declaration dropped for it is an omission there,
-        and is said.
+        A project root read under the same floor is another case: ``--standalone`` holds the
+        checks back for the whole project, and the run was handed every file the project lists,
+        so what a declaration names and no file declares is missing from the project rather than
+        from the run. A declaration dropped for it is an omission there, and is said.
         """
         return (
             self._bag.policy.standalone

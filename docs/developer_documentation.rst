@@ -253,7 +253,7 @@ module under ``ddd.lsp``.
      - what the data means
    * - ``analysis``
      - ``ddd.addresses``, ``ddd.agreement``, ``ddd.analysis``, ``ddd.compare``,
-       ``ddd.deliveries``, ``ddd.image_types``
+       ``ddd.deliveries``, ``ddd.image_types``, ``ddd.unshown``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
        ``analysis``
      - ownership, agreement between components, references; whether one dictionary may replace

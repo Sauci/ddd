@@ -155,6 +155,7 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.compare": "analysis",
     "ddd.deliveries": "analysis",
     "ddd.image_types": "analysis",
+    "ddd.unshown": "analysis",
     # the backends
     "ddd.backends": "backends",
     "ddd.backends.base": "backend_base",

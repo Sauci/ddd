@@ -220,21 +220,23 @@ analysis, so everything DDD can decide from the file in front of it is still rep
 plugin registers with ``needs_every_component`` is held back with them (see :doc:`plugins`).
 Beside
 ``--baseline``, a producer the candidate lost is said by the comparison instead, as an error the
-floor does not reach (``missing-producer`` below). Of a component checked alone, a declaration
-one of the nine drops is left out of the dictionary in silence as well, because
+floor does not reach (``missing-producer`` below). A variable that no file given lets the run
+resolve is said by the comparison too, as an error (``uncompared-object``). Of a component checked
+alone, a declaration one of the nine drops is left out of the dictionary in silence as well, because
 ``incomplete-project`` - the trace a dropped declaration leaves when the finding that says
 why is silenced - has nothing to say where the missing file is the reason: the constant, the
 raster or the type is declared, in a file this run was not handed. Given a project root, the
 flag holds the nine back all the same and keeps that trace for them: the run was handed every
 file the project lists, so what no file declares is missing from the project. The trace stays
 as well for the other cause it has, a check the caller's own ``-W`` relaxed, which takes a
-variable out of ``ddd list`` and ``ddd dump`` whether the run was given one component or a
-whole project.
-Whether a check needs the whole project is stated where the check itself is - ``ddd checks``
-marks each one ``(project)`` - and that is what keeps this set, the one the language server
-holds back for a file no build claims (see :doc:`editor_integration`) and the one the
-per-component target of the CMake integration silences (see :doc:`build_integration`) from
-drifting apart.
+variable out of ``ddd list`` and ``ddd dump`` whether the run was given one component or a whole
+project. A project file that lists a component and the files it shares, given with ``--standalone``
+and ``--baseline``, is how such a component is compared with its predecessor:
+:ref:`comparing-a-component-on-its-own` has the rules. Whether a check needs the whole project is
+stated where the check itself is - ``ddd checks`` marks each one ``(project)`` - and that is what
+keeps this set, the one the language server holds back for a file no build claims (see
+:doc:`editor_integration`) and the one the per-component target of the CMake integration silences
+(see :doc:`build_integration`) from drifting apart.
 
 The flag sets the floor rather than having the last word: an explicit ``-W`` on the same run
 still wins, so a supplier who does want to hear about outputs nobody reads asks for that one
@@ -1082,19 +1084,32 @@ registry can be read in one place.
        a build where the new condition is false. DDD cannot weigh one condition against another and
        takes a replacement as the builds the object is present in changing. A
        ``-W changed-condition`` relaxation does not reach it. The condition of an input of a
-       component read alone is the reader's own where the candidate is one component file too and
-       does not produce the object, and is then never this check.
+       component read alone is the reader's own where the candidate is read alone too and does not
+       produce the object, and is then never this check.
    * - ``reused-name``
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
        was renamed or removed, and a new one took the spelling. Nothing about the delivery
        looks broken, and a dataset or a recording keyed by the name binds to the wrong storage. A
        project that reuses names deliberately can relax it with ``-W reused-name=warning``.
+   * - ``uncompared-object``
+     - error
+     - a variable of a component read alone, or of what it is compared with, is not resolved by the
+       files given for that side, as where none of them declares a constant, a type, an axis or a
+       measurement it needs, so whether it changed is not known, and what is not known cannot be
+       said to replace anything. It is said of two declarations that read the same too, once for
+       each variable, with a note on what to give for it to be compared: a project file listing the
+       component and the files it shares, which ``ddd check --standalone --baseline`` takes on
+       either side. :ref:`comparing-a-component-on-its-own` shows it. Where a fault in the files
+       given is all that leaves the variable unresolved, the analysis of that side names the fault,
+       and there is no note.
    * - ``removed-constant``
      - error
      - a constant of the baseline is gone, so a reader that uses its macro no longer builds. It
        is an error whether or not an object is dimensioned by it, because a macro is what a
-       reader compiled against the baseline's headers names.
+       reader compiled against the baseline's headers names. One that a variable told as
+       ``uncompared-object`` needs, and that no file given declares now, may be in a file the run
+       was not shown, and is told with that variable instead.
    * - ``renamed-object``
      - warning
      - an object of the baseline is offered under a different name and no component read it;
@@ -1115,7 +1130,9 @@ registry can be read in one place.
        object ends up in, and the raster which DAQ event a calibration tool measures it on.
        The initial value compares as the bytes it produces, so respelling one without moving
        a byte is not a change; on a structured variable the three storage properties are the
-       variable's own and are reported at it, once, rather than under every member.
+       variable's own and are reported at it, once, rather than under every member. What the project
+       of a component read alone states of an input of it is no change of any of these but the
+       volatility: the component's file had none of it to say.
    * - ``narrowed-limits``
      - warning
      - the physical limits of an object got tighter, so calibrated data may no longer fit.
@@ -1140,17 +1157,19 @@ registry can be read in one place.
        value it was not written for. The ends are weighed as ``narrowed-limits`` weighs them.
    * - ``changed-owner``
      - warning
-     - another component produces the object now.
+     - another component produces the object now. The one that the project of a component read alone
+       has for an input of it is no change.
    * - ``changed-condition``
      - warning
      - the preprocessor condition of an object changed; one added or replaced on an object a
        component reads, or on an output of a component read alone, is ``narrowed-condition``
-       instead. On an input of a component read alone, where the candidate is one component file too
-       and does not produce the object, one replaced is this check and one added is
-       ``removed-input``.
+       instead. On an input of a component read alone, where the candidate is read alone too and
+       does not produce the object, one replaced is this check and one added is ``removed-input``.
    * - ``changed-a2l``
      - warning
-     - the a2l entry of an object changed.
+     - the a2l entry of an object changed; what the project of a component read alone states of the
+       entry of an input of it is no change, unless it leaves out of the a2l what the component
+       asked for there.
    * - ``project-mismatch``
      - warning
      - the two sides of the comparison describe differently named projects, so the baseline is
@@ -1169,6 +1188,15 @@ registry can be read in one place.
      - info
      - the candidate declares a constant the baseline did not, which no reader of the baseline
        can be disturbed by.
+   * - ``uncompared-point-counts``
+     - info
+     - neither side stores the number of points of a curve, a map or an axis, and no file given for
+       a component read alone says so of it, so whether that changed is not known. Once for a side,
+       naming the tables; a project that does store the counts is ``changed-interface`` at each of
+       them, with a note saying what the component was taken to store. ``point_counts`` answers it,
+       stated by the component that produces the table, or by a project file that lists the
+       component, which ``ddd check --standalone --baseline`` takes and asks of the other side as
+       well.
    * - ``narrowed-read-limits``
      - info
      - the physical limits of a measurement a component reads, or of an output measurement of a
@@ -1176,11 +1204,10 @@ registry can be read in one place.
        for.
    * - ``removed-input``
      - info
-     - an input of a component read alone is gone, or, where the candidate is one component file
-       too and does not produce the object, is put under a condition where it had none: the
-       component stops reading it, in every build or in some, which harms nobody. Only for a
-       baseline that is a component file, whose dictionary records no reader but the component
-       itself.
+     - an input of a component read alone is gone, or, where the candidate is read alone too and
+       does not produce the object, is put under a condition where it had none: the component stops
+       reading it, in every build or in some, which harms nobody. Only for a baseline read alone,
+       whose dictionary records no reader but the components it was given.
 
 The producing component wins
 ----------------------------

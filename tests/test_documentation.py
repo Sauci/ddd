@@ -14531,15 +14531,14 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         assert "An input the component stopped reading is ``removed-input``" in flat
 
     INPUTS_CONDITION: ClassVar[dict[str, str]] = {
-        "removed-input": "is gone, or, where the candidate is one component file too and does not "
+        "removed-input": "is gone, or, where the candidate is read alone too and does not "
         "produce the object, is put under a condition where it had none: the component stops "
         "reading it, in every build or in some, which harms nobody",
         "narrowed-condition": "The condition of an input of a component read alone is the "
-        "reader's own where the candidate is one component file too and does not produce the "
-        "object, and is then never this check",
-        "changed-condition": "On an input of a component read alone, where the candidate is one "
-        "component file too and does not produce the object, one replaced is this check and one "
-        "added is",
+        "reader's own where the candidate is read alone too and does not produce the object, and "
+        "is then never this check",
+        "changed-condition": "On an input of a component read alone, where the candidate is read "
+        "alone too and does not produce the object, one replaced is this check and one added is",
     }
     """What each home of the three checks says of the condition of an input of a component read
     alone, by the check it says it at."""
@@ -14559,8 +14558,8 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
     def test_the_specification_and_the_comparison_page_say_whose_condition_it_is(self) -> None:
         spec = flattened(SPEC)
         for sentence in (
-            "Where the candidate is one component file too, the component's next version, and does "
-            "not produce the object, a condition added to the input **shall** therefore be "
+            "Where the candidate is read alone too, the component's next version, and does not "
+            "produce the object, a condition added to the input **shall** therefore be "
             "`removed-input`, the component reading the object in fewer builds, and one replaced "
             "by another, or dropped, **shall** be `changed-condition`, since the component may "
             "then read the object in a build where it did not.",
@@ -14571,27 +14570,29 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
             "A project defines every object it holds, under its producer's condition or, where "
             "`missing-producer` is relaxed and nobody in it produces the object, under that of its "
             "first declaration",
-            "which another component than the one handed over may have stated. An archived "
-            "dictionary does not say how it was read, and is taken for a project's.",
+            "which another component than the one handed over may have stated. A project root read "
+            "alone records the condition of an object that several of its components read in the "
+            "same way, and it is graded as a project's. An archived dictionary does not say how it "
+            "was read, and is taken for a project's.",
             "an input nobody in it produces being its own error, though the condition of that "
             "input is graded as above.",
             "so a comparison with such a dump on either side takes it for a whole project's, whose "
             "readers it records as they were and whose conditions say where its objects are.",
             "The condition of an input of a component read alone is the reader's own and not the "
-            "object's where the candidate is one component file too and does not produce the "
-            "object, and is then never this check (above).",
-            "On an input of a component read alone, where the candidate is one component file too "
-            "and does not produce the object, the condition is the reader's own (above): replaced "
-            "or dropped it is this check, and added it is `removed-input`.",
+            "object's where the candidate is read alone too and does not produce the object, and "
+            "is then never this check (above).",
+            "On an input of a component read alone, where the candidate is read alone too and does "
+            "not produce the object, the condition is the reader's own (above): replaced or "
+            "dropped it is this check, and added it is `removed-input`.",
         ):
             assert sentence in spec, sentence
         page = flattened(COMPARING_DELIVERIES)
         for sentence in (
-            "The condition of an input of a component read alone, a baseline that is one component "
-            "file, is graded apart where the candidate is one component file too, the component's "
-            "next version, and does not produce the object. Neither file then holds a producer of "
-            "what the component reads, so the condition recorded on the object is the one the "
-            "component reads it under, and not the one the object is there under.",
+            "The condition of an input of a component read alone is graded apart where the "
+            "candidate is read alone too, the component's next version, and does not produce the "
+            "object. Neither side then holds a producer of what the component reads, so the "
+            "condition recorded on the object is the one the component reads it under, and not the "
+            "one the object is there under.",
             "Added, it is ``removed-input``, an information, the component reading the object in "
             "fewer builds; replaced or dropped, it is ``changed-condition``, since the component "
             "may then read the object in a build where it did not.",
@@ -14776,6 +14777,190 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
         ):
             assert said in page, said
         assert "So a supplier's gate grades a removal by what one file can know" not in page
+
+
+class TestWhatAComponentReadAloneWasNotShownIsSaid:
+    """What a run was not shown of a component is not taken for unchanged: a variable that no file
+    given lets it resolve is ``uncompared-object``, an error, and a table of which nobody says where
+    it stores its number of points is ``uncompared-point-counts``, an information. What only a
+    producer states of an input is shown by the project for the first time, and is no change. Each
+    home of the comparison says so, and the way out of the first two; ``test_compare_alone.py``
+    holds the code to it."""
+
+    TABLES: ClassVar[dict[str, str]] = {
+        "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
+        "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
+    }
+
+    ROWS: ClassVar[dict[str, str]] = {
+        "uncompared-object": "a variable of a component read alone, or of what it is compared "
+        "with, is not resolved by the files given for that side, as where none of them declares a "
+        "constant, a type, an axis or a measurement it needs, so whether it changed is not known",
+        "uncompared-point-counts": "neither side stores the number of points of a curve, a map or "
+        "an axis, and no file given for a component read alone says so of it, so whether that "
+        "changed is not known",
+        "changed-storage": "the project of a component read alone states of an input of it is no "
+        "change",
+        "changed-owner": "the project of a component read alone has for an input of it is no "
+        "change",
+        "changed-a2l": "the a2l entry of an object changed; what the project of a component read "
+        "alone states of the entry of an input of it is no change, unless it leaves out of the a2l "
+        "what the component asked for there",
+    }
+    """What the registry and the row of each table say, by the check they say it at."""
+
+    def test_the_registry_and_each_table_say_it_at_each_check(self) -> None:
+        for check, said in self.ROWS.items():
+            assert said in CHECKS[check].description, check
+            for name, text in self.TABLES.items():
+                row = text.split("- ``" + check + "``\n", 1)[1].split("\n   * - ", 1)[0]
+                assert said in flattened(row), (name, check)
+
+    def test_the_specification_defines_reading_alone_once(self) -> None:
+        spec = flattened(SPEC)
+        assert spec.count("**read alone**") == 1
+        for sentence in (
+            "A side given as a description is **read alone** where the run was not shown the rest "
+            "of its project: a component file, which has no project around it, and whatever is "
+            "read under `--standalone`, that being what the option says.",
+            "A project root under the option is read alone too: it lists a component and the files "
+            "it shares",
+            "and what is said here of a component read alone is said of each component it lists",
+            "A project root does not show that it is a part of another project, and is read alone "
+            "only where the run is given the option.",
+            "With `--standalone` and `--baseline` together it compares two versions of a component "
+            "without the rest of their project, or a project with the component it takes in, the "
+            "component given as its file or as a project root listing it and the files it shares",
+        ):
+            assert sentence in spec, sentence
+
+    def test_the_specification_says_what_each_of_the_three_is(self) -> None:
+        spec = flattened(SPEC)
+        for sentence in (
+            "Where a component that the baseline does not list produces the object in the "
+            "candidate, it **shall** therefore be no `changed-storage`, no `changed-a2l` and no "
+            "`changed-owner`. It is known not to be listed only where the candidate has every "
+            "component of the baseline by its name: one that is not there may be the producer, "
+            "under a new name.",
+            "where a component of the baseline asked for it and the candidate leaves it out, that "
+            "**shall** be `changed-a2l`, and where none did, it is no change.",
+            "The volatility, which every declaration states, is still compared, and so are the "
+            "interface, the limits and the condition. A component of the baseline that produces "
+            "the object now did change, whether or not it read the object before, and each of "
+            "them is reported.",
+            "a verdict that passed over it would be a verdict on the other variables alone: it "
+            "**shall** be `uncompared-object`, an error.",
+            "The first is asked of either side of a comparison in which one is read alone. Of two "
+            "projects read whole it is asked of neither",
+            "It is said of two declarations that read the same as well, since what they name may "
+            "have changed behind them",
+            "The side that such a component is compared with is asked as well, a project read "
+            "whole among them. A variable that the files given leave unresolved by a fault of "
+            "their own - a size that is no whole number, an axis that is a curve - is told too, "
+            "without that note where neither side lacks a file",
+            "One that the other side does not declare is gone or new, and graded so, unless that "
+            "side is an archived dictionary, which may lack the variable for the same reason and "
+            "does not say so: it is then this check.",
+            "In a comparison with a component read alone, a constant that one side declares, and "
+            "that the other lacks for a variable told as `uncompared-object`, is told with that "
+            "variable and is neither gone nor new: it may be there in a file the run was not "
+            "shown, a component taking from a shared file now what it declared itself before. "
+            "Where a variable that is new, or gone, is all that names it, what is said of that "
+            "one names no constant, and the constant is gone, or new.",
+            "two such dumps that both lack one are compared without a word on it",
+            "It is said once for a side, naming the tables (five at most, and how many more), and "
+            "not where neither side says it, as two component files delivered to one project do.",
+            "Where the other side does store the counts, the table is `changed-interface` whether "
+            "or not it stored them all along, because a reader built without them takes every "
+            "value from the wrong place, and a note says what the silent side was taken to store, "
+            "and what to give if that is wrong.",
+        ):
+            assert sentence in spec, sentence
+
+    def test_the_specification_and_the_comparison_page_name_the_ways_out(self) -> None:
+        spec, page = flattened(SPEC), flattened(COMPARING_DELIVERIES)
+        for sentence in (
+            "A component that declares the type or the constant itself, or the axis or the "
+            "measurement as an input ([section 3.2](#32-software-component-description)), is "
+            "compared whole, and so is one handed over with the files it shares, by a project "
+            "root listing them, under `--standalone`.",
+            "A project that the component is taken into is compared with that root by "
+            "`ddd check --standalone --baseline`, and a plain `ddd check` of the project stays "
+            "beside it, since the option holds back the checks that need every component.",
+            "A project that can live with not knowing relaxes the check, and is then told of such "
+            "a variable that it is gone, new or renamed, and nothing else that its declaration "
+            "shows. Of one that an archived dictionary does not hold it is told nothing, nor of a "
+            "constant that is told with such a variable (`removed-constant`, below).",
+        ):
+            assert sentence in spec, sentence
+        for sentence in (
+            "What the note asks for is a project file that lists the component and the files it "
+            "shares with others, kept with each delivery",
+            "``--standalone`` belongs to it.",
+            "A type or a constant that is the component's own needs no such file: declared in the "
+            "component, under its ``types`` or its ``constants`` "
+            "(:doc:`file_formats/component`), it is compared with it. Nor does an axis or a "
+            "measurement that another component produces, where this one declares it as an input.",
+            "The project file brings back two more things: the event and the cycle of a raster "
+            "that the component names, and the blocks that it states for a plugin, which only a "
+            "project names. Two component files are compared without either, and nothing says so.",
+            "A project that can live with not knowing relaxes the check, "
+            "``-W uncompared-object=ignore``. It is then told of such a variable that it is gone, "
+            "new or renamed, and of nothing else, a datatype that the component's own file changed "
+            "among it. Of one that an archived dictionary does not hold it is told nothing at all, "
+            "and so of a constant that the component declared for such a variable and takes from a "
+            "shared file now.",
+            "the project is what is checked, and the baseline is the project file that lists the "
+            "component and the files it was compiled with, ``ddd check PROJECT --standalone "
+            "--baseline COMPONENT_AND_FILES``. The project is given as its description, since "
+            "``ddd check`` takes an archived dictionary for the baseline alone. A plain "
+            "``ddd check`` of the project stays beside it",
+            "The archived dictionary of the project the component was compiled in is no "
+            "substitute, because it asks more",
+            "with a note saying what was assumed and what to give if that is wrong",
+        ):
+            assert sentence in page, sentence
+
+    def test_the_comparison_page_says_when_a_producer_and_a_constant_are_told(self) -> None:
+        page = flattened(COMPARING_DELIVERIES)
+        for sentence in (
+            "A component of the baseline that now produces the input did change, whether or not it "
+            "read it before, and is told as any other. So is each input that the project gives a "
+            "producer while it does not list every component of the baseline by its name: the "
+            "producer may be the one that is not there, renamed.",
+            "One that a component read alone declared itself, and takes from a file it shares now, "
+            "is neither gone nor new where a variable that both versions have needs it: the "
+            "finding on that variable names the constant "
+            "(:ref:`comparing-a-component-on-its-own`).",
+        ):
+            assert sentence in page, sentence
+
+    def test_the_check_reference_says_where_such_a_constant_is_told(self) -> None:
+        page = flattened(CONSISTENCY_CHECKS)
+        for sentence in (
+            "One that a variable told as ``uncompared-object`` needs, and that no file given "
+            "declares now, may be in a file the run was not shown, and is told with that variable "
+            "instead.",
+            "Where a fault in the files given is all that leaves the variable unresolved, the "
+            "analysis of that side names the fault, and there is no note.",
+        ):
+            assert sentence in page, sentence
+
+    def test_the_pages_beside_it_lead_to_the_section_that_has_the_rules(self) -> None:
+        label = ".. _comparing-a-component-on-its-own:\n\nComparing a component on its own\n---"
+        assert label in PAGES["docs/comparing_deliveries.rst"]
+        reference = ":ref:`comparing-a-component-on-its-own`"
+        for name in ("docs/consistency_checks.rst", "docs/file_formats/component.rst"):
+            assert reference in flattened(PAGES[name]), name
+        assert (
+            "A variable whose type, size or axis another file declares fails it too, since what it "
+            "was and is cannot be known from the component's file: a project file listing the "
+            "component and the files it shares, given for both sides, has it compared."
+        ) in flattened(COMMAND_LINE_INTERFACE)
+        assert (
+            "Comparing such a component with a project names the tables of which nobody said it "
+            "(``uncompared-point-counts``"
+        ) in flattened(PAGES["docs/data_dictionary.rst"])
 
 
 class TestOneVerdictOnOnePairWhoeverAsks:
@@ -23132,27 +23317,32 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
-    """A project root under ``--standalone`` keeps the nine held back and is no component read
-    alone, so a declaration one of them drops is ``incomplete-project``. The claim is
-    ``test_cli.py``'s ``TestStandalone``, both roots over one component."""
+    """A project root under ``--standalone`` keeps the nine held back and was handed every file it
+    lists, so a declaration one of them drops is ``incomplete-project``, where one of a component
+    file is not. The claim is ``test_cli.py``'s ``TestStandalone``, both roots over one component.
+    Its readers and its producers are what the run was not shown all the same, so a comparison
+    grades it as a component read alone, which is ``test_compare_alone.py``'s."""
 
     def test_spec_4_says_it(self) -> None:
         after = SPEC.split("`incomplete-project` is not one of them")[1]
         paragraph = flattened(after.split("\n\n")[0])
         for claim in (
             "a run that holds them back for a component read alone weighs the cause instead",
-            "A project root under `--standalone` keeps the nine held back and is no component "
-            "read alone: it was handed every file it lists, so a declaration one of the nine "
-            "drops there is `incomplete-project`.",
+            "A project root under `--standalone` keeps the nine held back, and a declaration one "
+            "of them drops there is `incomplete-project` all the same: the run was handed every "
+            "file the project lists, so what none of them declares is missing from the project "
+            "and not from the run.",
+            "A comparison grades such a root as it grades a component read alone, since who else "
+            "reads and produces its objects is what the run was not shown",
         ):
             assert claim in paragraph, claim
 
     def test_spec_7_says_it(self) -> None:
         assert (
-            "Given a project root, `--standalone` holds the same checks back project-wide, which "
-            "is rarely wanted, and a declaration one of them drops is `incomplete-project` all "
-            "the same, the run having been handed every file the project lists "
-            "([section 4](#4-consistency-checks))."
+            "Given a project root, `--standalone` holds the same checks back project-wide, which, "
+            "outside a comparison ([section 4.1](#41-comparing-two-deliveries)), is rarely wanted, "
+            "and a declaration one of them drops is `incomplete-project` all the same, the run "
+            "having been handed every file the project lists ([section 4](#4-consistency-checks))."
         ) in flattened(SPEC)
 
     def test_the_check_reference_says_it(self) -> None:
@@ -23168,11 +23358,11 @@ class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
 
     def test_the_analysis_says_it(self) -> None:
         assert (
-            "A project root read under the same floor is no component read alone: "
-            "``--standalone`` holds the checks back for the whole project, and the run was handed "
-            "every file the project lists, so what a declaration names and no file declares is "
-            "missing from the project rather than from the run. A declaration dropped for it is "
-            "an omission there, and is said."
+            "A project root read under the same floor is another case: ``--standalone`` holds the "
+            "checks back for the whole project, and the run was handed every file the project "
+            "lists, so what a declaration names and no file declares is missing from the project "
+            "rather than from the run. A declaration dropped for it is an omission there, and is "
+            "said."
         ) in flattened(_Analysis._silenced_by_construction.__doc__ or "")
 
     def test_the_policy_says_it(self) -> None:

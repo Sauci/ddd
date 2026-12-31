@@ -89,4 +89,5 @@ Each answers a review, named here by its date.
 | 2026-12-30 | 2026-12-25 | [A key written `null` is a key left out](plans/2026-12-30-null-beside-a-typename.md) | [#123](https://github.com/Sauci/ddd/pull/123), merged 2026-12-31 |
 | 2026-12-31 | 2026-12-25 | [A leftover key named like its object's kind hides nothing](plans/2026-12-31-keys-named-like-a-kind.md) | [#124](https://github.com/Sauci/ddd/pull/124), merged 2026-12-31 |
 | 2026-12-31 | 2026-12-25 | [What a rule refuses is told at the key it is about](plans/2026-12-31-findings-at-their-key.md) | [#125](https://github.com/Sauci/ddd/pull/125), merged 2026-12-31 |
-| 2026-12-31 | 2026-12-25 | [One warning for a variable the image holds otherwise](plans/2026-12-31-one-mismatch-per-variable.md) |  |
+| 2026-12-31 | 2026-12-25 | [One warning for a variable the image holds otherwise](plans/2026-12-31-one-mismatch-per-variable.md) | [#126](https://github.com/Sauci/ddd/pull/126), merged 2026-12-31 |
+| 2026-12-31 | 2026-12-25 | [A component compared alone says what it was not shown](plans/2026-12-31-a-component-compared-alone.md) |  |

@@ -1634,9 +1634,11 @@ run that holds them back for a component read alone weighs the cause instead, an
 nothing where it is itself the reason nobody did - a declaration dropped because its constant
 lives in a file nobody handed over is not an omission. What is left is a declaration a caller's
 own `-W` took out of the dictionary, which is as true of a component read alone as of a whole
-project. A project root under `--standalone` keeps the nine held back and is no component read
-alone: it was handed every file it lists, so a declaration one of the nine drops there is
-`incomplete-project`.
+project. A project root under `--standalone` keeps the nine held back, and a declaration one of them
+drops there is `incomplete-project` all the same: the run was handed every file the project lists,
+so what none of them declares is missing from the project and not from the run. A comparison grades
+such a root as it grades a component read alone, since who else reads and produces its objects is
+what the run was not shown ([section 4.1](#41-comparing-two-deliveries)).
 
 A declaration dropped as unresolvable still counts for the ownership checks: a consumer of
 an object whose producing declaration was dropped is not `missing-producer`, an output
@@ -2243,23 +2245,34 @@ decided it of the delivery it compares against as much as of its own: a project 
 `-W missing-producer=ignore` can compare its branch against its trunk, as `ddd check` of either is
 clean. The Compare tab reads it under the relaxations that every build record of the project makes.
 What reaches it as well is `--standalone`, which states how the file was handed over rather than how
-strictly the run grades. A baseline that is a component file is a component read alone, and the
-readers its dictionary records are the component's own and nobody else's, because the run was not
-shown the rest. An output of it is therefore taken as read by every grade that waits on a reader,
-with a message that does not claim to know who read it, where "no component read it" is a claim
-about components the run never saw: gone it is `removed-object`, renamed `renamed-read-object`,
-given a condition or another one `narrowed-condition`, turned `volatile` `changed-interface`, and
-the limits of a measurement widened are `widened-limits` and narrowed `narrowed-read-limits`. An
-input the component stopped reading is `removed-input`, an information, because a component that
-reads less harms nobody, and any other change of an input is graded as one of an object its
-component reads, but for its condition, below. An object it declares `local` keeps its grade,
-`removed-unused-object`, because no other component can read it, as it keeps every grade of an
-object nobody reads. The condition of an input is graded apart. The baseline holds no producer
-of the object an input names, so the condition its dictionary records on it is the reader's own
+strictly the run grades.
+
+A side given as a description is **read alone** where the run was not shown the rest of its project:
+a component file, which has no project around it, and whatever is read under `--standalone`, that
+being what the option says. A project root under the option is read alone too: it lists a component
+and the files it shares, which is how a component that names their types and constants is handed
+over (`uncompared-object`, below), and what is said here of a component read alone is said of each
+component it lists.
+
+The readers the dictionary of a baseline read alone records are the component's own and nobody
+else's, because the run was not shown the rest. An output of it is therefore taken as read by every
+grade that waits on a reader, with a message that does not claim to know who read it, where "no
+component read it" is a claim about components the run never saw: gone it is `removed-object`,
+renamed `renamed-read-object`, given a condition or another one `narrowed-condition`, turned
+`volatile` `changed-interface`, and the limits of a measurement widened are `widened-limits` and
+narrowed `narrowed-read-limits`. A reader that a project root lists beside the component, and whose
+declaration resolves, is known, and is the one named. An input the component stopped reading is
+`removed-input`, an information, because a component that reads less harms nobody, and any other
+change of an input is graded as one of an object its component reads, but for its condition, below.
+An object it declares `local` keeps its grade, `removed-unused-object`, because no other component
+can read it, as it keeps every grade of an object nobody reads.
+
+The condition of an input is graded apart. The baseline holds no producer of the object an input
+names, so the condition its dictionary records on it is the reader's own
 ([section 3.3.1](#331-one-object-several-declarations)): it says in which builds the component
 reads the object, and not in which builds the object is there, which is its producer's to say and
-which that run was not shown. Where the candidate is one component file too, the component's next
-version, and does not produce the object, a condition added to the input **shall** therefore be
+which that run was not shown. Where the candidate is read alone too, the component's next version,
+and does not produce the object, a condition added to the input **shall** therefore be
 `removed-input`, the component reading the object in fewer builds, and one replaced by another, or
 dropped, **shall** be `changed-condition`, since the component may then read the object in a build
 where it did not. Neither is `narrowed-condition`, whose reason is a reader that looks for an object
@@ -2270,21 +2283,50 @@ component that produces the object itself now states the condition on its output
 every object it holds, under its producer's condition or, where `missing-producer` is relaxed and
 nobody in it produces the object, under that of its first declaration
 ([section 3.3.1](#331-one-object-several-declarations)), which another component than the one handed
-over may have stated. An archived dictionary does not say how it was read, and is taken for a
-project's.
+over may have stated. A project root read alone records the condition of an object that several of
+its components read in the same way, and it is graded as a project's. An archived dictionary does
+not say how it was read, and is taken for a project's.
+
+What only its producer states of an object - the initial value, the section, the raster, the format
+and the name the A2L shows it by, and that it is the producer - a baseline read alone does not hold
+of an input whose producer it was not given. The project the component is taken into shows it for
+the first time, which is no word on what it was. Where a component that the baseline does not list
+produces the object in the candidate, it **shall** therefore be no `changed-storage`, no
+`changed-a2l` and no `changed-owner`. It is known not to be listed only where the candidate has
+every component of the baseline by its name: one that is not there may be the producer, under a new
+name. Whether the A2L carries the object is not its producer's alone to state, one component that
+asks for it being enough ([section 3.3.1.3](#3313-presentation)): where a component of the baseline
+asked for it and the candidate leaves it out, that **shall** be `changed-a2l`, and where none did,
+it is no change. What the A2L shows of a member is its type's to state, which both sides hold, and
+is compared. The volatility, which every declaration states, is still compared, and so are the
+interface, the limits and the condition. A component of the baseline that produces the object now
+did change, whether or not it read the object before, and each of them is reported.
+
+What a run was not shown can also be what a variable is made of. One whose size is a constant, whose
+type, or whose axis no file given for a side declares is in no dictionary
+([section 4](#4-consistency-checks)), and a verdict that passed over it would be a verdict on the
+other variables alone: it **shall** be `uncompared-object`, an error. Where a table stores its
+number of points is the project's to say too, and a component read alone that does not say it leaves
+it open, which is `uncompared-point-counts`. The first is asked of either side of a comparison in
+which one is read alone. Of two projects read whole it is asked of neither: what one of them left
+out is a fault of its own, which its analysis reports.
+
 `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` tell from the
 file itself that a baseline is one component, and read it under the floor `ddd check --standalone`
 reads a component under - the checks that need every component, held back
 ([section 4](#4-consistency-checks)) - whether or not the run said so, because a component given as
-the baseline is read one way by every caller.
-`ddd compare` has no `--standalone` of its own: a component file given as the baseline is read under
-that floor, as above, and one given as the candidate is read as a project's file is, an input nobody
-in it produces being its own error, though the condition of that input is graded as above.
-Two versions of a component with inputs are therefore compared
-with `ddd check --baseline --standalone`, the command that takes the option. An archived dictionary
-carries no mark of how it was read, `ddd dump --standalone` included: the mark is a change of the
-format and is *planned*, so a comparison with such a dump on either side takes it for a whole
-project's, whose readers it records as they were and whose conditions say where its objects are.
+the baseline is read one way by every caller. A project root does not show that it is a part of
+another project, and is read alone only where the run is given the option. `ddd compare` has no
+`--standalone` of its own: a component file given as the baseline is read under that floor, as
+above, and one given as the candidate is read as a project's file is, an input nobody in it produces
+being its own error, though the condition of that input is graded as above. Two versions of a
+component with inputs are therefore compared with `ddd check --baseline --standalone`, the command
+that takes the option. An archived dictionary carries no mark of how it was read,
+`ddd dump --standalone` included: the mark is a change of the format and is *planned*, so a
+comparison with such a dump on either side takes it for a whole project's, whose readers it records
+as they were and whose conditions say where its objects are. Nor does it say which variables were
+left out of it: two such dumps that both lack one are compared without a word on it.
+
 A candidate given as a description is analysed too, and
 all of its findings are reported at their own severities, and its renames are written, whatever
 errors the baseline carries: a broken baseline withholds nothing of the candidate's, and one that
@@ -2421,8 +2463,8 @@ compile:
   says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
   only the warning below and does not reach this error; the same narrowing of an object nobody
   reads, and a condition going away, stay `changed-condition`. The condition of an input of a
-  component read alone is the reader's own and not the object's where the candidate is one component
-  file too and does not produce the object, and is then never this check (above).
+  component read alone is the reader's own and not the object's where the candidate is read alone
+  too and does not produce the object, and is then never this check (above).
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2443,6 +2485,31 @@ compile:
   deliberately relaxes the check with `-W reused-name=warning`. It is said once, at the name; two
   instances that have a leaf in common are told instead at each path at which both have one, that
   being what a dataset is keyed by.
+- `uncompared-object`: a variable of a component read alone names a constant, a type, an axis or a
+  measurement that no file given for that side declares, itself or through what it names: a
+  structure with a member of such a type, a curve over an axis of such a size. The dictionary of
+  that side then holds neither its size nor its datatype, so whether it changed is not known, and
+  what is not known cannot be said to replace anything. It is said of two declarations that read the
+  same as well, since what they name may have changed behind them: once for each variable, with what
+  is missing (five names at most, and how many more), the side it is missing on, and a note on what
+  to give for the variable to be compared. The side that such a component is compared with is asked
+  as well, a project read whole among them. A variable that the files given leave unresolved by a
+  fault of their own - a size that is no whole number, an axis that is a curve - is told too,
+  without that note where neither side lacks a file: the analysis of that side names the fault, and
+  a run that relaxes that finding knows no more of the variable. The variable is paired as any other
+  is, by the `id` its declaration states or by its name, so its rename, and its name's passing to
+  another variable, are told beside it. One that the other side does not declare is gone or new, and
+  graded so, unless that side is an archived dictionary, which may lack the variable for the same
+  reason and does not say so: it is then this check. A component that declares the type or the
+  constant itself, or the axis or the measurement as an input
+  ([section 3.2](#32-software-component-description)), is compared whole, and so is one handed over
+  with the files it shares, by a project root listing them, under `--standalone`. A project that the
+  component is taken into is compared with that root by `ddd check --standalone --baseline`, and a
+  plain `ddd check` of the project stays beside it, since the option holds back the checks that need
+  every component. A project that can live with not knowing relaxes the check, and is then told of
+  such a variable that it is gone, new or renamed, and nothing else that its declaration shows. Of
+  one that an archived dictionary does not hold it is told nothing, nor of a constant that is told
+  with such a variable (`removed-constant`, below).
 - `missing-producer`: an object or an instance had a producer in the baseline, and the candidate,
   given as a dumped dictionary, has a component that still reads it and none that produces it. A
   dictionary dumped from a project that failed is written all the same, and with no producer the
@@ -2462,7 +2529,11 @@ compile:
 - `removed-constant`: a constant of the baseline is gone. A reader that uses its macro no
   longer builds, so it is an error whether or not an object is dimensioned by it. A constant
   has no `id`, so one renamed is this finding for the old name and `added-constant` for the
-  new one.
+  new one. In a comparison with a component read alone, a constant that one side declares, and that
+  the other lacks for a variable told as `uncompared-object`, is told with that variable and is
+  neither gone nor new: it may be there in a file the run was not shown, a component taking from a
+  shared file now what it declared itself before. Where a variable that is new, or gone, is all that
+  names it, what is said of that one names no constant, and the constant is gone, or new.
 
 Warnings, because behaviour or tooling changes while no consumer is certain to become wrong,
 `widened-limits` being the one where a consumer can:
@@ -2500,7 +2571,8 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
   writes: the two values as JSON, cut short past a few elements when the array is long, with the
   first index at which they part named beside them. An object stating no `init` stores zeros, so
   adding `0`, `[0, 0]` or `""` to one that had none moves no byte and is no change, in either
-  direction.
+  direction. What the project of a component read alone states of an input of it is no change of any
+  of these but the volatility (above).
 - `narrowed-limits`: the physical limits got tighter, so calibrated data may no longer
   fit; it is the grade of calibration data and of a measurement nobody reads. The two ends
   are compared with the relative tolerance of `limits-out-of-range`
@@ -2521,22 +2593,24 @@ Warnings, because behaviour or tooling changes while no consumer is certain to b
 - `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement
   of a component read alone, got wider, so a reader sized for the range of the baseline may meet a
   value it was not written for. The ends are weighed as `narrowed-limits` weighs them.
-- `changed-owner`: another component produces the object now, or one does where none did.
+- `changed-owner`: another component produces the object now, or one does where none did. The
+  producer that the project of a component read alone has for an input of it is no change (above).
 - `changed-condition`: the preprocessor condition changed, namely the producer's, which is
   the one the dictionary records on the object
   ([section 3.3.1](#331-one-object-several-declarations)). A condition going away is this
   check whoever reads the object, because the object is then in every build; one added or
   replaced is this check only for an object nobody reads, and `narrowed-condition` where a
-  component reads it or it is an output of a component read alone. On an input of a component
-  read alone, where the candidate is one component file too and does not produce the object, the
-  condition is the reader's own (above): replaced or dropped it is this check, and added it is
-  `removed-input`.
+  component reads it or it is an output of a component read alone. On an input of a component read
+  alone, where the candidate is read alone too and does not produce the object, the condition is the
+  reader's own (above): replaced or dropped it is this check, and added it is `removed-input`.
 - `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as resolved,
   [section 3.3.1](#331-one-object-several-declarations)), `format` or `display_identifier`. The
   instance's name at the head of a composed `display_identifier` is not a change of it, a rename of
   the variable being the leaf's `renamed-object` or `renamed-read-object`; one a leaf's own member
   states has no such head. A changed unit is `changed-interface`, and descriptions, of objects and
-  of enumerators alike, are not compared.
+  of enumerators alike, are not compared. What the project of a component read alone states of the
+  entry of an input of it is no change, unless it leaves out of the A2L what the component asked for
+  there (above).
 - `project-mismatch`: the two dictionaries name different projects, so the baseline is
   probably not the predecessor of this candidate.
 - `missing-plugin`: the baseline or the candidate records a plugin
@@ -2564,9 +2638,20 @@ Information:
   measurement of a component read alone, got tighter, which is an information, because a reader
   still gets values inside the range it was written for.
 - `removed-input`: an input of a baseline that is a component read alone is gone, or, where the
-  candidate is one component file too and does not produce the object, is put under a condition
-  where it had none: the component stops reading it, in every build or in some, which harms nobody.
-  Reported only for a component file.
+  candidate is read alone too and does not produce the object, is put under a condition where it had
+  none: the component stops reading it, in every build or in some, which harms nobody. Reported only
+  against a baseline read alone.
+- `uncompared-point-counts`: neither side stores the number of points of a curve, a map or an axis,
+  and no file given for a component read alone says so of it: not its project, which was not given
+  or states no `point_counts` ([section 3.1](#31-project-description)), and not the component
+  producing it ([section 3.2](#32-software-component-description)). DDD takes such a table to store
+  none, as in a project that says nothing, and the project the component comes from may say
+  otherwise, so whether that changed is not known. It is said once for a side, naming the tables
+  (five at most, and how many more), and not where neither side says it, as two component files
+  delivered to one project do. Where the other side does store the counts, the table is
+  `changed-interface` whether or not it stored them all along, because a reader built without them
+  takes every value from the wrong place, and a note says what the silent side was taken to store,
+  and what to give if that is wrong.
 
 A `removed-object` or `removed-unused-object` finding, or a `removed-input` one of an input that is
 gone, carries a note when exactly one addition in the candidate is identical to it in interface,
@@ -3359,7 +3444,10 @@ is *planned*.
 DDD is a command line tool, so that it can be driven from make, batch and CI jobs. It offers at
 least:
 
-- `ddd check`: checking a project ([section 4](#4-consistency-checks)).
+- `ddd check`: checking a project ([section 4](#4-consistency-checks)). With `--standalone` and
+  `--baseline` together it compares two versions of a component without the rest of their project,
+  or a project with the component it takes in, the component given as its file or as a project root
+  listing it and the files it shares ([section 4.1](#41-comparing-two-deliveries)).
 - `ddd compare`: comparing two deliveries ([section 4.1](#41-comparing-two-deliveries)), the
   baseline before the candidate, or `ddd check --baseline` for both questions in one exit code;
   `--plugin` loading the plugins of an archived candidate, `--renames` writing the old-to-new name
@@ -3475,9 +3563,10 @@ unless `--standalone` is given to `ddd check`, `ddd list` or `ddd dump`, which h
 the nine checks that need every component of a project, and every plugin check registered
 as needing one ([section 4](#4-consistency-checks)), the same set the editor holds back
 ([section 7.2](#72-editor-integration)); an explicit `-W` on the same run still wins.
-Given a project root, `--standalone` holds the same checks back project-wide, which is
-rarely wanted, and a declaration one of them drops is `incomplete-project` all the same, the run
-having been handed every file the project lists ([section 4](#4-consistency-checks)).
+Given a project root, `--standalone` holds the same checks back project-wide, which, outside a
+comparison ([section 4.1](#41-comparing-two-deliveries)), is rarely wanted, and a declaration one of
+them drops is `incomplete-project` all the same, the run having been handed every file the project
+lists ([section 4](#4-consistency-checks)).
 
 `ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` take
 `--no-plugins`, which imports none of the plugins a project names and reports each as

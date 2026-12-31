@@ -1684,7 +1684,10 @@ it gave up: bytes written under a file's old stamp (``writeUnseen``), or a file 
 names, such as a baseline. Each gives the analysis 30 s (``CHANGE_ANALYSIS_WAIT_MS``), within the
 journey's minute. A journey that fails because the system had no buffer space for a connection of
 the browser's (``net::ERR_NO_BUFFER_SPACE``) has how the machine's sockets stand, as Windows' own
-``netsh`` and ``netstat`` tell it, attached to its result (``socketsAttached``).
+``netsh`` and ``netstat`` tell it, attached to its result (``socketsAttached``). Chromium itself
+brings that about: it asks Windows for a random port for each connection, and Windows refuses one
+now and then though thousands are free. ``SWITCHED_OFF``, in ``gui/playwright.config.ts``, has the
+journeys' browser ask for none.
 
 ``openedGui``, a fixture beside ``copiedGui``, serves a copy of the demo as a reader's own ``ddd
 gui`` serves it: started without ``--no-browser``, so that it opens a browser, with the

@@ -33245,6 +33245,18 @@ class TestTheJourneysAreRunAsThePageSays:
             "(``socketsAttached``)."
         ) in self.SAID
 
+    def test_the_journeys_browser_asks_windows_for_no_random_port(self) -> None:
+        switched_off = re.search(r"\nconst SWITCHED_OFF = \[\n(.*?)\n\];\n", self.CONFIG, re.S)
+        assert switched_off is not None
+        assert '  "TcpPortRandomizationWin",' in switched_off.group(1)
+        assert "args: [`--disable-features=${SWITCHED_OFF.join(" in self.CONFIG
+        assert (
+            "Chromium itself brings that about: it asks Windows for a random port for each "
+            "connection, and Windows refuses one now and then though thousands are free. "
+            "``SWITCHED_OFF``, in ``gui/playwright.config.ts``, has the journeys' browser ask for "
+            "none."
+        ) in self.SAID
+
     @staticmethod
     def choosers_filled(text: str) -> list[str]:
         """The calls of ``fill``, of ``clear`` - which is ``fill("")`` - and of a select-all

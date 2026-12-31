@@ -1,5 +1,30 @@
 import { defineConfig } from "@playwright/test";
 
+// What Chromium is told to switch off: all that Playwright 1.63 tells it to, and
+// `TcpPortRandomizationWin`. With that one on, Chromium asks Windows for a random port for each of
+// its connections, and Windows refuses one now and then though thousands are free
+// (https://crbug.com/572515601): a page then does not load, with `net::ERR_NO_BUFFER_SPACE`.
+// Chromium takes the last such list alone, so Playwright's names are repeated here, and a journey
+// of helpers.spec.ts compares the two. From 1.65 on Playwright names it itself, and this can go.
+const SWITCHED_OFF = [
+  "AvoidUnnecessaryBeforeUnloadCheckSync",
+  "DestroyProfileOnBrowserClose",
+  "DialMediaRouteProvider",
+  "GlobalMediaControls",
+  "HttpsUpgrades",
+  "LensOverlay",
+  "MediaRouter",
+  "PaintHolding",
+  "ThirdPartyStoragePartitioning",
+  "BlockOriginHeaderModificationOnRedirect",
+  "Translate",
+  "AutoDeElevate",
+  "OptimizationHints",
+  "msForceBrowserSignIn",
+  "msEdgeUpdateLaunchServicesPreferredVersion",
+  "TcpPortRandomizationWin",
+];
+
 // One worker: every test starts its own `ddd gui` over its own copy of the demo, and the journeys
 // are few. Locally, PLAYWRIGHT_CHANNEL=msedge drives the installed Edge, which needs no download.
 export default defineConfig({
@@ -17,6 +42,7 @@ export default defineConfig({
   use: {
     browserName: "chromium",
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+    launchOptions: { args: [`--disable-features=${SWITCHED_OFF.join(",")}`] },
     trace: "retain-on-failure",
     // An action - a press, a fill, a hover - whose control is not there, and a wait for a request,
     // a response or an event that does not come, fail within 15 s rather than at the journey's

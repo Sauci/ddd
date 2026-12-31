@@ -649,7 +649,7 @@ class _Handler(BaseHTTPRequestHandler):
     """Keep the connection open for the next request, rather than closing after every answer.
 
     A page asks this server twenty-odd times to open a panel, and under HTTP/1.0 each ask cost a
-    connection of its own. On windows that ran the machine out of the ports it hands connections:
+    connection of its own. On windows any one of them can be refused, with thousands of ports free:
     a suite of browser journeys, all of them against 127.0.0.1, was refused one with
     ``ERR_NO_BUFFER_SPACE`` at a point that moved from run to run. The same twenty asks now share
     the handful of connections the browser keeps. Every answer here carries a ``Content-Length``,

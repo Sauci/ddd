@@ -23,6 +23,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    field_validator,
     model_validator,
 )
 
@@ -36,6 +37,7 @@ from ddd.models.common import (
     first_fall,
     format_number,
 )
+from ddd.models.refusals import RefusedAtError
 
 
 class _Frozen(BaseModel):
@@ -109,12 +111,13 @@ class LinearConversion(_Frozen):
     offset: Real = 0.0
     """What raw zero stands for, in the physical unit."""
 
-    @model_validator(mode="after")
-    def _factor_not_zero(self) -> LinearConversion:
-        if self.factor == 0.0:
+    @field_validator("factor")
+    @classmethod
+    def _factor_not_zero(cls, factor: float) -> float:
+        if factor == 0.0:
             msg = "factor must not be zero"
             raise ValueError(msg)
-        return self
+        return factor
 
     def to_physical(self, raw: float) -> float:
         return raw * self.factor + self.offset
@@ -199,15 +202,16 @@ class EnumConversion(_Frozen):
                 ]
         return data
 
-    @model_validator(mode="after")
-    def _unique_names(self) -> EnumConversion:
+    @field_validator("enumerators")
+    @classmethod
+    def _unique_names(cls, enumerators: tuple[Enumerator, ...]) -> tuple[Enumerator, ...]:
         seen: set[str] = set()
-        for enumerator in self.enumerators:
+        for index, enumerator in enumerate(enumerators):
             if enumerator.name in seen:
                 msg = f"duplicate enumerator name '{enumerator.name}'"
-                raise ValueError(msg)
+                raise RefusedAtError(msg, index, "name")
             seen.add(enumerator.name)
-        return self
+        return enumerators
 
     @property
     def values(self) -> tuple[int, ...]:
@@ -333,7 +337,7 @@ class TableConversion(_Frozen):
     def _two_points_to_read_between(self) -> TableConversion:
         if self.interpolate and len(self.points) < 2:
             msg = "a conversion table that interpolates needs at least two points"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "points")
         return self
 
     def covers(self, raw: float) -> bool:

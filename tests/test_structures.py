@@ -152,7 +152,7 @@ class TestReadingTypes:
         # The union tags are not keys of the document, so the pointers carry no '.scalar' or
         # '.struct' segment - an editor resolves them against what is actually written.
         pointers = [diagnostic.location.pointer for diagnostic in bag if diagnostic.location]
-        assert pointers == ["types[0]", "types[1].members[0]"]
+        assert pointers == ["types[0].datatype", "types[1].members[0].datatype"]
         assert "enum conversion 'E_t' requires an integer datatype, got 'float32'" in messages(bag)
         assert "enum conversion 'F_t' requires an integer datatype, got 'boolean'" in messages(bag)
 

@@ -1719,8 +1719,8 @@ Errors:
 - `duplicate-component`: two files declare the same component name.
 - `duplicate-type`: two files declare the same type name. Unlike the four vocabulary checks
   below, it is the across-files case alone: one file declaring a name twice is refused as it
-  is read, `schema` at that file ([section 3.7](#37-type-description)), because a types file
-  is validated as a whole before anything looks at what other files declare.
+  is read, `schema` at the second `name` ([section 3.7](#37-type-description)), because a types
+  file is validated as a whole before anything looks at what other files declare.
 - `duplicate-unit`: a unit is declared more than once, within one file or across files
   ([section 3.8](#38-unit-vocabulary)).
 - `duplicate-section`: a memory section is declared more than once, within one file or

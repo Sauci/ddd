@@ -144,7 +144,8 @@ class TestOpaqueMembers:
         """The rule every ``typename`` member already has; an external name changes nothing."""
         _, bag = run_analysis(tree, opaque_project(**stated))
         assert checks(bag) == ["schema"]
-        assert "t.ddd.json#types[1].members[0]:" in messages(bag)
+        (key,) = stated
+        assert f"t.ddd.json#types[1].members[0].{key}:" in messages(bag)
         assert "already fixes what this value means" in messages(bag)
 
     def test_a_bits_member_cannot_name_one(self, tree: Path) -> None:

@@ -17,7 +17,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from ddd.models.common import SECTION_NAME_PATTERN, FileRoot
 
@@ -70,12 +70,13 @@ class SectionDeclaration(BaseModel):
         """Whether the running software can write the section."""
         return self.access is SectionAccess.READ_WRITE
 
-    @model_validator(mode="after")
-    def _alignment_is_a_power_of_two(self) -> SectionDeclaration:
-        if self.alignment & (self.alignment - 1):
-            msg = f"alignment {self.alignment} is not a power of two"
+    @field_validator("alignment")
+    @classmethod
+    def _alignment_is_a_power_of_two(cls, alignment: int) -> int:
+        if alignment & (alignment - 1):
+            msg = f"alignment {alignment} is not a power of two"
             raise ValueError(msg)
-        return self
+        return alignment
 
 
 class SectionsFile(FileRoot):

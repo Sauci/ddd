@@ -56,6 +56,7 @@ from pydantic import (
     StringConstraints,
     TypeAdapter,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -81,6 +82,7 @@ from ddd.models.objects import (
     refuse_string_misuse,
     stated_keys,
 )
+from ddd.models.refusals import RefusedAtError
 
 BITS_PER_BYTE = 8
 
@@ -118,7 +120,7 @@ def check_string_member_shape(member: MemberKind, dimensions: WrittenShape) -> N
     """
     if member is MemberKind.BITS:
         msg = "a 'bits' member holds no string; a string is a 'value' member of one dimension"
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "member")
     if len(dimensions) != 1:
         spelled = "none" if not dimensions else str(len(dimensions))
         msg = (
@@ -126,7 +128,7 @@ def check_string_member_shape(member: MemberKind, dimensions: WrittenShape) -> N
             f"{spelled}; an array of strings is written as an array of structures with a "
             f"string member"
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "dimensions")
 
 
 class Member(BaseModel):
@@ -261,7 +263,15 @@ class Member(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _a_named_type_is_not_restated(self) -> Member:
+        if self.typename is not None:
+            refuse_restating(self.typename, stated_keys(self))
+        return self
+
+    @model_validator(mode="after")
     def _a_string_member_is_a_one_dimensional_byte_array(self) -> Member:
+        """Asked after :meth:`_a_named_type_is_not_restated`: a string stated beside a ``typename``
+        has to go, and is not told of the dimension it would need."""
         refuse_string_misuse(
             self.datatype,
             self.conversion,
@@ -271,12 +281,6 @@ class Member(BaseModel):
         )
         if isinstance(self.conversion, StringConversion):
             check_string_member_shape(self.member, self.dimensions)
-        return self
-
-    @model_validator(mode="after")
-    def _a_named_type_is_not_restated(self) -> Member:
-        if self.typename is not None:
-            refuse_restating(self.typename, stated_keys(self))
         return self
 
     @model_validator(mode="after")
@@ -291,13 +295,13 @@ class Member(BaseModel):
         if self.member is MemberKind.BITS:
             if self.dimensions:
                 msg = "a 'bits' member has no 'dimensions'"
-                raise ValueError(msg)
+                raise RefusedAtError(msg, "dimensions")
             if self.bits is None:
                 msg = "a 'bits' member needs a 'bits'"
-                raise ValueError(msg)
+                raise RefusedAtError(msg, "bits")
         elif self.bits is not None:
             msg = "a 'value' member has no 'bits'"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "bits")
         return self
 
     @model_validator(mode="after")
@@ -314,21 +318,21 @@ class Member(BaseModel):
                 f"a bitfield needs a base integer datatype, got the declared type "
                 f"'{self.typename}'; only an integer can carry one in c"
             )
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "typename")
         assert self.datatype is not None
         if not self.datatype.is_integer:
             msg = (
                 f"a bitfield needs an integer datatype, got '{self.datatype.value}'; only an "
                 f"integer can carry one in c"
             )
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "datatype")
         capacity = self.datatype.size * BITS_PER_BYTE
         if self.bits > capacity:
             msg = (
                 f"a bitfield of {self.bits} bits does not fit in '{self.datatype.value}', which "
                 f"holds {capacity}"
             )
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "bits")
         return self
 
 
@@ -357,10 +361,10 @@ class StructType(BaseModel):
     @model_validator(mode="after")
     def _member_names_are_distinct(self) -> StructType:
         seen: set[str] = set()
-        for member in self.members:
+        for index, member in enumerate(self.members):
             if member.name in seen:
                 msg = f"structure '{self.name}' declares member '{member.name}' twice"
-                raise ValueError(msg)
+                raise RefusedAtError(msg, "members", index, "name")
             seen.add(member.name)
         return self
 
@@ -596,10 +600,10 @@ def check_distinct_type_names(entries: tuple[StructType | ScalarType | ExternalT
     business: that is ``duplicate-type``, reported with a note at the declaration kept.
     """
     seen: set[str] = set()
-    for entry in entries:
+    for index, entry in enumerate(entries):
         if entry.name in seen:
             msg = f"type '{entry.name}' is already declared in this file"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, index, "name")
         seen.add(entry.name)
 
 
@@ -620,10 +624,11 @@ class TypesFile(FileRoot):
     member all the same: an empty structure is not c.
     """
 
-    @model_validator(mode="after")
-    def _type_names_are_distinct(self) -> TypesFile:
-        check_distinct_type_names(self.types)
-        return self
+    @field_validator("types")
+    @classmethod
+    def _type_names_are_distinct(cls, types: tuple[AnyType, ...]) -> tuple[AnyType, ...]:
+        check_distinct_type_names(types)
+        return types
 
 
 def bitfield_range(datatype: Datatype, bits: int) -> tuple[Number, Number]:

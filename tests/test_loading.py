@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import codecs
 import copy
 import itertools
@@ -10,10 +11,10 @@ import math
 import sys
 from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, ClassVar, Final, NamedTuple
+from typing import Annotated, Any, ClassVar, Final, NamedTuple
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import AfterValidator, BaseModel, TypeAdapter, ValidationError
 from pydantic_core import SchemaValidator, core_schema
 
 from conftest import (
@@ -80,7 +81,7 @@ from ddd.models import (
     definition_problem,
     discriminator_tags,
 )
-from ddd.models.refusals import _BARE_TYPE_TAGS
+from ddd.models.refusals import _BARE_TYPE_TAGS, RefusedAtError, refusals
 from ddd.paths import resolve_path
 from ddd.pointers import parent_pointer, segments
 from test_plugins import naming_the_marker, ran, write_plugin
@@ -2493,6 +2494,469 @@ class TestARefusalOfTheModelsIsWhereTheFileHasIt:
             ), line
 
 
+MODE: Final = {"kind": "enum", "name": "Mode_t", "enumerators": {"M_OFF": 0}}
+LISTED: Final = {"kind": "table", "interpolate": False, "points": [[0, 1], [1, 2]]}
+TEXT_KIND: Final = {"kind": "string"}
+"""Three conversions that ask something of the keys beside them."""
+
+ARRAY_OF_STRINGS = "an array of strings is written as an array of structures with a string member"
+"""How the refusal of a string's shape ends."""
+
+
+def stating(where: str, **stated: Any) -> tuple[str, dict[str, Any]]:
+    """The pointer to an object, ``a definition``, ``a member`` or ``a type``, and a description
+    of that object alone: what the format asks of one, with each key in ``stated`` written over it
+    and each given as ``...`` left out."""
+    member, scalar = value_member("v", "uint8"), scalar_type("S_t", "uint8")
+    base = {"a definition": written_out(), "a member": member, "a type": scalar}[where]
+    written = {key: value for key, value in {**base, **stated}.items() if value is not ...}
+    return {
+        "a definition": (DEFINITION, component("A", {"scope": "local", "definition": written})),
+        "a member": ("types[0].members[0]", types(struct_type("S_t", written))),
+        "a type": ("types[0]", types(written)),
+    }[where]
+
+
+RULED_PLUGIN = '''
+"""A plugin whose block has a rule over two of its keys, refused by an error of its own."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from ddd.plugins import Plugin
+
+
+class LateError(ValueError):
+    at = (12, 0)
+
+
+class Ruled(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: int
+    end: int
+
+    @model_validator(mode="after")
+    def _in_order(self) -> Ruled:
+        if self.start > self.end:
+            raise LateError("the start is after the end")
+        return self
+
+
+PLUGIN = Plugin(name="pl", object_model=Ruled)
+'''
+"""A plugin whose error names no key, though it has an ``at``: a time of day."""
+
+
+def rules_naming_no_key() -> set[str]:
+    """The functions that refuse an object of a model as a whole and name no key: of each validator
+    of a whole model of DDD's, itself and what it calls, that raise something else than a
+    ``RefusedAtError`` or assert something with a message, which pydantic takes for a refusal too.
+    """
+    functions: dict[str, list[ast.FunctionDef]] = {}
+    asking: list[str] = []
+    package = Path(str(loading_module.__file__)).parent
+    for path in [*(package / "models").glob("*.py"), package / "ir.py"]:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.FunctionDef):
+                functions.setdefault(node.name, []).append(node)
+                if any("model_validator" in ast.unparse(by) for by in node.decorator_list):
+                    asking.append(node.name)
+    found: set[str] = set()
+    asked: set[str] = set()
+    while asking:
+        name = asking.pop()
+        if name in functions and name not in asked:
+            asked.add(name)
+            for node in [part for function in functions[name] for part in ast.walk(function)]:
+                if isinstance(node, ast.Call):
+                    asking.append(ast.unparse(node.func).rpartition(".")[2])
+                elif isinstance(node, ast.Raise):
+                    if not ast.unparse(node).startswith("raise RefusedAtError("):
+                        found.add(name)
+                elif isinstance(node, ast.Assert) and node.msg is not None:
+                    found.add(name)
+    return found
+
+
+class TestARuleIsToldAtTheKeyItIsAbout:
+    """A rule the models hold of what a key says, or of keys together, is told at the key it is
+    about, a missing one included, and quotes what that key holds. pydantic locates the refusal of
+    a validator of the whole object at the object: a ``factor`` of zero was told of the
+    ``conversion``, a ``unit`` beside a string of the whole declaration, and a type declared twice
+    of the file."""
+
+    @pytest.mark.parametrize("where", ["a definition", "a member", "a type"])
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            (
+                {"conversion": {"kind": "linear", "factor": 0}},
+                "conversion.factor: factor must not be zero (got: 0)",
+            ),
+            (
+                {"conversion": {"factor": -0.0, "offset": 3}},
+                "conversion.factor: factor must not be zero (got: -0.0)",
+            ),
+            (
+                {"conversion": {"factor": "0"}},
+                'conversion.factor: factor must not be zero (got: "0")',
+            ),
+            (
+                {
+                    "conversion": {
+                        "name": "E_t",
+                        "enumerators": [{"name": x, "value": i} for i, x in enumerate("ABA")],
+                    }
+                },
+                "conversion.enumerators[2].name: duplicate enumerator name 'A' (got: \"A\")",
+            ),
+            (
+                {"conversion": {"interpolate": True, "points": [[0, 1]]}},
+                "conversion.points: a conversion table that interpolates needs at least two "
+                "points (got: [[0, 1]])",
+            ),
+            (
+                {"limits": {"min": 10, "max": 5}},
+                'limits: min (10) is greater than max (5) (got: {"min": 10, "max": 5})',
+            ),
+            (
+                {"datatype": "float32", "conversion": MODE},
+                "datatype: enum conversion 'Mode_t' requires an integer datatype, got 'float32' "
+                '(got: "float32")',
+            ),
+            (
+                {"datatype": "boolean", "conversion": LISTED},
+                "datatype: a conversion table without interpolation requires an integer datatype, "
+                "got 'boolean' (got: \"boolean\")",
+            ),
+            (
+                {"datatype": "uint16", "conversion": TEXT_KIND},
+                "datatype: a string conversion needs a byte datatype, uint8 or sint8, got "
+                "'uint16' (got: \"uint16\")",
+            ),
+            (
+                {"conversion": TEXT_KIND, "unit": "rpm"},
+                "unit: a string has no unit, got 'rpm' (got: \"rpm\")",
+            ),
+            (
+                {"conversion": TEXT_KIND, "limits": {"min": 0, "max": 9}},
+                "limits: a string has no limits; its range is the byte range of its datatype "
+                '(got: {"min": 0, "max": 9})',
+            ),
+        ],
+        ids=[
+            "factor",
+            "factor-of-a-kind-left-out",
+            "factor-as-text",
+            "enumerator",
+            "points",
+            "limits-the-wrong-way-round",
+            "enum",
+            "table",
+            "string",
+            "unit",
+            "limits",
+        ],
+    )
+    def test_wherever_a_value_has_a_meaning(
+        self, tree: Path, where: str, stated: dict[str, Any], said: str
+    ) -> None:
+        """``limits`` the wrong way round belong to neither of their two keys, and are told of as
+        ever."""
+        at, description = stating(where, **stated)
+        files = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": description}
+        assert refused(tree, files) == [f"{at}.{said}"]
+
+    @pytest.mark.parametrize("where", ["a definition", "a member"])
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            (
+                {"conversion": TEXT_KIND, "dimensions": [4], "a2l": {"format": "%5.2"}},
+                "a2l.format: a string has no display format, got a2l.format '%5.2' (got: \"%5.2\")",
+            ),
+            (
+                {"typename": "Speed_t"},
+                "datatype: storage is named exactly once: 'datatype' for a base datatype, "
+                "'typename' for a type the project declares (got: \"uint8\")",
+            ),
+            (
+                {"datatype": ..., "conversion": ...},
+                "datatype: storage is named exactly once: 'datatype' for a base datatype, "
+                "'typename' for a type the project declares",
+            ),
+            (
+                {"conversion": ...},
+                "conversion: a 'datatype' comes with a 'conversion': the identity "
+                '({"kind": "identity"}) is an answer to state, not a default to fall into',
+            ),
+            (
+                {"conversion": None},
+                "conversion: a 'datatype' comes with a 'conversion': the identity "
+                '({"kind": "identity"}) is an answer to state, not a default to fall into '
+                "(got: null)",
+            ),
+            (
+                {"datatype": ..., "conversion": ..., "typename": "Speed_t", "unit": ""},
+                "unit: 'Speed_t' is a declared type and already fixes what this value means, so "
+                "'unit' may not be stated here as well (got: \"\")",
+            ),
+            (
+                {"datatype": ..., "typename": "Speed_t", "limits": {"min": 0, "max": 1}},
+                "conversion: 'Speed_t' is a declared type and already fixes what this value "
+                "means, so 'conversion', 'limits' may not be stated here as well "
+                '(got: {"kind": "identity"})',
+            ),
+            (
+                {"datatype": ..., "typename": "Speed_t", "conversion": TEXT_KIND},
+                "conversion: 'Speed_t' is a declared type and already fixes what this value "
+                'means, so \'conversion\' may not be stated here as well (got: {"kind": "string"})',
+            ),
+        ],
+        ids=[
+            "format",
+            "a-datatype-beside-a-type",
+            "neither",
+            "no-conversion",
+            "conversion-null",
+            "a-unit-restated",
+            "two-keys-restated",
+            "a-string-restated",
+        ],
+    )
+    def test_wherever_a_type_may_be_named(
+        self, tree: Path, where: str, stated: dict[str, Any], said: str
+    ) -> None:
+        """A key left out has nothing to quote. Of several keys restated, the first the sentence
+        names has the finding. A string restated is told to go, and not of the dimension it would
+        need."""
+        at, description = stating(where, **stated)
+        files = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": description}
+        assert refused(tree, files) == [f"{at}.{said}"]
+
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            (
+                {},
+                "dimensions: a string states exactly one dimension, its length in bytes, got "
+                f"none; {ARRAY_OF_STRINGS}",
+            ),
+            (
+                {"dimensions": []},
+                "dimensions: a string states exactly one dimension, its length in bytes, got "
+                f"none; {ARRAY_OF_STRINGS} (got: [])",
+            ),
+            (
+                {"dimensions": [2, "LENGTH"]},
+                "dimensions: a string states exactly one dimension, its length in bytes, got 2; "
+                f'{ARRAY_OF_STRINGS} (got: [2, "LENGTH"])',
+            ),
+            (
+                {"kind": "parameter"},
+                "kind: a string is a one dimensional array of bytes, which a 'parameter' is not; "
+                "declare it as a 'measurement' or a 'value_block' (got: \"parameter\")",
+            ),
+            (
+                {"kind": "axis", "size": 4},
+                "kind: a string is a one dimensional array of bytes, which a 'axis' is not; "
+                "declare it as a 'measurement' or a 'value_block' (got: \"axis\")",
+            ),
+        ],
+        ids=["no-dimensions", "none", "two", "a-parameter", "an-axis"],
+    )
+    def test_the_shape_of_a_string(self, tree: Path, stated: dict[str, Any], said: str) -> None:
+        assert declared(tree, written_out(conversion=TEXT_KIND, **stated)) == [
+            f"{DEFINITION}.{said}"
+        ]
+
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            (
+                {"conversion": TEXT_KIND},
+                "dimensions: a string member states exactly one dimension, its length in bytes, "
+                f"got none; {ARRAY_OF_STRINGS}",
+            ),
+            (
+                {"conversion": TEXT_KIND, "dimensions": [2, 4]},
+                "dimensions: a string member states exactly one dimension, its length in bytes, "
+                f"got 2; {ARRAY_OF_STRINGS} (got: [2, 4])",
+            ),
+            (
+                {"member": "bits", "bits": 4, "conversion": TEXT_KIND},
+                "member: a 'bits' member holds no string; a string is a 'value' member of one "
+                'dimension (got: "bits")',
+            ),
+            (
+                {"member": "bits", "bits": 4, "dimensions": [2]},
+                "dimensions: a 'bits' member has no 'dimensions' (got: [2])",
+            ),
+            ({"member": "bits"}, "bits: a 'bits' member needs a 'bits'"),
+            ({"bits": 4}, "bits: a 'value' member has no 'bits' (got: 4)"),
+            (
+                {
+                    "member": "bits",
+                    "bits": 4,
+                    "datatype": ...,
+                    "conversion": ...,
+                    "typename": "Speed_t",
+                },
+                "typename: a bitfield needs a base integer datatype, got the declared type "
+                "'Speed_t'; only an integer can carry one in c (got: \"Speed_t\")",
+            ),
+            (
+                {"member": "bits", "bits": 4, "datatype": "float32"},
+                "datatype: a bitfield needs an integer datatype, got 'float32'; only an integer "
+                'can carry one in c (got: "float32")',
+            ),
+            (
+                {"member": "bits", "bits": 9},
+                "bits: a bitfield of 9 bits does not fit in 'uint8', which holds 8 (got: 9)",
+            ),
+        ],
+        ids=[
+            "no-dimensions",
+            "two",
+            "a-string-of-bits",
+            "an-array-of-bits",
+            "no-width",
+            "a-width-of-a-value",
+            "bits-of-a-type",
+            "bits-of-a-float",
+            "too-wide",
+        ],
+    )
+    def test_what_a_member_is(self, tree: Path, stated: dict[str, Any], said: str) -> None:
+        at, description = stating("a member", **stated)
+        files = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": description}
+        assert refused(tree, files) == [f"{at}.{said}"]
+
+    @pytest.mark.parametrize(
+        ("description", "said"),
+        [
+            (
+                types(struct_type("S_t", *(value_member(name) for name in "aba"))),
+                "types[0].members[2].name: structure 'S_t' declares member 'a' twice (got: \"a\")",
+            ),
+            (
+                types(*(scalar_type(name) for name in ("S_t", "T_t", "S_t"))),
+                "types[2].name: type 'S_t' is already declared in this file (got: \"S_t\")",
+            ),
+            (
+                component("A", types=[scalar_type(name) for name in ("S_t", "T_t", "T_t")]),
+                "component.types[2].name: type 'T_t' is already declared in this file "
+                '(got: "T_t")',
+            ),
+            (
+                {"sections": [{"section": ".a", "access": "read-write", "alignment": 3}]},
+                "sections[0].alignment: alignment 3 is not a power of two (got: 3)",
+            ),
+            (
+                {"rasters": [{"raster": "a", "event": 0, "cycle": "10 ms"}]},
+                "rasters[0].cycle: '10 ms' is not a period: write a whole number and a unit, one "
+                "of 'ns', 'us', 'ms' or 's', for example '10ms' (got: \"10 ms\")",
+            ),
+            (
+                {"rasters": [{"raster": "a", "event": 0, "cycle": "1234ms"}]},
+                "rasters[0].cycle: '1234ms' is no xcp event period: one is a count of 1 to 255 "
+                "times a decade from 1ns to 1s, so '1500us' is one and '1234ms' is not "
+                '(got: "1234ms")',
+            ),
+        ],
+        ids=["a-member", "a-type", "a-type-of-a-component", "alignment", "no-period", "no-cycle"],
+    )
+    def test_an_entry_of_a_list(self, tree: Path, description: dict[str, Any], said: str) -> None:
+        """A name is told of where it is given the second time."""
+        files = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": description}
+        assert refused(tree, files) == [said]
+
+    @pytest.mark.parametrize(
+        ("description", "keys"),
+        [
+            (
+                component("A", declare("local", "X", conversion={"factor": 0, "offset": "x"})),
+                [f"{DEFINITION}.conversion.factor", f"{DEFINITION}.conversion.offset"],
+            ),
+            (
+                component(
+                    "A",
+                    declare(
+                        "local",
+                        "X",
+                        conversion={
+                            "name": "1bad",
+                            "enumerators": [{"name": "A", "value": 0}, {"name": "A", "value": 1}],
+                        },
+                    ),
+                ),
+                [f"{DEFINITION}.conversion.name", f"{DEFINITION}.conversion.enumerators[1].name"],
+            ),
+            (
+                component("A", declare("local", "X", "uint7"), types=[scalar_type()] * 2),
+                [f"{DEFINITION}.datatype", "component.types[1].name"],
+            ),
+            ({**types(scalar_type(), scalar_type()), "odd": 1}, ["types[1].name", "odd"]),
+            (
+                {"sections": [{"section": ".a", "access": "rw", "alignment": 3}]},
+                ["sections[0].access", "sections[0].alignment"],
+            ),
+            (
+                {"rasters": [{"raster": "a", "event": "x", "cycle": "1234ms"}]},
+                ["rasters[0].event", "rasters[0].cycle"],
+            ),
+        ],
+        ids=["factor", "enumerator", "type-of-a-component", "type", "alignment", "cycle"],
+    )
+    def test_what_one_key_says_is_told_beside_the_other_mistakes_of_its_object(
+        self, tree: Path, description: dict[str, Any], keys: list[str]
+    ) -> None:
+        """Where a rule reads one key, the others need not be right for it to be asked: a second
+        mistake of the object kept it for the next run."""
+        files = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": description}
+        assert [line.split(": ")[0] for line in refused(tree, files)] == keys
+
+    def test_of_two_rules_across_the_keys_of_an_object_the_first_is_told(self, tree: Path) -> None:
+        """The other waits for the next run: pydantic stops at the first that refuses."""
+        stated = {"conversion": TEXT_KIND, "dimensions": [4], "limits": {"min": 0, "max": 9}}
+        lines = declared(tree, written_out(unit="rpm", **stated))
+        assert [line.split(": ")[0] for line in lines] == [f"{DEFINITION}.unit"]
+
+    def test_a_missing_key_a_rule_names_is_a_key_though_a_kind_is_spelled_so(self) -> None:
+        """No step of the document is called ``axis`` here, and as the name of a kind it would be
+        left out of the place."""
+
+        def needing_an_axis(_: dict[str, Any]) -> dict[str, Any]:
+            raise RefusedAtError("a curve is read over an axis", "axis")
+
+        curve = {"kind": "curve"}
+        with pytest.raises(ValidationError) as refused_by:
+            TypeAdapter(Annotated[dict[str, Any], AfterValidator(needing_an_axis)]).validate_python(
+                curve
+            )
+        assert refusals(refused_by.value, curve, {"axis", "curve"}) == [
+            (("axis",), "a curve is read over an axis")
+        ]
+
+    def test_a_rule_given_to_a_model_later_names_its_key_too(self) -> None:
+        """``limits`` the wrong way round belong to no one key, and are the one exception."""
+        assert rules_naming_no_key() == {"_ordered"}
+
+    def test_a_rule_of_a_plugin_s_own_is_told_at_the_object_it_holds_of(self, tree: Path) -> None:
+        """Which key it is about is the plugin's to say, and pydantic gives it no way to."""
+        write_plugin(tree / "tools", "ruled.py", RULED_PLUGIN)
+        block = {"start": 2, "end": 1}
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/ruled.py"]),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
+        }
+        assert refused(tree, files) == [
+            f"{DEFINITION}.extensions.pl: the start is after the end (got: "
+            '{"start": 2, "end": 1})'
+        ]
+
+
 TOLD_APART: Final = {
     "a definition": ("kind", AnyDataObject),
     "a definition's conversion": ("kind", Conversion),
@@ -3002,12 +3466,10 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
         ]
 
     def test_a_rule_of_the_model_is_said_in_its_own_sentence(self, tree: Path) -> None:
-        (said,) = declared(tree, written_out(conversion=...))
-        assert said.startswith(
-            f"{DEFINITION}: a 'datatype' comes with a 'conversion': the identity "
-            '({"kind": "identity"}) is an answer to state, not a default to fall into (got: '
-            '{"name": "X", "datatype": "uint8", "kind": "measurement",'
-        ), said
+        assert declared(tree, written_out(conversion=...)) == [
+            f"{DEFINITION}.conversion: a 'datatype' comes with a 'conversion': the identity "
+            '({"kind": "identity"}) is an answer to state, not a default to fall into'
+        ]
 
     @pytest.mark.parametrize(
         ("where", "definition", "constants"),
@@ -3834,6 +4296,16 @@ class TestTheSourcesAreListedByCodePoint:
         ]
 
 
+DUMPED_VALUE: dict[str, Any] = {
+    "kind": "value_block",
+    "datatype": "uint8",
+    "conversion": {"kind": "identity"},
+    "limits": {"min": 0, "max": 255},
+    "shape": [2, 8],
+}
+"""What a dumped dictionary says of an array of values, but for its name."""
+
+
 class TestWhatADumpedDictionaryIsToldAboutItself:
     """A dump is read by the same reader a description is, and located the same way.
 
@@ -3848,6 +4320,11 @@ class TestWhatADumpedDictionaryIsToldAboutItself:
         bag = DiagnosticBag()
         assert load_dictionary(tree / "d.json", bag) is None
         return bag
+
+    def _told(self, tree: Path, **extra: Any) -> list[str]:
+        """Each finding, as ``pointer: message``."""
+        found = self._dumped(tree, **extra)
+        return [f"{finding.location.pointer}: {finding.message}" for finding in found]
 
     def test_two_malformed_blocks_are_two_findings_naming_their_keys(self, tree: Path) -> None:
         bag = self._dumped(tree, extensions={"a-b": 1, "c-d": 2})
@@ -3866,6 +4343,107 @@ class TestWhatADumpedDictionaryIsToldAboutItself:
         said = messages(self._dumped(tree, types=[{"struct": 1, "scalar": 2}]))
         for key in ("struct", "scalar"):
             assert f"#types[0].{key}: error[schema]: Extra inputs are not" in said, said
+
+    @pytest.mark.parametrize(
+        ("held", "said"),
+        [
+            (
+                {"objects": [{**DUMPED_VALUE, "name": "X", "conversion": {"factor": 0}}]},
+                "objects[0].conversion.factor: factor must not be zero (got: 0)",
+            ),
+            (
+                {"objects": [{**DUMPED_VALUE, "name": "X", "dimensions": ["A"]}]},
+                "objects[0].dimensions: 'dimensions' spells 1 dimension(s) but 'shape' has 2; the "
+                'two describe the same shape and must agree (got: ["A"])',
+            ),
+            (
+                {"objects": [{**DUMPED_VALUE, "name": "X", "dimensions": ["A", 4]}]},
+                "objects[0].dimensions[1]: 'dimensions' spells 4 where 'shape' has 8; the two "
+                "describe the same shape and must agree (got: 4)",
+            ),
+            (
+                {"objects": [{**DUMPED_VALUE, "name": "X", "point_counts": "leading"}]},
+                "objects[0].point_counts: point_counts is 'leading', but 'value_block' has no axis "
+                "points to count; only an axis, a curve or a map can hold one "
+                '(got: "leading")',
+            ),
+            (
+                {
+                    "instances": [
+                        {
+                            "name": "V",
+                            "type": "S_t",
+                            "kind": "measurement",
+                            "shape": [2],
+                            "dimensions": [3],
+                        }
+                    ]
+                },
+                "instances[0].dimensions[0]: 'dimensions' spells 3 where 'shape' has 2; the two "
+                "describe the same shape and must agree (got: 3)",
+            ),
+            (
+                {"leaves": [{**DUMPED_VALUE, "path": "V.x", "instance": "V", "dimensions": ["A"]}]},
+                "leaves[0].dimensions: 'dimensions' spells 1 dimension(s) but 'shape' has 2; the "
+                'two describe the same shape and must agree (got: ["A"])',
+            ),
+        ],
+        ids=["factor", "dimensions", "a-dimension", "point-counts", "an-instance", "a-leaf"],
+    )
+    def test_a_rule_is_told_at_the_key_it_is_about(
+        self, tree: Path, held: dict[str, Any], said: str
+    ) -> None:
+        assert self._told(tree, **held) == [said]
+
+    @pytest.mark.parametrize(
+        ("stated", "said"),
+        [
+            (
+                {"external": "Drv_t"},
+                "header: 'external' and 'header' are stated together: the header defines the type",
+            ),
+            (
+                {"external": None, "header": "drv.h"},
+                "external: 'external' and 'header' are stated together: the header defines the "
+                "type (got: null)",
+            ),
+            (
+                {"external": "Drv_t", "header": "drv.h", "datatype": "uint8", "type": "S_t"},
+                "datatype: an external member names no 'datatype' and no 'type'; it is opaque "
+                'storage (got: "uint8")',
+            ),
+            (
+                {"external": "Drv_t", "header": "drv.h", "type": "S_t"},
+                "type: an external member names no 'datatype' and no 'type'; it is opaque storage "
+                '(got: "S_t")',
+            ),
+            (
+                {"datatype": "uint8", "type": "S_t"},
+                "datatype: a member states a 'datatype' or a 'type', not both: a value or a "
+                'structure (got: "uint8")',
+            ),
+            (
+                {},
+                "datatype: a member states one of 'datatype', 'type' and 'external': it holds "
+                "something",
+            ),
+        ],
+        ids=[
+            "no-header",
+            "no-external",
+            "a-datatype-of-an-external",
+            "a-type-of-an-external",
+            "a-datatype-beside-a-type",
+            "nothing",
+        ],
+    )
+    def test_what_a_member_holds_is_told_at_the_key_it_is_about(
+        self, tree: Path, stated: dict[str, Any], said: str
+    ) -> None:
+        """A member holds one of three. Of two stated, the finding is at the ``datatype``, which
+        the name beside it fixes, and of none at the ``datatype`` too."""
+        held = [{"name": "S_t", "members": [{"name": "m", **stated}]}]
+        assert self._told(tree, types=held) == [f"types[0].members[0].{said}"]
 
 
 class TestTheRootsIncludesReplaced:
@@ -4158,9 +4736,8 @@ class TestTheEdgesOfTheRangesAFileIsHeldTo:
             (0, ".alignment", "Input should be greater than or equal to 1 (got: 0)"),
             (
                 2**64 - 1,
-                "",
-                "alignment 18446744073709551615 is not a power of two (got: "
-                '{"section": ".a", "access": "read-write", "alignment": 18...)',
+                ".alignment",
+                "alignment 18446744073709551615 is not a power of two (got: 18446744073709551615)",
             ),
             (
                 2**64,

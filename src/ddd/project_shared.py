@@ -750,9 +750,9 @@ the value reaches the plan through the api as text, so a third word is refused h
 def _aligned(value: Any) -> dict[str, Any]:
     """One whole section entry built around the alignment being judged, for :data:`_ALIGNMENT`.
 
-    The power-of-two rule is a ``@model_validator(mode="after")`` on
-    :class:`~ddd.models.sections.SectionDeclaration`, not a constraint on the field, so no adapter
-    over the field's annotation alone can reach it - and this interface never restates a rule, which
+    The power-of-two rule is a ``@field_validator`` of
+    :class:`~ddd.models.sections.SectionDeclaration`, not part of the field's annotation, so no
+    adapter over the annotation alone can reach it - and this interface never restates a rule, which
     is the one thing :attr:`Vocabulary.judge` promises. Validating the whole entry is what asks the
     model itself, and it answers in the loader's own words: ``alignment 3 is not a power of two``.
 
@@ -760,9 +760,9 @@ def _aligned(value: Any) -> dict[str, Any]:
     ``description``, which defaults, and ``extra="forbid"`` means there are no others; both are
     fixed here and both are valid - ``.ddd`` matches ``SECTION_NAME_PATTERN`` and ``read-write`` is
     a member of the enum - so neither can contribute a refusal of its own. Nor can either change
-    what the alignment is judged by: the model's single cross-field rule reads ``alignment`` and
-    nothing else. ``test_an_alignment_the_model_takes_is_planned`` is what pins that, since a
-    placeholder the model refused would refuse every alignment and leave the refusal cases passing.
+    what the alignment is judged by, the model holding no rule across its keys.
+    ``test_an_alignment_the_model_takes_is_planned`` is what pins that, since a placeholder the
+    model refused would refuse every alignment and leave the refusal cases passing.
 
     A dict rather than a keyword call so that the model's own validation reports which key was
     refused, and taken as ``Any`` rather than ``int`` for the reason :data:`_ALIGNMENT` gives.
@@ -836,11 +836,10 @@ def _evented(value: Any) -> dict[str, Any]:
     :data:`~ddd.models.common.RASTER_NAME_LENGTH` leaves room for, so it can contribute no refusal
     of its own; ``cycle`` and ``description`` are left out and take the model's own defaults, and
     ``extra="forbid"`` means there are no others. Leaving ``cycle`` out is what keeps this about
-    the event alone: :class:`~ddd.models.rasters.RasterDeclaration`'s single cross-field rule,
-    ``_cycle_is_a_period_xcp_carries``, returns at its first line for a ``cycle`` of ``None``, so
-    it can never surface a cycle's refusal here. ``test_an_event_the_model_takes_is_planned`` is
-    what pins all of that, since a placeholder the model refused would refuse every event and
-    leave the refusal cases passing.
+    the event alone: the one rule :class:`~ddd.models.rasters.RasterDeclaration` holds beside its
+    annotations, ``_cycle_is_a_period_xcp_carries``, is the ``cycle``'s and is not asked of a key
+    left out. ``test_an_event_the_model_takes_is_planned`` is what pins all of that, since a
+    placeholder the model refused would refuse every event and leave the refusal cases passing.
 
     A dict rather than a keyword call so that the model's own validation reports which key was
     refused, and taken as ``Any`` rather than ``int`` for the reason :data:`_ALIGNMENT` gives.
@@ -867,18 +866,18 @@ itself as ``4``, not ``4.0``."""
 def _cycled(value: Any) -> dict[str, Any]:
     """One whole raster entry built around the cycle being judged, for :data:`_CYCLE`.
 
-    The period rule is a ``@model_validator(mode="after")`` on
-    :class:`~ddd.models.rasters.RasterDeclaration`, not a constraint on the field, exactly as a
-    section's power-of-two rule is - so ``TypeAdapter(str | None)`` over the annotation alone would
-    take ``"1234ms"`` and ``"potato"``, neither of which is a period the loader accepts. Written,
-    the file stops loading and every tab empties, which is the failure
-    :func:`ddd.shared_plans.set_entry`'s own docstring says it exists to prevent.
+    The period rule is a ``@field_validator`` of :class:`~ddd.models.rasters.RasterDeclaration`,
+    not part of the field's annotation, exactly as a section's power-of-two rule is - so
+    ``TypeAdapter(str | None)`` over the annotation alone would take ``"1234ms"`` and ``"potato"``,
+    neither of which is a period the loader accepts. Written, the file stops loading and every tab
+    empties, which is the failure :func:`ddd.shared_plans.set_entry`'s own docstring says it exists
+    to prevent.
 
     The other two keys cannot affect the answer. ``raster`` is fixed to ``ddd`` as above, and
     ``event`` to ``0``, which ``ge=0`` admits and ``strict=True`` takes for a python ``int``, so
     neither can contribute a refusal of its own; ``description`` is left out and defaults, and
     ``extra="forbid"`` means there are no others. Nor can either change what the cycle is judged
-    by: the model's single cross-field rule reads ``cycle`` and nothing else.
+    by, the model holding no rule across its keys.
     ``test_a_cycle_the_model_takes_is_planned`` is what pins that, and it asks for ``null`` too -
     ``cycle`` is ``str | None``, and an event that is not cyclic is a real kind of raster rather
     than an omission.

@@ -583,9 +583,8 @@ class TestATableConversion:
     def test_reading_between_points_takes_two(self, tree: Path) -> None:
         one = {"interpolate": True, "points": [[0, 1]]}
         assert self.refused(tree, one) == (
-            "conversion",
-            "a conversion table that interpolates needs at least two points "
-            '(got: {"interpolate": true, "points": [[0, 1]], "kind": "table"})',
+            "conversion.points",
+            "a conversion table that interpolates needs at least two points (got: [[0, 1]])",
         )
         assert self.table(interpolate=False, points=[[0, 1]]).points == ((0, 1),)
 

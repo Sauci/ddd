@@ -45,7 +45,7 @@ from ddd.models.conversion import (
     derived_range_is_finite,
     infinite_limits_message,
 )
-from ddd.models.refusals import refusals
+from ddd.models.refusals import RefusedAtError, refusals
 
 type InitScalar = (
     Annotated[int, Field(strict=True, ge=-(2**63), le=2**64 - 1)]
@@ -421,6 +421,8 @@ def refuse_restating(typename: str, stated: Container[str]) -> None:
     Only the meaning keys are refused here. The rest of the difference between a scalar type and
     a structure - a structure has no room for a unit at all - needs to know which kind of type
     the name refers to, and that is a check rather than a contract rule.
+
+    One sentence for all of them, at the first it names.
     """
     restated = [key for key in MEANING_KEYS if key in stated]
     if restated:
@@ -429,7 +431,7 @@ def refuse_restating(typename: str, stated: Container[str]) -> None:
             f"'{typename}' is a declared type and already fixes what this value means, so "
             f"{listed} may not be stated here as well"
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, restated[0])
 
 
 def refuse_listed_values_on_non_integer(
@@ -455,7 +457,7 @@ def refuse_listed_values_on_non_integer(
     else:
         return
     msg = f"{listing} requires an integer datatype, got '{datatype.value}'"
-    raise ValueError(msg)
+    raise RefusedAtError(msg, "datatype")
 
 
 STRING_DATATYPES: Final = frozenset({Datatype.UINT8, Datatype.SINT8})
@@ -498,16 +500,16 @@ def refuse_string_misuse(
         return
     if isinstance(datatype, Datatype) and datatype not in STRING_DATATYPES:
         msg = f"a string conversion needs a byte datatype, uint8 or sint8, got '{datatype.value}'"
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "datatype")
     if unit:
         msg = f"a string has no unit, got '{unit}'"
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "unit")
     if limits is not None:
         msg = "a string has no limits; its range is the byte range of its datatype"
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "limits")
     if display_format is not None:
         msg = f"a string has no display format, got a2l.format '{display_format}'"
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "a2l", "format")
 
 
 def check_string_shape(kind: ObjectKind, shape: WrittenShape | None) -> None:
@@ -525,7 +527,7 @@ def check_string_shape(kind: ObjectKind, shape: WrittenShape | None) -> None:
             f"a string is a one dimensional array of bytes, which a '{kind.value}' is not; "
             f"declare it as a 'measurement' or a 'value_block'"
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "kind")
     # Only a curve or a map has no shape of its own, and the kind check above refused both.
     assert shape is not None
     if len(shape) != 1:
@@ -534,7 +536,7 @@ def check_string_shape(kind: ObjectKind, shape: WrittenShape | None) -> None:
             f"a string states exactly one dimension, its length in bytes, got {spelled}; an "
             f"array of strings is written as an array of structures with a string member"
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "dimensions")
 
 
 def check_storage_named_once(datatype: Datatype | None, typename: str | None) -> None:
@@ -544,13 +546,16 @@ def check_storage_named_once(datatype: Datatype | None, typename: str | None) ->
     alike - shared the way :func:`refuse_restating` is: two keys stating one storage leaves
     a reader guessing which of them counts, and neither stating it leaves nothing to
     allocate.
+
+    Told at the ``datatype`` either way: beside a ``typename`` it restates what the type fixes, as
+    a ``unit`` there does, and where neither is stated it is the one most definitions need.
     """
     if (datatype is None) == (typename is None):
         msg = (
             "storage is named exactly once: 'datatype' for a base datatype, 'typename' "
             "for a type the project declares"
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "datatype")
 
 
 def check_conversion_stated(datatype: Datatype | None, conversion: Conversion | None) -> None:
@@ -565,7 +570,7 @@ def check_conversion_stated(datatype: Datatype | None, conversion: Conversion | 
             "a 'datatype' comes with a 'conversion': the identity "
             '({"kind": "identity"}) is an answer to state, not a default to fall into'
         )
-        raise ValueError(msg)
+        raise RefusedAtError(msg, "conversion")
 
 
 def storage_keys(stated: Container[str]) -> tuple[frozenset[str], frozenset[str]]:
@@ -824,19 +829,6 @@ class DataObject(_Frozen):
         return self
 
     @model_validator(mode="after")
-    def _a_string_is_a_one_dimensional_byte_array(self) -> DataObject:
-        refuse_string_misuse(
-            self.datatype,
-            self.conversion,
-            unit=self.unit,
-            limits=self.limits,
-            display_format=self.a2l.format,
-        )
-        if isinstance(self.conversion, StringConversion):
-            check_string_shape(self.kind, self.declared_shape)
-        return self
-
-    @model_validator(mode="after")
     def _storage_is_named_exactly_once(self) -> DataObject:
         check_storage_named_once(self.datatype, self.typename)
         return self
@@ -850,6 +842,21 @@ class DataObject(_Frozen):
     def _a_named_type_is_not_restated(self) -> DataObject:
         if self.typename is not None:
             refuse_restating(self.typename, stated_keys(self))
+        return self
+
+    @model_validator(mode="after")
+    def _a_string_is_a_one_dimensional_byte_array(self) -> DataObject:
+        """Asked after :meth:`_a_named_type_is_not_restated`: a string stated beside a ``typename``
+        has to go, and is not told of the dimension it would need."""
+        refuse_string_misuse(
+            self.datatype,
+            self.conversion,
+            unit=self.unit,
+            limits=self.limits,
+            display_format=self.a2l.format,
+        )
+        if isinstance(self.conversion, StringConversion):
+            check_string_shape(self.kind, self.declared_shape)
         return self
 
     def __hash__(self) -> int:

@@ -86,4 +86,5 @@ Each answers a review, named here by its date.
 | 2026-12-30 | 2026-12-28 | [The module tested with the oldest CMake it takes](plans/2026-12-30-oldest-cmake.md) | [#120](https://github.com/Sauci/ddd/pull/120), merged 2026-12-30 |
 | 2026-12-30 | 2026-12-25 | [A constant's rename that reads a condition as a preprocessor does](plans/2026-12-30-rename-in-conditions.md) | [#121](https://github.com/Sauci/ddd/pull/121), merged 2026-12-30 |
 | 2026-12-30 | 2026-12-25 | [A condition that holds a character C does not take](plans/2026-12-30-characters-in-conditions.md) | [#122](https://github.com/Sauci/ddd/pull/122), merged 2026-12-30 |
-| 2026-12-30 | 2026-12-25 | [A key written `null` is a key left out](plans/2026-12-30-null-beside-a-typename.md) |  |
+| 2026-12-30 | 2026-12-25 | [A key written `null` is a key left out](plans/2026-12-30-null-beside-a-typename.md) | [#123](https://github.com/Sauci/ddd/pull/123), merged 2026-12-31 |
+| 2026-12-31 | 2026-12-25 | [A leftover key named like its object's kind hides nothing](plans/2026-12-31-keys-named-like-a-kind.md) |  |

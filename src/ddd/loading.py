@@ -2212,8 +2212,9 @@ def report_validation_error(
     """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`);
     ``prefix`` is the pointer of a nested document.
 
-    ``document`` is the data that was validated, so that the pointer can tell a key of it from the
-    name of a union branch; without it the shape of each segment decides.
+    ``document`` is the data that was validated, that object and no copy of it, so that the pointer
+    can tell a key of it from the name of a union branch; without it the shape of each segment
+    decides.
     """
     for place, sentence in refusals(error, document, _UNION_TAGS):
         bag.add(*_schema_at(path, prefix, place, sentence))

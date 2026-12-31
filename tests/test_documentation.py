@@ -5327,6 +5327,70 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         ):
             assert sentence in checks, sentence
 
+    def test_the_specification_the_checks_page_and_the_changelog_promise_one_finding(
+        self,
+    ) -> None:
+        """``TestAStructuredVariable`` and ``TestWhatFollowsFromSeveralDifferences`` in
+        ``tests/test_image_agreement.py`` hold the tool to each half."""
+        spec = flattened(SPEC)
+        for sentence in (
+            "Where a bitfield differs in its size or width alone, a note names the field and says "
+            "that the A2L takes its bits from the image and its limits from the description, so "
+            "that a calibration tool reads it as the image holds it, against the description's "
+            "limits. Any other difference but one of qualifiers has the note that a tool reads the "
+            "variable as the image does not hold it; a bitfield's encoding is one, since only the "
+            "description decides that the field is sign extended. A finding with differences of "
+            "both kinds has both notes.",
+            "It is one finding per variable, naming each difference with what the description "
+            "states and what the image holds, located at the image, and a note gives the "
+            "declaration the debug information names. A member is named by its path from the "
+            "variable on, without the indices (`cells.raw`), and so once for all the elements of "
+            "an array, which are of one type and differ alike. Members with the same difference "
+            "are named together, every one of them.",
+        ):
+            assert sentence in spec, sentence
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        for sentence in (
+            "One finding per variable, each difference with what the description states and what "
+            "the image holds. A member is named once for all the elements of an array, and "
+            "together with the others that have the same difference.",
+            "Where a bitfield differs in its size or width alone, a note names the field and says "
+            "that the a2l takes its bits from the image and its limits from the description.",
+        ):
+            assert sentence in checks, sentence
+        assert (
+            "the difference is the new warning `elf-mismatch`, one for each variable, naming what "
+            "the description states and what the image holds, and a member once for all the "
+            "elements of an array."
+        ) in piece_of_the_changelog(
+            "* **`ddd generate a2l --image` warns where the image holds a variable otherwise"
+        )
+
+    def test_the_width_they_quote_is_what_a_run_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``Status.mode`` of the address fixtures is five bits wide."""
+        quoted = (
+            "as the width of its member 'mode', the description states 4 bits and the image holds "
+            "5 bits"
+        )
+        assert f"on its width, in the words a size is given: `{quoted}`." in flattened(SPEC)
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        assert f"on its width as well, in the words a size is given (``{quoted}``)" in checks
+        fixtures = ROOT / "tests" / "fixtures" / "addresses"
+        for source in (fixtures / "project").glob("*.ddd.json"):
+            content = json.loads(source.read_text(encoding="utf-8"))
+            for entry in content.get("types", []):
+                for member in entry.get("members", []):
+                    if (entry["name"], member["name"]) == ("Status_t", "mode"):
+                        member["bits"] = 4
+            (tmp_path / source.name).write_text(json.dumps(content), encoding="utf-8")
+        arguments = ["generate", "a2l", str(tmp_path / "project.ddd.json")]
+        arguments += ["-o", str(tmp_path / "gen"), "--image", str(fixtures / "armv7m.elf")]
+        assert main(arguments) == EXIT_OK
+        said = re.findall(r"warning\[elf-mismatch\]: (.*)", capsys.readouterr().err)
+        assert said == [f"'Status' is not held by the image as its description states: {quoted}"]
+
 
 class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     """What the pages say of the placement of a ``const volatile`` object, which the committed

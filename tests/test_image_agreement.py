@@ -43,6 +43,7 @@ from ddd.elf import (
     DW_ATE_COMPLEX_FLOAT,
     DW_ATE_FLOAT,
     DW_ATE_SIGNED,
+    UNDEFINED_ENUM,
     UNSIZED,
     Array,
     Base,
@@ -127,6 +128,14 @@ def says(name: str, *differences: str) -> str:
 
 def differs(what: str, stated: str, holds: str) -> str:
     return f"as its {what}, the description states {stated} and the image holds {holds}"
+
+
+def differ(what: str, members: str, stated: str, holds: str) -> str:
+    """The same of ``members`` of the variable, spelled as the finding names them."""
+    return (
+        f"as the {what} of its {members}, the description states {stated} and the image holds "
+        f"{holds}"
+    )
 
 
 KIND = {
@@ -517,7 +526,7 @@ class TestAVariableTheImageHoldsOtherwise:
 
 class TestAStructuredVariable:
     """It is held to the qualifiers and the shape of the whole variable, and each member it
-    places to the datatype and the shape the member states."""
+    places to the datatype and the shape the member states: one finding, whatever differs."""
 
     SAMPLE = Struct("Sample_t", 4, (Member("raw", U16, 0), Member("seen", Array(U8, (2,)), 16)))
 
@@ -535,13 +544,13 @@ class TestAStructuredVariable:
         wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (2,)), 32)))
         said, _ = judged(self.dictionary(tmp_path), image(stored("S", wide)), "S.raw", "S.seen")
         assert said == [
-            says("S.raw", differs("size", "2 bytes (uint16)", "4 bytes (unsigned int)"))
+            says("S", differ("size", "member 'raw'", "2 bytes (uint16)", "4 bytes (unsigned int)"))
         ]
 
     def test_a_member_of_another_shape_is_named_by_its_path(self, tmp_path: Path) -> None:
         longer = Struct("Sample_t", 6, (Member("raw", U16, 0), Member("seen", Array(U8, (4,)), 16)))
         said, _ = judged(self.dictionary(tmp_path), image(stored("S", longer)), "S.raw", "S.seen")
-        assert said == [says("S.seen", differs("shape", "[2]", "[4]"))]
+        assert said == [says("S", differ("shape", "member 'seen'", "[2]", "[4]"))]
 
     def test_the_variable_is_held_to_its_qualifiers_and_shape(self, tmp_path: Path) -> None:
         dictionary = self.dictionary(tmp_path, volatile=True, dimensions=[2])
@@ -555,13 +564,195 @@ class TestAStructuredVariable:
             )
         ]
 
-    def test_the_variable_and_a_member_are_two_sentences(self, tmp_path: Path) -> None:
-        dictionary = self.dictionary(tmp_path, volatile=True)
-        wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (2,)), 32)))
-        said, _ = judged(dictionary, image(stored("S", wide)), "S.raw")
+    def test_the_variable_and_its_members_are_one_finding(self, tmp_path: Path) -> None:
+        """The variable's own differences come first."""
+        dictionary = self.dictionary(tmp_path, volatile=True, dimensions=[2])
+        wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (4,)), 32)))
+        held = image(stored("S", Array(wide, (3,))))
+        said, _ = judged(dictionary, held, "S[0].raw", "S[0].seen", "S[1].raw", "S[1].seen")
         assert said == [
-            says("S", differs("qualifiers", "volatile", "none")),
-            says("S.raw", differs("size", "2 bytes (uint16)", "4 bytes (unsigned int)")),
+            says(
+                "S",
+                differs("shape", "[2]", "[3]"),
+                differs("qualifiers", "volatile", "none"),
+                differ("size", "member 'raw'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+                differ("shape", "member 'seen'", "[2]", "[4]"),
+            )
+        ]
+
+    def test_an_array_of_eight_names_a_member_once(self, tmp_path: Path) -> None:
+        """An array's elements are of one type, so what differs in one differs in all."""
+        cell = struct_type(
+            "Cell_t",
+            member_of("volt", "uint16"),
+            member_of("temp", "uint16"),
+            member_of("state", "uint8"),
+        )
+        dictionary = described(
+            declare("local", "Cells", typename="Cell_t", dimensions=[8]),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(cell)},
+        )
+        layout = Struct(
+            "Cell_t", 8, (Member("volt", U32, 0), Member("temp", S16, 32), Member("state", U8, 48))
+        )
+        held = image(stored("Cells", const(Array(Typedef("Cell_t", layout), (8,)))))
+        members = ("volt", "temp", "state")
+        asked = [f"Cells[{index}].{member}" for index in range(8) for member in members]
+        assert judged(dictionary, held, *asked) == (
+            [
+                says(
+                    "Cells",
+                    differs("qualifiers", "none", "const"),
+                    differ("encoding", "member 'temp'", "an unsigned integer", "a signed integer"),
+                    differ("size", "member 'volt'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+                )
+            ],
+            [(TODAY,)],
+        )
+
+    def test_a_member_of_a_member_is_named_by_its_path_without_the_indices(
+        self, tmp_path: Path
+    ) -> None:
+        """In the order of what is read, whichever way the symbols sort: ``S[0][0].cell2`` comes
+        before ``S[0][0].cell[0]``."""
+        dictionary = described(
+            declare("local", "S", typename="Outer_t", dimensions=[2, 3]),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    struct_type("Inner_t", member_of("raw", "uint16"), member_of("ok", "uint8")),
+                    struct_type(
+                        "Outer_t",
+                        member_of("cell", typename="Inner_t", dimensions=[2]),
+                        member_of("cell2", typename="Inner_t"),
+                    ),
+                )
+            },
+        )
+        inner = Struct("Inner_t", 4, (Member("raw", S16, 0), Member("ok", U8, 16)))
+        other = Struct("Other_t", 8, (Member("raw", U32, 0), Member("ok", U8, 32)))
+        outer = Struct(
+            "Outer_t", 16, (Member("cell", Array(inner, (2,)), 0), Member("cell2", other, 64))
+        )
+        held = image(stored("S", Array(outer, (2, 3))))
+        asked = [
+            f"S[{row}][{column}].{part}.{member}"
+            for row in range(2)
+            for column in range(3)
+            for part in ("cell2", "cell[0]", "cell[1]")
+            for member in ("raw", "ok")
+        ]
+        assert judged(dictionary, held, *asked)[0] == [
+            says(
+                "S",
+                differ("encoding", "member 'cell.raw'", "an unsigned integer", "a signed integer"),
+                differ("size", "member 'cell2.raw'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+            )
+        ]
+
+    def test_the_members_with_one_difference_are_named_together_and_each_of_them(
+        self, tmp_path: Path
+    ) -> None:
+        """A ``typedef`` that changed under a structure is one difference of many members, and no
+        member is only counted: each is one to mend. ``e`` has a difference of its own as well."""
+        names = [*"abcdefg"]
+        dictionary = described(
+            declare("local", "S", typename="Wide_t"),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    struct_type("Wide_t", *(member_of(name, "uint16") for name in names))
+                )
+            },
+        )
+        held = Struct(
+            "Wide_t",
+            28,
+            tuple(
+                Member(name, S32 if name == "e" else U32, 32 * index)
+                for index, name in enumerate(names)
+            ),
+        )
+        said, _ = judged(dictionary, image(stored("S", held)), *(f"S.{name}" for name in names))
+        assert said == [
+            says(
+                "S",
+                differ(
+                    "size",
+                    "members 'a', 'b', 'c', 'd', 'f' and 'g'",
+                    "2 bytes (uint16)",
+                    "4 bytes (unsigned int)",
+                ),
+                differ("size", "member 'e'", "2 bytes (uint16)", "4 bytes (int)"),
+                differ("encoding", "member 'e'", "an unsigned integer", "a signed integer"),
+            )
+        ]
+
+    def test_a_member_with_two_differences_is_named_in_each(self, tmp_path: Path) -> None:
+        names = ("a", "b", "c")
+        dictionary = described(
+            declare("local", "S", typename="Three_t"),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    struct_type("Three_t", *(member_of(name, "uint16") for name in names))
+                )
+            },
+        )
+        held = Struct(
+            "Three_t",
+            10,
+            (
+                Member("a", U32, 0),
+                Member("b", Array(U32, (1,)), 32),
+                Member("c", Array(U16, (1,)), 64),
+            ),
+        )
+        said, _ = judged(dictionary, image(stored("S", held)), "S.a", "S.b", "S.c")
+        assert said == [
+            says(
+                "S",
+                differ("size", "members 'a' and 'b'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+                differ("shape", "members 'b' and 'c'", "a scalar", "[1]"),
+            )
+        ]
+
+    def test_members_held_alike_and_described_otherwise_have_two_differences(
+        self, tmp_path: Path
+    ) -> None:
+        dictionary = described(
+            declare("local", "S", typename="Two_t"),
+            tmp_path=tmp_path,
+            **{
+                "t.ddd.json": types(
+                    struct_type("Two_t", member_of("a", "uint16"), member_of("b", "uint8"))
+                )
+            },
+        )
+        held = Struct("Two_t", 8, (Member("a", U32, 0), Member("b", U32, 32)))
+        said, _ = judged(dictionary, image(stored("S", held)), "S.a", "S.b")
+        assert said == [
+            says(
+                "S",
+                differ("size", "member 'a'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+                differ("size", "member 'b'", "1 byte (uint8)", "4 bytes (unsigned int)"),
+            )
+        ]
+
+    def test_an_element_the_image_does_not_have_is_no_part_of_it(self, tmp_path: Path) -> None:
+        """``address-missing`` names it. The member is told by the elements that are there."""
+        wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (2,)), 32)))
+        asked = [f"S[{index}].raw" for index in range(3)]
+        placed = addresses_from_image(image(stored("S", Array(wide, (1,)))), asked)
+        assert sorted(placed.reasons) == ["S[1].raw", "S[2].raw"]
+        found = disagreements(self.dictionary(tmp_path, dimensions=[3]), placed)
+        assert [entry.message for entry in found] == [
+            says(
+                "S",
+                differs("shape", "[3]", "[1]"),
+                differ("size", "member 'raw'", "2 bytes (uint16)", "4 bytes (unsigned int)"),
+            )
         ]
 
     def test_the_members_come_in_the_order_of_their_paths_whatever_the_order_asked(
@@ -569,13 +760,17 @@ class TestAStructuredVariable:
     ) -> None:
         wide = Struct("Sample_t", 8, (Member("raw", U32, 0), Member("seen", Array(U8, (4,)), 32)))
         said, _ = judged(self.dictionary(tmp_path), image(stored("S", wide)), "S.seen", "S.raw")
-        assert [text.split("'")[1] for text in said] == ["S.raw", "S.seen"]
+        assert [text.split("'")[1::2] for text in said] == [["S", "raw", "seen"]]
 
 
-BITS = (
-    "the a2l takes the field's bits from the image and its limits from the description, so "
-    "a calibration tool reads the field as the image holds it, against the description's limits"
-)
+def bits_of(member: str) -> str:
+    return (
+        f"the a2l takes the bits of '{member}' from the image and its limits from the description, "
+        "so a calibration tool reads it as the image holds it, against the description's limits"
+    )
+
+
+BITS = bits_of("f")
 TODAY = (
     "the a2l is written from the description, so a calibration tool reads this variable as "
     "the image does not hold it"
@@ -584,7 +779,7 @@ TODAY = (
 
 class TestABitfieldMember:
     """``S`` of ``Flags_t`` holds a value ``raw`` and a bitfield ``f``: the field is held to the
-    width its description states as well, and its note says what the a2l then does."""
+    width its description states as well, and the note names it and says what the a2l then does."""
 
     def judged(
         self, tmp_path: Path, stated: dict[str, Any], held: CType, width: int | None, size: int
@@ -600,30 +795,48 @@ class TestABitfieldMember:
 
     def test_a_bitfield_of_another_width_says_both(self, tmp_path: Path) -> None:
         said, notes = self.judged(tmp_path, bits_member("f", "uint8", 4), U8, 5, 1)
-        assert said == [says("S.f", differs("width", "4 bits", "5 bits"))]
+        assert said == [says("S", differ("width", "member 'f'", "4 bits", "5 bits"))]
         assert notes == [(BITS,)]
 
     def test_a_width_of_one_bit_is_spelled_in_the_singular(self, tmp_path: Path) -> None:
         said, _ = self.judged(tmp_path, bits_member("f", "uint8", 1), U8, 2, 1)
-        assert said == [says("S.f", differs("width", "1 bit", "2 bits"))]
+        assert said == [says("S", differ("width", "member 'f'", "1 bit", "2 bits"))]
 
     def test_a_bitfield_of_another_size_has_the_note_of_its_bits(self, tmp_path: Path) -> None:
         said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 4, 2)
-        assert said == [says("S.f", differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"))]
+        assert said == [
+            says("S", differ("size", "member 'f'", "2 bytes (uint16)", "1 byte (unsigned char)"))
+        ]
         assert notes == [(BITS,)]
 
     def test_a_bitfield_of_another_encoding_keeps_todays_note(self, tmp_path: Path) -> None:
         said, notes = self.judged(tmp_path, bits_member("f", "sint8", 4), U8, 4, 1)
-        assert said == [says("S.f", differs("encoding", "a signed integer", "an unsigned integer"))]
+        assert said == [
+            says("S", differ("encoding", "member 'f'", "a signed integer", "an unsigned integer"))
+        ]
+        assert notes == [(TODAY,)]
+
+    def test_and_so_does_one_whose_encoding_the_image_does_not_say(self, tmp_path: Path) -> None:
+        """An enum that the unit only declares, ``enum E : unsigned char;``, is what a compiler
+        writes as the type of such a bitfield, in C++ and in C23."""
+        held = Unsupported(UNDEFINED_ENUM)
+        said, notes = self.judged(tmp_path, bits_member("f", "uint8", 4), held, 5, 1)
+        assert said == [
+            says(
+                "S",
+                differ("type", "member 'f'", "uint8", f"{UNDEFINED_ENUM}, which is not a number"),
+                differ("width", "member 'f'", "4 bits", "5 bits"),
+            )
+        ]
         assert notes == [(TODAY,)]
 
     def test_the_width_follows_the_size(self, tmp_path: Path) -> None:
         said, notes = self.judged(tmp_path, bits_member("f", "uint16", 4), U8, 5, 2)
         assert said == [
             says(
-                "S.f",
-                differs("size", "2 bytes (uint16)", "1 byte (unsigned char)"),
-                differs("width", "4 bits", "5 bits"),
+                "S",
+                differ("size", "member 'f'", "2 bytes (uint16)", "1 byte (unsigned char)"),
+                differ("width", "member 'f'", "4 bits", "5 bits"),
             )
         ]
         assert notes == [(BITS,)]
@@ -636,9 +849,9 @@ class TestABitfieldMember:
         said, notes = self.judged(tmp_path, bits_member("f", "uint16", 1), BOOL, 1, 2)
         assert said == [
             says(
-                "S.f",
-                differs("size", "2 bytes (uint16)", "1 byte (_Bool)"),
-                differs("encoding", "an unsigned integer", "a boolean"),
+                "S",
+                differ("size", "member 'f'", "2 bytes (uint16)", "1 byte (_Bool)"),
+                differ("encoding", "member 'f'", "an unsigned integer", "a boolean"),
             )
         ]
         assert notes == [(TODAY,)]
@@ -652,8 +865,105 @@ class TestABitfieldMember:
         )
         layout = Struct("Flags_t", 2, (Member("raw", U8, 0), Member("f", BOOL, 8)))
         said, notes = judged(dictionary, image(stored("S", layout)), "S.f")
-        assert said == [says("S.f", differs("encoding", "an unsigned integer", "a boolean"))]
+        assert said == [
+            says("S", differ("encoding", "member 'f'", "an unsigned integer", "a boolean"))
+        ]
         assert notes == [(TODAY,)]
+
+
+class TestWhatFollowsFromSeveralDifferences:
+    """``Set`` is two structures of a value ``raw`` and two bitfields, ``f`` and ``g``. A finding
+    says each consequence that one of its differences has, once: a calibration tool reads what the
+    a2l takes from the description as the image does not hold it, and a bitfield that differs in
+    nothing but its size or width as it does hold it. What follows from the qualifiers is said
+    where nothing else differs, as it is of a variable without members."""
+
+    BOTH = (
+        "the a2l takes the bits of 'f' and 'g' from the image and their limits from the "
+        "description, so a calibration tool reads them as the image holds them, against the "
+        "description's limits"
+    )
+    COMPILED = (
+        "the a2l carries no qualifier, so what differs is the code compiled from this "
+        "definition, which treats the variable as the image holds it"
+    )
+    AT = "the image's debug information declares it at src/ddd_globals.c:12"
+
+    @pytest.mark.parametrize(
+        ("raw", "f", "g", "qualified", "extent", "notes"),
+        [
+            (U8, (U8, 3), (S8, 4), True, 2, ()),
+            (U16, (U8, 2), (S8, 4), True, 2, (TODAY, BITS)),
+            (U8, (U8, 2), (S8, 5), True, 2, (BOTH,)),
+            (U8, (U16, 3), (S8, 5), True, 2, (BOTH,)),
+            (U8, (U8, 2), (U8, 4), True, 2, (TODAY, BITS)),
+            (U8, (U8, 2), (U8, 5), True, 2, (TODAY, BITS)),
+            (U8, (U8, 2), (S8, 4), False, 2, (BITS,)),
+            (U16, (U8, 3), (S8, 4), False, 2, (TODAY,)),
+            (U8, (U8, 3), (U8, 4), False, 2, (TODAY,)),
+            (U8, (U8, 2), (S8, 4), True, 3, (TODAY, BITS)),
+            (U8, (U8, 3), (S8, 4), False, 3, (TODAY,)),
+            (U8, (U8, 3), (S8, 4), False, 2, (COMPILED,)),
+            (U16, (U8, 2), (S8, 5), False, 3, (TODAY, BOTH)),
+        ],
+        ids=[
+            "nothing differs",
+            "a value and a bitfield's width",
+            "two bitfields' widths",
+            "the size of one and the width of the other",
+            "a width and the other's encoding",
+            "a width and the other's width and encoding",
+            "the qualifiers and a width",
+            "the qualifiers and a value",
+            "the qualifiers and a bitfield's encoding",
+            "the shape and a width",
+            "the shape and the qualifiers",
+            "the qualifiers alone",
+            "all of it",
+        ],
+    )
+    def test_each_is_said_once(
+        self,
+        tmp_path: Path,
+        raw: CType,
+        f: tuple[CType, int],
+        g: tuple[CType, int],
+        qualified: bool,
+        extent: int,
+        notes: tuple[str, ...],
+    ) -> None:
+        members = (
+            member_of("raw", "uint8"),
+            bits_member("f", "uint8", 3),
+            bits_member("g", "sint8", 4),
+        )
+        dictionary = described(
+            declare("local", "Set", typename="Flags_t", dimensions=[2], volatile=True),
+            tmp_path=tmp_path,
+            **{"t.ddd.json": types(struct_type("Flags_t", *members))},
+        )
+        layout = Struct(
+            "Flags_t",
+            4,
+            (Member("raw", raw, 0), Member("f", f[0], 16, f[1]), Member("g", g[0], 24, g[1])),
+        )
+        held = Array(layout, (extent,))
+        variable = Variable(
+            "Set",
+            "u.c",
+            volatile(held) if qualified else held,
+            Declared("src/ddd_globals.c", 12),
+            address=0x100,
+            external=True,
+        )
+        said = judged(
+            dictionary,
+            image(variable),
+            "Set[0].raw",
+            "Set[1].raw",
+            bitfields={f"Set[{index}].{name}": 1 for index in range(2) for name in ("f", "g")},
+        )
+        assert said[1] == ([(*notes, self.AT)] if notes else [])
 
 
 class TestUnitsOfHandBuiltImages:
@@ -1024,6 +1334,43 @@ class TestTheImagesOfTheAddressFixtures:
             f"widened/ddd_globals.c:{definition_line('widened', 'Speed')}\n"
         )
         assert said == self.said(tmp_path, row, image_path, finding, 1)
+
+    @pytest.mark.parametrize("row", sorted(ADDRESS_ROWS))
+    def test_a_structure_that_changed_is_one_warning_for_each_variable_of_it(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str
+    ) -> None:
+        """Eleven elements are of ``Cell_t``: three of ``Cells``, two by three of ``Grid`` and the
+        two ``cells`` of ``Inlet``. It is the description that changed here, in three members."""
+        changed = {
+            "raw": {"datatype": "uint32"},
+            "bias": {"bits": 2},
+            "v": {"datatype": "uint16"},
+        }
+        (tmp_path / "project").mkdir()
+        for source in ADDRESS_PROJECT.parent.glob("*.ddd.json"):
+            content = json.loads(source.read_text(encoding="utf-8"))
+            for entry in content.get("types", []):
+                if entry["name"] == "Cell_t":
+                    for member in entry["members"]:
+                        member.update(changed.get(member["name"], {}))
+            (tmp_path / "project" / source.name).write_text(json.dumps(content), encoding="utf-8")
+        image_path = ADDRESS_FIXTURES / f"{row}.elf"
+        code, said = run_generate(capsys, tmp_path, image_path)
+        assert code == EXIT_OK, said
+        unsigned, signed = "an unsigned integer", "a signed integer"
+        assert re.findall(r"^\S+ warning\[elf-mismatch\]: .*\n(?: +note: .*\n)*", said, re.M) == [
+            f"{where_of(image_path)}: warning[elf-mismatch]: "
+            + says(
+                name,
+                differ("width", f"member '{above}bias'", "2 bits", "3 bits"),
+                differ("size", f"member '{above}raw'", "4 bytes (uint32)", "2 bytes (uint16_t)"),
+                differ("encoding", f"member '{above}v'", unsigned, signed),
+            )
+            + f"\n{NOTE}    note: {bits_of(f'{above}bias')}\n"
+            f"    note: the image's debug information declares it at "
+            f"generated/ddd_globals.c:{definition_line('generated', name)}\n"
+            for name, above in (("Cells", ""), ("Grid", ""), ("Inlet", "cells."))
+        ]
 
     def test_a_strict_build_stops_at_it_and_writes_no_a2l(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

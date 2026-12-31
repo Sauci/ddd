@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ddd.models.common import FileRoot, RasterName
 
@@ -113,25 +113,26 @@ class RasterDeclaration(BaseModel):
         assert nanoseconds is not None  # the validator refused every other spelling
         return nanoseconds
 
-    @model_validator(mode="after")
-    def _cycle_is_a_period_xcp_carries(self) -> RasterDeclaration:
-        if self.cycle is None:
-            return self
-        nanoseconds = _nanoseconds(self.cycle)
+    @field_validator("cycle")
+    @classmethod
+    def _cycle_is_a_period_xcp_carries(cls, cycle: str | None) -> str | None:
+        if cycle is None:
+            return cycle
+        nanoseconds = _nanoseconds(cycle)
         if nanoseconds is None:
             msg = (
-                f"'{self.cycle}' is not a period: write a whole number and a unit, one of "
+                f"'{cycle}' is not a period: write a whole number and a unit, one of "
                 f"'ns', 'us', 'ms' or 's', for example '10ms'"
             )
             raise ValueError(msg)
         if not _is_an_event_period(nanoseconds):
             msg = (
-                f"'{self.cycle}' is no xcp event period: one is a count of 1 to "
+                f"'{cycle}' is no xcp event period: one is a count of 1 to "
                 f"{CYCLE_COUNT_MAX} times a decade from 1ns to 1s, so '1500us' is one and "
                 f"'1234ms' is not"
             )
             raise ValueError(msg)
-        return self
+        return cycle
 
 
 class RastersFile(FileRoot):

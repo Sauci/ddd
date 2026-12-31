@@ -4535,6 +4535,108 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
             "key named `bool`, `float` or `str` if it had one."
         ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
 
+    def test_what_a_rule_refuses_is_placed_where_the_entry_says(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Every example of the entry in one run, each at its key, and each rule of one key beside
+        another mistake of its object."""
+        text = {"datatype": "uint8", "conversion": {"kind": "string"}, "dimensions": [8]}
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"M_OFF": 0}}
+        twice = [{"name": "M_OFF", "value": 0}, {"name": "M_OFF", "value": 1}]
+        plain = {"datatype": "uint8", "conversion": {}}
+
+        def component(name: str, *stated: dict[str, Any], **keys: Any) -> dict[str, Any]:
+            written = [
+                {"name": f"{name}{index}", "kind": "measurement", "volatile": False, **definition}
+                for index, definition in enumerate(stated)
+            ]
+            interface = [{"scope": "local", "definition": definition} for definition in written]
+            return {"component": {"name": name, "interface": interface, **keys}}
+
+        files: dict[str, Any] = {
+            "a": component(
+                "A",
+                {**text, "unit": "rpm"},
+                {"datatype": "float32", "conversion": mode},
+                {"datatype": "uint8"},
+                {"datatype": "uint8", "conversion": {"factor": 0, "offset": "x"}},
+                {"datatype": "uint8", "conversion": {"name": "1", "enumerators": twice}},
+                {**plain, "limits": {"min": 1, "max": 0}},
+                {"typename": "T_t", "conversion": {"kind": "string"}},
+                types=[{"type": "scalar", "name": "T_t", **plain}] * 2,
+            ),
+            "b": component("B", {**plain, "extensions": {"pl": {"start": 2, "end": 1}}}),
+            "s": {"sections": [{"section": ".a", "access": "rw", "alignment": 3}]},
+            "r": {"rasters": [{"raster": "a", "event": "x", "cycle": "10 ms"}]},
+            "t": {
+                "types": [
+                    {
+                        "type": "struct",
+                        "name": "S_t",
+                        "members": [{"name": "m", "member": "value", **plain}] * 2,
+                    }
+                ]
+            },
+        }
+        files["project"] = {
+            "project": {
+                "name": "P",
+                "plugins": ["pl.py"],
+                "includes": [f"{x}.ddd.json" for x in files],
+            }
+        }
+        for name, document in files.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        (tmp_path / "pl.py").write_text(
+            "from pydantic import BaseModel, model_validator\n"
+            "from ddd.plugins import Plugin\n"
+            "class Block(BaseModel):\n"
+            "    start: int\n"
+            "    end: int\n"
+            "    @model_validator(mode='after')\n"
+            "    def _in_order(self):\n"
+            "        assert self.start <= self.end, 'the start is after the end'\n"
+            "        return self\n"
+            "PLUGIN = Plugin(name='pl', object_model=Block)\n",
+            encoding="utf-8",
+        )
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err
+        assert sorted(re.findall(r"(\w)\.ddd\.json#(\S+): error\[schema\]", said)) == [
+            ("a", "component.interface[0].definition.unit"),
+            ("a", "component.interface[1].definition.datatype"),
+            ("a", "component.interface[2].definition.conversion"),
+            ("a", "component.interface[3].definition.conversion.factor"),
+            ("a", "component.interface[3].definition.conversion.offset"),
+            ("a", "component.interface[4].definition.conversion.enumerators[1].name"),
+            ("a", "component.interface[4].definition.conversion.name"),
+            ("a", "component.interface[5].definition.limits"),
+            ("a", "component.interface[6].definition.conversion"),
+            ("a", "component.types[1].name"),
+            ("b", "component.interface[0].definition.extensions.pl"),
+            ("r", "rasters[0].cycle"),
+            ("r", "rasters[0].event"),
+            ("s", "sections[0].access"),
+            ("s", "sections[0].alignment"),
+            ("t", "types[0].members[1].name"),
+        ], said
+        assert (
+            "What a rule of the models refuses is at the key the rule is about, a missing one "
+            "included, and quotes that key: a `unit` beside a string at the `unit`, an enum "
+            "conversion beside a `float32` at the `datatype`, a `datatype` with no `conversion` at "
+            "the `conversion`, where each was at the whole definition or member, a `factor` of "
+            "zero at the `factor`, where it was at the `conversion`, and a name given twice, of an "
+            "enumerator, a member or a type, at the second `name`, where it was at the "
+            "conversion, the structure, the component or the whole file. `min` above `max` stays "
+            "at the `limits`, and a plugin's own rule over a block at the block. A string stated "
+            "beside a `typename` is refused as a key restated, at the `conversion`, where a "
+            "definition or member without `dimensions` was told of the one a string needs. A zero "
+            "`factor`, an `alignment` that is no power of two, a `cycle` that is no period and a "
+            "repeated enumerator or type are told beside what is wrong with the other keys of "
+            "their object, where they waited for that to be mended."
+        ) in piece_of_the_changelog("* **A refusal of the models is said in DDD's words")
+        assert "'T_t' is a declared type and already fixes what this value means" in said
+
 
 class TestTheReleaseNote:
     """The unreleased entries are held to the tree they describe.
@@ -13618,6 +13720,154 @@ def shown_after(page: str, opening: str) -> list[str]:
     return [line.strip() for line in block.split("\n\n", 1)[0].splitlines()]
 
 
+def outputting(**definition: Any) -> dict[str, Any]:
+    """A component file whose one declaration outputs a measurement stating ``definition``."""
+    stated = {"kind": "measurement", "volatile": False, **definition}
+    return {"component": {"name": "A", "interface": [{"scope": "output", "definition": stated}]}}
+
+
+def with_types(*entries: dict[str, Any], **others: dict[str, Any]) -> dict[str, Any]:
+    """The files of a project: a types file of ``entries``, and each other file by its stem."""
+    files = {"types.ddd.json": {"types": list(entries)}}
+    files |= {f"{stem}.ddd.json": document for stem, document in others.items()}
+    return {"project.ddd.json": {"project": {"name": "P", "includes": sorted(files)}}, **files}
+
+
+RAW = {"kind": "identity"}
+
+RULES_THE_PAGES_SHOW: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "zerofactor": (
+        "docs/file_formats/conversions.rst",
+        "``factor`` must not be zero, and a file that says otherwise is refused when it is read:",
+        {
+            "zerofactor.ddd.json": outputting(
+                name="X", datatype="uint8", conversion={"kind": "linear", "factor": 0}
+            )
+        },
+    ),
+    "enumfloat": (
+        "docs/file_formats/conversions.rst",
+        "no calibration tool would know what to display for it:",
+        {
+            "enumfloat.ddd.json": outputting(
+                name="EnumOnFloat",
+                datatype="float32",
+                conversion={"kind": "enum", "name": "E_t", "enumerators": {"E_A": 0}},
+            )
+        },
+    ),
+    "limits": (
+        "docs/file_formats/variable_definition.rst",
+        "``min`` greater than ``max`` is refused when the file is read.",
+        {
+            "misc.ddd.json": outputting(
+                name="X", datatype="uint8", conversion=RAW, limits={"min": 10, "max": 5}
+            )
+        },
+    ),
+    "storage-twice": (
+        "docs/file_formats/types.rst",
+        "both, never neither:",
+        with_types(
+            {"type": "scalar", "name": "Count_t", "datatype": "uint16", "conversion": RAW},
+            a=outputting(name="Count", datatype="uint16", typename="Count_t"),
+        ),
+    ),
+    "restated": (
+        "docs/file_formats/types.rst",
+        "because the confusion it prevents is the\nsame one:",
+        with_types(
+            {
+                "type": "scalar",
+                "name": "Temperature_t",
+                "datatype": "sint16",
+                "unit": "degC",
+                "conversion": {"factor": 0.1},
+            },
+            {
+                "type": "struct",
+                "name": "Inlet_t",
+                "members": [
+                    {
+                        "name": "value",
+                        "member": "value",
+                        "typename": "Temperature_t",
+                        "unit": "degC",
+                    }
+                ],
+            },
+            sensing=outputting(
+                name="Inlet", typename="Temperature_t", limits={"min": -40, "max": 150}
+            ),
+        ),
+    ),
+    "bits": (
+        "docs/file_formats/types.rst",
+        "into a full width member and move every offset after it.",
+        with_types(
+            {
+                "type": "struct",
+                "name": "Status_t",
+                "members": [
+                    {
+                        "name": "ready",
+                        "member": "bits",
+                        "datatype": "uint16",
+                        "conversion": RAW,
+                    },
+                    {
+                        "name": "history",
+                        "member": "value",
+                        "datatype": "uint16",
+                        "conversion": RAW,
+                        "bits": 4,
+                    },
+                ],
+            }
+        ),
+    ),
+    "bitfields": (
+        "docs/file_formats/types.rst",
+        "a scalar type would in any case bring limits that the width\ncontradicts:",
+        with_types(
+            {
+                "type": "struct",
+                "name": "Status_t",
+                "members": [
+                    {"member": "bits", "conversion": RAW, **member}
+                    for member in (
+                        {"name": "wide", "datatype": "uint16", "bits": 17},
+                        {"name": "counted", "datatype": "float32", "bits": 4},
+                        {"name": "flags", "datatype": "uint8", "bits": 1, "dimensions": [4]},
+                    )
+                ],
+            }
+        ),
+    ),
+    "external": (
+        "docs/file_formats/types.rst",
+        "refused too, because no a2l record exists for it to shape:",
+        with_types(
+            {"type": "external", "name": "DriverStatus_t", "header": "driver_status.h"},
+            {
+                "type": "struct",
+                "name": "Inlet_t",
+                "members": [
+                    {
+                        "name": "status",
+                        "member": "value",
+                        "typename": "DriverStatus_t",
+                        "unit": "degC",
+                    }
+                ],
+            },
+        ),
+    ),
+}
+"""Each transcript of a rule the models hold: its page, the words before it, and the files it is
+of."""
+
+
 class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
     """A finding of the models points at the key it is about, a missing one included, or names a key
     no pointer spells at the object holding it, and says what it refuses in DDD's words, the value
@@ -13666,10 +13916,10 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
     def test_the_check_reference_says_it(self) -> None:
         page = flattened(PAGES["docs/consistency_checks.rst"])
         assert (
-            "One finding per violated constraint, each pointing at the offending key, a missing "
-            "one included; a key no pointer can spell, holding a ``.`` or a bracket or no "
-            "character at all, is named in the message, and the finding points at the object "
-            "holding it."
+            "One finding per violated constraint - of the rules across several keys of one object, "
+            "the first it breaks - each pointing at the offending key, a missing one included; a "
+            "key no pointer can spell, holding a ``.`` or a bracket or no character at all, is "
+            "named in the message, and the finding points at the object holding it."
         ) in page
 
     def test_the_file_format_page_shows_what_the_check_prints_of_a_misspelt_key(
@@ -13726,6 +13976,41 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         printed = check_printed(tmp_path, files, "project.ddd.json", monkeypatch, capsys)
         shown = shown_after("docs/file_formats/types.rst", "whichever\none it came closest to")
         assert shown == ["$ ddd check project.ddd.json", *printed]
+
+    @pytest.mark.parametrize("shown", RULES_THE_PAGES_SHOW)
+    def test_a_page_shows_what_the_check_prints_of_a_rule(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        shown: str,
+    ) -> None:
+        """At the key the rule is about, and quoting it."""
+        page, before, files = RULES_THE_PAGES_SHOW[shown]
+        root = "project.ddd.json" if "project.ddd.json" in files else next(iter(files))
+        printed = check_printed(tmp_path, files, root, monkeypatch, capsys)
+        command, *transcript = shown_after(page, before)
+        assert command.split("  # ")[0] == f"$ ddd check {root}"
+        assert transcript == printed
+
+    def test_two_homes_say_where_a_type_declared_twice_in_a_file_is_told(self) -> None:
+        assert (
+            "one file declaring a name twice is refused as it is read, `schema` at the second "
+            "`name` ([section 3.7](#37-type-description)), because a types file is validated as a "
+            "whole before anything looks at what other files declare."
+        ) in flattened(SPEC)
+        assert (
+            "so the repeat is a ``schema`` error, located at the ``name`` given the second time, "
+            "where ``duplicate-unit``, ``duplicate-section``, ``duplicate-constant`` and "
+            "``duplicate-raster`` cover both cases."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+
+    def test_the_plugins_page_says_where_a_plugin_s_rule_is_told(self) -> None:
+        """Which key a rule over a whole block is about, pydantic gives a plugin no way to say."""
+        assert (
+            "that verdict is a ``schema`` finding on the reader's file, located at the failing "
+            "key, or, from a ``@model_validator``, at the block it refuses whole."
+        ) in flattened(PAGES["docs/plugins.rst"])
 
     @pytest.mark.parametrize("page", sorted(PAGES))
     def test_no_page_shows_a_finding_in_python_s_words(self, page: str) -> None:

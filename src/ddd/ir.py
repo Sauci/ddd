@@ -46,6 +46,7 @@ from ddd.models.objects import (
     ObjectKind,
     PointCounts,
 )
+from ddd.models.refusals import RefusedAtError
 
 
 def _check_dimensions_match(shape: tuple[int, ...], dimensions: tuple[int | str, ...]) -> None:
@@ -63,14 +64,14 @@ def _check_dimensions_match(shape: tuple[int, ...], dimensions: tuple[int | str,
             f"'dimensions' spells {len(dimensions)} dimension(s) but 'shape' has "
             f"{len(shape)}; the two describe the same shape and must agree"
         )
-        raise ValueError(msg)
-    for spelled, size in zip(dimensions, shape, strict=True):
+        raise RefusedAtError(msg, "dimensions")
+    for index, (spelled, size) in enumerate(zip(dimensions, shape, strict=True)):
         if isinstance(spelled, int) and spelled != size:
             msg = (
                 f"'dimensions' spells {spelled} where 'shape' has {size}; the two describe "
                 f"the same shape and must agree"
             )
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "dimensions", index)
 
 
 class _Frozen(BaseModel):
@@ -297,7 +298,7 @@ class ResolvedObject(_Frozen):
                 f"point_counts is '{self.point_counts.value}', but '{self.kind.value}' has no "
                 "axis points to count; only an axis, a curve or a map can hold one"
             )
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "point_counts")
         return self
 
 
@@ -376,16 +377,16 @@ class ResolvedMember(_Frozen):
         """
         if (self.external is None) != (self.header is None):
             msg = "'external' and 'header' are stated together: the header defines the type"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "header" if self.header is None else "external")
         if self.external is not None and (self.datatype is not None or self.type is not None):
             msg = "an external member names no 'datatype' and no 'type'; it is opaque storage"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "type" if self.datatype is None else "datatype")
         if self.datatype is not None and self.type is not None:
             msg = "a member states a 'datatype' or a 'type', not both: a value or a structure"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "datatype")
         if self.external is None and self.datatype is None and self.type is None:
             msg = "a member states one of 'datatype', 'type' and 'external': it holds something"
-            raise ValueError(msg)
+            raise RefusedAtError(msg, "datatype")
         return self
 
 

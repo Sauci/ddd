@@ -1022,6 +1022,28 @@ class TestDiagnostics:
         reports = service.collect(discover(tmp_path))
         assert {entry["code"] for findings in reports.values() for entry in findings} == {"schema"}
 
+    @pytest.mark.parametrize(
+        ("stated", "underlined"),
+        [
+            ({"conversion": {"kind": "linear", "factor": 0}}, '"factor": 0'),
+            ({"conversion": {"kind": "string"}, "dimensions": [8], "unit": "rpm"}, '"unit": "rpm"'),
+            ({"conversion": {"kind": "string"}}, '"definition": {'),
+        ],
+        ids=["factor", "unit", "a-missing-key"],
+    )
+    def test_a_rule_across_keys_underlines_the_key_it_is_about(
+        self, tmp_path: Path, stated: dict[str, Any], underlined: str
+    ) -> None:
+        """That key and no more of its object, or the object where the key is missing: it is as
+        near as the text comes to one."""
+        write_tree(tmp_path, {"a.ddd.json": component("A", declare("local", "X", **stated))})
+        document = tmp_path / "a.ddd.json"
+        (finding,) = service.collect([], [document])[document]
+        start, end = finding["range"]["start"], finding["range"]["end"]
+        line = document.read_text(encoding="utf-8").splitlines()[start["line"]]
+        last = end["character"] if end["line"] == start["line"] else None
+        assert line[start["character"] : last] == underlined
+
     def test_a_root_that_cannot_be_read_still_reports_why(self, tmp_path: Path) -> None:
         absent = tmp_path / "absent.ddd.json"
         reports = service.collect([], [absent])

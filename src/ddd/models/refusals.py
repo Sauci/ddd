@@ -35,6 +35,25 @@ filters below then work in it: what counts as one place, and what counts as a de
 the same question asked twice.
 """
 
+
+class RefusedAtError(ValueError):
+    """What a rule over several keys of an object refuses, and the key it is about.
+
+    pydantic locates the refusal of a whole object at the object, and the reader of the file was
+    sent there: to a declaration, for the ``unit`` a string does not have. ``at`` is the way from
+    the value the rule was handed down to the key, which the object may lack - the ``conversion``
+    a ``datatype`` comes with. A rule over one key is a validator of that key, which pydantic
+    locates itself.
+
+    A ``ValueError`` to whoever asks a rule outside a model: the analysis asks the ones about a
+    string of a declaration and the type it names, and files the sentence at the declaration.
+    """
+
+    def __init__(self, message: str, *at: int | str) -> None:
+        super().__init__(message)
+        self.at: Place = at
+
+
 TOO_LARGE: Final = (
     "a number of a magnitude no float64 holds, which reads as infinity; DDD has no "
     "representation for it"
@@ -153,13 +172,13 @@ def place(
     ``axis`` is a tag as well - a variant of the definition - so a curve with no ``axis`` was told
     ``Field required`` of the whole definition, where a map with no ``x_axis`` was told it at the
     key. A tagged union refused for the key it is tagged by - written as no variant's tag, or not
-    written - is refused at that key, as the file has it or lacks it.
+    written - is refused at that key, as the file has it or lacks it; and so is an object at the
+    key a rule of its model names (:class:`RefusedAtError`).
     """
-    location = item["loc"]
     key = _tagged_by(item)
-    if key is not None:
-        location = (*location, key)
-    keyed = item["type"] == "missing" or key is not None
+    at = _named_by(item) if key is None else (key,)
+    location = (*item["loc"], *at)
+    keyed = item["type"] == "missing" or bool(at)
     walking = document is not None
     parts: list[int | str] = []
     node = document
@@ -203,6 +222,14 @@ def _tagged_by(item: ErrorDetails) -> str | None:
     if item["type"] not in _TAGGED:
         return None
     return next(iter(_QUOTE.findall(str(item.get("ctx", {}).get("discriminator", "")))), None)
+
+
+def _named_by(item: ErrorDetails) -> Place:
+    """The way from the value ``item`` refuses down to the key a rule refuses it for
+    (:class:`RefusedAtError`), or ``()``: a rule of a plugin's names none, whatever its error
+    holds, unless it asks one of DDD's."""
+    raised = item.get("ctx", {}).get("error")
+    return raised.at if isinstance(raised, RefusedAtError) else ()
 
 
 def _child(node: Any, item: int | str) -> tuple[bool, Any]:
@@ -289,7 +316,7 @@ def _meaningful(items: list[_Placed]) -> list[_Placed]:
     # The prefixes of the places, each gathered once: a place has something under it exactly
     # when it is among them. Gathered from the longest down, so that the first one met already
     # holds every shorter one - where places share their keys, as they do when each definition
-    # of a file breaks a rule of the model's own, a place adds one prefix rather than all.
+    # of a file breaks a rule of the model's own, a place adds a prefix or two rather than all.
     under: set[Place] = set()
     for where, _ in items:
         for length in range(len(where) - 1, -1, -1):
@@ -347,9 +374,9 @@ def _said_one(item: ErrorDetails, *, quoting: bool) -> str:
     pydantic went about it (:data:`_SAID`), and where they say a value was nested past pydantic's
     guard against recursion under a type the table does not know (:data:`_RECURSION`).
 
-    The value comes after the sentence as the file spells it, but for a key that is missing, which
-    has none, and for one showing a number no double holds, which json has no spelling of
-    (:func:`written`)."""
+    The value comes after the sentence as the file spells it - that of the key a rule names, where
+    it names one - but for a key that is missing, which has none, and for one showing a number no
+    double holds, which json has no spelling of (:func:`written`)."""
     kind = item["type"]
     if kind in {"missing", "union_tag_not_found"}:
         return "Field required"
@@ -362,6 +389,10 @@ def _said_one(item: ErrorDetails, *, quoting: bool) -> str:
     if isinstance(value, dict) and key in value:
         # Refused at the key it is tagged by (:func:`place`), and so quoted as that key holds it.
         value = value[key]
+    for segment in _named_by(item):
+        present, value = _child(value, segment)
+        if not present:
+            return sentence
     return _quoted(sentence, value, quoting=quoting)
 
 

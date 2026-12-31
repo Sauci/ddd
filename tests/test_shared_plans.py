@@ -1760,8 +1760,9 @@ class TestRasterRefusals:
         `1000.0`, which the published schema accepts and `strict=True` on the field refuses -
         `TypeAdapter(int)` would coerce it to `1000` and wave it through. `"1234ms"` and `"potato"`
         are strings, so `TypeAdapter(str | None)` would take both, and the rule that refuses them is
-        `_cycle_is_a_period_xcp_carries`, a model validator no adapter over the annotation can
-        reach. Written, the file stops loading and every tab empties over one keystroke in this one.
+        `_cycle_is_a_period_xcp_carries`, a validator of the model's that no adapter over the
+        annotation can reach. Written, the file stops loading and every tab empties over one
+        keystroke in this one.
 
         The *whole* sentence is asserted, not the code and the file name. A `Judgement` is two
         values, and pinning only the adapter would let all three tails be replaced by `XXROTXX` with

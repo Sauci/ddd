@@ -9,7 +9,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Final, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ddd.models.common import FileRoot, Identifier, RasterName
 from ddd.models.constants import ConstantDeclaration
@@ -597,11 +597,14 @@ class Component(BaseModel):
     and ``rasters`` remain project wide vocabularies and have no place inside a component.
     """
 
-    @model_validator(mode="after")
-    def _type_names_are_distinct(self) -> Component:
-        if self.types is not None:
-            check_distinct_type_names(self.types)
-        return self
+    @field_validator("types")
+    @classmethod
+    def _type_names_are_distinct(
+        cls, types: tuple[AnyType, ...] | None
+    ) -> tuple[AnyType, ...] | None:
+        if types is not None:
+            check_distinct_type_names(types)
+        return types
 
 
 class ComponentFile(FileRoot):

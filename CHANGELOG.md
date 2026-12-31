@@ -3417,12 +3417,23 @@ A build of DDD from its sources, and a release of it:
   axis with no `size`, the missing key is at `definition.size`, where it was `definition.axis.size`,
   and the leftover one is refused as well where it holds an object or an array, which hid it.  An
   `init` written as an object is refused at the `init`, where it was at a key named `bool`, `float`
-  or `str` if it had one.  The language server's and `ddd gui`'s refusals of an edit say the same
-  words.  An `init` nested more than 64 levels is `schema` at the init, in one sentence, on every
-  system, where it was `init-invalid` from the analysis up to pydantic's guard against recursion
-  (254 levels on Linux, about 98 on Windows), and past it `schema` at a deep pointer; at 50,000
-  levels `ddd check` ended at 2.  A relaxed `init-invalid` no longer covers one deeper than 64:
-  under `-W init-invalid=warning` such an init was a warning and the run exited 0, and it is
+  or `str` if it had one.  What a rule of the models refuses is at the key the rule is about, a
+  missing one included, and quotes that key: a `unit` beside a string at the `unit`, an enum
+  conversion beside a `float32` at the `datatype`, a `datatype` with no `conversion` at the
+  `conversion`, where each was at the whole definition or member, a `factor` of zero at the
+  `factor`, where it was at the `conversion`, and a name given twice, of an enumerator, a member or
+  a type, at the second `name`, where it was at the conversion, the structure, the component or the
+  whole file.  `min` above `max` stays at the `limits`, and a plugin's own rule over a block at the
+  block.  A string stated beside a `typename` is refused as a key restated, at the `conversion`,
+  where a definition or member without `dimensions` was told of the one a string needs.  A zero
+  `factor`, an `alignment` that is no power of two, a `cycle` that is no period and a repeated
+  enumerator or type are told beside what is wrong with the other keys of their object, where they
+  waited for that to be mended.  The language server's and `ddd gui`'s refusals of an edit say the
+  same words.  An `init` nested more than 64 levels is `schema` at the init, in one sentence, on
+  every system, where it was `init-invalid` from the analysis up to pydantic's guard against
+  recursion (254 levels on Linux, about 98 on Windows), and past it `schema` at a deep pointer; at
+  50,000 levels `ddd check` ended at 2.  A relaxed `init-invalid` no longer covers one deeper than
+  64: under `-W init-invalid=warning` such an init was a warning and the run exited 0, and it is
   `schema`, which no `-W` relaxes, and the run exits 1.  An archive dumped from such a run is
   refused when read, and the published component schema's `init` description says so.  Migrating
   costs a script that matched a message's text or one of those pointers, or `init-invalid` for a

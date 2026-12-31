@@ -649,7 +649,9 @@ ok: 3 variables in 1 component are consistent
 <p>That run counts three of the file’s four variables. It leaves out <code class="docutils literal notranslate"><span class="pre">PressureTrend</span></code>, which is
 dimensioned by the shared size: the file does not declare that size, so the declaration is
 dropped from the dictionary. <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> alone does not say so; the same run with
-<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unknown-constant=warning</span></code> names the variable.</p>
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">unknown-constant=warning</span></code> names the variable. With <code class="docutils literal notranslate"><span class="pre">--baseline</span></code> the run names it as well, as
+an error, because a variable without a size cannot be compared: see
+<a class="reference internal" href="../comparing_deliveries.html#comparing-a-component-on-its-own"><span class="std std-ref">Comparing a component on its own</span></a>.</p>
 </section>
 </section>
 

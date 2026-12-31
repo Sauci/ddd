@@ -311,21 +311,23 @@ analysis, so everything DDD can decide from the file in front of it is still rep
 plugin registers with <code class="docutils literal notranslate"><span class="pre">needs_every_component</span></code> is held back with them (see <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>).
 Beside
 <code class="docutils literal notranslate"><span class="pre">--baseline</span></code>, a producer the candidate lost is said by the comparison instead, as an error the
-floor does not reach (<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> below). Of a component checked alone, a declaration
-one of the nine drops is left out of the dictionary in silence as well, because
+floor does not reach (<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> below). A variable that no file given lets the run
+resolve is said by the comparison too, as an error (<code class="docutils literal notranslate"><span class="pre">uncompared-object</span></code>). Of a component checked
+alone, a declaration one of the nine drops is left out of the dictionary in silence as well, because
 <code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code> - the trace a dropped declaration leaves when the finding that says
 why is silenced - has nothing to say where the missing file is the reason: the constant, the
 raster or the type is declared, in a file this run was not handed. Given a project root, the
 flag holds the nine back all the same and keeps that trace for them: the run was handed every
 file the project lists, so what no file declares is missing from the project. The trace stays
 as well for the other cause it has, a check the caller’s own <code class="docutils literal notranslate"><span class="pre">-W</span></code> relaxed, which takes a
-variable out of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> whether the run was given one component or a
-whole project.
-Whether a check needs the whole project is stated where the check itself is - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code>
-marks each one <code class="docutils literal notranslate"><span class="pre">(project)</span></code> - and that is what keeps this set, the one the language server
-holds back for a file no build claims (see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>) and the one the
-per-component target of the CMake integration silences (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>) from
-drifting apart.</p>
+variable out of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> whether the run was given one component or a whole
+project. A project file that lists a component and the files it shares, given with <code class="docutils literal notranslate"><span class="pre">--standalone</span></code>
+and <code class="docutils literal notranslate"><span class="pre">--baseline</span></code>, is how such a component is compared with its predecessor:
+<a class="reference internal" href="comparing_deliveries.html#comparing-a-component-on-its-own"><span class="std std-ref">Comparing a component on its own</span></a> has the rules. Whether a check needs the whole project is
+stated where the check itself is - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> marks each one <code class="docutils literal notranslate"><span class="pre">(project)</span></code> - and that is what
+keeps this set, the one the language server holds back for a file no build claims (see
+<a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>) and the one the per-component target of the CMake integration silences
+(see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>) from drifting apart.</p>
 <p>The flag sets the floor rather than having the last word: an explicit <code class="docutils literal notranslate"><span class="pre">-W</span></code> on the same run
 still wins, so a supplier who does want to hear about outputs nobody reads asks for that one
 back with <code class="docutils literal notranslate"><span class="pre">--standalone</span> <span class="pre">-W</span> <span class="pre">unused-output=warning</span></code>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> take the
@@ -1263,8 +1265,8 @@ read alone, was added or replaced, so a reader compiled against the baseline doe
 a build where the new condition is false. DDD cannot weigh one condition against another and
 takes a replacement as the builds the object is present in changing. A
 <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">changed-condition</span></code> relaxation does not reach it. The condition of an input of a
-component read alone is the reader’s own where the candidate is one component file too and
-does not produce the object, and is then never this check.</p></td>
+component read alone is the reader’s own where the candidate is read alone too and does not
+produce the object, and is then never this check.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reused-name</span></code></p></td>
 <td><p>error</p></td>
@@ -1273,24 +1275,38 @@ was renamed or removed, and a new one took the spelling. Nothing about the deliv
 looks broken, and a dataset or a recording keyed by the name binds to the wrong storage. A
 project that reuses names deliberately can relax it with <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">reused-name=warning</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-constant</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uncompared-object</span></code></p></td>
+<td><p>error</p></td>
+<td><p>a variable of a component read alone, or of what it is compared with, is not resolved by the
+files given for that side, as where none of them declares a constant, a type, an axis or a
+measurement it needs, so whether it changed is not known, and what is not known cannot be
+said to replace anything. It is said of two declarations that read the same too, once for
+each variable, with a note on what to give for it to be compared: a project file listing the
+component and the files it shares, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span> <span class="pre">--baseline</span></code> takes on
+either side. <a class="reference internal" href="comparing_deliveries.html#comparing-a-component-on-its-own"><span class="std std-ref">Comparing a component on its own</span></a> shows it. Where a fault in the files
+given is all that leaves the variable unresolved, the analysis of that side names the fault,
+and there is no note.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">removed-constant</span></code></p></td>
 <td><p>error</p></td>
 <td><p>a constant of the baseline is gone, so a reader that uses its macro no longer builds. It
 is an error whether or not an object is dimensioned by it, because a macro is what a
-reader compiled against the baseline’s headers names.</p></td>
+reader compiled against the baseline’s headers names. One that a variable told as
+<code class="docutils literal notranslate"><span class="pre">uncompared-object</span></code> needs, and that no file given declares now, may be in a file the run
+was not shown, and is told with that variable instead.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">renamed-object</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">renamed-object</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object of the baseline is offered under a different name and no component read it;
 its <code class="docutils literal notranslate"><span class="pre">id</span></code> is what says so. The interface comparison still runs across the pair, and
 <code class="docutils literal notranslate"><span class="pre">--renames</span></code> writes the old and the new spelling out, for migrating datasets and recordings.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-unused-object</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">removed-unused-object</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object of the baseline is gone that no component read - a calibration dataset or an
 external tool still might.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">changed-storage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed-storage</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the initial value, the volatility, the memory section or the measurement raster of an
 object changed, or the event or cycle of a raster. A
@@ -1301,9 +1317,11 @@ while the software runs stops working. The section says literally which memory t
 object ends up in, and the raster which DAQ event a calibration tool measures it on.
 The initial value compares as the bytes it produces, so respelling one without moving
 a byte is not a change; on a structured variable the three storage properties are the
-variable’s own and are reported at it, once, rather than under every member.</p></td>
+variable’s own and are reported at it, once, rather than under every member. What the project
+of a component read alone states of an input of it is no change of any of these but the
+volatility: the component’s file had none of it to say.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the physical limits of an object got tighter, so calibrated data may no longer fit.
 Widening is silent, because every value the baseline allowed still fits; this is the
@@ -1321,34 +1339,36 @@ relaxed <code class="docutils literal notranslate"><span class="pre">narrowed-li
 measurement a component reads relaxes <code class="docutils literal notranslate"><span class="pre">narrowed-read-limits</span></code> and <code class="docutils literal notranslate"><span class="pre">widened-limits</span></code>
 instead.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">widened-limits</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">widened-limits</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the physical limits of a measurement a component reads, or of an output measurement of a
 component read alone, got wider, so a reader sized for the range of the baseline may meet a
 value it was not written for. The ends are weighed as <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code> weighs them.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed-owner</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">changed-owner</span></code></p></td>
 <td><p>warning</p></td>
-<td><p>another component produces the object now.</p></td>
+<td><p>another component produces the object now. The one that the project of a component read alone
+has for an input of it is no change.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">changed-condition</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed-condition</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the preprocessor condition of an object changed; one added or replaced on an object a
 component reads, or on an output of a component read alone, is <code class="docutils literal notranslate"><span class="pre">narrowed-condition</span></code>
-instead. On an input of a component read alone, where the candidate is one component file too
-and does not produce the object, one replaced is this check and one added is
-<code class="docutils literal notranslate"><span class="pre">removed-input</span></code>.</p></td>
+instead. On an input of a component read alone, where the candidate is read alone too and
+does not produce the object, one replaced is this check and one added is <code class="docutils literal notranslate"><span class="pre">removed-input</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">changed-a2l</span></code></p></td>
 <td><p>warning</p></td>
-<td><p>the a2l entry of an object changed.</p></td>
+<td><p>the a2l entry of an object changed; what the project of a component read alone states of the
+entry of an input of it is no change, unless it leaves out of the a2l what the component
+asked for there.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">project-mismatch</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">project-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the two sides of the comparison describe differently named projects, so the baseline is
 probably not the predecessor of this candidate.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing-plugin</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">missing-plugin</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a compared dictionary records a plugin that is not among the candidate’s, so that
 plugin’s comparison rules did not run, save while the candidate’s read skipped a plugin
@@ -1356,14 +1376,24 @@ plugin’s comparison rules did not run, save while the candidate’s read skipp
 file that records it, because a comparison that silently skipped a rule would be a
 confident verdict with a hole in it.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">added-object</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">added-object</span></code></p></td>
 <td><p>info</p></td>
 <td><p>the candidate declares an object the baseline did not.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">added-constant</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">added-constant</span></code></p></td>
 <td><p>info</p></td>
 <td><p>the candidate declares a constant the baseline did not, which no reader of the baseline
 can be disturbed by.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uncompared-point-counts</span></code></p></td>
+<td><p>info</p></td>
+<td><p>neither side stores the number of points of a curve, a map or an axis, and no file given for
+a component read alone says so of it, so whether that changed is not known. Once for a side,
+naming the tables; a project that does store the counts is <code class="docutils literal notranslate"><span class="pre">changed-interface</span></code> at each of
+them, with a note saying what the component was taken to store. <code class="docutils literal notranslate"><span class="pre">point_counts</span></code> answers it,
+stated by the component that produces the table, or by a project file that lists the
+component, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span> <span class="pre">--baseline</span></code> takes and asks of the other side as
+well.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">narrowed-read-limits</span></code></p></td>
 <td><p>info</p></td>
@@ -1373,11 +1403,10 @@ for.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed-input</span></code></p></td>
 <td><p>info</p></td>
-<td><p>an input of a component read alone is gone, or, where the candidate is one component file
-too and does not produce the object, is put under a condition where it had none: the
-component stops reading it, in every build or in some, which harms nobody. Only for a
-baseline that is a component file, whose dictionary records no reader but the component
-itself.</p></td>
+<td><p>an input of a component read alone is gone, or, where the candidate is read alone too and
+does not produce the object, is put under a condition where it had none: the component stops
+reading it, in every build or in some, which harms nobody. Only for a baseline read alone,
+whose dictionary records no reader but the components it was given.</p></td>
 </tr>
 </tbody>
 </table>

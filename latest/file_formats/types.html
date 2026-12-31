@@ -332,6 +332,9 @@ types.ddd.json#types[1].members[0]: error[schema]: 'Temperature_t' is a declared
 2 errors
 </pre></div>
 </div>
+<p>A <code class="docutils literal notranslate"><span class="pre">conversion</span></code> or <code class="docutils literal notranslate"><span class="pre">limits</span></code> written <code class="docutils literal notranslate"><span class="pre">null</span></code> restates nothing: a key that may be <code class="docutils literal notranslate"><span class="pre">null</span></code> and
+is written so counts as left out. A <code class="docutils literal notranslate"><span class="pre">unit</span></code> may not be <code class="docutils literal notranslate"><span class="pre">null</span></code>, and an empty one is a value,
+which is refused here as well.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">datatype</span></code> of a scalar type is a base datatype and not another declared name, so a scalar
 type cannot be defined in terms of a second one. A chain of names would have to be resolved,
 could form a cycle, and buys nothing that a reader of the single entry could not already see.</p>

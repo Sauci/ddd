@@ -222,6 +222,16 @@ class Document:
         span = self._values.get(pointer)
         return None if span is None else self.text[span[0] : span[1]]
 
+    def stated_at(self, pointer: str) -> str | None:
+        """The source text of the value a key states, or nothing where it states none: left out,
+        or written ``null``, which counts as left out whichever key it is.
+
+        The one to ask for what a file says. :meth:`raw_at` is for an edit, which has a ``null``
+        to replace where a key left out has nothing.
+        """
+        raw = self.raw_at(pointer)
+        return None if raw == "null" else raw
+
     def value_range_of(self, pointer: str) -> dict[str, Any] | None:
         """The range of a value alone, without the key in front of it."""
         span = self._values.get(pointer)

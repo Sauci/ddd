@@ -33,8 +33,8 @@ from ddd.analysis import analyze
 from ddd.diagnostics import DiagnosticBag, Severity
 from ddd.editing import Operation, edit_text
 from ddd.finding_fixes import fixes_for
-from ddd.loading import load_workspace
-from ddd.lsp.edits import PROPAGATED_KEYS, actions, loading_problem
+from ddd.loading import load_workspace, parse_json_text
+from ddd.lsp.edits import PROPAGATED_KEYS, actions, loading_problem, reconciliations, settle
 from ddd.lsp.navigation import LOAD_CHECKS
 from ddd.models import ComponentFile, definition_problem
 from ddd.ranges import Document, read
@@ -68,13 +68,15 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "u8-grid": {"datatype": "uint8", "dimensions": [2, 4]},
     "text-type": {"typename": "Text_t", "dimensions": [8]},
     "level-type": {"typename": "Level_t"},
+    "level-type-nulls": {"typename": "Level_t", "conversion": None, "limits": None},
 }
 """Declarations of one variable that load, each in a corner of what a definition may not say: a
 float beside an enumeration, a string beside a unit or limits or without its dimension, an array
 and a scalar, a scaling and an identity - a double beside a scaling, whose limits run past the
 largest float there is, which the models take and the analysis refuses - and a declaration that
-names a type, of which one is a string whose one dimension is nobody's to see but the project's.
-Every pair of them is a writer and a reader that disagree about something."""
+names a type, of which one is a string whose one dimension is nobody's to see but the project's,
+and one writes ``null`` for two of the keys its type fixes, which states neither. Most pairs of
+them are a writer and a reader that disagree about something."""
 
 TYPES = types(TEXT_TYPE, scalar_type("Level_t", "uint8"))
 """What the variants that name a type name: a string, and a number."""
@@ -251,6 +253,80 @@ def test_every_fix_offered_leaves_every_file_it_writes_loading(tmp_path: Path, w
                         )
     assert wrote, "a matrix that offers nothing proves nothing"
     assert not refused, "\n".join(refused)
+
+
+PLAIN: dict[str, Any] = {"datatype": "uint16", "conversion": {"kind": "identity"}}
+
+WITH_NULLS: dict[str, dict[str, Any]] = {
+    "u16": PLAIN,
+    "u16-null": {**PLAIN, "typename": None, "limits": None},
+    "u16-rpm-limits": {**PLAIN, "unit": "rpm", "limits": {"min": 0, "max": 50}},
+    "axis": {**PLAIN, "kind": "axis", "size": 4, "input": "Raw"},
+    "axis-null": {**PLAIN, "kind": "axis", "size": 4, "input": None, "limits": None},
+    "speed": {"typename": "Speed_t"},
+    "speed-null": {"typename": "Speed_t", "datatype": None, "conversion": None, "limits": None},
+    "open": {"typename": "Open_t"},
+}
+"""Declarations of one variable, some of them writing ``null`` for each key that may hold it and
+that the declarations of a variable have to agree on. ``Open_t`` is a type that does."""
+
+TYPES_WITH_NULLS = types(
+    scalar_type("Speed_t", "uint8", unit="rpm", limits={"min": 0, "max": 100}),
+    scalar_type("Open_t", "uint16", limits=None),
+)
+
+
+def stated_alone(value: Any) -> Any:
+    """``value`` without the keys it writes ``null``, at any depth."""
+    if isinstance(value, dict):
+        return {key: stated_alone(held) for key, held in value.items() if held is not None}
+    return [stated_alone(held) for held in value] if isinstance(value, list) else value
+
+
+def every_way_to_settle(root: Path, files: dict[str, Any]) -> list[Any]:
+    """What DDD offers on ``V`` in the project of ``files``, written under ``root``: the ways the
+    editor and the page have of settling it at either end, in their order, what each file states
+    once one is taken, read as the loader reads it, and what each key picked in the page's panel
+    changes."""
+    built, _ = built_of(root, **files)
+    ways: list[Any] = []
+    for path in (root / "w.ddd.json", root / "r.ddd.json"):
+        cache: dict[Path, Document] = {}
+        document = read(path, cache)
+        for owned in (False, True):
+            ways.append(reconciliations(built, path, document, DEFINITION, cache, owned=owned))
+        for action in actions(built, path, document, DEFINITION, cache):
+            for file, text in rewritten_by(action["edit"]["changes"]).items():
+                ways.append((action["title"], file, stated_alone(parse_json_text(text))))
+        for fix in fixes_for("definition-mismatch", path, DEFINITION, {}, built):
+            for change in fix.changes:
+                text = edit_text(change.path.read_text(encoding="utf-8"), change.operations)
+                ways.append((fix.title, change.path.name, stated_alone(parse_json_text(text))))
+    for key in sorted(PROPAGATED_KEYS):
+        picked = [form[key] for form in WITH_NULLS.values() if form.get(key) is not None]
+        for raw in dict.fromkeys([None, *map(json.dumps, picked)]):
+            ways.append((key, raw, settle(built, "V", key, raw, {}, withholding=False)))
+    return ways
+
+
+@pytest.mark.parametrize("writer", WITH_NULLS)
+def test_a_key_written_null_is_settled_as_the_key_left_out(tmp_path: Path, writer: str) -> None:
+    """``null`` counts as not written, whichever key it is (specification, section 3): of every
+    pair, what is offered, in which order, and what it writes is what the same two are offered
+    without the keys. Read by its text, a ``null`` was an answer to send out to the others."""
+    for reader in WITH_NULLS:
+        ends = {
+            name: {"name": "V", "kind": "measurement", "volatile": False, **WITH_NULLS[form]}
+            for name, form in (("W", writer), ("R", reader))
+        }
+        files = {
+            "t.ddd.json": TYPES_WITH_NULLS,
+            "w.ddd.json": component("W", {"scope": "output", "definition": ends["W"]}),
+            "r.ddd.json": component("R", {"scope": "input", "definition": ends["R"]}),
+            "raw.ddd.json": component("Raw", declare("local", "Raw", "uint16")),
+        }
+        left_out = every_way_to_settle(tmp_path, stated_alone(files))
+        assert every_way_to_settle(tmp_path, files) == left_out, reader
 
 
 def test_what_a_declaration_would_be_is_judged_as_the_project_judges_it(tmp_path: Path) -> None:

@@ -31,7 +31,7 @@ from conftest import (
 )
 from ddd import analysis
 from ddd.diagnostics import DiagnosticBag
-from ddd.ir import ResolvedMember
+from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import LoadedType, load_workspace
 from ddd.models import Datatype
 
@@ -1501,6 +1501,49 @@ class TestNamingAType:
         bag = self.project_with(tree, scalar_type("Speed_t", "uint16", unit="rpm"), unit="1/min")
         assert checks(bag) == ["schema"]
         assert "already fixes what this value means" in first(bag).render()
+
+    @pytest.mark.parametrize(
+        "beside", [{"conversion": None}, {"limits": None}, {"conversion": None, "limits": None}]
+    )
+    def test_a_key_written_null_beside_the_type_restates_nothing(
+        self, tree: Path, beside: dict[str, None]
+    ) -> None:
+        """``null`` counts as not written: the variable and the member that name the type mean what
+        it fixes, as they do in the same project without the key, and a writer and a reader agree
+        where one of the two writes it."""
+
+        def resolved(writer: dict[str, None], reader: dict[str, None]) -> DataDictionary | None:
+            dictionary, bag = run_analysis(
+                tree,
+                {
+                    "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json", "b.ddd.json"),
+                    "types.ddd.json": types(
+                        scalar_type(
+                            "Speed_t",
+                            unit="rpm",
+                            conversion={"factor": 0.25},
+                            limits={"min": 0, "max": 8000},
+                        ),
+                        struct_type("Pair_t", value_member("left", typename="Speed_t", **writer)),
+                    ),
+                    "a.ddd.json": component(
+                        "A",
+                        declare("output", "EngSpd", typename="Speed_t", **writer),
+                        declare("local", "Wheels", typename="Pair_t", **writer),
+                    ),
+                    "b.ddd.json": component(
+                        "B", declare("input", "EngSpd", typename="Speed_t", **reader)
+                    ),
+                },
+            )
+            assert checks(bag) == []
+            return dictionary
+
+        left_out = resolved({}, {})
+        assert left_out is not None
+        assert resolved(beside, beside) == left_out
+        assert resolved(beside, {}) == left_out
+        assert resolved({}, beside) == left_out
 
     def test_a_scalar_type_nests_nothing_and_is_not_walked_for_members(self, tree: Path) -> None:
         """The type graph is about structures; a scalar has no members to follow."""

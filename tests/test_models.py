@@ -14,14 +14,16 @@ from collections.abc import Sequence
 from fractions import Fraction
 from math import inf, ulp
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Final
 
+import jsonschema
 import pytest
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 
 from conftest import (
     EXAMPLES,
+    bits_member,
     checks,
     compiled,
     component,
@@ -29,22 +31,42 @@ from conftest import (
     messages,
     project,
     run_analysis,
+    scalar_type,
+    types,
+    value_member,
 )
+from ddd.cli import schema_models
 from ddd.gui.depth import MAX_DEPTH as GUI_MAX_DEPTH
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     MAX_DIMENSIONS,
+    A2lObjectOptions,
+    Axis,
+    Component,
     ComponentFile,
+    ConstantsFile,
+    Curve,
     DataObject,
     Datatype,
+    Declaration,
     EnumConversion,
     IdentityConversion,
     LinearConversion,
+    Map,
     Measurement,
+    Member,
+    Parameter,
+    Project,
     ProjectFile,
+    RasterDeclaration,
+    RastersFile,
+    ScalarType,
     SectionsFile,
     StringConversion,
     TableConversion,
+    TypesFile,
+    UnitsFile,
+    ValueBlock,
     broadcast,
     definition_problem,
     format_shape,
@@ -2953,6 +2975,127 @@ class TestDictionaryFormat:
         read_back = DataDictionary.model_validate(payload).by_name["Label"]
         assert read_back.conversion.describe() == "string"
         assert read_back.init == "V1.2"
+
+
+DECLARED_KINDS: Final[tuple[tuple[type[DataObject], dict[str, Any]], ...]] = (
+    (Measurement, {"kind": "measurement"}),
+    (Parameter, {"kind": "parameter"}),
+    (ValueBlock, {"kind": "value_block", "dimensions": [2]}),
+    (Axis, {"kind": "axis", "size": 2}),
+    (Curve, {"kind": "curve", "axis": "Ax"}),
+    (Map, {"kind": "map", "x_axis": "Ax", "y_axis": "Ay"}),
+)
+"""Each kind of definition, with the keys of its own it cannot be written without."""
+
+PLACES: Final[tuple[tuple[type[BaseModel], dict[str, Any]], ...]] = (
+    *(
+        (model, declare("output", "X", **shape, **storage)["definition"])
+        for model, shape in DECLARED_KINDS
+        for storage in ({}, {"typename": "Speed_t"})
+    ),
+    (Member, value_member()),
+    (Member, value_member(typename="Speed_t")),
+    (Member, bits_member()),
+    (ScalarType, scalar_type()),
+    (TableConversion, {"interpolate": True, "points": [[0, 0], [1, 10]]}),
+    (A2lObjectOptions, {}),
+    (Declaration, declare("output", "X")),
+    (Component, component("A")["component"]),
+    (Project, project("P")["project"]),
+    (RasterDeclaration, {"raster": "10ms", "event": 1}),
+    (ProjectFile, project("P")),
+    (ComponentFile, component("A")),
+    (TypesFile, types(scalar_type())),
+    (UnitsFile, {"units": ["rpm"]}),
+    (SectionsFile, {"sections": [{"section": ".fast", "access": "read-only", "alignment": 4}]}),
+    (RastersFile, {"rasters": [{"raster": "10ms", "event": 1}]}),
+    (ConstantsFile, {"constants": [{"name": "SIZE", "value": 2}]}),
+)
+"""Every model of a description that lets a key carry ``null``, with one of it as a file writes it:
+a definition and a member once with a ``datatype`` and once with a ``typename``, and a member of
+some ``bits`` besides."""
+
+
+def keys_that_may_be_null() -> dict[str, list[str]]:
+    """The keys that may hold ``null``, by the name of the model they are keys of, as the formats
+    DDD publishes for a description say. The dumped dictionary is no description."""
+    found: dict[str, dict[str, None]] = {}
+    for kind, root in schema_models().items():
+        if kind != "dictionary":
+            schema = root.model_json_schema()
+            blocks = schema.get("$defs", {})
+            for name, block in {root.__name__: schema, **blocks}.items():
+                for key, holds in block.get("properties", {}).items():
+                    if jsonschema.Draft202012Validator({**holds, "$defs": blocks}).is_valid(None):
+                        found.setdefault(name, {})[key] = None
+    return {name: list(keys) for name, keys in found.items()}
+
+
+MAY_BE_NULL: Final = keys_that_may_be_null()
+
+
+class TestAKeyWrittenNull:
+    """A key the contract lets carry ``null`` and that is written ``null`` counts as not written,
+    whichever key it is (specification, section 3)."""
+
+    @staticmethod
+    def read(model: type[BaseModel], entry: dict[str, Any]) -> object:
+        """What ``model`` reads of ``entry``, or what it refuses it for."""
+        try:
+            return model.model_validate(entry).model_dump()
+        except ValidationError as refused:
+            return [(error["loc"], error["msg"]) for error in refused.errors()]
+
+    @pytest.mark.parametrize(
+        ("model", "entry", "key"),
+        [
+            pytest.param(
+                model,
+                entry,
+                key,
+                id=f"{key}-of-{model.__name__}{'-of-a-type' if 'typename' in entry else ''}",
+            )
+            for model, entry in PLACES
+            for key in MAY_BE_NULL.get(model.__name__, ())
+        ],
+    )
+    def test_it_is_read_as_the_key_left_out(
+        self, model: type[BaseModel], entry: dict[str, Any], key: str
+    ) -> None:
+        """Read alike, or refused alike: a ``conversion`` left out beside a ``datatype`` is refused
+        for that, and beside a ``typename`` there is none to state."""
+        left_out = {name: value for name, value in entry.items() if name != key}
+        assert self.read(model, {**left_out, key: None}) == self.read(model, left_out)
+
+    def test_every_place_is_read_as_it_stands(self) -> None:
+        """One refused for itself is refused alike with a key and without it, whatever the key."""
+        refused = [entry for model, entry in PLACES if isinstance(self.read(model, entry), list)]
+        assert refused == []
+
+    def test_every_model_with_such_a_key_is_asked(self) -> None:
+        """A model given its first such key later is not left out of the places above."""
+        assert {model.__name__ for model, _ in PLACES} == set(MAY_BE_NULL)
+
+    @pytest.mark.parametrize(
+        ("beside", "named"),
+        [
+            ({"unit": "", "conversion": None, "limits": None}, "'unit'"),
+            ({"conversion": {"kind": "identity"}, "limits": None}, "'conversion'"),
+            ({"conversion": None, "limits": {"min": 0, "max": 1}}, "'limits'"),
+        ],
+        ids=["an-empty-unit", "a-conversion", "limits"],
+    )
+    def test_a_key_that_holds_a_value_beside_a_type_is_the_one_refused(
+        self, beside: dict[str, Any], named: str
+    ) -> None:
+        """An empty unit is a value too: it says there is none, where the type may state one."""
+        says = (
+            f"'Speed_t' is a declared type and already fixes what this value means, so {named} "
+            "may not be stated here as well"
+        )
+        for model, entry in PLACES:
+            if "typename" in entry:
+                assert self.read(model, {**entry, **beside}) == [((), f"Value error, {says}")]
 
 
 class TestWhatTheLoaderWouldRefuseOfADefinition:

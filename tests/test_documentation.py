@@ -20553,6 +20553,25 @@ class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
         ) in flattened(PAGES["docs/file_formats/types.rst"])
 
 
+class TestAKeyWrittenNullRestatesNothing:
+    """What ``TestAKeyWrittenNull`` in ``tests/test_models.py`` holds of every key that may be
+    ``null``, said for all of them by the specification, and by the types page for a
+    ``conversion`` and ``limits`` beside a ``typename``."""
+
+    def test_the_specification_says_it_of_every_key(self) -> None:
+        assert (
+            "A key the contract lets carry `null` and that is written `null` counts as not "
+            "written, whichever key it is:"
+        ) in flattened(SPEC)
+
+    def test_the_types_page_says_it_beside_a_type(self) -> None:
+        assert (
+            "A ``conversion`` or ``limits`` written ``null`` restates nothing: a key that may be "
+            "``null`` and is written so counts as left out. A ``unit`` may not be ``null``, and an "
+            "empty one is a value, which is refused here as well."
+        ) in flattened(PAGES["docs/file_formats/types.rst"])
+
+
 class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
     """The byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is UTF-16's, and
     the file is not utf-8: it is refused, and no page says a mark that PowerShell redirection put

@@ -434,6 +434,14 @@ class TestRanges:
         assert document.text_range_of("component.absent") is None
         assert document.raw_at("component.absent") is None
 
+    def test_a_key_written_null_has_a_text_and_states_nothing(self) -> None:
+        """An edit replaces the text, so both answers are needed; a string that spells it is a
+        value like any other."""
+        document = Document('{"limits": null, "unit": "null", "init": 0}')
+        keys = ("limits", "unit", "init", "absent")
+        assert [document.raw_at(key) for key in keys] == ["null", '"null"', "0", None]
+        assert [document.stated_at(key) for key in keys] == [None, '"null"', "0", None]
+
     def test_an_escaped_quote_does_not_end_a_string(self) -> None:
         document = Document('{\n  "a": "say \\" here",\n  "b": 1\n}')
         assert document.range_of("b")["start"]["line"] == 2
@@ -5062,6 +5070,11 @@ class TestPropagating:
         assert interface_keys({"unit": "rpm", "name": "S"}) == ["unit"]
         assert interface_keys(7) == []
         assert interface_keys(None) == []
+
+    def test_a_key_written_null_is_not_stated_and_one_written_false_is(self) -> None:
+        from ddd.lsp.edits import interface_keys
+
+        assert interface_keys({"limits": None, "volatile": False}) == ["volatile"]
 
     def test_a_declaration_without_a_key_can_send_that_out(self, tmp_path: Path) -> None:
         """The mirror of spreading a value, and the direction that was missing longest.
@@ -10632,6 +10645,64 @@ class TestAKeyATypeStates:
         buffers = {"t.ddd.json": moved}
         files = TWO_READERS_ONE_THROUGH_A_TYPE
         assert offered_at(tmp_path, "w.ddd.json", files, MISMATCH_REPORTED, buffers) == []
+
+
+class TestAKeyWrittenNullIsNoAnswer:
+    """``null`` counts as not written, whichever key it is (specification, section 3): no fix sends
+    it out to the other declarations, and none is offered to take it out."""
+
+    RANGE: ClassVar[dict[str, int]] = {"min": 0, "max": 50}
+
+    def test_a_null_is_not_sent_over_the_one_range_that_is_stated(self, tmp_path: Path) -> None:
+        """The writer leaves its limits to the reader. The two disagree about the unit, and the
+        preferred fix at the writer wrote its ``null`` over the reader's range: the unit was
+        reported as before, and the a2l went from 0 to 50 to the range of the datatype."""
+        files = {
+            "w.ddd.json": component("W", declare("output", "V", "uint16", limits=None)),
+            "r.ddd.json": component(
+                "R", declare("input", "V", "uint16", unit="rpm", limits=self.RANGE)
+            ),
+        }
+        offered = offered_at(tmp_path, "w.ddd.json", files, MISMATCH_REPORTED)
+        assert (reconciled(offered), preferred(offered)) == (
+            [
+                "Remove the unit from 1 other declaration of 'V'",
+                "Take the unit the other declarations of 'V' state",
+            ],
+            ["Remove the unit from 1 other declaration of 'V'"],
+        )
+        for name, text in rewritten_by(offered[0]["edit"]["changes"]).items():
+            (tmp_path / name).write_text(text, encoding="utf-8", newline="")
+        assert mismatches(tmp_path) == []
+        assert json.loads((tmp_path / "r.ddd.json").read_text(encoding="utf-8")) == component(
+            "R", declare("input", "V", "uint16", limits=self.RANGE)
+        )
+
+    @pytest.mark.parametrize(
+        ("null", "stated"),
+        [
+            ({"limits": None}, {"limits": {"min": 0, "max": 50}}),
+            ({"typename": None}, {}),
+            ({"kind": "axis", "size": 4, "input": None}, {"kind": "axis", "size": 4}),
+        ],
+        ids=["limits", "typename", "input"],
+    )
+    @pytest.mark.parametrize("nulls_at", ["writer", "reader"])
+    def test_declarations_that_agree_are_offered_nothing(
+        self, tmp_path: Path, null: dict[str, Any], stated: dict[str, Any], nulls_at: str
+    ) -> None:
+        """A ``null`` range was offered over the stated one, either way round, and a ``null``
+        ``typename`` or ``input`` to be removed, as one that the other does not declare."""
+        ends = [null, stated] if nulls_at == "writer" else [stated, null]
+        files: dict[str, Any] = {}
+        for end, component_name, scope in zip(ends, ("W", "R"), ("output", "input"), strict=True):
+            definition = declare(scope, "V", "uint16")["definition"] | end
+            files[f"{component_name.lower()}.ddd.json"] = component(
+                component_name, {"scope": scope, "definition": definition}
+            )
+        for source in files:
+            assert offered_at(tmp_path, source, files) == []
+        assert mismatches(tmp_path) == []
 
 
 class TestWhichFixIsPreferred:

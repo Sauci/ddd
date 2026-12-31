@@ -79,6 +79,7 @@ from ddd.models.objects import (
     refuse_listed_values_on_non_integer,
     refuse_restating,
     refuse_string_misuse,
+    stated_keys,
 )
 
 BITS_PER_BYTE = 8
@@ -275,7 +276,7 @@ class Member(BaseModel):
     @model_validator(mode="after")
     def _a_named_type_is_not_restated(self) -> Member:
         if self.typename is not None:
-            refuse_restating(self.typename, self.model_fields_set)
+            refuse_restating(self.typename, stated_keys(self))
         return self
 
     @model_validator(mode="after")

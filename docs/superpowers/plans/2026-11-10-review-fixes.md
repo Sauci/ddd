@@ -3076,6 +3076,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   (`533c5bf4`). A Windows python leg still took up to 28.9 minutes of its 40, at `79952bf8` (run
   51090074340); splitting `tests/test_cmake.py` into a job of its own, or running the tests in
   parallel, would change the workflow and is the maintainer's.)*
+  *(The first page's failure had its cause found on 2026-12-31, by the sockets that two such
+  journeys carried, of runs 51965196082 and 52977298171: 23 and 41 ports of 16,384 were taken.
+  Chromium asks Windows for a random port for each connection (`TcpPortRandomizationWin`), and
+  Windows refuses one now and then, https://crbug.com/572515601. `gui/playwright.config.ts` has
+  the journeys' browser ask for none, as Playwright does by itself from 1.65 on.)*
 - **Tests that read TypeScript, and remarks that tell a past** (R504):
   `test_the_guide_refuses_a_bound_in_the_page_s_words` reads lines of `variableKeys.ts`, and
   `test_the_compare_tab_closes_a_finding_s_panel_without_a_word` a flattened source, where each

@@ -2478,8 +2478,8 @@ class TestABodyLeftUnread:
 
 class TestOneConnectionCarriesManyAsks:
     """Opening a panel asks this server twenty-odd times. Under HTTP/1.0 each ask cost a
-    connection of its own, and a suite of browser journeys against 127.0.0.1 ran a windows
-    machine out of the ports to make them with, at a point that moved from run to run."""
+    connection of its own, and a suite of browser journeys against 127.0.0.1 was refused one by
+    a windows machine, at a point that moved from run to run."""
 
     @staticmethod
     def again(connection: http.client.HTTPConnection, server: GuiServer, path: str, **sent: str):

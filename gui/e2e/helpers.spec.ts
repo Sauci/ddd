@@ -818,6 +818,18 @@ test("how the machine's sockets stand is told by Windows' own programs, or that 
   }
 });
 
+test("the browser asks Windows for no random port, and switches off all that Playwright does", async ({
+  browser,
+}) => {
+  const session = await browser.newBrowserCDPSession();
+  const { commandLine } = await session.send("SystemInfo.getInfo");
+  // Playwright's own list, and the journeys' (playwright.config.ts), which Chromium takes alone.
+  const lists = [...commandLine.matchAll(/--disable-features=(\S+)/g)].map(([, names]) => names);
+  expect(lists).toHaveLength(2);
+  // Once Playwright names it too, from 1.65 on, the journeys' list goes, and this test with it.
+  expect(lists[1]).toBe(`${lists[0]},TcpPortRandomizationWin`);
+});
+
 test("a string that is not a pathname is refused, rather than holding or failing nothing", async ({
   page,
 }) => {
